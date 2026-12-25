@@ -14,7 +14,7 @@
  *     corresponding complete message once the segment ends); nested child-session messages are
  *     never written (their spawn location is recorded via the `subagent` pointer event written by
  *     context_engine).
- *   - Path convention: `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index3>.jsonl`.
+ *   - Path convention: `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl` (`001`..`999`, `1000`, …).
  */
 import { mkdir, open, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { isCompleteModelMessage, isEventMessage, isSessionMeta } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { formatLocalDate } from "../internal/dates.js";
+import { formatTraceFileName } from "./file-name.js";
 
 export interface WriterOptions {
   /** Trace root directory, typically `<agent>/traces`. */
@@ -38,11 +39,6 @@ export interface WriterOptions {
   dateDir?: string;
   /** Starting Trace index (used when Session resumption continues the original index); defaults to 1. */
   startIndex?: number;
-}
-
-/** Zero-pads a Trace index to 3 digits, e.g. 1 -> "001". */
-function formatIndex(index: number): string {
-  return index.toString().padStart(3, "0");
 }
 
 /**
@@ -125,8 +121,7 @@ export class Writer {
 
   /** Absolute path of the current Trace file. */
   currentPath(): string {
-    const fileName = `${this.sessionId}_${formatIndex(this.index)}.jsonl`;
-    return join(this.tracesDir, this.dateDir, fileName);
+    return join(this.tracesDir, this.dateDir, formatTraceFileName(this.sessionId, this.index));
   }
 
   /**

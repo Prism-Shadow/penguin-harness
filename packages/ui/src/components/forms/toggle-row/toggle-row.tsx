@@ -1,5 +1,5 @@
 /**
- * A label (with its "?") and hint beside a Switch: the one shape of an on/off setting.
+ * A label (with its "?") and status beside a Switch: the one shape of an on/off setting.
  *
  * One row in three frames:
  *
@@ -11,6 +11,11 @@
  *
  * The switch is named by the row's label, since the title is a `<p>` beside it rather than a
  * `<label>` around it (a label would name the "?" button instead).
+ *
+ * A toggle has nothing to type, so it has no format to keep on screen: what it means, what it
+ * affects and when it applies go behind the "?" (`info`), never under the label. The one visible
+ * line, `status`, is the setting's current condition — why the switch is held, what it is using
+ * right now, a beta or security caution. There is deliberately no `hint` or `description` slot.
  */
 import type { ReactNode } from "react";
 import { PrefRow, PrefRowLabel } from "../pref-row/pref-row";
@@ -25,7 +30,7 @@ const FRAME: Record<Exclude<ToggleRowVariant, "row">, string> = {
 
 export function ToggleRow({
   label,
-  hint,
+  status,
   info,
   checked,
   onChange,
@@ -33,8 +38,11 @@ export function ToggleRow({
   variant = "row",
 }: {
   label: string;
-  /** A line that stays on screen under the label: a state or a format, not what the row means. */
-  hint?: string;
+  /**
+   * A line that stays on screen under the label: the setting's current condition (why it is held,
+   * what it is using now) or a caution. Never what the row means — that is `info`.
+   */
+  status?: string;
   /** Semantic explanation, disclosed by a "?" beside the label. */
   info?: ReactNode;
   checked: boolean;
@@ -47,14 +55,14 @@ export function ToggleRow({
   );
   if (variant === "row") {
     return (
-      <PrefRow label={label} hint={hint} info={info}>
+      <PrefRow label={label} hint={status} info={info}>
         {control}
       </PrefRow>
     );
   }
   return (
     <div className={FRAME[variant]}>
-      <PrefRowLabel label={label} hint={hint} info={info} />
+      <PrefRowLabel label={label} status={status} info={info} />
       <div className="shrink-0">{control}</div>
     </div>
   );

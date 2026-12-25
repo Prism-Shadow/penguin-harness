@@ -15,14 +15,17 @@
  * the child Agent finishes within the window, its terminal state is returned and the child
  * session is released; if it's still running once the window expires, it's registered as a
  * background session, returning `subagent_id` for subsequent access the same way as
- * `input_command` (polling / appending a Prompt, see input-subagent.ts).
+ * `input_command` (polling / appending a Prompt, see input-subagent.ts). A round promoted at the
+ * deadline is left unattended exactly like one the user sends to the background mid-window and
+ * like a `run_in_background` launch: its completion arrives as a `[background_task_done]` user
+ * message and its approvals go to the human through the call's own standing sink.
  *
  * Approval: `run_subagent` itself is a read-write tool (`rw`), so its invocation requires Human
  * approval; the child session's tool approval requests are forwarded to the same Human within
- * the window via the session's approval queue (tagged with origin), and queued for the next
- * access while a promoted session runs in the background. A `run_in_background` launch instead
- * attaches this call's own approval callback as a standing sink (see the branch below) — the
- * child never parks waiting for a poll. An interruption within the startup window kills the
+ * the window via the session's approval queue (tagged with origin). Once the call returns with
+ * the child still running — a `run_in_background` launch, a deadline promotion or a detach — this
+ * call's own approval callback stays attached as a standing sink (see leaveSubagentUnattended),
+ * so the child never parks waiting for a poll. An interruption within the startup window kills the
  * child session per exec_command semantics; precheck errors such as exceeding the depth limit or
  * a nonexistent agent are expressed by the runner as a throw, and collapsed to failed.
  * Docs: /docs/tools § "Subagents".
@@ -31,6 +34,7 @@ import { partialToolCallOutput, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { DETACHED_TOOL_NOTE_PREFIX, SUBAGENT_THINKING_LEVELS } from "../../interfaces/index.js";
 import type {
+  ApproveFn,
   EnvironmentServices,
   ThinkingLevelName,
   ToolDefinitionConfig,
@@ -44,6 +48,7 @@ import {
 import { collectWindow } from "./subagent/collect.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
 export const SUBAGENT_NAME = "run_subagent";
@@ -145,6 +150,11 @@ export function createSubagentTool(
           ...(provider !== undefined ? { provider } : {}),
           ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
         });
+        // Cancellation can land while the child environment is being assembled.
+        if (signal?.aborted || manager.isDisposed) {
+          await handle.dispose();
+          return { status: "aborted" };
+        }
         session = new ManagedSubagentSession(handle, {
           // Spawn-time owner for the revival tombstone (undefined = a self-spawn of this Agent).
           ...(agentId !== undefined ? { resumeAgentId: agentId } : {}),
@@ -153,6 +163,7 @@ export function createSubagentTool(
         // subagents panel's steer/abort — reach this child by its session id even while it
         // still runs inside this call's foreground collect window.
         manager.track(session);
+        ctx.onSubagentSession?.(session.sessionId);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         yield* fail(`[run_subagent error: ${message}]`);
@@ -167,34 +178,34 @@ export function createSubagentTool(
       // forwarding tap below (its own Trace stays the durable record).
       if (background) {
         const id = manager.register(session);
-        armSubagentDoneReport(session, id, prompt, services);
-        // Decouple the child's lifecycle from this call: a standing approval sink (this
-        // call's own ctx.approve — without it the child's first read-write tool would park
-        // at the approval queue forever, since no collect window ever attaches one) and a
-        // live message tap, so the child streams to the frontend past this turn's end. The
+        // Decouple the child's lifecycle from this call (see leaveSubagentUnattended). The
         // child's abort signal is its own (ManagedSubagentSession.abortCtrl) — only
         // dispose or registry eviction ends it (and a released session can be revived).
-        if (approve) session.setPersistentApprovalSink(approve);
-        const forward = services?.backgroundForward;
-        if (forward) session.setMessageTap(forward);
+        leaveSubagentUnattended(session, id, prompt, services, approve);
         // Forward the child's session_meta upfront (run skips its own copy): the frontend's
         // subagents panel and the server's subagent registry learn of the child at launch,
         // not at the first input_subagent access.
         const meta = session.takeMeta();
         if (meta) yield meta;
+        // Yielding metadata lets the host begin removal before this run has started.
+        if (signal?.aborted || manager.isDisposed) {
+          session.kill();
+          await session.whenSettled();
+          return { status: "aborted" };
+        }
         session.startRun([userText(prompt, "parent_agent")]);
         return {
           status: "completed",
           note:
             `[subagent running in background with subagent_id ${id}; its completion will arrive ` +
-            `as a user message — no need to poll. Use input_subagent to interact (abort: true stops its current run)]`,
+            `as a user message — no need to poll. Use input_subagent to interact (abort: true stops its current run). Session ID: ${session.sessionId}]`,
         };
       }
 
       // An interruption within the startup window kills the child session (consistent with
       // exec_command); once switched to background, this listener is removed in `finally`.
       // A detach is not on this listener: it leaves the child running, which is the point.
-      const onAbort = (): void => session.kill();
+      const onAbort = (): void => session.kill(signal?.reason);
       let registered = false;
       signal?.addEventListener("abort", onAbort, { once: true });
       const windowSignal = collectUntil(signal, detachSignal);
@@ -209,25 +220,17 @@ export function createSubagentTool(
 
         if (signal?.aborted) return { status: "aborted" };
         if (session.running) {
-          // Still running: register as a background session, returning subagent_id for
-          // input_subagent to continue accessing it.
+          // Still running, whether the window ran out or the user sent the call to the
+          // background: register it for input_subagent, and — one path for both — leave it
+          // unattended. The child now outlives this call, so it needs everything the collect
+          // window was giving it (live messages, a human for its approvals), and its completion
+          // is reported like a run_in_background launch's. No approval hint when the call had an
+          // approval callback: the standing sink drains anything already queued to the user
+          // itself, so "poll to review" would send the model after work it is not doing.
           const id = manager.register(session);
           registered = true;
+          leaveSubagentUnattended(session, id, prompt, services, approve);
           if (detachSignal?.aborted) {
-            // Detached by the user mid-window. The child now outlives this call, so it needs
-            // everything the collect window was giving it: a standing approval sink (without
-            // one its next read-write tool parks at the approval queue forever, since no
-            // window will ever attach another) and a live message tap, so it keeps streaming
-            // to the frontend past this turn's end. Its completion is reported like a
-            // run_in_background launch's — nobody is going to poll for it.
-            armSubagentDoneReport(session, id, prompt, services);
-            if (approve) session.setPersistentApprovalSink(approve);
-            const forward = services?.backgroundForward;
-            if (forward) session.setMessageTap(forward);
-            // No approval hint here, exactly as on a run_in_background launch: the standing
-            // sink just attached carries a queued request to the user itself, so "poll to
-            // review" would send the model after work it is not doing — the deadline
-            // promotion below keeps the hint because it has no such sink.
             return {
               status: "completed",
               note:
@@ -235,20 +238,33 @@ export function createSubagentTool(
                 `do not poll it or send it input — its completion will arrive on its own as a ` +
                 `[background_task_done] user message. Move on to other work, or end the turn if ` +
                 `nothing else is pending; input_subagent with abort: true still stops its current ` +
-                `run if the user asks]`,
+                `run if the user asks. Session ID: ${session.sessionId}]`,
             };
           }
+          // Byte-stable prefix: the web chip and Trace readers parse `[subagent running with
+          // subagent_id X;` as a running child.
           return {
             status: "completed",
             note:
-              `[subagent running with subagent_id ${id}; use input_subagent to poll for progress ` +
-              `or send a follow-up prompt]` +
-              approvalHint(session),
+              `[subagent running with subagent_id ${id}; it keeps running in the background and ` +
+              `its completion will arrive on its own as a [background_task_done] user message — ` +
+              `no need to poll. input_subagent with an empty prompt only shows its intermediate ` +
+              `output; a prompt steers it. Session ID: ${session.sessionId}]` +
+              // Without a callback (a host driving the tool directly) nothing carries a queued
+              // approval to anyone, so the next poll still has to.
+              (approve ? "" : approvalHint(session)),
           };
         }
         // Finished within the window: report the terminal state; releasing the child session is
-        // handled uniformly in `finally` (never registered, so no subagent_id).
-        return resultForSubagentExit(session.exit);
+        // handled in `finally`; retain its identity for follow-ups.
+        const completed = resultForSubagentExit(session.exit);
+        const address = manager.remember(session);
+        const identity = `[subagent idle with subagent_id ${address}; Session ID: ${session.sessionId}]`;
+        const note = completed.note ? completed.note + " " + identity : identity;
+        return {
+          ...completed,
+          note: completed.status === "completed" ? `${note}\n${subagentReuseHint(address)}` : note,
+        };
       } finally {
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();
@@ -258,7 +274,34 @@ export function createSubagentTool(
 }
 
 /**
- * Arms the completion report of a background-launched subagent: at the end of every
+ * Everything a child needs once the call that started its round returns while the round is
+ * still running and nobody is going to poll for it — a run_in_background launch, a foreground
+ * run promoted at its deadline or sent to the background, an input_subagent message:
+ * - the completion report (see armSubagentDoneReport), labelled with this round's prompt;
+ * - a standing approval sink, the call's own `approve` — without one the child's next
+ *   read-write tool parks at the approval queue forever, since no collect window is
+ *   attached to consult anyone;
+ * - a live message tap, so the child keeps streaming to the frontend past this turn's end.
+ *
+ * Safe to repeat on the same session: the report and the sink each replace the previous one
+ * (a session never holds two reports, so a round is reported at most once), and a tap
+ * already attached stays.
+ */
+export function leaveSubagentUnattended(
+  session: ManagedSubagentSession,
+  subagentId: string,
+  prompt: string,
+  services?: EnvironmentServices,
+  approve?: ApproveFn,
+): void {
+  armSubagentDoneReport(session, subagentId, prompt, services);
+  if (approve) session.setPersistentApprovalSink(approve);
+  const forward = services?.backgroundForward;
+  if (forward && !session.hasMessageTap) session.setMessageTap(forward);
+}
+
+/**
+ * Arms the completion report of a subagent left running unattended: at the end of every
  * MODEL-initiated round (the launch itself and input_subagent follow-ups) the report — id,
  * terminal status, tail of the yet-undelivered answer text — goes to
  * `services.backgroundDone`, which the Session turns into a harness user message. Rounds the

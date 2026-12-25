@@ -7,16 +7,31 @@ import type {
   ModelRef,
   PluginTables,
   ProjectConfig,
+  ProjectModelRequest,
   AmspRecord,
   ToolCallPayload,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";
 import type { MemberRow } from "./repos/members.js";
 import type { AgentRow } from "./repos/agents.js";
 
 import type { UserRow } from "@prismshadow/penguin-library-auth";
+
+/**
+ * Which request the connection test sends a model instead of the chat probe — a tool model's own
+ * test, named by the binding that accepts it — or undefined for the chat probe. Handed the draft:
+ * its pair, the client type it resolves to and its vision mark.
+ */
+export type ModelTestRequestSource = (model: {
+  provider: string;
+  modelId: string;
+  clientType?: string;
+  baseUrl?: string;
+  vision?: boolean;
+}) => Pick<ProjectModelRequest, "messages" | "config" | "idleTimeoutMs"> | undefined;
 
 /**
  * What a command-policy hit does: `deny` refuses the call outright; `ask` puts it to a person
@@ -50,7 +65,6 @@ export interface CommandPolicyRuleDto {
 /** The roles a Project membership carries (was api/types.ts's Project authorization section). */
 export type ProjectRole = "owner" | "member";
 
-import type { SessionSource } from "@prismshadow/amsp";
 import type { OrgChannelMessage, OrgTriggerKind } from "@prismshadow/penguin-library-organization";
 import type { BuiltinBrowserServerEvent } from "@prismshadow/penguin-library-machine";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
@@ -64,7 +78,18 @@ import type {
   SubagentRuntimeInfo,
   ApprovalReason,
   ApprovalMode,
+  SessionCreatedEvent,
+  SessionArchivedEvent,
+  SessionDeletedEvent,
+  SessionTitleEvent,
+  SessionStateEvent,
+  SessionBackgroundEvent,
+  SessionApprovalsEvent,
+  ProjectSummary,
 } from "@prismshadow/penguin-library-session";
+
+/** A Project in the user's reach: the session domain owns the archive page's DTO. */
+export type { ProjectSummary };
 import type {
   PricingRates,
   TieredRates,
@@ -80,6 +105,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -108,8 +135,19 @@ export type UtilityCompletion =
 /** From packages/server (api/types.ts): the project/model plumbing DTOs - the contracts
  * name them, so the types live with the contract. */
 
+/**
+ * Per-Project sandbox command policy: rules for shell commands, evaluated ahead of the
+ * approval mode while the policy is switched on (a `deny` hit is refused and an `ask` hit is put
+ * to a person even under allow-all). Serves as the GET response and the PUT response. The PUT
+ * request body carries `enabled?` (omitted = off) plus the full `rules` list (required — a PUT
+ * always materializes the list into the config, model-presets style); per-rule `enabled` may be
+ * omitted there and defaults to on, per-rule `action` likewise and defaults to `deny`.
+ * Owner-only to write; any member may read. A PUT with a pattern this server's engine cannot
+ * compile answers 400 `invalid_rule_pattern`, whose `details` name the rule (`rule`), its
+ * 0-based place in the list (`index`) and the engine's reason (`reason`).
+ */
 export interface CommandPolicyDto {
-  /** Effective master switch; an absent stored value reads as true (the policy defaults on). */
+  /** Effective master switch: on only for a stored `enabled = true`; anything else reads as off. */
   enabled: boolean;
   /** The effective rule list — the factory set when the project predates seeding and has none stored. */
   rules: CommandPolicyRuleDto[];
@@ -117,6 +155,12 @@ export interface CommandPolicyDto {
   defaultRules: CommandPolicyRuleDto[];
 }
 
+/** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
+ * an absent key means "not set" (the pre-existing behavior). Serves as the GET response,
+ * the PUT request body (whole-block replace: an omitted key clears it) and the PUT
+ * response (the stored block). The default MODEL is deliberately not here: it stays the
+ * top-level `default_model` served/written via the models routes (single-sourced with the
+ * models page). */
 export interface ChatDefaultsDto {
   /** Preselected Agent; must reference an existing Agent of the Project (400 unknown_agent). */
   agentId?: string;
@@ -126,10 +170,10 @@ export interface ChatDefaultsDto {
   approvalMode?: ApprovalMode;
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
-   * (resolution chain: Agent explicit > this project default > built-in "medium"). Never
-   * "none" — only the selectable tiers.
+   * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
+   * six levels, "none" included: the picker offers the default model's levels.
    */
-  thinkingLevel?: Exclude<ThinkingLevelName, "none">;
+  thinkingLevel?: ThinkingLevelName;
   /**
    * Read-only, GET only: the sandbox policy a new Session starts with — the server's Sandbox
    * settings. Not part of the Project's block; PUT ignores it.
@@ -140,16 +184,6 @@ export interface ChatDefaultsDto {
 export interface MemberInfo {
   userId: string;
   role: ProjectRole;
-  createdAt: string;
-}
-
-export interface ProjectSummary {
-  projectId: string;
-  /** Display name (the `name` in project_config.toml); frontend falls back to projectId when unset. */
-  name?: string;
-  /** Current user's role in this Project. */
-  role: ProjectRole;
-  ownerUserId: string;
   createdAt: string;
 }
 
@@ -170,6 +204,8 @@ export type ServerEvent =
   | {
       type: "task_state";
       state: SessionStatus;
+      /** The active context's configured model window when known to this runtime. */
+      contextWindow?: number | string;
       queued?: number;
       /** Steering messages queued but not yet delivered (absent = none): lets the composer's hint and its content survive reloads. */
       pendingSteering?: PendingSteeringInfo[];
@@ -183,69 +219,36 @@ export type ServerEvent =
       /** Queued follow-up tasks awaiting auto-start (absent = none): per-entry content + recall handle, alongside the `queued` count. */
       pendingFollowUps?: PendingFollowUpInfo[];
       /**
+       * On an `idle` state only: whether the Session is quiescent — it owes no background
+       * report (no completion notice queued, no reporting command or subagent round still
+       * running; 05 「一次性调用方等到静默」). `false` means a report will start another Task,
+       * and a fresh idle `task_state` with `true` follows once the last owed report has
+       * settled without one. A one-shot caller (`penguin run`) ends at an idle with `true`;
+       * absent (a server before this field, or a subagent child's state) reads as today: the
+       * first idle ends it.
+       */
+      quiescent?: boolean;
+      /**
        * Live subagent children of this session's runtime (absent = none): the panel renders
        * child running marks from this structural liveness instead of parsing tool-output
        * text. Refreshed on every child run start/settle.
        */
       subagents?: SubagentRuntimeInfo[];
     }
-  /** The model-generated title after the first turn has been persisted (for in-place list updates). */
-  | { type: "session_title"; sessionId: string; title: string }
+  /** The Session lifecycle events — declared with the session domain, which owns them (see SessionServiceEvent). */
+  | SessionCreatedEvent
+  | SessionArchivedEvent
+  | SessionDeletedEvent
+  | SessionTitleEvent
+  | SessionStateEvent
+  | SessionBackgroundEvent
+  | SessionApprovalsEvent
   /**
    * A plugin's own event to the people of a Project: `plugin` is the package's short name
    * (the id its module contributions carry, e.g. `company-proposals`), `data` whatever it
    * publishes. The platform relays it; only the plugin's page reads it.
    */
   | { type: "plugin"; plugin: string; data: unknown }
-  /**
-   * The user-channel counterpart of `task_state`: the same run-state flip, named by
-   * `sessionId`, delivered on GET /api/events.
-   *
-   * `task_state` is session-scoped and deliberately carries no id, so it only ever reaches the
-   * one conversation a tab has subscribed to — every OTHER row in that tab's Session list would
-   * otherwise keep whatever status its last list fetch returned. This event exists so the list
-   * can stay live without polling; the per-Session contract is unchanged.
-   *
-   * `lastActiveAt` and `hasTrace` are the row's own fields as they stand after the flip, both
-   * written just before publishing (`markDriven` at run start sets has_trace and stamps
-   * last_active_at; `touchLastActive` stamps again at run end). They are what let a list act on
-   * the flip without refetching: the stamp separates "this finished while I was looking
-   * elsewhere" from "this finished before I last looked", and `hasTrace` separates a Session
-   * that has now run from one that never has — a first run would otherwise settle back into the
-   * blank "never ran" row the client still believes in.
-   *
-   * `projectId` names the Session's Project: a list showing one Project ignores another's flips
-   * without a request, and a flip for a Session of its own Project that it holds no row for is a
-   * row it is missing — one that became active below its activity cursor (see SessionsResponse) —
-   * which it fetches by id.
-   *
-   * Published only to the user channels of the Project's owner and members.
-   */
-  | {
-      type: "session_state";
-      sessionId: string;
-      projectId: string;
-      state: SessionStatus;
-      lastActiveAt: string;
-      hasTrace: boolean;
-    }
-  /**
-   * A Session's background-task counts changed: a command promoted to the background, a
-   * process that exited or was stopped, a background subagent starting or settling a round,
-   * a released session. The counts are the row's `backgroundTasks` as they stand after the
-   * change — zeros included, so a list can clear its mark without refetching. Published to
-   * the user channels of the Project's owner and members, like `session_state`.
-   */
-  | { type: "session_background"; sessionId: string; processes: number; subagents: number }
-  /**
-   * A Session's count of tool calls waiting for a person's approval changed: a call was
-   * escalated (every call under always-ask, rw/unknown calls under read-only), answered, or
-   * denied by an interrupt. The count is the row's `pendingApprovalCount` as it stands after
-   * the change, zeros included, so a list moves its mark without refetching; the calls
-   * themselves are on the Session's own stream (`approval_request`, replayed on subscribe).
-   * Published to the user channels of the Project's owner and members, like `session_state`.
-   */
-  | { type: "session_approvals"; sessionId: string; count: number }
   /** Last-Event-ID has been evicted from the buffer: the frontend should re-fetch the history endpoint before continuing to consume this connection. */
   | { type: "resync_required" }
   /**
@@ -275,38 +278,27 @@ export type ServerEvent =
    */
   | { type: "themes_changed" }
   /**
-   * A Session now exists. On the user channel for every creation — the CLI, another tab,
-   * a schedule, an agent spawning a child — so the list learns about rows it did not make;
-   * and on the parent Session's channel for a subagent, which no list shows. `source` is what
-   * the new Session's meta records, and it tells a client which list, if any, the row joins.
-   * `client` is `"org"` when the organization runtime opened it (a desk or ticket session),
-   * as it is on the row: a list of the user's own rows (`excludeOrg`) has nothing to fetch.
+   * A Project's tool-model bindings changed (`PATCH …/models/tool-bindings`): tabs that show
+   * them, or offer a tool that needs one, read `GET …/models/tool-bindings` again. On the user
+   * channel of everyone who can see the Project.
    */
-  | {
-      type: "session_created";
-      projectId: string;
-      agentId: string;
-      sessionId: string;
-      source: SessionSource;
-      client?: "org";
-    }
+  | { type: "tool_bindings_changed"; projectId: string }
   /**
-   * The user's listing decision on one Session changed (PATCH `archived`, the archive page's
-   * batch unarchive): an archived row leaves the sidebar, an unarchived one joins it. One per
-   * Session, to the Project's users.
+   * A library plugin's server module changed on this server, through an Agent install or the
+   * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
+   * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
+   * administrator's request list). To the administrator, and to the users of the Project the
+   * row belongs to; never a toast.
    */
-  | {
-      type: "session_archived";
-      sessionId: string;
-      projectId: string;
-      agentId: string;
-      archived: boolean;
-    }
+  | { type: "plugin_modules_changed" }
   /**
-   * A Session was deleted (DELETE, the subagent children deleted with it, the archive page's
-   * batch delete): every client drops the row. One per Session, to the Project's users.
+   * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
+   * `GET /api/contributions` answers may have changed — the plugin server modules it lists in
+   * `modules` among it, which decide whether a plugin's web half is drawn. Every signed-in tab
+   * re-reads it. Published once the new App answers. No payload; on the user channel of
+   * everyone online.
    */
-  | { type: "session_deleted"; sessionId: string; projectId: string }
+  | { type: "contributions_changed" }
   | ScheduleServerEvent
   | GoalServerEvent
   | CompanyServerEvent
@@ -442,11 +434,18 @@ export abstract class ProjectLifecycle {
   abstract takenProjectIds(): Promise<string[]>;
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
   abstract renameProject(userId: string, projectId: string, name: string): Promise<ProjectSummary>;
-  abstract deleteProject(userId: string, projectId: string): Promise<void>;
-  abstract destroyProject(projectId: string): Promise<void>;
+  /** Resolves with the entries of the Project's folder the OS refused to remove. */
+  abstract deleteProject(userId: string, projectId: string): Promise<SkippedPath[]>;
+  abstract destroyProject(projectId: string): Promise<SkippedPath[]>;
   abstract listMembers(userId: string, projectId: string): MemberInfo[];
   abstract addMember(userId: string, projectId: string, targetUserId: string): MemberInfo;
   abstract removeMember(userId: string, projectId: string, targetUserId: string): void;
+}
+
+/** Live declarations and the same notification as a manual tool binding change. */
+export interface ConnectToolBindings {
+  declared(): import("@prismshadow/penguin-library-model/tool-model-bindings").DeclaredBinding[];
+  changed(projectId: string): void;
 }
 
 /** ProjectConfigStore: the mechanism ProjectConfigService implements. */
@@ -463,7 +462,12 @@ export abstract class ProjectConfigStore {
   abstract getName(projectId: string): Promise<string | undefined>;
   abstract setName(projectId: string, name: string): Promise<void>;
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
-  abstract setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto>;
+  abstract setConnectToolBindings(bindings: ConnectToolBindings): void;
+  abstract setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults?: boolean,
+  ): Promise<ModelRefDto>;
   abstract getChatDefaults(projectId: string): Promise<ChatDefaultsDto>;
   abstract setChatDefaults(projectId: string, req: ChatDefaultsDto): Promise<ChatDefaultsDto>;
   /** The `[plugins]` key: the shared table and each machine's own, package name → requirement, in the file's order. */
@@ -493,7 +497,16 @@ export abstract class ProjectConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
-  abstract testModel(projectId: string, req: ModelTestRequest): Promise<ModelTestResponse>;
+  abstract detectAudio(
+    projectId: string,
+    req: ModelAudioDetectRequest,
+  ): Promise<ModelAudioDetectResponse>;
+  /** The connection test; `testRequestFor` names a tool model's own request (ModelTestRequestSource). */
+  abstract testModel(
+    projectId: string,
+    req: ModelTestRequest,
+    testRequestFor?: ModelTestRequestSource,
+  ): Promise<ModelTestResponse>;
   abstract detectProtocol(
     projectId: string,
     req: ModelProtocolDetectRequest,
@@ -507,7 +520,7 @@ export abstract class ProjectConfigStore {
   abstract updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse>;
   /**
    * One group's `[providers.<id>]` connection, merged per field; rows are never touched. The
-   * group's first key reports its connect default as `defaultOffer`; the default is untouched.
+   * group's first key may set missing defaults and reports its suggestion as `defaultOffer`.
    */
   abstract setProviderConnection(
     projectId: string,
@@ -557,6 +570,23 @@ export abstract class ProjectConfigStore {
     applyKeyToExisting: boolean,
   ): Promise<PlatformModelApplyResult>;
   abstract completeOnce(projectId: string, prompt: string): Promise<UtilityCompletion>;
+  /** The `[tools]` bindings that name a configured model, by key (an empty object when none does). */
+  abstract getToolModels(projectId: string): Promise<Record<string, ModelRefDto>>;
+  /**
+   * Binds `key` to a configured model, or with null unbinds it; answers the bindings as they now
+   * stand. A model the Project does not configure is a 400. Which keys exist, and which models
+   * a key accepts, is the binding's declarer's rule (ToolModelBindings), not this store's.
+   */
+  abstract setToolModel(
+    projectId: string,
+    key: string,
+    model: ModelRefDto | null,
+  ): Promise<Record<string, ModelRefDto>>;
+  /**
+   * The key the host resolves for one request to this model (a managed credential it refreshes,
+   * as a Session's requests get it), or undefined when the file's own connection applies.
+   */
+  abstract modelRequestApiKey(projectId: string, model: ModelRefDto): Promise<string | undefined>;
 }
 
 /**

@@ -3,8 +3,11 @@
  * itself or also uses (src/lib/shortcuts/reserved.ts).
  */
 import { describe, expect, it } from "vitest";
-import { parseChord, serializeChord } from "../src/lib/shortcuts/chord";
-import { conflictsOf, findConflicts } from "../src/lib/shortcuts/conflicts";
+import { parseChord } from "../src/lib/shortcuts/chord";
+import {
+  conflictsOf,
+  findConflicts,
+} from "@prismshadow/penguin-library-setting/web/lib/shortcuts/conflicts";
 import { SHORTCUT_COMMANDS } from "../src/lib/shortcuts/registry";
 import {
   browserCommon,

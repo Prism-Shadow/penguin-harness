@@ -34,11 +34,9 @@ export function galleryUrl(locale: "zh" | "en"): string {
   return `${GALLERY_URL}?lang=${locale}`;
 }
 
-/** The AMSP page's outside links: the SDK on npm and its source, and MMSP's own site. */
-/** Where the Plugins page reads its packages: this repository's plugins/ directory. */
-export const PLUGINS_SOURCE = `${REPO_URL}/tree/main/plugins`;
 /** Where the Benchmarks and Leaderboards pages read their files. */
 export const BENCHMARK_REPO_URL = "https://github.com/Prism-Shadow/penguin-harness-benchmark";
+/** The AMSP page's outside links: the SDK on npm and its source, and MMSP's own site. */
 export const AMSP_NPM_URL = "https://www.npmjs.com/package/@prismshadow/amsp";
 export const AMSP_SOURCE_URL = `${REPO_URL}/tree/main/packages/amsp`;
 export const MMSP_URL = "https://mmsp.penguin.ooo/";
@@ -128,12 +126,6 @@ export interface DesktopInstaller {
   variant: string;
 }
 
-/** Named separately: the first-launch FAQ's chmod command quotes this exact file name. */
-const LINUX_APPIMAGE: DesktopInstaller = {
-  file: "penguin-desktop-linux-x86_64.AppImage",
-  variant: "AppImage",
-};
-
 /** Installers per platform card, in display order. */
 export const DESKTOP_INSTALLERS: Record<"mac" | "windows" | "linux", DesktopInstaller[]> = {
   mac: [
@@ -141,16 +133,11 @@ export const DESKTOP_INSTALLERS: Record<"mac" | "windows" | "linux", DesktopInst
     { file: "penguin-desktop-darwin-x64.dmg", variant: "Intel" },
   ],
   windows: [{ file: "penguin-desktop-win32-x64.exe", variant: "x64" }],
-  linux: [LINUX_APPIMAGE, { file: "penguin-desktop-linux-amd64.deb", variant: "deb" }],
+  linux: [
+    { file: "penguin-desktop-linux-x86_64.AppImage", variant: "AppImage" },
+    { file: "penguin-desktop-linux-amd64.deb", variant: "deb" },
+  ],
 };
 
 /** Checksum list covering every desktop installer of a release. */
 export const DESKTOP_SHA256SUMS = "SHA256SUMS.desktop";
-
-/**
- * The one first-launch fix the desktop builds still need (the download page FAQ):
- * restoring the execute bit browsers strip from a downloaded AppImage. macOS is
- * Developer ID signed and notarized and Windows is Authenticode signed, so neither
- * has anything to unblock. Language-neutral, like the install commands above.
- */
-export const LINUX_APPIMAGE_CHMOD_CMD = `chmod +x ${LINUX_APPIMAGE.file}`;

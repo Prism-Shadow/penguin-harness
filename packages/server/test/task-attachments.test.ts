@@ -27,8 +27,8 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
-import { MAX_ATTACHMENT_COUNT } from "../src/services/task-attachments.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
+import { MAX_ATTACHMENT_COUNT } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -235,6 +235,34 @@ describe("task input file attachments", () => {
     });
     expect(res.status).toBe(202);
     await waitFor(() => runs.length === 1);
+
+    const overLimit = await api.post(`/api/sessions/${SID}/tasks`, {
+      input: [
+        {
+          type: "file",
+          fileName: "over.bin",
+          dataUrl: `data:application/octet-stream;base64,${Buffer.alloc(
+            uploadLimits.attachmentMaxMb * 1024 * 1024 + 1,
+          ).toString("base64")}`,
+        },
+      ],
+    });
+    expect(overLimit.status).toBe(413);
+  });
+
+  it("an inline image over its own cap is a 413, and the cap does not follow the attachment limit", async () => {
+    // Each image is bounded separately and far lower: the model is sent the picture itself,
+    // and providers refuse images far smaller than an attachment may be. Raising the
+    // attachment ceiling must not raise this one.
+    const me = (await api.get("/api/me")).clone();
+    const { uploadLimits } = (await me.json()) as { uploadLimits: { imageMaxMb: number } };
+    const oversize = Buffer.alloc(uploadLimits.imageMaxMb * 1024 * 1024 + 1).toString("base64");
+    const res = await api.post(`/api/sessions/${SID}/tasks`, {
+      input: [{ type: "image_url", imageUrl: `data:image/png;base64,${oversize}` }],
+    });
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("image_too_large");
+    expect(runs).toHaveLength(0);
   });
 
   it("goal mode rejects attachments before anything is written", async () => {
@@ -280,6 +308,64 @@ describe("task input file attachments", () => {
     });
     expect(res.status).toBe(413);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("too_many_files");
+    await expect(fs.access(dir)).rejects.toThrow();
+    expect(runs).toHaveLength(0);
+  });
+
+  it("more than the per-request total size is a 413 and writes nothing", async () => {
+    // Two files, each individually legal, that together cross the aggregate cap: the per-file
+    // check alone would let this through and land both on disk.
+    const half = Buffer.alloc(Math.floor(TEST_TOTAL_BYTES / 2) + 1).toString("base64");
+    const res = await api.post(`/api/sessions/${SID}/tasks`, {
+      input: [
+        {
+          type: "file",
+          fileName: "a.bin",
+          dataUrl: `data:application/octet-stream;base64,${half}`,
+        },
+        {
+          type: "file",
+          fileName: "b.bin",
+          dataUrl: `data:application/octet-stream;base64,${half}`,
+        },
+      ],
+    });
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+      "payload_too_large",
+    );
+    await expect(fs.access(dir)).rejects.toThrow();
+    expect(runs).toHaveLength(0);
+  });
+
+  it("images spend the per-request total with the files: together over it is a 413 and writes nothing", async () => {
+    // An image lands in the scratchpad beside the files, so a legal file plus a legal image
+    // that together cross the total are refused like two files would be.
+    const half = Buffer.alloc(Math.floor(TEST_TOTAL_BYTES / 2) + 1).toString("base64");
+    for (const body of [
+      {
+        input: [
+          {
+            type: "file",
+            fileName: "a.bin",
+            dataUrl: `data:application/octet-stream;base64,${half}`,
+          },
+          { type: "image_url", imageUrl: `data:image/png;base64,${half}` },
+        ],
+      },
+      {
+        input: [
+          { type: "image_url", imageUrl: `data:image/png;base64,${half}` },
+          { type: "image_url", imageUrl: `data:image/png;base64,${half}` },
+        ],
+      },
+    ]) {
+      const res = await api.post(`/api/sessions/${SID}/tasks`, body);
+      expect(res.status).toBe(413);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+        "payload_too_large",
+      );
+    }
     await expect(fs.access(dir)).rejects.toThrow();
     expect(runs).toHaveLength(0);
   });

@@ -9,15 +9,19 @@
  * by truncating the name while the glyph and the × keep their width, so the close target stays
  * where the pointer expects it.
  *
+ * A tab whose app sounds, or is muted, wears its speaker (`audio`, `AudioToggle`) just before the
+ * ×, as a browser tab does; a click on it mutes or unmutes and selects nothing.
+ *
  * The strip keeps the shown tab in view (a half-clipped active tab reads as a stray × at the
  * strip's edge), and a wheel over it scrolls it sideways. What a drag does to the tabs is the
  * caller's: it spreads its pointer handlers on the strip and reads the tabs back by their
  * `data-tab-id`, which is why the strip's node can be shared through `stripRef`.
  */
 import { useEffect, useRef } from "react";
-import type { HTMLAttributes, ReactNode, RefObject } from "react";
+import type { DragEventHandler, HTMLAttributes, ReactNode, RefObject } from "react";
 import { CloseIcon } from "../../icons/marks/marks";
 import { Dot } from "../../icons/dot/dot";
+import { AudioToggle, type AudioToggleProps } from "../../shell/audio-toggle/audio-toggle";
 
 export interface DockTabItem {
   /** Stable id: the tab's `data-tab-id`, and what `onSelect` / `onClose` receive. */
@@ -26,8 +30,12 @@ export interface DockTabItem {
   /** The hover hint; the label when omitted. One that says more than the label shows over it in full. */
   title?: string;
   glyph: ReactNode;
+  /** Starts a native drag when the host can move this tab between panes. */
+  onDragStart?: DragEventHandler<HTMLDivElement>;
   /** An attention dot beside the name (a pending approval behind the tab). */
   badge?: boolean;
+  /** The app's speaker, while it sounds or is muted. */
+  audio?: Omit<AudioToggleProps, "size" | "coarse">;
   /** The ×'s verb: its tooltip, and with the label its accessible name. */
   closeLabel: string;
   /** The shortcut that runs the same close, named after the verb in the ×'s tooltip. */
@@ -53,10 +61,12 @@ export function DockTabButton({
 }: DockTabButtonProps) {
   return (
     <div
+      draggable={tab.onDragStart ? true : undefined}
+      onDragStart={tab.onDragStart}
       data-testid="dock-tab"
       data-tab-id={tab.key}
       data-active={active}
-      className={`flex ${coarse ? "h-8" : "h-6"} max-w-44 items-center rounded-md pr-0.5 transition-colors duration-150 ${
+      className={`flex ${coarse ? "h-8" : "h-7"} max-w-44 items-center rounded-md pr-0.5 transition-colors duration-150 ${
         active
           ? "bg-control-selected text-fg"
           : "text-fg-muted hover:bg-control-hover hover:text-fg"
@@ -77,6 +87,7 @@ export function DockTabButton({
         <span className="min-w-0 truncate">{tab.label}</span>
         {tab.badge === true && <Dot tone="attention" />}
       </button>
+      {tab.audio !== undefined && <AudioToggle {...tab.audio} size="tab" coarse={coarse} />}
       <button
         type="button"
         data-tooltip={
@@ -87,7 +98,7 @@ export function DockTabButton({
         aria-label={`${tab.closeLabel}: ${tab.label}`}
         data-testid="dock-tab-close"
         onClick={onClose}
-        className={`flex ${coarse ? "h-6 w-6" : "h-4 w-4"} shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors duration-150 hover:text-fg`}
+        className={`flex ${coarse ? "h-6 w-6" : "h-5 w-5"} shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors duration-150 hover:text-fg`}
       >
         <CloseIcon size={10} />
       </button>
@@ -122,8 +133,11 @@ export function DockTabs({
 
   // The shown tab keeps itself in view: with many tabs the strip scrolls. It follows the shown
   // tab and the strip's lineup, not every render — a re-render for a new title must not pull a
-  // strip the user scrolled back to the shown tab.
-  const lineup = tabs.map((tab) => tab.key).join("\n");
+  // strip the user scrolled back to the shown tab. A speaker coming or going counts as a lineup
+  // change: it widens or narrows its tab, which can push the shown tab's × out of the strip.
+  const lineup = tabs
+    .map((tab) => (tab.audio === undefined ? tab.key : `${tab.key} +audio`))
+    .join("\n");
   useEffect(() => {
     if (active === null) return;
     ref.current

@@ -4,38 +4,48 @@
  * the pricing/balance types. Declared apart from what implements them — the server's
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
+import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { UsageRates } from "@prismshadow/penguin-core/usage-cost";
+import type { OffPeakDiscount } from "./model-catalog/catalog.js";
 
 // ---------------------------------------------------------------------------
 // Pricing (per-model list price and its promotion fractions)
 // ---------------------------------------------------------------------------
 
-export interface PricingRates {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * A row's prices as the cost formula reads them: text prices in USD per million Tokens, the
+ * optional per-modality overrides and the per-call tool price (core's `UsageRates`).
+ */
+export type PricingRates = UsageRates;
 
 /** Peak/off-peak pricing. */
 export interface TieredRates {
   peak: PricingRates;
   offPeak: PricingRates;
+  /**
+   * The schedule that decides which of the two a record ran at, when the Project prices the row
+   * on one: the platform's stored schedule for the row, else the catalog's while the row stores
+   * the catalog's price. Absent when the two tiers are one price.
+   */
+  schedule?: OffPeakDiscount;
 }
 
-/** From packages/server (services/platform-auth-types.ts): the pricing unit row. */
-export interface PlatformCatalogPricing {
+/**
+ * From packages/server (services/platform-auth-types.ts): a platform model's whole price table —
+ * the three text prices and, where the platform states them, its `image` / `video` / `audio`
+ * prices and the per-call `tool` price, the same shape as a row's ModelPricingDto. A Project
+ * stores it as it comes (pricingTableOf).
+ */
+export interface PlatformCatalogPricing extends UsageRates {
   unit: "usd_per_mtok";
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
 }
 
-/** One model's stored price (from .project_config.toml's `[models.<id>]`). */
-export interface ModelPricingDto {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * One model's stored price (from .project_config.toml's `[models.pricing]`): the three text
+ * prices, and its `image` / `video` / `audio` / `tool` tables where the row has them.
+ */
+export type ModelPricingDto = UsageRates;
 
 // ---------------------------------------------------------------------------
 // The platform catalog (platform-auth-types.ts's normalized shapes)
@@ -46,6 +56,8 @@ export interface PlatformCatalogModel {
   modelId: string;
   displayName: string;
   contextWindow: number;
+  /** The model's own output-token limit when the platform reports one; stored on the row as `max_output_tokens`. */
+  maxOutputTokens?: number;
   supportsVision: boolean;
   /**
    * List price, which is what a Project stores: the platform's `listPricing` when it runs a
@@ -54,6 +66,11 @@ export interface PlatformCatalogModel {
   pricing: PlatformCatalogPricing;
   /** Fraction off `pricing` the platform is running (0.5 = half price); absent when none. */
   discount?: number;
+  /**
+   * The platform's peak/off-peak schedule for the model: `pricing` is then its PEAK list price,
+   * and the rate comes off outside the windows. Absent when the model has one price all day.
+   */
+  offPeak?: OffPeakDiscount;
   baseUrl: string;
   clientType: "mmsp";
 }
@@ -68,6 +85,12 @@ export interface PlatformModelApplyResult {
   added: number;
   updated: number;
   applied: number;
+  /**
+   * The ids of the group's built-in presets (retired ones never) the table lacks and the
+   * platform's catalog did not list, so the merge could not add them: "Add new models" can.
+   * Absent when there are none.
+   */
+  unlisted?: string[];
   defaultOffer?: DefaultModelOffer;
 }
 
@@ -80,6 +103,11 @@ export interface ModelInfo {
   provider: string;
   /** Upstream model id (the request id actually sent to MMSP); paired with `provider` forms the entry's unique key. */
   modelId: string;
+  /**
+   * False for a model the catalog marks as a tool model (an image, speech or web model a plugin's
+   * tool binds): the chat model pickers do not offer it. Absent for every other model.
+   */
+  chatEligible?: boolean;
   /**
    * Display name: explicit TOML field (user-edited) takes priority, then the built-in catalog;
    * falls back to unset (frontend shows modelId). The empty string is reported as such and
@@ -99,11 +127,13 @@ export interface ModelInfo {
    * supported. The catalog is not consulted.
    */
   vision?: boolean;
+  /** Read-only chat capability of this connection. Only reported when supported (PRFC-0041). */
+  audio?: boolean;
   /**
    * Per-model max output tokens (TOML `max_tokens` annotation; user-only, never preset by the
    * built-in catalog): when set it wins over the Agent's `system_config.model.max_tokens`;
-   * unset = inherit the Agent value. Lets a small-context model cap its output below the
-   * seeded per-Agent default (32000), which cannot fit into e.g. a 32k context window.
+   * unset = inherit the Agent value. Either way each request is still clamped to the row's
+   * `max_output_tokens` and to what its context window has left.
    */
   maxTokens?: number;
   /**
@@ -113,9 +143,27 @@ export interface ModelInfo {
    * unset = off. Models without a fast tier reject requests carrying it.
    */
   fastMode?: boolean;
+  /**
+   * The row's own `thinking_levels` override as stored: the levels its pickers offer, a subset of
+   * `thinking.derived`. Absent = no override (the pickers offer the derived levels).
+   */
+  thinkingLevels?: ThinkingLevelName[];
+  /**
+   * What the row's thinking-level pickers offer, from MMSP for the row's effective client and
+   * endpoint. Absent from a server that predates per-model levels, and where MMSP routes nothing:
+   * the pickers then offer the generic ladder.
+   */
+  thinking?: ModelThinkingDto;
   pricing?: ModelPricingDto;
   /** Running promotion for this row — a fraction in (0, 1) off `pricing`, which is the list price — read from web.db. Absent when the row has none. */
   discount?: number;
+  /**
+   * The platform's peak/off-peak schedule this row is priced on (Penguin Go's sync stores it in
+   * web.db): `pricing` is its peak price, and the rate comes off outside the windows whatever
+   * the catalog says about the row. Absent when the platform sent none; a catalog schedule may
+   * still apply then, to a row that stores the catalog's price.
+   */
+  offPeak?: OffPeakDiscount;
   /**
    * Environment variable name the entry falls back to when api_key is empty (e.g.
    * ANTHROPIC_API_KEY): only for a row with no key in the file whose routed MMSP client reads
@@ -137,6 +185,22 @@ export interface ModelInfo {
   /** The connection the row is actually used with, and where each value comes from. */
   effective: ModelEffectiveConnection;
   isDefault: boolean;
+}
+
+/** A row's thinking levels, as the pickers use them. */
+export interface ModelThinkingDto {
+  /** MMSP's levels for the row: distinct effective levels low to high. Empty = no thinking parameter is sent. On a `withheld` row, the levels its client could send — what the model editor offers to opt in with. */
+  derived: ThinkingLevelName[];
+  /** The levels the pickers list: the override kept to `derived`, else `derived`; empty on a `withheld` row. Fewer than two (and no `optIn`) = no picker. */
+  levels: ThinkingLevelName[];
+  /** For each generic level, the listed level a request at it applies as (a stored level outside `levels` displays as this). */
+  appliesAs: Partial<Record<ThinkingLevelName, ThinkingLevelName>>;
+  /** The model's own default level, one of `levels`; absent where MMSP names none or the override leaves it out. */
+  defaultLevel?: ThinkingLevelName;
+  /** The row's client sends a level only once opted in (Chat Completions): by MMSP's registry row for its endpoint ("registry"), or by the row's own `thinking_levels` override ("override" — the model editor's chips then start unticked, none ticked = not sent). */
+  optIn?: "registry" | "override";
+  /** An `optIn` row not opted in: no level is sent, whatever is stored; the pickers hide. */
+  withheld?: true;
 }
 
 /** Read-only credential display: masked key and creation time; plaintext is never sent. */
@@ -176,6 +240,8 @@ export interface ModelsResponse {
   defaultModel?: ModelRefDto;
   /** Vision model used as a proxy reader for read_file (describes images when the session model has vision=false). */
   visionModel?: ModelRefDto;
+  /** The `[tools]` bindings, by key: only those naming a configured model; absent when none does. */
+  toolModels?: Record<string, ModelRefDto>;
   /**
    * When the Project's model/credential config last changed (ISO; the config file's mtime,
    * so it survives restarts). The web's auth-dead gate compares it against the last auth
@@ -215,10 +281,17 @@ export interface ModelUpdateEntry {
   clientType?: string;
   /** Whether image input (vision/multimodal) is supported; omitted = supported (not persisted). */
   vision?: boolean;
+  /** Explicit audio capability on creation. Omit to use the registry for the actual route. */
+  audioInput?: boolean;
   /** Per-model max output tokens, a positive integer (wins over the Agent config); omitted = inherit the Agent value (the annotation is cleared). */
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
   fastMode?: boolean;
+  /**
+   * The pickers' thinking levels for this row: kept to the levels derived for the row's
+   * connection, at least two; omitted, or every derived level, clears the override.
+   */
+  thinkingLevels?: ThinkingLevelName[];
   pricing?: ModelPricingDto;
   /**
    * Promotion to store for this row, a fraction in (0, 1) off `pricing`; `null` clears it. Omitted
@@ -237,11 +310,45 @@ export interface ModelUpdateEntry {
 export interface ModelsUpdateRequest {
   /** Must be included in models (matched by paired reference). */
   defaultModel?: ModelRefDto;
-  /** Vision model used as a proxy reader for read_file: must be included in models and not annotated vision=false; omitted keeps the existing value. */
-  visionModel?: ModelRefDto;
+  /** Vision model used as a proxy reader for read_file: must be included in models and not annotated vision=false; omitted keeps the existing value, null clears it. */
+  visionModel?: ModelRefDto | null;
+  /**
+   * The whole `[tools]` table, by key: present, the table becomes exactly this (each model must be
+   * included in models); omitted, the stored bindings are kept, following a renamed model and
+   * dropped with a removed one. The machine sync sends it; the models page does not.
+   */
+  toolModels?: Record<string, ModelRefDto>;
   /** Group connection changes, merged per provider; a provider absent here keeps its table. */
   providers?: Record<string, ProviderConnectionUpdate>;
   models: ModelUpdateEntry[];
+}
+
+/**
+ * One tool-model binding as `GET …/models/tool-bindings` lists it: a plugin's declaration
+ * (`ToolModelBindingsProvider.bindings`) joined with the Project's `[tools]` entry.
+ */
+export interface ToolModelBindingView {
+  /** The `[tools]` key the plugin declared. */
+  key: string;
+  /** Its name, per language. */
+  title: { en: string; zh: string };
+  /** The plugin package that declares it. */
+  package: string;
+  /** The bound model; absent when none is, or the one bound is no longer configured. */
+  model?: ModelRefDto;
+  /** The configured models the binding accepts, in the models table's order. */
+  candidates: ModelRefDto[];
+}
+
+/** GET / PATCH `…/models/tool-bindings`: every declared binding, in load order. */
+export interface ToolModelBindingsResponse {
+  bindings: ToolModelBindingView[];
+}
+
+/** PATCH `…/models/tool-bindings`: bind one key, or with `model: null` unbind it. */
+export interface ToolModelBindingUpdate {
+  key: string;
+  model: ModelRefDto | null;
 }
 
 export interface ProviderConnectionUpdate {
@@ -284,11 +391,11 @@ export interface PresetSyncResponse extends ModelsResponse {
   restored: number;
 }
 
-/** A group just became connected and the catalog names a model of that group as its connect default; the write leaves the default as it is and offers this. */
+/** After connection, open default settings or ask before switching from another group. */
 export interface DefaultModelOffer {
   /** The model offered as the default. */
   model: ModelRefDto;
-  /** The default the Project stores now, outside the group; absent when it has none. */
+  /** The default before connecting, absent if the Project had none. */
   current?: ModelRefDto;
 }
 
@@ -365,6 +472,9 @@ export interface ModelVisionDetectResponse {
   message?: string;
 }
 
+export type ModelAudioDetectRequest = ModelVisionDetectRequest;
+export type ModelAudioDetectResponse = ModelVisionDetectResponse;
+
 export interface ModelProtocolDetectRequest {
   /** Base URL to probe (as typed in the form); each probe appends its protocol path. */
   baseUrl: string;
@@ -383,8 +493,7 @@ export interface ModelProtocolDetectRequest {
 }
 
 /**
- * One probe's outcome: `served` = the route answered in an API shape (including auth
- * failures — 401/403 with a protocol-shaped body proves the route exists);
+ * One probe's outcome: `served` = the route gave evidence for the probed protocol;
  * `route_missing` = 404/405; `server_error` = 5xx (proves nothing about the path);
  * `junk` = HTML / non-JSON / JSON matching no API shape; `timeout` / `network_error` =
  * the request itself failed.
@@ -394,7 +503,7 @@ export type ProtocolProbeOutcome =
 
 /** One probe, for debugging display: the probed URL derives from baseUrl only (never contains the key). */
 export interface ModelProtocolProbeDto {
-  /** MMSP client type this probe stands for (`openai-responses` / `ant-messages` / `openai-chat`). */
+  /** MMSP client type this probe stands for. */
   clientType: string;
   /** Full URL probed (base URL + the protocol's path). */
   url: string;
@@ -404,7 +513,7 @@ export interface ModelProtocolProbeDto {
 }
 
 export interface ModelProtocolDetectResponse {
-  /** The first protocol an endpoint serves (an MMSP client type); absent when none of the three matched. */
+  /** The first protocol an endpoint serves (an MMSP client type); absent when none matched. */
   detected?: string;
   /**
    * The base URL the detected protocol answered at — the typed URL normalized (endpoint
@@ -455,6 +564,41 @@ export interface ModelBalanceAmount {
  *   without a readable balance.
  */
 export type ModelBalanceErrorCode = "unsupported" | "no_key" | "upstream_failed";
+
+/**
+ * GET /api/projects/:p/models/balance?provider=<group>[&force=1] (Project member): the account
+ * balance behind the group's API key — the stored one, or else the environment key MMSP's
+ * vendor client reads for the group's base URL (DeepSeek's DEEPSEEK_API_KEY) — read server-side
+ * from the endpoint the catalog's `balance` descriptor names. The key never reaches the browser, and
+ * neither does the vendor's own text. Like the connectivity test, a balance that cannot be read is an answer
+ * (`ok: false` with a code), not a failed request. Readings and vendor failures are cached for
+ * 60 s per Project and group, for as long as the group's key is the same; `force=1` skips the
+ * cache and refreshes it.
+ */
+export type ModelBalanceResponse = ModelBalanceReading | ModelBalanceFailure;
+
+export interface ModelBalanceReading extends ModelBalanceAmount {
+  ok: true;
+  provider: string;
+  /** Whether the account can make requests right now (DeepSeek's `is_available`); absent when the vendor does not say. */
+  available?: boolean;
+  /** Further currencies the account holds, after the one in `amount` / `currency`; absent when there is only one. */
+  others?: ModelBalanceAmount[];
+  /** When the server read it from the vendor (ISO 8601); a cached answer keeps its original time. */
+  fetchedAt: string;
+}
+
+export interface ModelBalanceFailure {
+  ok: false;
+  provider: string;
+  error: ModelBalanceErrorCode;
+  /** The vendor's HTTP status, when it answered with an error. */
+  status?: number;
+  /** English detail for logs and bug reports; the Web App words each code itself. */
+  message: string;
+  /** When the answer was settled (ISO 8601). */
+  fetchedAt: string;
+}
 
 // ---------------------------------------------------------------------------
 // The OAuth flow (model-oauth-service.ts's words and its mechanism)
@@ -511,6 +655,31 @@ export interface ModelProviderAuthToken {
 // ---------------------------------------------------------------------------
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
+
+/** One Project row's platform peak/off-peak schedule (web.db `model_off_peak`). */
+export interface ModelOffPeak {
+  provider: string;
+  modelId: string;
+  schedule: OffPeakDiscount;
+}
+
+/**
+ * Per-Project platform peak/off-peak schedules (web.db `model_off_peak`): what Penguin Go's
+ * catalog said each row it lists is billed on, as of the last authorization or sync.
+ */
+@Interface()
+export abstract class ModelOffPeakSchedules {
+  abstract get(projectId: string, provider: string, modelId: string): OffPeakDiscount | undefined;
+  abstract list(projectId: string): ModelOffPeak[];
+  /** Replaces every schedule of the Project, in one transaction. */
+  abstract replaceAll(projectId: string, rows: readonly ModelOffPeak[]): void;
+  /** Replaces the schedules of one provider group, in one transaction. */
+  abstract replaceProvider(
+    projectId: string,
+    provider: string,
+    rows: readonly ModelOffPeak[],
+  ): void;
+}
 
 /** Per-Project model promotions (web.db `model_promotions`). */
 @Interface()

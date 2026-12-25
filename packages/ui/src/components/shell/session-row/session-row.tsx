@@ -21,7 +21,12 @@
  * clipped tail by scrolling it while the row is hovered or focused, keyed on the row's
  * `data-title-reveal`.
  */
-import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import {
+  Fragment,
+  type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import { ICON_SIZE } from "../../../icon-scale";
 import {
   ActivityIcon,
@@ -35,7 +40,7 @@ import { ICONS } from "../../icons/icons";
 import { NAV_FILL } from "../../navigation/nav-list/nav-list";
 import { setDragPreview } from "../../overlays/drag-preview/drag-preview";
 import { Dropdown } from "../../overlays/dropdown/dropdown";
-import { MenuItem } from "../../overlays/menu/menu";
+import { MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 import type { AnchorRect } from "../../overlays/portal-panel/context-menu";
 import { useRowContextMenu } from "../../overlays/portal-panel/use-row-context-menu";
 
@@ -49,6 +54,8 @@ export interface RowActionItem {
   glyph: string;
   /** Destructive: the danger ink on the menu row and on the hover button's hover. */
   danger?: boolean;
+  /** Starts another group in the menu: a rule is drawn above its row. */
+  separated?: boolean;
   onSelect: () => void;
 }
 
@@ -77,8 +84,10 @@ export function RowHoverActions({
   actions,
   moreLabel,
   onMore,
+  moreFirst = false,
 }: {
   actions: readonly RowActionItem[];
+  moreFirst?: boolean;
   /** The "more" button's name and hint. */
   moreLabel: string;
   /** Opens the row's menu anchored at the "more" button's own box. */
@@ -88,8 +97,23 @@ export function RowHoverActions({
     const r = e.currentTarget.getBoundingClientRect();
     onMore({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
   };
+  const more = (
+    <button
+      type="button"
+      data-tooltip={moreLabel}
+      aria-label={moreLabel}
+      aria-haspopup="menu"
+      onClick={openMore}
+      className={`${ROW_HOVER_BUTTON} hover:text-fg`}
+    >
+      {/* Hairline-stroke dots vanish at this size, so the ellipsis is drawn filled: the stroke
+            rides on top of the fill, landing the dots at the other glyphs' weight. */}
+      <GlyphIcon d={ICONS.ellipsis} size={ROW_ACTION_GLYPH} filled />
+    </button>
+  );
   return (
     <>
+      {moreFirst && more}
       {actions.map((action) => (
         <button
           key={action.id}
@@ -104,18 +128,7 @@ export function RowHoverActions({
           <GlyphIcon d={action.glyph} size={ROW_ACTION_GLYPH} />
         </button>
       ))}
-      <button
-        type="button"
-        data-tooltip={moreLabel}
-        aria-label={moreLabel}
-        aria-haspopup="menu"
-        onClick={openMore}
-        className={`${ROW_HOVER_BUTTON} hover:text-fg`}
-      >
-        {/* Hairline-stroke dots vanish at this size, so the ellipsis is drawn filled: the stroke
-            rides on top of the fill, landing the dots at the other glyphs' weight. */}
-        <GlyphIcon d={ICONS.ellipsis} size={ROW_ACTION_GLYPH} filled />
-      </button>
+      {!moreFirst && more}
     </>
   );
 }
@@ -279,7 +292,7 @@ export function SessionRow({
         // is suppressed on this row only. select-none keeps a held press from raising the text
         // selection callout on touch instead of the menu.
         {...ctx.rowProps}
-        className={`group flex select-none items-center rounded-md pr-1 transition-colors duration-150 ${
+        className={`group flex h-8 select-none items-center rounded-md pr-1 transition-colors duration-150 ${
           draggable ? "cursor-grab " : ""
         }${active ? NAV_FILL.selected : NAV_FILL.hover}`}
       >
@@ -295,7 +308,7 @@ export function SessionRow({
             if (ctx.consumeLongPressClick()) return;
             onOpen();
           }}
-          className="flex min-w-0 flex-1 items-center gap-1.5 px-2.5 py-1.5 text-left"
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2.5 text-left"
         >
           {agent && (
             <span
@@ -373,14 +386,16 @@ export function SessionRow({
           button={null}
         >
           {menuActions.map((action) => (
-            <MenuItem
-              key={action.id}
-              density="sm"
-              glyph={action.glyph}
-              label={action.label}
-              danger={action.danger === true}
-              onSelect={fromMenu(action)}
-            />
+            <Fragment key={action.id}>
+              {action.separated === true && <MenuSeparator />}
+              <MenuItem
+                density="sm"
+                glyph={action.glyph}
+                label={action.label}
+                danger={action.danger === true}
+                onSelect={fromMenu(action)}
+              />
+            </Fragment>
           ))}
         </Dropdown>
       </div>

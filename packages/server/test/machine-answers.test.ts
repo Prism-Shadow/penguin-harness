@@ -24,9 +24,9 @@ import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MachineAnswers } from "../src/machines/answer-cache.js";
-import { SERVER_PROXY_PREFIX, machinesProxy } from "../src/machines/proxy.js";
-import type { ProxyTarget } from "../src/machines/proxy.js";
+import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
+import { SERVER_PROXY_PREFIX, machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
+import type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

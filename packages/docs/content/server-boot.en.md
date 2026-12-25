@@ -24,13 +24,13 @@ Four mechanisms start the server. All of them converge: the same env vars drive 
 | Direct | `node dist/index.js` (`start` in `server/package.json`) |
 | CLI (`penguin server` / `penguin web`) | Sets `PORT`/`HOST` and exports `PENGUIN_CLI_ENTRY`, then runs the server as a **supervised child process** that imports `@prismshadow/penguin-server` |
 | CLI auto-start | A CLI command that finds no running server spawns a detached `server` subcommand with `PORT=0` and attaches once the root's lock is live |
-| Desktop | `utilityProcess.fork` launches a separate server process with the server's env injected |
+| Desktop | When no server holds the data root, `utilityProcess.fork` launches a separate server process with the server's env injected; otherwise the app connects to the running one |
 
-The supervised child runs as `node <entry> server …`, marked `PENGUIN_SERVE_CHILD=1` and told `PENGUIN_SUPERVISED=1`. The parent forwards the terminal's signals, exits with the child's code, and relaunches the child when it exits with the restart code that **Restart to update** asks for. Each time it starts a child, the parent checks the data root: when a CLI has been pushed there, `<entry>` is the `penguin-hmr` loader next to the installed entry, so the child runs the pushed CLI; otherwise it is the installed entry. The child exports its own `<entry>` as `PENGUIN_CLI_ENTRY`, so once a push has landed the Agents' `penguin` and the self-update both run the pushed CLI (`penguin update` finds the installation from the loader beside the installed entry). Auto-start goes through the same parent, so a server started that way also runs the pushed CLI. A dev run through tsx cannot be re-spawned by node, so the CLI imports the server in-process instead. `penguin web` additionally polls for readiness and opens the browser.
+The supervised child runs as `node <entry> server …`, marked `PENGUIN_SERVE_CHILD=1` and told `PENGUIN_SUPERVISED=1`. The parent forwards the terminal's signals, exits with the child's code, and relaunches the child when it exits with the restart code that **Restart to update** asks for. A dev run through tsx cannot be re-spawned by node, so the CLI imports the server in-process instead. `penguin web` additionally polls for readiness and opens the browser.
 
 Auto-start output goes to `<root>/logs/server-auto-<date>.log`.
 
-The desktop process injects `PENGUIN_HOME`, `HOST`, `PORT`, `PENGUIN_DESKTOP_TOKEN` and `PENGUIN_PORT_FILE` via env, plus `PENGUIN_WEB_DIST` and `PENGUIN_CLI_ENTRY` when the app pins them. The process it forks runs the pushed CLI's server when the data root has one, with `PENGUIN_CLI_ENTRY` set to the `penguin-hmr` loader bundled beside the app's CLI, and otherwise the server bundled with the app.
+The desktop process injects `PENGUIN_HOME`, `HOST`, `PORT` and `PENGUIN_PORT_FILE` via env, plus `PENGUIN_WEB_DIST` and `PENGUIN_CLI_ENTRY` when the app pins them. None of it changes how the server behaves: a server the app started is the same as one started by `penguin server`, and the app reaches either the same way, with a session it mints into the data root and the desktop link (`GET /api/desktop/link`).
 
 > [!NOTE]
 > The server's own configuration comes from environment variables only (`server/src/config.ts`). `system_config.yaml` is agent-level state, read when a Session runs; it plays no part in server boot.
@@ -154,7 +154,7 @@ createInner
 
 A plugin is a set of modules: the unit the harness itself is built from, written the same way. Plugin code uses `@Component` / `@Module` classes with `@Use` / `@Provide` / `@Bind` fields.
 
-A package's manifests are generated, not written. The package's build runs `gen-ifaces` over its own tsconfig and ships the resulting `ifaces.json` beside its `package.json`. That table is the package's module payload, and a package is a plugin by being listed in a Project's `[plugins]` table.
+A package's manifests are generated, not written. The package's build runs `penguin-kit build` over its own tsconfig and ships the resulting `ifaces.json` beside its `package.json`. That table is the package's module payload, and a package is a plugin by being listed in a Project's `[plugins]` table.
 
 The default export is `{ modules?: [<class>, …], replaces?: [<class>, …] }`:
 
@@ -169,7 +169,7 @@ Split by frequency:
 
 | Moment | Frequency | What happens |
 | --- | --- | --- |
-| Load | Once per App | The platform's `create()` reads the closure, the union of every Project's `[plugins]` table. It activates the generation those tables resolve to against the plugin store (`<data root>/plugins/current`, pointed back when the boot fails), resolves each specifier in it and imports it, reads the `ifaces.json` beside its `package.json` (absent = no modules), and checks each class the default export names against its manifest there. An entry an earlier App imported from the same, unchanged file is reused instead of imported again. A package that names classes without a table (never built), or one whose class and table disagree (a stale build), is skipped with its reason, which the Project's plugin list reports; a Project whose `.project_config.toml` cannot be read or parsed contributes nothing |
+| Load | Once per App | The platform's `create()` reads the closure, the union of every Project's `[plugins]` table. It resolves each specifier (from the data root's `plugins/` prefix, the plugins shipped with the version being booted, or the installation) and imports it, reads the `ifaces.json` beside its `package.json` (absent = no modules), and checks each class the default export names against its manifest there. An entry an earlier App imported from the same, unchanged file is reused instead of imported again. A package that names classes without a table (never built), or one whose class and table disagree (a stale build), is skipped with its reason, which the Project's plugin list reports; a Project whose `.project_config.toml` cannot be read or parsed contributes nothing |
 | Check + create | Once per App | The platform adds the plugin modules to its tree; the whole tree is checked as data first (requirements resolved by signature, contributions validated against their slots), then created in dependency order — so a module is created fresh per boot, per hot swap and per re-assembly |
 | Dispose | Once per App | A module's `effect()` registrations run in reverse creation order when the App is disposed; nothing of a plugin survives into the next generation |
 

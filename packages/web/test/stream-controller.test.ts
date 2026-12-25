@@ -78,6 +78,8 @@ import {
   imageUrlMessage,
   partialText,
   partialToolCallOutput,
+  requestBegin,
+  requestEnd,
   sessionMeta,
   thinkingMessage,
   tokenUsage,
@@ -105,7 +107,11 @@ import {
   TAIL_UNITS,
   createStreamController,
 } from "../src/lib/amsp/stream-controller";
-import type { HistoryTransfer, StreamController } from "../src/lib/amsp/stream-controller";
+import type {
+  HistoryTransfer,
+  StreamController,
+  StreamControllerDeps,
+} from "../src/lib/amsp/stream-controller";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import { FakeHistoryStream, deliver, progressOf, windowEvents } from "./helpers/history-stream";
 import {
@@ -138,7 +144,6 @@ interface Harness {
   controller: StreamController;
   stream: FakeHistoryStream;
   states: SessionStatus[];
-  pendingSteering: PendingSteeringInfo[][];
   returnedSteering: PendingSteeringInfo[][];
   pendingFollowUps: PendingFollowUpInfo[][];
   errors: Array<string | null>;
@@ -168,10 +173,9 @@ interface Harness {
 const isWindowRead = (q: HistoryStreamQuery) => q.kind === "tail" || q.kind === "full";
 const isOlderRead = (q: HistoryStreamQuery) => q.kind === "before";
 
-function createHarness(): Harness {
+function createHarness(over: Partial<StreamControllerDeps> = {}): Harness {
   const stream = new FakeHistoryStream();
   const states: SessionStatus[] = [];
-  const pendingSteering: PendingSteeringInfo[][] = [];
   const returnedSteering: PendingSteeringInfo[][] = [];
   const pendingFollowUps: PendingFollowUpInfo[][] = [];
   const errors: Array<string | null> = [];
@@ -184,7 +188,6 @@ function createHarness(): Harness {
     openBody: stream.openBody,
     onTransfer: (t) => transfers.push(t),
     onTaskState: (s) => states.push(s),
-    onPendingSteering: (items) => pendingSteering.push(items),
     onReturnedSteering: (items) => returnedSteering.push(items),
     onPendingFollowUps: (items) => pendingFollowUps.push(items),
     onLoading: (l) => loadings.push(l),
@@ -195,12 +198,12 @@ function createHarness(): Harness {
     onModelChange: () => {},
     onPendingChange: () => {},
     now: () => 1_000_000,
+    ...over,
   });
   return {
     controller,
     stream,
     states,
-    pendingSteering,
     returnedSteering,
     pendingFollowUps,
     errors,
@@ -293,6 +296,108 @@ describe("the running Task's live anchor is back-dated from the server's clock a
   });
 });
 
+/**
+ * A steering message sent into the running Task waits in the composer's queued tray until the
+ * agent takes it in, then its delivered bubble takes its place (pending-steering.ts):
+ * - Given a reload while it waits, it is there again once the history is on screen.
+ * - Given its delivery — the mirror losing it, then its record — the message is on screen
+ *   exactly once after every event, and the delivered copy knows it replaced the queued row.
+ * - Given a server that sends the record first, the same.
+ * - Given two delivered at one boundary, they hand over one at a time.
+ * - Given it taken back in another tab, it leaves with the next record; taken back on this page,
+ *   at once.
+ * - Given the run ending, it leaves at once (the composer takes it back).
+ */
+describe("a queued steering message gives way to its delivery in one update", () => {
+  const pending = (id: string, text: string): PendingSteeringInfo => ({
+    id,
+    text,
+    images: 0,
+    files: 0,
+  });
+  const delivery = (text: string) => userText(`[user_steering]\n${text}\n[/user_steering]`);
+  const running = (...items: PendingSteeringInfo[]): ServerEvent => ({
+    type: "task_state",
+    state: "running",
+    ...(items.length > 0 ? { pendingSteering: items } : {}),
+  });
+  /** Every copy of `text` on screen: a queued row, or the delivered bubble. */
+  const copies = (h: Harness, text: string): string[] => [
+    ...h.controller.pendingSteering.filter((p) => p.text === text).map(() => "pending"),
+    ...h.controller.model.items
+      .filter((i) => i.kind === "user_steering" && i.text === text)
+      .map(() => "delivered"),
+  ];
+  async function live(...snapshot: PendingSteeringInfo[]): Promise<Harness> {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer(running(...snapshot));
+    h.resolveLoad(HISTORY_TASK.slice(0, 2));
+    await p;
+    return h;
+  }
+
+  it("is back after a reload, from the mirror the subscription snapshot carries", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    expect(copies(h, "hold on")).toEqual(["pending"]);
+  });
+
+  it("is on screen exactly once through its delivery, and the delivered copy does not enter again", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleServer(running());
+    expect(copies(h, "hold on")).toEqual(["pending"]);
+    h.controller.handleRecord(delivery("hold on"));
+    expect(copies(h, "hold on")).toEqual(["delivered"]);
+    const item = h.controller.model.items.find((i) => i.kind === "user_steering");
+    expect(item).toMatchObject({ replacesPending: true });
+  });
+
+  it("hands over the same way when the record comes before the mirror", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleRecord(delivery("hold on"));
+    expect(copies(h, "hold on")).toEqual(["delivered"]);
+    h.controller.handleServer(running());
+    expect(copies(h, "hold on")).toEqual(["delivered"]);
+  });
+
+  it("hands over two delivered at one boundary one at a time", async () => {
+    const h = await live(pending("a", "first"), pending("b", "second"));
+    h.controller.handleServer(running(pending("b", "second")));
+    h.controller.handleRecord(delivery("first"));
+    expect([copies(h, "first"), copies(h, "second")]).toEqual([["delivered"], ["pending"]]);
+    h.controller.handleServer(running());
+    expect(copies(h, "second")).toEqual(["pending"]);
+    h.controller.handleRecord(delivery("second"));
+    expect([copies(h, "first"), copies(h, "second")]).toEqual([["delivered"], ["delivered"]]);
+  });
+
+  it("leaves with the next record when it was taken back in another tab", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleServer(running());
+    h.controller.handleRecord(assistantText("still working"));
+    expect(copies(h, "hold on")).toEqual([]);
+  });
+
+  it("leaves at once when this page took it back", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.forgetSteering("st-1");
+    expect(copies(h, "hold on")).toEqual([]);
+    // The mirror that follows agrees, and changes nothing.
+    h.controller.handleServer(running());
+    expect(copies(h, "hold on")).toEqual([]);
+  });
+
+  it("leaves at once when the run ends before delivering it", async () => {
+    const h = await live(pending("st-1", "hold on"));
+    h.controller.handleServer({
+      type: "task_state",
+      state: "idle",
+      returnedSteering: [pending("st-1", "hold on")],
+    });
+    expect(copies(h, "hold on")).toEqual([]);
+  });
+});
+
 describe("in-stream task_state is the authoritative running state (history-closing decision)", () => {
   it("subscription snapshot idle: history closes, producing the last Task's stats row", async () => {
     const h = createHarness();
@@ -338,19 +443,6 @@ describe("in-stream task_state is the authoritative running state (history-closi
     h.controller.handleServer({ type: "task_state", state: "running" });
     // History hasn't returned yet, but state is already reported.
     expect(h.states).toEqual(["running"]);
-  });
-
-  it("reports the pending-steering mirror from task_state, and its absence as empty", async () => {
-    const h = createHarness();
-    void h.controller.load();
-    h.controller.handleServer({
-      type: "task_state",
-      state: "running",
-      pendingSteering: [{ id: "st-1", text: "hold on", images: 0, files: 1 }],
-    });
-    // A later event without the field means "none left" — reported as empty, not skipped.
-    h.controller.handleServer({ type: "task_state", state: "running" });
-    expect(h.pendingSteering).toEqual([[{ id: "st-1", text: "hold on", images: 0, files: 1 }], []]);
   });
 
   it("reports steering the run handed back, so the composer can take it into its draft", async () => {
@@ -744,6 +836,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       error: null,
       errorCause: null,
       beyondTail: false,
+      held: false,
     });
     // Then each scroll to the top asks for 20 more.
     const scroll = h.controller.loadOlder();
@@ -823,6 +916,29 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
     expect(h.controller.model.items.filter((i) => i.kind === "user_text")).toHaveLength(1);
   });
 
+  it("a user image the stream carries by link and the page's reference to it draw one picture", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    const link = `/api/sessions/s1/stream-image/${"cd".repeat(32)}`;
+    const ref = "/api/sessions/s1/trace-image?file=2&ordinal=8";
+    const prompt = at(userText("what is this?"), "2026-07-05T00:00:00.000Z");
+    const sent = at(imageUrlMessage(link), "2026-07-05T00:00:00.000Z");
+    // The stream delivered the photo by link while the page was being read.
+    h.controller.handleRecord(prompt, "e1-1");
+    h.controller.handleRecord(sent, "e1-2");
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    const pagePrompt = { ...prompt, tracePosition: { fileIndex: 2, ordinal: 7 } };
+    const pageImage = {
+      ...sent,
+      payload: { ...sent.payload, image_url: ref },
+      tracePosition: { fileIndex: 2, ordinal: 8 },
+    };
+    h.resolveLoad([pagePrompt, pageImage, ...HISTORY_TASK.slice(1)], undefined, null, pageInfo());
+    await p;
+    const images = h.controller.model.items.filter((i) => i.kind === "user_image");
+    expect(images.map((i) => (i as UserImageItem).imageUrl)).toEqual([ref]);
+  });
+
   it("initial load seeds the tail window's prior stats into the tracker", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -858,6 +974,95 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
     expect(stats.stats!.tokens).toBe(1000 + 500);
   });
 
+  it("loads history by itself only up to its byte cap, then one window per request, and not held at the beginning", async () => {
+    // A Task far larger than a page: every window from its middle counts no Task, so only the
+    // bytes stop the backfill. Each window here weighs a little over 1 KB; the cap is 3 KB.
+    const h = createHarness({ autoLoadBytes: 3_000 });
+    const started = "2026-07-04T00:00:00.000Z";
+    const middle = (before: string) =>
+      pageInfo({ before, earlierTurns: 1, units: 0, taskStartedAt: started });
+    const step = (text: string, ts: string) =>
+      at(assistantText(text + " " + "x".repeat(1_000)), ts);
+    const reads = () => h.queries().filter((q) => q.kind === "before").length;
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    h.resolveLoad([step("tail", "2026-07-04T01:00:00.000Z")], undefined, null, middle("1:40"));
+    await p;
+    await flush();
+    h.resolveOlder([step("w3", "2026-07-04T00:45:00.000Z")], middle("1:30"));
+    await flush();
+    h.resolveOlder([step("w2", "2026-07-04T00:30:00.000Z")], middle("1:20"));
+    await flush();
+    // Three windows on screen weigh past 3 KB: the backfill stops with older history left.
+    expect(reads()).toBe(2);
+    expect(h.controller.older).toMatchObject({ hasMore: true, loading: false, held: true });
+
+    // A request loads exactly the window before, and the page stays held.
+    const more = h.controller.loadOlder();
+    h.resolveOlder([step("w1", "2026-07-04T00:15:00.000Z")], middle("1:10"));
+    await more;
+    await flush();
+    expect(reads()).toBe(3);
+    expect(h.controller.older).toMatchObject({ hasMore: true, held: true });
+
+    // The window that starts the Task is the beginning: nothing is held back any more.
+    const first = h.controller.loadOlder();
+    h.resolveOlder(
+      [at(userText("go"), started), step("w0", "2026-07-04T00:00:01.000Z")],
+      pageInfo({ earlierTurns: 0, units: 1 }),
+    );
+    await first;
+    await flush();
+    expect(h.controller.older).toMatchObject({ hasMore: false, held: false });
+  });
+
+  it("a Task split across two windows reads as one: the tail carries it on from its start, the window before draws no stats row", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "idle" });
+    // The tail starts partway into the Task, at the request carrying the tool's output.
+    h.resolveLoad(
+      [
+        at(requestBegin(), "2026-07-04T01:00:00.000Z"),
+        at(assistantText("all done"), "2026-07-04T01:00:01.000Z"),
+        at(requestEnd("completed"), "2026-07-04T01:00:02.000Z"),
+        at(tokenUsage(counts(900), counts(900)), "2026-07-04T01:00:02.000Z"),
+      ],
+      undefined,
+      null,
+      pageInfo({
+        before: "1:5",
+        earlierTurns: 1,
+        units: 0,
+        taskStartedAt: "2026-07-04T00:00:00.000Z",
+        prior: { ...pageInfo().prior, apiMs: 2_000 },
+      }),
+    );
+    await p;
+    // The Task's elapsed runs from when it began, the hour before the tail included.
+    expect(h.controller.model.stats.sessionElapsedMs).toBe(3_600_000 + 2_000);
+    // The window before ends partway into the same Task: it is left open, so no second row.
+    h.resolveOlder(
+      [
+        at(userText("go"), "2026-07-04T00:00:00.000Z"),
+        at(requestBegin(), "2026-07-04T00:00:01.000Z"),
+        at(
+          toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+          "2026-07-04T00:00:02.000Z",
+        ),
+        at(requestEnd("completed"), "2026-07-04T00:00:03.000Z"),
+        at(
+          toolCallOutput({ output: "ok", toolCallId: "c1", status: "completed" }),
+          "2026-07-04T00:59:59.000Z",
+        ),
+      ],
+      pageInfo({ earlierTurns: 0, units: 1 }),
+    );
+    await flush();
+    expect(h.controller.prefixItems.map((i) => i.kind)).toEqual(["user_text", "tool_call"]);
+    expect(h.controller.model.items.filter((i) => i.kind === "task_stats")).toHaveLength(1);
+  });
+
   it("an older window is prepended: frozen items ahead of the live model, unique ids, closed stats row", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -882,6 +1087,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       error: null,
       errorCause: null,
       beyondTail: false,
+      held: false,
     });
     expect(h.controller.outlineOffset).toBe(0);
     // Ids stay unique across the concatenated view (negative prefix base vs. positive live ids).
@@ -1303,16 +1509,55 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       withOrigin(at(assistantText("c1 live"), "2026-07-05T00:00:02.000Z"), "c1"),
       "e1-9",
     );
-    h.resolveOlder(SPAWN_TASK, pageInfo({ earlierTurns: 0 }));
-    await flush();
     const r2 = findToolCard(h.controller.model, [], "r2") as ToolCallItem;
+    // Even before the older window arrives, a mid-run record from c1 never hijacks r2.
     expect(r2.subagent).toBeUndefined();
-    // r2's own child speaks, opening with r2's prompt: it binds to r2.
+    expect(h.controller.model.items.filter((i) => i.kind === "subagent")).toHaveLength(0);
+    // r2's own child speaks before the older window lands: it binds to r2 immediately.
     h.controller.handleRecord(
       withOrigin(at(userText("new"), "2026-07-05T00:00:03.000Z"), "c9"),
       "e1-10",
     );
     expect(r2.subagentSessionId).toBe("c9");
+    h.resolveOlder(SPAWN_TASK, pageInfo({ earlierTurns: 0 }));
+    await flush();
+    expect(r2.subagentSessionId).toBe("c9");
+    expect(childReplies(h)).toEqual(["child history", "c1 live"]);
+  });
+
+  it("an older background child whose spawning Task lies past the 20-Task backfill never leaves a stray subagent row in the active Task", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    // 20 newest Tasks are already on screen, with older Tasks (including Task 2 that spawned c1)
+    // still before the cursor — backfill is complete without reaching Task 2.
+    h.resolveLoad(
+      turns(20, "05"),
+      undefined,
+      null,
+      pageInfo({ before: "1:10", earlierTurns: 3, units: 20 }),
+    );
+    await p;
+    expect(h.controller.older.hasMore).toBe(true);
+    expect(h.loadCalls()).toBe(1);
+
+    // c1 (spawned in Task 2, beyond the 20-Task tail) speaks live in the background.
+    h.controller.handleRecord(
+      withOrigin(
+        at(assistantText("still working in background"), "2026-07-05T01:00:00.000Z"),
+        "c1",
+      ),
+      "e1-50",
+    );
+    expect(h.controller.model.items.filter((i) => i.kind === "subagent")).toHaveLength(0);
+    expect(childReplies(h)).toEqual(["still working in background"]);
+
+    // When the user later scrolls up to the window that spawned c1, its history and live words merge.
+    const scroll = h.controller.loadOlder();
+    h.resolveOlder(SPAWN_TASK, pageInfo({ earlierTurns: 0 }));
+    await scroll;
+    expect(h.controller.model.items.filter((i) => i.kind === "subagent")).toHaveLength(0);
+    expect(childReplies(h)).toEqual(["child history", "still working in background"]);
   });
 
   it("a failed backfill surfaces on older.error, stops the backfill, and can be retried", async () => {
@@ -1330,6 +1575,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       // What failed, kept beside its words for judging whether it is a defect.
       errorCause: expect.objectContaining({ code: "test_failure" }),
       beyondTail: false,
+      held: false,
     });
     expect(h.controller.prefixItems).toHaveLength(0);
     expect(h.loadCalls()).toBe(2);
@@ -1860,7 +2106,12 @@ describe("history over the stream", () => {
     const first = h.stream.reads[0]!;
     h.stream.progress(
       first,
-      progressOf("window", 0, 0, { reason: "retrying", attempt: 2, nextAt: 1_006_000 }),
+      progressOf("window", 0, 0, {
+        reason: "retrying",
+        attempt: 2,
+        maxAttempts: 5,
+        nextAt: 1_006_000,
+      }),
     );
     h.controller.retryNow();
     expect(first.closed).toBe(true);

@@ -8,7 +8,10 @@
  * - `status` names the backend the user chose — the built-in browser, or their own Chrome with
  *   its name and the extension's version — and, when it cannot be driven, why and what to tell
  *   the user: Chrome not paired, not connected, or switched off by an admin. A server that names
- *   no backend gets the status alone.
+ *   no backend gets the status alone. A server that runs no browser module at all (its plugin's
+ *   server module stopped) gets, on any subcommand, one error line saying an administrator turns
+ *   it on; a server that predates the browser is told to update instead; a route's own 404 (a tab
+ *   the running browser does not know) stays what it is.
  * - Inside a session every call carries PENGUIN_SESSION_ID — in the body, or in the query of a
  *   GET or DELETE — so the server acts for the person driving the session (their Chrome).
  * - What only the built-in browser has (import, history), asked of the user's Chrome, says to
@@ -23,14 +26,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuiltinBrowserExecResult, BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
 import { cli } from "../src/index.js";
 import {
-  getMessages,
+  browserEn,
+  browserZh,
   localMinute,
   RETURN_LIMIT,
   renderExec,
-} from "@prismshadow/penguin-server/cli";
+} from "@penguinharness/browser-automation/cli";
+import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
-const t = getMessages("en");
+// The bundle the browser's commands receive: the host's, with the browser module's own group.
+const t = { ...browserEn, ...getMessages("en") };
 const SESSION = "session-2026-09-24-10-00-00-b10b0001";
 
 let server: FakeServer;
@@ -197,77 +203,22 @@ describe("status and tabs", () => {
     },
   );
 
-  it("status names the hosted backend, with the server's Chrome version once it has started", async () => {
-    const hosted = (chrome: Record<string, unknown>) => ({
+  it("status on a machine says where the session's browser is, and asks for no Chrome pairing", async () => {
+    routes["GET /status"] = () => ({
       body: {
-        available: true,
-        backend: "hosted",
-        backends: [{ backend: "hosted", available: true, chrome }],
+        available: false,
+        reason: "hub_disconnected",
+        backend: "builtin",
+        backends: [{ backend: "builtin", available: false, reason: "hub_disconnected" }],
         tabs: [],
         activeTabId: null,
       },
     });
-    routes["GET /status"] = () => hosted({ path: "/usr/bin/google-chrome", running: false });
-    expect(await cli(["browser", "status"])).toBe(0);
-    expect(out()).toBe("status: available · backend: hosted\ntabs: none\n");
-    stdout.length = 0;
-    routes["GET /status"] = () =>
-      hosted({ path: "/usr/bin/google-chrome", version: "140.0.7339.16", running: true });
-    expect(await cli(["browser", "status"])).toBe(0);
-    expect(out()).toBe("status: available · backend: hosted (Chrome 140.0.7339.16)\ntabs: none\n");
-  });
-
-  it.each([
-    ["hosted_no_chrome", undefined, /No Chrome was found on the machine this server runs on/],
-    [
-      "hosted_launch_failed",
-      "Running as root without --no-sandbox is not supported.",
-      /did not start\. Chrome said: Running as root without --no-sandbox is not supported\./,
-    ],
-  ])(
-    "status exits 1 when the server's own Chrome is %s, with what Chrome said",
-    async (reason, detail, note) => {
-      routes["GET /status"] = () => ({
-        body: {
-          available: false,
-          reason,
-          ...(detail !== undefined ? { detail } : {}),
-          backend: "hosted",
-          backends: [
-            {
-              backend: "hosted",
-              available: false,
-              reason,
-              ...(detail !== undefined ? { detail } : {}),
-            },
-          ],
-          tabs: [],
-          activeTabId: null,
-        },
-      });
-      expect(await cli(["browser", "status"])).toBe(1);
-      const [statusLine, noteLine] = out().split("\n");
-      expect(statusLine).toBe(`status: unavailable (${reason}) · backend: hosted`);
-      expect(noteLine).toMatch(note);
-    },
-  );
-
-  it("an action on a hosted Chrome that did not start says what Chrome printed", async () => {
-    routes["POST /tabs/active/scan"] = () => ({
-      status: 503,
-      body: {
-        error: {
-          code: "browser_unavailable",
-          message: "The Chrome on this server's machine did not start.",
-          reason: "hosted_launch_failed",
-          detail: "Running as root without --no-sandbox is not supported.",
-        },
-      },
-    });
-    expect(await cli(["browser", "scan"])).toBe(1);
-    expect(err()).toMatch(
-      /^error: browser_unavailable: .*Chrome said: Running as root without --no-sandbox is not supported\./,
-    );
+    expect(await cli(["browser", "status"])).toBe(1);
+    const [statusLine, note] = out().trimEnd().split("\n");
+    expect(statusLine).toBe("status: unavailable (hub_disconnected) · backend: builtin");
+    expect(note).toBe(`note: ${t.browser.unavailableHint("hub_disconnected")}`);
+    expect(note).not.toMatch(/Connect your Chrome|desktop app/);
   });
 
   it("status prints the browser's memory, and the server's load warning with what to do", async () => {
@@ -328,6 +279,34 @@ describe("status and tabs", () => {
     expect(out()).toContain("desktop app");
   });
 
+  it.each([["status"], ["tabs"], ["scan"]])(
+    "%s exits 1 saying the browser is off when the server runs no browser module (its routes answer 404)",
+    async (command) => {
+      // No route is set: the fake server answers 404 not_found on every browser path, as a server
+      // without the plugin's server module does, and lists the modules it runs (none).
+      expect(await cli(["browser", command])).toBe(1);
+      expect(out()).toBe("");
+      const line = stderr.join("");
+      expect(line).toContain("browser_unavailable");
+      expect(line).toContain("Settings › Plugins");
+    },
+  );
+
+  it("says the server predates the browser when it lists no plugin modules at all", async () => {
+    server.contributions = {};
+    expect(await cli(["browser", "status"])).toBe(1);
+    const line = stderr.join("");
+    expect(line).toContain("browser_unavailable");
+    expect(line).not.toContain("Settings › Plugins");
+    expect(line).toContain("update PenguinHarness");
+  });
+
+  it("keeps a route's own 404 (a tab it does not know) when the browser is running", async () => {
+    routes["GET /status"] = () => ({ body: { available: true, tabs: [], activeTabId: null } });
+    expect(await cli(["browser", "scan", "--tab", "99"])).toBe(1);
+    expect(stderr.join("")).toContain("not_found");
+  });
+
   it("tabs prints a table, and --json the response", async () => {
     routes["GET /tabs"] = () => ({ body: { tabs: [ORDERS, GOOGLE], activeTabId: 15 } });
     expect(await cli(["browser", "tabs"])).toBe(0);
@@ -340,6 +319,48 @@ describe("status and tabs", () => {
     stdout.length = 0;
     expect(await cli(["browser", "tabs", "--json"])).toBe(0);
     expect(JSON.parse(out())).toEqual({ tabs: [ORDERS, GOOGLE], activeTabId: 15 });
+  });
+
+  it("marks a page the user opened from the conversation, in the table and the status line", async () => {
+    const docs = { ...GOOGLE, id: 16, title: "Docs", userPage: true as const };
+    routes["GET /tabs"] = () => ({ body: { tabs: [ORDERS, docs], activeTabId: 12 } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n").slice(1, 3)).toEqual([
+      `*12        Your Orders  ${ORDERS.url}`,
+      `16 [user]  Docs         ${GOOGLE.url}`,
+    ]);
+    routes["GET /status"] = () => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        backends: [{ backend: "builtin", available: true }],
+        tabs: [ORDERS, docs],
+        activeTabId: 12,
+      },
+    });
+    stdout.length = 0;
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out()).toBe(
+      "status: available · backend: builtin\ntabs: *12 Your Orders | 16 [user] Docs\n",
+    );
+  });
+
+  it("tabs cuts a zh title to the same 60 columns as an English one", async () => {
+    const zh = { ...ORDERS, id: 21, title: "我的订单".repeat(10) };
+    const en = { ...GOOGLE, id: 22, title: "y".repeat(70) };
+    routes["GET /tabs"] = () => ({ body: { tabs: [zh, en], activeTabId: null } });
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    const [, zhRow, enRow] = out().split("\n");
+    // 29 zh characters (58 columns) and the ellipsis, padded to the 60-column title.
+    expect(zhRow).toBe(`21  ${"我的订单".repeat(7)}我…   ${ORDERS.url}`);
+    expect(enRow).toBe(`22  ${"y".repeat(59)}…  ${GOOGLE.url}`);
+
+    // A title of exactly 60 columns fits whole, with no ellipsis.
+    const exact = { ...ORDERS, id: 23, title: "我的订单".repeat(7) + "我的" };
+    routes["GET /tabs"] = () => ({ body: { tabs: [exact], activeTabId: null } });
+    stdout.length = 0;
+    expect(await cli(["browser", "tabs"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`23  ${exact.title}  ${ORDERS.url}`);
   });
 });
 
@@ -405,6 +426,31 @@ describe("scan", () => {
         "",
       ].join("\n"),
     );
+  });
+
+  it("reads the viewport and counts what lies beyond it; --full and --within widen or narrow it", async () => {
+    routes["POST /tabs/active/scan"] = () => ({
+      body: {
+        tab: ORDERS,
+        tabs: [ORDERS],
+        activeTabId: 12,
+        content: "<main><button>[@3]Search</button></main>",
+        offscreen: { above: 4, below: 37 },
+      },
+    });
+    expect(await cli(["browser", "scan"])).toBe(0);
+    expect(lastBody()).toEqual({});
+    expect(out().split("\n").slice(-3)).toEqual([
+      "<main><button>[@3]Search</button></main>",
+      "… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full",
+      "",
+    ]);
+    await cli(["browser", "scan", "--full"]);
+    expect(lastBody()).toEqual({ full: true });
+    await cli(["browser", "scan", "--within", "@7"]);
+    expect(lastBody()).toEqual({ within: "@7" });
+    expect(await cli(["browser", "scan", "--full", "--within", "@7"])).toBe(1);
+    expect(err()).toBe(`error: invalid_argument: ${t.browser.scanScope()}\n`);
   });
 
   it("refuses a bad --max-chars or --tab without a request", async () => {
@@ -650,6 +696,71 @@ describe("click, type, screenshot, cdp", () => {
     expect(out()).toBe("status: success   tab: 12\ndiff: 1 element changed\n");
   });
 
+  it("type takes the element's ref before the text, and only a ref there", async () => {
+    routes["POST /tabs/active/type"] = () => ({ body: execResult({}) });
+    expect(await cli(["browser", "type", "@13", "usb c hub", "--submit"])).toBe(0);
+    expect(lastBody()).toEqual({ text: "usb c hub", selector: "@13", submit: true });
+    expect(await cli(["browser", "type", "#q", "usb c hub"])).toBe(1);
+    expect(await cli(["browser", "type", "@13", "usb c hub", "--selector", "#q"])).toBe(1);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.typeTarget()}`,
+      `error: invalid_argument: ${t.browser.typeTarget()}`,
+      "",
+    ]);
+  });
+
+  it("type says what the field holds when the page changed the text, never a password", async () => {
+    routes["POST /tabs/active/type"] = () => ({
+      body: execResult({ typed: { match: "changed", value: "(555) 010-2030" } }),
+    });
+    expect(await cli(["browser", "type", "5550102030", "--selector", "#phone"])).toBe(0);
+    expect(out()).toBe(
+      'status: success   tab: 12\nfield: holds "(555) 010-2030", not exactly what was typed (the page changed it)\n',
+    );
+    routes["POST /tabs/active/type"] = () => ({ body: execResult({ typed: { match: "exact" } }) });
+    stdout.length = 0;
+    await cli(["browser", "type", "hello", "--selector", "#q"]);
+    expect(out()).toBe("status: success   tab: 12\n");
+  });
+
+  it("wait sends an element, a text or a disappearance, and prints what appeared", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "success",
+        tabId: 12,
+        waitedMs: 1240,
+        matched: { tag: "div", text: "Results" },
+      },
+    });
+    expect(await cli(["browser", "wait", ".results", "--index", "1", "--timeout", "30s"])).toBe(0);
+    expect(lastBody()).toEqual({ selector: ".results", index: 1, timeoutMs: 30_000 });
+    expect(out()).toBe('status: success   tab: 12\nwaited: div "Results" after 1.2s\n');
+    await cli(["browser", "wait", "--text", "Order placed"]);
+    expect(lastBody()).toEqual({ text: "Order placed" });
+    await cli(["browser", "wait", "--gone", ".spinner"]);
+    expect(lastBody()).toEqual({ selector: ".spinner", gone: true });
+  });
+
+  it("wait that runs out prints the error and exits 1; it needs exactly one thing to wait for", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "failed",
+        tabId: 12,
+        waitedMs: 10_000,
+        error: ".results did not appear within 10s.",
+      },
+    });
+    expect(await cli(["browser", "wait", ".results"])).toBe(1);
+    expect(out()).toBe("status: failed   tab: 12\nerror: .results did not appear within 10s.\n");
+    expect(await cli(["browser", "wait"])).toBe(1);
+    expect(await cli(["browser", "wait", "#a", "--text", "b"])).toBe(1);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      "",
+    ]);
+  });
+
   it("screenshot writes the PNG and prints its path, size and weight", async () => {
     const png = Buffer.concat([
       Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),
@@ -680,6 +791,85 @@ describe("click, type, screenshot, cdp", () => {
     expect(err().split("\n")).toEqual([
       `error: invalid_argument: ${t.browser.methodInvalid("navigate")}`,
       `error: invalid_argument: ${t.browser.paramsInvalid()}`,
+      "",
+    ]);
+  });
+});
+
+describe("resize", () => {
+  const sized = { ...ORDERS, viewport: { width: 1200, height: 660, scale: 2 } };
+
+  it("fixes the page size with its pixel ratio and prints the size the page reports", async () => {
+    routes["POST /tabs/active/viewport"] = () => ({
+      body: { tab: sized, width: 1200, height: 660, scale: 2 },
+    });
+    expect(await cli(["browser", "resize", "1200x660", "--scale", "2"])).toBe(0);
+    expect(lastBody()).toEqual({ width: 1200, height: 660, scale: 2 });
+    expect(out()).toBe(
+      `tab 12 · Your Orders · ${ORDERS.url}\nsize: 1200x660 · 2x pixels · fixed\n`,
+    );
+  });
+
+  it("fits the panel again with --fit, and with no size reads the page's size", async () => {
+    routes["POST /tabs/15/viewport"] = () => ({
+      body: { tab: GOOGLE, width: 576, height: 702, scale: 1 },
+    });
+    expect(await cli(["browser", "resize", "--fit", "--tab", "15"])).toBe(0);
+    expect(lastBody()).toEqual({ fit: true });
+    expect(await cli(["browser", "resize", "--tab", "15"])).toBe(0);
+    expect(lastBody()).toEqual({});
+    expect(
+      out()
+        .split("\n")
+        .filter((line) => line.startsWith("size:")),
+    ).toEqual([
+      "size: 576x702 · 1x pixels · fits the Browser panel",
+      "size: 576x702 · 1x pixels · fits the Browser panel",
+    ]);
+  });
+
+  it("says when the size is emulated in the user's Chrome, and when the page did not take it", async () => {
+    routes["POST /tabs/active/viewport"] = (body) =>
+      body?.width === 1920
+        ? {
+            body: {
+              tab: { ...ORDERS, viewport: { width: 1920, height: 1080, emulated: true } },
+              width: 1920,
+              height: 1080,
+              scale: 1,
+            },
+          }
+        : {
+            body: {
+              tab: { ...ORDERS, viewport: { width: 1280, height: 800 } },
+              width: 576,
+              height: 702,
+              scale: 1,
+            },
+          };
+    expect(await cli(["browser", "resize", "1920x1080"])).toBe(0);
+    expect(out()).toContain(`size: ${t.browser.sizeValue(1920, 1080, 1, "emulated")}\n`);
+    expect(await cli(["browser", "resize", "1280x800"])).toBe(0);
+    expect(out()).toContain(`note: ${t.browser.sizeNotTaken(1280, 800)}\n`);
+  });
+
+  it("refuses a malformed size, a ratio out of range, a size with --fit and --scale alone, without a request", async () => {
+    for (const args of [
+      ["resize", "1200"],
+      ["resize", "100x660"],
+      ["resize", "1200x660", "--scale", "9"],
+      ["resize", "1200x660", "--fit"],
+      ["resize", "--scale", "2"],
+    ]) {
+      expect(await cli(["browser", ...args]), args.join(" ")).toBe(1);
+    }
+    expect(browserRequests()).toEqual([]);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.sizeInvalid("1200")}`,
+      `error: invalid_argument: ${t.browser.sizeInvalid("100x660")}`,
+      `error: invalid_argument: ${t.browser.scaleInvalid("9")}`,
+      `error: invalid_argument: ${t.browser.sizeAndFit()}`,
+      `error: invalid_argument: ${t.browser.scaleWithoutSize()}`,
       "",
     ]);
   });
@@ -972,6 +1162,34 @@ describe("errors", () => {
     expect(err()).toBe(`error: browser_unavailable: ${paused}\n`);
   });
 
+  it("status inside a session says who operates its pages; a command while the user holds them says to wait", async () => {
+    process.env.PENGUIN_SESSION_ID = SESSION;
+    const leased = (control: "agent" | "user") => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        tabs: [ORDERS],
+        activeTabId: 12,
+        leases: [{ sessionId: SESSION, tabIds: [12], control, allowWhileDriving: false }],
+      },
+    });
+    routes["GET /status"] = () => leased("agent");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("agent")}`);
+
+    stdout.length = 0;
+    routes["GET /status"] = () => leased("user");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("user")}`);
+
+    routes["POST /tabs/active/scan"] = () => ({
+      status: 409,
+      body: { error: { code: "user_in_control", message: "The user took control." } },
+    });
+    expect(await cli(["browser", "scan"])).toBe(1);
+    expect(err()).toBe(`error: user_in_control: ${t.browser.userInControl()}\n`);
+  });
+
   it("import or history asked of the user's Chrome says to sign in there instead", async () => {
     const refused = {
       status: 405,
@@ -1007,7 +1225,7 @@ describe("errors", () => {
 
 describe("output in Chinese", () => {
   it("puts every figure of the load into the zh line, and every warning into one sentence", () => {
-    const zh = getMessages("zh");
+    const zh = { ...browserZh, ...getMessages("zh") };
     const memory = zh.browser.memoryLine("2.1 GB", 7, { free: "3.2 GB", total: "16.0 GB" });
     for (const figure of ["2.1 GB", "7", "3.2 GB", "16.0 GB"]) expect(memory).toContain(figure);
     // The first sentence (up to the full-width stop) carries each warning's own clause.
@@ -1018,7 +1236,7 @@ describe("output in Chinese", () => {
   });
 
   it("labels the exec lines in the zh dictionary", () => {
-    const zh = getMessages("zh");
+    const zh = { ...browserZh, ...getMessages("zh") };
     expect(
       renderExec(execResult({ value: 3, diff: { changed: 2 }, transients: ["已加入购物车"] }), zh, {
         alwaysReturn: true,

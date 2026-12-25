@@ -37,9 +37,13 @@ import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow
 import type {
   ApprovalContext,
   ApproveFn,
+  BackgroundCommandInfo,
+  BackgroundSubagentInfo,
   RunCutoff,
   SubagentHandle,
   ThinkingLevelName,
+  ToolCallListing,
+  ToolDetachResult,
 } from "../../../interfaces/index.js";
 import type { ToolResult } from "../types.js";
 import { CappedTextBuffer, WakeSignal } from "../background/index.js";
@@ -115,6 +119,7 @@ export class ManagedSubagentSession {
   constructor(handle: SubagentHandle, opts?: { resumeAgentId?: string }) {
     this.handle = handle;
     this.resumeAgentId = opts?.resumeAgentId;
+    this.handle.onSubagentState?.(() => this.notifyState());
   }
 
   /**
@@ -174,9 +179,32 @@ export class ManagedSubagentSession {
     this.isRunning = true;
     this.exitInfo = null;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
+    this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
     this.notifyState();
     this.settled = this.pump(messages, this.runCtrl);
+  }
+
+  /** The text the current (or last) round was started with; empty before any round or for a round started without text. */
+  private roundText = "";
+
+  /**
+   * What the current (or last) round was asked to do: the text it was started with. A
+   * completion report armed by a call that did not start the round (a poll moved to the
+   * background) labels the report with it, so the notice names the work, not the poll.
+   */
+  get roundPrompt(): string {
+    return this.roundText;
+  }
+
+  /**
+   * Makes the round in flight report its completion even though the host started it (see
+   * startRun's suppressDoneReport): the model has just put its own stake in it — steered it,
+   * or was waiting on it when the user moved the wait to the background — and was told the
+   * result will arrive on its own. No-op when idle; an abort later still silences it.
+   */
+  claimRoundReport(): void {
+    if (this.isRunning) this.reportCurrentRun = true;
   }
 
   /** Resolves once the current round has finished writing, its release after a kill included. */
@@ -206,6 +234,7 @@ export class ManagedSubagentSession {
     // (the input_subagent call's own result, or the panel the user pressed stop on): the
     // settling round must not additionally fire a completion report at the parent.
     this.reportCurrentRun = false;
+    for (const req of [...this.approvals]) this.settle(req, "deny");
     this.runCtrl?.abort();
     return true;
   }
@@ -215,6 +244,42 @@ export class ManagedSubagentSession {
     if (this.killed || !this.handle.setThinkingLevel) return false;
     this.handle.setThinkingLevel(level);
     return true;
+  }
+
+  /** Executing tool calls of this child Session (or a nested child when `targetSessionId` is given). */
+  listToolCalls(targetSessionId?: string): ToolCallListing[] {
+    if (this.killed) return [];
+    return this.handle.listToolCalls?.(targetSessionId) ?? [];
+  }
+
+  /** Background command processes owned by this child Session (or a nested child when `targetSessionId` is given). */
+  listBackgroundCommands(targetSessionId?: string): BackgroundCommandInfo[] {
+    if (this.killed) return [];
+    return this.handle.listBackgroundCommands?.(targetSessionId) ?? [];
+  }
+
+  /** Kills one background command process of this child Session (or a nested child when `targetSessionId` is given). */
+  killBackgroundCommand(processId: string, targetSessionId?: string): boolean {
+    if (this.killed) return false;
+    return this.handle.killBackgroundCommand?.(processId, targetSessionId) ?? false;
+  }
+
+  /** Detaches one executing tool call of this child Session (or a nested child when `targetSessionId` is given). */
+  detachToolCall(toolCallId: string, targetSessionId?: string): ToolDetachResult {
+    if (this.killed) return "not_running";
+    return this.handle.detachToolCall?.(toolCallId, targetSessionId) ?? "not_running";
+  }
+
+  /** Live nested subagent child sessions owned by this child Session. */
+  listNestedSubagents(): BackgroundSubagentInfo[] {
+    if (this.killed) return [];
+    return this.handle.listBackgroundSubagents?.() ?? [];
+  }
+
+  /** Aborts one nested subagent child session's current run. */
+  abortNestedSubagentRun(childSessionId: string): boolean {
+    if (this.killed) return false;
+    return this.handle.abortBackgroundSubagentRun?.(childSessionId) ?? false;
   }
 
   // Run-state observer (host liveness): fired on every isRunning flip — startRun and the
@@ -256,9 +321,9 @@ export class ManagedSubagentSession {
     this.wakeSignal.notify();
   }
 
-  // Settle watcher (run_in_background completion reports): fires at the end of EVERY round of a
-  // background-launched session (later input_subagent rounds included), until disarmed. A kill
-  // by an explicit per-run abort stays silent — the aborter reads the outcome directly.
+  // Settle watcher (completion reports of a session left running unattended): once armed, fires
+  // at the end of EVERY round (later input_subagent rounds included), until disarmed. A round
+  // ended by an explicit per-run abort stays silent — the aborter reads the outcome directly.
   private settleWatcher: (() => void) | null = null;
 
   /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. */
@@ -270,6 +335,15 @@ export class ManagedSubagentSession {
   /** Disarms the completion-report watcher (deliberate kill / dispose). */
   clearSettleWatcher(): void {
     this.settleWatcher = null;
+  }
+
+  /**
+   * Whether the round in flight will end with a completion report: running, with the watcher
+   * armed and this round not silenced (a host-started round, see startRun). The parent is
+   * then still owed a result, so it is not quiescent (see Session.hasOutstandingBackgroundWork).
+   */
+  get reportsRound(): boolean {
+    return this.isRunning && !this.killed && this.settleWatcher !== null && this.reportCurrentRun;
   }
 
   /** Attaches the standing approval sink of a background launch (see persistentApprove) and drains anything already queued. */
@@ -343,11 +417,17 @@ export class ManagedSubagentSession {
     };
   }
 
-  /** Cleanup: aborts the current run, denies pending approvals, releases child Session resources; idempotent. */
-  kill(): void {
+  /**
+   * Cleanup: aborts the current run, denies pending approvals, releases child Session resources;
+   * idempotent. `reason` is the abort reason the run sees (a server shutdown's makes its Trace
+   * record `server_shutdown`); the child's own children are ended with it first, so they record
+   * the same cause.
+   */
+  kill(reason?: unknown): void {
     if (this.killed) return;
     this.killed = true;
-    this.abortCtrl.abort();
+    if (reason !== undefined) void this.handle.disposeSubagents?.(reason).catch(() => {});
+    this.abortCtrl.abort(reason);
     for (const req of [...this.approvals]) this.settle(req, "deny");
     // If running, released by pump's finally after it finishes; otherwise released immediately.
     if (!this.isRunning) this.settled = Promise.resolve(this.handle.dispose());
@@ -531,6 +611,16 @@ export class ManagedSubagentSession {
       this.pumpingApprovals = false;
     }
   }
+}
+
+/** The text of a round's input records (a text payload's `text`, joined); other payloads carry none. */
+function roundInputText(messages: readonly AmspRecord[]): string {
+  const parts: string[] = [];
+  for (const m of messages) {
+    const p = m.payload as { type?: string; text?: unknown };
+    if (p.type === "text" && typeof p.text === "string") parts.push(p.text);
+  }
+  return parts.join("\n");
 }
 
 /** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */

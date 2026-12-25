@@ -71,7 +71,7 @@ describe("Notice", () => {
     expect(html).toContain('aria-label="关闭"');
   });
   it("keeps a lone close cross on the body's line, while buttons may take a row of their own", () => {
-    const body = /<div class="[^"]*\bflex-1\b[^"]*"><div class="min-w-0">/;
+    const body = /<div data-slot="lead" class="[^"]*\bflex-1\b[^"]*"><div class="min-w-0">/;
     const cross = renderStatic(
       createElement(Notice, { tone: "attention", dismiss: { onClick: noop }, children: "x" }),
     );
@@ -85,6 +85,40 @@ describe("Notice", () => {
       }),
     );
     expect(buttons).not.toMatch(body);
+  });
+
+  it("holds a single-line notice with no action at a button's height without adding a control", () => {
+    const html = renderStatic(
+      createElement(Notice, {
+        tone: "neutral",
+        variant: "strip",
+        singleLine: true,
+        children: "Busy",
+      }),
+    );
+    // The row keeps a button's height through a stand-in no pointer, key or reader reaches.
+    expect(html).toMatch(/<span aria-hidden="true" class="[^"]*\binvisible\b[^"]*"><span class="/);
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain('data-slot="actions"');
+  });
+
+  it("floats a card on the overlay surface, keeping its own surface over a wallpaper", () => {
+    const html = renderStatic(
+      createElement(Notice, {
+        tone: "attention",
+        variant: "floating",
+        singleLine: true,
+        className: "w-full",
+        action: { label: "Hand back", onClick: noop },
+        dismiss: { onClick: noop, ariaLabel: "Hide" },
+        children: "You have control",
+      }),
+    );
+    // The tint may be translucent: an opaque box under it, which takes the caller's layout.
+    expect(html).toMatch(/^<div class="[^"]*\bbg-overlay\b[^"]*\bw-full\b[^"]*"><div /);
+    expect(html).toContain("data-floating");
+    expect(html).not.toContain("data-wallpaper-surface");
+    expect(html.indexOf(">Hand back</button>")).toBeLessThan(html.indexOf('aria-label="Hide"'));
   });
 
   it("closes with a cross", () => {

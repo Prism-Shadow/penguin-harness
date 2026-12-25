@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@prismshadow/penguin-hmr": ["${configDir}/../../packages/hmr/src/index.ts"],
+      "@prismshadow/penguin-hmr/*": ["${configDir}/../../packages/hmr/src/*"],
+      "@prismshadow/penguin-library-agent": ["${configDir}/../../library/agent/src/index.ts"],
+      "@prismshadow/penguin-library-agent/*": ["${configDir}/../../library/agent/src/*"],
+      "@prismshadow/penguin-library-agent-api": [
+        "${configDir}/../../library/agent-api/src/index.ts"
+      ],
+      "@prismshadow/penguin-library-agent-api/*": ["${configDir}/../../library/agent-api/src/*"],
+      "@prismshadow/penguin-library-auth": ["${configDir}/../../library/auth/src/index.ts"],
+      "@prismshadow/penguin-library-auth/*": ["${configDir}/../../library/auth/src/*"],
+      "@prismshadow/penguin-library-cli": ["${configDir}/../../library/cli/src/index.ts"],
+      "@prismshadow/penguin-library-cli/*": ["${configDir}/../../library/cli/src/*"],
+      "@prismshadow/penguin-library-db": ["${configDir}/../../library/db/src/index.ts"],
+      "@prismshadow/penguin-library-db/*": ["${configDir}/../../library/db/src/*"],
+      "@prismshadow/penguin-library-http": ["${configDir}/../../library/http/src/index.ts"],
+      "@prismshadow/penguin-library-http/*": ["${configDir}/../../library/http/src/*"],
+      "@prismshadow/penguin-library-machine": ["${configDir}/../../library/machine/src/index.ts"],
+      "@prismshadow/penguin-library-machine/*": ["${configDir}/../../library/machine/src/*"],
+      "@prismshadow/penguin-library-messaging": [
+        "${configDir}/../../library/messaging/src/index.ts"
+      ],
+      "@prismshadow/penguin-library-messaging/*": ["${configDir}/../../library/messaging/src/*"],
+      "@prismshadow/penguin-library-model": ["${configDir}/../../library/model/src/index.ts"],
+      "@prismshadow/penguin-library-model/*": ["${configDir}/../../library/model/src/*"],
+      "@prismshadow/penguin-library-observability": [
+        "${configDir}/../../library/observability/src/index.ts"
+      ],
+      "@prismshadow/penguin-library-observability/*": [
+        "${configDir}/../../library/observability/src/*"
+      ],
+      "@prismshadow/penguin-library-organization": [
+        "${configDir}/../../library/organization/src/index.ts"
+      ],
+      "@prismshadow/penguin-library-organization/*": [
+        "${configDir}/../../library/organization/src/*"
+      ],
+      "@prismshadow/penguin-library-platform": ["${configDir}/../../library/platform/src/index.ts"],
+      "@prismshadow/penguin-library-platform/*": ["${configDir}/../../library/platform/src/*"],
+      "@prismshadow/penguin-library-plugin/*": ["${configDir}/../../library/plugin/src/*"],
+      "@prismshadow/penguin-library-project": ["${configDir}/../../library/project/src/index.ts"],
+      "@prismshadow/penguin-library-project/*": ["${configDir}/../../library/project/src/*"],
+      "@prismshadow/penguin-library-sandbox/*": ["${configDir}/../../library/sandbox/src/*"],
+      "@prismshadow/penguin-library-session": ["${configDir}/../../library/session/src/index.ts"],
+      "@prismshadow/penguin-library-session/*": ["${configDir}/../../library/session/src/*"],
+      "@prismshadow/penguin-library-setting": ["${configDir}/../../library/setting/src/index.ts"],
+      "@prismshadow/penguin-library-setting/*": ["${configDir}/../../library/setting/src/*"],
+      "@prismshadow/penguin-library-terminal/*": ["${configDir}/../../library/terminal/src/*"],
+      "@prismshadow/penguin-library-trace": ["${configDir}/../../library/trace/src/index.ts"],
+      "@prismshadow/penguin-library-trace/*": ["${configDir}/../../library/trace/src/*"],
+      "@prismshadow/penguin-library-workbench": [
+        "${configDir}/../../library/workbench/src/index.ts"
+      ],
+      "@prismshadow/penguin-library-workbench/*": ["${configDir}/../../library/workbench/src/*"],
+      "@prismshadow/penguin-library-workspace": [
+        "${configDir}/../../library/workspace/src/index.ts"
+      ],
+      "@prismshadow/penguin-library-workspace/*": ["${configDir}/../../library/workspace/src/*"]
+    }
+  }
+}

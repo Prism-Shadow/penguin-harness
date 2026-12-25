@@ -1,11 +1,10 @@
-# PRFC-0021 Distro Channels: the shared vocabulary of how the harness reaches a machine
+# PRFC-0021 Penguin Distro Channels
 
 [中文版](PRFC-0021-distros.zh.md)
 
 - Feature Name: `distro-channels`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: — (this RFC fixes a vocabulary; the per-channel work it feeds — harness meta provisioning and CLI resolution — is carried by its own RFCs)
+- Category: Harness / Distribution
 
 ## Summary
 [summary]: #summary

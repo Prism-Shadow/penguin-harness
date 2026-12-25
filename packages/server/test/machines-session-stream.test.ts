@@ -20,10 +20,10 @@ import type { Socket } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
-import type { ApiSocketRef } from "../src/socket/ref.js";
-import { MachineSockets } from "../src/machines/machine-sockets.js";
-import { machinesProxy } from "../src/machines/proxy.js";
-import { attachTerminalWebSocket } from "../src/terminal/ws.js";
+import type { ApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
+import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
+import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { fakeMachinesNode } from "./fixtures/machines.js";
 import { sessionRow } from "./fixtures/session.js";
 import { createTestApp, loginAdmin, waitFor } from "./helpers.js";
@@ -31,7 +31,7 @@ import type { TestApp } from "./helpers.js";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
 const SID = "session-2026-10-26-09-00-00-00000001";
-const ADMIN: ApiSocketRef = { apiSocket: true, ownerUserId: "admin" };
+const ADMIN: ApiSocketRef = { apiSocket: true, ownerUserId: "admin", sessionIsLive: () => true };
 
 type Frame = Record<string, unknown>;
 

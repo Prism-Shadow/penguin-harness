@@ -8,8 +8,18 @@
  * missing. Writing to a temporary file in the same directory and renaming it over the target
  * makes the replacement a single atomic step: a reader sees the old bytes or the new ones.
  */
+import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { chmod, readlink, rename, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  open,
+  readlink,
+  rename,
+  rm,
+  writeFile,
+  type FileHandle,
+} from "node:fs/promises";
 
 /**
  * Cap on symlink hops when resolving a write target, matching the kernel's own `ELOOP`
@@ -61,6 +71,117 @@ export async function atomicWriteFile(
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => undefined);
     throw err;
+  }
+}
+
+export interface AtomicStreamWriter {
+  /** Path of the exclusive temporary file currently being written. */
+  readonly tempPath: string;
+  /** Writes every byte of `chunk` to the temporary file, handling short writes. */
+  write(chunk: Uint8Array): Promise<void>;
+}
+
+export interface AtomicStreamOptions extends AtomicWriteOptions {
+  /**
+   * Directory for the temporary staging file (defaults to `path.dirname(dest)`). Must sit on
+   * the same filesystem as `dest` so the final `rename` stays atomic.
+   */
+  tempDir?: string;
+  /**
+   * Runs after the handle is synced (`fsync`) and closed, BEFORE the atomic `rename` into
+   * `target`. Throwing aborts the promotion and cleans up the temporary file.
+   */
+  verify?: (tempPath: string) => Promise<void>;
+  /**
+   * Optional wrapper around the final atomic promotion step (e.g., to hold a lock across
+   * promotion and a dependent operation). Calling `commit()` performs the atomic `rename`
+   * (or removes the temp file if `skipIfExists` finds `target` already present).
+   */
+  promote?: (commit: () => Promise<boolean>) => Promise<void>;
+  /**
+   * When true and `target` already exists at promotion time (e.g. immutable content-addressed
+   * files), leaves `target` untouched and removes the temp file instead of overwriting it.
+   */
+  skipIfExists?: boolean;
+}
+
+/**
+ * Streaming counterpart to `atomicWriteFile` for arbitrarily large files (such as multi-gigabyte
+ * plugin tarballs): creates an exclusive (`wx`) temporary file, streams chunks through `produce`,
+ * calls `fh.sync()` (matching `flush: true`) and closes the handle, runs optional `verify`, and
+ * atomically renames into `target`. Cleans up the temporary file on any failure.
+ */
+export async function atomicWriteStream<T = void>(
+  target: string,
+  produce: (writer: AtomicStreamWriter) => Promise<T>,
+  opts: AtomicStreamOptions = {},
+): Promise<T> {
+  const dest = opts.followSymlinks === true ? await resolveWriteTarget(target) : target;
+  const stageDir = opts.tempDir ?? path.dirname(dest);
+  await mkdir(stageDir, { recursive: true });
+  const tmp = path.join(
+    stageDir,
+    `.${path.basename(dest)}.tmp-${process.pid}-${randomBytes(8).toString("hex")}`,
+  );
+  let fh: FileHandle | null = null;
+  let committed = false;
+  try {
+    fh = await open(tmp, "wx", opts.mode);
+    const writer: AtomicStreamWriter = {
+      tempPath: tmp,
+      write: async (chunk: Uint8Array) => {
+        if (fh === null) throw new Error("atomic stream writer is already closed");
+        let offset = 0;
+        while (offset < chunk.byteLength) {
+          const { bytesWritten } = await fh.write(chunk, offset, chunk.byteLength - offset);
+          if (bytesWritten <= 0) {
+            throw new Error("failed to write bytes to temporary file");
+          }
+          offset += bytesWritten;
+        }
+      },
+    };
+    const result = await produce(writer);
+    await fh.sync();
+    await fh.close();
+    fh = null;
+    if (opts.verify !== undefined) {
+      await opts.verify(tmp);
+    }
+    if (opts.mode !== undefined) {
+      await chmod(tmp, opts.mode);
+    }
+    const commit = async (): Promise<boolean> => {
+      await mkdir(path.dirname(dest), { recursive: true });
+      if (opts.skipIfExists === true) {
+        try {
+          const existing = await open(dest, "r");
+          await existing.close();
+          await rm(tmp, { force: true }).catch(() => undefined);
+          committed = true;
+          return false;
+        } catch {
+          // Target does not exist yet — promote atomically below.
+        }
+      }
+      await rename(tmp, dest);
+      committed = true;
+      return true;
+    };
+    if (opts.promote !== undefined) {
+      await opts.promote(commit);
+    } else {
+      await commit();
+    }
+    return result;
+  } finally {
+    if (fh !== null) {
+      await fh.close().catch(() => undefined);
+      fh = null;
+    }
+    if (!committed) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+    }
   }
 }
 

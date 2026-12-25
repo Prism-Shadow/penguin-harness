@@ -12,28 +12,45 @@
  *     POSIX way, an embedded quote included — the ambiguity report's exec lines and any
  *     re-typed invocation both paste into a shell as one command.
  */
-import { describe, expect, it } from "vitest";
-import type { CliCommandEntry } from "@prismshadow/penguin-core/plugin";
-import { resolveExecPackage, shellQuote } from "../src/commands/exec.js";
-import type { CliDiscovery } from "../src/contributions.js";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import type { MockInstance } from "vitest";
+import { Command } from "commander";
+import os from "node:os";
+import path from "node:path";
+import type {
+  PluginCliCommandInfo,
+  PluginCliCommandRunRequest,
+} from "@prismshadow/penguin-library-plugin/types";
+import { registerExecCommand, resolveExecTarget } from "../src/commands/exec.js";
+import { getMessages, type Messages } from "@prismshadow/penguin-server/cli";
+import { shellQuote } from "../src/plugin-cli-commands.js";
 
-/** A discovery whose contributing packages are exactly these, one flat command each. */
-function discoveryOf(pkgs: readonly string[]): CliDiscovery {
-  return {
-    commands: pkgs.map((pkg) => ({
-      pkg,
-      entry: {
-        id: `${pkg}#main`,
-        key: "run",
-        summary: { en: "run", zh: "run" },
-      } as CliCommandEntry,
-    })),
-    invalid: [],
-    ambiguous: [],
-    pluginPackages: new Map(),
-    faults: [],
-  };
-}
+const cmd = (pkg: string, key: string): PluginCliCommandInfo => ({
+  package: pkg,
+  key,
+  summary: { en: "", zh: "" },
+});
+const commands = [
+  cmd("@acme/one", "one.deploy"),
+  cmd("@acme/two", "two.up"),
+  cmd("solo", "run.now"),
+];
+
+describe("resolveExecTarget (exact dotted id, prefix only on collision)", () => {
+  it("a dotted id resolves while exactly one plugin contributes it", () => {
+    expect(resolveExecTarget(commands, "one.deploy")).toEqual({
+      target: { pkg: "@acme/one", key: "one.deploy" },
+    });
+    expect(resolveExecTarget(commands, "run.now")).toEqual({
+      target: { pkg: "solo", key: "run.now" },
+    });
+  });
+
+  it("the prefixed form resolves too, and names the same target", () => {
+    expect(resolveExecTarget(commands, "@acme/one:one.deploy")).toEqual({
+      target: { pkg: "@acme/one", key: "one.deploy" },
+    });
+  });
 
 describe("resolveExecPackage (exact name > unique short name > refuse with candidates)", () => {
   const discovery = discoveryOf(["@prismshadow/penguin-cli", "@acme/one", "@acme/two", "solo"]);

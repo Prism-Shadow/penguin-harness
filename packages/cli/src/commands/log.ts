@@ -76,15 +76,14 @@ export function registerLogCommand(session: Command, t: Messages): void {
       );
       if (sessionId === null) return; // no session to show; the hint is already printed
 
-      let messages = await getSessionMessages(client, sessionId);
-      if (tail !== undefined) messages = messages.slice(-tail);
+      const messages = await getSessionMessages(client, sessionId);
 
       const out = process.stdout;
       if (opts.json === true) {
-        out.write(`${JSON.stringify(messages)}\n`);
+        out.write(`${JSON.stringify(tail === undefined ? messages : messages.slice(-tail))}\n`);
         if (opts.follow !== true) return;
       } else {
-        renderHistory(messages, out, t);
+        renderHistory(messages, out, t, { tail, sessionId });
       }
 
       if (opts.follow !== true) return;
@@ -94,6 +93,7 @@ export function registerLogCommand(session: Command, t: Messages): void {
       // the same orphan-delta rule every stream client applies.
       const stream = new SessionStream(client, sessionId, t);
       const renderer = new StreamRenderer(out, t);
+      renderer.followSession(sessionId);
       const deadlineMs = timeoutMs !== undefined ? Date.now() + timeoutMs : undefined;
       const onSigint = () => {
         stream.close();

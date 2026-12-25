@@ -42,7 +42,7 @@ import type {
   SessionResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { sessionIdCreatedAt } from "../src/services/session-service.js";
+import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-service";
 import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -112,7 +112,12 @@ describe("session-index", () => {
         defaultModel: { provider: "custom", modelId: "no-key-model" },
         models: [{ provider: "custom", modelId: "no-key-model", clientType: "openai" }],
       });
+      // Refused before anything is sent: no request to the provider, so no network timeout or
+      // retry stands between the first message and the error.
+      const outbound = vi.spyOn(globalThis, "fetch");
       const res = await api.post(base(), {});
+      expect(outbound).not.toHaveBeenCalled();
+      outbound.mockRestore();
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: { code: string; message: string } };
       expect(body.error.code).toBe("model_credential_missing");
@@ -218,6 +223,54 @@ describe("session-index", () => {
       expect((await api.get(`${base()}${bad}`)).status, bad).toBe(400);
     }
     expect((await api.get(`${base()}?limit=2&offset=-1`)).status).toBe(400);
+  });
+
+  it("searches the full authorized Agent list before paging, including children outside the sidebar categories", async () => {
+    const oldest = "session-2026-07-01-00-00-00-dead0001";
+    const second = "session-2026-07-02-00-00-00-dead0002";
+    for (const [id, at] of [
+      [oldest, "2026-07-01"],
+      [second, "2026-07-02"],
+    ] as const) {
+      const stamp = at + "T00:00:00.000Z";
+      t.deps.sessionsRepo.insert({
+        sessionId: id,
+        projectId,
+        agentId,
+        provider: "custom",
+        modelId: "m1",
+        workspace: "/work/past",
+        title: "Prior child",
+        approvalMode: "allow-all",
+        hasTrace: true,
+        createdAt: stamp,
+        lastActiveAt: stamp,
+      });
+      await writeTraceFile(t.root, projectId, agentId, at, id, 1, [
+        sessionMeta({
+          session_id: id,
+          provider: "custom",
+          model_id: "m1",
+          model_context_window: 1000,
+          system_prompt: "",
+          agent_state: "/tmp/a",
+          workspace: "/work/past",
+          source: "subagent",
+        }),
+      ]);
+    }
+    const get = async (query: string) =>
+      ((await (await api.get(base() + query)).json()) as SessionsResponse).sessions;
+    expect(
+      (await get("?limit=1&order=activity&search=" + encodeURIComponent("PRIOR CHILD")))[0]
+        ?.sessionId,
+    ).toBe(second);
+    expect((await get("?limit=1&order=activity&search=dead0001"))[0]).toMatchObject({
+      sessionId: oldest,
+      source: "subagent",
+    });
+    expect(await get("?limit=1&search=dead0001&category=active")).toHaveLength(0);
+    expect(await get("?limit=1&search=dead0001&category=archived")).toHaveLength(0);
   });
 
   it("workspaceGroup pages one Workspace group's own stream, temporary workspaces as one group", async () => {
@@ -507,7 +560,7 @@ describe("session-index", () => {
 
   it("an explicit Workspace only needs to exist; it may live outside the Project directory", async () => {
     await configureModels();
-    const inside = path.join(t.root, projectId, "my-workdir");
+    const inside = path.join(t.root, "projects", projectId, "my-workdir");
     await fs.mkdir(inside, { recursive: true });
     const ok = await api.post(base(), { workspace: inside });
     expect(ok.status).toBe(201);
@@ -522,7 +575,8 @@ describe("session-index", () => {
 
     // A nonexistent directory is still 400 (not auto-created).
     expect(
-      (await api.post(base(), { workspace: path.join(t.root, projectId, "ghost") })).status,
+      (await api.post(base(), { workspace: path.join(t.root, "projects", projectId, "ghost") }))
+        .status,
     ).toBe(400);
   });
 
@@ -687,7 +741,7 @@ describe("session-index", () => {
 
   it("DELETE Session: the Workspace directory is not removed (user-supplied directories must survive)", async () => {
     await configureModels();
-    const inside = path.join(t.root, projectId, "keep-me");
+    const inside = path.join(t.root, "projects", projectId, "keep-me");
     await fs.mkdir(inside, { recursive: true });
     const { session } = (await (
       await api.post(base(), { workspace: inside })
@@ -938,11 +992,41 @@ describe("session-index", () => {
     ).toBe(400);
   });
 
+  // Every stored level is explicit: a Session created without one stores the Agent's level as
+  // it applies on the Session's model, and a later Agent edit leaves it where it is.
+  it("a new Session stores the Agent's level as it applies on its model", async () => {
+    const model = { provider: "deepseek", modelId: "deepseek-v4-pro" };
+    expect(
+      (
+        await api.put(`/api/projects/${projectId}/models`, {
+          defaultModel: model,
+          models: [{ ...model, apiKey: "sk-test" }],
+        })
+      ).status,
+    ).toBe(200);
+    const agentConfig = `/api/projects/${projectId}/agents/${agentId}/config`;
+    const setAgentLevel = async (thinkingLevel: string) =>
+      expect((await api.put(agentConfig, { config: { model: { thinkingLevel } } })).status).toBe(
+        200,
+      );
+    await setAgentLevel("medium");
+    const created = await api.post(base(), {});
+    expect(created.status, await created.clone().text()).toBe(201);
+    const { session } = (await created.json()) as SessionCreateResponse;
+    // DeepSeek V4 Pro lists none / low / high / max: a request at medium runs at high.
+    expect(session.thinkingLevel).toBe("high");
+    await setAgentLevel("low");
+    const got = (await (
+      await api.get(`/api/sessions/${session.sessionId}`)
+    ).json()) as SessionResponse;
+    expect(got.session.thinkingLevel).toBe("high");
+  });
+
   it("PATCH thinking level pins it on the Session and reads back (survives a reload)", async () => {
     await configureModels();
     const { session } = (await (await api.post(base(), {})).json()) as SessionCreateResponse;
-    // A fresh Session pins nothing: runs follow the Agent config (the field stays absent).
-    expect(session.thinkingLevel).toBeUndefined();
+    // A new Session already holds a level: the one it was created at.
+    expect(session.thinkingLevel).toBeDefined();
     const patched = await api.patch(`/api/sessions/${session.sessionId}`, {
       thinkingLevel: "high",
     });

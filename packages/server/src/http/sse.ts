@@ -21,25 +21,35 @@
  *   409 `resync_required`, and no stream. A page cannot set headers on an EventSource it
  *   opens itself, so the id may come as the `lastEventId` query parameter instead; the
  *   header wins.
+ * - Images: the Web App's internal Session stream writes a record's images as links
+ *   ({@link SseEndpointOptions.imageLinks}); every other stream writes records as published.
  * - Revocation: a stream is authorised at connect and never again by the request path, so
  *   an authenticated route hands over {@link SseRevocation} — the registry that can end
- *   this stream from outside, and the check the heartbeat runs on it.
+ *   this stream from outside, and the check the heartbeat runs on it — and a route whose
+ *   access can be lost while a stream is open (a Session's) hands over its own check too.
  * Docs: /docs/server-api § "Delivery Guarantees".
  */
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "@prismshadow/penguin-library-project";
-import { HttpError } from "./errors.js";
-import type { Channel, ChannelEvent, ChannelListener } from "../runtime/channel.js";
-import type { LiveStreams } from "../auth/live-streams.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import type {
+  Channel,
+  ChannelEvent,
+  ChannelListener,
+} from "@prismshadow/penguin-library-session/runtime/channel";
+import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { bearerToken, sessionCookies } from "../auth/middleware.js";
-import { answerOf } from "../socket/stream-answer.js";
-import type { StreamAnswer } from "../socket/stream-answer.js";
+import { bearerToken, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
+import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
+import type { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
+
+import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 
 /** The beat both the named ping and the `heartbeat` server event are written on (machines/event-hub.ts times the hub's silence by it). */
-export const HEARTBEAT_MS = 20_000;
+export { HEARTBEAT_MS };
 
 /** An event stream's socket that sends nothing for this long is destroyed (app.ts): two missed beats. */
 export const STREAM_IDLE_MS = 2 * HEARTBEAT_MS;
@@ -63,6 +73,11 @@ export interface SseEndpointOptions {
   /** Omitted only where there is no authenticated session to revoke. */
   revocation?: SseRevocation;
   /**
+   * The route's own access check (the Session's Project, an Agent API key), re-run on every
+   * beat as the revocation check is: a reader who has lost access throws, and the stream ends.
+   */
+  authorize?: () => void;
+  /**
    * Also write a `heartbeat` server event every beat, not only the id-less `ping` event. Set on
    * the user channel, whose readers (a browser tab, and the hub reading a machine's events)
    * must be able to tell a live stream from a silent one — the socket's ping and the comment
@@ -77,6 +92,22 @@ export interface SseEndpointOptions {
    * the internal stream writes. Initial events and the heartbeat event do not apply.
    */
   amsp?: boolean;
+  /** AMSP only: what each record frame's `data` is written as (amsp/image-urls.ts); as published when absent. */
+  amspData?: (data: string) => string;
+  /**
+   * Write each record's images as links to the channel's own table (spec 05, "Images on the
+   * stream go as links"; the session library's runtime/stream-images.ts): set on the Web App's
+   * internal Session stream alone. `sessionId` is the stream's Session, which the links name.
+   * Every other stream of a channel writes its records as published.
+   */
+  imageLinks?: { images: Pick<StreamImages, "linkedData">; sessionId: string };
+}
+
+/** A channel event's data as this stream writes it. */
+function writtenData(evt: ChannelEvent, opts: SseEndpointOptions): string {
+  if (opts.amsp === true && opts.amspData) return opts.amspData(evt.data);
+  const links = opts.imageLinks;
+  return links === undefined ? evt.data : links.images.linkedData(evt, links.sessionId);
 }
 
 /**
@@ -132,6 +163,17 @@ export type StreamedChannel = Pick<Channel, "subscribe" | "replayAfter" | "sendT
  * workbench's `host.subscribe` (workbenches/subscribe.ts) keep exactly these.
  */
 export const isAmspRecord = (evt: ChannelEvent): boolean => evt.event === undefined;
+
+/** The beat's re-check: the session behind the connection is live and the route still admits it. Never renews either. */
+function stillAuthorized(opts: SseEndpointOptions): boolean {
+  if (opts.revocation !== undefined && !opts.revocation.sessionIsLive()) return false;
+  try {
+    opts.authorize?.();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Stream out a Channel as an SSE response. */
 export function sseEndpoint(
@@ -189,7 +231,7 @@ export function sseEndpoint(
         if (opts.amsp === true && !isAmspRecord(evt)) return;
         enqueue(() =>
           stream.writeSSE({
-            data: evt.data,
+            data: writtenData(evt, opts),
             // Event id is an opaque string generated by the channel (`<epoch>-<seq>`), passed through as-is.
             id: evt.id,
             ...(evt.event !== undefined ? { event: evt.event } : {}),
@@ -232,8 +274,9 @@ export function sseEndpoint(
         // a window whose session was revoked keeps streaming to a single interval, no
         // matter which caller dropped the rows or whether it remembered the registry. The
         // check must not renew the session: sliding the expiry from here would keep a
-        // window nobody has touched signed in for as long as it stays open.
-        if (revocation !== undefined && !revocation.sessionIsLive()) {
+        // window nobody has touched signed in for as long as it stays open. The route's own
+        // access is re-asked on the same beat: a member taken off the Project, a deleted key.
+        if (!stillAuthorized(opts)) {
           finish();
           return;
         }
@@ -303,7 +346,7 @@ function channelAnswered(
         // Event id is an opaque string generated by the channel (`<epoch>-<seq>`), passed through as-is.
         evt.event ?? "message",
         evt.id,
-        evt.data,
+        writtenData(evt, opts),
       );
     };
 
@@ -337,7 +380,7 @@ function channelAnswered(
     heartbeat = setInterval(() => {
       // The same re-check as the HTTP heartbeat: one beat bounds how long a window whose
       // session was revoked keeps streaming, and the check must not renew the session.
-      if (revocation !== undefined && !revocation.sessionIsLive()) {
+      if (!stillAuthorized(opts)) {
         finish();
         return;
       }

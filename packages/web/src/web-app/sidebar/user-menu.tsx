@@ -9,7 +9,8 @@
  *
  * The settings row asks for the Settings dialog (lib/settings-request.ts) rather than mounting
  * it: the dialog is the settings module's layer, mounted once beside every page, so it outlives
- * the menu that closes as it opens it, and the collapsed rail it may swap with.
+ * the menu that closes as it opens it, and the collapsed rail it may swap with. While the
+ * download list has rows, a Downloads row brings back the download window after it was closed.
  *
  * The panel heads itself with the account it belongs to — avatar, nickname, and the id under
  * it once a nickname stands in for it. Both anchors are avatars, and the rail's is nothing but
@@ -30,9 +31,11 @@ import {
 
 import { S } from "../../lib/strings";
 import { useAuth } from "../../state/auth";
+import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AppInfoRow } from "../../components/account/app-info-row";
 import { openAppInfo } from "../../lib/use-update-flow";
 import { requestSettings } from "../../lib/settings-request";
+import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
 export function UserMenu({
   trigger,
@@ -56,9 +59,10 @@ export function UserMenu({
   className?: string;
 }) {
   const navigate = useNavigate();
-  const { user, logout, desktopMode } = useAuth();
+  const { user, logout, sessionVia } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const downloadsListed = useDownloadsListed();
 
   return (
     <>
@@ -81,11 +85,7 @@ export function UserMenu({
             <div
               className={`mb-1 flex items-center ${ICON_GAP.menu} border-b border-gray-100 px-3.5 pb-2.5 dark:border-gray-800`}
             >
-              <UserAvatar
-                userId={user.userId}
-                {...(user.displayName !== undefined ? { displayName: user.displayName } : {})}
-                {...(user.avatar !== undefined ? { avatar: user.avatar } : {})}
-              />
+              <UserAvatar {...(user.avatar !== undefined ? { avatar: user.avatar } : {})} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{user.displayName ?? user.userId}</p>
                 {user.displayName !== undefined && (
@@ -107,24 +107,32 @@ export function UserMenu({
                 requestSettings();
               }}
             />
-            {/* App info entry: version, links, release notes, licences, and the update flow for
-                the sessions that can update — directly under the settings entry rather than on
-                a page inside it. One row for both backends (the server release here, the
-                shell's own updater in the desktop window); while the update flow moves or
-                waits, its status line says where it stands. It opens the App info dialog,
-                where the flow is explained and acted on; the dialog is mounted by the app
-                layout, so it outlives this menu. Shown to every session, including one that
-                can update nothing (a browser signed into a desktop-mode server, see
-                updateModeFor): the version, the notes and the licences are everyone's. */}
+            {/* App info entry: version, links, release notes, licences, and the update flow —
+                directly under the settings entry rather than on a page inside it. It says
+                nothing about a pending update: the update button beside the account is the one
+                prompt. It opens the App info dialog, where the flow is explained and a check
+                can be asked for; the dialog is mounted by the app layout, so it outlives this
+                menu. Shown to every session. */}
             <AppInfoRow
               onOpen={() => {
                 setOpen(false);
                 openAppInfo();
               }}
             />
-            {/* Hidden in desktop mode: the window IS the session — logging out would
-                strand the user on a login page whose password was never shown. */}
-            {!desktopMode && (
+            {/* The way back to the download window after its close cross, there only while the
+                list has rows (the next download opens the window on its own). */}
+            {downloadsListed && (
+              <MenuItem
+                label={S.downloads.menuEntry}
+                onSelect={() => {
+                  setOpen(false);
+                  showDownloads();
+                }}
+              />
+            )}
+            {/* Hidden in the desktop shell's own window: the window IS the session — logging
+                out would strand the user on a login page whose password was never shown. */}
+            {!isDesktopShellWindow({ sessionVia }) && (
               <MenuItem
                 danger
                 onSelect={() => {

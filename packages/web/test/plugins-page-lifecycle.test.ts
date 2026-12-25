@@ -3,6 +3,9 @@
  * contexts, API calls and presentation shells are replaced. No pure identity helper is
  * substituted for the page's request lifecycle.
  *
+ * A local install finishing during another install's library read supersedes that read.
+ * If the new read fails, the guide's next poll asks again and joins any pending poll.
+ *
  * A server module installed for the machine in view:
  * - Given the machine has not answered since the install, the row keeps the state it had; once
  *   it answers, the row shows what the machine reports — installed when it runs it, "not on
@@ -21,16 +24,22 @@ import { en } from "../src/lib/strings-en";
 import { setActiveStrings } from "../src/lib/strings";
 
 const context = vi.hoisted(() => ({ projectId: "A", machines: [] as string[] }));
-vi.mock("react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useLocation: () => ({ state: null }),
+  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+}));
 vi.mock("../src/state/project", () => ({
   useProject: () => ({
     currentProject: { projectId: context.projectId, role: "owner" },
     agents: [],
     currentAgent: null,
     setCurrentAgentId: vi.fn(),
-    reloadAgents: vi.fn(),
+    reloadAgents: vi.fn(async () => undefined),
   }),
+  useProjectIfAny: () => null,
   agentDisplayName: () => "Agent",
+  projectDisplayName: () => "Project",
 }));
 vi.mock("../src/state/auth", () => ({
   useAuth: () => ({ user: { userId: "admin", isAdmin: true } }),
@@ -38,40 +47,53 @@ vi.mock("../src/state/auth", () => ({
 vi.mock("../src/state/locale", () => ({ useLocale: () => ({ locale: "en" }) }));
 vi.mock("../src/state/sessions", () => ({
   useSessions: () => ({ machineIds: context.machines, machineLabels: new Map() }),
+  useSessionsIfAny: () => null,
 }));
 vi.mock("../src/lib/use-update-badges", () => ({
   useUpdateBadges: () => ({ todos: {} }),
 }));
-vi.mock("../src/features/plugins/plugin-repair", () => ({
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-repair", () => ({
   usePluginRepair: () => ({ repair: vi.fn(), modal: null }),
 }));
-vi.mock("../src/features/settings/settings-dialog", () => ({ SettingsDialog: () => null }));
-vi.mock("../src/features/plugins/plugin-import-modal", () => ({ ImportPluginModal: () => null }));
-vi.mock("../src/features/chat/chat-page", () => ({ DRAFT_SESSION_ID: "draft" }));
-vi.mock("../src/features/machines/machine-picker", () => ({
-  MachinePicker: (props: { choices: { value: string }[]; onChange: (id: string) => void }) =>
+vi.mock("@prismshadow/penguin-library-setting/web/settings-dialog", () => ({
+  SettingsDialog: () => null,
+}));
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-import-modal", () => ({
+  ImportPluginModal: () => null,
+}));
+vi.mock("@prismshadow/penguin-library-session/web/chat/chat-page", () => ({
+  DRAFT_SESSION_ID: "draft",
+}));
+// The header's overflow menu, flattened: its machines as plain buttons.
+vi.mock("@prismshadow/penguin-library-plugin/web/market-overflow-menu", () => ({
+  MarketOverflowMenu: (props: {
+    machines: { choices: { value: string }[]; onPick: (id: string) => void } | null;
+  }) =>
     h(
       "div",
       null,
-      props.choices.map((c) =>
+      (props.machines?.choices ?? []).map((c) =>
         h(
           "button",
-          { key: c.value, "data-machine": c.value, onClick: () => props.onChange(c.value) },
+          { key: c.value, "data-machine": c.value, onClick: () => props.machines!.onPick(c.value) },
           c.value,
         ),
       ),
     ),
 }));
-vi.mock("../src/features/plugins/plugin-card", () => ({
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
   libraryQuickStart: () => null,
   ModuleApplyBody: () => null,
-  PluginCard: (props: import("../src/features/plugins/plugin-card").PluginCardProps) =>
+  PluginCard: (
+    props: import("@prismshadow/penguin-library-plugin/web/plugin-card").PluginCardProps,
+  ) =>
     h(
       "div",
       {
         "data-row": props.row.name,
+        "data-package": props.row.library?.package,
         "data-state": props.row.module?.state,
-        "data-delete": props.onDeletePlugin === null ? "closed" : "open",
+        "data-server-uninstall": props.onServerUninstall === undefined ? "none" : "offered",
       },
       h("span", { "data-status": true }, props.status),
       h(
@@ -82,6 +104,8 @@ vi.mock("../src/features/plugins/plugin-card", () => ({
         },
         "apply",
       ),
+      h("button", { "data-install": true, onClick: props.onInstallServer }, "install"),
+      h("button", { "data-poll": true, onClick: props.onRefreshLibrary }, "poll"),
     ),
 }));
 vi.mock("@prismshadow/penguin-ui", async (original) => ({
@@ -94,12 +118,23 @@ vi.mock("@prismshadow/penguin-ui", async (original) => ({
 vi.mock("../src/api/endpoints", () => ({
   getInstalledPlugins: vi.fn(),
   installPluginStream: vi.fn(),
+  newInstallRun: vi.fn(() => "run-lifecycle-0001"),
+  isInstallCancelled: vi.fn(() => false),
+  cancelPluginInstall: vi.fn(),
   uninstallPlugin: vi.fn(),
   getPluginLibrary: vi.fn(),
   getPluginIndex: vi.fn(),
+  // A server without the market's curation: generated covers, no carousel.
+  getPluginMarket: vi.fn(() => Promise.reject(new Error("not found"))),
+  // models-page's auth table reads its two endpoint bundles as the module loads.
+  platformAuthEndpoints: vi.fn(),
+  modelScopeAuthEndpoints: vi.fn(),
 }));
 import * as api from "../src/api/endpoints";
-import { INDEX_RECHECK_MS, PluginsPage } from "../src/features/plugins/plugins-page";
+import {
+  INDEX_RECHECK_MS,
+  PluginsPage,
+} from "@prismshadow/penguin-library-plugin/web/plugins-page";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -142,6 +177,66 @@ beforeEach(() => {
 afterEach(unmountAll);
 
 describe("the Plugins page's response lifecycle", () => {
+  it("reads past an earlier install's pending library request and recovers from a failed read", async () => {
+    type Library = Awaited<ReturnType<typeof api.getPluginLibrary>>;
+    const first = deferred<Library>();
+    const recovered = deferred<Library>();
+    const names = ["first", "openskill-rsi-toolkit"];
+    const packages = names.map((name) => `@penguinharness/${name}`);
+    const tables = { ...snapshot("unused"), plugins: [] };
+    vi.mocked(api.getInstalledPlugins).mockResolvedValue(tables);
+    vi.mocked(api.getPluginIndex).mockResolvedValue({
+      plugins: packages.map((name) => ({
+        name,
+        version: "1.0.0",
+        description: name,
+        authors: [],
+        license: "MIT",
+      })),
+      failures: [],
+      pending: [],
+    });
+    vi.mocked(api.installPluginStream).mockResolvedValue(tables);
+    vi.mocked(api.getPluginLibrary)
+      .mockResolvedValueOnce({ groups: [] })
+      .mockReturnValueOnce(first.promise)
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockReturnValueOnce(recovered.promise);
+    await mount(h(PluginsPage));
+    for (const name of names) await click(row(name)!.querySelector("[data-install]")!);
+    expect(api.installPluginStream).toHaveBeenCalledTimes(2);
+    expect(api.getPluginLibrary).toHaveBeenCalledTimes(3);
+
+    const second = () => row("openskill-rsi-toolkit")!;
+    await click(second().querySelector("[data-poll]")!);
+    await click(second().querySelector("[data-poll]")!);
+    expect(api.getPluginLibrary).toHaveBeenCalledTimes(4);
+    expect(api.getPluginLibrary).toHaveBeenLastCalledWith(null);
+    await run(() =>
+      recovered.resolve({
+        groups: [
+          {
+            id: "other",
+            title: "Other",
+            plugins: names.map((name, i) => ({
+              name,
+              package: packages[i]!,
+              source: "installed" as const,
+              version: "1.0.0",
+              description: name,
+              skills: [],
+              hooks: [],
+              mcpServers: [],
+            })),
+          },
+        ],
+      }),
+    );
+    expect(second().getAttribute("data-package")).toBe(packages[1]);
+    await run(() => first.resolve({ groups: [] }));
+    expect(second().getAttribute("data-package")).toBe(packages[1]);
+  });
+
   for (const readFirst of [true, false]) {
     it(`rejects an old A write after A → B → A, with the new A read ${readFirst ? "already complete" : "still pending"}`, async () => {
       const write = deferred<InstalledPluginsResponse>();
@@ -159,6 +254,11 @@ describe("the Plugins page's response lifecycle", () => {
         "initial",
         "self",
         expect.any(Function),
+        expect.any(Function),
+        // The server's log lines.
+        expect.any(Function),
+        // The install's run, which a cancel names.
+        expect.objectContaining({ run: "run-lifecycle-0001" }),
       );
       context.projectId = "B";
       await page.rerender(h(PluginsPage));
@@ -198,13 +298,18 @@ describe("the Plugins page's response lifecycle", () => {
       "@acme/plugin",
       "Other00000000000",
       expect.any(Function),
+      expect.any(Function),
+      // The server's log lines.
+      expect.any(Function),
+      // The install's run, which a cancel names.
+      expect.objectContaining({ run: "run-lifecycle-0001" }),
     );
     await click(row("plugin")!.querySelector("button")!);
     await click(document.querySelector("[data-confirm]")!);
     expect(api.uninstallPlugin).toHaveBeenCalledWith("A", "@acme/plugin", "Other00000000000");
   });
 
-  it("does not wire package-global Delete into the page, including an installed library/module row", async () => {
+  it("offers an admin the server uninstall of an installed package, and runs nothing before it is asked", async () => {
     vi.mocked(api.getInstalledPlugins).mockResolvedValue(snapshot("@penguinharness/mixed"));
     vi.mocked(api.getPluginLibrary).mockResolvedValue({
       groups: [
@@ -227,7 +332,7 @@ describe("the Plugins page's response lifecycle", () => {
       ],
     });
     await mount(h(PluginsPage));
-    expect(row("mixed")?.getAttribute("data-delete")).toBe("closed");
+    expect(row("mixed")?.getAttribute("data-server-uninstall")).toBe("offered");
     expect(api.uninstallPlugin).not.toHaveBeenCalled();
   });
 });
@@ -285,6 +390,11 @@ describe("a server module installed for the machine in view", () => {
         "@acme/plugin",
         OTHER,
         expect.any(Function),
+        expect.any(Function),
+        // The server's log lines.
+        expect.any(Function),
+        // The install's run, which a cancel names.
+        expect.objectContaining({ run: "run-lifecycle-0001" }),
       );
       expect(machineReads).toBe(2);
       expect(state.texts()).toEqual(["available"]);

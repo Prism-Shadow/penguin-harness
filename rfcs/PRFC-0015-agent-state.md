@@ -1,14 +1,10 @@
-# PRFC-0015 Agent State Component: hand off state during HMR, running tasks are not interrupted
+# PRFC-0015 Agent State
 
 [中文版](PRFC-0015-agent-state.zh.md)
 
-> **Source**: `rfcs/PRFC-0015-agent-state.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — landed (default branch `main`, commit [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)).
-> **Rev**: v1.0.0 (migrated into the main repository); the conventions for this surface are in [README.md](README.md), and per-version changes are recorded in the `## Changes` section at the end.
-
 - Feature Name: `agent_state`
 - Start Date: 2026-09-21
-- PRFC PR: [Prism-Shadow/penguin-harness-design#209](https://github.com/Prism-Shadow/penguin-harness-design/pull/209)
-- Implementation PR: [Prism-Shadow/penguin-harness#1059](https://github.com/Prism-Shadow/penguin-harness/pull/1059) (the state component), [#1060](https://github.com/Prism-Shadow/penguin-harness/pull/1060) (the handoff)
+- Category: Harness / Agent
 
 ## Summary
 [summary]: #summary

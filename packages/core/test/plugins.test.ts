@@ -33,6 +33,9 @@
  *   whose name is not a skill name or not its directory's, a binary file in a skill (left out; the
  *   text beside it installs byte for byte). A clean icon is kept in its own format, SVG or a raster
  *   image, and every skill of the package wears it.
+ * - A card's full-colour icon (`colorIcon`) is read beside its mark (`icon`), SVG or raster, never
+ *   tinted, and no skill wears it; a monochrome, missing or mislabelled one is dropped with one
+ *   warning, the mark kept.
  * - A package of MCP servers alone is a library plugin: it lists its servers, each with every
  *   vault key its config references — declared ones with their labels first — and whether it
  *   offers OAuth sign-in. A server the resolver refuses, a bad or repeated name and a setup key
@@ -65,6 +68,7 @@ import {
   libraryParts,
   libraryPlugin,
   libraryPluginPackage,
+  libraryPluginReadme,
   librarySkill,
   loadDefaultInstallPlugins,
   loadLibraryPlugins,
@@ -74,6 +78,7 @@ import {
   readLibraryPackage,
   readPluginIcon,
   useInstalledPluginPrefix,
+  usePreinstallExclusions,
   usePushedPluginLibrary,
   workspacePluginRoot,
   type LibraryPlugin,
@@ -98,6 +103,7 @@ const fakePlugin = (name: string, category?: string): LibraryPlugin => ({
   defaultInstall: false,
   skills: [],
   mcpServers: [],
+  modules: false,
   ...(category !== undefined ? { category } : {}),
 });
 
@@ -134,6 +140,20 @@ describe("groupPlugins", () => {
       ["other", ["y", "z"]],
     ]);
     expect(groups[2]).toMatchObject({ title: "Other", titleZh: "其他" });
+  });
+
+  it("lists Learning & Life as a category of its own, after the app-building ones and before the sandbox backends", () => {
+    const groups = groupPlugins([
+      fakePlugin("sandbox-demo", "sandbox"),
+      fakePlugin("flashcards", "learning-life"),
+      fakePlugin("tooling", "ai-app-development"),
+    ]);
+    expect(groups.map((g) => [g.id, g.plugins.map((p) => p.name)])).toEqual([
+      ["ai-app-development", ["tooling"]],
+      ["learning-life", ["flashcards"]],
+      ["sandbox", ["sandbox-demo"]],
+    ]);
+    expect(groups[1]).toMatchObject({ title: "Learning & Life", titleZh: "学习与生活" });
   });
 });
 
@@ -284,7 +304,7 @@ describe("shipped packages, on a fixture library", () => {
       },
     );
 
-  it("keeps each skill's own dated version through the stamp, gives the hook package its contribution's version and commands, and the plugin its npm version", async () => {
+  it("keeps each skill's own dated version through the stamp, gives the hook package its contribution's version and commands, and the plugin its npm version — recorded on each part as well", async () => {
     await library({
       ...sample({
         card: { descriptionZh: "示例。" },
@@ -301,11 +321,13 @@ describe("shipped packages, on a fixture library", () => {
       ["one", "2026.09.01.2"],
       ["two", "2026.08.15.1"],
     ]);
-    // What an install writes carries the same version, beside the stamped short description.
+    // What an install writes carries the same version, beside the stamped short description
+    // and the plugin's npm version it came with.
     for (const skill of plugin.skills) {
       expect(parseSkillFrontmatter(skill.content)).toMatchObject({
         version: skill.version,
         shortDescription: "Short.",
+        pluginVersion: "3.1.4",
       });
     }
     // The hooks.json an install writes, field for field.
@@ -315,6 +337,7 @@ describe("shipped packages, on a fixture library", () => {
         description: "Sample.",
         description_zh: "示例。",
         version: "2026.09.02.3",
+        plugin_version: "3.1.4",
         stop: [{ command: "stop.mjs", timeout: 30 }],
         pre_tool_use: [],
         user_prompt: [],
@@ -349,6 +372,23 @@ describe("shipped packages, on a fixture library", () => {
       "skills/one/SKILL.md": skillFile("one", "2026.09.01.2"),
     });
     expect(() => libraryPlugin("sample")).toThrow(/skills\/one is not declared/);
+  });
+
+  it("keeps a shipped standalone server module out of Agent lists, installs and package lookups", async () => {
+    const files = pluginPackage(
+      { name: "@penguinharness/sample", main: "./dist/index.js" },
+      { card: { preinstall: true } },
+    );
+    await library({
+      ...files,
+      "dist/index.js": "export default {};",
+      "README.md": "Native engine",
+    });
+    expect(loadLibraryPlugins()).toEqual([]);
+    expect(loadPreinstalledPlugins()).toEqual([]);
+    expect(libraryPlugin("sample")).toBeUndefined();
+    expect(libraryPluginPackage("sample")).toBeUndefined();
+    expect(libraryPluginReadme("sample")).toBeUndefined();
   });
 
   it("refuses a shipped skill without a dated version, and a shipped package that was never built, naming the file", async () => {
@@ -427,6 +467,27 @@ describe("the library's reading, on a fixture library", () => {
 
     expect(loadLibraryPlugins().map((p) => p.name)).toEqual(["auto", "manual"]);
     expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["auto"]);
+  });
+
+  it("leaves a plugin an embedder excluded out of the preinstalled set until the exclusion is lifted", async () => {
+    await library({
+      kept: {
+        content: { skills: ["kept"] },
+        files: { "skills/kept/SKILL.md": skillFile("kept", "2026.10.01.1") },
+      },
+      heavy: {
+        content: { skills: ["heavy"] },
+        files: { "skills/heavy/SKILL.md": skillFile("heavy", "2026.10.01.1") },
+      },
+    });
+    try {
+      usePreinstallExclusions(["heavy"]);
+      expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["kept"]);
+      expect(loadLibraryPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
+    } finally {
+      usePreinstallExclusions([]);
+    }
+    expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
   });
 
   it("puts a plugin whose card sets defaultInstall: true, and only it, in the set every new Agent gets", async () => {
@@ -658,7 +719,15 @@ describe("packages the operator installed on the server", () => {
     });
     const bare = libraryPlugin("bare")!;
     expect(bare).toMatchObject({ name: "bare", version: "0.1.0", description: "" });
-    for (const key of ["title", "shortDescription", "category", "icon", "quickStart", "hooks"]) {
+    for (const key of [
+      "title",
+      "shortDescription",
+      "category",
+      "icon",
+      "quickStart",
+      "onboarding",
+      "hooks",
+    ]) {
       expect(bare, key).not.toHaveProperty(key);
     }
     expect(bare.skills.map((s) => s.name)).toEqual(["bare"]);
@@ -679,6 +748,7 @@ describe("packages the operator installed on the server", () => {
           category: ["office-productivity"],
           title: "Notes",
           quickStart: { prompt: "Take a note.", skills: ["notes", "elsewhere"] },
+          onboarding: "missing-wb",
         },
       }),
     });
@@ -687,7 +757,9 @@ describe("packages the operator installed on the server", () => {
     expect(plugin).not.toHaveProperty("category");
     expect(plugin.quickStart).toEqual({ prompt: "Take a note.", skills: ["notes"] });
     expect(logged(warn)).toContain(".category must be a string; ignored");
+    expect(plugin).not.toHaveProperty("onboarding");
     expect(logged(warn)).toContain("names skills the package does not ship (elsewhere)");
+    expect(logged(warn)).toContain("names a workbench the package does not ship (missing-wb)");
   });
 
   it("lists the skills of a package whose hook package has no dated version, and no hook package", async () => {
@@ -759,6 +831,45 @@ describe("packages the operator installed on the server", () => {
     // A skill of a package without an icon installs without one (the book glyph).
     expect(libraryPlugin("script")!.skills[0]).not.toHaveProperty("icon");
     expect(logged(warn)).toContain("is larger than 256 KB");
+    expect(logged(warn)).toContain("is named as PNG but its bytes are SVG");
+  });
+
+  it("keeps a card's full-colour icon beside its mark, and drops a monochrome, missing or mislabelled one with a warning, the mark kept", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M2 2h20v20H2z"/></svg>`;
+    const colour = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#0f766e"/></svg>`;
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+    const withColour = (
+      name: string,
+      colorIcon: string,
+      files: Record<string, string | Uint8Array>,
+    ) => ({
+      ...notes(name, { card: { icon: "mark.svg", colorIcon } }),
+      "mark.svg": mark,
+      ...files,
+    });
+    await setUp(["@acme/vivid", "@acme/photo", "@acme/flat", "@acme/absent", "@acme/mislabelled"], {
+      "@acme/vivid": withColour("@acme/vivid", "icon.svg", { "icon.svg": colour }),
+      "@acme/photo": withColour("@acme/photo", "art/icon.png", { "art/icon.png": png }),
+      "@acme/flat": withColour("@acme/flat", "flat.svg", { "flat.svg": mark }),
+      "@acme/absent": withColour("@acme/absent", "none.svg", {}),
+      "@acme/mislabelled": withColour("@acme/mislabelled", "icon.png", { "icon.png": colour }),
+    });
+    const byName = new Map(loadLibraryPlugins().map((p) => [p.name, p]));
+    // The mark stays the icon; the colour icon is its own image, never tinted, SVG or raster.
+    expect(byName.get("vivid")?.icon).toMatchObject({ format: "svg", tint: true });
+    expect(byName.get("vivid")?.colorIcon).toMatchObject({ format: "svg", tint: false });
+    expect(byName.get("photo")?.colorIcon).toEqual({ format: "png", bytes: png, tint: false });
+    // Skills wear the mark, never the colour icon.
+    expect(libraryPlugin("vivid")!.skills[0]!.icon).toEqual(byName.get("vivid")?.icon);
+    for (const name of ["flat", "absent", "mislabelled"]) {
+      expect(byName.get(name)?.colorIcon, name).toBeUndefined();
+      expect(byName.get(name)?.icon, name).toMatchObject({ format: "svg", tint: true });
+    }
+    expect(logged(warn)).toContain(
+      "card.colorIcon (flat.svg) is a monochrome SVG, which belongs in icon; ignored",
+    );
+    expect(logged(warn)).toContain("card.colorIcon (none.svg) does not exist; ignored");
     expect(logged(warn)).toContain("is named as PNG but its bytes are SVG");
   });
 

@@ -1,25 +1,11 @@
 #!/usr/bin/env node
 /**
- * Prose for penguin.ooo (blog posts, docs pages, landing copy): every reader-facing word comes
- * from a model on the TokenDance gateway, and this script is the only way it gets there. API steps
- * assemble one prompt pair from ../prompts and ../reference, send it, and save the answer plus the
- * raw response; local steps check, strip and pair-check the drafts without touching the network.
+ * Local publishing tools for penguin.ooo. Write and edit the text directly, then use
+ * check and pair to inspect it. For drafts with fact markers, strip builds footnotes
+ * and inlines figures. See ../reference/publishing.md.
  *
- *   node prose.mjs <step> [options]
- *
- *   API steps:   outline | section | write | translate | polish | fix | trim | emphasize |
- *                transition | review
- *   local steps: plan | assemble | route | check | strip | unstrip | pair | selftest
- *
- * A post is planned once (outline, then plan validates and freezes it), written in one call as a
- * whole, reviewed, fixed, cut and translated as a whole, and published by strip, which turns the
- * fact markers into numbered footnotes. Section mode (one section per call, assembled byte for
- * byte) stays for long posts and docs pages. A fix or trim answer that breaks what the step
- * may not change is set aside as <out>.rejected.md, never written as the next version.
- *
- * Run with --help for the options. The key comes from TOKENDANCE_API_KEY or the file named by
- * TOKENDANCE_KEY_FILE, never from an argument, so it stays out of shell history; nothing here
- * prints it, and the saved raw JSON holds the request body and the response, not the headers.
+ * The separate gateway commands are outside the writing skill's workflow. The local
+ * publishing commands require no credentials and make no requests to a model.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -81,14 +67,14 @@ const TRIM_FLOOR = 0.9;
 
 const HELP = `usage: node prose.mjs <step> [options]
 
-The flow for a post (one language; the second follows by one translate call):
-  outline → plan --freeze → write (the whole post) → check --plan-rows advisory → trim if over
-  → review + truth review → fix (≤ 2 rounds) → transition → review → translate → …
-  → transition → review → emphasize → pair → strip → check
-Section mode (long posts, docs written task by task): section 0 … N, each followed by
-  check --section → assemble → review → route → fix per section → assemble → … (SKILL.md section 4)
+Write and revise the text directly. These checks run locally without a key.
+  check --in <post.en.md> --pair <post.zh.md>
+  check --profile docs --in <page.en.md> --pair <page.zh.md>
+  check --profile landing --in <copy.en.txt>
+See ../reference/publishing.md for fact markers, figures and the local publishing steps.
 
-API steps (one gateway call each; --dry-run prints the messages instead and saves nothing):
+Separate API commands outside the writing workflow
+  Each uses the gateway. With --dry-run, commands only print the messages.
   outline    --brief <f> --facts <f> --figure-count <text> [--figures <manifest>]
              [--word-budget <n|a-b>] [--section-cap <n>] [--research <f>]...
              [--feedback <text|@f> --previous <f>] [--meme <f>] [--title-rule <text|@f>]
@@ -108,7 +94,9 @@ API steps (one gateway call each; --dry-run prints the messages instead and save
              [--version-note <t>] [--date YYYY-MM-DD]
                section mode: one section from the frozen plan; --out defaults to the next version
   translate  --in <f> --facts <f> --to en|zh [--title <t>] [--notes <f>] [--title-rule <text|@f>]
+             [--version-note <t>]
              [--reuse-figures <frozen target draft> --reuse-source <frozen source draft>]
+             the target language's version note: required when the source carries one, or "none";
              section mode (an s<n>.<lang>.v<k>.md input, or --sections-dir): --outline <f>
   polish     --in <f>                       section mode: neighbours read-only
   fix        --in <f> --findings <f> --facts <f> [--outline <f>] [--notes <f>]   section mode
@@ -157,6 +145,8 @@ API steps (one gateway call each; --dry-run prints the messages instead and save
              --out <f>            the completion (required unless --dry-run or defaulted); the raw
                                   JSON goes to <out>.raw.json, or <raw-dir>/<folder>-<step>-<out
                                   name>.raw.json, or --raw <f>; an existing raw file is never overwritten
+             --raw-dir <dir>      where raw responses go when they are not written beside --out
+             --raw <f>            the raw response file to write instead of the default location
              --model <id>         default ${DEFAULT_MODEL}
              --temperature <n>    default 0.3 (outline 0.5, review 0.2)
              --max-tokens <n>     default 32000 (reasoning counts against it)
@@ -166,6 +156,7 @@ API steps (one gateway call each; --dry-run prints the messages instead and save
              --version-note <t>   the verbatim note line (without "> "), or "none"; polish/fix
                                   default to the note already in the input
              --timeout <s>        per attempt, default 1800
+             --with <f>           an alias for --pair <f> (check and pair)
 
 local steps:
   plan       --in <outline> [--profile …] [--facts <f>] [--figures <manifest>] [--lang en|zh]
@@ -180,8 +171,8 @@ local steps:
              [--figures <manifest>] [--svg <dir>] [--draft <f>] [--slug <slug>] [--pair <f>]
              [--assets <dir>] [--version-note <t>] [--lang en|zh]
                budgets are hard: a section above min(plan × 1.1, profile cap) is an error;
-               --plan-rows advisory (a post written whole): above the plan row a warning, above
-               the profile cap an error
+               --plan-rows advisory (a post written whole): above 1.1 × the plan row a warning,
+               above the profile cap an error
                --section (or an s<n>… file): one section — its shape, the figures its row owns,
                  and the page total with the other sections' latest versions (warned when over)
                --figures: every manifest stem has a figure block, in order, and no others
@@ -4629,9 +4620,7 @@ function runPlan(o) {
     for (const p of problems) process.stdout.write(`ERROR ${p}\n`);
     const file = path.join(path.dirname(o.in), "outline-feedback.auto.md");
     writeFileSync(file, planFeedback(problems));
-    process.stdout.write(
-      `wrote ${file}; rerun once: outline … --feedback ${file} --previous ${o.in}\n`,
-    );
+    process.stdout.write(`wrote ${file}. Revise ${o.in} and check the plan again.\n`);
     process.exit(1);
   }
   if (o.freeze) {
@@ -5654,7 +5643,7 @@ function runUnstrip(o) {
     );
   }
   note(
-    `then merge ${seedFile} into facts.md and verify each fact; write --reuse-figures ${draftFile}; check --in <draft> --svg ${figDir}`,
+    `Verify the facts in ${seedFile}, revise ${draftFile} and run check --in ${draftFile} --svg ${figDir}`,
   );
 }
 

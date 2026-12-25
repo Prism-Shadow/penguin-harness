@@ -20,9 +20,8 @@ test("activity display modes work independently of the gallery theme, even on co
     await expect(plan).toBeHidden();
     await choose("Compact");
     await expect(rows).toHaveCount(0);
-    await expect(group.getByRole("group", { name: "Step 2" })).toBeVisible();
-    await group.getByRole("button", { name: "Previous step" }).click();
-    await expect(rows).toHaveCount(0);
+    await expect(group.locator("[data-step-count]")).toHaveText("1 step");
+    await expect(group.locator("[data-group-header]")).toContainText("Read meeting notes");
     await group.locator("button[data-group-header]").click();
     await expect(rows).toHaveCount(2);
     // The opened listing reads as Standard does: the tool row keeps its description.
@@ -32,13 +31,14 @@ test("activity display modes work independently of the gallery theme, even on co
     await expect(plan).toBeVisible();
   }
   await choose("Finish run");
-  await expect(group.getByRole("group", { name: "Step 1" })).toBeVisible();
-  await group.getByRole("button", { name: "Latest step" }).click();
   await expect(group.locator("[data-step-terminal]")).toContainText("Run complete");
   await expect(rows).toHaveCount(2);
   await expect(plan).toBeVisible();
-  await expect(group.locator("[data-step-elapsed]")).toContainText("3s");
+  const elapsed = group.locator("[data-step-elapsed] [data-slot=detail]");
+  await expect(elapsed).toHaveText(/\d+(?:\.\d+)?(?:ms|s|m\d+s)/);
+  const finishedAt = await elapsed.innerText();
   await choose("Expanded");
+  await expect(elapsed).toHaveText(finishedAt);
   await expect(rows).toHaveCount(2);
   await expect(plan).toBeVisible();
 });

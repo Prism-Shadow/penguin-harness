@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import type { ProjectSummary, UsageBucket, UsageResponse } from "@prismshadow/penguin-server/api";
-import { UsagePage } from "../src/features/usage/usage-page";
+import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ProjectProvider } from "../src/state/project";
@@ -25,7 +25,14 @@ const PROJECT: ProjectSummary = {
   ownerUserId: "admin",
   createdAt: "2026-01-01T00:00:00.000Z",
 };
-const EMPTY: UsageBucket = { total: 0, requests: 0, cost: null, hasUncosted: false };
+const EMPTY: UsageBucket = {
+  total: 0,
+  requests: 0,
+  cost: null,
+  hasUncosted: false,
+  toolRequests: 0,
+  toolCost: null,
+};
 const USAGE: UsageResponse = {
   summary: { today: EMPTY, last7d: EMPTY, total: EMPTY },
   groupBy: "date",
@@ -34,6 +41,7 @@ const USAGE: UsageResponse = {
   series: [],
   byAgentSeries: [],
   byModelSeries: [],
+  tools: [],
   agentIds: [],
   models: [],
   errors: { total: 0, unexpected: 0, rows: 0, recent: [], topCode: null },

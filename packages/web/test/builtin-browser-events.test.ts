@@ -1,9 +1,8 @@
 /**
  * The agent browser's user-channel events, as the one `/api/events` connection routes them
- * (state/sessions.tsx's applyUserEvent → features/builtin-browser/browser-events.ts): this
- * every one goes to the browser layer named by the server it came from — null for this one, the
- * machine id for a machine, whose own browser the events are about — and a resync tells the
- * layer to re-read that server's registry.
+ * (state/sessions.tsx's applyUserEvent → plugins/browser-automation/src/web/browser-events.ts): this
+ * server's go to the browser layer, a machine's go nowhere — its server drives no browser on
+ * this screen — and a resync tells the layer to re-read the registry.
  */
 import { describe, expect, it } from "vitest";
 import type { BuiltinBrowserServerEvent, ServerEvent } from "@prismshadow/penguin-server/api";
@@ -13,7 +12,7 @@ import {
   isBuiltinBrowserEvent,
   subscribeBuiltinBrowserEvents,
   subscribeBuiltinBrowserResync,
-} from "../src/features/builtin-browser/browser-events";
+} from "../../../plugins/browser-automation/src/web/browser-events";
 
 const EVENTS: BuiltinBrowserServerEvent[] = [
   { type: "builtin_browser_tabs", tabs: [], activeTabId: null, backend: "builtin" },
@@ -26,6 +25,12 @@ const EVENTS: BuiltinBrowserServerEvent[] = [
   },
   { type: "builtin_browser_backend", backend: "chrome" },
   { type: "builtin_browser_extension", state: "disconnected" },
+  {
+    type: "builtin_browser_control",
+    backend: "builtin",
+    sessionId: "s1",
+    lease: { sessionId: "s1", tabIds: [1], control: "agent", allowWhileDriving: false },
+  },
 ];
 
 function listStore() {
@@ -36,7 +41,7 @@ function listStore() {
 }
 
 describe("agent browser events on the user channel", () => {
-  it("recognises exactly the seven browser events", () => {
+  it("recognises exactly the eight browser events", () => {
     for (const ev of EVENTS) expect(isBuiltinBrowserEvent(ev)).toBe(true);
     const other: ServerEvent = { type: "resync_required" };
     expect(isBuiltinBrowserEvent(other)).toBe(false);

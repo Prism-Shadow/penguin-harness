@@ -55,9 +55,14 @@
  *   request included.
  * - A Session's first message streams its session_meta ahead of task_begin: it renders nothing
  *   and marks no model change.
- * - A model switch that hands over by Trace path folds its `[model_switch_from]` handoff (naming
- *   this Session) into the model-change marker; a `/model` block naming another Session stays a
- *   Prompt.
+ * - The text a context opens with in a summary's place is the hand-over of the compaction row it
+ *   follows, by one rule: a degraded compaction's hand-off note, with the Trace file it names, and
+ *   a model switch's `[model_switch_from]` hand-over (naming this Session), which also marks the
+ *   model-change marker. When the current model could not be reached and no compaction ran, a
+ *   settled row is made from the hand-over alone. A summary's opening joins no row. The same
+ *   hand-over carried on by a switch with nothing to compact adds no second row, and a note
+ *   carried over such a switch still joins its compaction's row; a `/model` block naming another
+ *   Session stays a Prompt.
  * - A switch's `session_update` draws the model-change marker under the Session held (one per
  *   record, several in a row included), and the context's same-model session_meta that follows
  *   draws none; a Trace without the record still draws it from two metas. A nested child's
@@ -72,6 +77,7 @@ import {
   assistantText,
   compactionBegin,
   compactionEnd,
+  hookEvent,
   imageUrlMessage,
   mcpConnectBegin,
   mcpConnectEnd,
@@ -84,6 +90,7 @@ import {
   requestEnd,
   sessionMeta,
   sessionUpdate,
+  subagentEvent,
   taskBegin,
   taskEnd,
   thinkingMessage,
@@ -93,7 +100,13 @@ import {
   userText,
   withOrigin,
 } from "@prismshadow/amsp";
-import { buildBackgroundTaskDoneMessage, buildModelSwitchMessage } from "@prismshadow/amsp/markers";
+import {
+  buildBackgroundTaskDoneMessage,
+  buildContextSummaryText,
+  buildModelSwitchMessage,
+  markerBlock,
+  MARKER_TAGS,
+} from "@prismshadow/amsp/markers";
 import type { AmspRecord, SessionMetaPayload, TokenCounts } from "@prismshadow/amsp";
 import {
   approvalKey,
@@ -169,6 +182,53 @@ function items(model: StreamModel) {
   return model.items;
 }
 
+describe("read-aloud text on the selected Task footer", () => {
+  const footer = (model: StreamModel) =>
+    model.items.filter((item) => item.kind === "task_stats").at(-1);
+  it("keeps the selected turn and every paragraph of its final response", () => {
+    const m = createStreamModel();
+    pushMessages(m, [
+      userText("Earlier question"),
+      requestBegin(),
+      assistantText("Earlier answer"),
+      requestEnd("completed"),
+      taskEnd(),
+      userText("Later question"),
+      requestBegin(),
+      assistantText("Checking the files."),
+      toolCall({ name: "ls", arguments: "{}", toolCallId: "ls1" }),
+      requestEnd("completed"),
+      toolCallOutput({ output: "report.md", toolCallId: "ls1", status: "completed" }),
+      requestBegin(),
+      thinkingMessage("An internal note"),
+      assistantText("One paragraph.\n\nA second paragraph."),
+      assistantText("Final text block."),
+      requestEnd("completed"),
+      taskEnd(),
+    ]);
+    finalizeHistory(m);
+    const [first, last] = m.items.filter((item) => item.kind === "task_stats");
+    expect(first?.readAloudText).toBe("Earlier answer");
+    expect(last?.readAloudText).toBe("One paragraph.\n\nA second paragraph.\n\nFinal text block.");
+    expect(last?.assistantText).toContain("Checking the files.");
+  });
+  it("keeps narration out of an interrupted tool-only tail and handles a partial history", () => {
+    const m = createStreamModel();
+    pushMessages(m, [
+      userText("Inspect this"),
+      assistantText("Checking first."),
+      toolCall({ name: "ls", arguments: "{}", toolCallId: "ls1" }),
+      taskEnd(),
+    ]);
+    notifyTaskIdle(m);
+    expect(footer(m)?.assistantText).toBe("Checking first.");
+    expect(footer(m)?.readAloudText).toBeUndefined();
+    pushMessages(m, [userText("Follow-up"), assistantText("Available answer."), taskEnd()]);
+    finalizeHistory(m);
+    expect(footer(m)?.readAloudText).toBe("Available answer.");
+  });
+});
+
 describe("the final work step of a Task", () => {
   const first = "2026-11-19T10:00:00.000Z";
   const last = "2026-11-19T10:00:04.000Z";
@@ -185,20 +245,12 @@ describe("the final work step of a Task", () => {
     const live = createStreamModel();
     pushMessages(live, records);
     expect(steps(live).map((item) => item.workOutcome)).toEqual([undefined, undefined]);
-    const clock = steps(live)[0]!.workTiming;
-    expect(clock).toBeDefined();
-    expect(steps(live)[1]!.workTiming).toBe(clock);
-    expect(clock?.durationMs).toBeUndefined();
     notifyTaskIdle(live);
     const replay = createStreamModel();
     pushMessages(replay, records);
     finalizeHistory(replay);
     for (const model of [live, replay]) {
-      expect(steps(model).map((item) => item.workTiming?.durationMs)).toEqual([4000, 4000]);
-      expect(steps(model).map((item) => item.workOutcome)).toEqual([
-        undefined,
-        { state: "done", durationMs: 4000 },
-      ]);
+      expect(steps(model).map((item) => item.workOutcome)).toEqual([undefined, { state: "done" }]);
     }
   });
   it.each([
@@ -222,9 +274,8 @@ describe("the final work step of a Task", () => {
       ]);
       finalizeHistory(model);
       const [prior, next] = steps(model);
-      expect(prior?.workOutcome).toEqual({ state, durationMs: 4000 });
-      expect(prior?.workTiming?.durationMs).toBe(4000);
-      expect(next?.workTiming?.durationMs).toBe(0);
+      expect(next?.workOutcome?.state).toBe("done");
+      expect(prior?.workOutcome).toEqual({ state });
     },
   );
   it("leaves an unfinished request without a fabricated completion", () => {
@@ -635,29 +686,54 @@ describe("approvals and events", () => {
     expect(m.contextModel).toEqual({ sessionId: "s1", provider: "openai", modelId: "b-2" });
   });
 
-  it("a switch that hands over by Trace path folds its handoff into the marker: no bubble, no Task; a /model block naming another Session is still the user's message", () => {
+  it("a switch whose compaction gave no summary shows its Trace hand-over on that compaction's row and marks the marker: no bubble, no Task, no second row; a /model block naming another Session is still the user's message", () => {
     const onModel = (modelId: string) => sessionMeta({ ...meta("s1").payload, model_id: modelId });
-    const handoff = (sessionId: string) =>
-      userText(
-        buildModelSwitchMessage({
-          sessionId,
-          tracePath: "/data/traces/s1_001.jsonl",
-          prevModelId: "a-1",
-        }),
-      );
+    const handoffText = (sessionId: string) =>
+      buildModelSwitchMessage({
+        sessionId,
+        tracePath: "/data/traces/s1_001.jsonl",
+        prevModelId: "a-1",
+      });
+    const handoff = (sessionId: string) => userText(handoffText(sessionId));
     const m = createStreamModel();
     pushMessage(m, onModel("a-1"));
     pushMessage(
       m,
       compactionBegin({ reason: "manual", mode: "summarize", context: 1000, turns: 3 }),
     );
-    pushMessage(m, compactionEnd({ reason: "manual", mode: "summarize", status: "fatal" }));
-    pushMessage(m, toolListReady([]));
+    // The summary could not be had: the compaction completes with the error pair, and the next
+    // context, on the new model, opens with the hand-over instead.
+    pushMessage(
+      m,
+      compactionEnd({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        errorCode: "malformed",
+        errorMessage: "the response contained no usable summary",
+      }),
+    );
+    pushMessage(m, mcpConnectBegin(["docs"]));
+    pushMessage(
+      m,
+      mcpConnectEnd({
+        status: "completed",
+        results: [
+          { server: "docs", transport: "stdio", status: "completed", duration_ms: 5, tools: 1 },
+        ],
+      }),
+    );
     pushMessage(m, onModel("b-2"));
     pushMessage(m, handoff("s1"));
 
-    expect(items(m).map((i) => i.kind)).toEqual(["compaction", "model_change"]);
-    expect(items(m)[1]).toMatchObject({ handover: { tracePath: "/data/traces/s1_001.jsonl" } });
+    expect(items(m).map((i) => i.kind)).toEqual(["compaction", "mcp_connect", "model_change"]);
+    expect(items(m)[0]).toMatchObject({
+      running: false,
+      status: "completed",
+      errorCode: "malformed",
+      handover: { text: handoffText("s1"), tracePath: "/data/traces/s1_001.jsonl" },
+    });
+    expect(items(m)[2]).toMatchObject({ handover: { tracePath: "/data/traces/s1_001.jsonl" } });
     expect(m.taskOpen).toBe(false);
 
     // A conversation /model opened names the Session it came from: that block is a Prompt.
@@ -665,6 +741,166 @@ describe("approvals and events", () => {
     pushMessage(opened, meta("s2"));
     pushMessage(opened, handoff("s1"));
     expect(items(opened).map((i) => i.kind)).toEqual(["user_text"]);
+  });
+
+  describe("a compaction's hand-off note, with no model switch", () => {
+    const TRACE = "/data/traces/s1_001.jsonl";
+    /** A hand-off note as the harness writes it: the template filled, its Trace line last but one. */
+    const note = (tracePath: string) =>
+      buildContextSummaryText(
+        [
+          "No summary of the earlier conversation could be written, so the harness wrote this note in its place.",
+          "",
+          "The user's messages, oldest first:",
+          "Trace file: quoted from the user, not the harness's line",
+          "",
+          `Trace file (JSONL, one record per line): ${tracePath}`,
+          "Carry on with the task from where it stopped.",
+        ].join("\n"),
+      );
+    /**
+     * A Session that answered once and compacted, then the next file's head and its first Task;
+     * `switchTo` puts a switch with nothing to compact between the two files.
+     */
+    const compacted = (end: AmspRecord, opening: AmspRecord, switchTo?: string) => {
+      const m = createStreamModel();
+      pushMessage(m, meta("s1"));
+      pushMessage(m, userText("task 1"));
+      pushMessage(m, requestBegin());
+      pushMessage(m, assistantText("re: task 1"));
+      pushMessage(m, requestEnd("completed"));
+      pushMessage(
+        m,
+        compactionBegin({ reason: "manual", mode: "summarize", context: 1000, turns: 1 }),
+      );
+      pushMessage(m, end);
+      if (switchTo !== undefined) {
+        pushMessage(m, sessionUpdate({ provider: "custom", model_id: switchTo }));
+      }
+      pushMessage(m, taskBegin());
+      pushMessage(m, sessionMeta({ ...meta("s1").payload, model_id: switchTo ?? "m" }));
+      pushMessage(m, toolListReady([]));
+      pushMessage(m, opening);
+      pushMessage(m, userText("task 2"));
+      finalizeHistory(m);
+      return m;
+    };
+    const degradedEnd = compactionEnd({
+      reason: "manual",
+      mode: "summarize",
+      status: "completed",
+      errorCode: "malformed",
+      errorMessage: "the response contained no usable summary",
+    });
+
+    it("is the hand-over of the degraded row it follows, with the Trace file it names last, and no bubble", () => {
+      const m = compacted(degradedEnd, userText(note(TRACE)));
+      const texts = items(m).flatMap((i) => (i.kind === "user_text" ? [i.text] : []));
+      expect(texts).toEqual(["task 1", "task 2"]);
+      expect(items(m).find((i) => i.kind === "compaction")).toMatchObject({
+        status: "completed",
+        errorCode: "malformed",
+        handover: { text: note(TRACE), tracePath: TRACE },
+      });
+    });
+
+    it("names no Trace file when the note's line holds the empty placeholder", () => {
+      const m = compacted(degradedEnd, userText(note("(not recorded)")));
+      const row = items(m).find((i): i is CompactionItem => i.kind === "compaction")!;
+      expect(row.handover).toEqual({ text: note("(not recorded)") });
+    });
+
+    it("a full summary's opening joins no row: the row keeps the summary as its result", () => {
+      const m = createStreamModel();
+      pushMessage(m, meta("s1"));
+      pushMessage(m, userText("task 1"));
+      pushMessage(m, requestBegin());
+      pushMessage(m, assistantText("re: task 1"));
+      pushMessage(m, requestEnd("completed"));
+      pushMessage(
+        m,
+        compactionBegin({ reason: "manual", mode: "summarize", context: 1000, turns: 1 }),
+      );
+      pushMessage(m, requestBegin());
+      pushMessage(m, assistantText(markerBlock(MARKER_TAGS.summary, "the plan")));
+      pushMessage(m, requestEnd("completed"));
+      pushMessage(m, compactionEnd({ reason: "manual", mode: "summarize", status: "completed" }));
+      pushMessage(m, taskBegin());
+      pushMessage(m, meta("s1"));
+      pushMessage(m, userText(buildContextSummaryText("the plan", TRACE)));
+      finalizeHistory(m);
+      const row = items(m).find((i): i is CompactionItem => i.kind === "compaction")!;
+      expect(row.handover).toBeUndefined();
+      expect(row.summaryText).toBe(markerBlock(MARKER_TAGS.summary, "the plan"));
+    });
+
+    /** A degraded end that carries its hand-off, as cores that write the field record it. */
+    const recordedEnd = (text: string, tracePath?: string) =>
+      compactionEnd({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        errorCode: "malformed",
+        errorMessage: "the response contained no usable summary",
+        handoff: { text, ...(tracePath !== undefined ? { tracePath } : {}) },
+      });
+
+    it("an end that carries its hand-off gives the row its hand-over at once, with the Trace file the record names rather than one read out of the note", () => {
+      // A template that words no Trace line: only the record says where the history is.
+      const worded = buildContextSummaryText("No summary. Ask the user where to look.");
+      const m = createStreamModel();
+      pushMessage(m, meta("s1"));
+      pushMessage(m, userText("task 1"));
+      pushMessage(m, requestBegin());
+      pushMessage(m, assistantText("re: task 1"));
+      pushMessage(m, requestEnd("completed"));
+      pushMessage(
+        m,
+        compactionBegin({ reason: "manual", mode: "summarize", context: 1000, turns: 1 }),
+      );
+      pushMessage(m, recordedEnd(worded, TRACE));
+
+      // Live, nothing follows the end until the next message: the row has its section already.
+      const row = items(m).find((i): i is CompactionItem => i.kind === "compaction")!;
+      expect(row.handover).toEqual({ text: worded, tracePath: TRACE });
+      // A Session that writes no Trace names no file.
+      const bare = createStreamModel();
+      pushMessage(bare, recordedEnd(worded));
+      expect(items(bare)[0]).toMatchObject({ handover: { text: worded } });
+      expect((items(bare)[0] as CompactionItem).handover).not.toHaveProperty("tracePath");
+    });
+
+    it("the opening that follows an end carrying its hand-off adds neither a second row nor a bubble", () => {
+      const m = compacted(recordedEnd(note(TRACE), TRACE), userText(note(TRACE)));
+      const texts = items(m).flatMap((i) => (i.kind === "user_text" ? [i.text] : []));
+      expect(texts).toEqual(["task 1", "task 2"]);
+      const rows = items(m).filter((i): i is CompactionItem => i.kind === "compaction");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.handover).toEqual({ text: note(TRACE), tracePath: TRACE });
+    });
+
+    it("a switch's hand-off carried on its compaction's end keeps one row, and the block that follows still marks the divider as handed over by Trace", () => {
+      const block = buildModelSwitchMessage({
+        sessionId: "s1",
+        tracePath: TRACE,
+        prevModelId: "m",
+      });
+      const m = compacted(recordedEnd(block, TRACE), userText(block), "m2");
+      const rows = items(m).filter((i): i is CompactionItem => i.kind === "compaction");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.handover).toEqual({ text: block, tracePath: TRACE });
+      const marker = items(m).find((i): i is ModelChangeItem => i.kind === "model_change")!;
+      expect(marker.handover).toEqual({ tracePath: TRACE });
+    });
+
+    it("a note carried over a switch with nothing to compact still joins its compaction's row, and the marker stays unmarked", () => {
+      const m = compacted(degradedEnd, userText(note(TRACE)), "m2");
+      expect(items(m).filter((i) => i.kind === "model_change")).toHaveLength(1);
+      const row = items(m).find((i): i is CompactionItem => i.kind === "compaction")!;
+      expect(row.handover).toEqual({ text: note(TRACE), tracePath: TRACE });
+      const marker = items(m).find((i): i is ModelChangeItem => i.kind === "model_change")!;
+      expect(marker.handover).toBeUndefined();
+    });
   });
 
   it("a round settled behind a switch's compaction row and marker places its stats row above both", () => {
@@ -811,14 +1047,13 @@ describe("approvals and events", () => {
       expect(bare.contextModel).toEqual({ sessionId: "s1", ...B });
     });
 
-    it("folds the [model_switch_from] hand-off that follows it into its marker, streamed at once or read back from the next file's head", () => {
-      const handoff = userText(
-        buildModelSwitchMessage({
-          sessionId: "s1",
-          tracePath: "/data/traces/s1_001.jsonl",
-          prevModelId: A.modelId,
-        }),
-      );
+    it("a switch whose current model could not be reached writes no compaction, so its hand-over makes a settled compaction row above the marker, streamed at once or read back from the next file's head", () => {
+      const text = buildModelSwitchMessage({
+        sessionId: "s1",
+        tracePath: "/data/traces/s1_001.jsonl",
+        prevModelId: A.modelId,
+      });
+      const handoff = userText(text);
       // Live: the switch streams the record, then the block.
       const live = createStreamModel();
       pushMessage(live, metaOn(A));
@@ -837,19 +1072,65 @@ describe("approvals and events", () => {
 
       for (const m of [live, history]) {
         finalizeHistory(m);
-        // No bubble and no Task of its own: one Task, settled above the marker.
+        // No bubble and no Task of its own: one Task, settled above the switch's two rows.
         expect(items(m).map((i) => i.kind)).toEqual([
           "user_text",
           "assistant_text",
           "task_stats",
+          "compaction",
           "model_change",
         ]);
+        // Settled as a completion without a summary: no error pair, since nothing was asked,
+        // and no times, since nothing ran.
+        expect(items(m)[3]).toEqual({
+          kind: "compaction",
+          id: expect.any(Number),
+          reason: "manual",
+          mode: "summarize",
+          running: false,
+          status: "completed",
+          handover: { text, tracePath: "/data/traces/s1_001.jsonl" },
+        });
         expect(markers(m)[0]).toMatchObject({
           from: A,
           to: B,
           handover: { tracePath: "/data/traces/s1_001.jsonl" },
         });
       }
+    });
+
+    it("a hand-over a later switch carries on, before its context completed a turn, marks that switch's marker too but adds no row: that switch ran no compaction", () => {
+      const C = { provider: "zhipu", modelId: "glm-5" };
+      const handoff = userText(
+        buildModelSwitchMessage({
+          sessionId: "s1",
+          tracePath: "/data/traces/s1_001.jsonl",
+          prevModelId: A.modelId,
+        }),
+      );
+      const m = createStreamModel();
+      pushMessage(m, metaOn(A));
+      round(m, "task 1", first);
+      pushMessage(m, update(B));
+      pushMessage(m, taskBegin());
+      pushMessage(m, metaOn(B));
+      pushMessage(m, handoff);
+      // A Task on B that never completed a request, then the switch to C: the next file opens
+      // with the same hand-over rewritten at its head.
+      pushMessage(m, at(userText("task 2"), second(1)));
+      pushMessage(m, at(requestBegin(), second(2)));
+      pushMessage(m, at(abortEvent(), second(3)));
+      pushMessage(m, update(C));
+      pushMessage(m, taskBegin());
+      pushMessage(m, metaOn(C));
+      pushMessage(m, handoff);
+      finalizeHistory(m);
+
+      expect(items(m).filter((i) => i.kind === "compaction")).toHaveLength(1);
+      expect(markers(m).map((i) => [i.from, i.to, i.handover])).toEqual([
+        [A, B, { tracePath: "/data/traces/s1_001.jsonl" }],
+        [B, C, { tracePath: "/data/traces/s1_001.jsonl" }],
+      ]);
     });
 
     it("prices the Task after the switch on the target and the Task before it on the model it ran on", () => {
@@ -2088,6 +2369,65 @@ describe("approvals and events", () => {
   });
 });
 
+describe("a subagent the history page named only by its pointer", () => {
+  const spawned = (id: string, child: string) =>
+    `[subagent idle with subagent_id sa_${id}; Session ID: ${child}]`;
+
+  it("puts the child on its run_subagent card, so the card opens the child", () => {
+    const m = createStreamModel();
+    pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "t1" }));
+    pushMessage(m, approvalDecision("allow", "t1"));
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("1", "session-a"), toolCallId: "t1", status: "completed" }),
+    );
+    const card = items(m)[0] as ToolCallItem;
+    expect(card.subagentPointer).toBe("session-a");
+    expect(card.subagent).toBeUndefined();
+    expect(m.subagents.size).toBe(0);
+  });
+
+  it("calls running side by side trade children once each output names its own", () => {
+    const m = createStreamModel();
+    for (const id of ["t1", "t2"]) {
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+    }
+    // By position both pointers bind newest-first, the wrong way round for t1 and t2.
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(m, subagentEvent("session-b"));
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("1", "session-a"), toolCallId: "t1", status: "completed" }),
+    );
+    pushMessage(
+      m,
+      toolCallOutput({ output: spawned("2", "session-b"), toolCallId: "t2", status: "completed" }),
+    );
+    const [first, second] = items(m) as ToolCallItem[];
+    expect(first!.subagentPointer).toBe("session-a");
+    expect(second!.subagentPointer).toBe("session-b");
+  });
+
+  it("a child whose records arrive after its pointer lands on the card the pointer named", () => {
+    const m = createStreamModel();
+    for (const id of ["t1", "t2"]) {
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: "{}", toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+    }
+    pushMessage(m, subagentEvent("session-a"));
+    pushMessage(m, withOrigin(meta("session-a"), "session-a"));
+    const named = (items(m) as ToolCallItem[]).find((c) => c.subagentPointer === "session-a")!;
+    expect(named.subagentSessionId).toBe("session-a");
+    expect(named.subagent).toBe(m.subagents.get("session-a"));
+    // The other card stays free for its own child.
+    pushMessage(m, withOrigin(meta("session-b"), "session-b"));
+    const other = (items(m) as ToolCallItem[]).find((c) => c !== named)!;
+    expect(other.subagentSessionId).toBe("session-b");
+  });
+});
+
 describe("origin nested routing", () => {
   it("child session_meta binds to the nearest approved, unfinished run_subagent tool card and renders recursively inside it", () => {
     const m = createStreamModel();
@@ -2136,6 +2476,39 @@ describe("origin nested routing", () => {
     expect(standalone).toBeDefined();
     expect(standalone.sessionId).toBe("childX");
     expect((items(m)[0] as ToolCallItem).subagent).toBeUndefined();
+  });
+
+  it("draws no subagent row for the detached Session a stop hook spawned", () => {
+    const m = createStreamModel();
+    pushMessages(m, [
+      userText("optimise the app"),
+      requestBegin(),
+      assistantText("done"),
+      requestEnd("completed"),
+      // What a stop hook's `subagent` answer streams at the end of the Task: its event naming
+      // the child, then the child's session_meta. No child record follows either.
+      hookEvent({ hook: "stop", name: "continual-learning", output: { session_id: "hooked" } }),
+      withOrigin(meta("hooked"), "hooked"),
+    ]);
+    expect(items(m).some((i) => i.kind === "subagent")).toBe(false);
+    expect(m.subagents.has("hooked")).toBe(false);
+  });
+
+  it("a mid-run message from an older child does not lock a run_subagent card against the card's own child", () => {
+    const m = createStreamModel();
+    pushMessage(
+      m,
+      toolCall({ name: "run_subagent", arguments: '{"prompt":"fresh task"}', toolCallId: "t1" }),
+    );
+    pushMessage(m, approvalDecision("allow", "t1"));
+    // An already-running background child emits a mid-run assistant reply before t1's child starts.
+    pushMessage(m, withOrigin(assistantText("older background reply"), "old-child"));
+    expect(m.unconfirmedSubagents.has("old-child")).toBe(true);
+    // Now t1's own child starts with its session_meta and opening prompt: it claims t1.
+    pushMessage(m, withOrigin(meta("new-child"), "new-child"));
+    pushMessage(m, withOrigin(userText("fresh task", "parent_agent"), "new-child"));
+    const card = items(m)[0] as ToolCallItem;
+    expect(card.subagentSessionId).toBe("new-child");
   });
 
   it("child-session token_usage counts toward parent stats (tokens include child sessions, context does not)", () => {
@@ -2881,7 +3254,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(users.map((u) => u.text)).toEqual(["continue the task"]);
   });
 
-  it("[user_steering] user text renders as a steering chip inside the running Task — it never starts a new Task", () => {
+  it("[user_steering] user text renders as a steering message inside the running Task — it never starts a new Task", () => {
     // Mid-run steering is delivered as a standalone [user_steering] user message: it must
     // stay inside the current Task (one stats row, one task) but render in-flow, marker
     // stripped, as a user_steering item.
@@ -2899,7 +3272,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     ]);
     finalizeHistory(m);
     const kinds = items(m).map((i) => i.kind);
-    // One Task: user, assistant, steering chip, assistant, one stats row at the end.
+    // One Task: user, assistant, steering message, assistant, one stats row at the end.
     expect(kinds).toEqual([
       "user_text",
       "assistant_text",
@@ -3006,7 +3379,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
 
   it("a steered notice delivered during a wrap-up compaction reopens the continuation's own round", () => {
     // Notices drain before steering at the same boundary, so a notice alone can be what
-    // keeps the Task going past a wrap-up compaction — same reopen rule as the steering chip.
+    // keeps the Task going past a wrap-up compaction — same reopen rule as the steering message.
     const m = createStreamModel();
     pushMessages(m, [
       at(userText("Q"), "2026-07-05T00:00:00.000Z"),
@@ -3045,7 +3418,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(rows[1]!.assistantText).toBe("noted");
   });
 
-  it("images sent with a steering message join its chip; a later standalone image still starts a Task", () => {
+  it("images sent with a steering message join it; a later standalone image still starts a Task", () => {
     // Core delivers a steering message's images as user image messages right behind its text.
     // They belong to that chip — no bubble of their own and, crucially, no new Task — while an
     // image arriving with anything in between is an ordinary Prompt again.
@@ -3067,7 +3440,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     ]);
     finalizeHistory(m);
     // The subagent gets its own card, but no `user_image` bubble appears before the last one:
-    // both of the steering message's images went into the chip across it.
+    // both of the steering message's images joined it, across the subagent's records.
     expect(items(m).map((i) => i.kind)).toEqual([
       "user_text",
       "assistant_text",
@@ -3084,7 +3457,7 @@ describe("compaction-internal messages (#17: history rebuild aligned with the li
     expect(steering.images).toEqual(["data:image/png;base64,AAAA", "data:image/png;base64,BBBB"]);
   });
 
-  it("an images-only steering message keeps an empty chip text (the images are the message)", () => {
+  it("an images-only steering message keeps an empty text (the images are the message)", () => {
     const m = createStreamModel();
     pushMessages(m, [
       at(userText("fix the bug"), "2026-07-05T00:00:00.000Z"),
@@ -3294,6 +3667,38 @@ describe("overlap dedup (contract §7.2)", () => {
     const page = buildDedupIndex([pageImage, pageShot]);
     expect(isDuplicate(page, userImage)).toBe(true);
     expect(isDuplicate(page, shot)).toBe(true);
+    // A user image the Session recorded as a scratchpad reference is the same record too.
+    const recorded = at(
+      imageUrlMessage("penguin-file:upload-0a1b2c3d.png"),
+      "2026-07-05T00:00:00.000Z",
+    );
+    expect(isDuplicate(page, recorded)).toBe(true);
+  });
+
+  it("an image the stream carries by link matches the history's copy of the same record, inline or by reference", () => {
+    const bytes = "data:image/png;base64,iVBORw0KGgo=";
+    const link = `/api/sessions/s1/stream-image/${"ab".repeat(32)}`;
+    const sent = at(imageUrlMessage(bytes), "2026-07-05T00:00:00.000Z");
+    const shot = at(
+      toolCallOutput({ output: "a shot", toolCallId: "c1", images: [bytes], status: "completed" }),
+      "2026-07-05T00:00:04.000Z",
+    );
+    // The stream's copies: the same records, each image written as its link.
+    const streamed = { ...sent, payload: { ...sent.payload, image_url: link } };
+    const streamedShot = { ...shot, payload: { ...shot.payload, images: [link] } };
+    const pageRef = {
+      ...sent,
+      payload: { ...sent.payload, image_url: "/api/sessions/s1/trace-image?file=1&ordinal=4" },
+      tracePosition: { fileIndex: 1, ordinal: 4 },
+    };
+
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamed)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([sent, shot]), streamedShot)).toBe(true);
+    expect(isDuplicate(buildDedupIndex([pageRef]), streamed)).toBe(true);
+    // The same picture sent again later is still a new message.
+    expect(
+      isDuplicate(buildDedupIndex([sent]), { ...streamed, timestamp: "2026-07-05T00:01:00.000Z" }),
+    ).toBe(false);
   });
 
   it("an image the history does not hold is never taken for one it does", () => {
@@ -3382,13 +3787,16 @@ describe("thinking/tool durations (collapsed-row display data)", () => {
     expect(th.durationMs).toBe(3200);
   });
 
-  it("history thinking (no fragments): approximates the start with the previous message's time", () => {
+  it("only times historical thinking with a recorded first fragment", () => {
     const m = createStreamModel();
     pushMessage(m, at(userText("question"), T0));
-    pushMessage(m, at(thinkingMessage("reasoning"), T1));
-    const th = items(m).find((i) => i.kind === "thinking") as ThinkingItem;
-    expect(th.startedAtMs).toBe(Date.parse(T0));
-    expect(th.durationMs).toBe(3200);
+    pushMessage(m, at(thinkingMessage("old note"), T1));
+    const measured = thinkingMessage("more thinking");
+    measured.payload.started_at = T1;
+    pushMessage(m, at(measured, T2));
+    const [older, newer] = items(m).filter((i) => i.kind === "thinking");
+    expect(older?.durationMs).toBeUndefined();
+    expect(newer?.durationMs).toBe(4800);
   });
 
   it("tool duration: tool_call close → full tool_call_output (same convention as Trace analysis)", () => {
@@ -3435,18 +3843,14 @@ describe("thinking/tool durations (collapsed-row display data)", () => {
     expect(card.outputStatus).toBe("aborted");
   });
 
-  it("history tools (no fragments): approximate the argument-generation start with the previous message's time; duration includes the generation segment", () => {
-    // Replaying Trace after a page refresh: there's no partial_tool_call start. Without
-    // approximating the generation start, tool duration would silently lose the argument
-    // generation segment (the model emits arguments token by token, often the bulk of the time).
+  it("does not charge a preceding message gap as argument generation on older calls", () => {
     const m = createStreamModel();
     pushMessage(m, at(userText("question"), T0));
     pushMessage(m, at(toolCall({ name: "exec_command", arguments: "{}", toolCallId: "th" }), T1));
-    const card = items(m).find((i) => i.kind === "tool_call") as ToolCallItem;
-    expect(card.argStartedAtMs).toBe(Date.parse(T0));
     pushMessage(m, at(toolCallOutput({ output: "ok", toolCallId: "th", status: "completed" }), T2));
-    // Generation segment T0->T1 (3200ms) + execution segment T1->T2 (4800ms).
-    expect(card.durationMs).toBe(8000);
+    const card = items(m).find((i) => i.kind === "tool_call") as ToolCallItem;
+    expect(card.argStartedAtMs).toBeUndefined();
+    expect(card.durationMs).toBe(4800);
   });
 
   it("streaming tool: duration = argument-generation segment + execution segment (no approval); the full message does not shrink it", () => {

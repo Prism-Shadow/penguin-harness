@@ -101,7 +101,7 @@ describe("penguin org ls / show / chart", () => {
     expect(text).toContain("acme");
     expect(text).toContain("Acme");
     expect(text).toContain("active");
-    expect(text).toContain("$1.5000 / $50.00 (3%)");
+    expect(text).toContain("$1.50 / $50.00 (3%)");
 
     stdout.length = 0;
     expect(await cli(["org", "ls", "--json"])).toBe(0);
@@ -132,7 +132,7 @@ describe("penguin org ls / show / chart", () => {
     expect(text).toContain(t.org.showLanguage("en"));
     expect(text).toContain(t.org.showEmployees(2, 1, 0));
     expect(text).toContain("proposed 1, in_progress 0, review 1, done 0, rejected 0 (1 blocked)");
-    expect(text).toContain("Spend (2026-09): $0.0000");
+    expect(text).toMatch(/Spend \(2026-09\): \$0$/m);
     expect(text).toContain(t.org.showPending(0, 1, 0));
 
     stdout.length = 0;
@@ -166,8 +166,8 @@ describe("penguin org ls / show / chart", () => {
     expect(row("ceo").startsWith("ceo ")).toBe(true);
     expect(row("hr").startsWith("  hr ")).toBe(true);
     expect(row("dev1").startsWith("    dev1 ")).toBe(true);
-    expect(row("hr")).toContain("$2.0000");
-    expect(row("hr")).toContain("$8.0000");
+    expect(row("hr")).toContain("$2.00");
+    expect(row("hr")).toContain("$8.00");
     expect(row("hr")).toContain("$20.00 (40%)");
     expect(row("dev1")).toContain("running");
     // An employee whose manager is not in the tree is listed at the root with its reason, not dropped.
@@ -629,14 +629,14 @@ describe("penguin org ticket (writes carry the calling session)", () => {
       sessionId: DESK_SESSION,
       agentId: "dev1",
     });
-    expect(out()).toBe(`${t.org.ticketCreated("2026-09-02-build-the-site", "proposed")}\n`);
+    expect(out()).toBe(`${t.org.ticketCreated("ticket-2026-09-02-build-the-site", "proposed")}\n`);
     // The file records the session's employee, not the token's user; the owner it was filed
     // for is the one it names, and filing for someone else is an `assigned` history entry.
-    expect(org().tickets.get("2026-09-02-build-the-site")).toMatchObject({
+    expect(org().tickets.get("ticket-2026-09-02-build-the-site")).toMatchObject({
       owner: "agent:dev1",
     });
     expect(
-      (org().tickets.get("2026-09-02-build-the-site")!.history as Array<{ by: string }>)[0],
+      (org().tickets.get("ticket-2026-09-02-build-the-site")!.history as Array<{ by: string }>)[0],
     ).toMatchObject({ by: "agent:dev1", action: "created" });
   });
 
@@ -655,7 +655,7 @@ describe("penguin org ticket (writes carry the calling session)", () => {
       ]),
     ).toBe(0);
     expect(lastRequest("POST", "/tickets")?.body).toMatchObject({ slug: "launch-the-site" });
-    expect(org().tickets.has("2026-09-02-launch-the-site")).toBe(true);
+    expect(org().tickets.has("ticket-2026-09-02-launch-the-site")).toBe(true);
   });
 
   it("create takes the whole body from --body-file; --goal with it, --criteria without it and a bad priority are refused", async () => {
@@ -896,7 +896,7 @@ describe("penguin org ticket (writes carry the calling session)", () => {
     expect(await cli(["org", "ticket", "show", "2026-09-02-site"])).toBe(0);
     text = out();
     expect(text).toContain(t.org.ticketHead("2026-09-02-site", "in_progress", true, undefined));
-    expect(text).toContain(t.org.ticketFigures("$0.1200", "$0.3000", 1, 0));
+    expect(text).toContain(t.org.ticketFigures("$0.120", "$0.300", 1, 0));
     expect(text).toContain(`${t.org.ticketFields().title}: Site`);
     expect(text).toContain(`${t.org.ticketFields().owner}: agent:dev1`);
     expect(text).toContain("## Progress\n- scaffolded the site");
@@ -1520,10 +1520,10 @@ describe("penguin org finance", () => {
     expect(await cli(["org", "finance"])).toBe(0);
     const text = out();
     expect(text).toContain("  dev1");
-    expect(text).toContain("$5.0000");
+    expect(text).toContain("$5.00");
     expect(text).toContain("$20.00 (25%)");
     expect(text).toContain("2026-09-02-site");
-    expect(text).toContain(t.org.financeTotal("2026-09", "$6.0000"));
+    expect(text).toContain(t.org.financeTotal("2026-09", "$6.00"));
     expect(err()).toContain(t.org.unpriced());
 
     stdout.length = 0;
@@ -1534,6 +1534,54 @@ describe("penguin org finance", () => {
 
     expect(await cli(["org", "finance", "--period", "bogus"])).toBe(1);
     expect(err()).toContain("period must be yyyy-mm");
+  });
+
+  it("prints a charge below a tenth of a cent as <$0.001, never as zero", async () => {
+    org().employees[0]!.spend = { own: 0.0000123, cumulative: 0.00045678 };
+    server.addEmployee("acme", { agentId: "dev1", spend: { own: 0.0000071, cumulative: 0.0012 } });
+    server.addTicket("acme", {
+      ticketId: "2026-09-03-tiny",
+      title: "Tiny",
+      status: "done",
+      cost: 0.00000005,
+      rolledUpCost: 0.00000831,
+    });
+    // No figure may read as zero or carry more than three decimals.
+    const neverZeroOrFine = (text: string) => {
+      expect(text).not.toMatch(/\$0(?![.\d])/);
+      expect(text).not.toMatch(/\$\d+\.\d{4}/);
+    };
+    expect(await cli(["org", "finance"])).toBe(0);
+    const finance = out();
+    const row = (id: string) =>
+      finance.split("\n").find((l) => l.trimStart().startsWith(`${id} `))!;
+    expect(row("ceo").match(/<\$0\.001/g)).toHaveLength(2);
+    // From a tenth of a cent up, three decimals.
+    expect(row("dev1")).toContain("<$0.001");
+    expect(row("dev1")).toContain(" $0.001");
+    expect(finance).toContain(t.org.financeTotal("2026-09", "<$0.001"));
+    neverZeroOrFine(finance);
+
+    stdout.length = 0;
+    expect(await cli(["org", "ticket", "show", "2026-09-03-tiny"])).toBe(0);
+    expect(out()).toContain(t.org.ticketFigures("<$0.001", "<$0.001", 0, 0));
+
+    stdout.length = 0;
+    expect(await cli(["org", "chart"])).toBe(0);
+    const chart = out();
+    expect(chart).toContain("<$0.001");
+    neverZeroOrFine(chart);
+
+    // The org-wide spend, without a budget and with one.
+    org().spend = { period: "2026-09", cost: 0.0000123 };
+    stdout.length = 0;
+    expect(await cli(["org", "show"])).toBe(0);
+    expect(out()).toContain("Spend (2026-09): <$0.001");
+
+    org().spend = { period: "2026-09", cost: 0.0000456, budget: 50, ratio: 0 };
+    stdout.length = 0;
+    expect(await cli(["org", "ls"])).toBe(0);
+    expect(out()).toContain("<$0.001 / $50.00");
   });
 });
 

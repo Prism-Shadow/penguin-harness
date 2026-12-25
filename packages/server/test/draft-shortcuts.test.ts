@@ -14,7 +14,7 @@ import {
   DRAFT_SHORTCUT_MAX_COUNT,
   DRAFT_SHORTCUT_PROMPT_MAX,
   DRAFT_SHORTCUT_TITLE_MAX,
-} from "../src/services/draft-shortcuts.js";
+} from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 import type { DraftShortcut } from "../src/api/types.js";
 
 const shortcut = (id: string): DraftShortcut => ({

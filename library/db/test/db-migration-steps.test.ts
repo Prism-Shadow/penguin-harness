@@ -319,6 +319,12 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "company-mode-desk-mentions",
         "error-records-context",
         "2026-10-26-user-drafts",
+        "2026-11-19-usage-records-purpose",
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -386,6 +392,12 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "company-mode-desk-mentions",
         "error-records-context",
         "2026-10-26-user-drafts",
+        "2026-11-19-usage-records-purpose",
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -447,6 +459,12 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "company-mode-desk-mentions",
         "error-records-context",
         "2026-10-26-user-drafts",
+        "2026-11-19-usage-records-purpose",
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -511,6 +529,12 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "company-mode-desk-mentions",
         "error-records-context",
         "2026-10-26-user-drafts",
+        "2026-11-19-usage-records-purpose",
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -563,6 +587,12 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "company-mode-desk-mentions",
         "error-records-context",
         "2026-10-26-user-drafts",
+        "2026-11-19-usage-records-purpose",
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -608,10 +638,13 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
     const db = openPreUserDrafts();
     try {
       expect(migrate(db, { swapPath: true }).applied).toEqual([
-        "machine-definitions",
-        "company-mode-desk-mentions",
-        "error-records-context",
         "2026-10-26-user-drafts",
+        "2026-11-19-usage-records-purpose",
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -643,6 +676,332 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
       rollbackTo(db, "2026-09-23-model-tables-adoption");
       expect(hasTable(db, "user_drafts")).toBe(false);
       expect(hasTable(db, "user_background_images")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a usage table from before requests outside a chat turn were recorded, the upgrade adds
+// their purpose while a pushed platform boots, every existing row reads as a chat turn's, and down
+// keeps the column with the purposes recorded since.
+describe("a usage table from before the purpose column: 2026-11-19-usage-records-purpose", () => {
+  /** A root through 2026-10-26-user-drafts whose usage_records table has no `purpose` column. */
+  function openPrePurpose(): DatabaseSync {
+    const db = openFresh();
+    db.exec("ALTER TABLE usage_records DROP COLUMN purpose");
+    stampThrough(db, "2026-10-26-user-drafts");
+    return db;
+  }
+
+  const insertUsage = (db: DatabaseSync) =>
+    db.exec(
+      "INSERT INTO usage_records (ts, date, project_id, agent_id, session_id, provider, model_id," +
+        " cache_read, cache_write, output, total)" +
+        " VALUES ('2026-11-19T00:00:00.000Z', '2026-11-19', 'p1', 'coder', 's1', 'openai', 'gpt', 1, 2, 3, 6)",
+    );
+
+  it("adds the column while a pushed platform boots, leaving every existing row a chat turn's", () => {
+    const db = openPrePurpose();
+    try {
+      insertUsage(db);
+      expect(migrate(db, { swapPath: true }).applied).toEqual([
+        "2026-11-19-usage-records-purpose",
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
+      ]);
+      expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
+        { session_id: "s1", purpose: null },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down keeps the column and the purposes in it", () => {
+    const db = openPrePurpose();
+    try {
+      insertUsage(db);
+      migrate(db);
+      db.exec("UPDATE usage_records SET purpose = 'acme-tools:t2i'");
+      rollbackTo(db, "2026-10-26-user-drafts");
+      expect(db.prepare("SELECT purpose FROM usage_records").get()).toEqual({
+        purpose: "acme-tools:t2i",
+      });
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a usage table from before the modality split, the upgrade adds the column while a pushed
+// platform boots, every existing row stays all text (NULL), and down keeps the splits recorded since.
+describe("a usage table from before the modality split: 2026-12-09-usage-records-modalities", () => {
+  /** A root through 2026-12-14-model-off-peak whose usage_records table has no `modalities` column. */
+  function openPreModalities(): DatabaseSync {
+    const db = openFresh();
+    db.exec("ALTER TABLE usage_records DROP COLUMN modalities");
+    stampThrough(db, "2026-12-14-model-off-peak");
+    return db;
+  }
+
+  const insertUsage = (db: DatabaseSync) =>
+    db.exec(
+      "INSERT INTO usage_records (ts, date, project_id, agent_id, session_id, provider, model_id," +
+        " cache_read, cache_write, output, total)" +
+        " VALUES ('2026-12-09T00:00:00.000Z', '2026-12-09', 'p1', 'coder', 's1', 'openai', 'gpt', 1, 2, 3, 6)",
+    );
+
+  it("adds the column while a pushed platform boots, leaving every existing row all text", () => {
+    const db = openPreModalities();
+    try {
+      insertUsage(db);
+      expect(migrate(db, { swapPath: true }).applied).toEqual([
+        "2026-12-09-usage-records-modalities",
+      ]);
+      expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
+        { session_id: "s1", modalities: null },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down keeps the column and the splits in it", () => {
+    const db = openPreModalities();
+    try {
+      insertUsage(db);
+      migrate(db);
+      db.exec(`UPDATE usage_records SET modalities = '{"output":{"image":3}}'`);
+      rollbackTo(db, "2026-12-14-model-off-peak");
+      expect(db.prepare("SELECT modalities FROM usage_records").get()).toEqual({
+        modalities: '{"output":{"image":3}}',
+      });
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a database from before the module requests, the upgrade adds their table on the swap
+// path, a request outlives its Project with no Project named, and down takes the table away.
+describe("a database from before the module requests: 2026-11-19-plugin-module-requests", () => {
+  /** A root whose line declared everything through 2026-11-19-usage-records-purpose. */
+  function openPreModuleRequests(): DatabaseSync {
+    const db = openFresh();
+    db.exec("DROP TABLE plugin_module_requests;");
+    stampThrough(db, "2026-11-19-usage-records-purpose");
+    return db;
+  }
+
+  it("adds the table while a pushed platform boots, and a request outlives its Project", () => {
+    const db = openPreModuleRequests();
+    try {
+      expect(migrate(db, { swapPath: true }).applied).toEqual([
+        "2026-11-19-plugin-module-requests",
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
+      ]);
+      db.exec("PRAGMA foreign_keys = ON");
+      db.exec(
+        "INSERT INTO users (user_id, password_hash, is_admin, created_at) VALUES ('ann', 'hash', 0, 'now')",
+      );
+      db.exec(
+        "INSERT INTO projects (project_id, owner_user_id, created_at) VALUES ('p1', 'ann', 'now')",
+      );
+      db.exec(
+        "INSERT INTO plugin_module_requests (package, plugin, project_id, agent_id, requested_by, requested_at)" +
+          " VALUES ('@acme/x', 'x', 'p1', 'a1', 'ann', 'now')",
+      );
+      db.exec("DELETE FROM projects WHERE project_id = 'p1'");
+      expect(db.prepare("SELECT package, project_id FROM plugin_module_requests").all()).toEqual([
+        { package: "@acme/x", project_id: null },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down drops the table, and a second up recreates it", () => {
+    const db = openPreModuleRequests();
+    try {
+      migrate(db);
+      const after = shape(db);
+      rollbackTo(db, "2026-11-19-usage-records-purpose");
+      expect(hasTable(db, "plugin_module_requests")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a database from before the preinstall record, the upgrade adds its table on the swap
+// path, a second record of one package for one Project is refused by its key, and down takes
+// the table away.
+describe("a database from before the preinstall record: 2026-11-19-plugin-module-preinstalls", () => {
+  /** A root whose line declared everything through 2026-11-19-plugin-module-requests. */
+  function openPrePreinstalls(): DatabaseSync {
+    const db = openFresh();
+    db.exec("DROP TABLE plugin_module_preinstalls;");
+    stampThrough(db, "2026-11-19-plugin-module-requests");
+    return db;
+  }
+
+  it("adds the table while a pushed platform boots, one row per package and Project", () => {
+    const db = openPrePreinstalls();
+    try {
+      expect(migrate(db, { swapPath: true }).applied).toEqual([
+        "2026-11-19-plugin-module-preinstalls",
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
+      ]);
+      const record = db.prepare(
+        "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
+      );
+      expect(Number(record.run("@acme/x", "p1", "first").changes)).toBe(1);
+      expect(Number(record.run("@acme/x", "p1", "second").changes)).toBe(0);
+      expect(Number(record.run("@acme/x", "p2", "second").changes)).toBe(1);
+      expect(
+        db.prepare("SELECT project_id, listed_at FROM plugin_module_preinstalls ORDER BY 1").all(),
+      ).toEqual([
+        { project_id: "p1", listed_at: "first" },
+        { project_id: "p2", listed_at: "second" },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down drops the table, and a second up recreates it", () => {
+    const db = openPrePreinstalls();
+    try {
+      migrate(db);
+      const after = shape(db);
+      rollbackTo(db, "2026-11-19-plugin-module-requests");
+      expect(hasTable(db, "plugin_module_preinstalls")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a database from before the record of a Project's one-time file migrations, the upgrade
+// adds its table on the swap path, a migration begins once per Project and stays unfinished
+// until it is marked so, and down takes the table away.
+describe("a database from before the project data migrations record: 2026-11-26-project-data-migrations", () => {
+  /** A root whose line declared everything through 2026-11-19-plugin-module-preinstalls. */
+  function openPreProjectDataMigrations(): DatabaseSync {
+    const db = openFresh();
+    db.exec("DROP TABLE project_data_migrations;");
+    stampThrough(db, "2026-11-19-plugin-module-preinstalls");
+    return db;
+  }
+
+  it("adds the table while a pushed platform boots, one row per migration and Project", () => {
+    const db = openPreProjectDataMigrations();
+    try {
+      expect(migrate(db, { swapPath: true }).applied).toEqual([
+        "2026-11-26-project-data-migrations",
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
+      ]);
+      const begin = db.prepare(
+        "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
+      );
+      expect(Number(begin.run("m1", "p1", "first").changes)).toBe(1);
+      expect(Number(begin.run("m1", "p1", "second").changes)).toBe(0);
+      expect(Number(begin.run("m1", "p2", "second").changes)).toBe(1);
+      db.prepare(
+        "UPDATE project_data_migrations SET finished_at = ? WHERE name = ? AND project_id = ?",
+      ).run("done", "m1", "p2");
+      expect(
+        db
+          .prepare(
+            "SELECT project_id, begun_at, finished_at FROM project_data_migrations ORDER BY 1",
+          )
+          .all(),
+      ).toEqual([
+        { project_id: "p1", begun_at: "first", finished_at: null },
+        { project_id: "p2", begun_at: "second", finished_at: "done" },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down drops the table, and a second up recreates it", () => {
+    const db = openPreProjectDataMigrations();
+    try {
+      migrate(db);
+      const after = shape(db);
+      rollbackTo(db, "2026-11-19-plugin-module-preinstalls");
+      expect(hasTable(db, "project_data_migrations")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a database from before platform off-peak schedules, the upgrade adds their table on the
+// swap path, a row goes with its Project, and down takes the table away again.
+describe("a database from before platform off-peak schedules: 2026-12-14-model-off-peak", () => {
+  /**
+   * A root whose line declared everything through 2026-11-26-project-data-migrations: it has
+   * neither the off-peak table nor the later usage_records `modalities` column.
+   */
+  function openPreModelOffPeak(): DatabaseSync {
+    const db = openFresh();
+    db.exec("DROP TABLE model_off_peak;");
+    db.exec("ALTER TABLE usage_records DROP COLUMN modalities");
+    stampThrough(db, "2026-11-26-project-data-migrations");
+    return db;
+  }
+
+  it("adds the table while a pushed platform boots, and a Project's rows go with it", () => {
+    const db = openPreModelOffPeak();
+    try {
+      expect(migrate(db, { swapPath: true }).applied).toEqual([
+        "2026-12-14-model-off-peak",
+        "2026-12-09-usage-records-modalities",
+      ]);
+      db.exec("PRAGMA foreign_keys = ON");
+      db.exec(
+        "INSERT INTO users (user_id, password_hash, is_admin, created_at)" +
+          " VALUES ('alice', 'hash', 0, '2026-12-14T00:00:00.000Z');" +
+          " INSERT INTO projects (project_id, owner_user_id, created_at)" +
+          " VALUES ('p1', 'alice', '2026-12-14T00:00:00.000Z');",
+      );
+      db.prepare(
+        "INSERT INTO model_off_peak (project_id, provider, model_id, schedule, updated_at) VALUES (?, ?, ?, ?, ?)",
+      ).run("p1", "penguin-go", "deepseek-flash", "{}", "2026-12-14T00:00:00.000Z");
+      db.exec("DELETE FROM projects WHERE project_id = 'p1'");
+      expect(db.prepare("SELECT * FROM model_off_peak").all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down drops the table, and a second up recreates it", () => {
+    const db = openPreModelOffPeak();
+    try {
+      migrate(db);
+      const after = shape(db);
+      rollbackTo(db, "2026-11-26-project-data-migrations");
+      expect(hasTable(db, "model_off_peak")).toBe(false);
       migrate(db);
       expect(shape(db)).toBe(after);
     } finally {

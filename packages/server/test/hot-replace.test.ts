@@ -7,7 +7,7 @@
 import { describe, expect, it, afterEach } from "vitest";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { createTestApp, loginAdmin, type TestApp } from "./helpers.js";
 

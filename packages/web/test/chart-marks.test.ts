@@ -30,7 +30,7 @@ describe("every chart", () => {
   /** The web modules importing a primitive (a type-only import draws nothing). */
   const charts = scan.files.filter(
     (file) =>
-      file.id.startsWith("packages/web/src/") &&
+      (file.id.startsWith("packages/web/src/") || file.root.startsWith("library:")) &&
       [...file.text.matchAll(UI_IMPORT)].some((m) =>
         m[1]!
           .split(",")

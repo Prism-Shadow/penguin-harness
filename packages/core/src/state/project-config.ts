@@ -17,7 +17,8 @@
  * `provider` and `model_id` as two independent fields, with the `(provider, model_id)` pair as
  * the unique key — string concatenation like `<provider>/<id>` is forbidden anywhere in the
  * pipeline. `model_id` is the upstream request id, sent to MMSP unchanged; `default_model` /
- * `vision_model` are paired `{ provider, model_id }` references (a TOML inline table).
+ * `vision_model` are paired `{ provider, model_id }` references (a TOML inline table), and so is
+ * every entry of the `[tools]` table.
  *
  * A caller always supplies the **complete pair**: `provider` is never guessed from the builtin
  * catalog and never derived from whichever configured entry happens to carry the same
@@ -33,8 +34,10 @@ import type {
   CommandPolicyRule,
   ThinkingLevelName,
 } from "../interfaces/index.js";
-import { SUBAGENT_THINKING_LEVELS } from "../interfaces/index.js";
+import { THINKING_LEVEL_NAMES } from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { NPM_PACKAGE_NAME } from "../plugin/package-json.js";
+import { isValidFeatureIdent } from "../plugin/table.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
@@ -55,8 +58,18 @@ export function formatModelRef(ref: ModelRef): string {
   return `(provider=${ref.provider}, model_id=${ref.model_id})`;
 }
 
+/** One modality's prices in a `[models.pricing.<modality>]` table; a missing key is the text price. */
+export interface ModelBucketPricing {
+  cache_read?: number;
+  cache_write?: number;
+  output?: number;
+}
+
 /**
- * Pricing for a single Model: three price buckets, in USD per million tokens.
+ * Pricing for a single Model: three price buckets, in USD per million tokens. The three are the
+ * TEXT prices; `image` / `video` / `audio` override them bucket by bucket, and `tool.output` is
+ * the price of one billed tool call (USD per call, never the text price when absent). A table
+ * written before the modality tables existed has none, and reads as text prices throughout.
  * Docs: /docs/configuration § "Project config".
  */
 export interface ModelPricing {
@@ -65,6 +78,10 @@ export interface ModelPricing {
   cache_read: number;
   cache_write: number;
   output: number;
+  image?: ModelBucketPricing;
+  video?: ModelBucketPricing;
+  audio?: ModelBucketPricing;
+  tool?: { output?: number };
 }
 
 /**
@@ -108,14 +125,24 @@ export interface ModelEntry {
    * never directly enters that session's history.
    */
   vision?: boolean;
+  /** Explicit chat audio capability of a manually added model. Unset uses its registered route. */
+  audio_input?: boolean;
   /**
    * Per-model max output tokens (the request's output cap, i.e. GenerativeModelConfig.maxTokens):
-   * when set it wins over the Agent's `system_config.model.max_tokens` — the fit is a model trait
-   * (the seeded per-Agent default of 32000 cannot fit into e.g. a 32768-token context window
-   * together with any prompt, and the upstream rejects the request outright). Unset = inherit
-   * the Agent value. User-only, never preset by the builtin catalog.
+   * when set it wins over the Agent's `system_config.model.max_tokens`, so a user can pin a
+   * model lower (or higher) than the Agent's ceiling. Unset = inherit the Agent value. Either
+   * way the request is still clamped to `max_output_tokens` and the window. User-only, never
+   * preset by the builtin catalog.
    */
   max_tokens?: number;
+  /**
+   * The model's own output-token limit, as its provider publishes it: a fact about the model,
+   * like `context_window`, not a preference. Every request's output cap is at most this
+   * (GenerativeModelConfig.maxOutputTokens, llm/context-limits.ts effectiveMaxOutputTokens).
+   * Written where the catalog (or a Penguin Go delivery) knows it, onto the rows a new Project,
+   * "Add new models" and "Restore defaults" store; absent = unknown, and the term takes no part.
+   */
+  max_output_tokens?: number;
   /**
    * Per-model fast mode (MMSP UniConfig `fast_mode`): opts session requests into the
    * provider's faster serving tier at premium pricing (OpenAI-protocol clients send
@@ -126,6 +153,13 @@ export interface ModelEntry {
    * builtin catalog.
    */
   fast_mode?: boolean;
+  /**
+   * The thinking levels the Harness's selectors offer for this model: a subset of the levels the
+   * server derives from MMSP for the row's client, at least two. Narrows the pickers only — a
+   * request still carries whatever level is stored. Absent = the derived list. Core never reads
+   * it; it is kept here so an upsert does not drop it.
+   */
+  thinking_levels?: ThinkingLevelName[];
   /** Pricing info; absent means this Model's cost isn't counted. */
   pricing?: ModelPricing;
   /**
@@ -152,15 +186,14 @@ export const CHAT_APPROVAL_MODES = ["allow-all", "deny-all", "read-only", "alway
 export type ChatApprovalMode = (typeof CHAT_APPROVAL_MODES)[number];
 
 /**
- * Thinking levels storable in `[default_chat]`: the selectable tiers only — never
- * `"none"` (the project default is a fallback for Agents without an explicit level, and
- * "no thinking" is not offered as a default; see the web picker's SELECTABLE_THINKING_LEVELS).
- * One ladder with the levels `run_subagent` takes (SUBAGENT_THINKING_LEVELS), so the two cannot
- * disagree.
+ * Thinking levels storable in `[default_chat]`: all six. The pickers offer each model's own
+ * levels, and `"none"` is one of them for a model that can turn thinking off, so the default
+ * may be `"none"` too; a model that cannot applies it as its lowest level, as with any level it
+ * does not distinguish. The CLI's `--thinking` and `/thinking` take the same set.
  */
-export type DefaultChatThinkingLevel = Exclude<ThinkingLevelName, "none">;
+export type DefaultChatThinkingLevel = ThinkingLevelName;
 export const DEFAULT_CHAT_THINKING_LEVELS: readonly DefaultChatThinkingLevel[] =
-  SUBAGENT_THINKING_LEVELS;
+  THINKING_LEVEL_NAMES;
 
 /**
  * New-chat defaults (`[default_chat]`): per-Project prefill for newly created chats.
@@ -200,6 +233,14 @@ export interface ProviderConnection {
 export type ProviderTable = Record<string, ProviderConnection>;
 
 /**
+ * `[tools]`: the models bound to the tools plugins offer outside a chat turn, keyed by the
+ * binding's key — `t2i = { provider = "…", model_id = "…" }`. An open table: a plugin declares
+ * the bindings it reads (the server's `ToolModelBindingsProvider.bindings` slot) and core
+ * reads none of them. Every entry is a paired reference to a configured model.
+ */
+export type ToolModelTable = Record<string, ModelRef>;
+
+/**
  * Project-level config.
  * Docs: /docs/configuration § "Project config".
  */
@@ -216,18 +257,24 @@ export interface ProjectConfig {
    */
   vision_model?: ModelRef;
   /**
+   * The tool-model bindings (`[tools]`, see ToolModelTable); absent = none bound. Loaded
+   * tolerantly (parseToolModelTable).
+   */
+  tools?: ToolModelTable;
+  /**
    * New-chat defaults block; absent by default (`defaultProjectConfig` never includes it —
    * absent = the pre-existing behavior). Loaded tolerantly: invalid values drop per key.
    */
   default_chat?: ProjectChatDefaults;
   /**
-   * Sandbox command policy (`[command_policy]`): Project-owned deny rules for shell
+   * Sandbox command policy (`[command_policy]`): Project-owned ask and deny rules for shell
    * commands, threaded into every Session's Environment at creation and consulted ahead of
-   * the approval mode. The factory rule set is seeded at project creation like the model
-   * presets (copied in, never rewritten afterward); a config from before the seeding —
-   * absent block, or a block without a `rules` list — behaves as the factory set until the
-   * first saved edit materializes the list. Loaded tolerantly: an invalid value drops per
-   * key, and dropping `enabled` falls back to on.
+   * the approval mode while it is switched on — only `enabled = true` is on; a block without
+   * the key, or no block, is off. The factory rule set is seeded at project creation like the
+   * model presets (copied in, never rewritten afterward), with the switch left off; a config
+   * from before the seeding — absent block, or a block without a `rules` list — reads as the
+   * factory set until the first saved edit materializes the list. Loaded tolerantly: an
+   * invalid value drops per key, and a dropped `enabled` reads as off like an absent one.
    */
   command_policy?: CommandPolicyConfig;
   /**
@@ -258,9 +305,10 @@ export interface ProjectConfig {
 }
 
 /**
- * Returns the Project's default config: the factory command policy, and no providers, models or
- * default model. Core carries no model knowledge (PRN-021): the built-in catalog is the
- * server's, which seeds a new Project's file from it — the default model, each built-in group's
+ * Returns the Project's default config: the factory command-policy rules with the policy left
+ * off (no `enabled = true`), and no providers, models or default model. Core carries no model
+ * knowledge (PRN-021): the built-in catalog is the server's, which seeds a new Project's file
+ * from it — the default model, each built-in group's
  * `[providers.<id>]` table and the preset rows. A caller of the SDK alone writes its own
  * (addModel, setProviderConnection) before it creates a Session; this is also what
  * `loadProjectConfig` answers for a file that does not exist.
@@ -269,7 +317,8 @@ export function defaultProjectConfig(): ProjectConfig {
   return {
     // The factory command-policy rules are seeded like the model presets: copied into the
     // new project's config and owned by it from then on — later factory changes never
-    // rewrite an existing file. Spread to keep the module-level constant frozen.
+    // rewrite an existing file. Spread to keep the module-level constant frozen. No
+    // `enabled`: the policy stays off until a person switches it on.
     command_policy: { rules: DEFAULT_COMMAND_POLICY_RULES.map((r) => ({ ...r })) },
     models: [],
   };
@@ -377,7 +426,9 @@ export function migrateLegacyClientTypes(table: Record<string, unknown>): boolea
 
 /** A TOML table: a plain object, not an array (smol-toml's dates are objects too, but never tables here). */
 function isTable(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return (
+    value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date)
+  );
 }
 
 /** A non-blank string, or undefined: blank counts as absent everywhere a connection field is read. */
@@ -570,6 +621,22 @@ export function parseProviderTable(value: unknown): ProviderTable | undefined {
 }
 
 /**
+ * Leniently parses the `[tools]` table: a value that is not a table reads as absent, and a
+ * member that is not a `{ provider, model_id }` pair is dropped — a binding a plugin wrote
+ * badly must never block reading the model table. Undefined when no member remains. Exported
+ * for the server, which narrows its cached parse the same way.
+ */
+export function parseToolModelTable(value: unknown): ToolModelTable | undefined {
+  if (!isTable(value)) return undefined;
+  const out: ToolModelTable = {};
+  for (const [key, member] of Object.entries(value)) {
+    if (key.trim() === "" || !isModelRefShape(member)) continue;
+    out[key] = { provider: member.provider, model_id: member.model_id };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
  * Leniently parses the `[default_chat]` block (new-chat defaults): each key is validated
  * independently and an invalid value (wrong type / unknown enum member / `"none"` as a
  * thinking level) drops that key rather than failing the load — the block only ever
@@ -601,12 +668,13 @@ function parseDefaultChat(value: unknown): ProjectChatDefaults | undefined {
 /**
  * Leniently parses the `[command_policy]` block (sandbox command policy): each key is
  * validated independently and an invalid value drops that key rather than failing the
- * load. A non-boolean `enabled` falls back to on (the safe direction); a `rules` value
- * that is not an array reads as absent, i.e. the factory set. A present array is the
- * literal list — invalid entries are dropped individually, which can narrow the deny set,
- * but the write paths validate up front and the file is never hand-edited by design, so
- * this only fires for hand-placed data. A rule's `action` other than `"deny"` / `"ask"`
- * reads as absent, i.e. `deny` (the safe direction again).
+ * load. A non-boolean `enabled` drops, which reads as off like an absent one (only
+ * `enabled = true` switches the policy on); a `rules` value that is not an array reads as
+ * absent, i.e. the factory set. A present array is the literal list — invalid entries are
+ * dropped individually, which can narrow the deny set, but the write paths validate up front
+ * and the file is never hand-edited by design, so this only fires for hand-placed data. A
+ * rule's `action` other than `"deny"` / `"ask"` reads as absent, i.e. `deny` (the safe
+ * direction).
  *
  * Exported for the server's ProjectConfigService, which holds a cached parse of the same
  * file — the same sharing rule as projectConfigFromTable, so the two paths can never
@@ -621,6 +689,8 @@ function parseDefaultChat(value: unknown): ProjectChatDefaults | undefined {
 export interface PluginRequirement {
   version?: string;
   integrity?: string;
+  /** User-selected non-built-in additive/config features (PRFC-0027). */
+  features?: string[];
 }
 
 /** A pinned content: npm's integrity, `sha512-` and the base64 of 64 bytes. */
@@ -656,71 +726,101 @@ export interface PluginTables {
 export const PLUGIN_MACHINE_ID = /^[A-Za-z0-9_-]{16}$/;
 
 /**
- * Whether a `[plugins]` member is a machine's table rather than a plugin's requirement: a
- * key shaped like a machine id whose value is a table without `version` or `integrity`. The
- * writer below spells every requirement without fields as `"*"`, so a table of that shape is
- * never one of its requirements.
+ * Whether an outer `[plugins]` member is a per-machine `[plugins.<machineId>]` sub-table rather
+ * than a shared plugin requirement:
+ * - A non-npm 16-char machine id (e.g. containing uppercase letters or starting with `_`) is
+ *   always a machine sub-table.
+ * - For an all-lowercase 16-char key, a table carrying a string `version`, an `integrity` pin,
+ *   or an array `features`
+ *   is a shared requirement (preserving base compatibility including any ignored legacy fields);
+ *   everything else (including machine tables whose `version`/`features` plugins are written in
+ *   object form by `pluginTablesToToml`) is a machine sub-table.
  */
 function isMachineTable(key: string, value: unknown): boolean {
-  return (
-    PLUGIN_MACHINE_ID.test(key) &&
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !("version" in value) &&
-    !("integrity" in value)
-  );
+  if (!PLUGIN_MACHINE_ID.test(key) || !isTable(value)) {
+    return false;
+  }
+  if (!NPM_PACKAGE_NAME.test(key)) return true;
+  if (Object.hasOwn(value, "version") && typeof value.version === "string") return false;
+  if (Object.hasOwn(value, "integrity") && typeof value.integrity === "string") return false;
+  if (
+    Object.hasOwn(value, "features") &&
+    Array.isArray(value.features) &&
+    Object.keys(value).every((k) => k === "version" || k === "features" || k === "integrity")
+  ) {
+    return false;
+  }
+  return true;
 }
 
-/**
- * Leniently parses one plugin table. An entry's value is a version requirement string
- * (`"*"` for any) or a table with an optional `version` and an optional `integrity`; an entry
- * of any other shape is dropped rather than failing the load — a config whose plugin table is
- * malformed still has to open, or a typo there would take the Project's models with it. A
- * malformed `integrity` drops its entry rather than the pin: running whatever version fits
- * in place of the content a Project pinned is the one reading that must not happen quietly,
- * and a dropped entry is a plugin the list view reports missing. Machine tables inside
- * `[plugins]` are not entries of the shared table and are skipped (parsePluginTables reads
- * them). A value that is not a table at all (the list form this key had before it was a
- * table) reads as undefined: such a Project asks for no plugins until it is written again.
- */
-export function parsePluginTable(value: unknown): PluginTable | undefined {
+function parsePluginTableInner(
+  value: unknown,
+  skipMachineTables: boolean,
+): PluginTable | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const out: PluginTable = {};
   for (const [rawName, spec] of Object.entries(value as Record<string, unknown>)) {
     const name = rawName.trim();
-    if (name === "" || isMachineTable(name, spec)) continue;
+    if (name === "" || (skipMachineTables && isMachineTable(name, spec))) continue;
     if (typeof spec === "string") {
       const version = spec.trim();
       out[name] = version === "" || version === "*" ? {} : { version };
       continue;
     }
-    if (spec === null || typeof spec !== "object" || Array.isArray(spec)) continue;
-    const { version, integrity } = spec as { version?: unknown; integrity?: unknown };
+    if (!isTable(spec)) continue;
+    const raw = spec as { version?: unknown; features?: unknown; integrity?: unknown };
+    const { version, integrity } = raw;
     if (version !== undefined && typeof version !== "string") continue;
+    let features: string[] | undefined;
+    if (Array.isArray(raw.features)) {
+      const cleaned = [
+        ...new Set(
+          raw.features
+            .filter((f): f is string => typeof f === "string")
+            .map((f) => f.trim())
+            .filter((f) => isValidFeatureIdent(f)),
+        ),
+      ];
+      if (cleaned.length > 0) features = cleaned;
+    }
     if (
       integrity !== undefined &&
       (typeof integrity !== "string" || !PLUGIN_INTEGRITY.test(integrity))
     ) {
+      // A malformed `integrity` drops its entry rather than the pin: running whatever version
+      // fits in place of the content a Project pinned is the one reading that must not happen
+      // quietly, and a dropped entry is a plugin the list view reports missing.
       continue;
     }
-    out[name] = {
-      ...(version === undefined || version.trim() === "" || version.trim() === "*"
-        ? {}
-        : { version: version.trim() }),
-      ...(integrity !== undefined ? { integrity } : {}),
-    };
+    const req: PluginRequirement = {};
+    if (version !== undefined && version.trim() !== "" && version.trim() !== "*") {
+      req.version = version.trim();
+    }
+    if (integrity !== undefined) req.integrity = integrity;
+    if (features !== undefined) req.features = features;
+    out[name] = req;
   }
   return out;
 }
 
+/**
+ * Leniently parses one plugin table. An entry's value is a version requirement string
+ * (`"*"` for any) or a table with an optional `version` and optional `features`; an entry of any
+ * other shape is dropped rather than failing the load.
+ */
+export function parsePluginTable(value: unknown): PluginTable | undefined {
+  return parsePluginTableInner(value, true);
+}
+
 /** Parses the whole `[plugins]` key, the shared table and every machine's; undefined when it is not a table. */
 export function parsePluginTables(value: unknown): PluginTables | undefined {
-  const all = parsePluginTable(value);
+  const all = parsePluginTableInner(value, true);
   if (all === undefined) return undefined;
   const machines: Record<string, PluginTable> = {};
-  for (const [key, spec] of Object.entries(value as Record<string, unknown>)) {
-    if (isMachineTable(key, spec)) machines[key] = parsePluginTable(spec) ?? {};
+  for (const [rawKey, spec] of Object.entries(value as Record<string, unknown>)) {
+    if (isMachineTable(rawKey, spec)) {
+      machines[rawKey] = parsePluginTableInner(spec, false) ?? {};
+    }
   }
   return { all, machines };
 }
@@ -735,24 +835,39 @@ export function effectivePluginTable(tables: PluginTables, machineId: string | n
   return own === undefined ? { ...tables.all } : { ...tables.all, ...own };
 }
 
-/**
- * A plugin table as it is written: the string form wherever only a version is asked, the
- * table form `{ version, integrity }` for a pinned content.
- */
+function serializePluginTable(
+  table: PluginTable,
+  inMachineTable: boolean,
+): Record<string, string | { version?: string; integrity?: string; features?: string[] }> {
+  return Object.fromEntries(
+    Object.entries(table).map(([name, req]) => {
+      const pinned = req.integrity !== undefined;
+      if (pinned || (req.features && req.features.length > 0)) {
+        return [
+          name,
+          {
+            version: req.version ?? "*",
+            ...(req.integrity !== undefined ? { integrity: req.integrity } : {}),
+            ...(req.features !== undefined ? { features: req.features } : {}),
+          },
+        ];
+      }
+      // Inside a machine table, package names that match requirement fields (`version` /
+      // `features`) are written in table form so `isMachineTable` never mistakes the
+      // machine sub-table for a shared requirement on a package named after the machine id.
+      if (inMachineTable && (name === "version" || name === "features")) {
+        return [name, { version: req.version ?? "*" }];
+      }
+      return [name, req.version ?? "*"];
+    }),
+  );
+}
+
+/** A plugin table as it is written: the string form wherever only a version is asked. */
 export function pluginTableToToml(
   table: PluginTable,
-): Record<string, string | { version?: string; integrity: string }> {
-  return Object.fromEntries(
-    Object.entries(table).map(([name, req]) => [
-      name,
-      req.integrity === undefined
-        ? (req.version ?? "*")
-        : {
-            ...(req.version !== undefined ? { version: req.version } : {}),
-            integrity: req.integrity,
-          },
-    ]),
-  );
+): Record<string, string | { version?: string; integrity?: string; features?: string[] }> {
+  return serializePluginTable(table, false);
 }
 
 /**
@@ -761,9 +876,15 @@ export function pluginTableToToml(
  * absence already says.
  */
 export function pluginTablesToToml(tables: PluginTables): Record<string, unknown> {
-  const out: Record<string, unknown> = pluginTableToToml(tables.all);
+  const out: Record<string, unknown> = serializePluginTable(tables.all, false);
   for (const [machineId, table] of Object.entries(tables.machines)) {
-    if (Object.keys(table).length > 0) out[machineId] = pluginTableToToml(table);
+    if (Object.keys(table).length === 0) continue;
+    if (Object.hasOwn(out, machineId)) {
+      throw new Error(
+        `[plugins] key collision: machine table '${machineId}' conflicts with shared plugin '${machineId}'`,
+      );
+    }
+    out[machineId] = serializePluginTable(table, true);
   }
   return out;
 }
@@ -811,6 +932,7 @@ export function projectConfigFromTable(
 ): ProjectConfig {
   const defaultModel = parseRefField(file, "default_model", parsed.default_model);
   const visionModel = parseRefField(file, "vision_model", parsed.vision_model);
+  const tools = parseToolModelTable(parsed.tools);
   const defaultChat = parseDefaultChat(parsed.default_chat);
   const commandPolicy = parseCommandPolicy(parsed.command_policy);
   const plugins = parsePluginTables(parsed.plugins);
@@ -819,12 +941,24 @@ export function projectConfigFromTable(
     ...(parsed.name !== undefined ? { name: parsed.name as string } : {}),
     ...(defaultModel !== undefined ? { default_model: defaultModel } : {}),
     ...(visionModel !== undefined ? { vision_model: visionModel } : {}),
+    ...(tools !== undefined ? { tools } : {}),
     ...(defaultChat !== undefined ? { default_chat: defaultChat } : {}),
     ...(commandPolicy !== undefined ? { command_policy: commandPolicy } : {}),
     ...(plugins !== undefined ? { plugins } : {}),
     ...(providers !== undefined ? { providers } : {}),
     models: ((parsed.models as unknown[] | undefined) ?? []).map((m) => assertModelEntry(file, m)),
   };
+}
+
+/**
+ * Parses the whole `.project_config.toml` text into its raw table — unknown fields included,
+ * which core's typed loader (loadProjectConfig) drops. Consumers that read and rewrite the
+ * complete file (the server's project config store) parse through this so every reader of the
+ * file shares one TOML parser without each declaring its own.
+ */
+export function parseProjectConfigToml(text: string): Record<string, unknown> {
+  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
+  return (parseToml(text) ?? {}) as Record<string, unknown>;
 }
 
 /**
@@ -842,8 +976,7 @@ export async function loadProjectConfig(root: string, projectId: string): Promis
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return defaultProjectConfig();
     throw err;
   }
-  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
-  const table = (parseToml(raw) ?? {}) as Record<string, unknown>;
+  const table = parseProjectConfigToml(raw);
   // The raw table is written back, not the typed config, so every key the file carries
   // survives the rewrite (this loader keeps known keys only).
   if (migrateProjectConfigTable(table)) {
@@ -868,13 +1001,70 @@ function isModelRefShape(v: unknown): v is ModelRef {
   return typeof o.provider === "string" && typeof o.model_id === "string";
 }
 
+/** A non-empty table whose every member is a paired reference (the `[tools]` shape). */
+function isRefTable(v: unknown): v is Record<string, ModelRef> {
+  return isTable(v) && Object.keys(v).length > 0 && Object.values(v).every(isModelRefShape);
+}
+
+/** A key as TOML writes it: bare when it can be, quoted otherwise (smol-toml's own rule). */
+function tomlKey(key: string): string {
+  const line = stringifyToml({ [key]: 0 }).trim();
+  return line.slice(0, line.lastIndexOf(" = "));
+}
+
+/** Renders any value as a single-line TOML inline value (preserving exact object key order). */
+function tomlInlineValue(v: unknown): string {
+  if (Array.isArray(v)) {
+    return `[${v
+      .filter((item) => item !== undefined)
+      .map(tomlInlineValue)
+      .join(", ")}]`;
+  }
+  if (isTable(v) && !(v instanceof Date)) {
+    const pairs = Object.entries(v)
+      .filter(([, val]) => val !== undefined)
+      .map(([k, val]) => `${tomlKey(k)} = ${tomlInlineValue(val)}`);
+    return pairs.length === 0 ? "{}" : `{ ${pairs.join(", ")} }`;
+  }
+  const line = stringifyToml({ _: v }).trim();
+  return line.slice(line.indexOf(" = ") + 3);
+}
+
+/**
+ * Renders the `[plugins]` section while preserving exact entry insertion order across mixed
+ * string pins and inline-table requirements (preventing `smol-toml` from hoisting scalars above
+ * sub-tables and silently changing module conflict precedence on save).
+ */
+function renderPluginsToml(plugins: Record<string, unknown>): string {
+  const sharedLines: string[] = [];
+  const machineBlocks: string[] = [];
+  for (const [key, val] of Object.entries(plugins)) {
+    if (val === undefined) continue;
+    if (isMachineTable(key, val)) {
+      const members = Object.entries(val as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${tomlKey(k)} = ${tomlInlineValue(v)}`);
+      machineBlocks.push([`[plugins.${tomlKey(key)}]`, ...members].join("\n"));
+    } else {
+      sharedLines.push(`${tomlKey(key)} = ${tomlInlineValue(val)}`);
+    }
+  }
+  const blocks: string[] = [];
+  if (sharedLines.length > 0 || machineBlocks.length === 0) {
+    blocks.push(["[plugins]", ...sharedLines].join("\n"));
+  }
+  blocks.push(...machineBlocks);
+  return blocks.join("\n\n");
+}
+
 /**
  * Renders the full text of `.project_config.toml` — the **single source of the write format
  * site-wide** (shared by core's saveProjectConfig and the interface layer's full-table write, to
  * avoid the same file ending up in two different formats).
  *
  * Paired references (default_model / vision_model) are rendered as a TOML inline table
- * `{ provider = "...", model_id = "..." }`; `models` is always
+ * `{ provider = "...", model_id = "..." }`, and a table whose every member is one (`[tools]`)
+ * as its header followed by one `key = { … }` line per member; `models` is always
  * placed last, since any table header after `[[models]]` would be read as its sub-table. Unknown
  * extension fields are kept as-is.
  *
@@ -898,8 +1088,21 @@ export function renderProjectConfigToml(data: Record<string, unknown>): string {
   for (const [key, value] of Object.entries(data)) {
     if (value === undefined || key === "models") continue;
     if (key === "providers" && noProviders) continue;
-    if (isModelRefShape(value)) {
+    if ((key === "default_model" || key === "vision_model") && isModelRefShape(value)) {
       head.push(`${key} = ${tomlInlineRef(value)}`);
+      continue;
+    }
+    if (key === "tools" && isRefTable(value)) {
+      tables.push(
+        [
+          `[${tomlKey(key)}]`,
+          ...Object.entries(value).map(([k, ref]) => `${tomlKey(k)} = ${tomlInlineRef(ref)}`),
+        ].join("\n"),
+      );
+      continue;
+    }
+    if (key === "plugins" && isTable(value)) {
+      tables.push(renderPluginsToml(value));
       continue;
     }
     const rendered = stringifyToml({ [key]: value }).trim();
@@ -1021,11 +1224,19 @@ export async function addModel(
   if (maxTokens !== undefined) {
     modelEntry.max_tokens = maxTokens;
   }
+  // A provider fact the catalog wrote, not something this call sets: kept as-is on upsert.
+  if (existing?.max_output_tokens !== undefined) {
+    modelEntry.max_output_tokens = existing.max_output_tokens;
+  }
   // Only `true` is persisted (absent = off): an explicit `false` clears the stored annotation
   // instead of writing `fast_mode = false`, and a hand-edited `false` normalizes to absent.
   const fastMode = entry.fast_mode ?? existing?.fast_mode;
   if (fastMode === true) {
     modelEntry.fast_mode = true;
+  }
+  // The selectors' override: no caller of this function sets it, so it is kept as-is.
+  if (existing?.thinking_levels !== undefined) {
+    modelEntry.thinking_levels = existing.thinking_levels;
   }
   // The three price buckets are merged field by field: an unspecified bucket keeps its existing
   // value (the same policy as context_window/credential); the unit is fixed to usd_per_mtok, and
@@ -1039,11 +1250,17 @@ export async function addModel(
     mergedPricing.cache_write !== undefined ||
     mergedPricing.output !== undefined
   ) {
+    // The modality tables ride along untouched: the CLI writes text prices only.
+    const { image, video, audio, tool } = mergedPricing;
     modelEntry.pricing = {
       unit: "usd_per_mtok",
       cache_read: mergedPricing.cache_read ?? 0,
       cache_write: mergedPricing.cache_write ?? 0,
       output: mergedPricing.output ?? 0,
+      ...(image !== undefined ? { image } : {}),
+      ...(video !== undefined ? { video } : {}),
+      ...(audio !== undefined ? { audio } : {}),
+      ...(tool !== undefined ? { tool } : {}),
     };
   }
   // Inline credential entry: fields not provided keep their existing value, cleared ones go.
@@ -1054,6 +1271,13 @@ export async function addModel(
   const baseUrl = ownField(entry.base_url, existing?.base_url);
   if (baseUrl !== undefined) {
     modelEntry.base_url = baseUrl;
+  }
+  if (
+    typeof existing?.audio_input === "boolean" &&
+    existing.client_type === clientType &&
+    existing.base_url === baseUrl
+  ) {
+    modelEntry.audio_input = existing.audio_input;
   }
   // The key's write time goes with a key the caller cleared, and stays otherwise.
   const keyCleared = entry.api_key !== undefined && apiKey === undefined;
@@ -1123,6 +1347,16 @@ export async function setProviderConnection(
       next.created_at = new Date().toISOString();
     }
   }
+  const previous = cfg.providers?.[id];
+  for (const model of cfg.models) {
+    if (model.provider !== id || model.audio_input === undefined) continue;
+    if (
+      (!model.base_url && previous?.base_url !== next.base_url) ||
+      (!model.client_type && previous?.client_type !== next.client_type)
+    ) {
+      delete model.audio_input;
+    }
+  }
   const providers: ProviderTable = { ...cfg.providers };
   if (Object.keys(next).length > 0) providers[id] = next;
   else delete providers[id];
@@ -1184,10 +1418,11 @@ export async function setVisionModel(
  * have is not an error and writes nothing, so the caller decides whether a missing entry
  * deserves a message.
  *
- * `default_model` / `vision_model` are cleared when they named the removed entry. Leaving a
- * pointer behind would name a model that is no longer configured, which createSession rejects
- * outright — the same rule the models page applies when a row is deleted, kept on one behavior
- * so the CLI and the Web App never disagree about what a deletion leaves behind.
+ * `default_model` / `vision_model`, and every `[tools]` binding, are cleared when they named the
+ * removed entry. Leaving a pointer behind would name a model that is no longer configured, which
+ * createSession rejects outright — the same rule the models page applies when a row is deleted,
+ * kept on one behavior so the CLI and the Web App never disagree about what a deletion leaves
+ * behind.
  */
 export async function removeModel(
   root: string,
@@ -1203,6 +1438,11 @@ export async function removeModel(
   }
   if (cfg.vision_model && sameModelRef(cfg.vision_model, ref)) {
     delete cfg.vision_model;
+  }
+  if (cfg.tools !== undefined) {
+    const kept = Object.entries(cfg.tools).filter(([, bound]) => !sameModelRef(bound, ref));
+    if (kept.length > 0) cfg.tools = Object.fromEntries(kept);
+    else delete cfg.tools;
   }
   await saveProjectConfig(root, projectId, cfg);
   return cfg;

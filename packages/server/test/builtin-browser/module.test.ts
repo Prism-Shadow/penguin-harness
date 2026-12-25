@@ -1,23 +1,21 @@
 /**
- * The agent browser assembled in the real platform tree: a plain server has no shell to reach
- * and offers every signed-in user their own Chrome instead, a desktop-mode server reaches the
- * (fake) shell on its port, the admin's event stream hears the tabs, the CLI's admin token is
+ * The agent browser assembled in the real platform tree: a server with no shell to reach offers
+ * every signed-in user their own Chrome instead, a server with a (fake) shell on its port reaches
+ * it from the desktop app's window, the admin's event stream hears the tabs, the CLI's admin token is
  * let in, and disposing the App — what a hot swap does to the old generation — takes the
  * browser's listener off the port.
  */
 import { describe, expect, it } from "vitest";
 import type { BuiltinBrowserStatus } from "../../src/api/types.js";
-import { mintSessionToken } from "../../src/auth/session-token.js";
-import { userChannelKey } from "../../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import {
   apiClient,
-  createDesktopApp,
   createTestApp,
   desktopLoginCookie,
   loginAdmin,
   provisionUser,
 } from "../helpers.js";
-import { FakeShell, tab } from "./fake-shell.js";
+import { browserPlugin, FakeShell, tab } from "./plugin.js";
 
 async function until(ready: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 500; i++) {
@@ -28,8 +26,8 @@ async function until(ready: () => boolean, what: string): Promise<void> {
 }
 
 describe("the built-in browser in the platform tree", () => {
-  it("offers Chrome on a plain server, to the admin and a member alike", async () => {
-    const t = await createTestApp();
+  it("offers only Chrome on a plain server, to the admin and a member alike", async () => {
+    const t = await createTestApp({ plugins: browserPlugin() });
     try {
       const unpaired: BuiltinBrowserStatus = {
         available: false,
@@ -38,6 +36,7 @@ describe("the built-in browser in the platform tree", () => {
         backends: [{ backend: "chrome", available: false, reason: "extension_not_paired" }],
         tabs: [],
         activeTabId: null,
+        links: "builtin",
       };
       const admin = await loginAdmin(t.app);
       const res = await apiClient(t.app, admin.cookie).get("/api/builtin-browser/status");
@@ -59,12 +58,12 @@ describe("the built-in browser in the platform tree", () => {
     }
   });
 
-  it("reaches the shell in desktop mode and tells the admin's event stream about tabs", async () => {
+  it("reaches the shell from the desktop app's window and tells the admin's event stream about tabs", async () => {
     const shell = new FakeShell();
     shell.guests.set(3, tab(3));
-    const t = await createDesktopApp({ browserShellPort: shell.port });
+    const t = await createTestApp({ plugins: browserPlugin(shell.port) });
     try {
-      const cookie = await desktopLoginCookie(t.app);
+      const cookie = desktopLoginCookie(t);
       const events: { type: string; tabs?: { title: string }[] }[] = [];
       t.deps.channels
         .get(userChannelKey("admin"))
@@ -81,6 +80,9 @@ describe("the built-in browser in the platform tree", () => {
         ],
         tabs: [tab(3)],
         activeTabId: 3,
+        // No agent's turn holds the browser.
+        leases: [],
+        links: "builtin",
       });
       shell.show(tab(3, { title: "Renamed" }));
       await until(
@@ -95,7 +97,7 @@ describe("the built-in browser in the platform tree", () => {
 
   it("lets an Agent's CLI in with its Session's own credential", async () => {
     const shell = new FakeShell();
-    const t = await createDesktopApp({ browserShellPort: shell.port });
+    const t = await createTestApp({ plugins: browserPlugin(shell.port) });
     try {
       // What controlEnv hands a Session's commands: a credential the boot token signs.
       const bootToken = t.deps.authService.localApiToken();
@@ -117,7 +119,7 @@ describe("the built-in browser in the platform tree", () => {
 
   it("takes its listener off the port when the App is disposed", async () => {
     const shell = new FakeShell();
-    const t = await createDesktopApp({ browserShellPort: shell.port });
+    const t = await createTestApp({ plugins: browserPlugin(shell.port) });
     expect(shell.port.listenerCount).toBe(1);
     await t.cleanup();
     expect(shell.port.listenerCount).toBe(0);

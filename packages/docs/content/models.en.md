@@ -18,7 +18,7 @@ In the sidebar, select **Models**. Models are listed in groups, one per provider
 
 - **Groups.** Built-in groups follow the order in [Built-in provider groups](#built-in-provider-groups). Groups you create follow them, sorted by name. A built-in group with no models is hidden; **Custom** is always shown. The **TokenDance** group carries a **Recommended** tag.
 - **Favorite and folded groups.** TokenDance, Penguin Go, DeepSeek, OpenRouter, Google Gemini, OpenAI and Anthropic are favorites and always shown. Every other group, groups you create included, sits below them under a full-width bar that says how many it holds, such as "11 more groups"; select the bar to unfold or fold them. They start folded, and the browser remembers the choice. To make a group a favorite or let it fold away, hover over its header or move focus to it, then select the star after its name (**Add to favorites** or **Remove from favorites**); dragging a group onto a header in the other area moves it there too. Favorites are saved in this browser and apply to every Project. While you search, matching groups from both areas show and the bar is hidden.
-- **Open and close groups.** Select a group's header to open or close it. On your first visit only the TokenDance group is open. The browser remembers which groups you opened, per Project.
+- **Open and close groups.** Select a group's header to open or close it. On your first visit all groups are closed. The browser remembers which groups you opened, per Project.
 - **Reorder groups.** Drag a group's header to move it. The order is saved in this browser, per Project, and the model picker in the chat uses the same order. Dragging is not available on touch screens or while searching.
 - **Search.** Type in **Search models: id / name / provider** to show only the matching models. While you search, every matching group is open.
 - **Order within a group.** A group lists its models by price, low to high. The price compared is the one billed right now, after a running promotion or off-peak rate, weighted as 85% cache hits, 10% cache misses (cache writes) and 5% output. Free models come first, models without a price come last, and equal prices are ordered by name. To change it, select the gear at the end of the group's header and choose **Price (low to high)**, **Price (high to low)** or **Name (A→Z)**; the current choice is checked. Each group keeps its own order, saved in this browser. Search results follow it; the order of the groups and the model picker in the chat do not change.
@@ -29,6 +29,7 @@ Each model card shows the model's display name, tags, context window, prices, ke
 | --- | --- |
 | **Default** | The Project's default model |
 | **Vision** | The model accepts images |
+| **Audio** | The model hears audio clips from the chat input. The model picker shows it too |
 | **Proxy vision** | The model reads images for models without vision |
 | **Fast** | Fast mode is on |
 | **Free** | All three prices are 0 |
@@ -88,9 +89,19 @@ The base URL, the protocol and the key you entered are saved once, as the group'
 
 Some ids are never offered in the list, and the result says how many: "Imported {added} models, skipped {skipped} entries". An id is skipped when it is empty, longer than 200 characters, contains control characters, or repeats an id already listed. Models you untick are not counted as skipped.
 
-If the protocol cannot list models ("This protocol cannot list models — add them manually") or the list is empty, nothing is saved and the dialog stays open. A failed detection only turns the protocol suffix amber; you can still pick the protocol by hand or switch back to **Create only**.
+A failed detection only turns the protocol suffix amber; you can still pick the protocol by hand or switch back to **Create only**.
 
 The listing uses `POST /api/projects/:id/models/list` (owner only), which calls MMSP's `listModels()` on that protocol's client with a 20-second limit.
+
+### Type model IDs when the endpoint cannot list them
+
+Many OpenAI-compatible gateways and private deployments do not serve `/models`, or need a different key for it, yet serve completions fine. When fetching the model list comes to nothing — the protocol cannot list models, the request fails, or the list holds no usable id — the dialog says why under the fields and asks you to type the model IDs below (for example "Fetching the model list failed (404 Not Found) — type the model IDs below"), and a **Model IDs** box appears. Nothing is saved yet.
+
+1. In **Model IDs**, type one model id per line (commas or spaces also separate them). Each uses this group's base URL, API key and protocol.
+2. Optionally, select **Test connection** at the box's top-right. It sends one request for the first id with the base URL, key and protocol as typed, says the result in a toast, and saves nothing.
+3. Select **Add {n} models**. They are saved the way an import saves: the connection once, as the group's settings, and the models carry none of it and follow the group. A repeated or unusable id is not added and is counted as skipped ("Added {added} models, skipped {skipped} entries").
+
+**Fetch model list** stays beside that button, so you can fetch again after changing the key or the URL; a list that lands is shown instead of the box, and what you typed stays until the dialog closes. Models added this way can be edited, tested and deleted like imported ones.
 
 ### Delete a group
 
@@ -114,6 +125,7 @@ All of the group's models, their API keys and the group's settings are removed. 
    - **Max output tokens**: the most output Tokens per request. Leave it empty to use the agent's setting; lower it for models with a small context.
    - **Cache read price**, **Cache write price**, and **Output price**: per million Tokens, in the display currency; they are stored in USD. Fill in all three or none; with none, the model's usage is not costed.
    - **Vision support**, if the model accepts images, or **Detect**; see [Detect vision support](#detect-vision-support). New models in **Custom** and in groups you created start with vision off; models you add to **vLLM** start with it on.
+   - **Audio input** lets the model receive WAV and MP3 clips in chat. Turn it on if the model accepts audio, or select **Detect** beside it.
    - **Fast mode**; see [Fast mode](#fast-mode).
    - **Test connection**; see [Test a connection](#test-a-connection).
 6. Select **Confirm**. If a required field inside **Details** is missing or invalid, for example a **Custom** model with no base URL of its own or its group's, **Confirm** opens **Details** and moves to that field.
@@ -135,9 +147,9 @@ Every built-in group except **Custom**, **vLLM**, **OpenRouter**, **TokenDance**
 
 ### Edit or delete a model
 
-Select the model's card to open **Model settings**. Change the fields, select **Confirm**, and confirm the save. From the same dialog you can **Test connection**, **Set as default model**, **Set as proxy vision model**, or **Delete model**.
+Select the model's card to open **Model settings**. Saved models show **Vision** and **Audio** badges for supported inputs. The switches and detection buttons appear only when you add a model. Change the fields, select **Confirm**, and confirm the save. From the same dialog you can **Test connection**, **Set as default model** (a chat model) or **Use model** (any other model), or **Delete model**.
 
-The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Vision support** and **Fast mode** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
+The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Fast mode** and **Thinking levels** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
 
 Changing **Model ID** or **Group** renames the entry; its credential and its default or proxy vision role move with it. **Delete model** removes the model's configuration and API key.
 
@@ -167,11 +179,14 @@ The **Models** page reloads the table on every visit, so the new group is there 
 
 Models in **Custom** and in groups you created speak one of MMSP's generic protocols, and the dialog can find out which one a base URL serves. A new custom model starts with no protocol selected: the suffix at the right edge of the base URL field reads **Select protocol**.
 
-To detect the protocol, select **Detect** at the top-right of the base URL field. It is always available, and no API key is needed. The server probes the URL with three cheap requests, in this order, and applies the first protocol the endpoint serves:
+To detect the protocol, select **Detect** at the top-right of the base URL field. The server tries these requests in order and applies the first protocol it detects.
 
 1. `openai-responses`: `POST {base}/responses` (OpenAI Responses API)
 2. `ant-messages`: `POST {base}/v1/messages` (Anthropic Messages API)
 3. `openai-chat`: `POST {base}/chat/completions`
+4. `google-genai`: `GET {base}/v1beta/models?pageSize=1`
+
+Google GenAI detection requires a successful model list response. Enter an API key if the endpoint requires one. For a Google service account, select Google GenAI manually.
 
 A message names the protocol found, for example "Detected {name}; applied". The result lives only in the suffix, which shows the protocol path.
 
@@ -179,38 +194,34 @@ Detection tolerates common base URL mistakes:
 
 - one `/v1` too many (`https://host/v1/v1`);
 - one too few (`https://host` for an API served under `https://host/v1`);
-- a whole endpoint URL pasted from a provider's documentation (`/chat/completions`, `/responses`, `/messages`).
+- a whole endpoint URL pasted from a provider's documentation (`/chat/completions`, `/responses`, `/messages`, `/v1beta/models`).
 
-It probes the cleaned-up base first, then its neighbouring form: the trailing `/v1` is removed if the URL has one, added if it does not. Each form is tried against the three protocols in order, six short probes at most. The base URL field is then rewritten to the form that answered: "Detected {protocol}; base URL normalized to {url}".
+It probes the cleaned-up base first, then its neighbouring form: the trailing `/v1` is removed if the URL has one, added if it does not. Each form is tried against the four protocols in order. The base URL field is then rewritten to the form that answered: "Detected {protocol}; base URL normalized to {url}".
 
-To set the protocol by hand, select the suffix. The menu lists **OpenAI Responses** (`/responses`), **Anthropic Messages** (`/v1/messages`), **OpenAI Chat Completions** (`/chat/completions`), **Google GenAI (generateContent)** (`/v1beta/models`) and **MMSP** (`/stream`, an MMSP server), each with the path the client appends to your URL. Detection never picks the last two: choose them here. A protocol you pick wins over detection, so an endpoint whose protocol you know never has to be probed.
+To set the protocol by hand, select the suffix. The menu lists **OpenAI Responses** (`/responses`), **Anthropic Messages** (`/v1/messages`), **OpenAI Chat Completions** (`/chat/completions`), **Google GenAI (generateContent)** (`/v1beta/models`) and **MMSP** (`/stream`, an MMSP server), each with the path the client appends to your URL. Choose MMSP manually. A protocol you pick wins over detection, so an endpoint whose protocol you know never has to be probed.
 
-If detection finds nothing, the suffix turns amber and a message says "Could not detect the protocol. Please check the API key and the base URL." This happens when the endpoint is unreachable, timed out, answered with something that is not an API, or serves none of the three paths. The endpoint still reports each probe's outcome for debugging.
+If detection finds nothing, the suffix turns amber and a message says "Could not detect the protocol. Please check the API key and the base URL." The endpoint reports each probe's outcome for debugging.
 
 Detection never blocks a save. If you select **Confirm** while neither the model nor its group sets a protocol, detection runs first and the button reads **Detecting…**. A hit is saved without a message. If nothing is found, the model is still saved, on OpenAI Chat Completions, with the message "Protocol not detected; saved as OpenAI Chat Completions".
 
 ### How probing works
 
-- Probes are minimal invalid requests with `{}` bodies. They cost no Tokens and need no valid model id: an error in the protocol's own shape proves the route exists, a `404` or `405` means the path is not served, and HTML or gateway noise counts for nothing.
-- The probed URLs and auth headers are exactly what the MMSP client uses after saving: `Authorization: Bearer` for the OpenAI protocols, and `x-api-key` plus `Authorization: Bearer` and `anthropic-version` for `ant-messages`. A detected protocol is one that will really work.
-- The server picks the probe credential in four steps: the API key typed in the dialog, else the key already stored for the entry, else the group key, else, for each probe, the environment variable its protocol's client reads, only when the URL is that client's own default endpoint (`OPENAI_API_KEY` at `https://api.openai.com/v1`, `ANTHROPIC_API_KEY` at `https://api.anthropic.com`). None of these values reach the browser or the response.
-- Otherwise the probes go out anonymously. Detection works with no credential at all, since a protocol-shaped `401` identifies the route, and your vendor key is never sent to any other URL you typed.
+- The OpenAI Responses, Anthropic Messages, and OpenAI Chat Completions probes send `POST` requests with `{}` bodies. A protocol-specific validation or authentication error can identify the route without a model ID. A `404`, `405`, HTML page, or generic gateway authentication error provides no evidence.
+- Google GenAI sends `GET /v1beta/models?pageSize=1` and requires a successful Google model list response. If an API key is available, the probe sends it in `x-goog-api-key`. For Vertex service account credentials, select Google GenAI manually. The service account JSON stays local during detection.
+- The OpenAI probes send API keys in `Authorization: Bearer`. The Anthropic probe uses `x-api-key` and `Authorization: Bearer` for the key and also sends `anthropic-version`.
+- The server uses the key entered in the dialog, the model's stored key, or the group's stored key, in that order. Each probe can fall back to the corresponding environment variable at the client's default URL. Use `OPENAI_API_KEY` for `https://api.openai.com/v1`, `ANTHROPIC_API_KEY` for `https://api.anthropic.com`, and `GEMINI_API_KEY` for `https://generativelanguage.googleapis.com`. With no key available, the server probes anonymously.
 - Nothing is inferred from the model id in these groups. Typing `claude-sonnet-5` into a custom group does not select the Anthropic client or its `ANTHROPIC_*` key: custom groups fall back to `openai-chat`, and the API key hint follows that. Vendor and gateway groups are not affected: their models route by id or by the protocol stored on the group.
 - Entries created before detection existed keep `client_type = "openai"`, which is still an alias of `openai-chat`. They are rewritten only when you pick a protocol or a detection applies. An older, non-standard protocol value is shown read-only: "Protocol: {t} (kept as configured; not editable)".
 - Detection is available as `POST /api/projects/:id/models/detect` (owner only); see [Server API](/server-api).
 
 ## Detect vision support
 
-**Vision support** can stay off until you ask the model. Select **Detect** next to the switch: PenguinHarness sends the model one 1x1 PNG with a one-word prompt.
+When adding a model, open **Details** and select **Detect** next to **Vision support** or **Audio input**. The vision check sends a small PNG. For audio, first select a protocol that carries audio, such as OpenAI Responses, Google GenAI or MMSP. The audio check sends a generated WAV tone. It uses neither your microphone nor your files.
 
-- If the model answers, the switch turns on: "This model accepts images; vision turned on".
-- If the model says it does not take images, the switch turns off. That is a real answer, not an error.
-- If the probe fails on authentication or the network, the switch stays as it was: "Could not tell whether this model accepts images; vision left as it was".
+A successful check turns the switch on. An explicit rejection turns it off. An inconclusive reply, authentication error or network failure leaves your choice unchanged.
 
 > [!NOTE]
-> Unlike protocol detection, this probe is a real, billed request: an image request cannot be made free the way the protocol probes are. It runs only when you select **Detect**, never on its own and never on save.
-
-The credential comes from the same chain as the connection test: the key typed in the dialog, else the model's stored key, else the group key, else the environment variable the model's client reads (see [Set API keys](#set-api-keys)), all resolved on the server. **Vision support** appears only for models that are not in the built-in catalog; catalog models already declare whether they accept images.
+> Each check uses the model's credentials and may incur a charge. Only clicking **Detect** sends a sample. Saving the model skips these checks.
 
 ## Set API keys
 
@@ -296,19 +307,28 @@ The same settings are available as `penguin config model add --provider <group>`
 
 ## Set the default model
 
-New conversations use the Project's default model unless you pick another one. A new Project's default is `deepseek-flash` (DeepSeek V4.1 Flash), which reads images itself.
+A new Project starts without a default chat model. If a chat model already has a key, including one from the server environment, **Default model settings** opens when you enter the Project. Otherwise, follow the guide to connect a provider or enter a key.
 
-1. Select the model's card to open **Model settings**.
-2. Select **Set as default model** and confirm.
+When you first connect **Penguin Go** or **TokenDance**, Penguin selects DeepSeek Flash for new chats if the Project has no default. Penguin Go uses `deepseek-flash` and TokenDance uses `deepseek-flash-latest`. If you already use another model in that group, you keep it. If your default belongs to another group, Penguin asks before switching.
 
-The first model added to a table without a default becomes the default automatically. Setting the default also saves any unsaved changes in the dialog.
+Select **Switch** to move speech recognition, speech synthesis, web search and page reading to the new group's DeepSeek models, including tools you assigned manually. If a tool has no compatible model in the new group, it keeps its current setting. **Keep current** leaves both chat and tools unchanged.
+
+On first connection, if you had no default or already used that group for chat, Penguin fills only unassigned tools. Review or change these choices in **Default model settings**.
+
+- Select **Default model settings** in the page header and choose the **Default chat model**. Each choice is saved as you make it; the **?** beside the dialog's title says so.
+- Or select the model's card to open **Model settings**, then select **Set as default model** and confirm. Setting the default also saves any unsaved changes in the dialog.
+
+The first model added to a table without a default becomes the default automatically.
+
+**Default model settings** also holds the models used for the multimodal jobs (text generation, image generation, image understanding, video generation, speech recognition and speech synthesis) and, in a quieter group, the tools (web search and reading a web page). Each picker lists only the models that can do that job. Project settings › **Multimodal models** shows the same rows. In the settings of a model that cannot chat, such as a speech, search or image model, **Use model** chooses it for every job it can do, after you confirm, and names the ones it took; once it is used for all of them, the button reads **Stop using model**.
+
+A card's **Default** tag marks the default chat model. Its **In use** tag marks a model chosen for a multimodal job or a tool; hover the tag to see which. A chat model can carry both. The proxy vision model has its own tag.
 
 ### Set the proxy vision model
 
 A model without vision cannot see images. When it reads an image with `read_file`, a proxy vision model describes the image for it. There is none by default.
 
-1. Open **Model settings** for a model with **Vision support** on.
-2. Select **Set as proxy vision model** and confirm.
+In **Default model settings** or Project settings › **Multimodal models**, choose the model for **Image understanding**. Only models with **Vision support** on are listed.
 
 The proxy vision role is cleared when that model is deleted or its vision is turned off. For a model with `vision = false`, such as `deepseek-v4-pro`, the text-only member of the DeepSeek group, images from the conversation are saved to the Session scratchpad and handed over as a file path in the text. `read_file` passes an image to the proxy vision model for a description instead of returning it. See [Tools & Approval](/tools).
 
@@ -325,8 +345,11 @@ To compare the models in a group:
 
 PenguinHarness sends one real request to each model in turn, which uses a small amount of your API quota, and shows on each card:
 
-- the time to first token, in milliseconds: green under 1000, yellow up to 3000, red above;
-- the output rate, in Tokens per second: green at 40 or more, yellow at 15 or more, red below.
+- for a chat model, the time to first token, in milliseconds: green under 1000, yellow up to 3000, red above;
+- for a chat model, the output rate, in Tokens per second: green at 40 or more, yellow at 15 or more, red below;
+- for a model that cannot chat, how long its request took. A speech recognizer transcribes a short spoken sentence, a speech synthesizer reads a word aloud, a search model runs one search, a page reader fetches one page, and an image model draws one small picture.
+
+A video model is not tested and its card says **Not tested**: a video takes minutes and costs more. Neither is a model that cannot chat when nothing in the Project uses it.
 
 While the test runs, the same icon stops it (**Stop speed test**): the model being measured finishes, no further request is sent, and the results so far stay. Results stay only on the page and are gone after a reload.
 
@@ -338,7 +361,7 @@ PenguinHarness updates can add preset models to the built-in catalog. While the 
 - a notice on the page, "{n} new preset models to add", with **Update now** and **Dismiss**;
 - **Add new models** in the page header, which appears only while there are models to add.
 
-**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice until a later catalog change.
+**Update now** and **Add new models** both open the same confirmation, which lists the models it will add; confirm to add them. **Dismiss** hides the notice and the red dot until a later catalog change; **Add new models** stays in the header while there are models to add.
 
 Adding:
 
@@ -355,10 +378,10 @@ A catalog correction to a model the Project already has, such as a new price or 
 - Every model that is not a preset is deleted: the models you added, in any group, and those an earlier version added that the catalog has since dropped, retired rows included. Groups you created are deleted with their settings and key.
 - Built-in groups' settings return to the catalog's base URL and protocol: **Custom**'s base URL is cleared, and **vLLM**'s goes back to `http://127.0.0.1:8000/v1`.
 - Promotions return to the catalog's.
-- As in a new Project, the default model is the catalog default and no proxy vision model is set.
+- As in a new Project, no default model and no proxy vision model are set.
 - The API keys of built-in groups and of preset models stay where they are. A built-in group with no group key gets one when every model in it that holds a key, deleted ones included, holds the same one and the group key would reach all of them; the models drop their copies. Other keys on deleted models go with them.
 - Penguin Go is reset like every other group, so the models the platform added beyond the presets and the platform's promotions go too. **Sync models** in the group's **Connected** menu brings them back; see [The Penguin Go group](#the-penguin-go-group).
-- Usage recorded on a deleted model that is or once was the default model of new Projects, such as `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp`, stays priced: the catalog keeps its list price for that. The cost center reports usage on any other deleted model as uncosted, as it does after you delete a model yourself.
+- Usage recorded on a deleted model that new Projects were once given as their default, such as `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp`, stays priced: the catalog keeps its list price for that. The cost center reports usage on any other deleted model as uncosted, as it does after you delete a model yourself.
 
 Both actions run on the server, as `POST /api/projects/:id/models/sync-presets` with `mode` `add` or `restore` (owner only).
 
@@ -366,12 +389,28 @@ Both actions run on the server, as `POST /api/projects/:id/models/sync-presets` 
 
 The thinking level sets how much the model reasons before it answers. There are six levels: `none | low | medium | high | xhigh | max`. Each agent has a default, `model.thinking_level` in `system_config.yaml` (see [Agent config](/configuration#agent-config)). A new agent starts at `medium`.
 
-The pickers offer `low` and above. Many models cannot turn thinking off, but a stored `none` is still valid and still displays. Every level is labeled with the value it sends, so the label names exactly what goes on the request.
+Each picker offers only the levels its model tells apart. MMSP derives them from what the model's client actually sends: levels that send the same thing upstream are listed once, and `none` is listed only where it turns thinking off, so it always reads **off**. A stored `none` on a model that cannot turn thinking off shows as the lowest level the model runs it as. A custom model gets its levels the same way, from its model id and protocol. A model that can only turn thinking off or on reads **Off** / **On**; a model with fewer than two levels shows no picker. A Penguin Go model lists the levels of the model it serves. The Agent settings page is not tied to a model, so it offers `low` through `max`.
+
+A stored level the model does not list displays as the level it applies as there, for example `medium` as `high` on DeepSeek V4. The request still carries the stored level, and nothing stored is rewritten.
+
+Every level is labeled with the value it sends, so the label names exactly what goes on the request.
 
 - `max` is the deepest tier. Each client maps it to the deepest effort its vendor accepts and falls back silently where there is no such tier, so picking it never fails. On Gemini and MiniMax M3 it lands on the same effort as `xhigh`.
 - For MiniMax M3, `none` maps directly to `reasoning.effort = "none"`.
+- GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra reject the `none` effort: `none` maps to `low`, and `low` through `max` keep their values.
+- MiniMax M3.1 Flash and M4 always reason: `none` maps to `low`, and `low` through `max` keep their values.
+- GLM-5.3 and GLM-5.4 always reason and accept only `low`, `high` and `max`: `none` maps to `low`, `medium` to `high` and `xhigh` to `max`.
 - For Gemini 4 Argon on Google's official client, `none` maps to `low`, and `xhigh` and `max` map to `high`. `low`, `medium` and `high` keep their values; omitting the level preserves Google's default `medium`.
+- For Gemini 4 Neon on Google's official client, `none` maps to `low` and `max` to `xhigh`. `low`, `medium`, `high` and `xhigh` keep their values.
 - DeepSeek V4 accepts `low`, `high` and `max`, and folds `medium` and `xhigh` into `high` on its side. Pick `max` for DeepSeek's deepest effort.
+
+### Narrow a model's levels
+
+In a model's settings dialog, **Thinking levels** under **Details** lists the levels derived for the saved model. Turn levels off to keep them out of every picker for that model; at least two stay on. With all of them on, nothing is stored. The choice narrows the pickers only, never a request, and is saved as `thinking_levels` on the model's entry. **Restore defaults** clears it. After changing the model id, group, protocol or base URL, save first: the levels follow the saved connection.
+
+### Chat Completions models
+
+Many Chat Completions endpoints reject a thinking parameter (`reasoning_effort`), so a model on the Chat Completions protocol sends one only once it is opted in. A preset row is opted in where MMSP has verified that its endpoint accepts the parameter. A model you add yourself starts with no thinking parameter and shows no picker: in its settings dialog, **Thinking levels** starts with nothing ticked, and ticking at least two levels opts it in. Until then no level goes out for that model, whatever an agent, a conversation or the Project default has stored.
 
 ### In a new chat
 
@@ -420,6 +459,7 @@ Whether a fast tier exists depends on the MMSP client a model routes to, not on 
 | `zai-official`, `moonshot-official`, `deepseek-official`, `google-genai`, OpenAI embeddings | rejected — no toggle |
 | `mmsp` | forwarded to the MMSP server, whose upstream client decides — no toggle |
 | `anthropic-official` on Bedrock, or a Claude 4.6, Sonnet 5.5, Haiku 5.5 or Fable 5.1 id | rejected — no toggle |
+| `minimax-official` for a MiniMax M3.1 Flash or M4 id, which have no priority tier | rejected — no toggle |
 
 Routing follows the entry's `client_type`; when none is set, the vendor family its `model_id` begins with (`gpt-`, `text-embedding-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`) names the vendor's official client. The same upstream id can therefore land in different places. A Kimi model added under a gateway group (`client_type = "openai-chat"`) can use fast mode, while the same id routed to Moonshot's official client cannot. A custom model behind your own base URL keeps the switch: it speaks the OpenAI protocol and may well be OpenAI, but a third-party server is free to accept the parameter and serve the standard tier anyway.
 
@@ -477,7 +517,7 @@ Whichever way you add the model, check two settings:
 The per-request output limit and the compaction threshold both follow this window. Requests limit `max_tokens` to what the window still fits, and compaction runs before the window overflows, so you do not need to tune `max_tokens` by hand.
 
 > [!NOTE]
-> If the field is left unset, the per-request output limit is off and compaction assumes a 128000 window, so a server with a smaller real window rejects requests.
+> If the field is left unset, the per-request output limit and compaction both assume a 128000 window, so a server with a smaller real window rejects requests.
 
 ## Built-in provider groups
 
@@ -487,8 +527,8 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | --- | --- | --- |
 | tokendance | — | The recommended group. OpenAI-compatible gateway, preset base URL `https://tokendance.space/gateway/v1`; model ids are bare, with no vendor prefix (e.g. `glm-5.3`, `kimi-k3`); pricing is the gateway's own CNY rates, several of them currently discounted |
 | penguin-go | — | Preset MMSP relay group, base URL `https://go.penguin.ooo/api/v1`; its header connects for you, or set the key in its group settings. See [The Penguin Go group](#the-penguin-go-group) |
-| opencode-go | — | OpenCode Go subscription gateway. Each model pins its own protocol: Chat Completions or Responses at `https://opencode.ai/zen/go/v1`, Anthropic Messages at `https://opencode.ai/zen/go`, and Gemini generateContent at `https://opencode.ai/inference/go/google`. See [The OpenCode Go group](#the-opencode-go-group) |
-| deepseek | `DEEPSEEK_API_KEY` | Group of the default model |
+| opencode-go | — | OpenCode Go subscription gateway. Each model pins its own protocol: Chat Completions or Responses at `https://opencode.ai/inference/go/openai/v1`, Anthropic Messages at `https://opencode.ai/inference/go/anthropic`, and Google Interactions at `https://opencode.ai/inference/go/google`. See [The OpenCode Go group](#the-opencode-go-group) |
+| deepseek | `DEEPSEEK_API_KEY` | DeepSeek official |
 | openrouter | — | OpenAI-compatible gateway, preset base URL `https://openrouter.ai/api/v1` |
 | fireworks | — | Fireworks AI (OpenAI-compatible), preset base URL `https://api.fireworks.ai/inference/v1`; API model ids look like `accounts/fireworks/models/<slug>` |
 | google | `GEMINI_API_KEY` | |
@@ -499,16 +539,16 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | runcrate | — | Runcrate (OpenAI-compatible gateway for open-weight models), preset base URL `https://api.runcrate.ai/v1`; model ids are the upstream repo names (e.g. `deepseek-ai/DeepSeek-V4.1-Flash`) |
 | zhipu | `ZAI_API_KEY` | |
 | moonshot | `MOONSHOT_API_KEY` | |
-| minimax | `MINIMAX_API_KEY` | `MiniMax-M3.1-Flash` and `MiniMax-M3`, each with a 1,000,000-token context window and vision, routed by its id to MiniMax's official Responses client (`minimax-official`); no preset base URL, so requests go to `https://api.minimax.io/v1` unless `MINIMAX_BASE_URL` names another; accepts a Token Plan Subscription Key or pay-as-you-go API key |
+| minimax | `MINIMAX_API_KEY` | `MiniMax-M4`, `MiniMax-M3.1-Flash` and `MiniMax-M3`, each with a 1,000,000-token context window and vision, routed by its id to MiniMax's official Responses client (`minimax-official`); no preset base URL, so requests go to `https://api.minimax.io/v1` unless `MINIMAX_BASE_URL` names another; accepts a Token Plan Subscription Key or pay-as-you-go API key |
 | qwen-pay-as-you-go | — | Qwen pay-as-you-go (DashScope's OpenAI-compatible endpoint), preset base URL `https://dashscope.aliyuncs.com/compatible-mode/v1`; resold third-party models keep vendor-prefixed ids (e.g. `kimi/kimi-k3`) |
 | qwen-token-plan | — | Qwen Token Plan subscription gateway, preset base URL `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`; pricing from each model page's official list price (the preview model has only a quota-multiplier promo, no list price) |
 | modelscope | — | ModelScope's OpenAI-compatible api-inference gateway, preset base URL `https://api-inference.modelscope.cn/v1`; ids are the upstream repo names (`deepseek-ai/DeepSeek-V4.1-Flash`, `Qwen/Qwen3.8-27B`); the group's header authorizes a token for you through an authorization bridge, or takes one you set by hand. See [The ModelScope group](#the-modelscope-group) |
 | vllm | — | Self-hosted vLLM servers: protocol fixed to `openai-chat-vllm-adapter`, base URL `http://127.0.0.1:8000/v1` in a new Project, eight preset models priced at 0 (see [Connect a local or self-hosted endpoint](#connect-a-local-or-self-hosted-endpoint)) |
 | custom | — | Any OpenAI-protocol endpoint; ships one preset, Atria Dawn (Anthropic Messages API at `api.atria-asi.ai`, needs its own key, 256K window, priced at $0 until the vendor publishes prices) |
 
-The OpenAI-compatible gateway groups (openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan) go through MMSP's generic OpenAI-protocol clients, whose variable is `OPENAI_API_KEY`; a keyless row there is refused rather than sent your OpenAI key. The same holds for a custom or user-created row with a base URL on itself or its group, unless that is its protocol client's own default endpoint; with none anywhere, it reads its protocol client's pair (see [Set API keys](#set-api-keys)). A vLLM row with a base URL and no key is sent none instead, since a vLLM server checks no key unless it was started with one. ModelScope's credential is an api-inference token, and all three presets pin the generic Responses protocol; a keyless ModelScope row is refused the same way.
+The OpenAI-compatible gateway groups (openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan) go through MMSP's generic OpenAI-protocol clients, whose variable is `OPENAI_API_KEY`; a keyless row there is refused rather than sent your OpenAI key. The same holds for a custom or user-created row with a base URL on itself or its group, unless that is its protocol client's own default endpoint; with none anywhere, it reads its protocol client's pair (see [Set API keys](#set-api-keys)). A vLLM row with a base URL and no key is sent none instead, since a vLLM server checks no key unless it was started with one. ModelScope's credential is an api-inference token, and all three presets pin the generic Responses protocol; a keyless ModelScope row is refused the same way. Where TokenDance also serves a preset on a protocol that carries the thinking level, the row pins that client at the gateway's base URL instead: the vendor's own client (`zai-official`, `moonshot-official`, `minimax-official` or `deepseek-official`), or `openai-responses` or `ant-messages`. Rows the gateway serves only on Chat Completions, and models you add by hand, keep the group's generic Chat Completions client, which sends no thinking level.
 
-- The OpenRouter group uses the Responses client (`client_type = "openai-responses"`) for its presets and for any model you add to it, because OpenRouter serves the Responses API at that same base URL for every model it resells.
+- The OpenRouter group uses the Responses client (`client_type = "openai-responses"`) for its chat presets and for any model you add to it, because OpenRouter serves the Responses API at that same base URL for every model it resells. The image presets `google/gemini-nano-banana-3` and `google/gemini-nano-banana-2.1` are the exception: they pin the Images client (`client_type = "openai-image"`) at the same base URL.
 - The other gateway presets use the Chat Completions client (`client_type = "openai-chat"`).
 - ModelScope is an aggregate gateway like Penguin Go, but all three of its presets use MMSP's generic Responses client (`client_type = "openai-responses"`).
 - Either way every gateway carries a base URL, so the credential rule is the same for all of them.
@@ -527,16 +567,17 @@ The group's protocol is fixed to MMSP. Neither the group settings nor a model's 
 The group's key comes from its header; see [Connect an account](#connect-an-account). It is the only key the group uses: `PENGUIN_GO_API_KEY` and `PENGUIN_GO_BASE_URL` are no longer read, so if you set only those, reconnect from the group header or paste the key in its group settings. Connecting, and **Sync models** in the **Connected** menu, also read the platform's own model catalog:
 
 - Models the platform offers and the Project does not have are added, with their protocol, display name, context window, vision flag, list price and promotion. While the group's settings hold a base URL, an added model stores an endpoint only where it differs from the platform's relay URL, so a group you pointed at a proxy takes it along; with no base URL there, the model stores the platform's in full. They carry no key and use the group key. Pure embedding models are left out.
-- Existing models listed by the platform receive its latest list prices and promotions, replacing any you edited by hand; a promotion the platform has ended is cleared. Their ids, display names, context and vision settings, keys and current selections stay as they are. Go-managed routing is refreshed; user-redirected endpoints stay as configured. Models absent from the response keep their prices and promotions, and nothing is deleted. The detailed catalog remains `/api/client/models`, because `/api/v1/models` contains only the basic model list.
-- As in every other group, `.project_config.toml` holds the list price and the promotion lives in the server's database. **Restore defaults** resets this group like any other and clears its promotions; **Sync models** brings the platform's models and promotions back. If that record is lost, usage is priced at the list price.
+- Existing models listed by the platform receive its latest list prices, promotions and off-peak schedules, replacing any you edited by hand; a promotion the platform has ended, or a schedule it no longer sends, is cleared. Their ids, display names, context and vision settings, keys and current selections stay as they are. Go-managed routing is refreshed; user-redirected endpoints stay as configured. Models absent from the response keep their prices and promotions, and nothing is deleted. The detailed catalog remains `/api/client/models`, because `/api/v1/models` contains only the basic model list.
+- Built-in models of this group that the Project lacks and the platform's catalog does not list, such as Nano Banana 2.1, are not added: **Sync models** says how many there are, and **Add new models** adds them.
+- As in every other group, `.project_config.toml` holds the list price, and the promotion and the off-peak schedule live in the server's database. **Restore defaults** resets this group like any other and clears its promotions and schedules; **Sync models** brings the platform's models, promotions and schedules back. If that record is lost, usage is priced at the list price.
 
-The platform quotes peak rates in USD per million Tokens. The group's DeepSeek rows follow DeepSeek's current line-up, `deepseek-flash` and `deepseek-v4-pro`, and declare the same off-peak schedule as the direct DeepSeek group, so their cards and cost records use half price outside Beijing weekday 9:00–12:00 and 14:00–18:00.
+The platform quotes peak rates in USD per million Tokens. The group's DeepSeek rows follow DeepSeek's current line-up, `deepseek-flash` and `deepseek-v4-pro`, and the platform sends their off-peak schedule with its catalog: once you connect or sync, their cards and cost records use half price outside Beijing weekday 9:00–12:00 and 14:00–18:00, on top of any promotion. Saving a new price for one of these models drops its schedule along with its promotion, until the next sync. A Project connected before schedules were stored gets them once, as the App starts.
 
 ### The OpenCode Go group
 
-`opencode-go` presets the latest generation of each supported model tier in OpenCode Go, including GPT-6 Luna, Claude Haiku 5.5, Gemini 4 Argon Contributor, Grok 4.7, MiMo-V2.6 Flash/Pro, LongCat 2.5 Preview Free, Step 5 Preview Free, Cat Jam Free and Space Bunny. DeepSeek V4 Pro and V4.1 Flash remain separate tiers, as do GLM-5.3 and GLM-5.3 Flash, Kimi K3 and K2.7 Code, and Qwen Max, Flash and Plus. One key serves all of them: create it using [OpenCode’s authentication guide](https://opencode.ai/v2/docs/console/api/inference/#authentication), then set it once in the group's settings.
+The `opencode-go` group presets the latest generation of each tier, including Kimi Code and Pro, Qwen Max and Flash, and Gemini 4 Argon. The [Go model list](https://opencode.ai/inference/go/v1/models) gives the current model IDs and recommended APIs.
 
-- **Protocols.** OpenCode serves each model through one of four protocols. A new Project stores `https://opencode.ai/zen/go/v1` as the group's base URL, which Chat Completions (`openai-chat`) and Responses (`openai-responses`) models use, and each model stores its own `client_type`. Anthropic Messages (`ant-messages`) models also store `https://opencode.ai/zen/go`, because the client adds `/v1/messages` itself; Gemini 4 Argon Contributor uses `google-genai` at `https://opencode.ai/inference/go/google`, to which the SDK adds `/v1beta/models/<id>:streamGenerateContent`. All of these endpoints share the same host, so the group key reaches them. Like every gateway's rows, none of them falls back to vendor environment keys: the key goes on the group.
+- **Protocols.** New Projects store `https://opencode.ai/inference/go/openai/v1` on the group for Chat Completions and Responses, and the native protocol on each model. Messages rows use `https://opencode.ai/inference/go/anthropic`; Gemini 4 Argon uses Google Interactions at `https://opencode.ai/inference/go/google/v1beta/interactions`. The endpoints share the group key.
 - **Prices.** Go is a monthly subscription whose usage limits are dollar amounts per model: a monthly allowance, of which at most 20% can be used in five hours and 50% in a week. The rows record the per-token rates a request draws from that allowance, so for this group the cost center shows how much of it you used, not a bill. `gpt-6-luna`, `claude-haiku-5-5`, `grok-4.7` and `qwen3.7-plus` record their base tier, which covers up to 272K, 100K, 200K and 256K input tokens respectively. The DeepSeek models follow DeepSeek's off-peak schedule; see [Prices and promotions](#prices-and-promotions).
 - **Opt-in and regions.** Contributor models require consent to training on prompts and completions. DeepSeek may require consent to China-hosted serving. Account permissions and regional availability are controlled by OpenCode.
 - **Existing Projects.** **Add new models** adds the new presets without deleting saved older models or changing the default. **Restore defaults** replaces the list with the current presets.
@@ -556,15 +597,18 @@ The preset rows carry no price. ModelScope bills for api-inference and its model
 The preset catalog includes, among others:
 
 - `deepseek-flash` / `deepseek-v4-pro`
-- `MiniMax-M3.1-Flash` / `MiniMax-M3`
-- `gemini-4-argon` / `gemini-3.8-flash`
+- `MiniMax-M4` / `MiniMax-M3.1-Flash` / `MiniMax-M3`
+- `gemini-4-neon` / `gemini-4-argon` / `gemini-3.8-flash`
+- `gemini-nano-banana-3` (Google) / `google/gemini-nano-banana-3` (OpenRouter)
+- `gemini-nano-banana-2.1` (Google, Penguin Go) / `google/gemini-nano-banana-2.1` (OpenRouter)
 - `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-1`
 - `claude-opus-5` / `claude-opus-4-8` / `claude-sonnet-5`
-- `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
-- `glm-5.3` / `glm-5.3-flash`
+- `gpt-6.3-astra` / `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
+- `glm-5.4` / `glm-5.3` / `glm-5.3-flash`
 - `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3` (the high-speed variant on Moonshot only)
-- `qwen3.8-max` / `qwen3.8-flash`
+- `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`, and `qwen/qwen4-35b-a3b` on OpenRouter
 - `seed-2.1-pro` / `seed-2.1-turbo` / `seed-evolving`
+- Hy4 with text and image input: `hy4` and `hy4-flash` on TokenDance and `tencent/hy4` on OpenRouter
 - `mimo-v2.6-pro` / `mimo-v2.6-flash` / `step-5-preview` / `ling-3.1-flash` (TokenDance)
 - `dots-3-note-preview` (free on TokenDance, 512K context)
 - `deepseek-ai/DeepSeek-V4.1-Flash`, `Qwen/Qwen3.8-27B`, `Qwen/Qwen3.8-Flash-Next` (ModelScope's api-inference; preset rows with no price)
@@ -573,29 +617,46 @@ The list is not exhaustive.
 
 Gemini 4 Argon is preset in Google, Penguin Go and OpenRouter, with a shared input/output context window of 1,048,576 tokens and image input. Google and Penguin Go use `gemini-4-argon`; OpenRouter uses `google/gemini-4-argon`. MMSP's synchronous stream supports up to 65,536 output tokens, including thinking; Google's longer background generation is outside this interface.
 
+Gemini 4 Neon is preset in Google as `gemini-4-neon` and in OpenRouter as `google/gemini-4-neon`, with a 1,048,576-token context window and image input. Both record list prices of $3 input, $15 output and $0.15 cached input per million tokens, with no promotion.
+
+GPT-6.3 Astra is preset in OpenAI as `gpt-6.3-astra` and in OpenRouter as `openai/gpt-6.3-astra`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices, the same as GPT-6.2 Astra's: $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens. Both rows also price audio input at $8, and $0.40 cached. The chat input sends them WAV and MP3 clips as audio.
+
+GPT-6.2 Astra and GPT-6.2 Sol are preset in OpenAI as `gpt-6.2-astra` and `gpt-6.2-sol`, and in OpenRouter as `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices: Astra $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens; Sol $2, $10, $0.10 and $2.50. Above 272K input tokens OpenAI bills a higher tier, which the catalog does not record.
+
+MiniMax M4 is preset in MiniMax as `MiniMax-M4`, in OpenRouter as `minimax/minimax-m4` and in TokenDance as `minimax-m4`, with a 1,000,000-token context window and image input. MiniMax and OpenRouter record $0.80 input, $3.10 output and $0.05 cached input per million tokens; TokenDance records its own CNY 5 / 20 / 0.3. The TokenDance row runs on MiniMax's own client (`minimax-official`) at the gateway's base URL. Qwen pay-as-you-go lists it as `MiniMax/MiniMax-M4` at CNY 5 / 20 / 0.3.
+
+GLM-5.4 is preset in Z.AI as `glm-5.4`, in OpenRouter as `z-ai/glm-5.4` and in TokenDance as `glm-5.4`, with a context window of 1,000,000 tokens (1,048,576 on OpenRouter) and image input. Z.AI and OpenRouter record $1.40 input, $4.40 output and $0.26 cached input per million tokens. Qwen pay-as-you-go also lists it as `glm-5.4`, at CNY 8 / 28 / 2.
+
+Step 5 is preset in OpenRouter and in Qwen pay-as-you-go, both as `stepfun/step-5`, with a 1,000,000-token context window and image input. OpenRouter records $1 input, $2.70 output and $0.10 cached input per million tokens; Qwen pay-as-you-go records CNY 7 / 20 / 0.7. The Qwen pay-as-you-go rows for Step 5, GLM-5.4 and MiniMax M4 use the generic Chat Completions client, as the rest of that group does: Qwen turns thinking on with its own `enable_thinking` field, which no MMSP client sends.
+
+Qwen 4 35B A3B is preset in OpenRouter as `qwen/qwen4-35b-a3b`, with a 1,048,576-token context window and image input, at the rate of the endpoint OpenRouter quotes: $0.024 input, $0.144 output and $0.0012 cached input per million tokens. OpenRouter routes the id across several providers, some of which charge more.
+
+Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-3` and in OpenRouter as `google/gemini-nano-banana-3`. Both record $1.50 input and $30 image output per million tokens, as Nano Banana 2.1 does. Google accepts only the `minimal`, `medium` and `high` thinking levels for it, and MMSP maps every level onto one of them.
+
 - **DeepSeek images.** `deepseek-flash` is V4.1 Flash and reads images; `deepseek-v4-pro` is the V4 Pro 0813 release and is text-only. To send an image, use `deepseek-flash`.
 - **Retired rows.** DeepSeek still accepts `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp`, and serves both from V4.1 Flash. They are no longer presets, but the catalog keeps them, together with TokenDance's `deepseek-v4-flash-vision-exp`, as retired rows: a Project that still carries one keeps its display name, until **Restore defaults** deletes it with every other model that is not a preset. A retired row is never added to a Project that does not have it, and a new Project never gets one.
 - **OpenAI twice.** The whole OpenAI line-up is listed twice: directly (your own OpenAI key, list prices) and on OpenRouter as `openai/<id>` (the gateway's rates, which follow its running promotions).
-- **GLM-5.3 Flash seven times.** It appears directly as `glm-5.3-flash`, under the same id on TokenDance and OpenCode Go, and as OpenRouter's `z-ai/glm-5.3-flash`, Fireworks AI's `accounts/fireworks/models/glm-5p3-flash`, SiliconFlow's `zai-org/GLM-5.3-Flash` and Qwen pay-as-you-go's `ZHIPU/GLM-5.3-Flash`. Every row accepts images: MMSP's Z.AI client (`zai-official`) forwards image parts for this one GLM id, every other GLM id refuses them, and the gateway rows go through the generic OpenAI-compatible clients, which carry images for any id. What the rows do not share is the price: each records what its own seller charges, so they disagree while a promotion runs.
+- **GLM-5.3 Flash seven times.** It appears directly as `glm-5.3-flash`, under the same id on TokenDance and OpenCode Go, and as OpenRouter's `z-ai/glm-5.3-flash`, Fireworks AI's `accounts/fireworks/models/glm-5p3-flash`, SiliconFlow's `zai-org/GLM-5.3-Flash` and Qwen pay-as-you-go's `ZHIPU/GLM-5.3-Flash`. Every row accepts images: MMSP's Z.AI client (`zai-official`) forwards image parts for this id and `glm-5.4`, every other GLM id refuses them, the TokenDance row runs on that client at the gateway's base URL, and the other gateway rows go through the generic OpenAI-compatible clients, which carry images for any id. What the rows do not share is the price: each records what its own seller charges, so they disagree while a promotion runs.
 - **OpenRouter free tier.** The catalog carries the `:free` model variant `nvidia/nemotron-3-ultra-550b-a55b:free` and the `openrouter/free` unified Free Models Router. They cost nothing, but OpenRouter's free-tier rate limits and data policy apply.
 
 ### Prices and promotions
 
 - **Three price buckets.** Each model records `cache_read`, `cache_write` and `output` prices in USD per million Tokens. The cost center bills usage against them.
+- **Prices by modality.** Those three are the price of text. A row can also price image, video and audio Tokens per bucket, and a billed tool call (a web search, a fetch) per call: an image model's output, a speech model's audio. A modality without its own price is billed at the text price; a tool call without one is not billed. The card shows the text prices the way MMSP's model page reads them: per million Tokens, two decimals from 1 up and three significant digits below. Where a text price is 0 and a modality has one, it shows that one after the modality's name (`audio $30.95`), a per-call price as `$0.000714/call`, and hovering lists every modality price unless the card already shows them all. The model dialog edits them under **Price by modality**, which opens on its own when the row has any. A discount takes the same share off every one of them.
 - **Rows with no price.** The pricing block can be absent altogether, which records "nobody has looked this vendor's price up" rather than "free": such a row shows no price badge on the **Models** page, and the cost center reports its usage as uncosted. ModelScope's preset rows are the catalog's only ones — ModelScope bills for api-inference, but its model pages are client-rendered and carry no read-able rate. Three zeros would be worse than absent: they would read as the free tier and badge a billed gateway "Free".
 - **Base tier only.** Where a vendor's prices step up with input size, the catalog records the base tier. MiniMax M3 records MiniMax's standard pay-as-you-go tier at 512K input tokens or below; above that, every rate doubles, and the priority tier is 1.5x, so long-context and priority usage is underestimated. OpenAI (above 272K), Gemini 3.1 Pro (above 200K) and Claude Haiku 5.5 (above 100K, where every rate is 5x) follow the same convention.
 - **DeepSeek off-peak.** The direct DeepSeek rows record the official peak prices and declare DeepSeek's off-peak schedule: outside Beijing time 9:00–12:00 and 14:00–18:00 on weekdays, every bucket is halved. The **Models** page shows a `50% off` tag during those hours, and the cost center bills at that rate.
-  - Twelve resold rows follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
-  - TokenDance also takes 20% off those four at peak, and off-peak too on `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017`. Those rows declare the 20% as a promotion beside their schedule, so their cards show `20% off` at peak and `60% off` off-peak, and the cost center bills what TokenDance bills. On `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813` the 20% applies at peak only, which a promotion beside the schedule cannot express, so their peak hours are priced at the list rate, 25% above what TokenDance bills.
+  - Fifteen resold rows follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1214`, `deepseek-flash-latest`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1214` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
+  - TokenDance also runs promotions on four of its six: 20% off `deepseek-v4.1-flash` and 25% off `deepseek-v4.1-flash-1017` at every hour, and 20% off `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813` at peak only; `deepseek-v4.1-flash-1214` and `deepseek-flash-latest` bill the list price. The first two declare the promotion beside their schedule, so their cards add it to the off-peak half (`deepseek-v4.1-flash` shows `20% off` at peak and `60% off` off-peak), and the cost center bills what TokenDance bills. A peak-only promotion cannot be expressed beside the schedule, so the 0731 and 0813 rows price their peak hours at the list rate, 25% above what TokenDance bills.
   - Qwen bills the DeepSeek models it resells on a schedule of its own, half price from 22:00 to 8:00 Beijing time every day. `deepseek-v4.1-flash` in both Qwen groups, and the Token Plan's `deepseek-v4-pro-0813`, declare that one instead, and the tag's tooltip names the windows of whichever schedule the row follows.
   - The stored price is always the peak price, so what is on disk does not depend on the hour a Project was created or synced.
-- **Flat promotions.** Eight TokenDance models are discounted today:
+- **Flat promotions.** TokenDance examples include:
   - `ling-3.0-flash` at 65% off
-  - the three Doubao Seed rows (`seed-2.1-pro`, `seed-2.1-turbo`, `seed-evolving`) at 50%
+  - `hy4-flash`, `seed-2.1-pro`, `seed-2.1-turbo` and `seed-evolving` at 50%
   - `glm-5.2` at 20%
   - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
-  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records $2, $10 and $0.10 as its own list prices, with any further promotion supplied by the platform on connection or **Sync models**.
+  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
 
   Gemini 3.8 Flash and 3.6 Flash are also 50% off, both in the google group and on OpenRouter (`google/gemini-3.8-flash`, `google/gemini-3.6-flash`), because Google halves them through 2026-12-31. Atlas Cloud's `qwen/qwen3.6-35b-a3b` is 25% off. A Project is preset with the **list** price: the server keeps the promotion beside it, in its own database rather than in `.project_config.toml`, and takes it off when usage is priced, so the cost center charges what the seller charges. The model card shows the rate being billed right now as a tag, and the model dialog says **These are list prices. A running promotion takes N% off them; changing a price cancels it**.
 - **Your own prices.** Editing a row's price cancels its promotion and takes the discount tag off the card: the figure is then yours, not the seller's.
@@ -613,9 +674,10 @@ Each `ModelEntry` has these fields:
 | --- | --- |
 | `provider` | Config group name; paired with `model_id` it forms the unique key |
 | `model_id` | Upstream request id |
-| `context_window` | Context window (tokens). Load-bearing, not just display: each request's effective output cap and the compaction threshold are derived from it, so requests never ask for more output than the window still fits. Unset (or implausibly small, under 4096): the output clamp turns off and compaction derives from an assumed 128000 — set the real value for models with smaller windows. The Web dialog writes 1,000,000 when a model that is not in the catalog leaves the field blank (a hand-added entry is a known model, not an unknown window); narrow it when the endpoint serves less. `penguin config model add` writes no default at all when `--context-window` is omitted |
-| `max_tokens` | Optional per-model output cap (max output tokens per request). When set it overrides the agent's `model.max_tokens`; unset inherits it. The cap is a ceiling, not the literal wire value: each request sends `min(max_tokens, context_window − estimated input − safety margin)`, so small-window models work without hand-tuning it. Omitting the field on a Web full-table save clears it |
-| `client_type` | MMSP client type: a generic protocol client (`openai-chat` for Chat Completions, `openai-responses` for the Responses API, `ant-messages` for Anthropic Messages, …) or a vendor's official client (`deepseek-official`, `anthropic-official`, …). When omitted, the model follows its group's; with neither, MMSP routes the model id by the vendor family it begins with (`gpt-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`). Custom endpoints use one of the generic protocol clients the Web dialog offers: those three, `google-genai` (Google's generateContent) or `mmsp` (an MMSP server); it can detect which of the three a base URL serves. The pre-0.4.2 spelling `openai` is a deprecated alias and is normalized to `openai-chat` when the config is read |
+| `context_window` | Context window (tokens). Load-bearing, not just display: each request's effective output cap and the compaction threshold are derived from it, so requests never ask for more output than the window still fits. Unset (or implausibly small, under 4096): the output clamp and compaction both derive from an assumed 128000 — set the real value for models with smaller windows. The Web dialog writes 1,000,000 when a model that is not in the catalog leaves the field blank (a hand-added entry is a known model, not an unknown window); narrow it when the endpoint serves less. `penguin config model add` writes no default at all when `--context-window` is omitted |
+| `max_tokens` | Optional per-model output cap (max output tokens per request). When set it overrides the agent's `model.max_tokens`; unset inherits it. The cap is a ceiling, not the literal wire value: each request sends `min(max_tokens, max_output_tokens, context_window − estimated input − safety margin)`, so small-window models work without hand-tuning it. Omitting the field on a Web full-table save clears it |
+| `max_output_tokens` | The model's own output limit (tokens), as its provider publishes it: a fact about the model, like `context_window`, written from the built-in catalog (or a Penguin Go delivery) onto the rows a new Project, **Add new models** and **Restore defaults** store, and once onto the built-in rows of a Project created before the field existed. No request asks for more. Unset: unknown, and only `max_tokens` and the window bound the request |
+| `client_type` | MMSP client type: a generic protocol client (`openai-chat` for Chat Completions, `openai-responses` for the Responses API, `ant-messages` for Anthropic Messages, …) or a vendor's official client (`deepseek-official`, `anthropic-official`, …). When omitted, the model follows its group's; with neither, MMSP routes the model id by the vendor family it begins with (`gpt-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`). Custom endpoints use one of the generic protocol clients the Web dialog offers: those three, `google-genai` (Google's generateContent) or `mmsp` (an MMSP server). The dialog can detect the OpenAI protocols, Anthropic Messages, and Google GenAI. The pre-0.4.2 spelling `openai` is a deprecated alias and is normalized to `openai-chat` when the config is read |
 | `display_name` | Display name |
 | `vision` | Whether image input is supported, default true |
 | `fast_mode` | Optional fast mode (off by default): opts the model's Session requests into the provider's faster serving tier at premium pricing. Only `true` is ever persisted — omitting the field on a Web full-table save clears it. Models without a fast tier reject requests carrying it (see [Fast mode](#fast-mode)) |

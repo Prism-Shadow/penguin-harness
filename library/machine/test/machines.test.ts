@@ -1,0 +1,826 @@
+/**
+ * The pure half of the machines capability (platform code — see packages/hmr/README.md):
+ * reading what the identity probe answered, choosing the Node runtime to send, the container
+ * the image travels in, finding the running server's own pushable image, and the exact
+ * commands all of that turns into on the machine. No network, no machine. How ssh carries
+ * them — its argv, its config — is plugins/machine-ssh's, and tested there.
+ */
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { classifyUpgradeAnswer, refusalDetail } from "../src/upgrade.js";
+import { machineIdentity, parseHostAliases, parseHostEntries } from "../src/ssh-config.js";
+import { parseProbe, probeServerState, readServerStateCommand } from "../src/server-state.js";
+import { parseProbeOutput, posixProbe, windowsProbe } from "../src/detect.js";
+import { profileFromEnv, remoteLayoutFor } from "../src/layout.js";
+import { startRemoteServer } from "../src/server-control.js";
+import {
+  cmdQuote,
+  isAliveCommand,
+  launchedPid,
+  remotePenguin,
+  runInstallScriptCommand,
+  startServerCommand,
+  uninstallCommand,
+  unpackStoreCommand,
+  shQuote,
+  sshArgs,
+  sessionArgs,
+} from "../src/commands.js";
+import {
+  installedRelease,
+  packHmrState,
+  resolvePushPlan,
+  shippedImage,
+} from "../src/install-server.js";
+import { askpassPlan, passwordEnv } from "../src/transport/login.js";
+import { explainSshFailure, sshFailureText } from "../src/ssh-failure.js";
+import { SshPasswords, passwordProblem } from "../src/ssh-passwords.js";
+
+const RELEASE = remoteLayoutFor("release");
+
+/** A machine as the host addresses it; these commands only ever pass it on to `exec`. */
+const fakeTarget = (name: string): RemoteTarget => ({
+  address: `ssh:${name}`,
+  kind: "ssh",
+  name,
+  machine: {} as RemoteTarget["machine"],
+  node: "node",
+});
+const DEV = remoteLayoutFor("dev");
+
+describe("identity probe", () => {
+  it("asks in each shell's own dialect — sh cannot read the Windows one and vice versa", () => {
+    expect(posixProbe(RELEASE)).toContain("uname -s -m");
+    expect(posixProbe(RELEASE)).toContain('"$HOME/.penguin/lib/package.json"');
+    expect(posixProbe(RELEASE)).toContain(".penguin/data/hmr/harness.json");
+    expect(windowsProbe(RELEASE)).toContain("%PROCESSOR_ARCHITECTURE%");
+    expect(windowsProbe(RELEASE)).toContain("%USERPROFILE%\\.penguin\\lib\\package.json");
+    expect(windowsProbe(RELEASE)).toContain("%USERPROFILE%\\.penguin\\data\\hmr\\harness.json");
+    expect(windowsProbe(RELEASE)).not.toContain(";");
+    // The dev profile asks after ITS installation, never the release one beside it.
+    expect(posixProbe(DEV)).toContain('"$HOME/.penguin-dev/lib/package.json"');
+    expect(posixProbe(DEV)).toContain('"$HOME/.penguin-dev/data/hmr/harness.json"');
+    expect(posixProbe(DEV)).not.toContain("$HOME/.penguin/");
+    expect(windowsProbe(DEV)).toContain("%USERPROFILE%\\.penguin-dev\\lib\\package.json");
+  });
+
+  it("reads identity, installed version and pushed state from the three sections", () => {
+    expect(
+      parseProbeOutput(
+        'Linux x86_64\n---penguin---\n{"name":"x","version":"0.2.2"}\n---penguin---\n{"platform":{}}\n',
+      ),
+    ).toEqual({
+      platform: "linux",
+      arch: "x64",
+      installedVersion: "0.2.2",
+      harness: '{"platform":{}}',
+    });
+  });
+
+  it("a machine with nothing installed answers empty sections", () => {
+    expect(parseProbeOutput("Linux x86_64\n---penguin---\n---penguin---\n")).toMatchObject({
+      installedVersion: null,
+      harness: null,
+    });
+  });
+
+  it("skips a login banner before the identity line", () => {
+    expect(
+      parseProbeOutput("Welcome to build-box!\nLinux x86_64\n---penguin---\n---penguin---\n"),
+    ).toMatchObject({ platform: "linux", arch: "x64" });
+  });
+
+  it("recognizes every platform-arch pair the release targets name", () => {
+    expect(parseProbeOutput("Windows_NT AMD64\n---penguin---\n")).toMatchObject({
+      platform: "win32",
+      arch: "x64",
+    });
+    expect(parseProbeOutput("Darwin arm64\n---penguin---\n")).toMatchObject({
+      platform: "darwin",
+      arch: "arm64",
+    });
+    expect(parseProbeOutput("Linux aarch64\n---penguin---\n")).toMatchObject({
+      platform: "linux",
+      arch: "arm64",
+    });
+  });
+
+  it("an unrecognized answer (or an error message) parses as null", () => {
+    expect(
+      parseProbeOutput("'uname' is not recognized as an internal or external command"),
+    ).toBeNull();
+    expect(parseProbeOutput("")).toBeNull();
+  });
+
+  it("a damaged manifest reads as nothing installed", () => {
+    expect(parseProbeOutput("Linux x86_64\n---penguin---\nnot json at all")).toMatchObject({
+      installedVersion: null,
+    });
+  });
+});
+
+describe("the commands a machine runs", () => {
+  it("a 200 is not yet a yes: blocked is a refusal, and a swap not written down is not durable", () => {
+    // /api/hmr/upgrade answers 200 for `blocked` so clients keep one parsing path; the body
+    // names what would have been discarded. And `persisted: false` is the machine saying the
+    // swap is live and gone at its next restart.
+    expect(
+      classifyUpgradeAnswer(
+        200,
+        JSON.stringify({
+          status: "blocked",
+          dropped: [],
+          missing: ["assets/spawn-helper"],
+          invalid: [],
+        }),
+      ),
+    ).toEqual({
+      kind: "refused",
+      detail: "it kept its current version — missing: assets/spawn-helper",
+    });
+    expect(
+      classifyUpgradeAnswer(
+        200,
+        JSON.stringify({ status: "ok", persisted: false, web: { rev: "r" } }),
+      ),
+    ).toMatchObject({ kind: "upgraded", persisted: false });
+    expect(
+      classifyUpgradeAnswer(
+        200,
+        JSON.stringify({ status: "ok", persisted: true, web: { rev: "r" } }),
+      ),
+    ).toMatchObject({ kind: "upgraded", persisted: true });
+    expect(classifyUpgradeAnswer(200, "<html>")).toMatchObject({ kind: "refused" });
+  });
+
+  it("repeats the machine's own words when it refuses a build", () => {
+    expect(
+      refusalDetail(
+        409,
+        JSON.stringify({ error: { code: "hmr_refused", message: "this runtime is too old" } }),
+      ),
+    ).toBe("this runtime is too old");
+  });
+
+  it("falls back to whatever it did say, rather than inventing a reason", () => {
+    expect(refusalDetail(502, "<html>Bad Gateway</html>")).toBe("<html>Bad Gateway</html>");
+    expect(refusalDetail(403, "   ")).toContain("403");
+  });
+
+  it("quotes per shell: single quotes for sh, double for cmd.exe", () => {
+    expect(shQuote("/tmp/it's here")).toBe(`'/tmp/it'\\''s here'`);
+    expect(cmdQuote("C:\\Users\\First Last\\tmp")).toBe('"C:\\Users\\First Last\\tmp"');
+    expect(() => cmdQuote('C:\\weird"path')).toThrow();
+  });
+
+  it("takes the installer on stdin, so a POSIX install costs ONE ssh handshake", () => {
+    expect(runInstallScriptCommand("v0.2.4", { platform: "linux" }, RELEASE)).toEqual({
+      command: `PENGUIN_INSTALL_DIR="$HOME/.penguin" PENGUIN_VERSION='v0.2.4' sh -s`,
+      scriptOnStdin: true,
+    });
+    // The dev profile installs beside the release program, never over it.
+    expect(runInstallScriptCommand("v0.2.4", { platform: "linux" }, DEV).command).toContain(
+      'PENGUIN_INSTALL_DIR="$HOME/.penguin-dev"',
+    );
+  });
+
+  it("a dev-profile install leaves the machine's `penguin` command with the release one", () => {
+    // The installer repoints ~/.local/bin/penguin (or extends the user Path) at whatever it
+    // just installed; from the dev profile that would hand a person typing `penguin` the dev
+    // program, run against the release data root.
+    expect(runInstallScriptCommand("v0.2.4", { platform: "linux" }, DEV).command).toBe(
+      `PENGUIN_INSTALL_DIR="$HOME/.penguin-dev" PENGUIN_VERSION='v0.2.4' sh -s -- --no-modify-path`,
+    );
+    expect(
+      runInstallScriptCommand("v0.2.4", { platform: "win32", scriptPath: "%TEMP%\\p.ps1" }, DEV)
+        .command,
+    ).toContain(' -Version "v0.2.4" -NoModifyPath & del /q ');
+    // The release profile owns the command, so its install is the installer's default.
+    expect(runInstallScriptCommand("v0.2.4", { platform: "linux" }, RELEASE).command).not.toContain(
+      "no-modify-path",
+    );
+  });
+
+  it("runs a Windows remote's copy from a path, and deletes it in the same command", () => {
+    expect(
+      runInstallScriptCommand(
+        "v0.2.4",
+        {
+          platform: "win32",
+          scriptPath: "%USERPROFILE%\\penguin-ab12.ps1",
+        },
+        RELEASE,
+      ),
+    ).toEqual({
+      command:
+        'set "PENGUIN_INSTALL_DIR=%USERPROFILE%\\.penguin" & ' +
+        'powershell -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\\penguin-ab12.ps1"' +
+        ' -Version "v0.2.4" & del /q "%USERPROFILE%\\penguin-ab12.ps1"',
+      scriptOnStdin: false,
+    });
+  });
+
+  it("unpacks the streamed store into the hmr directory, the layer it was tarred from", () => {
+    // install-server.ts tars `-C <root>/hmr harness.json store`, so the members are named
+    // from THERE. Extracting into the data root instead lands them one directory above where
+    // hmr/host.ts reads them: the machine keeps answering with whatever it already had, and
+    // the replication reports success while achieving nothing.
+    expect(unpackStoreCommand("linux", RELEASE)).toBe(
+      'mkdir -p "$HOME/.penguin/data/hmr" && tar -xzmf - -C "$HOME/.penguin/data/hmr" && mv -f "$HOME/.penguin/data/hmr/harness.json.next" "$HOME/.penguin/data/hmr/harness.json"',
+    );
+    expect(unpackStoreCommand("linux", DEV)).toBe(
+      'mkdir -p "$HOME/.penguin-dev/data/hmr" && tar -xzmf - -C "$HOME/.penguin-dev/data/hmr" && mv -f "$HOME/.penguin-dev/data/hmr/harness.json.next" "$HOME/.penguin-dev/data/hmr/harness.json"',
+    );
+    expect(unpackStoreCommand("win32", RELEASE)).toBe(
+      '(if not exist "%USERPROFILE%\\.penguin\\data\\hmr" mkdir "%USERPROFILE%\\.penguin\\data\\hmr") & tar -xzmf - -C "%USERPROFILE%\\.penguin\\data\\hmr" && move /Y "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json.next" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json" >nul',
+    );
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "unpacks store files and swaps harness.json.next into harness.json",
+    async () => {
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-replicate-"));
+      const hmrDir = path.join(work, "source");
+      const remoteHmr = path.join(work, ".penguin", "data", "hmr");
+      const rel = "store/platform/live.mjs";
+      fs.mkdirSync(path.dirname(path.join(hmrDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(hmrDir, rel), "new");
+      fs.mkdirSync(path.dirname(path.join(remoteHmr, rel)), { recursive: true });
+      fs.writeFileSync(path.join(remoteHmr, rel), "old");
+      const fd = fs.openSync(path.join(remoteHmr, rel), "r");
+      try {
+        const harness = JSON.stringify({ platform: { bundle: rel } });
+        fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
+        const result = spawnSync("sh", ["-c", unpackStoreCommand("linux", RELEASE)], {
+          env: { ...process.env, HOME: work },
+          input: await packHmrState(hmrDir),
+          encoding: "utf8",
+        });
+        expect(result.status, result.stderr).toBe(0);
+        expect(fs.readFileSync(path.join(remoteHmr, rel), "utf8")).toBe("new");
+        expect(fs.readFileSync(fd, "utf8")).toBe("old");
+        expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe(harness);
+        expect(fs.existsSync(path.join(remoteHmr, "harness.json.next"))).toBe(false);
+      } finally {
+        fs.closeSync(fd);
+        fs.rmSync(work, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
+describe("the release a server stands on, and what it installs", () => {
+  const manifest = JSON.stringify({ name: "@prismshadow/penguin-cli", version: "0.2.4" });
+  const works: string[] = [];
+  afterEach(() => {
+    for (const work of works.splice(0)) fs.rmSync(work, { recursive: true, force: true });
+  });
+  /** A tarball install's program directory under a fresh temp dir, with its entry. */
+  const tarball = () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-plan-"));
+    works.push(work);
+    const lib = path.join(work, "penguin", "lib");
+    fs.mkdirSync(path.join(lib, "dist"), { recursive: true });
+    fs.writeFileSync(path.join(lib, "dist", "penguin.js"), "//\n");
+    fs.writeFileSync(path.join(lib, "package.json"), manifest);
+    return { work, lib, entry: path.join(lib, "dist", "penguin.js") };
+  };
+
+  it("a tarball install stands on the release its lib/ names, and installs no bare release", () => {
+    const { work, lib, entry } = tarball();
+    expect(installedRelease(entry)).toEqual({ version: "0.2.4", dir: lib });
+    // Nothing pushed here: what it installs is the image its release ships, not the bare
+    // release, which would leave a machine with an empty store.
+    expect(resolvePushPlan(work, entry)).toBeNull();
+  });
+
+  it("names the image its release ships beside the entry, and none when it ships none", () => {
+    const { lib, entry } = tarball();
+    expect(shippedImage(entry)).toBeNull();
+    fs.writeFileSync(path.join(lib, "dist", "install-image.gz"), "x");
+    expect(shippedImage(entry)).toEqual({
+      baseVersion: "0.2.4",
+      body: path.join(lib, "dist", "install-image.gz"),
+    });
+  });
+
+  it("a pushed server adds its hmr state, sha-suffixed", () => {
+    const { work, entry } = tarball();
+    const hmrDir = path.join(work, "data", "hmr");
+    fs.mkdirSync(hmrDir, { recursive: true });
+    const harness = JSON.stringify({
+      platform: { bundle: "store/platform/cafe0123456789ab.mjs" },
+    });
+    fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
+
+    expect(resolvePushPlan(path.join(work, "data"), entry)).toMatchObject({
+      baseVersion: "0.2.4",
+      harness,
+      hmrDir,
+      version: "0.2.4+hmr.cafe01234567",
+    });
+  });
+
+  it("names the harness, not its platform bundle: a web-only or CLI-only push is a new version, an assets-only one is not", () => {
+    const { work, entry } = tarball();
+    const hmrDir = path.join(work, "data", "hmr");
+    fs.mkdirSync(hmrDir, { recursive: true });
+    const versionOf = (over: Record<string, unknown>) => {
+      fs.writeFileSync(
+        path.join(hmrDir, "harness.json"),
+        JSON.stringify({
+          platform: { bundle: "store/platform/cafe0123456789ab.mjs" },
+          cli: { bundle: "store/cli/0123456789abcdef.mjs" },
+          web: { manifest: "store/web/89abcdef01234567.webz" },
+          assets: { dir: "store/assets/1111111111111111" },
+          ...over,
+        }),
+      );
+      return resolvePushPlan(path.join(work, "data"), entry)!.version;
+    };
+    const base = versionOf({});
+    expect(base).toMatch(/^0\.2\.4\+hmr\.[0-9a-f]{12}$/);
+    // The machines sweep compares this string, so each part of the harness has to move it.
+    expect(versionOf({ web: { manifest: "store/web/ffffffffffffffff.webz" } })).not.toBe(base);
+    expect(versionOf({ cli: { bundle: "store/cli/ffffffffffffffff.mjs" } })).not.toBe(base);
+    expect(versionOf({ platform: { bundle: "store/platform/ffffffffffffffff.mjs" } })).not.toBe(
+      base,
+    );
+    // Assets are what a harness loads, not the harness.
+    expect(versionOf({ assets: { dir: "store/assets/2222222222222222" } })).toBe(base);
+  });
+
+  // Where electron-builder puts the app directory (asar off): beside the executable on Windows
+  // and Linux, inside the bundle on macOS, whose resources directory is capitalized.
+  it.each([
+    { os: "Windows and Linux", appPath: ["resources", "app"] },
+    { os: "macOS", appPath: ["PenguinHarness.app", "Contents", "Resources", "app"] },
+  ])(
+    "packaged desktop app on $os: its own manifest names the release, and its dist/ the image it ships",
+    ({ appPath }) => {
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-plan-"));
+      works.push(work);
+      const appDir = path.join(work, ...appPath);
+      fs.mkdirSync(path.join(appDir, "dist"), { recursive: true });
+      // The packed manifest: electron-builder's extraMetadata renames it, the version stays.
+      fs.writeFileSync(
+        path.join(appDir, "package.json"),
+        JSON.stringify({ name: "penguin-harness-desktop", version: "0.2.4" }),
+      );
+      fs.writeFileSync(path.join(appDir, "dist", "install-image.gz"), "x");
+
+      const entry = path.join(appDir, "dist", "server.js");
+      expect(installedRelease(entry)).toEqual({ version: "0.2.4", dir: appDir });
+      expect(shippedImage(entry)).toEqual({
+        baseVersion: "0.2.4",
+        body: path.join(appDir, "dist", "install-image.gz"),
+      });
+    },
+  );
+
+  it("a desktop SOURCE run stands on no release: packages/desktop is not under resources/", () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-plan-"));
+    works.push(work);
+    const pkgDir = path.join(work, "packages", "desktop");
+    fs.mkdirSync(path.join(pkgDir, "dist"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
+      JSON.stringify({ name: "@prismshadow/penguin-desktop", version: "0.2.4" }),
+    );
+    fs.writeFileSync(path.join(pkgDir, "dist", "install-image.gz"), "x");
+
+    expect(installedRelease(path.join(pkgDir, "dist", "server.js"))).toBeNull();
+    expect(shippedImage(path.join(pkgDir, "dist", "server.js"))).toBeNull();
+  });
+
+  it("a dev checkout stands on no release and answers null", () => {
+    expect(installedRelease("/repo/packages/server/src/index.ts")).toBeNull();
+    expect(installedRelease(undefined)).toBeNull();
+    expect(resolvePushPlan(null, "/repo/packages/server/src/index.ts")).toBeNull();
+  });
+});
+
+describe("asking `penguin server status` in the machine's own dialect", () => {
+  const target = fakeTarget("nas");
+  const answered = {
+    code: 0,
+    stdout: `${JSON.stringify({ running: true, port: 7364, pid: 42, machineId: "LNrJdHAZJ91G58i0" })}\n`,
+    stderr: "",
+    timedOut: false,
+  };
+  // What cmd.exe says to `"$HOME/.penguin/node/bin/node"`: not "no such command", a path
+  // with four literal characters in it.
+  const cmdSaid = {
+    code: 1,
+    stdout: "The system cannot find the path specified.\r\n",
+    stderr: "",
+    timedOut: false,
+  };
+
+  it("speaks cmd.exe to a Windows machine: no $HOME, node.exe, backslashes", () => {
+    const command = readServerStateCommand("win32", RELEASE);
+    expect(command).toContain("%USERPROFILE%\\.penguin\\node\\node.exe");
+    expect(command).toContain("lib\\dist\\penguin-hmr.js");
+    expect(command).not.toContain("$HOME");
+    expect(readServerStateCommand("linux", RELEASE)).toContain("$HOME/.penguin/node/bin/node");
+    // Each profile's CLI acts on that profile's root, on either kind of machine.
+    expect(readServerStateCommand("linux", DEV)).toContain(
+      'PENGUIN_HOME="$HOME/.penguin-dev/data"',
+    );
+    expect(readServerStateCommand("win32", DEV)).toContain(
+      'set "PENGUIN_HOME=%USERPROFILE%\\.penguin-dev\\data"',
+    );
+  });
+
+  it("carries the profile to the far side, so a server started there reaches on in the same one", () => {
+    // That server has a machines service of its own, and it reads its layout from
+    // PENGUIN_PROFILE. Without the variable a dev-profile server would reach the NEXT
+    // machine's release installation — the profile would hold for exactly one hop.
+    expect(readServerStateCommand("linux", DEV)).toContain(" PENGUIN_PROFILE=dev ");
+    expect(readServerStateCommand("win32", DEV)).toContain('set "PENGUIN_PROFILE=dev" & ');
+    // Named for release too: an account exporting the variable cannot flip a release server.
+    expect(readServerStateCommand("linux", RELEASE)).toContain(" PENGUIN_PROFILE=release ");
+    expect(startServerCommand(7371, DEV)).toContain(" PENGUIN_PROFILE=dev ");
+  });
+
+  it("a machine whose platform is on record is asked once, in that dialect", async () => {
+    const asked: string[] = [];
+    const probe = await probeServerState(
+      target,
+      RELEASE,
+      async (_t, command) => {
+        asked.push(command);
+        return answered;
+      },
+      "win32",
+    );
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain("%USERPROFILE%");
+    expect(probe.state).toMatchObject({ kind: "running", port: 7364 });
+  });
+
+  it("a machine whose platform is unknown is asked the POSIX way, then the Windows way", async () => {
+    const asked: string[] = [];
+    const probe = await probeServerState(
+      target,
+      RELEASE,
+      async (_t, command) => {
+        asked.push(command);
+        return command.includes("%USERPROFILE%") ? answered : cmdSaid;
+      },
+      null,
+    );
+    expect(asked).toHaveLength(2);
+    expect(probe).toMatchObject({ state: { kind: "running" }, machineId: "LNrJdHAZJ91G58i0" });
+  });
+
+  it("when neither dialect answers, what the POSIX attempt heard is what is reported", async () => {
+    const refused = {
+      code: 255,
+      stdout: "",
+      stderr: "ssh: connect to host nas port 22: Connection refused",
+      timedOut: false,
+    };
+    const probe = await probeServerState(target, RELEASE, async () => refused, null);
+    expect(probe.state).toMatchObject({
+      kind: "unreachable",
+      detail: expect.stringContaining("Connection refused"),
+    });
+  });
+
+  it("a machine whose store holds no CLI is said to need installing again, not to run `penguin`", async () => {
+    // What every release's `penguin-hmr` answers on a root nothing was installed into: its advice
+    // is for a person at that machine's terminal, and the remedy from here is an install. Two
+    // dialects are in the field — the sentences older releases shipped, and the named reports
+    // this version answers with — and the page reads both.
+    for (const said of [
+      "no CLI pushed to /home/cnns/.penguin/data; use `penguin` instead",
+      "the CLI pushed to /home/cnns/.penguin/data is unusable: the committed CLI bundle is missing from the store: /home/cnns/.penguin/data/hmr/store/cli/x.mjs",
+      "own-entry: nothing is pushed to /home/cnns/.penguin/data; use `penguin` instead",
+      "record-unsupported: /home/cnns/.penguin/data/hmr/harness.json is not readable JSON: Unexpected token",
+      "record-unsupported: harness.json's CLI half carries no recorded entry; push or install this version once",
+      "cli-unloadable: /home/cnns/.penguin/data/hmr/store/cli/x.mjs: Cannot find module 'y'",
+    ]) {
+      const probe = await probeServerState(
+        target,
+        RELEASE,
+        async () => ({ code: 1, stdout: `${said}\n`, stderr: "", timedOut: false }),
+        "linux",
+      );
+      expect(probe.state).toMatchObject({ kind: "unreachable" });
+      const detail = (probe.state as { detail: string }).detail;
+      expect(detail).toMatch(/^PenguinHarness is installed on that machine without the build/);
+      expect(detail).toContain("Install it again from this page");
+      expect(detail).toContain(said);
+    }
+  });
+});
+
+describe("reading what `penguin server status` answered", () => {
+  const answer = (o: Record<string, unknown>) => JSON.stringify(o);
+
+  it("takes the state and the id out of the machine's own JSON", () => {
+    expect(
+      parseProbe(answer({ running: true, port: 7364, pid: 42, machineId: "LNrJdHAZJ91G58i0" })),
+    ).toEqual({ state: { kind: "running", port: 7364, pid: 42 }, machineId: "LNrJdHAZJ91G58i0" });
+  });
+
+  it("reads a machine with nothing serving, and one that has no id yet", () => {
+    expect(parseProbe(answer({ running: false, port: null, pid: null, machineId: null }))).toEqual({
+      state: { kind: "stopped" },
+      machineId: null,
+    });
+  });
+
+  it("finds the answer under a login shell's own banner", () => {
+    const said = `Welcome to build-box!\n{ not json }\n${answer({ running: false })}\n`;
+    expect(parseProbe(said).state).toEqual({ kind: "stopped" });
+  });
+
+  it("says it cannot tell rather than inventing a state out of a shape it does not know", () => {
+    // Neither of these is a state any machine reported; both would be made up on this side.
+    // A truthy string reads as up, and a claim of running carrying no port reads as down —
+    // the two directions this side could least afford to be wrong in.
+    const stringly = answer({ running: "false", port: 1, pid: 2 });
+    expect(parseProbe(stringly).state).toEqual({ kind: "unreachable", detail: stringly });
+    const portless = answer({ running: true, machineId: "LNrJdHAZJ91G58i0" });
+    expect(parseProbe(portless).state).toEqual({ kind: "unreachable", detail: portless });
+  });
+
+  it("says it cannot tell rather than 'stopped' when there is no answer at all", () => {
+    // A build too old for the subcommand prints an error. Reading that as a well-formed "no"
+    // would turn every such machine into a silently wrong one.
+    const said = "error: unknown command 'status'";
+    expect(parseProbe(said).state).toEqual({ kind: "unreachable", detail: said });
+  });
+});
+
+describe("startServerCommand", () => {
+  it("survives nohup: the data root rides on `env`, never as a bare assignment nohup would run", () => {
+    const command = startServerCommand(7371, DEV);
+    expect(command).toContain('nohup env PENGUIN_HOME="$HOME/.penguin-dev/data" ');
+    expect(command).not.toMatch(/nohup PENGUIN_HOME=/);
+    expect(command).toContain("server --host 127.0.0.1 --port 7371");
+    expect(command).toContain('"$HOME/.penguin-dev/data/server.log"');
+  });
+
+  it("starts the server knowing it is a machine, and only the server", () => {
+    // The flag rides in the same `env` as the data root, so nohup still runs the program.
+    expect(startServerCommand(7371, DEV)).toMatch(
+      /nohup env PENGUIN_HOME="[^"]+" PENGUIN_PROFILE=dev PENGUIN_MACHINE=1 "/,
+    );
+    expect(remotePenguin("linux", DEV)).not.toContain("PENGUIN_MACHINE");
+  });
+
+  it("prints the launched pid, and nothing else reads as one", () => {
+    expect(startServerCommand(7371, DEV).endsWith("& echo $!")).toBe(true);
+    expect(launchedPid("4242\n")).toBe(4242);
+    expect(launchedPid("Welcome to build-box!\n4242\n")).toBe(4242);
+    expect(launchedPid("")).toBeNull();
+    expect(launchedPid("nohup: ignoring input\n")).toBeNull();
+    expect(launchedPid("0\n")).toBeNull();
+  });
+});
+
+// The command runs in a real POSIX shell against a home of its own: what is left on disk is the
+// behaviour. Windows machines are refused before this command is ever built (service.ts).
+describe.skipIf(process.platform === "win32")("removing the program from a machine", () => {
+  const homes: string[] = [];
+  afterEach(() => {
+    for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  /** A home with an installed program in the layout's directory, data included. */
+  const installedHome = (dir: string) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-uninstall-"));
+    homes.push(home);
+    // An interrupted install's leftovers too: its working directory, backup, lock and kept download.
+    for (const part of [
+      "bin",
+      "lib",
+      "web",
+      "node",
+      "data/hmr",
+      ".old.123",
+      ".install.Ab12Cd",
+      ".cache/download",
+    ]) {
+      fs.mkdirSync(path.join(home, dir, part), { recursive: true });
+      fs.writeFileSync(path.join(home, dir, part, "file"), "x");
+    }
+    fs.writeFileSync(path.join(home, dir, ".installer.lock"), "123\n");
+    fs.mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
+    return home;
+  };
+  const run = (command: string, home: string) =>
+    spawnSync("sh", ["-c", command], { env: { ...process.env, HOME: home }, encoding: "utf8" });
+  const left = (home: string, dir: string) =>
+    fs.existsSync(path.join(home, dir)) ? fs.readdirSync(path.join(home, dir)).sort() : null;
+
+  it("removes the program and keeps its data", () => {
+    const home = installedHome(".penguin-dev");
+    const done = run(uninstallCommand(DEV, false), home);
+    expect(done.status).toBe(0);
+    expect(left(home, ".penguin-dev")).toEqual(["data"]);
+    expect(fs.existsSync(path.join(home, ".penguin-dev/data/hmr/file"))).toBe(true);
+    expect(done.stdout).toContain("removed");
+  });
+
+  it("removes the data too when asked, and the directory it leaves empty", () => {
+    const home = installedHome(".penguin-dev");
+    expect(run(uninstallCommand(DEV, true), home).status).toBe(0);
+    expect(left(home, ".penguin-dev")).toBeNull();
+  });
+
+  it("leaves what it did not install, and the directory that holds it", () => {
+    const home = installedHome(".penguin-dev");
+    fs.writeFileSync(path.join(home, ".penguin-dev", "notes.txt"), "mine");
+    expect(run(uninstallCommand(DEV, true), home).status).toBe(0);
+    expect(left(home, ".penguin-dev")).toEqual(["notes.txt"]);
+  });
+
+  it("takes the release's `penguin` command only while it still points at this program", () => {
+    const ours = installedHome(".penguin");
+    fs.symlinkSync(path.join(ours, ".penguin/bin/penguin"), path.join(ours, ".local/bin/penguin"));
+    expect(run(uninstallCommand(RELEASE, false), ours).status).toBe(0);
+    expect(fs.existsSync(path.join(ours, ".local/bin/penguin"))).toBe(false);
+
+    const theirs = installedHome(".penguin");
+    fs.symlinkSync("/opt/other/penguin", path.join(theirs, ".local/bin/penguin"));
+    expect(run(uninstallCommand(RELEASE, false), theirs).status).toBe(0);
+    expect(fs.readlinkSync(path.join(theirs, ".local/bin/penguin"))).toBe("/opt/other/penguin");
+
+    // The dev layout never owned the command, whatever it points at.
+    const dev = installedHome(".penguin-dev");
+    fs.symlinkSync(
+      path.join(dev, ".penguin-dev/bin/penguin"),
+      path.join(dev, ".local/bin/penguin"),
+    );
+    expect(run(uninstallCommand(DEV, false), dev).status).toBe(0);
+    expect(fs.lstatSync(path.join(dev, ".local/bin/penguin")).isSymbolicLink()).toBe(true);
+  });
+
+  it("finds nothing to remove on a machine with nothing installed, and says so", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-uninstall-"));
+    homes.push(home);
+    const done = run(uninstallCommand(DEV, false), home);
+    expect(done.status).toBe(0);
+    expect(done.stdout).toContain("nothing installed");
+  });
+});
+
+describe("startRemoteServer", () => {
+  const target = fakeTarget("nas");
+  const said = (stdout: string) => ({ code: 0, stdout, stderr: "", timedOut: false });
+  const status = (o: Record<string, unknown>) => said(`${JSON.stringify(o)}\n`);
+  /** Runs a start with the wait's sleeps collapsed; the probe interval is not under test. */
+  async function settled<T>(work: Promise<T>): Promise<T> {
+    await vi.runAllTimersAsync();
+    return work;
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it("stops waiting once the launched process is gone, and hands back the log's words", async () => {
+    // A port collision kills the server within a second. Waiting out the whole timeout
+    // would keep the failure from a person for half a minute for nothing.
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    const result = await settled(
+      startRemoteServer(target, 7376, DEV, async (_t, command) => {
+        asked.push(command);
+        if (command.includes("server --host")) return said("4242\n");
+        if (command.includes("server status")) return status({ running: false });
+        if (command === isAliveCommand(4242)) return said("gone\n");
+        return said("Error: listen EADDRINUSE: address already in use 127.0.0.1:7376\n");
+      }),
+    );
+    expect(result).toMatchObject({ ok: false, detail: expect.stringContaining("EADDRINUSE") });
+    expect(asked.filter((c) => c.includes("server status"))).toHaveLength(1);
+  });
+
+  it("a start that dies on a taken port says so plainly, and a crash's stack becomes its error line", async () => {
+    vi.useFakeTimers();
+    const crash = [
+      "node:events:487",
+      "      throw er; // Unhandled 'error' event",
+      "Error: listen EADDRINUSE: address already in use 127.0.0.1:7371",
+      "    at Server.setupListenHandle [as _listen2] (node:net:2009:16)",
+      "Node.js v24.18.0",
+    ].join("\n");
+    const result = await settled(
+      startRemoteServer(target, 7371, DEV, async (_t, command) => {
+        if (command.includes("server --host")) return said("4242\n");
+        if (command.includes("server status")) return status({ running: false });
+        if (command === isAliveCommand(4242)) return said("gone\n");
+        return said(`${crash}\n`);
+      }),
+    );
+    expect(result).toMatchObject({ ok: false, portTaken: true });
+    const { detail } = result as { detail: string };
+    expect(detail).toMatch(/^Port 7371 on that machine is taken by another program/);
+    expect(detail).toContain("Error: listen EADDRINUSE");
+    expect(detail).not.toContain("setupListenHandle");
+  });
+
+  it("keeps waiting while the process is alive, and succeeds when a server answers", async () => {
+    vi.useFakeTimers();
+    let probes = 0;
+    const result = await settled(
+      startRemoteServer(target, 7371, DEV, async (_t, command) => {
+        if (command.includes("server --host")) return said("4242\n");
+        if (command.includes("server status")) {
+          probes++;
+          return probes < 2
+            ? status({ running: false })
+            : status({ running: true, port: 7371, pid: 4242 });
+        }
+        return said("alive\n");
+      }),
+    );
+    expect(result).toEqual({ ok: true });
+    expect(probes).toBe(2);
+  });
+
+  it("a liveness check that could not run is not a death", async () => {
+    vi.useFakeTimers();
+    let probes = 0;
+    const result = await settled(
+      startRemoteServer(target, 7371, DEV, async (_t, command) => {
+        if (command.includes("server --host")) return said("4242\n");
+        if (command.includes("server status")) {
+          probes++;
+          return probes < 2
+            ? status({ running: false })
+            : status({ running: true, port: 7371, pid: 4242 });
+        }
+        return { code: 255, stdout: "", stderr: "", timedOut: true };
+      }),
+    );
+    expect(result).toEqual({ ok: true });
+  });
+});
+
+describe("stopRemoteServer", () => {
+  const target = fakeTarget("nas");
+  const ran = (code: number, stdout: string) => ({ code, stdout, stderr: "", timedOut: false });
+
+  it("asks the pushed CLI for `server stop`, once, and reads its JSON line past the shell's noise", async () => {
+    const asked: Array<{ target: unknown; command: string }> = [];
+    const result = await stopRemoteServer(target, DEV, async (t, command) => {
+      asked.push({ target: t, command });
+      return ran(0, 'Welcome to nas\n{"ok":true}\n');
+    });
+    expect(result).toEqual({ ok: true });
+    expect(asked).toEqual([
+      {
+        target,
+        command:
+          'env PENGUIN_HOME="$HOME/.penguin-dev/data" PENGUIN_PROFILE=dev ' +
+          '"$HOME/.penguin-dev/node/bin/node" "$HOME/.penguin-dev/lib/dist/penguin-hmr.js" ' +
+          "server stop 2>&1",
+      },
+    ]);
+    // The same spelling every other command on the machine runs its CLI with.
+    expect(asked[0]!.command).toBe(`${remotePenguin("linux", DEV)} server stop 2>&1`);
+  });
+
+  it("a non-zero exit that answered hands back the machine's own words", async () => {
+    const result = await stopRemoteServer(target, DEV, async () =>
+      ran(1, '{"ok":false,"detail":"no server is running on this root"}\n'),
+    );
+    expect(result).toEqual({ ok: false, detail: "no server is running on this root" });
+  });
+
+  it("a non-zero exit with no answer hands back what it printed, or says it said nothing", async () => {
+    const said = await stopRemoteServer(target, DEV, async () =>
+      ran(127, "  sh: 1: /home/deploy/.penguin-dev/node/bin/node: not found\n"),
+    );
+    expect(said).toEqual({
+      ok: false,
+      detail: "sh: 1: /home/deploy/.penguin-dev/node/bin/node: not found",
+    });
+
+    const silent = await stopRemoteServer(target, DEV, async () => ran(255, ""));
+    expect(silent).toEqual({ ok: false, detail: "the machine said nothing." });
+  });
+});
+
+describe("remote layout", () => {
+  it("is the release installation unless PENGUIN_PROFILE says dev", () => {
+    expect(profileFromEnv({})).toBe("release");
+    expect(profileFromEnv({ PENGUIN_PROFILE: "release" })).toBe("release");
+    expect(profileFromEnv({ PENGUIN_PROFILE: "dev" })).toBe("dev");
+    expect(profileFromEnv({ PENGUIN_PROFILE: "anything-else" })).toBe("release");
+  });
+
+  it("keeps the two profiles apart on every axis: program, data root, port", () => {
+    expect(RELEASE.programDir.posix).not.toBe(DEV.programDir.posix);
+    expect(RELEASE.dataRoot.posix).not.toBe(DEV.dataRoot.posix);
+    expect(RELEASE.programDir.win).not.toBe(DEV.programDir.win);
+    expect(RELEASE.defaultPort).not.toBe(DEV.defaultPort);
+  });
+});

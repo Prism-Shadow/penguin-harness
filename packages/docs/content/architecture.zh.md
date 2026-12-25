@@ -39,7 +39,7 @@ CLI 和 Web App 经 HTTP 与 SSE 同 Server 通信。随产品交付的各个应
 | `packages/amsp` | 协议包：[AMSP 记录](/amsp-records)及其构造函数与标记（core 再导出）、[Agent API](/agent-api) 的 [AMSP](/amsp) 传输类型，以及零依赖的客户端，适用于 Node 与浏览器 |
 | `packages/cli` | Server 的终端客户端：REPL 与单次运行都经 HTTP 和 SSE 完成；本地没有运行中的 Server 时会自动启动一个。只有 `penguin config` 直接经 SDK 读写配置文件 |
 | `packages/web` | 纯渲染的 SPA：渲染 AMSP 记录流，不含任何引擎逻辑 |
-| `packages/desktop` | 桌面应用：一个 Electron 外壳，把 Server 作为 `utilityProcess` 运行，并在本地 HTTP 地址上打开窗口 |
+| `packages/desktop` | 桌面应用：一个 Electron 外壳，是其数据根上 Server 的客户端；没有运行中的 Server 时把它作为 `utilityProcess` 运行，并在本地 HTTP 地址上打开窗口 |
 | `packages/hmr` | 热更新机制：版本存储、原子提交、资源注册表，以及 park → boot → swap |
 | `plugins/*` | 内置插件库，每个插件一个包：Skill（`SKILL.md` 目录）和会话钩子（脚本包），由 core 加载 |
 
@@ -95,7 +95,7 @@ CLI 和 Web App 经 HTTP 与 SSE 同 Server 通信。随产品交付的各个应
 | 密钥 | 文件层 | Vault：`agent_state/.vault.toml`；模型凭据：`.project_config.toml`（两者权限均为 0600） |
 | 模型表与默认模型 | 文件层 | `<project>/.project_config.toml` |
 | 运行历史（恢复的唯一事实来源） | 文件层 | `traces/<date>/<session>_<index>.jsonl`，见 [Session 与 Trace](/sessions-and-traces) |
-| Benchmark 题目与分数 | 文件层 | `<project>/benchmarks/<id>/`，见[自我进化](/self-improvement) |
+| Benchmark 题目与分数 | 文件层 | 自进化工作台的数据目录，默认 Agent 的为 `<project>/agents/default_agent/app/data/benchmark/<id>/`，见[自我进化](/self-improvement) |
 | 快照 | 文件层 | `snapshots/v<version>.tar.gz`；导出/导入服务由 Server 提供 |
 | 流式渲染、审批 UI、图表 | CLI / Web | `cli/src`、`web/src`（纯渲染，不含引擎逻辑） |
 
@@ -104,7 +104,7 @@ CLI 和 Web App 经 HTTP 与 SSE 同 Server 通信。随产品交付的各个应
 
 ## 状态层
 
-引擎之下是纯文件的状态层。数据根目录为 `~/.penguin/data`（可用 `PENGUIN_HOME` 修改），按 `<project>/agents/<agent>/` 组织：
+引擎之下是纯文件的状态层。数据根目录为 `~/.penguin/data`（可用 `PENGUIN_HOME` 修改），按 `projects/<project>/agents/<agent>/` 组织：
 
 | 组件 | 位置 | 内容 |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ packages/web/src
 ├── lib/amsp/     # AmspRecord stream → view-model reducer; connect-first + dedup stream controller
 ├── components/   # ui primitives (modal / drawer / select …) and the app layout
 ├── pages/        # the login pages
-└── features/     # chat / agents / skills / plugins / models / usage / traces / benchmark / schedules / company / settings / admin … pages
+└── features/     # chat / agents / skills / plugins / models / usage / traces / app-center / schedules / company / settings / admin … pages
 ```
 
 Server 的路由与投递保证见 [Server API](/server-api)，Server 进程如何组装各个子系统见 [Server 启动与子系统](/server-boot)。

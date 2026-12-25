@@ -75,6 +75,8 @@ export interface ShortcutCommand {
     windows?: string | null;
     linux?: string | null;
   };
+  /** Alternate desktop chord when the browser uses that combination itself. */
+  desktopDefault?: string;
 }
 
 /**

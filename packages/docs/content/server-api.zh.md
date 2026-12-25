@@ -10,8 +10,9 @@ PenguinHarness 服务器提供一组同源 HTTP API，内置 Web App 和其他�
 - 技术栈：Hono 和 `@hono/node-server`，要求 Node >= 24。
 - 存储：SQLite（内置的 `node:sqlite`，WAL 模式）只保存索引和聚合数据：用户、认证会话、Project 授权、Agent 与 Session 索引、用量、UI 偏好、错误记录和定时任务状态。所有 Agent、Trace 和 Workspace 数据都以文件形式存放在 `~/.penguin/data` 下，与 CLI 和 SDK 共享；参见[配置参考](/configuration)。
 - 绑定地址：默认 `127.0.0.1:7364`，可通过 `PORT` / `HOST` 环境变量调整。
-- 请求体：写操作只接受 JSON，检查 Content-Type 是防 CSRF 的手段之一。请求体体积不设上限。唯一的天花板来自平台本身：请求体在交给 `JSON.parse` 之前会被解码成一个字符串，而 V8 对字符串长度的上限约为 512MB，超出者返回 `413` `payload_too_large`，报出的是那个天花板，而不是本服务自定的数字。`/api/hmr` 是例外：推送是一个按流读取的 gzip 请求体，边解压边分块写入 blob 存储，从不成为一个完整字符串，因此不受这个天花板约束。
+- 请求体：写操作只接受 JSON，检查 Content-Type 是防 CSRF 的手段之一。请求体大小上限并非固定值，而是由附件额度推导出来的。附件以 base64 `data:` URL 的形式随请求传输，体积会膨胀 4/3，所以上限按 `base64(attachmentTotalMb)` 计算，再为一张内嵌图片和 JSON 封装留出余量。按默认 120MB 的总量计，约为 190MB；管理员调低总量，上限也会随之下降。服务器边读请求体边统计字节数，因此不声明长度（chunked）的请求同样受此限制。
 - JSON 应答：`/api` 与 `/server` 下 1 KiB 及以上的 JSON 应答，按调用方的接受情况压缩——接受 brotli 即用 brotli，否则 gzip，两者都不接受即原文（`q=0` 视为拒绝）。`GET` 的 `200` JSON 应答带一枚由其字节算出的弱 `ETag`（路由自己设了的除外），请求的 `If-None-Match` 与之相符即答 `304`、不带正文。
+- 所有错误共用同一种结构：
 
 ```text
 { "error": { "code": "<machine-readable code>", "message": "<user-facing text>" } }
@@ -29,7 +30,7 @@ packages/server/src
 ├── db/                             # node:sqlite connection, schema SQL, one repo per table
 ├── hmr/                            # hot update: the platform seam and the /api/hmr routes
 ├── http/                           # the business routes' assembly (app.ts), error bodies, request validation, SSE adapter, routes/
-├── machines/                       # remote machines: the kinds plugins contribute, install and connect jobs, the /server/<machineId> proxy
+├── machines/                       # remote machines: ssh config, install and connect jobs, the /server/<machineId> proxy
 ├── organization/                   # company mode's files: chart, tickets, channels, handbook
 ├── runtime/                        # session-manager (runtime driving) · channel (SSE ring buffer)
 │                                   # approvals · usage-recorder · scheduler · title-generator · messaging/ · organization/
@@ -54,31 +55,19 @@ curl -c cookies.txt -H "Content-Type: application/json" \
   http://localhost:7364/api/auth/login
 ```
 
-### Bearer 凭据
+### 本地 API token（Bearer）
 
-所有受保护的路由也接受 `Authorization: Bearer <token>`，接受三种 token：
+所有受保护的路由也接受携带**本地 API token** 的 `Authorization: Bearer <token>`。CLI，以及通过 CLI 驱动 harness 的 Agent，都用这个本机凭证代替登录。
 
-- **登录 token。** `penguin auth login` 或 `penguin auth token` 签发的 token 以该用户的身份通过认证，与会话 cookie 等价。在拥有数据根目录的机器上，`penguin auth token` 不需要密码：它直接把会话行写进 `web.db`。脚本和人自己的 CLI 用的就是它。
-- **本地 API token。** 服务器每次启动都会生成一个新 token，写入 `<root>/api-token`，权限仅所有者可读写（`0600`）；上一次启动的 token 随即失效。它以内置的 `admin` 身份通过认证。这是有意为之的授权模型：能直接访问数据根目录的本地文件系统本来就拥有管理员权限，能读 `api-token` 的人也能读它旁边的 `web.db`。`penguin server reset-admin-password` 依据的也是同一条规则。
-- **会话凭据。** 服务器驱动的会话会把自己的凭据注入每个工具子进程的环境变量 `PENGUIN_API_TOKEN`，同时注入 `PENGUIN_API_URL`、`PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`。它由服务器保存在内存里的密钥签名，下次重启即失效。
-
-### 会话凭据
-
-会话凭据只够得到 Agent 自己的命令要调用的路由，其余一律以 `403 session_scope` 拒绝：
-
-- 本 Agent 自己的会话（以及它用 `penguin run` 创建的会话）：任务、事件流、消息、引导；会话列表只保留这些；
-- 本 Project 的组织（desk 或工单会话只到自己的组织），请求里声明的 `sessionId` / `agentId` 必须是凭据自己的（`tickets/:ticketId/attach` 的请求体里 `sessionId` 是要挂接的会话，可以是同事的，调用方自己的会话放在 `callerSessionId`）；
-- 本 Project 的 Agent 列表、创建 Agent、自己的定时任务、本 Project 的用量；
-- 遥测，须用 `session=` 指名自己的一个会话。
-
-管理员路由、热更新、其他 Project 以及其余所有路由都被拒绝。
-
-- 会话凭据不能改变 Agent 的对外暴露，也不能选择人的浏览器后端。这些操作只接受人的登录凭据，由路由范围表和 `requireHuman` 一并保护。对能直接访问数据根目录的进程，安全边界仍是沙盒。
+- 服务器每次启动都生成一个新 token，写入 `<root>/api-token`，文件权限仅限所有者（`0600`）。新 token 一经生成，上一次启动的 token 立即失效。
+- 有效的 Bearer token 以内置 `admin` 的身份通过认证。这是有意设计的授权模型：在本机文件系统上能访问数据根目录，本身就等于管理员权限，因为能读 `api-token` 的人也能读它旁边的 `web.db`。`penguin server reset-admin-password` 依赖的正是这条规则。
+- 服务器驱动的会话会把当前 token 注入每个工具子进程的环境变量 `PENGUIN_API_TOKEN`，同时注入 `PENGUIN_API_URL`、`PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`。Agent 自己的 `penguin` 命令和 API 调用正是靠这些变量获得授权，才能连上运行自己的服务器。
+- 这个 token 不能改变 Agent 的对外暴露。`PUT …/agents/:agentId/api`、`POST …/api/keys`、`DELETE …/api/keys/:keyId`、`POST …/api/try`，以及请求体带 `agentApiEnabled` 的 `PUT /api/admin/settings`，对它一律答 `403` `human_required`，不写入任何内容；这些路由只接受 Cookie 会话。[Agent 浏览器](#agent-浏览器)的选择后端与生成配对码对它也是同一种拒绝。读取路由对它照常开放。每个工具子进程都持有这个 token，否则 Agent 就能在自己的 shell 里把自己开放到网络上。这收窄了交给 Agent 的凭据，但不是边界：在沙盒之外、以数据根目录所属操作系统账号运行的进程可以用 `penguin auth token` 自行铸造会话。边界是沙盒。
 - SSE 端点和其他路由一样接受这个请求头。消费它们要用 `fetch`，不要用 `EventSource`——后者无法发送请求头。
 - 写请求只接受 JSON 的 Content-Type 检查，对 Bearer 请求同样生效。
 
 ```bash
-curl -H "Authorization: Bearer $(penguin auth token)" \
+curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
   http://127.0.0.1:7364/api/me
 ```
 
@@ -103,7 +92,7 @@ curl -H "Authorization: Bearer $(penguin auth token)" \
 
 ## 认证与账号
 
-登录、登出、账号认领，以及当前用户的密码、资料、偏好设置和已归档对话。
+登录、登出、账号认领，以及当前用户的密码、资料、偏好设置、已归档对话和存储空间。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -114,7 +103,6 @@ curl -H "Authorization: Bearer $(penguin auth token)" \
 | GET | `/api/me` | 当前用户的信息 |
 | PUT | `/api/me/password` | 修改密码：`{oldPassword, newPassword}` |
 | PUT | `/api/me/profile` | 设置头像和昵称：`{displayName?, avatar?}` → `{user}` |
-| GET | `/api/me/avatar?rev=…` | 当前用户的头像图片；`rev` 取 `user.avatarRev`，`rev` 为当前版本时响应可长期缓存 |
 | GET | `/api/me/prefs` | 读取 UI 偏好 |
 | PUT | `/api/me/prefs` | 写入 UI 偏好（浅合并）；拒绝 `browserBackend`（`400`），它经由 [`PUT /api/builtin-browser/backend`](#agent-浏览器) 选择；同样拒绝 `backgroundImageId`，它只由背景图片接口写入 |
 | GET | `/api/me/drafts` | 你尚未发送的草稿：`{drafts: {<kind>:<id>: value}}` |
@@ -125,8 +113,14 @@ curl -H "Authorization: Bearer $(penguin auth token)" \
 | GET | `/api/me/archived-sessions` | 一个分组中的已归档 Session：`?projectId=&workspace=&limit=&before=&q=&source=` → `{sessions, hasMore}` |
 | POST | `/api/me/archived-sessions/unarchive` | 批量取消归档：`{sessionIds}` 或 `{filter}` → `{done, missing}` |
 | POST | `/api/me/archived-sessions/delete` | 批量删除：`{sessionIds}` 或 `{filter}` → `{done, missing}` |
+| GET | `/api/me/storage` | [设置 › 存储空间](/settings#存储空间)的数字：按分类的字节数，按 Project 与 Agent 分项，管理员另有整个数据根 |
+| POST | `/api/me/storage/refresh` | 重新测量；应答同 `GET /api/me/storage` |
+| GET | `/api/me/storage/cleanup` | 此刻可以安全删除的条目：`?olderThanDays=` → `{measuredAt, olderThanDays, items}` |
+| POST | `/api/me/storage/cleanup` | 删除所选的条目：`{items, olderThanDays}` → `{removed, bytes, skipped}` |
+| GET | `/api/me/storage/sessions` | 按大小与时间列出的会话：`?projectId=&agentId=&listing=&olderThanDays=&sort=` → `{sessions, total, totalBytes, truncated}` |
+| POST | `/api/me/storage/reveal` | 在文件管理器中显示 Project 的文件夹或数据根：`{projectId?}`，应答 `204` |
 
-- `GET /api/auth/claim` 用于兑换首次登录链接或桌面 shell 的一次性 token。链接无效或已被使用时，会改为重定向到 `/login?claimFailed=…`，Web App 会在那里说明如何获取一条有效链接。
+- `GET /api/auth/claim` 用于兑换首次登录链接。链接无效或已被使用时，会改为重定向到 `/login?claimFailed=…`，Web App 会在那里说明如何获取一条有效链接。
 - `GET /api/install` 无需身份验证。`installId` 是一个不透明的 id，存储在 `<root>/install-id`，在数据根目录首次使用时生成。Web App 将它与本地保存的 id 比对，不一致时清空浏览器端引用服务器实体的 UI 状态，这样替换数据根目录后就不会残留旧的 Workspace、草稿和置顶项。返回 `null` 表示服务器无法确立 id，此时客户端不得改动任何状态。
 - `PUT /api/me/password`：桌面会话和首次登录会话可以省略 `oldPassword`，因为这类会话的当前密码是随机生成的，从未展示过。
 - `PUT /api/me/profile` 是补丁式更新：省略的字段保留原值，`null` 表示清除这个字段，请求体若两个字段都不含则返回 `400`。
@@ -138,6 +132,13 @@ curl -H "Authorization: Bearer $(penguin auth token)" \
   - `GET /api/me/archived-sessions/groups` 返回 `{groups: [{projectId, projectName, workspace, count, latest}], total, asOf}`，每个 Project 的每个 Workspace 一组。`workspace` 是 Workspace 路径，合并的临时 Workspace 记为 `temp`。`latest` 是组内最新的 `lastActiveAt`，分组按它从新到旧排列。`total` 是各组计数之和，`asOf` 是服务端取这些计数的时刻。`servers=here` 只返回本服务端的分组、不询问任何机器，`servers=machines` 只返回机器上的分组；Web App 分两次询问，一台不应答的机器因此不会拖住本服务端的分组。
   - `GET /api/me/archived-sessions` 按最近活动从新到旧分页读取一个分组。`projectId`、`workspace` 和 `limit`（1–100）必填，`before=<lastActiveAt>,<sessionId>` 与 Session 列表一样从已持有的最后一行之后继续。没有标题的行带上其 Trace 的首轮标题。
   - 两个批量路由接受 `{sessionIds: [...]}`（1–500 个 id）或 `{filter: {q?, source?, projectId?, workspace?, until?, exclude?}}`（代表过滤条件匹配的全部已归档 Session），返回 `{done, missing}`。过滤条件的 `until` 是某次分组响应的 `asOf`：此时批量操作只作用于那一刻已归档、此后没有活动的 Session，计数之后才归档、新开或运行过的 Session 不受影响。`exclude`（1–500 个 id）把这些 Session 排除在外，即**全选**之后又取消勾选的行。每个 Session 都走与 `PATCH` 或 `DELETE /api/sessions/:id` 相同的路径，每个 Session 一个事件。取消归档时 `done` 只计原本已归档的 Session；删除则删除点名的每一个 Session，无论是否已归档，运行中的先中止，但按过滤条件删除时会跳过运行中的 Session，也不计入 `done`。`missing` 列出不存在或调用者无权访问的 id；过滤形式不会产生 `missing`。
+- `/api/me/storage` 及其子路由为[设置 › 存储空间](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage) 提供数据。它们由预装的 `storage` 插件的服务端模块提供，没有任何 Project 运行该模块的服务器对它们答 `404`。它们只测量本服务器的数据根，不含已连接的机器。
+  - 数字在后台逐个单元测量——每个 Project 的文件夹一个单元，服务器自己的条目一个单元——只保存在内存中。`GET /api/me/storage` 对从未测量过的单元开始测量并立即应答：`measuring` 表示还有测量在进行，`measuredAt` 是所含单元中最早的测量时刻，在每个单元都测量过之前为 `null`。`POST /api/me/storage/refresh` 重新测量全部单元，正在进行的测量直接沿用。
+  - `categories` 给出 `traces`、`agentState`、`workspaces`、`scratchpads`、`caches`、`logs`、`plugins` 与 `other` 的字节数，每个字节恰好计入其中一类。`bytes` 与 `categories` 是调用者拥有或参与的 Project 之和，`projects` 逐个列出这些 Project 及其 Agent。管理员另有 `server`：整个数据根的 `bytes` 与 `categories`、以 `otherProjects: {count, bytes}` 合计的其不能进入的 Project，以及 `entries` 中顶层每个非 Project 条目。
+  - `GET /api/me/storage/cleanup` 先测量（数字不到一分钟的除外），再列出 `items`。每项带不透明的 `id`、`kind`（`scratchpad`、`workspace`、`agentCache` 或 `serverCache`）、`reason`（`orphan` 或 `idle`）、大小，以及缺省是否勾选（`selected`）。会话的草稿区在两种情况下列出：会话已不在且文件夹一天内没有改动；或会话未在使用、最近活动早于 `olderThanDays` 天（1–3650，缺省 7）。临时工作区只在没有任何 Project 的会话以它或其中的文件夹为 Workspace、且一天内没有改动时列出。Agent 的 `shared_env/<名称>/` 在它的会话都未在使用时列出，数据根的 `.cache/<名称>/` 只对管理员列出。
+  - `POST /api/me/storage/cleanup` 需要本人登录：本地 API 令牌答 `403` `human_required`，与其他只能由本人进行的写操作相同。它逐条重新判定，并在同一步里把通过的文件夹移开，之后才开始的 Task 不会写进正在删除的文件夹；内容在后台删除，删完后重新测量。`skipped` 逐条写明留下的条目与原因：`in_use`、`gone`（调用者无权清理的条目也这样答）或 `failed`。成员只能清理自己可进入的 Project，管理员可以清理数据根上的一切。
+  - `GET /api/me/storage/sessions` 列出调用者的 Project 中属于某个列表的会话（子 Agent 会话随其父会话），按大小降序或按最近活动升序（`sort=size|age`），至多 500 条。`listing` 为 `all`、`active` 或 `archived`，`olderThanDays` 只留最近活动早于该天数的会话。每行的 `traceBytes` 是其 Trace 文件的大小，`scratchpadBytes` 是最近一次测量看到的草稿区大小，`running` 标出在使用中的会话。删除用 `POST /api/me/archived-sessions/delete` 与 `{sessionIds}`。
+  - `POST /api/me/storage/reveal` 只在桌面应用自己的窗口中可用，同 Workspace 文件的 reveal；只有管理员可以显示数据根。
 
 ## 用户管理（仅管理员）
 
@@ -150,21 +151,19 @@ curl -H "Authorization: Bearer $(penguin auth token)" \
 
 用户列表的每一行都会带上账号昵称（如果设置过）。列表中刻意不放头像：列表不分页，每个账号再附一个 data URL 会让响应体膨胀到淹没其他内容。
 
-桌面模式（由桌面应用拉起的服务器）下，这组路由一律返回 `403`，错误码为 `desktop_single_user`。桌面应用面向单用户，不提供用户管理；数据根目录中已有的用户不受影响。
-
 ## 服务器设置（仅管理员）
 
 服务器全局的代理、附件、公司模式、Chrome 扩展和 Agent API 设置，以及插件声明的设置分组。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/admin/settings` | 服务器全局设置：`{settings: {proxyForApp, proxyForAgent, proxyUrl, imageCompression, imageCompressionOverMb, companyMode, browserExtensionsEnabled, agentApiEnabled}}` |
+| GET | `/api/admin/settings` | 服务器全局设置：`{settings: {proxyForApp, proxyForAgent, proxyUrl, attachmentMaxMb, attachmentTotalMb, companyMode, browserExtensionsEnabled, agentApiEnabled}}` |
 | PUT | `/api/admin/settings` | 更新设置；省略的字段保持当前值，任何字段非法都会拒绝整个 PUT。返回更新后的完整设置 |
 | GET | `/api/admin/settings/proxy-probe` | 可达性探测的目标：`{targets: [{provider, url}]}`。不发起任何请求 |
 | POST | `/api/admin/settings/proxy-probe/:provider` | 经服务器的出站链路探测其中一个目标，不发送任何凭证：`{probe: {provider, url, outcome, ms, status?}}` |
 | GET | `/api/admin/plugin-config` | 模块声明的每个设置分组，沙盒的排在最前：`{plugins: [{name, configuration, values, parent?, notices?}]}`。见[插件设置](#插件设置) |
-| PUT | `/api/admin/plugin-config` | 保存一个分组的值：`{name, values}`。返回全部分组，与 GET 相同 |
-| POST | `/api/admin/plugin-config/action` | 执行某个分组的一个动作：`{name, action}`。返回执行结果，以及执行后的全部分组 |
+| PUT | `/api/admin/plugin-config` | 保存一个分组的值：`{name, values}`。返回全部分组，与 GET 相同。需要人的登录：本机 API token 得到 `403` `human_required` |
+| POST | `/api/admin/plugin-config/action` | 执行某个分组的一个动作：`{name, action}`。返回执行结果，以及执行后的全部分组。与 PUT 一样需要人的登录 |
 
 只要有 HTTP 响应返回，探测的 `outcome` 就是 `reachable`，否则为 `timeout`、`dns`、`refused`、`tls` 或 `network`。`:provider` 不在目标列表里时返回 `404` `probe_target_not_found`。
 
@@ -198,21 +197,18 @@ curl -H "Authorization: Bearer $(penguin auth token)" \
 
 ### 附件上限
 
-没有了。文件附件写入 Session scratchpad，模型通过自己那套有界的文件工具按路径打开，上传之后没有任何环节的开销随文件体积增长——唯一的天花板是这套 API 能解码多大的请求体（见[请求体](#请求体)）。
+输入框中的文件附件由两个以整数 MB 为单位的值控制。两者都从下一个请求起生效，无需重启，因为校验逻辑和请求体上限在每次请求时都会读取它们。
 
-只剩下一项限制，而且它约束的不是字节：一条消息最多携带 20 个文件（`413` `too_many_files`）。它约束的是一条消息能**点名**多少文件——同一个目录里那么多次顺序写入、同一条消息上那么多行标记——这是传输天花板管不到的。该项不可配置，`GET /api/me` 在 `uploadPolicy` 中返回它。
+- `attachmentMaxMb`（默认 100）是单个文件的大小上限，超过则返回 `413` `file_too_large`。
+- `attachmentTotalMb`（默认 120）是单条消息解码后字节总数的上限，超过则返回 `413` `payload_too_large`。
 
-通过 Workspace 文件接口上传是另一回事，仍保留各自的 `file_too_large`。
+PUT 按如下规则校验：
 
-### 图片压缩
+- 两者都必须是 1–200 之间的整数。
+- 生效的总量（本次 PUT 传入的值；若本次未修改，则为已存储的值）不得低于生效的单文件上限。
+- 其余情况返回 `400`，错误码为 `invalid_attachment_limit`，且这次 PUT 不会写入任何内容。
 
-上限是服务端拒绝什么，这一项则是 Web App 在上传前被要求做什么。内嵌图片会进入对话与 Trace，之后每次分页加载历史、每次恢复会话都要重新付出它的体积，因此大图会先在浏览器里缩放并重新编码——在它变成 base64 `data:` URL 之前，上传量随图片一同缩小。
-
-- `imageCompression`（默认 `true`）是开关。
-- `imageCompressionOverMb`（默认 4）是触发重新编码的体积。小于它的图片按原样上传；动图与矢量图（GIF、SVG）同样不作处理——经过 canvas 往返它们会变成另一张图。
-- PUT 校验阈值为 1–64 之间的整数。其余情况返回 `400`，错误码为 `invalid_image_compression`，且这次 PUT 不会写入任何内容。
-
-`GET /api/me` 在 `uploadPolicy` 中返回二者，并附带阈值的取值范围。该策略塑造客户端上传什么，本身不是关卡：忽略它的 API 调用方不会被拒绝，只是自行承担完整体积。
+有三项限制不可更改：每条消息的文件数量上限（20）、单张图片上限（20MB，超限返回 `413` `image_too_large`）和单段音频上限（20MB，超限返回 `413` `audio_too_large`）。图片和音频本身要发给模型，而 Provider 拒收的媒体远小于附件的上限，因此这两项刻意不随附件上限一同调大。图片和音频的字节计入单条消息的合计上限：它们与文件一样落在 Session scratchpad 中。`GET /api/me` 会在 `uploadLimits` 中返回上述全部限制，客户端发送文件前可以先对照实际生效的限制检查文件。
 
 ### 公司模式开关
 
@@ -236,20 +232,40 @@ curl -H "Authorization: Bearer $(penguin auth token)" \
 
 PUT 时，请求省略的字段保持原值，`null` 或 `""` 清除该字段，密钥按掩码原样送回即保持存储值。被拒的字段返回 `400` `plugin_config_invalid` 并点名该字段；没有分组叫这个名字时返回 `404` `plugin_config_unknown`。声明它的模块自己经 watch 或下次读取拿到改动，无需重启。
 
-## 机器（仅管理员）
+## 备份与迁移（仅管理员）
 
-在其他机器上安装本服务器的构建，并管理与这些机器的连接。机器分种类，每个种类是一个插件：`ssh`（服务器账户 `~/.ssh/config` 中的主机，来自常驻插件 `machine-ssh`）、`wsl`（Windows 服务器上的 WSL 发行版，`machine-wsl`）与 `docker`（容器，`machine-docker`）。机器的 id 是 `<种类>:<名字>`，例如 `ssh:build-box`。
+即[设置 › 备份与迁移](/settings)与 [`penguin backup`](/cli#penguin-backup)。这些路由由预装的 `backup` 插件的服务端模块提供，服务器上没有任何 Project 运行该模块时一律回答 `404`。所有路由都要求管理员，并要求本人登录：本地 API 令牌会被拒绝（`403` `human_required`），下载也一样。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/projects/:projectId/machines` | 本机与每个已加载种类的机器、这些种类本身，连同本 Project 的安装记录、最近状态和每台机器的任务：`{machines: [{id, alias, kind, unavailable?, machineId, installed, elsewhere?, member?, local, connection, socket, keepConnected?, reconnect?, api, configSync?, status}], kinds: [{kind, title, titleZh?, form}], imageVersion, checkoutImage?, job, jobs}` |
+| GET | `/api/admin/backup/:part` | 某一部分的备份，以 `.tar.gz` 流式下载：`projects`、`plugins`、`agent-state`、`traces`，或 `all`（四部分放在一个文件中） |
+| POST | `/api/admin/backup/restore/plan` | 备份中的每一项在本机会怎样处理：`{projects?, plugins?, agents?, traces?}` → 相同的键，每项带 `action`（`add`、`replace` 或 `skip`），跳过时带 `reason` |
+| POST | `/api/admin/backup/restore/projects` | 写入一个 Project 的配置：`{project, config}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/agent-state` | 从 Agent 包添加一个 Agent，或替换它的 State：`{agent, dataBase64, replace}` → `{result, reason?, todo}` |
+| POST | `/api/admin/backup/restore/traces` | 导入一个 Agent 的对话，放入已归档：`{projectId, agentId, sessions}` → `{imported, skipped}` |
+
+- 备份文件是 gzip 压缩的 tar：最前面是 `backup.json`（格式、所含部分、制作它的版本与系统），中间按恢复顺序放各部分，最后是 `summary.json`；缺少它即说明文件不完整。文件中不含任何秘密：Project 配置中的 API key 全部去掉，`[plugins]` 表不带；Agent 包不含 Vault 的值；账号、登录、消息机器人、Workspace 文件夹与用量一概不含。Agent 包超出上限或无法读取的 Agent 不会被包含，并在 summary 中列出。
+- 恢复由客户端回放：读取文件、请求计划，然后按文件顺序每项发一个请求——缺少的 Project 先经 `POST /api/projects` 创建，插件经 `POST /api/projects/:projectId/plugins/installed` 安装到使用它的 Project。服务器不保留上传内容，也不保留恢复状态。
+- `restore/projects` 按宿主读取配置文件的方式读取配置，读不了时以 `400` `invalid_config` 拒绝，不写入任何内容。替换时，备份中也有的供应商与模型保留本机已填的 API key，本机自己的 `[plugins]` 表也保留；不在这台电脑上的默认 Workspace 文件夹会被去掉。`todo` 列出仍没有 key 的位置与被去掉的 Workspace。
+- `restore/agent-state` 在 id 未被占用时添加 Agent；本机已有时跳过（`present`），除非 `replace`。替换会保留该 Agent 的对话、Vault 与 Workspace，并先为它的 State 保存一个快照；系统 Agent 从不被替换。Agent 的定时任务恢复后处于关闭状态。`todo` 列出它的 Vault key 与被关闭的定时任务。
+- `restore/traces` 导入本机没有的 Session 并放入已归档，跳过已有的；所属 Agent 必须在本机（`404` `agent_not_found`）。
+
+## 机器（仅管理员）
+
+通过 ssh 在其他主机上安装本服务器的构建，并管理与这些主机的连接。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/projects/:projectId/machines` | 本机以及服务器自身 `~/.ssh/config` 中的主机别名，连同本 Project 的安装记录、最近状态和每台机器的任务：`{machines: [{id, alias, machineId, installed, elsewhere?, member?, local, connection, socket, keepConnected?, reconnect?, api, configSync?, status}], imageVersion, job, jobs}` |
+| GET | `/api/projects/:projectId/machines/ssh-hosts` | ssh 配置（包括 Include 的文件）中的每台主机，以及它自己的配置段原样写明的 `user`、`hostName` 与 `port`：`{hosts: [{alias, hostName?, user?, port?}]}` |
 | POST | `/api/projects/:projectId/machines/add` | 把 `{machines: [id…]}` 加入本 Project 的列表，不安装任何东西；返回列表，以及按 id 列出的 `refused` |
 | GET | `/api/projects/:projectId/machines/events` | 本 Project 已连接机器的一条 SSE 流：每台机器自己的事件，各自带上来源机器的标记，由 hub 每台机器唯一的那次订阅合并而来——见 **socket hub 内每台机器一条事件流** |
-| POST | `/api/projects/:projectId/machines/probe` | 逐台询问本 Project 已安装机器正在做什么（每台一次往返，最多 5 台并发），返回携带最新状态的列表 |
+| POST | `/api/projects/:projectId/machines/probe` | 逐台询问本 Project 已安装机器正在做什么（每台一次 ssh 往返，最多 5 台并发），返回携带最新状态的列表 |
+| POST | `/api/projects/:projectId/machines/use` | 把 `{machines: [id…]}` 作为一批启用——按需安装或更新、启动、连接并下发 Project 配置——并加入本 Project 的列表；返回 `202`、列表，以及按 id 列出的 `refused` |
 | POST | `/api/projects/:projectId/machines/stop-using` | 把 `{machines: [id…]}` 从本 Project 删除：断开各自的连接，不再保持连接；那台机器上的程序与数据都保留，ssh 配置里的主机也不变 |
 | POST | `/api/projects/:projectId/machines/:machineId/install` | 开始在这台主机上安装当前构建，并将这台主机分配给本 Project；任务运行期间返回 `202`，响应体相同 |
 | POST | `/api/projects/:projectId/machines/:machineId/connect` | 启动那台机器的服务器，并维持那条唯一的连接，此后保持连接；connect 任务运行期间返回 `202`，响应体相同 |
-| POST | `/api/projects/:projectId/machines/:machineId/reconnect` | 重试连回本服务端保持连接的机器：跳过下次尝试前剩余的等待（次数不变），或在自动重连停止后（连续失败 5 次、重试也不会好转的 ssh 失败，或已放弃重试）重新开始一轮；正在尝试或已连接时什么都不做。返回 `200` 与列表，或 `409`（`job_running`、`not_kept_connected`） |
+| POST | `/api/projects/:projectId/machines/:machineId/reconnect` | 重试连回本服务端保持连接的机器：跳过下次尝试前剩余的等待（次数不变），或在自动重连停止后（连续失败 5 次、重试也不会好转的 ssh 失败，或已放弃重试）重新开始一轮；正在尝试或已连接时什么都不做。返回 `200` 与列表，或 `409`（`job_running`、`password_refused`、`not_kept_connected`） |
 | POST | `/api/projects/:projectId/machines/:machineId/stop-reconnecting` | 放弃重试：停止连回这台机器（`reconnect.gaveUp: "cancelled"`），直到再次重试；正在进行的那次尝试会跑完，之后不再安排。没有可停的不算错误。返回 `200` 与列表 |
 | POST | `/api/projects/:projectId/machines/:machineId/disconnect` | 断开连接、不再保持连接，远端服务器继续运行 |
 | POST | `/api/projects/:projectId/machines/:machineId/restart` | 停止那台机器的服务器，并在同一端口重新启动；返回 `202`，那台机器有任务在运行时返回 `409` |
@@ -258,25 +274,20 @@ PUT 时，请求省略的字段保持原值，`null` 或 `""` 清除该字段，
 | POST | `/api/projects/:projectId/machines/:machineId/sync` | 立即把使用这台已连接机器的各 Project 的配置下发给它；返回 `202` 或 `409`（`not_connected`、`job_running` 等） |
 | GET | `/api/projects/:projectId/machines/:machineId/dirs?path=` | 那台机器上 `path` 的子目录，经由保持中的连接读取；Workspace 选择器浏览的就是这些目录 |
 | POST | `/api/projects/:projectId/machines/:machineId/release` | 将那台机器移出本 Project；机器上的安装保持不变 |
-| POST | `/api/projects/:projectId/machines/kinds/:kind/definitions` | 手工定义一台该种类的机器，请求体 `{name, values}`（一台 ssh 主机、一个容器）；返回 `201` 与列表 |
-| GET | `/api/projects/:projectId/machines/kinds/:kind/definitions/:name` | 读回这份定义：`{name, values, editable, forgettable}` |
-| PUT | `/api/projects/:projectId/machines/kinds/:kind/definitions/:name` | 以 `{values}` 改写它，名字不变 |
-| DELETE | `/api/projects/:projectId/machines/kinds/:kind/definitions/:name` | 忘记一份由本服务器保存的定义（容器的）；机器那边的东西不会被删除 |
 | POST | `/api/projects/:projectId/machines/:machineId/diagnose` | 检查有什么会妨碍安装或连接，不改动那台机器：`{machineId, checkedAt, checks: [{id, state, …}]}`；有任务在处理它时返回 `409` |
 
-无论个人服务器还是多用户服务器，这组路由都仅限管理员：安装会以服务器账号的凭据（它的 ssh 密钥、它的容器运行时）连到另一台机器，并在那里写入程序目录——这是所有者才有的能力，不是访客该有的。列出机器不起进程、不建连接：ssh 种类读配置文件的原文，WSL 种类用它在后台刷新的列表作答，容器就是本服务器保存的那些定义。ssh 种类从不解析别名，每个别名都按原样传给 ssh，因此每次都由 ssh 套用自己的配置；对这份配置唯一的写入，是有人在机器页上新建的主机段，每段都标明是从那里加的。
-
-库里有记录、但种类没有加载的机器仍留在列表里，`unavailable` 写明原因。对它的安装、连接与重启都返回 `409` `machine_kind_unavailable`，自动重连也会跳过它。
+无论个人服务器还是多用户服务器，这组路由都仅限管理员：安装会以服务器账号的密钥运行 ssh，并在另一台机器上写入程序目录——这是所有者才有的能力，不是访客该有的。服务器只在有人从页面上添加或配置主机时写入自己的 ssh 配置，也从不解析它。机器列表就是配置文件的原文，不管声明了多少台主机都只读取一次；每个别名都按原样传给 ssh，因此每次都由 ssh 套用自己的配置。
 
 - `POST …/install` 可以携带请求体 `{replaceProgram: true}`，用来回应任务过程中提出的这个要求：即使版本已经一致，服务器也会重新安装程序并重启它。
-- `POST …/connect` 维持机器的种类所启动的那条会话（ssh 为 `ssh -T -D`，WSL 为 `wsl.exe … --exec sh`，容器为 `docker exec -i … sh`）：空闲时永不超时，断开后自动重连，服务器重启或热推送后也会自动恢复。连接前会先让目标能够维持 shell：已停的容器会被启动，按镜像定义的容器会被创建；自动重连从不做这件事。Windows 机器返回 `409` `connect_unsupported`，因为没有 shell 可以维持会话。
+- 主机可以用密码代替密钥登录。`POST …/ssh-hosts` 与 `PUT …/ssh-hosts/:alias` 接受 `password`：字符串即保存；`PUT` 时 `null` 删除已保存的密码，不带则保持不变。对手写的配置段，`PUT` 可以只设置密码，其余字段原样传回该段的内容。`GET …/ssh-hosts/:alias` 与机器列表在保存了密码时答 `passwordSaved: true`，从不返回密码本身。密码存放在 `<root>/machines/ssh-passwords/` 下权限为 0600 的文件里，不写进 ssh 配置、数据库或日志，只经 `SSH_ASKPASS` 出现在那一个 ssh 进程的环境变量里；这样的机器不提供密钥，每种方式只问一次。ssh 拒绝了的密码不再重试，直到为这台机器重新保存或删除密码：任务立即以 `sshReason: "password-rejected"` 失败（主机不接受密码时为 `"password-not-offered"`），保持连接的机器带上 `reconnect.waitsForPassword` 并停止重试。把机器从最后一个使用它的 Project 中删除时，它的密码一并删除。密码为空或不止一行时返回 `400` `ssh_password_invalid`；本机的 OpenSSH 无法接收密码时（Windows 上低于 8.4）返回 `409` `ssh_password_unsupported`，`details.ssh` 为 `ssh -V` 的输出。
+- `POST …/connect` 维持一条 `ssh -T -D` 会话，空闲时永不超时。Windows 机器返回 `409` `connect_unsupported`，因为没有 shell 可以维持会话。
 - 连接过的机器会被**保持连接**（`keepConnected`），直到被停止（`POST …/stop`）、删除（`POST …/stop-using`）或断开：它的 ssh 会话断开、服务停止或重启、本服务器自身重启时，服务器都会自己把它连回来——探测它，服务没在运行就启动它，重新持有连接并下发 Project 配置。每次失败后的等待是上一次的两倍，从 5 秒起、封顶 5 分钟，连续失败 8 次（约 15 分钟）后停止自动重连；重试也不会好转的 ssh 失败——主机密钥未知或已变、私钥文件不可用、密钥被拒、ssh 配置有误——第一次失败即停止。`POST …/reconnect` 重试：立即尝试，停止后则从第 1 次重新开始。其间这台机器带 `reconnect`，连续失败 3 次后自动运行下文的连接检查，结果保存在其中。有任务在处理这台机器时不重连；本服务器重启后每一轮都重新开始。
-- 向一台机器下发 Project 配置之前（连接、启用，或服务器自己把它连回来时），服务器先问那台机器的服务在运行什么（`GET /api/version`）。服务没有在运行那里安装的构建（例如在那个数据目录上启动的正式版自带的服务），就把它重启到这个构建上。服务运行的构建与本服务器的镜像不同，就先通过它的更新通道把镜像交给它。两样都做不到时，任务停在 `sync`，说明那台机器在运行什么、需要先更新，什么都不下发。问不到的机器照常连接，但不下发，日志里写明原因。修改配置时，只有运行本服务器镜像的已连接机器会收到。
+- 下发给一台机器的，是使用它的每个 Project 的配置：模型及各分组的连接、默认模型与视觉模型、工具模型绑定（机器上的绑定与本服务器一致）、Project 名称，沙箱命令策略（对端的 `PUT …/command-policy`），新对话默认值（对端的 `PUT …/chat-defaults`；工作区是本服务器上的目录，保留那台机器自己的，那台机器没有的默认 Agent 也保留它自己的），以及插件列表。某个 Project 的某一部分被拒绝时写进日志，其余照常下发。对端按名拒绝的模型条目（`model_not_addable`、`model_not_routable`，见 `PUT /models`）被跳过，表中其余条目照常写入；指向它的默认模型或视觉模型不下发。本服务器取自环境变量的值（模型条目自己没有的 Key 或 base URL）不在配置里，从不随同下发。每次连接、`POST …/sync`，以及本服务器上每次写入 Project 配置之后（模型、默认模型、工具模型绑定、命令策略、新对话默认值、重命名、插件列表），都会下发给运行本服务器镜像的已连接机器。
+- 向一台机器下发 Project 配置之前（连接、启用，或服务器自己把它连回来时），服务器先问那台机器的服务在运行什么（`GET /api/version`）。服务没有在运行那里安装的构建（例如在那个数据目录上启动的正式版自带的服务），就把它重启到这个构建上。服务运行的构建与本服务器的镜像不同，就先通过它的更新通道把镜像交给它。两样都做不到时，任务停在 `sync`，说明那台机器在运行什么、需要先更新，什么都不下发。服务应答自己仍在启动（带 `retry-after` 的 `503`，见 [Server 启动与子系统](/server-boot)）时，按它要求的间隔再问，最长一分钟。问不到的机器照常连接，但不下发，日志里写明原因，并在状态码之后附上那台服务给出的理由。修改配置时，只有运行本服务器镜像的已连接机器会收到。
 - `POST …/sync` 是带 `check`、`sync` 两步的任务。`check` 像连接时一样问那台机器在运行什么，但不做任何改动：运行其他构建的机器以同样的话失败于 `check`，要靠更新把它带到本服务器的构建。没有连接的机器返回 `409` `not_connected`。
 - `POST …/disconnect` 断开后远端服务器继续运行：它属于那台机器，其他人可能还在使用。
 - `POST …/stop` 与 `POST …/uninstall` 都是任务：`stop` 的步骤为 `check`、`stop`，`uninstall` 为 `check`、`stop`、`remove`。连不上机器时两者都不改动任何东西（任务停在 `check`，ssh 拒绝时带 `sshReason`）。`uninstall` 删除安装脚本放进程序目录的内容——`bin`、`lib`、`web`、`node`，以及仍指向这里的 release 档 `~/.local/bin/penguin`——带 `removeData` 时连同数据目录，以及存在其中的机器 id；本服务器忘掉这次安装，机器留在 Project 的列表中。两者对 Windows 机器都返回 `409` `connect_unsupported`。
-- `POST …/restart` 之所以是独立操作，是因为机器上的文件可以在运行期间更新，只有重启才能让进程与文件保持一致。
-- `POST …/kinds/:kind/definitions` 在字段有误时返回 `400` `machine_definition_invalid`，消息里点名字段（`<字段>: <原因>`）；名字已被该种类占用时返回 `409` `machine_exists`；种类不接受手工定义（WSL）时返回 `409` `definitions_not_accepted`。`PUT` 对手写的 ssh 主机段返回 `409` `machine_definition_foreign`。`DELETE` 对自带定义存储的种类（ssh）返回 `409` `machine_definition_kind_stored`。
+- `POST …/restart` 之所以是独立操作，是因为机器上的文件可以在运行期间更新，只有重启才能让进程与文件保持一致。重启以重启后服务的 App 作答为完成，而不是端口可连。
 - `POST …/diagnose`（服务器也会自己运行它：任务失败在它能解释的步骤之后，以及保持连接的机器连续 3 次连不回来之后）依次做六项检查，每项为 `pass`、`warn`、`fail` 或 `skip`：`ssh`（按每个任务的方式登录，失败时附原因与 ssh 的原话）、`platform`（`fail` 时带 `reason`：`unsupported`、`glibc`——低于发布版 Node 所需的 `need`——或 `musl`；机器的 `glibc` 能运行发布版但打不开终端时为 `warn`，带 `terminalsNeed`）、`tools`（发布版安装脚本要用的工具；只缺 `curl` 时为 `warn`）、`download`（那台机器能否从 GitHub 或镜像拿到 `version` 发布版；两边都连不上时为 `warn`，因为安装会改由本服务器经 ssh 发送安装包）、`disk`（主目录的可用空间，以 MB 计，对照安装所需）与 `port`（`free`、`penguin` 或 `other`）。
 - 无法自行下载发布版的机器，由本服务器为它取安装包：只下载一次，核对发布时附带的校验和，存放在 `<root>/machines/releases/v<version>/`，经 ssh 会话发送过去。
 - `GET …/dirs` 与下文的 API 代理一样，用机器自身的 id 寻址。机器未连接时返回 `404`，因为读取操作绝不会自行建立 ssh 连接；那台机器拒绝列出的目录返回 `403 dir_permission_denied`。其条目只有文件夹，不带 `kind` 与 `mtime`。
@@ -284,11 +295,10 @@ PUT 时，请求省略的字段保持原值，`null` 或 `""` 清除该字段，
 ### 机器字段
 
 - `elsewhere`：这台主机已由其他 Project 安装，可以直接接管，而不必重新安装。
-- `kind`：机器所属的种类，即 id 的前缀；本服务器为 `local`。`kinds` 列出已加载的种类，以及手工定义该种类机器所用的表单（`{name, fields}`，形状与插件设置相同），不接受手工定义的为 `null`。
-- `unavailable`：机器的种类在这里没有加载时出现，写明原因。
 - `keepConnected`：本服务器保持这台机器连接期间为 `true`（见上文）；只添加过、已停止、已删除或已断开的机器没有这个字段。
 - `configSync`：最近一次向这台机器下发配置的结果，只存在内存中，本服务器启动后第一次下发之前没有这个字段：`{at, ok, detail?, envOnly, skipped}`。`detail` 逐行列出没有下发成功的部分。`envOnly` 为模型条目取自本服务器环境变量、因而无法下发的每个值列出 `{projectId, provider, modelId, variable}`；`skipped` 为对端拒绝的每个模型条目列出 `{projectId, provider, modelId, code, reason, builtInHere?}`；`builtInHere: true` 表示这是本服务器的内置模型、却被对端以 `model_not_addable` 拒绝，说明对端的构建还没有这个模型，更新那台机器后即可同步过去。两者都只含本 Project 的条目。
-- `reconnect`：服务器正在把一台保持连接的机器连回来时出现：`{since, attempts, maxAttempts, nextAt, gaveUp?, lastError, sshReason?, diagnosis}`——这一轮从何时开始、已失败几次与失败几次即停止、下次何时尝试（正在尝试时与停止后为 `null`）、停止的原因（`attempts` 或 `ssh`，重试后清除）、最近一次失败的对端原话、ssh 拒绝时的原因、连续失败 3 次后运行的连接检查（此前为 `null`）。
+- `reconnect`：服务器正在把一台保持连接的机器连回来时出现：`{since, attempts, maxAttempts, nextAt, gaveUp?, lastError, sshReason?, diagnosis, waitsForPassword?}`——这一轮从何时开始、已失败几次与失败几次即停止、下次何时尝试（正在尝试时与停止后为 `null`）、停止的原因（`attempts` 或 `ssh`，重试后清除）、最近一次失败的对端原话、ssh 拒绝时的原因、连续失败 3 次后运行的连接检查（此前为 `null`），以及保存的密码被拒后的 `waitsForPassword: true`——此后在密码改变之前不再尝试。
+- `passwordSaved`：本服务器用自己保存的密码登录这台机器时为 `true`（见上文）。
 - `member`：机器在本 Project 的列表中时为 `true`，机器管理页为它显示一张卡片。`POST …/add` 只把它加入列表而不安装；`POST …/use` 在被要求时就把它加入列表，因此首次安装失败的机器连同它的任务留在列表中，直到被删除。
 - `checkoutImage`：仅当本服务器从源码检出运行（`pnpm dev`、`pnpm desktop`）时出现。这样的服务器在每次安装或启用机器时，用与热推送相同的打包器（`scripts/deploy.mjs --out`）从检出构建安装镜像，存放在 `<root>/machines/checkout-image/` 下，从不写进自己的 `hmr/`。字段为 `{state}`：`unbuilt`、`building`、`built`，或 `failed` 并在 `detail` 中带上构建输出的最后几行。构建失败时，该任务停在 `build the install image` 这一步。
 - `imageVersion`：安装会在机器上留下的版本，即基础发布版本，再加上随它一起安装的构建的 `+hmr.<平台 bundle 哈希>`。tarball 或打包安装报告自己的发布版本加上推送状态；从未被推送过时，加上发布版自带的安装镜像（`dist/install-image.gz`，解开在 `<root>/machines/release-image/` 下），升级后镜像解开之前的片刻为 `null`。源码检出报告检出的发布版本加上最近一次构建的镜像，第一次构建之前为 `null`。除此之外，`null` 表示本服务器既没有安装镜像也不会构建，此时每次安装都会失败，返回 `409` `no_install_image`。
@@ -296,14 +306,15 @@ PUT 时，请求省略的字段保持原值，`null` 或 `""` 清除该字段，
 - `machineId`：机器自身的 id，由运行在那台机器上的服务器生成（记录在它的 `machine` 表中），共 16 个 base64url 字符。重命名、修改别名和重新安装都不会改变它，持久化引用应指向它。在那台机器上启动过服务器之前，它为 `null`，因为还没有任何东西生成过它。本服务器在与 `status` 同一次往返中获知它，并把它与安装记录存放在一起。同一主机的两个别名报告相同的 `machineId`。
 - `local`：标记本服务器所在的机器。由于应答请求的正是它，这条记录始终在列表中，始终显示为已安装且正在运行；它也永远不会成为安装目标：对它调用 `POST …/install` 返回 `409` `self_install`。
 - `socket`：本服务器对那台机器持有的 API 套接字，形如 `{state, since, detail?}`——握手完成后为 `connected`，拨号尚未结束时为 `dialling`，机器对握手回了状态码时为 `refused`，它的服务端应答 HTTP 却始终不应答握手时为 `unanswered`，拨号本身失败时为 `failed`——`since` 是进入该状态的时刻，`detail` 在有话可说时携带传输层自己的原话。本地这条记录为 `null`；在有任何流索要过套接字之前同样为 `null`。它与 `connection` 一样，是关于本侧某个进程的事实；Machines 页读它，卡住的流就不必再去浏览器控制台里找。`unanswered` 说明那台机器的服务进程早于套接字：交给运行中服务端的更新只替换它的平台，从不替换接收升级请求的那个进程，于是机器报告的是当前构建，却仍然没有套接字：它运行的不是本服务器的版本，而远程机器必须与本服务器运行同一版本。Machines 页把它读作需要重启；再次拨号期间保持不变，一次握手完成后清除。
-- `status`：`{state, checkedAt, port?, detail?}`，其中 `state` 为 `running`、`stopped` 或 `unreachable`；从未探测过的机器为 `null`。没有单独的传输状态。种类连不上的机器即为 `unreachable`，`detail` 携带对端自己的报错信息（OpenSSH 的、容器命令行的）。`GET` 从不主动探测，只报告最近一次的结果，因为每探测一台机器都要花费一次往返，而列出机器本身没有开销。只有 `POST …/machines/probe` 会付出这些往返开销，而且只针对已安装的机器。
+- `status`：`{state, checkedAt, port?, detail?}`，其中 `state` 为 `running`、`stopped` 或 `unreachable`；从未探测过的机器为 `null`。没有单独的 ssh 状态。ssh 就是传输通道，连不上的机器即为 `unreachable`，`detail` 携带 OpenSSH 自己的报错信息。`GET` 从不主动探测，只报告最近一次的结果，因为每探测一台机器都要花费一次 ssh 往返，而列表本身只是配置文本。只有 `POST …/machines/probe` 会付出这些往返开销，而且只针对已安装的机器。
+
 ### 已连接机器的 API
 
-已连接机器的 API 可以通过本服务器 origin 上的 `/server/<machineId>/api/…` 访问。请求经由本服务器与那台机器之间唯一的那条会话、由它的种类拨通，绝不另开第二条常驻连接：ssh 走会话内部经由它的 SOCKS 端口的一条通道；WSL 与容器则是一个短命的桥接进程，用装好的程序自带的 Node 运行。
+已连接机器的 API 可以通过本服务器 origin 上的 `/server/<machineId>/api/…` 访问。请求经由本服务器与那台机器之间唯一的那条 ssh 会话传输，走的是会话内部经由它的 SOCKS 端口的一条通道，绝不另开第二条连接。
 
-URL 使用机器自身的 id，而不是连接所用的名字（ssh 别名、容器定义的名字）。别名只存在于某个配置文件里，若以别名为准，主机一改名，机器的 URL 就会跟着变。id 采用 base64url 编码，放进路径无需百分号转义。
+URL 使用机器自身的 id，而不是连接所用的 ssh 别名。别名只存在于某个配置文件里，若以别名为准，主机一改名，机器的 URL 就会跟着变。id 采用 base64url 编码，放进路径无需百分号转义。
 
-该代理仅限管理员，且只使用单一身份：请求在对端以那台机器的管理员身份执行，所用会话由本服务器凭借自己对那台机器的访问能力签发（在那台机器上执行 `penguin auth token`）。浏览器的 Cookie 不会传到对端，机器上的 Cookie 也不会带回本地。只有 `/api` 会转发，前端仍在本地运行。
+该代理仅限管理员，且只使用单一身份：请求在对端以那台机器的管理员身份执行，所用会话由本服务器凭借自身的 ssh 访问能力签发（在那台机器上执行 `penguin auth token`）。浏览器的 Cookie 不会传到对端，机器上的 Cookie 也不会带回本地。只有 `/api` 会转发，前端仍在本地运行。
 
 到机器的链路可能很慢，所以经它传送的内容要尽量少。本服务器转发每个请求时都以自己的名义向机器询问 `br, gzip`，并在交给调用方之前先解码；调用方的 `Accept-Encoding`、`If-None-Match` 与 `If-Modified-Since` 不会转交，调用方收到的应答按本服务器对 JSON 应答的规则处理（见[概览](#概览)）。本服务器还在内存中保留每项读取最近一次带 `ETag` 的 `GET` `200` JSON 应答（标了 `no-store` 的除外），按机器、发起请求的用户和带查询的路径分开存放。Session 的历史读取——历史流、折叠的正文、记录的图片、Trace 文件的事件与分析——不在其列，即使本服务器的副本答不了、转而询问机器也是如此：这些字节由副本保存。下一次转发同一读取时，`If-None-Match` 带上这枚 `ETag`；机器答 `304`，即以保留的正文逐字节作答——对调用方是一个 `200`。新的应答替换保留的那份。每次读取仍要问机器：机器连不上时，读取照旧失败。超过 2 MiB 的应答不保留，保留总量超过 16 MiB 时最久未用的先丢；机器被移出 Project 或卸载时它的应答一并丢弃；重启或热推送之后从空开始。不发送编码与 `ETag` 的机器，其应答原样转交。
 
@@ -365,13 +376,12 @@ Web App 本身就是聚合读取方：它从 Project 聚合流消费远端机器
 
 ### 拒绝情形
 
-这些拒绝在触及那台机器之前就已判定，每个都有专属错误码：
+这些拒绝在运行任何 ssh 命令之前就已判定，每个都有专属错误码：
 
 - `409` `install_running`、`connect_running`、`job_running`：那台机器已有任务在排队或运行
 - `404` `unknown_machine`
 - `409` `not_installed`：那台机器上没有本服务器安装过的程序（连接、重启、停止、卸载）
 - `409` `no_install_image`
-- `409` `machine_kind_unavailable`：机器的种类在这里没有加载。
 - `409` `self_install`：本服务器不会把自己的构建推送覆盖到自身正在运行的程序目录上。除了 `local` 这一行，指回本主机的别名（例如 `Host localhost` 或本主机的另一个名字）同样会拒绝，前提是某次探测已从它那里读到本服务器自己的 id。
 
 ## 版本与自更新
@@ -450,18 +460,18 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 
 - `PATCH /api/projects/:projectId` 仅限所有者，且只能修改显示名称（1–100 个字符）。Project id 就是它的目录名，永不改变。
 - `DELETE /api/projects/:projectId` 仅限所有者。`default_project` 与 CLI 共享，无法删除：返回 `409` `cannot_delete_default_project`。
-- 成员的写操作仅限所有者。桌面模式下，成员相关路由同样返回 `403 desktop_single_user`；参见[用户管理（仅管理员）](#用户管理仅管理员)。
+- 成员的写操作仅限所有者。
 - `chat-defaults` 对应 `[default_chat]` 配置块：`{agentId?, workspace?, approvalMode?, thinkingLevel?}`。任何成员都可以读取，只有所有者可以替换。PUT 会替换整个块：省略的键清除对应默认值，空请求体则移除整个块。`agentId` 必须指向 Project 中已存在的 Agent（否则返回 `400` `unknown_agent`）。`workspace` 只是预填值，创建 Session 时才会校验；留空表示临时 Workspace。`thinkingLevel` 用作未在自身配置里设置思考等级的 Agent 的兜底值，不接受 `none`。默认模型不属于这个块，由模型相关路由管理。
-- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
+- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。只有文件里存着 `enabled = true` 时策略才打开；PUT 不带 `enabled` 即存为关闭。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
 
 ### 语义化 id 提议
 
-`POST /api/projects/:projectId/suggest-id` 接收 `{name, kind, taken?}`，返回 `{id, source, reason?}`。`kind` 取 `project`、`agent`、`benchmark`、`org` 或 `channel`，`taken` 是提议必须避开的一批 id。id 输入框旁边的**用 AI 生成**按钮，背后都是这一条路由。
+`POST /api/projects/:projectId/suggest-id` 接收 `{name, kind, taken?}`，返回 `{id, source, reason?}`。`kind` 取 `project`、`agent`、`org` 或 `channel`，或服务端模块经数据槽 `SemanticIdModule.kinds` 贡献的种类；`taken` 是提议必须避开的一批 id。没有模块贡献的种类返回 `400`。id 输入框旁边的**用 AI 生成**按钮，背后都是这一条路由。
 
 - 路径里这个 Project 的默认模型把名称翻译成一个符合该 kind 拼写风格的英文 id（`source: model`）；**新建 Project** 对话框借用的是打开它时所在的那个 Project。回答没有得出 id 时，会带着明确的格式要求再问模型一次。
 - 没有配置模型，或两次回答都不可用时，改用名称生成的 ASCII slug（`source: fallback`）。
-- 两条路径都生成不出 id 时，给出一个带日期的占位 id（`source: placeholder`），`reason` 为 `no_default_model`、`model_failed`、`unusable_answer` 或 `no_ascii`：`project_<yyyymmdd>`、`agent_<yyyymmdd>`、`benchmark-<yyyymmdd>`、`co_org_<yyyymmdd>` 或 `ch_channel_<yyyymmdd>`；非管理员的 Project id 前面还带用户名。
-- 各个 kind 的差别只有三处：id 的形状、服务端自己要避开的 id，以及谁可以请求。`project` 对管理员是 snake_case，对其他人是 `<username>-<后缀>`，要避开服务器上的每一个 Project id；`agent` 是 snake_case，要避开这个 Project 的 Agent；`benchmark` 是 kebab-case，要避开这个 Project 的 Benchmark，且仅限所有者；`org` 和 `channel` 带 `co_`、`ch_` 前缀，回答里已有前缀时不会重复添加，公司模式关闭时返回 `404` `company_mode_off`。其余情况下调用者必须是这个 Project 的成员。
+- 两条路径都生成不出 id 时，给出一个带日期的占位 id（`source: placeholder`），`reason` 为 `no_default_model`、`model_failed`、`unusable_answer` 或 `no_ascii`：`project_<yyyymmdd>`、`agent_<yyyymmdd>`、贡献的种类为 `<kind>-<yyyymmdd>`、`co_org_<yyyymmdd>` 或 `ch_channel_<yyyymmdd>`；非管理员的 Project id 前面还带用户名。
+- 各个 kind 的差别只有三处：id 的形状、服务端自己要避开的 id，以及谁可以请求。`project` 对管理员是 snake_case，对其他人是 `<username>-<后缀>`，要避开服务器上的每一个 Project id；`agent` 是 snake_case，要避开这个 Project 的 Agent；贡献的种类是 kebab-case（字母、数字、`_` 与 `-`，至多 100 个字符），要避开该贡献报告为已占用的 id，贡献写明 `access: "owner"` 时仅限所有者；`org` 和 `channel` 带 `co_`、`ch_` 前缀，回答里已有前缀时不会重复添加，公司模式关闭时返回 `404` `company_mode_off`。其余情况下调用者必须是这个 Project 的成员。
 - 服务端自己要避开的，是该 kind 的创建路由会以「已占用」拒绝的那些名称，包括任何列表都不显示的残留目录。它们不会进入提示词；发生冲突时只会加上 `_2` / `-2` 后缀。核心词因为以数字开头或只有一个字符而被该 kind 的规则拒绝时，会放到这个 kind 的名词后面再试一次（`3D Viewer` → `agent_3d_viewer`）。
 - 名称翻译不出来时路由也不会失败，因此请求 id 的对话框总能拿到结果。模型侧的每一次失败都会记录为 `id_suggest_failed` 错误，`org` 和 `channel` 记在 `organization` 来源下，其余记在 `id_suggest` 下。这次补全关闭思考运行，使用共享的元请求预算，不属于任何 Session，也不计量。
 
@@ -477,10 +487,13 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | POST | `/api/projects/:projectId/models/sync-presets` | 按内置目录**同步新增模型**或**恢复默认**：`{mode: add\|restore}` → 模型表，外加 `added` 与 `restored` 计数 |
 | GET | `/api/projects/:projectId/models/balance?provider=<分组>` | 用分组密钥（没有时用其端点允许的环境变量）查询分组的账户余额（`force=1` 跳过一分钟缓存）：`{ok, provider, amount?, currency?, error?, fetchedAt, …}` |
 | PUT | `/api/projects/:projectId/models/default` | 设置默认模型：`{provider, modelId}` → `{defaultModel}` |
+| GET | `/api/projects/:projectId/models/tool-bindings` | 已加载插件声明的工具模型绑定：`{bindings: [{key, title, package, model?, candidates}]}`——`candidates` 是该绑定接受的已配置模型 |
+| PATCH | `/api/projects/:projectId/models/tool-bindings` | 仅所有者。绑定一个键，或以 `model: null` 解除：`{key, model}` → 绑定列表；没有插件声明的键答 `404 unknown_binding`，绑定不接受的模型答 `400 model_not_accepted` |
 | POST | `/api/projects/:projectId/models/test` | 测试连通性：`{provider, modelId, …}` → `{ok, latencyMs?, message?}` |
 | POST | `/api/projects/:projectId/models/detect` | 检测自定义 base URL 使用的协议 |
 | POST | `/api/projects/:projectId/models/list` | 列出端点提供的模型 id，供添加分组时导入 |
 | POST | `/api/projects/:projectId/models/detect-vision` | 探测模型是否接受图片 |
+| POST | `/api/projects/:projectId/models/detect-audio` | 检测模型是否接受音频 |
 
 凡是指定模型的路由都要求完整的 `(provider, modelId)` 组合，不做任何推断：只带一半的请求一律返回 400，绝不会退化为一次查找。在模型引用本身可选的场景（创建 Session、定时任务）里，两个都不填则使用 Project 的默认模型。
 
@@ -489,9 +502,11 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 - `PUT /models` 还会使 Project 缓存的 Session 运行时失效，生效值的语义与 vault 更新相同。已经开始的运行不会切换，但 Project 内任何 Session 的下一个 Task 都会重新加载运行时，读取新的 `api_key` / `base_url`。这条路由还会向 Project 已打开的 Session 通道发布 `credentials_updated` 事件（参见[流式传输（SSE）](#流式传输sse)）。模型响应带有 `updatedAt`，即配置文件的修改时间；Web App 拿它和最近一次认证失败的时间对比，决定那次失败导致禁用的输入框是否继续保持禁用。
 - `PUT /models` 新加入的条目若在厂商分组中、而模型 ID 无法路由，返回 `400` `model_not_routable`；若在只承载自带预置模型的内置分组中，返回 `400` `model_not_addable`。两者都在 `details.provider` 与 `details.modelId` 中给出该条目。
 - `PUT /models/default` 只修改默认模型，无需重发模型表或凭证。这对组合必须指向一条已配置的条目，否则返回 400。已有的 Session 沿用创建时的模型，因此这条路由既不会使运行时失效，也不会发布 `credentials_updated`。
-- `POST /models/detect` 依次探测 `openai-responses`、`ant-messages`、`openai-chat`。先按输入原样尝试 URL（做归一化，去掉粘贴进来的端点路径），再尝试为同一 URL 加上或去掉 `/v1`，并报告第一个命中的协议及提供这个协议的 base URL：`{baseUrl, apiKey?, …}` → `{detected?, baseUrl?, probes}`。
+- `POST /models/detect` 依次探测 `openai-responses`、`ant-messages`、`openai-chat` 和 `google-genai`。先尝试归一化后的 base URL，再尝试为同一 URL 加上或去掉 `/v1`。Google 探测需要通过 `GET /v1beta/models?pageSize=1` 成功读取模型列表。使用 MMSP 或 Vertex 服务账号时，请手动选择协议。请求是 `{baseUrl, apiKey?, …}`，响应是 `{detected?, baseUrl?, probes}`。
 - `POST /models/list` 返回端点在检测到的协议下提供的模型 id：`{baseUrl, clientType, apiKey?}` → `{ok, models?, unsupported?, message?}`。
 - `POST /models/detect-vision` 用这个模型的凭证发送一张 1x1 图片，这是一次真实计费的补全请求：`{provider, modelId, apiKey?, baseUrl?, clientType?}` → `{outcome: supported|unsupported|failed, message?}`。
+- `POST /models/detect-audio` 沿用视觉检测的请求参数和结果字段。项目所有者可发送一段合成 WAV 进行检测，可能产生费用。检测不写入配置。
+- 用 `PUT /models` 新增自定义模型时，可通过布尔字段 `audioInput` 声明音频能力。响应中的只读字段 `audio` 表示当前连接是否支持音频输入。
 
 ### 签发供应商 API key
 
@@ -577,7 +592,7 @@ flow id 指向的流程不存在时返回 `404 platform_auth_flow_not_found`。`
 
 - `GET /agents` 给每个 Agent 带上 `author`（`user`、`agent` 或 `company`；配置里没有时视为 `user`）。Project 中某个组织的员工若配置里没有 `author`，列表第一次被读取时会为它写入 `author: company`。这是为该字段出现之前创建的 Agent 做的一次性迁移。
 - `POST /agents` 接受 `{agentId, name?, description?, author?, plugins?, skillsDirectory?, directorySkills?}`，返回 201 和 `{agent}`。`author` 缺省为 `user`，`user`、`agent`、`company` 以外的取值返回 400。`plugins` 指定要预装的插件库插件；遇到未知名称会拒绝请求，且不会创建 Agent 目录。`skillsDirectory` 和 `directorySkills` 从用户选择的目录导入 Skill（参见 [Session 创建与目录浏览](#session-创建与目录浏览)中的 `GET /dir-skills`），两者必须一起发送。
-- `GET …/archive` 返回 `<agentId>-<yyyymmdd>.zip`，即磁盘上的 Agent 目录：`<agentId>/agent_state/…`，以及所选 Session 全部分文件的 `<agentId>/traces/<date>/<session>_<NNN>.jsonl`。查询参数 `skills`、`hooks`、`memory`、`workbenches`、`workbenchData`（各 Workbench 的 `state.json` 与数据文件夹 `<agentId>/app/data/<id>/…`）与 `schedules` 取 `0` 或 `1`，除 `schedules` 外缺省都为 `1`；`traces` 取 `none`（缺省）、`last:<N>`（1~500，按最近活跃，Subagent 会话随其父）或 `<yyyy-mm-dd>..<yyyy-mm-dd>`（按日期目录，含两端）。快照排除的内容从不进包：`.vault.toml`、`*.penguin-tmp*`、`.git` 条目，以及 Workbench 的 `.build/` 与 `node_modules/`。Trace 中不少于 8 个字符的 vault 值写作 `[vault:<KEY>]`；配置原样导出，直接写在配置里的凭据也会随包带出。超出导入上限的导出返回 413 `archive_too_large`。
+- `GET …/archive` 返回 `<agentId>-<yyyymmdd>.zip`，即磁盘上的 Agent 目录：`<agentId>/agent_state/…`，以及所选 Session 全部分文件的 `<agentId>/traces/<date>/<session>_<index>.jsonl`。查询参数 `skills`、`hooks`、`memory`、`workbenches`、`workbenchData`（各 Workbench 的 `state.json` 与数据文件夹 `<agentId>/app/data/<id>/…`）与 `schedules` 取 `0` 或 `1`，除 `schedules` 外缺省都为 `1`；`traces` 取 `none`（缺省）、`last:<N>`（1~500，按最近活跃，Subagent 会话随其父）或 `<yyyy-mm-dd>..<yyyy-mm-dd>`（按日期目录，含两端）。快照排除的内容从不进包：`.vault.toml`、`*.penguin-tmp*`、`.git` 条目，以及 Workbench 的 `.build/` 与 `node_modules/`。Trace 中不少于 8 个字符的 vault 值写作 `[vault:<KEY>]`；配置原样导出，直接写在配置里的凭据也会随包带出。超出导入上限的导出返回 413 `archive_too_large`。
 - `POST /agents/import?agentId=<id>&overwrite=1` 的请求体就是文件本身，以 `application/octet-stream` 发送：最大 64MB，解包后至多 512MB、20 000 个条目。id 先取查询参数，没有则取 zip 的顶层目录名；tar.gz 快照包（1.0 之前仍接受）必须带查询参数。id 未被占用时新建 Agent，任何成员都可以。已被占用时返回 409 `agent_exists`（`details.agentId`），除非带 `overwrite=1`：仅 Project 所有者可用（否则 403），先把当前 State 打包为 `snapshots/import-backup-v<version>-<time>-<random>.tar.gz`（即 `backup`）。两种情况都以改名换入包内的 `agent_state/` 并保留 vault；Agent 的 Session、其他 Trace 与 API 密钥都保留。zip 含链接、条目越出顶层目录、名字含控制字符或两个名字只差大小写，或包里没有可读的 `system_config.yaml` 时返回 400，什么也不写。缺 `system_prompt` 的 `system_config.yaml` 叠加在模板配置之上（对象逐键合并，数组与标量整体替换），并按配置写入的同一套校验检查。随后 `traces/` 中的每个 Session 落为该 Agent 的 Session；本安装已有同 id 的跳过，并列在 `sessions.skipped` 中。导入的 Agent 保留其 `system_config.yaml` 里的 `author`（没有时视为 `user`）。
 - `POST …/config/mcp-test` 从本机连接一条 MCP 服务器配置，列出它的工具后断开，不写入任何 Agent State。配置条目格式有误时返回 400。服务器连不上不算 HTTP 错误，照常返回 `{ok: false, error}`。只有当条目与该 Agent 已保存的某个条目完全一致（名称与 `config` 都相同）时，才会像对话连接时一样，从 Agent 的 Vault 填入条目中的 `${KEY}` 引用；Vault 缺键时返回 `{ok: false, error}`，`error` 以 `needs setup:` 开头并列出键名，不会连接任何服务器。新的或改动过、又引用了 Vault 的条目返回 `{ok: false, saveFirst: true, error}`：什么都不填入，也不连接任何服务器，调用方因此无法把 Vault 中的值发往自己指定的地址。先保存条目，再测试。响应从不回显条目内容。
 - `POST …/config/kernel-update` 是 `reset` 的无损版本。它把缺失或仍保持旧默认值的设置标签页升级到当前默认值（记入 `advanced`），完整保留已自定义的标签页（记入 `kept`），并写入新的默认值版本（`kernelVersion`）。
@@ -649,28 +664,27 @@ interface AgentApiKeyInfo {
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/plugins/registry` | 合并后的插件索引：`PluginIndexEntry[]` |
+| GET | `/api/plugins/registry` | 插件索引：`{plugins: PluginIndexEntry[], failures: {source, error}[]}` |
 | GET | `/api/plugins/registry/readme?name=…` | 索引中一个条目的说明文档：`{name, readme}` |
 | GET | `/api/plugins/registry/archive?name=…` | 将本机上一个已列出的包导出为 zip |
-| GET | `/api/plugins/registry/contents?name=…` | 一个名字下列出的全部内容，高版本在前，每份带是否在本机仓、当前这一代是否链接：`{name, contents: [{version, integrity?, stored, linked}]}` |
+| GET | `/api/plugins/market` | 插件市场的编排：`{hero, selected, art, source, popularity?}` |
+| GET | `/api/plugins/market/asset?path=…` | 市场文档列出的一张图片 |
 | GET | `/api/projects/:projectId/plugins/installed` | 该 Project 要求的插件，连同进程的实际运行情况：`{plugins, shipped, file, restartPending}` |
 | POST | `/api/projects/:projectId/plugins/installed` | 仅管理员。按 npm 包名或 https 链接安装插件：`{specifier, machineId?}` |
 | POST | `/api/projects/:projectId/plugins/installed/archive` | 仅管理员。从 zip 安装插件：`{dataBase64, overwrite?}` |
 | PUT | `/api/projects/:projectId/plugins/installed` | 仅管理员。替换整个列表：`{plugins}` |
 | DELETE | `/api/projects/:projectId/plugins/installed?specifier=…` | 仅管理员。从列表中移除一个插件 |
 
-- 索引是一个扁平数组，每个元素是一个版本条目，包含 `name`、`version`、`description`、`authors` 和 `license`，可选 `repository`、`homepage`、`keywords`、`categories`、`updatedAt`、`yanked` 和 `integrity`。条目的 `name` 就是 Project 列表里使用的包名。`integrity` 即该版本在 npm 上的 `dist.integrity`：`sha512-` 加上发布的 tarball 字节的 sha512 的 base64，也就是 `npm view <name>@<version> dist.integrity` 打印的值。本机插件仓以它的前 16 位十六进制存放条目。
-- 索引合并三个来源，形状相同：运行中构建自带的索引（构建时从它打出的包重建，即包旁的 `plugins/index.json`）、本机插件仓，以及已发布的各索引——服务器「插件索引」设置组列表上的地址，随本次发布的那份（固定 tag 上的 release 附件 `releases/download/nightly/index.json`）默认就在列表上。各地址按书写顺序逐个读取、最多每 30 分钟一次。响应是一个扁平数组，每份内容（名称、版本、integrity）一个条目；多个来源列出同一份内容时，按上述顺序保留第一个来源的条目。没有 `integrity` 的条目照列但不可安装，yanked 的条目不列。读不到的来源记入服务端日志、列入 `failures`，只会让列表变短、不会让它变空；但在单个文档**内部**，一行格式错误仍会让那份索引整体失败。地址列表清空时，除内置与本机插件仓外不读任何来源（不发起任何出网请求）。注册表只用于发现，从不导入插件代码。
-- 卡片字段 `descriptionZh`、`shortDescription`、`shortDescriptionZh` 与 `icon` 在包在本机上时，取包自带 `ifaces.json` 中声明的卡片与图标。只发送普通 SVG；远端索引及其历史缓存中的图标一律丢弃。
+- 索引沿用 typst/packages 的 `index.json` 格式：扁平数组，每个元素是一个版本条目，包含 `name`、`version`、`description`、`authors` 和 `license`，可选 `repository`、`homepage`、`keywords`、`categories` 和 `updatedAt`，以及卡片字段 `descriptionZh`、`shortDescription`、`shortDescriptionZh` 和 `icon`（SVG 原文），均可选。包在本机上时，列表改用包自带 `ifaces.json` 中声明的卡片与图标中的这几项，且不发送不是纯 SVG 的图标。已发布的索引不提供 `icon`：Web App 会把 SVG 内联进页面，因此服务端丢弃每个远程条目的 `icon`。条目的 `name` 就是 Project 列表里使用的包名。索引合并多个来源：内嵌在 server 包中的那份，加上服务器「插件索引」设置组列表上的每个 `index.json` 地址——随本次发布的那份（固定 tag 上的 release 附件 `releases/download/nightly/index.json`）默认就在列表上，设置组没有开关：列表本身就是全部配置。按地址书写顺序逐个抓取、最多每 30 分钟一次，合并成一张表时先登记的来源提供整个条目。读不到的来源只会让列表变短、不会让它变空，并会列入 `failures`；但在单个文档**内部**，一行格式错误仍会让那份索引整体失败。清空列表即不读内置以外的任何来源（不发起任何出网请求）。注册表只用于发现，从不导入插件代码。
 - 除索引条目外，列表还为管理员从链接或 zip 安装的每个服务端模块包列出一行，描述取自包自己的 `package.json`。
 - `GET …/readme` 返回包自带的 `README.md`，从本机上的副本读取；没有时 `readme` 为 `null`。列表中没有的名称返回 `404` `not_found`，缺少 `name` 的请求返回 `400` `bad_request`。`GET …/archive` 与插件库的导出路由一样，把本机上一个已列出的包打成 zip 下载；包不在本机上时返回 `404` `plugin_not_here`。
+- `GET /api/plugins/market` 返回市场文档：`hero` 与 `selected` 列出 npm 包名（维护者精选的插件，以及其中可作市场轮播首屏的那些），`art` 按包名给出插件的位图 `icon`、`screenshots`（`{url, thumbUrl?, caption?, captionZh?}`），以及文档为插件选用截图封面时的 `coverShot`（`{url, thumbUrl?}`，即其中一张截图，App 以它代替绘制的封面），每个 `url` 都是本服务端的图片路由。文档的 `coverShot` 以 `src` 指明该条目自己的一张截图，且必须是插件界面的真实截图，不能是美术图。文档中遗留的 `cover` 一律忽略、不予返回：其余封面均由 App 绘制。文档带有 `popularity` 时，它是 `{source, generatedAt, items}`，`items` 按包名给出每个插件的 `{installs, weekly}`；目前这些是**占位数字**（`source: "placeholder"`，以固定种子生成），之后由真实的安装量接口替换（`source: "live"`）。读不懂的该段会被略去，文档其余部分照常应答。文档即社区仓库的 `assets/plugins/market.json`，经与索引相同的镜像规则最多每 30 分钟抓取一次；在它应答之前，以及它不可达、格式错误或 `schema` 不同时，由服务端内置的副本应答，`source` 写明是哪一份（`embedded` 或 `published`）。`PENGUIN_PLUGIN_MARKET=off` 只读内置副本、不发起任何出网请求，填其他值则替换文档的 URL。图片路由只应答当前文档列出的路径，其他路径一律 `404` 且不发起抓取。服务端不随附任何图片：`PENGUIN_PLUGIN_MARKET=off` 时取不到图片。其余情况下图片由服务端从文档旁抓取，字节须为 2 MB 以内的 WebP、PNG 或 JPEG 才会提供，并保存在 `<data root>/.cache/plugin-market/` 下，一天后重新校验，源不可达时从这里提供。取不到的图片返回 `404`。该目录只是缓存：删除它只会让每张图片重新抓取一次。
 - `GET …/installed` 对该 Project 的任何成员开放。`plugins` 的每个元素是 `{specifier, active, builtin, modules, replaces, error?, unsatisfied?}`：`active` 表示进程已加载并运行这个包，`builtin` 表示它随本次构建发布，`modules` 和 `replaces` 是其生成的 `ifaces.json` 声明的节点，`error` 说明它为什么没有运行，例如本机上没有这个包，或加载失败。运行中的构建缺少这个包所依赖的槽位、模块或接口，因而无法完整运行它时，`unsatisfied` 为 `{disabled, reason}`：`disabled` 为 true 表示整个包被停用，此时 `active` 为 false；为 false 表示包仍在运行，只是这份构建没有槽位可接的那部分贡献没有生效。`shipped` 列出构建发布的全部插件包，无论是否被要求。`file` 是保存列表的文件名。已列出的插件既没有运行、也没有加载失败、也不属于 `unsatisfied` 时，`restartPending` 为 true，重启服务器即可解决。Project 的 `.project_config.toml` 无法读取时返回 `400` `invalid_plugins_file`。
-- 写操作返回与 GET 相同的响应体；安装还会附带 `installed: {name, version, library, modules, unchanged?}`，说明装到服务端的是什么。`POST` 接受 npm 包名，可带版本、范围或标签（`@scope/name@^1.2`），或 npm 能直接获取的 https 链接：git 仓库（`https://github.com/o/r`、`git+https://…`、`github:o/r#tag`）或 tarball。路径、`file:`、`http:` 和 ssh 链接、链接中带凭据、包名后的 `npm:` 或 `file:` 别名，以及指向 GitHub 仓库中某个文件夹或文件的链接（`…/tree/…`、`…/blob/…`），都会在运行 npm 之前以 `400` `bad_request` 拒绝。从链接安装会获取管理员给出的任意 https 地址，包括内网地址：npm 在服务端、在它所在的网络里运行。安装后，与构建自带的服务端模块同名的包会被重新卸载，并以 `409` `plugin_shipped` 拒绝（它会替换掉所有 Project 的这个模块）；不是插件的包以 `400` `not_a_plugin` 拒绝。此时它的安装脚本已经运行过，错误信息会说明这一点。构建自带的插件直接加入列表，不下载；其他来源通过 npm 安装到插件库前缀，并复制到内容仓；按 registry 名称下载的内容先校验再安装。npm 拒绝时返回 `400` `plugin_install_failed`，附 npm 的首条错误。装上的内容决定列表怎么写：服务端模块包会加入列表——从链接安装的只加入本机自己的 `[plugins.<machineId>]` 表，因为另一台机器拿到它的包名后，会从 npm 仓库取回同名的任意一个包——只含 Skill、钩子或 MCP 服务器的包进入插件库，不加入列表。`PUT` 只发送名称，留在列表中的名称保留文件为它记录的要求。`DELETE` 从列表中移除该名称；没有任何 Project 再为本机要求它时，从前缀中卸载这个包。
-- `POST …/installed/archive` 安装上传 zip 中的包目录：`package.json` 位于 zip 根目录或唯一的顶层目录内，带合法的 npm 包名（去掉 scope 后须是插件名）和发行版本号，不含 `node_modules/`，内容须是插件——带 `skills/`、`hooks/` 或 `penguin.mcp_servers` 中的 MCP 服务器且插件库能原样读取，或带服务端模块的 `ifaces.json`。上限为 zip 14 MB、2,000 个文件、单个文件 5 MB、合计 50 MB，在解压任何内容之前检查（`413` `plugin_too_large`）；其他问题返回 `400` `plugin_archive_invalid`。服务端用 `npm pack --ignore-scripts` 打包这些文件，再安装生成的 tarball，并把它保存在前缀的 `archives/` 中。zip 中不能带 `.npmrc`（打包时它会配置 npm）；与构建自带的服务端模块同名的包会在安装任何内容之前以 `409` `plugin_shipped` 拒绝。已安装同一版本时返回 `200` 并带 `unchanged`；已安装其他版本时，不带 `overwrite: true` 会返回 `409` `plugin_exists`。从 zip 安装的服务端模块包只加入本机的表。
-- `POST …/installed/archive` 安装上传 zip 中的包目录：`package.json` 位于 zip 根目录或唯一的顶层目录内，带合法的 npm 包名（去掉 scope 后须是插件名）和发行版本号，不含 `node_modules/`，并带 `ifaces.json`：包须已构建（没有它的 zip 会被拒绝，并提示以 `penguin-gen-ifaces` 构建），其表须向插件库贡献插件库能原样读取的 Skill、钩子包、MCP 服务器或 Workbench，或列出服务端模块。上限为 zip 14 MB、2,000 个文件、单个文件 5 MB、合计 50 MB，在解压任何内容之前检查（`413` `plugin_too_large`）；其他问题返回 `400` `plugin_archive_invalid`。服务端用 `npm pack --ignore-scripts` 打包这些文件，再安装生成的 tarball，并把它保存在前缀的 `archives/` 中。zip 中不能带 `.npmrc`（打包时它会配置 npm）；与构建自带的服务端模块同名的包会在安装任何内容之前以 `409` `plugin_shipped` 拒绝。已安装同一版本时返回 `200` 并带 `unchanged`；已安装其他版本时，不带 `overwrite: true` 会返回 `409` `plugin_exists`。从 zip 安装的服务端模块包只加入本机的表。
+- 写操作返回与 GET 相同的响应体；安装还会附带 `installed: {name, version, library, modules, unchanged?}`，说明装到服务端的是什么。`POST` 接受 npm 包名，可带版本、范围或标签（`@scope/name@^1.2`），或 npm 能直接获取的 https 链接：git 仓库（`https://github.com/o/r`、`git+https://…`、`github:o/r#tag`）或 tarball。路径、`file:`、`http:` 和 ssh 链接、链接中带凭据、包名后的 `npm:` 或 `file:` 别名，以及指向 GitHub 仓库中某个文件夹或文件的链接（`…/tree/…`、`…/blob/…`），都会在运行 npm 之前以 `400` `bad_request` 拒绝。从链接安装会获取管理员给出的任意 https 地址，包括内网地址：npm 在服务端、在它所在的网络里运行。安装后，与构建自带的服务端模块同名的包会被重新卸载，并以 `409` `plugin_shipped` 拒绝（它会替换掉所有 Project 的这个模块）；不是插件的包以 `400` `not_a_plugin` 拒绝。此时它的安装脚本已经运行过，错误信息会说明这一点。构建自带的插件直接加入列表，不下载；其余的先用 `npm install` 装进数据根目录的 `plugins/` 前缀，npm 拒绝时返回 `400` `plugin_install_failed`。装上的内容决定列表怎么写：服务端模块包会加入列表——从链接安装的只加入本机自己的 `[plugins.<machineId>]` 表，因为另一台机器拿到它的包名后，会从 npm 仓库取回同名的任意一个包——只含 Skill、钩子或 MCP 服务器的包进入插件库，不加入列表。`PUT` 只发送名称，留在列表中的名称保留文件为它记录的要求。`DELETE` 从列表中移除该名称；没有任何 Project 再为本机要求它时，从前缀中卸载这个包。`PUT` 或 `DELETE` 若会让本服务端不再为该 Project 运行提供应用中心系统应用的内置插件，返回 `409` `system_app_module_locked`，不写入任何内容。
+- `POST …/installed/archive` 安装上传 zip 中的包目录：`package.json` 位于 zip 根目录或唯一的顶层目录内，带合法的 npm 包名（去掉 scope 后须是插件名）和发行版本号，不含 `node_modules/`，并带 `ifaces.json`：包须已构建（没有它的 zip 会被拒绝，并提示以 `penguin-kit build` 构建），其表须向插件库贡献插件库能原样读取的 Skill、钩子包、MCP 服务器或 Workbench，或列出服务端模块。上限为 zip 14 MB、2,000 个文件、单个文件 5 MB、合计 50 MB，在解压任何内容之前检查（`413` `plugin_too_large`）；其他问题返回 `400` `plugin_archive_invalid`。服务端用 `npm pack --ignore-scripts` 打包这些文件，再安装生成的 tarball，并把它保存在前缀的 `archives/` 中。zip 中不能带 `.npmrc`（打包时它会配置 npm）；与构建自带的服务端模块同名的包会在安装任何内容之前以 `409` `plugin_shipped` 拒绝。已安装同一版本时返回 `200` 并带 `unchanged`；已安装其他版本时，不带 `overwrite: true` 会返回 `409` `plugin_exists`。从 zip 安装的服务端模块包只加入本机的表。
+- 在没有 npm 的服务端上（node 旁边没有，`PATH` 上也没有），按包名的 `POST`、它落到索引渠道的回退、`POST …/archive` 与 `DELETE` 对这样的包不经 npm 也能进行：没有声明 `dependencies`、`optionalDependencies`、`bundleDependencies` 或非可选的 `peerDependencies`，没有 `preinstall`、`install` 或 `postinstall` 脚本，也不带 `binding.gyp`。服务端读取包的 registry 文档（先「插件源」设置的 registry，再「插件镜像」），解包之前按 `dist.integrity` 的 sha512 校验 tarball，只写入普通文件，并照 npm 的写法把安装记入前缀的 `package.json`。zip 只安装 `npm pack` 会发布的文件（`files` 字段、各目录的 `.npmignore` 或其 `.gitignore`、npm 默认忽略的名称，以及 `bin` 与 `main`），由服务端打包存入 `archives/`；release 渠道的资产同样留在 `archives/`，日后运行 npm 时不必再去获取。重定向只跟随到 https，或本机回环之内。其他包和任何链接都返回 `400` `plugin_install_failed`，说明原因并提示安装 Node.js。有 npm 的服务端照旧全部交给 npm。
 - 写操作无需重启即可生效：App 围绕新列表[自行重组](/server-boot#重组)，效果与热替换相同。所有 Project 中正在进行的 Agent 运行都会被中止，因为所有 Project 共用同一棵模块树。新 App 启动失败时，改动会被撤销，之前的 App 随之恢复。
-- 列表就是 Project 的 `.project_config.toml` 中的 `[plugins]` 表（见 [Project 配置](/configuration#project-配置)）。条目是版本范围（`"@scope/name" = "^1"`，`"*"` 表示任意），或 `{ version = "…", integrity = "…" }` 以钉住一份内容。激活按钉住的条目取、不取其他；只写范围的，取插件仓里满足它的最高版本。进程加载所有 Project 表的并集，因此任何一个 Project 要求的插件，都会为所有 Project 加载。
-- 按 registry 名称下载时，先选择目录条目：指定的 `integrity`，或版本范围内的最高版本。在可见安装之前比对 npm 为所下载 tarball 记录的 integrity；不符返回 `400` `plugin_integrity_mismatch`，无条目或条目没有完整性值返回 `400` `plugin_not_installable`。提供 `integrity` 会把 Project 需求固定到该内容。从库前缀卸载不删除已存储内容或激活代。
+- 列表就是 Project 的 `.project_config.toml` 中的 `[plugins]` 表（见 [Project 配置](/configuration#project-配置)）。进程加载所有 Project 表的并集，因此任何一个 Project 要求的插件，都会为所有 Project 加载。
 
 ## 插件提供的语言
 
@@ -711,18 +725,18 @@ interface AgentApiKeyInfo {
 
 ## 插件提供的 CLI 命令
 
-插件可以向 `penguin` CLI 贡献命令。命令与插件的其他部分一起住在 server 的模块树里，因此知道它们的是 server，CLI 通过两条路由触达：一条列出，另一条运行。列出对任何已登录用户开放；运行插件的代码是管理员操作。
+插件可以向 `penguin` CLI 贡献命令。命令与插件的其他部分一起住在 server 的模块树里，因此知道它们的是 server，CLI 通过两条路由触达：一条列出，另一条运行。列出对任何已登录用户开放。运行命令是管理员操作，除非命令声明 `access: "member"`：这时该次运行所在 Project 的任何成员都能运行它，非管理员的运行只含该包的成员命令（其余命令答 `403 admin_required`）。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/cli/commands` | 每条插件命令，连同所属包：`{commands: [{package, key, summary}]}`——`key` 是命令路径（`a.b.c` 等价于 `penguin a b c ARGS`），`summary` 每种语言一行 |
-| POST | `/api/cli/commands/run` | 仅管理员。将 `args` 对一个包的命令解析，应答它们打印的内容与退出码 |
+| GET | `/api/cli/commands` | 每条插件命令，连同所属包：`{commands: [{package, key, summary, access, files?}]}`——`key` 是命令路径（`a.b.c` 等价于 `penguin a b c ARGS`），`summary` 每种语言一行，`access` 为 `admin` 或 `member`，`files` 列出终端读取并发送其文件的选项（`read`），以及终端保存交回文件所用的选项（`write`） |
+| POST | `/api/cli/commands/run` | 将 `args` 对一个包中调用方可运行的命令解析，应答它们打印的内容、退出码与交回的文件 |
 
-运行请求是 `{package, args, language, prog}`：`package` 是列表所示名称的插件包，`args` 是本应跟在程序名之后的参数，`language`（`"en"` 或 `"zh"`）用于 summary 与命令自己的输出，`prog` 是用法行打印的程序名（`penguin`，或 `penguin exec <插件>`）。应答是 `{exitCode, stdout, stderr}`。
+运行请求是 `{package, args, language, prog, projectId?, sessionId?, files?}`：`package` 是列表所示名称的插件包，`args` 是本应跟在程序名之后的参数，`language`（`"en"` 或 `"zh"`）用于 summary 与命令自己的输出，`prog` 是用法行打印的程序名（`penguin`，或 `penguin exec <插件>`）。`projectId` 与 `sessionId` 是调用方上下文：server 校验调用方能看到该 Project（否则 `404`）、该 Session 属于这个 Project（否则 `404 session_not_found`），成员命令必须有 Project（否则 `400 project_required`）。声明 `requiresProjectListing` 的命令只在该 Project 为本机列出了其插件时运行（否则 `403 plugin_not_enabled`）。声明 `tokenCaller: "session-driver"` 的命令，对本机 API token 以所指 Session（子 Agent 的 Session 取其根 Session）中正在进行的运行的发起者——一位已登录的人——的身份运行，并改为检查此人对该 Project 的访问权，而不是 token 的：没有 `sessionId` 答 `403 session_required`；没有运行在进行、运行不是已登录的人发起的（token、无人署名的定时任务、Agent API、公司模式、目标模式）、运行被他人插话过，或驱动者不能打开该 Project，答 `403 driver_unknown`。人自己的登录从不被替换，其余命令一律把 token 视为管理员。Session 由调用方指明，因此 Agent 可以借用它所指明的 Project 中另一个 Session 里正在进行的运行的发起者——在每个 Session 有自己的凭据之前，这是已知的局限。`files` 是 `[{value, name, data}]`，终端为 `read` 选项读取的每个文件一项，按选项值原样为键，字节为 base64；它们计入请求体上限。应答是 `{exitCode, stdout, stderr, files?}`，其中 `files` 为 `[{name, mimeType?, data}]`——只含文件名，总计至多 64 MiB。
 
 每次运行都只用被点名包的命令新建一个命令程序：每条命令位于其 key 定位的节点上、以所请求语言的 summary 作描述，`args` 对这个程序解析。无参数时打印该包的帮助并以 0 退出；用法错误按 commander 的原样报出、带 commander 自己的退出码；命令自身失败以退出码 1 返回、消息在 stderr 上。输出是缓冲的，不作流式传输：命令通过 context 写下的一切，以及程序为帮助与用法错误打印的一切，在运行结束时随应答一次到达。一次运行不会波及 server——失败的命令不影响 server 与它的其他路由。
 
-错误：调用者非管理员时 `403` `admin_required`，请求体形状不符时 `400` `bad_request`，没有该名称的插件贡献 CLI 命令时 `404` `unknown_package`。
+错误：调用者非管理员时 `403` `admin_required`，以及上述 `403` `plugin_not_enabled`、`session_required` 与 `driver_unknown`，请求体形状不符时 `400` `bad_request`，没有该名称的插件贡献 CLI 命令时 `404` `unknown_package`。
 
 CLI 自己就按这份列表分派：首个词不属于 CLI 自有命令时，与列表中的 key 比对，恰有一个包命中即运行，两个及以上命中则逐候选报出一行 `penguin exec <包>:<id> …`——见 [penguin exec](/cli#penguin-exec)。
 
@@ -743,26 +757,33 @@ CLI 自己就按这份列表分派：首个词不属于 CLI 自有命令时，�
 
 ## Benchmark
 
-Benchmark 属于 Project，不属于某个 Agent：一个 Benchmark 可以评估任意多个 Agent，每次评估都会记录它测试的 Agent（`agentId`；没有对应 Agent 的记录为 `null`）。汇总中的 `agentIds` 按这些 Agent 首次出现的顺序排列。下面的路径同样省略了 `/api/projects/:projectId` 前缀。
+Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它的处理器提供，挂在装有该工作台的 Agent 的工作台接口下：`/api/projects/:projectId/agents/:agentId/workbenches/benchmark/api/`（新 Project 为 `default_agent`）。下面的路径省略了这个前缀。Project 的任何成员都可以调用每一条路由。每个装有该工作台的 Agent 各有一套 Benchmark，存放在这个工作台的数据目录里。在一个工作台内，一个 Benchmark 可以评估任意多个 Agent，每次评估都会记录它测试的 Agent（`agentId`；没有对应 Agent 的记录为 `null`）。汇总中的 `agentIds` 按这些 Agent 首次出现的顺序排列。
+
+> [!WARNING]
+> **不兼容变更。** Project 级的路由 `/api/projects/:projectId/benchmarks…` 已删除。工作台路由接受相同的请求，给出相同的应答与错误码，客户端改换前缀即可迁移，创建与删除也不再要求所有者身份。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/benchmarks` | Benchmark 的分数数据 |
-| POST | `/benchmarks` | 手动创建 Benchmark（仅所有者） |
-| DELETE | `/benchmarks/:benchmarkId` | 删除 Benchmark 目录，包括其中的题目、清单和计分板（仅所有者；返回 204，不存在时返回 404） |
-| POST | `/benchmarks/archive` | 从 zip 导入一个 Benchmark 包：`{dataBase64, overwrite?, origin?}` → 201 `{benchmark}`（任意成员） |
-| GET | `/benchmarks/:benchmarkId/archive` | 把已发布 Benchmark 的包导出为 zip（任意成员） |
-| GET | `/benchmarks/:benchmarkId/cases` | Benchmark 的题目：每道题的 id 和题干 README 的标题。评分标准永远不会返回 |
+| POST | `/benchmarks` | 手动创建 Benchmark |
+| DELETE | `/benchmarks/:benchmarkId` | 删除 Benchmark 目录，包括其中的题目、清单和计分板（返回 204，不存在时返回 404） |
+| POST | `/benchmarks/archive` | 从 zip 导入一个 Benchmark 包：`{dataBase64, overwrite?, origin?}`，或以 zip 本身为请求体并带 `?overwrite=1` → 201 `{benchmark}` |
+| GET | `/benchmarks/:benchmarkId/archive` | 把已发布 Benchmark 的包导出为 zip |
+| GET | `/benchmarks/:benchmarkId/cases` | Benchmark 的题目：每道题的 id 和题干 README 的标题；带 `?page=` 时每次读五道，并附 `total`。评分标准永远不会返回 |
 | GET | `/benchmarks/:benchmarkId/cases/:caseId/files` | 浏览一道题的 `statement/` 目录 |
 | GET | `/benchmarks/:benchmarkId/cases/:caseId/files/content` | 读取题干中的一个文件（`?path=`、`?preview=1`、`?download=1`） |
 | GET | `/benchmarks/:benchmarkId/cases/:caseId/rubric/files` | 浏览一道题的 `rubric/` 目录 |
 | GET | `/benchmarks/:benchmarkId/cases/:caseId/rubric/files/content` | 读取评分标准中的一个文件，参数与上一条相同 |
+| POST | `/prompt` | 任务要发出的请求：`{kind, …}` → `{prompt, skills, required}`；`GET /prompt?kind=…` 以查询串接受同样的字段 |
+| GET / POST | `/tasks` | 工作台页面发起的任务，从新到旧（`?benchmarkId=` 筛选）/ 记录一条：`{sessionId, kind, benchmarkId?, agentId, approvalMode}` → 201 `{task}` |
 
-- `GET /benchmarks` 只列出含有 `benchmark_config.toml` 的目录；评估过程中删除 Benchmark 留下的目录没有这个文件，因此不会出现在列表里。每个条目都带 `status`（Skill 还在构建 Benchmark 时为 `draft`，校准未能完成时为 `failed`，其余情况为 `published`），清单里有的话还带日期版本 `version` 与来源 `origin`（`{kind, url?, ref?, path?, importedAt?}`，`kind` 取 `builtin`、`manual`、`agent`、`git`、`zip` 之一）；早先版本写下的清单两者都没有。清单不可用的 Benchmark 以目录名列出，按 `failed` 处理，带 `manifestError`（`{code, message}`，`code` 为 `benchmark_manifest_invalid` 或 `benchmark_id_mismatch`），不带 `version` 与 `origin`。文件系统层面读不了清单时，请求失败。
-- `POST /benchmarks` 接受 `{id, title, description?, runs?, cases: [{id, title, statement, rubric}]}`，返回 201 和 `{benchmark}`。服务器会写入 `benchmark_config.toml`（含 `id`、`status = "published"`、当天的第一个版本与来源 `manual`）、一份 `evaluations: []` 的 `scoreboard.yaml`，以及每道题的 `statement/README.md`（以 title 为标题）和 `rubric/README.md`。id 的字符规则与 Agent id 相同，题目 id 以 `CASE-` 开头。如果目录已存在，路由返回 409 `benchmark_exists`。
-- `POST /benchmarks/archive` 接受不超过 14MB 的 zip，`benchmark_config.toml` 与各个 `CASE-*` 目录放在 zip 根目录，或放在唯一一个以清单 `id` 命名的顶层目录里；清单放在根目录时没有目录替它命名，必须写明 `id`。顶层另有别的东西（包括 `scoreboard.yaml` 与 `.jobs/`）、顶层有以 `.` 开头的条目、含符号链接、条目名含控制字符或与另一条目只差大小写、某道题缺少 `statement/README.md` 或 `rubric/README.md`、清单会被列表判为不可用，或超出服务端写入时的上限（标题 1 到 200 个字符、描述不超过 2,000 个字符、每题运行次数不超过 1,000）时，返回 400（`benchmark_archive_invalid`、`benchmark_case_invalid` 或清单自己的错误码）；`status` 不是 `published` 时返回 400 `benchmark_not_published`。超过 14MB、1000 个文件、单个文件 5MB 或合计 20MB 时返回 413 `benchmark_too_large`。服务器原样写入各题，清单写明 `id`、来源改写为 `{kind: "zip", imported_at}`、版本保持包里的值（包里没有就不带版本），并写入一份 `evaluations: []` 的 `scoreboard.yaml`。请求若用 `origin: {kind: "git", url, ref, path}` 指明包所取自的仓库文件夹（http(s) 链接、它解析到的 40 位提交号与文件夹路径），来源改记为带这些字段与 `imported_at` 的 `git`；其他形式的 `origin` 返回 400。id 已被占用时返回 409 `benchmark_exists`（`details.benchmarkId` 给出该 id），除非 `overwrite` 为 true——覆盖会替换整个目录，连同记分板与 `.jobs/`。`.jobs/` 里有还没有 `result.json` 的 trial，或有为 trial 打包的被测 Agent State（`*.agent-state.tar.gz`）时，评估仍在往那里写，覆盖改为返回 409 `benchmark_busy`。
+- `GET /benchmarks` 返回 `{benchmarks, dir}`：`dir` 是数据目录的绝对路径，每个条目另带自己的绝对路径 `dir`。它只列出含有 `benchmark_config.toml` 的目录；评估过程中删除 Benchmark 留下的目录没有这个文件，因此不会出现在列表里。每个条目都带 `status`（Skill 还在构建 Benchmark 时为 `draft`，校准未能完成时为 `failed`，其余情况为 `published`），清单里有的话还带日期版本 `version` 与来源 `origin`（`{kind, url?, ref?, path?, importedAt?}`，`kind` 取 `builtin`、`manual`、`agent`、`git`、`zip` 之一）；早先版本写下的清单两者都没有。清单不可用的 Benchmark 以目录名列出，按 `failed` 处理，带 `manifestError`（`{code, message}`，`code` 为 `benchmark_manifest_invalid` 或 `benchmark_id_mismatch`），不带 `version` 与 `origin`。文件系统层面读不了清单时，请求失败。
+- `POST /benchmarks` 接受 `{id, title, description?, runs?, cases: [{id, title, statement, rubric}]}`，返回 201 和 `{benchmark}`。处理器会写入 `benchmark_config.toml`（含 `id`、`status = "published"`、当天的第一个版本与来源 `manual`）、一份 `evaluations: []` 的 `scoreboard.yaml`，以及每道题的 `statement/README.md`（以 title 为标题）和 `rubric/README.md`。id 的字符规则与 Agent id 相同，题目 id 以 `CASE-` 开头。如果目录已存在，路由返回 409 `benchmark_exists`。
+- `POST /benchmarks/archive` 接受不超过 14MB 的 zip，`benchmark_config.toml` 与各个 `CASE-*` 目录放在 zip 根目录，或放在唯一一个以清单 `id` 命名的顶层目录里；清单放在根目录时没有目录替它命名，必须写明 `id`。顶层另有别的东西（包括 `scoreboard.yaml` 与 `.jobs/`）、顶层有以 `.` 开头的条目、含符号链接、条目名含控制字符或与另一条目只差大小写、某道题缺少 `statement/README.md` 或 `rubric/README.md`、清单会被列表判为不可用，或超出处理器写入时的上限（标题 1 到 200 个字符、描述不超过 2,000 个字符、每题运行次数不超过 1,000）时，返回 400（`benchmark_archive_invalid`、`benchmark_case_invalid` 或清单自己的错误码）；`status` 不是 `published` 时返回 400 `benchmark_not_published`。超过 14MB、单个文件 5MB 或合计 20MB 时返回 413 `benchmark_too_large`。处理器原样写入各题，清单写明 `id`、来源改写为 `{kind: "zip", imported_at}`、版本保持包里的值（包里没有就不带版本），并写入一份 `evaluations: []` 的 `scoreboard.yaml`。请求若用 `origin: {kind: "git", url, ref, path}` 指明包所取自的仓库文件夹（http(s) 链接、它解析到的 40 位提交号与文件夹路径），来源改记为带这些字段与 `imported_at` 的 `git`；其他形式的 `origin` 返回 400。id 已被占用时返回 409 `benchmark_exists`（`details.benchmarkId` 给出该 id），除非 `overwrite` 为 true——覆盖会替换整个目录，连同记分板与 `.jobs/`。`.jobs/` 里有还没有 `result.json` 的 trial，或有为 trial 打包的被测 Agent State（`*.agent-state.tar.gz`）时，评估仍在往那里写，覆盖改为返回 409 `benchmark_busy`。
 - `GET /benchmarks/:benchmarkId/archive` 的文件名为 `<id>-v<version>.zip`（没有版本的 Benchmark 为 `<id>.zip`），内容是磁盘上原样的 `<id>/benchmark_config.toml` 与全部 `CASE-*` 子树，不含记分板、`.jobs/`、其他以 `.` 开头的条目与符号链接；这个 zip 可以原样经 `POST /benchmarks/archive` 导回。每个条目都带同一个固定时间，未改动的 Benchmark 再次导出得到的字节完全相同。`draft` 或 `failed` 的 Benchmark 返回 409 `benchmark_not_published`；清单不可用或超出导入所守上限的返回 409 与清单自己的错误码；不存在的返回 404，超出导入大小上限的返回 413 `benchmark_too_large`。
 - 这些读取文件内容的路由采用与 Workspace 文件相同的内联加固；参见 [Workspace 文件响应](#workspace-文件响应)。
+- `POST /prompt` 接受工作台某个表单的字段，`kind` 取 `create`、`import`、`evaluate`、`optimize` 或 `ask`，`language` 取 `en` 或 `zh`，它本身什么都不发出。`prompt` 写明 Benchmark 的绝对目录；`skills` 是要预选的 Skill，`required` 是任务离不开的那些。任务由页面自己经 `POST …/agents/:agentId/sessions` 与 `POST /api/sessions/:sessionId/tasks` 发起（见 [Session 创建与目录浏览](#session-创建与目录浏览)与 [Task 与插话](#task-与插话)）。也可以用 `GET /prompt`，但较长的请求可能放不进 URL。
+- `GET /tasks` 只返回记录；各个对话的状态从 `GET /api/sessions/:sessionId` 读取。
 
 ## 组织（公司模式）
 
@@ -772,13 +793,14 @@ Benchmark 属于 Project，不属于某个 Agent：一个 Benchmark 可以评估
 | --- | --- | --- |
 | GET / POST | `/` | 列出组织 / 创建组织 |
 | GET / PATCH / DELETE | `/:orgId` | 组织概览 / 修改组织设置 / 删除组织（仅所有者） |
-| GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费 |
+| GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费，以及组织的预算预警与暂停比例 |
 | POST | `/:orgId/employees` | 招聘员工：已有 Agent 或新建 Agent |
 | PATCH / DELETE | `/:orgId/employees/:agentId` | 修改员工 / 将员工移出组织 |
 | GET / POST | `/:orgId/employees/:agentId/desk` | 工位会话（缺失时自动打开）/ 续期后的工位会话 |
 | GET / PUT | `/:orgId/handbook` | 手册索引（`handbook/README.md`） |
 | GET | `/:orgId/handbook/files` | 知识库文件，索引排在最前 |
 | GET / PUT / DELETE | `/:orgId/handbook/files/<path>` | 按相对路径访问单个文档；索引不可删除 |
+| GET | `/:orgId/file?path=<引用的路径>` | 组织消息里引用的文件，只读：须在手册、公共工作区或某位员工的工作区内，Project 配置和 Agent vault 一律拒绝 |
 | GET / POST | `/:orgId/calendar` | 全体员工的事件和运行状态 / 创建事件 |
 | GET / PUT / DELETE | `/:orgId/calendar/:agentId/:name` | 单个事件 |
 | GET / POST | `/:orgId/tickets` | 按列组织的看板，附无法解析的文件 / 创建工单 |
@@ -788,14 +810,14 @@ Benchmark 属于 Project，不属于某个 Agent：一个 Benchmark 可以评估
 | POST | `/:orgId/tickets/:ticketId/unblock` | 解除阻塞 |
 | POST | `/:orgId/tickets/:ticketId/progress` | `{text}`：向 `## Progress` 追加一句纯文本 |
 | POST | `/:orgId/tickets/:ticketId/start` | `{agentId?, message?, workspace?}` → 202 `{sessionId}`：启动工单会话 |
-| POST | `/:orgId/tickets/:ticketId/attach` | `{sessionId, callerSessionId?, agentId?}`：把已有会话登记为贡献会话；`sessionId` 是要挂接的会话，另两项指明调用方 |
+| POST | `/:orgId/tickets/:ticketId/attach` | `{sessionId}`：把已有会话登记为贡献会话 |
 | GET / POST | `/:orgId/channels` | 调用者可见的频道，`default_channel` 在最前 / 打开一个频道 |
 | GET / PATCH | `/:orgId/channels/:channelId` | 频道和成员 / 重命名、修改 `purpose`、设置 `archived` |
 | POST | `/:orgId/channels/:channelId/members` | `{principal}`：添加成员 |
 | DELETE | `/:orgId/channels/:channelId/members/:principal` | 移除成员 |
 | GET / POST | `/:orgId/channels/:channelId/messages` | 一天的消息，附调用者的未读数和提及数 / 发送消息 |
 | POST | `/:orgId/channels/:channelId/read` | `{upTo}`：调用者在此频道的已读游标 |
-| GET | `/:orgId/finance` | 每名员工的花费（自身及沿汇报线累计）和每个工单的花费（沿 `Parent` 逐级汇总）、每日趋势和告警；`?period=yyyy-mm` |
+| GET | `/:orgId/finance` | 每名员工的花费（自身及沿汇报线累计）和每个工单的花费（沿 `Parent` 逐级汇总）、每日趋势、告警，以及组织的预算预警与暂停比例；`?period=yyyy-mm` |
 | GET | `/:orgId/sessions` | 组织的工位会话，以及按工单分组的工单会话。工位会话启用了消息绑定时，这一行也带上它的 `messagingChannel`，与会话自己的行一致 |
 
 ### 调用者身份
@@ -833,7 +855,6 @@ Benchmark 属于 Project，不属于某个 Agent：一个 Benchmark 可以评估
 ### 工单
 
 - `POST /:orgId/tickets` 接收 `{title, goal?, acceptanceCriteria?, body?, owner?, parent?, notify?, priority?, due?, slug?}`。
-- `body` 代替 `goal` + `acceptanceCriteria`，直接给出整个 Markdown 正文，frontmatter 仍由服务端生成。其中的 `## Goal`、`## Acceptance criteria`、`## Progress`、`## Result` 各节成为工单的对应小节，其余小节原样保留。第一个小节标题之前有文字时返回 400；完全没有 `## ` 标题的正文整体作为目标。
 - `owner` 是唯一的责任主体：员工（直接写 Agent id，或 `agent:<id>`）或 Project 成员（`user:<id>`）。缺省为调用者。不传 `notify` 时，负责人一人就是整份 `notify` 列表，但前提是负责人为员工，这样人不会因为自己名下的工单被 @。谁提交了工单，记录在 `history` 的 `created` 条目里。
 - id 的 slug 优先取 `slug`，它必须是由连字符连接的小写英文单词（否则返回 400）。不传 `slug` 时从标题提取。标题凑不出两个单词时，交给 Project 的模型处理；模型也失败时，返回 400 `slug_required`，让调用者自己指定 slug。
 - `GET /:orgId/tickets/:ticketId` 返回 frontmatter 字段、正文各节、纯文本形式的 `progress`、`history`、贡献会话、子工单和逐级汇总的成本。
@@ -953,7 +974,8 @@ Benchmark 属于 Project，不属于某个 Agent：一个 Benchmark 可以评估
 | PATCH | `/` | 更新 Session：`{approvalMode?, sandbox?, thinkingLevel?, archived?, title?}` |
 | DELETE | `/` | 删除 Session，连同它的 Trace、暂存文件和子 Agent Session |
 | GET | `/messages` | 记录历史，全量或按 Task 窗口 |
-| GET | `/trace-image?file=&ordinal=[&i=]` | Trace 记录中的一张图片，即分窗 `/messages` 页引用的图片 |
+| GET | `/trace-image?file=&ordinal=[&i=]` 或 `?name=` | Trace 记录中的一张图片，即分窗 `/messages` 页引用的图片；或按 `name` 返回 Session 存入其 scratchpad 的用户图片 |
+| GET | `/stream-image/:digest` | `/stream` 上记录以链接指向的一张图片，按其 data URL 的 SHA-256 命名 |
 | GET | `/history-lines` | 历史流的机器一侧：窗口的信封与布局，随后是调用方缺少的 Trace 行 |
 | GET | `/trace-body?ref=` | 历史窗口折叠掉的一个值，完整取回（流） |
 | POST | `/fork` | 在一条已完成的助手回复之后分叉空闲的 Session：`{position: {fileIndex, ordinal}}` → `{session}` |
@@ -969,8 +991,9 @@ Benchmark 属于 Project，不属于某个 Agent：一个 Benchmark 可以评估
 - `PATCH /` 带 `thinkingLevel` 会把这个思考等级持久地固定到这个 Session，从下一次 LLM 请求开始生效。思考等级是软性限制：可以在上下文中途更改，代价是损失供应商已缓存的上下文，因此等级选择器会建议先压缩。固定后的等级以 `SessionInfo.thinkingLevel` 返回；没有这个字段说明从未固定等级，此时采用 Agent 配置。
 - `PATCH /` 带 `archived: true` 归档 Session；带 `archived: false` 取消归档，并让它留在侧边栏：由程序打开的 Session 此后再运行也保持 `active`，直到再次被归档。两者都以 `session_archived` 宣告。`subagent` 与 `company` 会话不在任何列表中，对它们设置 `archived` 返回 `409` `session_not_listed`。运行、恢复、定时任务投递或消息接入都照常作用于已归档的 Session，且不会取消归档。
 - `DELETE /` 先中止运行中的 Task，再移除 Session 的 Trace 文件、暂存文件、索引行和消息渠道绑定。它派生的子 Agent Session（由其 Trace 中的 `subagent` 记录找出）按同样的方式一并删除。每删除一个 Session 都以 `session_deleted` 宣告。
-- `GET /messages` 不带参数时返回完整的记录历史。`tailLimit=n` 改为读取最新的 n 个按 Task 对齐的单元，`before=<cursor>&limit=n` 读取某个游标之前的 n 个单元。两种形式互斥，`n` 在 1 到 1000 之间，`limit` 默认为 200。窗口还受 4 MiB 的序列化大小约束：加入某个单元会超出时就在它之前收口，但至少包含一个单元，所以窗口的单元数可能少于请求的数量，此时同样带 `before` 游标。内置 Web App 打开一段对话时先显示最近 20 轮，每次滚动到顶部再加载 20 轮。窗口式响应带 `page`，包含下一页的游标（`before`）、窗口之前的轮数（`earlierTurns`）、窗口按切分时的口径所含的 Task 数（`units`：一次 Prompt 连同其图片算一个，逐页加载到 N 个 Task 的客户端由此与 `tailLimit` 计数一致）、此前累计的统计（`prior`），以及窗口起点所在上下文的模型（`contextModel`）：Session 可以在上下文之间切换模型，而从某个上下文中途开始的窗口并不包含记录其模型的那条 `session_meta`。Task 运行期间，响应还会带 `live`，`live=run` 则要求它的运行接续形式；见 [GET /messages 上的 live 字段](#get-messages-上的-live-字段)。
-- 窗口式响应中的图片按引用下发。在带 `tracePosition` 的记录里，PNG、JPEG、GIF 或 WebP 的 `data:` URL（无论是用户的 `image_url`，还是工具输出 `images` 中的一项）会被替换为 `/api/sessions/:sessionId/trace-image?file=<fileIndex>&ordinal=<ordinal>`，`images` 的第 k 项再加 `&i=<k>`。这条路由返回解码后的图片，带图片自身的类型、`Cache-Control: private, max-age=31536000, immutable` 和 `X-Content-Type-Options: nosniff`。记录中没有对应图片时返回 404 `trace_image_not_found`，参数缺失或格式不对时返回 400。子 Agent 的消息、其他类型的图片以及全量读取都保留原来的 `data:` URL。
+- `GET /messages` 不带参数时返回完整的记录历史。`tailLimit=n` 改为读取最新的 n 个按 Task 对齐的单元，`before=<cursor>&limit=n` 读取某个游标之前的 n 个单元。两种形式互斥，`n` 在 1 到 1000 之间，`limit` 默认为 200。窗口还受 4 MiB 的序列化大小约束，窗口内展开的子会话记录一并计入：加入某个单元会超出时就在它之前收口，所以窗口的单元数可能少于请求的数量，此时同样带 `before` 游标。单个单元本身超过 4 MiB 时在步与步之间切开，切点是带着上一次请求的工具输出发出的 `request_begin`，工具调用与其输出不会分开；此时窗口从该 Task 中途开始，并带 `taskStartedAt`，即该 Task 开始的时刻。子会话指针只在其整棵子树仍放得下时才展开，否则保留 `subagent` 记录，其 Token 用量计入 `prior.subagentTokens`。不带参数的完整读取到 256 MiB 即停止，应答 `413` `history_too_large`，`history` 流则在其 `error` 事件中给出同一错误码。内置 Web App 打开一段对话时先显示最近 20 轮，每次滚动到顶部再加载 20 轮。窗口式响应带 `page`，包含下一页的游标（`before`）、窗口之前的轮数（`earlierTurns`）、窗口按切分时的口径所含的 Task 数（`units`：一次 Prompt 连同其图片算一个，逐页加载到 N 个 Task 的客户端由此与 `tailLimit` 计数一致）、此前累计的统计（`prior`），以及窗口起点所在上下文的模型（`contextModel`）：Session 可以在上下文之间切换模型，而从某个上下文中途开始的窗口并不包含记录其模型的那条 `session_meta`。Task 运行期间，响应还会带 `live`，`live=run` 则要求它的运行接续形式；见 [GET /messages 上的 live 字段](#get-messages-上的-live-字段)。
+- 窗口式响应中的图片按引用下发。在带 `tracePosition` 的记录里，PNG、JPEG、GIF 或 WebP 的 `data:` URL（无论是用户的 `image_url`，还是工具输出 `images` 中的一项），以及记为 `penguin-file:<文件名>`（Session scratchpad 中的文件）的用户 `image_url`，会被替换为 `/api/sessions/:sessionId/trace-image?file=<fileIndex>&ordinal=<ordinal>`，`images` 的第 k 项再加 `&i=<k>`。这条路由返回解码后的图片，带图片自身的类型、`Cache-Control: private, max-age=31536000, immutable` 和 `X-Content-Type-Options: nosniff`。对 `penguin-file:` 记录，它从该 Session 自己的 scratchpad 读取文件，仅当文件确在该目录内（不允许路径穿越，不允许经软链接越出）且字节属于上述四种类型时才应答。记录中没有对应图片或文件已不存在时返回 404 `trace_image_not_found`，参数缺失或格式不对时返回 400。子 Agent 的消息、其他类型的图片以及全量读取都保留记录中的原值。`trace-image?name=<文件名>` 按文件名返回 Session 存入其 scratchpad 的用户图片，包含规则与类型同上，带 `Cache-Control: private, no-cache`；名称不是单纯的文件名或指向的不是可返回的图片时返回 404，同时带 `file`、`ordinal` 或 `i` 时返回 400。Agent API 在没有 Trace 位置可用时下发这种形式：全量读取、`live`，以及流上的帧（含此处的 `GET /amsp` 流）。
+- `GET /stream-image/:digest` 返回 `/stream` 以链接写出的图片（见[传输格式](#传输格式)），类型、缓存与 `nosniff` 响应头与 `trace-image` 相同。digest 是该图片 `data:` URL 的 SHA-256，小写十六进制。Session 的通道在内存中最多保存 16 MiB 这类图片并直接应答；对已放掉的图片，路由按记录的时间戳读取该记录所在的 Trace。通道从未链接过的 digest 返回 404 `stream_image_not_found`，Trace 中没有内联副本的图片也是如此（用户的输入图片在 Trace 中记为指向 Session scratchpad 的 `penguin-file:` 引用；对话页改从其 `[attached image: …]` 行显示它）。链接与通道同存亡：通道被回收（空闲、无订阅、30 分钟）或服务器重启之后，链接返回 404，从那之前续接的流会收到 `resync_required`。
 - `GET /history-lines` 是本服务端读取已连接机器上 Session 所用的接口（经 API 套接字调用；每个服务端都为自己的 Session 应答）。它恰好接受 `tailLimit=n`、`before=<游标>&limit=n`、`full=1`、`body=<ref>`、`fill=only[&file=<键>]` 之一，另可带 `budget=<字节>`（窗口的字节预算，按图片引用、正文折叠后的形态计，窗口展开的子 Agent 会话记录一并计入）、`fill=1`（交付窗口后继续发送该 Session 的其余各行）与 `have=`（base64url 编码的 JSON：每个 Trace 文件的 inode 与设备号（十进制字符串）、创建时间、调用方持有的每一段 `[lo, hi)` 及其首尾的散列，以及只持有一部分的行）。流在读取任何内容之前就开始并发出节拍。随后依次为 `window`（`/messages` 随记录附带的信封、该 Session 及其子 Agent 会话的 Trace 文件、窗口在其上的布局、重记录的折叠形态与各阶段总量；超过一帧时改为若干 `window-part`，各段文本拼接即其 JSON）、`lines` 与 `part`（只发整行，最新的段在前，超过一帧的单行拆成若干片，每片注明所属行的起点）、`ready`、只持有一部分的行的余下部分（只有窗口自身的轻行才在 `ready` 之前发）、重行与补齐部分，最后是 `done`。每个事件至多 32 KiB 文本。inode 相同、且双方都知道创建时间时创建时间也相同，才是调用方复制的那个文件（设备号从不比较，创建时间等于变更时间的视为未知）；不是同一文件，或大小、区段边界、序号、锚点不符时，标为 `reset` 并从头重发；只持有一部分的行若不符，只把该行整行重发。流开始后才发现无法应答的（`body` 的 ref 不指向该 Session 的行）以 `error` 事件结束。早于这条路由的服务端在套接字上答 `421` `not_on_socket`。无权读取该 Session 的管理员（本服务端读取机器所用的身份）在这里与 `trace-body` 上得到 `403` `session_forbidden`，拒绝因此不会被当成删除；其他无权读取的用户与所有 Session 路由一样得到 `404` `session_not_found`。
 - `GET /trace-body?ref=` 以流的形式取回历史窗口折叠掉的一个值（超过 16 KiB 的工具输出、图片、工具调用参数中的长字符串或思考文本，由 `elided` 条目的 `ref` 指明），事件为 `progress`、`part`（`{windowId, offset, text, last}`）与 `done`。ref 本身不授权任何读取：只有其 Agent 与 Session 都是合法 id，且其 Session 就是该 Session 或其历史展开所及的子 Agent 会话时才应答，行从该 Session 自身索引定位到的文件中读取；其余一律 404 `trace_body_not_found`。
 - `GET /context` 返回当前模型上下文的各个组成部分，外加 `compactionThreshold`：上下文达到多大（以 Token 计）时，Session 的下一个请求会开始压缩。这个阈值就是 Agent 的 `compaction.max_context_length`，上限不超过模型上下文窗口的剩余空间。压缩未启用、读不到 Agent 配置，或阈值不低于窗口时，这个值是 `null`。这条路由每次调用都读取最新的 Trace 文件，所以数值是快照，不是实时计数器。
@@ -1034,7 +1057,7 @@ interface RunFormLive {
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/tasks` | 启动一个 Task：`{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?}` → 202 |
-| POST | `/steer` | 为正在运行的 Task 排入一条插话消息：`{text, images?}` → 202 |
+| POST | `/steer` | 为正在运行的 Task 排入一条插话消息：`{text, images?, audio?}` → 202 |
 | DELETE | `/steer/:steerId` | 撤回一条尚未投递的插话消息 |
 | DELETE | `/follow-ups/:followUpId` | 撤回一个排队的后续 Task |
 | POST | `/interrupt` | 立即发出一条等待中的消息：`{followUpId}` 或 `{steerId}` → 202 |
@@ -1051,11 +1074,11 @@ interface RunFormLive {
 - `POST /tasks` 响应 `{sessionId, queued?, steered?}`。带 `queueIfBusy` 时，忙碌的 Session 会把输入存为后续 Task（`queued: true`），等 Session 空闲后作为普通的下一个 Task 启动；`task_state` 事件报告排队的数量。`file` 输入部分写入 Session 暂存区，并以 `[attached file: <path>]` 行的形式交给模型（见[请求体](#请求体)）。
 - `POST /tasks` 带 `interrupt: true` 时，忙碌的 Session 会停止当前运行，并把输入接在被打断的那一轮之后发出。输入排到后续 Task 队列的最前面（排在更早的打断之后，同样受队列上限约束），运行按 `POST /abort` 的方式中止，收尾后它最先启动（`queued: true`）；在它之前排队的后续 Task 在它之后启动。被打断那一轮已经产出的内容排在它前面一起发出，已提交的历史不变。尚未投递的插话与 `POST /abort` 时一样退回（`returnedSteering`）。启动之前，该条目以 `interrupt: true` 列在 `pendingFollowUps` 里，可以撤回。Session 空闲时直接启动 Task。与 `queueIfBusy` 或 `goal` 同时使用时返回 400。
 - `POST /tasks` 带 `steerIfBusy: true` 时，不论 Session 此刻在做什么都只需这一个请求，由服务端在会话锁内判定。空闲的 Session 直接启动 Task。有 Task 在运行时，输入作为插话送入，与 `POST /steer` 同一路径：插话镜像、撤回与退回照旧，`file` 部分以 `[attached file: <path>]` 行随插话送达；响应 `{sessionId, queued: false, steered: true}`。压缩期间没有 Task 可插话，运行恰在收束时也不再接受插话，这两种情况按 `queueIfBusy` 入队（`queued: true`）。与 `interrupt` 或 `goal` 同时使用时返回 400；同时带 `queueIfBusy` 不改变任何行为。
-- `POST /tasks` 带 `goal: {budget?}` 时改为启动目标循环。Agent 没有安装 `goal` 插件时返回 409 `goal_plugin_not_installed`。插件的启动钩子运行失败（脚本报错或超时，或沙盒拒绝运行它）时返回 409 `goal_start_failed` 并附上原因，不启动任何 Task。目标就是输入里的文本（去掉开头的标记块），所以输入必须带非空文本（否则返回 400）：只有图片说明不了目标。图片作为普通输入随第 1 轮发送，之后各轮只重新注入目标文本。`file` 部分一律以 400 拒绝，因为没有办法把文件带进每一轮都重新注入的目标。见[目标模式](/goal-mode)。
+- `POST /tasks` 带 `goal: {budget?}` 时改为启动目标循环。Agent 没有安装 `goal` 插件时返回 409 `goal_plugin_not_installed`。插件的启动钩子运行失败（脚本报错或超时，或沙盒拒绝运行它）时返回 409 `goal_start_failed` 并附上原因，不启动任何 Task。目标就是输入里的文本（去掉开头的标记块），所以输入必须带非空文本（否则返回 400）：只有图片说明不了目标。图片和 `audio` 部分作为普通输入随第 1 轮发送，之后各轮只重新注入目标文本。`file` 部分一律以 400 拒绝，因为没有办法把文件带进每一轮都重新注入的目标。见[目标模式](/goal-mode)。
 - `POST /tasks` 带 `promptHooks: [name, …]` 时，携带的是输入框的开关。对所列的每个钩子包，服务端按顺序以用户的原话运行它 `"trigger": "host"` 的 `user_prompt` 命令，并把 context 以 `sender: "harness"` 标记紧随这条消息发出。这些命令在请求被接受时运行，所以排队或打断的输入带着各自的 context 等待，排队行与撤回仍只是用户自己的内容；转为插话的输入不运行任何命令。Agent 没有该钩子包、或包里没有这样的命令时返回 409 `prompt_hook_not_installed`；命令运行失败时返回 409 `prompt_hook_failed` 并附上原因。两种情况都不启动、也不入队。与 `goal` 同时使用时返回 400。
-- `POST /steer` 在轮次之间把消息作为一条独立的 `[user_steering]` 用户消息投递，图片紧随其后。`text` 和 `images` 任一字段都能单独携带消息，但两者都缺时返回 400。没有 Task 在运行时返回 409 `not_running`。
-- `DELETE /steer/:steerId` 接收 `task_state` 里 `pendingSteering` 的 id，把那条消息从队列撤回。响应 200，带原始内容 `{text, images, files}`，便于输入框恢复消息供编辑：文件以 data URL 的形式从暂存区读回，磁盘上的副本随之删除。消息已经投递给模型时返回 409 `not_pending`。
-- `DELETE /follow-ups/:followUpId` 接收 `task_state` 里 `pendingFollowUps` 的 id，在后续 Task 启动前把它移除。响应 200，带原始内容 `{text, images, files}`；无论以哪种方式排队，每个排队的后续 Task 都带这些内容。后续 Task 已经启动、或 id 未知时返回 409 `follow_up_started`。
+- `POST /steer` 在轮次之间把消息作为一条独立的 `[user_steering]` 用户消息投递，图片和音频紧随其后。`audio` 是 data URL 列表，规则与 `audio` 输入部分相同（见[请求体](#请求体)）。任一字段都能单独携带消息，但全都缺时返回 400。没有 Task 在运行时返回 409 `not_running`。
+- `DELETE /steer/:steerId` 接收 `task_state` 里 `pendingSteering` 的 id，把那条消息从队列撤回。响应 200，带原始内容 `{text, images, audio?, files}`，便于输入框恢复消息供编辑：音频以原来的 data URL 交回，文件以 data URL 的形式从暂存区读回，磁盘上的副本随之删除。消息已经投递给模型时返回 409 `not_pending`。
+- `DELETE /follow-ups/:followUpId` 接收 `task_state` 里 `pendingFollowUps` 的 id，在后续 Task 启动前把它移除。响应 200，带原始内容 `{text, images, audio?, files}`；无论以哪种方式排队，每个排队的后续 Task 都带这些内容。后续 Task 已经启动、或 id 未知时返回 409 `follow_up_started`。
 - `POST /interrupt` 对一条已在等待的消息做 `interrupt: true` 的事：`followUpId` 指定的排队后续 Task（保留原 id），或 `steerId` 指定的尚未投递的插话。请求体须恰好指定其中一个（否则返回 400）。后续 Task 已经启动时返回 409 `follow_up_started`，插话已经投递给模型时返回 409 `not_pending`。
 - `POST /tool-calls/:toolCallId/background` 把一个执行中的工具调用转成后台任务交回，当前轮次得以收尾，对话得以继续。调用以 `completed` 结束并附带 `process_id` 或 `subagent_id`，进程一律不终止，结果稍后通过常规的后台任务通知送达。没有这个 id 的调用在执行时返回 404 `tool_call_not_found`（id 未知、调用已结束、或运行时已不存在）；调用还在运行、但它的工具没有后台形态时返回 409 `tool_not_detachable`。只有 `exec_command` 和 `run_subagent` 有后台形态。
 - `POST /subagents/:childSessionId/message` 无论子 Agent 处于什么状态，都把文本作为用户输入投递给它。子 Agent 正在运行、消息作为插话排队时，`outcome` 为 `steered`；空闲的子 Agent 启动一次后续运行时为 `started`；已释放的子 Agent 重新拉起并开始下一轮时为 `resumed`。子 Agent 以自己上下文的思考等级运行，可以用子 Session 上的 `PATCH` 固定它。空 `text` 返回 400；404 `subagent_gone` 表示子 Agent 的记录不存在或无法复活；409 `subagent_busy` 表示子 Agent 目前无法接收消息。
@@ -1076,10 +1099,16 @@ interface TaskCreateRequest {
 }
 type TaskInputPart =
   | { type: "text"; text: string }
-  | { type: "image_url"; imageUrl: string }    // pasted images arrive as data URLs (no size limit of their own)
-  // File attachment: base64 data: URL, no per-file size limit, at most 20 per request
-  // (413 too_many_files, checked before anything is written); the request as a whole still
-  // has to be one this API can decode. The server writes it into the Session
+  | { type: "image_url"; imageUrl: string }    // pasted images arrive as data URLs, ≤20MB (413 image_too_large)
+  // Audio clip: data:audio/wav or data:audio/mpeg base64 (audio/x-wav, audio/wave,
+  // audio/vnd.wave and audio/mp3 are accepted as aliases), ≤20MB (413 audio_too_large),
+  // counted toward the per-message total. Saved to the Session scratchpad and named by an
+  // `[attached file: <path>]` line; a model with audio input also hears it.
+  | { type: "audio"; dataUrl: string }
+  // File attachment: base64 data: URL, by default ≤100MB each (413 file_too_large beyond that),
+  // at most 20 per request and 120MB of decoded bytes in total (413 too_many_files /
+  // payload_too_large; all three are checked before anything is written). The two sizes are
+  // admin-settable (PUT /api/admin/settings) and reported by GET /api/me. The server writes it into the Session
   // scratchpad and appends an `[attached file: <path>]` line to the message text — the model
   // opens the file by path. `fileName` carries no path separators; on disk it keeps its own
   // words (`报告 2026.pdf` → `报告-2026.pdf`: non-ASCII survives, shell-hostile ASCII becomes
@@ -1124,14 +1153,14 @@ interface ApprovalDecisionRequest {
 | DELETE | `/files/content?path=&ifVersion=` | 删除一个文件 → 204 |
 | POST | `/files/reveal?path=` | 在机器自带的文件管理器中显示文件 → 204 |
 | GET | `/files/search?q=` | 按条目名搜索整个 Workspace |
-| GET | `/scratchpad/:fileName` | 读取 Session 的一个暂存文件，例如输入图片或文件附件 |
+| GET | `/scratchpad/:fileName` | 读取 Session 的一个暂存文件，例如输入图片、音频或文件附件 |
 
 - `GET /files/preview-redirect` 支撑**新页面打开**和**文件浏览**面板里的 HTML 渲染视图；见[独立源上的预览](#独立源上的预览)。
 - `PUT /files/content` 在 `ETag` 里带回写入后的版本：同一文件下一次带条件的写入就用这个标记，所以**文件浏览**面板的编辑器保存后可以继续编辑。
 - `POST /files/create` 新建一个空文本文件或一个文件夹，缺失的父目录与写入时一样自动创建。`path` 上已有任何条目（包括符号链接，不会跟随）时返回 409 `target_exists`，一个字节都不写；运行服务的账户无权写入的目录或只读卷返回 403 `dir_write_denied`，同样什么都不写。
 - `POST /files/move` 移动文件或文件夹。`to` 缺失的父目录会自动创建。`from` 不存在时返回 404 `path_not_found`；对文件，`ifVersion` 不再匹配时返回 409 `file_changed`（带着标记时源文件却已消失，也算作已变化）。文件夹没有单一的版本标记，因此整棵移动、不带前置条件：对文件夹带 `ifVersion` 返回 400，把文件夹移入它自身之下也返回 400。`to` 位置已有内容时返回 409 `target_exists`——目标从未读取过，所以选择拒绝而不是覆盖；移动到条目自身路径返回 400。
 - `DELETE /files/content` 同样只对文件生效（对目录返回 400）。文件已不存在时返回 404 `path_not_found`；`ifVersion` 不再匹配时返回 409 `file_changed`。这个标记是可选的，不带标记时删除是无条件的，但**文件浏览**面板总是发送它读取时拿到的标记。
-- `POST /files/reveal` 在 macOS 和 Windows 上选中文件，在 Linux 桌面上打开文件所在目录。只有桌面 shell 自己的窗口可以调用它。服务器不是由桌面 shell 启动时返回 404 `not_found`；浏览器会话访问桌面模式服务器时返回 403 `desktop_shell_only`：这种会话无法与远程会话区分，而在服务器所在的机器上打开文件夹，对那头的用户毫无用处。路径的限制与读取相同（越界 400，不存在 404 `path_not_found`）；502 `reveal_failed` 表示文件管理器未能启动。
+- `POST /files/reveal` 在 macOS 和 Windows 上选中文件，在 Linux 桌面上打开文件所在目录。只有桌面应用自己的窗口可以调用它，与服务器由谁启动无关。其他会话一律返回 403 `desktop_shell_only`：浏览器会话无法与远程会话区分，而在服务器所在的机器上打开文件夹，对那头的用户毫无用处。路径的限制与读取相同（越界 400，不存在 404 `path_not_found`）；502 `reveal_failed` 表示文件管理器未能启动。
 - `GET /files/search` 只匹配条目名（不区分大小写的子串；不匹配路径），响应为 `{hits: [{path, kind, sizeBytes, mtime}], truncated}`，每条命中都带有目录列表条目的全部字段。搜索从根目录开始广度优先遍历，所以浅层结果先出现；结果达到上限时，保留的是最相关的命中，而不是最先遍历到的那个目录里的内容。`truncated` 表示遍历因达到上限而停止：命中 200 条，或访问了 20000 个目录条目。`q` 为空或超过 100 个字符时返回 400。
 
 ### Workspace 文件响应
@@ -1151,8 +1180,8 @@ Workspace 文件可能由 Agent 生成，所以 `GET /files/content` 把它们�
 `GET /scratchpad/:fileName` 提供同类不可信内容（上传的文件以及 Agent 写入的临时文件），以同样的方式加固，但不接受那两个标志：
 
 - 始终发送 `X-Content-Type-Options: nosniff`。
-- 固定白名单中的五种惰性图片类型（`.png` / `.jpg` / `.jpeg` / `.gif` / `.webp`）以内联方式提供，供对话里的 `<img>` 标签使用。
-- 其余内容一律以 `application/octet-stream` 加 `Content-Disposition: attachment` 提供，因此除这些图片外，任何东西都无法在应用的源上渲染成文档。
+- 固定白名单中的五种惰性图片类型（`.png` / `.jpg` / `.jpeg` / `.gif` / `.webp`）和八种音频类型（`.wav` / `.mp3` / `.m4a` / `.aac` / `.ogg` / `.oga` / `.flac` / `.webm`，使用音频 MIME 类型）以内联方式提供，供对话里的 `<img>` 标签和音频文件图块的播放按钮使用。
+- 其余内容一律以 `application/octet-stream` 加 `Content-Disposition: attachment` 提供，因此除这些图片和音频外，任何东西都无法在应用的源上渲染成文档。
 
 ### 独立源上的预览
 
@@ -1314,8 +1343,8 @@ QQ 是只能回复的渠道，这一点改变了投递的含义。平台没有�
 
 入站消息可以携带文本、图片和文件。
 
-- 图片会变成普通的 `image_url` 输入部分。每张图片受服务器内联图片上限的约束，每个绑定还有一个滚动的图片字节预算：每 10 分钟 40MB，即内联图片上限的两倍。设这个预算是因为内联图片会原样写入 Trace，而这条路径与输入框不同，前面没有身份验证把关。
-- 文件采用输入框的另一种附件形态：先写入 Session scratchpad，再以 `[attached file: <path>]` 一行的形式交给模型，因此文件字节不会进入对话。桥接每个文件最多下载 100MB，每条消息合计最多 120MB。这是它对「因有人在聊天里发了文件而发起的下载」自设的上限，而非输入框的上限（输入框没有上限）；渠道自身若有更严格的限制，仍以更严者为准：Telegram 不向机器人提供超过 20MB 的文件。
+- 图片会变成普通的 `image_url` 输入部分。每张图片受服务器单张图片上限的约束，每个绑定还有一个滚动的图片字节预算：每 10 分钟 40MB，即单张图片上限的两倍。设这个预算是因为每张图片都会写入 Session scratchpad 并发给模型，而这条路径与输入框不同，前面没有身份验证把关。
+- 文件采用输入框的另一种附件形态：先写入 Session scratchpad，再以 `[attached file: <path>]` 一行的形式交给模型，因此文件字节不会进入对话。它与经过身份验证的上传一样，受管理员可配置的单文件、单消息上限约束；渠道自身若有更严格的限制，则以更严者为准：Telegram 不向机器人提供超过 20MB 的文件。
 - 飞书投递以 `file` 消息类型发送的文件；Telegram 投递 `document` 字段里的文件，也就是发送者选择以文件形式发送的内容——这也是唯一携带发送者原始文件名的 Telegram 媒体字段。
 - 在飞书和 Telegram 上，视频、音频和语音刻意不投递：下游没有任何环节会解码或转写它们；发送者想让 Agent 拿到的内容，附成文件即可送达。微信是例外，只是因为平台自己做了这些处理（见[微信](#微信)）。
 - 附件会投递的消息（照片或文档），说明文字就是这条消息的文本。其他类型媒体上的说明文字则不然：媒体根本不会到达，只凭说明文字运行模型，会让它谈论一个从未收到过的文件。
@@ -1383,6 +1412,8 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 | POST | `/tabs/claim` | 内置：窗口认领它为某个打开请求创建的标签页：`{requestId, tabId}` |
 | POST | `/tabs/on-screen` | 内置：窗口当前显示的标签页，或 `null` |
 | POST | `/tabs/:tab/activate` | 设为当前标签页；在 `chrome` 上，Chrome 也会切到该标签页 |
+| POST | `/tabs/:tab/control` | 从占用该标签页的 Agent 回合手中接管，或交还给它：`{to: "user" \| "agent"}` → `{lease}` |
+| GET / PUT | `/user-input` | 调用者的「Agent 操作浏览器时允许我操作」：`{allowWhileDriving}`，默认关闭 |
 | DELETE | `/tabs/:tab` | 关闭标签页；`204` |
 | POST | `/tabs/:tab/navigate`、`scan`、`exec`、`click`、`type`、`screenshot`、`cdp` | Agent 的各项操作，见 [penguin browser](/cli#penguin-browser) |
 | GET | `/import/sources` | 内置：可导入的系统浏览器个人资料，以及调用者已连接的 Chrome 扩展（`chrome-extension`，只有 Cookie）→ `{sources, extension?}`，`extension` 说明扩展为何未列出 |
@@ -1401,12 +1432,14 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 ### 谁可以调用什么
 
 - 所有路由都接受任何已登录的用户。内置浏览器及只属于它的功能（导入、历史记录、清除数据、`/tabs/claim`、主页）只对管理员开放，普通成员得到 `403` `admin_required`。对 `chrome` 后端调用导入、历史记录和清除数据时，返回 `405` `not_supported`。
-- `PUT /backend` 和 `POST /extension/pairings` 只能由已登录的本人操作：本机 API token 得到 `403` `human_required`。调用者不能选择的后端返回 `405` `not_supported`（普通成员要求 `builtin` 时返回 `403` `admin_required`），Agent 正在操作浏览器时切换返回 `409` `action_in_flight`。切换不会关闭任何标签页。
+- `PUT /backend`、`PUT /user-input`、`POST /tabs/:tab/control` 和 `POST /extension/pairings` 只能由已登录的本人操作：本机 API token 得到 `403` `human_required`。对没有 Agent 回合占用的标签页调用 `POST /tabs/:tab/control`，或在占用者所属用户允许自己同时操作时请求 `to: "user"`，返回 `409` `not_driven`。调用者不能选择的后端返回 `405` `not_supported`（普通成员要求 `builtin` 时返回 `403` `admin_required`），Agent 正在操作浏览器时切换返回 `409` `action_in_flight`。切换不会关闭任何标签页。
 - Agent 的调用使用本机 API token，其身份是管理员。这样的调用带有 `sessionId`（在请求体里，或 `GET`、`DELETE` 的查询参数里）时，服务器改按正在驱动该会话的那个人行事：发起该会话当前这轮运行的人，或定时任务的创建者，再不然是 Project 的所有者。Agent 驱动的就是这个人的 Chrome，从不使用其他用户的 Chrome。
 - `GET /extension` 和 `DELETE /extension/:id` 只能看到调用者自己的配对。配对码只能用一次，10 分钟内有效，输错五次即作废；新生成的配对码会取代调用者之前的那个。
 - 配对码附带的 `origin` 是扩展配对时连接的地址：浏览器的[公共源](/security#网络暴露面)，而不是请求的 `Origin` 头。
 
-后端无法驱动时，操作返回 `503` `browser_unavailable`，错误码旁带一个 `reason`。内置后端：`not_desktop`（没有桌面 shell）、`shell_unsupported`（shell 版本过旧，无法承载浏览器）或 `no_window`（没有窗口认领新标签页）。Chrome 后端：`extension_not_paired`、`extension_disconnected` 或 `extension_disabled`。不带 `reason` 时，错误信息会说明原因，例如用户暂停了扩展。在 `chrome` 上，用户收回的标签页返回 `409` `tab_released`；超出标签页范围的原始 CDP 返回 `403` `cdp_refused`，包括 `Target`、`Browser`、`Storage`、`Fetch`、`Extensions`、`Tethering` 和 `Security` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
+Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份浏览器租约，此后每条命令续期：它覆盖该 Session 用到的所有标签页，让 `active` 始终指向该 Session 的标签页，并在这一轮结束、Session 停止或 30 秒内没有命令时结束。用户接管期间，空闲不会让它结束。带 `sessionId` 的 `status` 在 `leases` 中列出该 Session 的租约（`{sessionId, tabIds, control, allowWhileDriving}`），每次变化都由 `builtin_browser_control` 事件发出（结束时 `lease: null`）。用户接管期间，该 Session 的标签页操作以及 `open`、`activate`、`close` 返回 `409` `user_in_control`。除非 `allowWhileDriving` 打开，租约期间用户对页面的输入会被拦截。
+
+后端无法驱动时，操作返回 `503` `browser_unavailable`，错误码旁带一个 `reason`。内置后端：`not_desktop`（没有桌面 shell）、`shell_unsupported`（shell 版本过旧，无法承载浏览器）或 `no_window`（没有窗口认领新标签页）。Chrome 后端：`extension_not_paired`、`extension_disconnected` 或 `extension_disabled`。不带 `reason` 时，错误信息会说明原因，例如用户暂停了扩展。在 `chrome` 上，用户收回的标签页返回 `409` `tab_released`；超出标签页范围的原始 CDP 返回 `403` `cdp_refused`。两种后端都拒绝 `Input.setIgnoreInputEvents`，因为服务器会在 Agent 输入前后自行设置它。在 `chrome` 上拒绝的有 `Target`、`Browser`、`Storage`、`Fetch`、`Extensions`、`Tethering` 和 `Security` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，`Network.loadNetworkResource`、`DOM.setFileInputFiles`、带文件的 `Input.dispatchDragEvent`，以及 `Page.setDownloadBehavior`。用户 Chrome 的 `Network` 与 `Audits` 事件不会传到服务端。
 
 ### 扩展的配对与 WebSocket
 
@@ -1426,7 +1459,8 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/desktop/shutdown` | 应桌面 shell 的请求优雅关闭服务器；202 |
+| GET | `/api/desktop/link` | 桌面链路：桌面应用向其数据根上的服务器打开的 WebSocket |
+| POST | `/api/desktop/shutdown` | 应桌面应用的请求优雅关闭服务器；202 |
 | GET | `/api/desktop/update` | 桌面应用更新器的状态：`{status}` |
 | POST | `/api/desktop/update/check`、`/api/desktop/update/download`、`/api/desktop/update/install` | 把命令转发给桌面 shell；202 |
 | GET / PUT | `/api/desktop/tray` | 读取系统托盘图标偏好：`{status}` / 转发更改：`{showTrayIcon?, locale?}` → 202 |
@@ -1435,11 +1469,12 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 | POST | `/api/hmr/assets/probe` | 热更新：报告存储缺少哪些 blob |
 | PUT | `/api/hmr/blobs/:sha` | 热更新：按 sha256 上传一个 blob |
 | POST | `/api/hmr/upgrade` | 热更新：把 platform、CLI 和 web bundle 一并升到新版本。构建无法完整运行全部已装插件时返回 `409` `plugins_unsatisfied`，`error.plugins` 逐个列出 `{specifier, disabled, reason}`；带上请求头 `x-penguin-unsatisfied-plugins: leave-out` 重发，推送照常完成，应答里以 `unsatisfiedPlugins` 附上同一份清单 |
-| GET | `/api/contributions` | 以数据形式返回服务器模块和插件贡献给 Web App 的页面和标签页 |
+| GET | `/api/contributions` | 以数据形式返回服务器模块和插件贡献给 Web App 的页面和标签页，以及开始页的贡献计数（`startMetrics`） |
 
-- 非桌面模式下，桌面路由返回 `404` `not_found`。
-- `POST /api/desktop/shutdown` 不使用 cookie 会话。它用桌面 shell 专有的 Bearer token 认证（否则返回 `401` `unauthorized`），先应答，再立即开始优雅关闭。
-- update、tray、privacy-settings 和 window 路由只响应桌面 shell 自己的窗口：其他任何会话都会得到 `403` `desktop_shell_only`。shell 未监听时，返回 `503` `shell_unreachable`。`showTrayIcon` 不是布尔值时，`PUT /api/desktop/tray` 返回 `400` `invalid_show_tray_icon`；`locale` 不是 `zh` 或 `en` 时返回 `400` `invalid_locale`；两个字段都未提供时返回 `400` `empty_tray_patch`。PUT 只确认收到更改；请用 GET 读回实际结果。
+- 每台服务器都提供这组路由，与服务器由谁启动无关。它们检查的是调用方：桌面应用写入数据根的会话（`sessionVia: "desktop"`），任何登录表单都签发不了这种会话。
+- `GET /api/desktop/link` 是只接受这种会话的 WebSocket 升级（无会话返回 `401`，其他会话返回 `403`）。应用经它推送更新器与托盘状态，并接收下列路由中继的命令，每帧一条 JSON 消息。同一时间只连接一个应用：新的链路会替换旧的，旧链路以关闭码 `4001` 断开。
+- `POST /api/desktop/shutdown` 需要管理员的 `desktop` 会话（否则返回 `403` `desktop_shell_only`）。它先应答，再立即开始优雅关闭。应用退出时用它停掉自己启动的服务器，更新前用它停掉本安装的服务器。
+- update、tray、privacy-settings 和 window 路由只响应桌面应用自己的窗口：其他任何会话都会得到 `403` `desktop_shell_only`。没有应用连接时，返回 `503` `shell_unreachable`。`showTrayIcon` 不是布尔值时，`PUT /api/desktop/tray` 返回 `400` `invalid_show_tray_icon`；`locale` 不是 `zh` 或 `en` 时返回 `400` `invalid_locale`；两个字段都未提供时返回 `400` `empty_tray_patch`。PUT 只确认收到更改；请用 GET 读回实际结果。
 - `pane` 不是 `files`（文件与文件夹）或 `fullDisk`（完全磁盘访问权限）时，`POST /api/desktop/privacy-settings` 返回 `400` `invalid_privacy_pane`。shell 只在 macOS 上打开面板。
 - `/api/hmr` 路由仅限管理员（`403` `forbidden`）。绑定在非环回地址上时还要求 HTTPS，否则返回 `403` `hmr_disabled`。只有 `PENGUIN_TRUST_PROXY=1` 时 `X-Forwarded-Proto` 才生效，而且只认单个值 `https`。升级完成后，每个已连接的客户端都会收到 `web_updated` 并重新加载。
 
@@ -1451,11 +1486,12 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 | --- | --- | --- |
 | 每个 Session | `GET /api/sessions/:sessionId/stream` | Session 的消息流和运行事件，包括子 Agent Session 的 `session_created` 以及目标模式事件 |
 | 每个 Session（AMSP） | `GET /api/sessions/:sessionId/amsp` | 只有 Session 的记录和 `ping`，与 Agent API 提供的相同；见 [Session 流](/amsp#session-流) |
-| 每个用户 | `GET /api/events` | `hello` 握手和跨 Session 的通知：`session_created`、`session_archived`、`session_deleted`、`session_state`、`session_background`、`session_approvals`、`session_title`、`schedule_fired`、`schedule_queued`、`web_updated`、`themes_changed`、公司模式的 `org_*` 事件，以及只发给管理员的 `machines_changed` 与 `machine_event` |
+| 每个用户 | `GET /api/events` | `hello` 握手和跨 Session 的通知：`session_created`、`session_archived`、`session_deleted`、`session_state`、`session_background`、`session_approvals`、`session_title`、`schedule_fired`、`schedule_queued`、`web_updated`、`themes_changed`、公司模式的 `org_*` 事件，以及只发给管理员的 `machines_changed` |
 | 每个 Project 的机器 | `GET /api/projects/:projectId/machines/events` | 每台已连接机器自己的事件，各自带上来源机器的标记，由 hub 每台机器唯一的那次订阅合并而来（**socket hub 内每台机器一条事件流**） |
+
 ### 传输格式
 
-默认（未命名）的 SSE 事件以单行 JSON 携带原始 AMSP 记录：SDK 产出、Trace 存储的就是这些记录（见 [AMSP 记录](/amsp-records)）。名为 `ping` 的事件是心跳（见[投递保证](#投递保证)）。名为 `server_event` 的事件携带 `ServerEvent` 联合类型：
+默认（未命名）的 SSE 事件以单行 JSON 携带原始 AMSP 记录：SDK 产出、Trace 存储的就是这些记录（见 [AMSP 记录](/amsp-records)）。`/stream` 上有一处不同：用户 `image_url` 中、以及工具输出（流式或完整）`images` 中的 PNG、JPEG、GIF 或 WebP `data:` URL 以链接 `/api/sessions/:sessionId/stream-image/<sha256>` 写出，Session 的照片与截图不再以原尺寸随流下发（见上文 `GET /stream-image/:digest`）。`/amsp` 流与 Agent API 仍保留 `data:` URL。名为 `ping` 的事件是心跳（见[投递保证](#投递保证)）。名为 `server_event` 的事件携带 `ServerEvent` 联合类型：
 
 ```ts
 export type ServerEvent =
@@ -1468,6 +1504,7 @@ export type ServerEvent =
       returnedSteering?: PendingSteeringInfo[];
       pendingFollowUps?: PendingFollowUpInfo[];
       subagents?: SubagentRuntimeInfo[];
+      quiescent?: boolean;
     }
   | { type: "session_title"; sessionId: string; title: string }
   | { type: "session_state"; sessionId: string; projectId: string; state: "idle" | "running" | "compacting"; lastActiveAt: string; hasTrace: boolean }
@@ -1481,7 +1518,7 @@ export type ServerEvent =
   | { type: "themes_changed" }
   | { type: "machines_changed" }
   | { type: "machine_event"; machineId: string; event: ServerEvent }
-  | { type: "session_created"; projectId: string; agentId: string; sessionId: string; source: SessionSource; client?: "org" }
+  | { type: "session_created"; projectId: string; agentId: string; sessionId: string; source: SessionSource }
   | { type: "session_archived"; sessionId: string; projectId: string; agentId: string; archived: boolean }
   | { type: "session_deleted"; sessionId: string; projectId: string }
   | { type: "schedule_fired"; projectId: string; agentId: string; name: string; sessionId: string }
@@ -1524,13 +1561,15 @@ export type ServerEvent =
 
 - `approval_request` 覆盖 `always-ask` 模式下的每个调用，以及 `read-only` 模式下带 `rw` 或未知权限的调用。待处理的审批会在重连时重新发送。
 - `task_state` 还携带排队的后续消息数量（`queued`）、仍在等待投递的插话消息（`pendingSteering`）、运行结束时没能投递的插话消息（`returnedSteering`）、排队的后续消息本身（`pendingFollowUps`）以及活跃的子 Agent（`subagents`）。字段缺失表示没有。
+- `idle` 状态的 `task_state` 另带 `quiescent`：Session 不再欠任何后台回报时为 `true`；Agent 在后台启动的命令或子智能体还会回报时为 `false`。为 `false` 时，回报会开启 Session 的下一个 Task；若最后一份欠着的工作不经回报就落定，随后补发一条 `quiescent: true` 的 `idle` `task_state`。`penguin run` 与 `penguin session input` 在 `quiescent: true` 的空闲时退出。子 Agent 的 `task_state` 与早于该字段的服务器不带它，此时客户端以第一次空闲为结束。
 - `session_title` 发送到 Session 的通道，以及 Project 所有者和成员的用户通道。
 - `session_state` 用 `sessionId` 指明是哪个 Session、用 `projectId` 指明所属 Project，因此 Session 列表的每一行都能保持实时，而不只是客户端当前打开的那个会话；列表还能据此认出本 Project 中自己尚未持有的 Session，再按 id 单独拉取；Web App 的侧边栏只在该 Session 为活跃时才显示这一行。事件携带重绘这一行所需的字段，无需重新拉取：刚写入的 `lastActiveAt`，以及 `hasTrace`。状态为 `running` 或 `compacting` 时 `hasTrace` 必为 true，因为正在运行的 Session 必然已经启动过 Task。它发送到 Project 所有者和成员的用户通道。
 - 以下情况会触发 `session_background`：命令超过让出窗口转入后台，或以 `run_in_background` 启动；进程退出或停止；后台子 Agent 开始一轮、结束一轮或释放。事件携带 `SessionInfo.backgroundTasks` 的当前值（`processes` = 仍在运行的后台命令会话数，`subagents` = 已转入后台、正处于一轮中的子 Agent Session 数），归零时同样发送，列表无需重新拉取就能撤下标记。两个计数都为零时，列表行和单个 Session 的 GET 会省略这个字段。受众与 `session_state` 相同。
 - 以下情况会触发 `session_approvals`：工具调用升级给人审批（`always-ask` 下的每个调用，`read-only` 下读写或权限未知的调用）；某个审批得到回答；中断拒绝了所有等待中的审批（只发一个事件）。`count` 是 Session 当前的 `pendingApprovalCount`，归零时同样发送。调用本身以 `approval_request` 出现在该 Session 自己的流上，订阅时会重放。受众与 `session_state` 相同。
 - `credentials_updated` 在 `PUT /models` 或签发 API key 的流程完成之后发送。缓存的运行时已失效，客户端应清除因认证失败而禁用的输入框状态。
 - `heartbeat` 由端点自己的 SSE 写入方每 20 秒写出一次——出现在 `/api/events` 上和机器的聚合流上（**socket hub 内每台机器一条事件流**）。读取方以它为尺衡量自己的静默：套接字的 ping 和 SSE 注释行对流的使用者都是不可见的，若没有它，一条套接字仍健康、流却停住的连接会永远看起来像活着。
-- `session_created` 在每次创建时发送到 Project 所有者和成员的用户通道；子 Agent Session 还会同时发送到父 Session 的通道。`source` 是新 Session 的 `session_meta` 所记录的来源。组织开出的 Session（工位会话、工单会话及其子 Session）带 `client: "org"`，其余不带，以 `excludeOrg=1` 查询的列表据此可以跳过重新拉取。通过 `PATCH /api/sessions/:id` 设置的标题以同样方式作为 `session_title` 宣告。
+- `web_updated` 以 `rev` 携带新的 web 修订号，发送到每个用户通道。
+- `session_created` 在每次创建时发送到 Project 所有者和成员的用户通道；子 Agent Session 还会同时发送到父 Session 的通道。`source` 是新 Session 的 `session_meta` 所记录的来源。通过 `PATCH /api/sessions/:id` 设置的标题以同样方式作为 `session_title` 宣告。
 - `session_archived` 在 Session 被归档或取消归档时发送：来自 `PATCH /api/sessions/:id` 设置 `archived`，或已归档对话页的批量取消归档，每个 Session 一个事件。`archived` 是新的状态，列表据此移除已归档的行，或按 id 取回取消归档的行。它发送到 Project 所有者和成员的用户通道。
 - `session_deleted` 对每个被删除的 Session 发送：来自 `DELETE /api/sessions/:id`、随它一并删除的子 Agent Session，以及已归档对话页的批量删除，每个 Session 一个事件，各客户端据此移除这一行。受众与 `session_archived` 相同。
 - `schedule_fired` 的 `sessionId` 是接收 Prompt 的 Session，在新建 Session 模式下是一个新 Session。排队的触发会在 Session 空闲后发送。
@@ -1563,6 +1602,7 @@ export type ServerEvent =
 API 套接字是同一个 API 的第二种传输，供自带的 Web App 使用（PRFC-0011）：一个标签页一条套接字，每一帧是对既有端点的一次调用，每个长期的流是一次不结束的调用。上文没有任何东西是它特有的——HTTP 与套接字进入同一批路由，一次调用的授权、校验与应答与它的 HTTP 孪生完全一致。
 
 它有自己的 upgrade 路由：`GET /api/socket`（Upgrade；`@prismshadow/penguin-server/api` 的 `apiSocketPath()` 负责拼写）。握手沿用终端流的那一套——会话 Cookie、同源的 `Origin`（或没有），以及浏览器发送 `Sec-Fetch-Site` 时它的值须为 `same-origin`——之后套接字以该 Cookie 命名的用户身份服务每次调用，每次调用都以建立套接字时的[公共源](/security#网络暴露面)为地址，与 HTTP 请求一致。它不创建、不列出、也不触碰任何终端，不涉及终端 id，因此也没有可伪造的 id。运行时自有的前缀（`/api/auth`、`/api/hmr`、`/api/desktop`）回 `421 not_on_socket`，客户端改经 HTTP 发起。
+
 帧是 JSON 文本帧，id 由客户端分配、在套接字生命周期内唯一：
 
 ```jsonc
@@ -1573,6 +1613,7 @@ API 套接字是同一个 API 的第二种传输，供自带的 Web App 使用�
 { "id": 4, "call": { "method": "GET", "path": "/api/projects/<projectId>/machines/events" } }   // 所有机器的事件，只有一条流
 { "id": 2, "cancel": true }                                                          // 结束一次流式调用
 { "id": 5, "ack": 262144 }                                                           // 流控：已处理的事件数据量
+
 // 服务端 -> 客户端
 { "id": 1, "status": 200, "headers": { "date": "…" }, "body": { "projects": [] } }   // 一次性响应：一帧
 { "id": 2, "status": 200, "stream": true, "headers": { "content-type": "text/event-stream" } }
@@ -1585,6 +1626,7 @@ API 套接字是同一个 API 的第二种传输，供自带的 Web App 使用�
 带 `x-flow: credit` 的流式调用由客户端控速。服务端在流的起始帧回显该头，客户端看到回显后才发 `{id, ack}`，回报该调用已处理的各事件帧 `data` 长度之和（`ping` 不计）——早于确认流控的服务端遇到不认识的帧会关闭套接字。服务端在途的未确认数据不超过该调用的窗口——确认速率的 2 秒量，介于 32 KiB 与 1 MiB 之间，起始 64 KiB——一次成批传输因此不会在同一套接字的其他调用之前堆积几分钟的数据；节拍 `ping` 不占窗口。不带该头的调用从不被限速。一次性调用在应答读取期间被释放（取消、套接字关闭）时，不再发出应答帧。握手没有 `Origin`（另一个服务端，如本服务端拨向机器）或来自另一台电脑上的浏览器时，套接字以不保留上下文的 permessage-deflate 压缩各帧（每帧单独压缩，任何一帧的大小都不取决于其他帧的内容）；本机浏览器的套接字不压缩。
 
 显式 Project aggregate 与 socket proxy 读取方的上游传输只走套接字。对于单机器 socket proxy 流，当没有通往该机器的套接字能承载这条流时，proxy 以 `502`/`504` 作答，原因见上文 **已连接机器的 API**，绝不改走 HTTP 转发，由该 proxy 读取方按自身退避重新发起。Project aggregate 对被关注机器的 dial/open 失败采用不同处理：聚合流自身保持打开，由 hub 在后台重试该机器，读取方不会因该机器失败而重开聚合流；只有聚合流自身结束、静默或因背压被结束时，才由读取方重开聚合流。显式聚合读取方只开一次调用——`GET /api/projects/<projectId>/machines/events`——而不是每台机器各开一次 proxy 调用；hub 把每台机器一次订阅扇入其中，并给事件标上来源机器（**socket hub 内每台机器一条事件流**）。该聚合读取方的流数量与机器数无关；socket hub 每台机器只持有一条上游流，不是每个读取方每台机器各一条。这描述的既是显式 aggregate/proxy 路径，也是默认的 Web App：它像任何显式读取方一样读取聚合流，每台机器一次订阅的保证同样覆盖它。
+
 ## 类型导入
 
 所有 DTO 类型都能以仅类型导入的方式，从服务器包的 `@prismshadow/penguin-server/api` 子路径引入：

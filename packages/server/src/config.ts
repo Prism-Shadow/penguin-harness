@@ -13,8 +13,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_SERVER_PORT, resolveRoot } from "@prismshadow/penguin-core";
-import { PENGUIN_GO_BASE_URL } from "./model-catalog/catalog.js";
+import { PENGUIN_GO_BASE_URL } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
+import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
 
 export interface ServerConfig {
   /** Local data root directory (shared with the SDK/CLI). */
@@ -84,12 +85,20 @@ export interface ServerConfig {
    */
   authSessionRenewMs: number;
   /**
-   * Desktop mode (PENGUIN_DESKTOP_TOKEN): the per-launch token minted by the desktop
-   * shell. Non-null enables the one-shot claim link and the Bearer-token shutdown
-   * endpoints and requires a loopback HOST — desktop mode passes the token through a
-   * URL, which must never leave the machine.
+   * Always null. There is no desktop mode any more — the server behaves the same whoever
+   * started it — and PENGUIN_DESKTOP_TOKEN is no longer read. The member stays, null, only
+   * because platforms pushed before its removal name it in the handshake (hmr/capabilities.ts
+   * HMR_INTERFACES) and read null as "no desktop shell"; remove it at 1.0. Typed as a layer
+   * older than this one may publish it (a platform pushed onto such a layer reads its value).
    */
   desktopToken: string | null;
+  /**
+   * PENGUIN_ACCEPT_OWN_ORIGIN=1: the origin check also takes the request's own origin
+   * (OriginRule.acceptOwnOrigin) — the Penguin Remote transition the desktop app sets when it
+   * starts a server; deleted with that transition in 0.3.0. Optional: a layer that predates it
+   * publishes no value, and the platform falls back to `desktopToken` (public-origin.ts).
+   */
+  acceptOwnOrigin?: boolean;
   /**
    * Port announcement file (PENGUIN_PORT_FILE): once the App is up, the actual
    * bound port is written here — the supervising process's way to learn the port when
@@ -110,6 +119,16 @@ export interface ServerConfig {
    * `Secure` flag (auth/middleware.ts cookieOptions). The desktop shell always sets it.
    */
   trustProxy: boolean;
+  /**
+   * The published plugin market document this deployment reads (PENGUIN_PLUGIN_MARKET), or null
+   * for the one embedded in the build alone. Unset = the community repository's; `off` = no
+   * outbound request for the market, its document or its pictures; any other value replaces the
+   * URL, and the pictures are read beside it (plugin/market.ts).
+   *
+   * OPTIONAL like `pluginIndexUrl`: a runtime older than this field publishes none, and the
+   * market then reads the variable from its own process environment (http/routes/plugin-market.ts).
+   */
+  pluginMarketUrl?: string | null;
   /**
    * The CLI entry script this harness offers as `penguin` to the Agents it runs and in its
    * terminals — the file the `<root>/bin/penguin` shim runs (see services/cli-shim.ts).
@@ -224,11 +243,6 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
     throw new Error(`Invalid port configuration PENGUIN_DEV_APP_PORT=${env.PENGUIN_DEV_APP_PORT}`);
   }
   const host = env.HOST ?? "127.0.0.1";
-  const desktopToken = env.PENGUIN_DESKTOP_TOKEN?.trim() || null;
-  // Desktop mode redeems its token through a URL: never allow it off loopback.
-  if (desktopToken !== null && host !== "127.0.0.1" && host !== "localhost") {
-    throw new Error(`Desktop mode requires a loopback HOST (got HOST=${host})`);
-  }
   const cli = cliLaunchFor(env);
   return {
     root,
@@ -244,9 +258,11 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
     seedAdminPassword: env.PENGUIN_SEED_ADMIN_PASSWORD?.trim() || null,
     authSessionTtlMs: 30 * DAY_MS,
     authSessionRenewMs: 29 * DAY_MS,
-    desktopToken,
+    desktopToken: null,
+    acceptOwnOrigin: env.PENGUIN_ACCEPT_OWN_ORIGIN === "1",
     portFile: env.PENGUIN_PORT_FILE?.trim() || null,
     trustProxy: env.PENGUIN_TRUST_PROXY === "1",
+    pluginMarketUrl: resolvePluginMarketUrl(env.PENGUIN_PLUGIN_MARKET),
     cliEntry: cli.entry,
     cliLaunch: {
       execArgs: cli.execArgs,

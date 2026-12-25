@@ -1,11 +1,10 @@
-# PRFC-0022 RFC Invariants：一个永久节，写下必须一直成立的性质
+# PRFC-0022 RFC Invariant
 
 [English](PRFC-0022-rfc-invariant.md)
 
 - Feature Name: `rfc-invariants`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: —（本 RFC 落地后由它自己的实现 PR 承载）
+- Category: Meta
 
 ## Summary
 [summary]: #summary

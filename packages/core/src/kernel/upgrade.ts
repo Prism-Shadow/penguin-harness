@@ -23,6 +23,7 @@ import { isKeyed } from "./iface.js";
 import type { Impl, Instance, ParkedNode, Resources } from "./boot.js";
 import { boot } from "./boot.js";
 
+/** Upgrade outcome when the successor's strict schema would discard or reject parked state without a migrator. */
 export interface UpgradeBlocked {
   status: "blocked";
   dropped: string[];
@@ -32,6 +33,7 @@ export interface UpgradeBlocked {
   doc: Json;
 }
 
+/** Upgrade outcome when booting the successor threw and the kernel attempted to restore the predecessor. */
 export interface UpgradeFailed {
   status: "failed";
   /** What the new implementation's boot threw. */
@@ -44,6 +46,7 @@ export interface UpgradeFailed {
   doc: Json;
 }
 
+/** Discriminated union returned by {@link upgrade}: `ok`, `blocked`, or `failed`. */
 export type UpgradeResult<A extends Park> =
   | { status: "ok"; mode: "silent" | "migrated"; instance: Instance<A>; doc: Json }
   | UpgradeBlocked
@@ -132,6 +135,7 @@ function reconcileNode(iface: AnyIface, doc: Json, path: string, state: Reconcil
   return out;
 }
 
+/** Executes the park -> check -> dispose -> boot hot-upgrade ladder with automatic rollback on boot failure. */
 export async function upgrade<A extends Park, C extends Json>(opts: {
   current: Instance<Park>;
   impl: Impl<A, C>;

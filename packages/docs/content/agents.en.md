@@ -55,7 +55,7 @@ The fixed instructions tell that agent to use the `agent-initialization` Skill a
 - copy only the Skills the new agent needs from the plugin library, and leave every other agent untouched;
 - report the new agent's id, the Skills it installed, and how to start a conversation with it.
 
-The **Report-writing agent** example creates an agent with the id `report-writer`. The [Evaluation Center](/evaluation-center) has a matching Benchmark example, so you can go on to evaluate and optimize it.
+The **Report-writing agent** example creates an agent with the id `report-writer`. The [Self-Evolution Workbench](/self-evolution-workbench) has a matching Benchmark example, so you can go on to evaluate and optimize it.
 
 ## Create an agent manually
 
@@ -64,7 +64,7 @@ The **Report-writing agent** example creates an agent with the id `report-writer
 3. Optional: in **Name**, enter a name. An empty name uses the agent id.
 4. In **Agent id**, enter an id, or select **Generate with AI** beside the field to have the Project's default model derive one from the name, or from the description while the name is empty. An id is 2–64 characters long, starts with a lowercase letter, and uses only lowercase letters, digits and underscores. A proposal replaces what is in the box and stays editable. You cannot change the id later.
 5. Optional: fill in **Description**.
-6. Optional: in **Plugins**, select plugins from the plugin library to install on the new agent. Their Skills and hook packages are installed when the agent is created. **Goal Mode** and **Plan mode** start selected, since every new agent gets them; clear them to leave them out.
+6. Optional: in **Plugins**, select plugins from the plugin library to install on the new agent. Their Skills and hook packages are installed when the agent is created.
 7. Optional: in **Import Skills from a project directory**, select a directory. PenguinHarness reads the Skills under its `.agents/skills` and `.claude/skills` folders; select the ones to install. If a Skill from the directory has the same name as a Skill from a selected plugin, the directory's Skill is installed.
 8. Select **Create**. The new agent's settings open.
 
@@ -189,7 +189,7 @@ Tabs you have not customized are updated to the current built-in defaults. A tab
 > [!WARNING]
 > Restoring the default configuration cannot be undone.
 
-The agent's configuration is overwritten with the current defaults: the custom system prompt, tool list, model and compaction settings, and MCP servers are all replaced. Only the name, the description, the author and the Agent State version are kept. The MCP servers a plugin installed go too; **Manage installs** on the **Plugins** page puts them back.
+The agent's configuration is overwritten with the current defaults: the custom system prompt, tool list, model and compaction settings, and MCP servers are all replaced. Only the name, the description, the author and the Agent State version are kept. The MCP servers a plugin installed go too; **Install on Agent** on the **Plugins** page puts them back.
 
 ## System Prompt tab
 
@@ -224,7 +224,7 @@ The switches and prompts for the vault, Skills, memory and scheduled tasks secti
 | --- | --- |
 | `max_turns` | The most turns one Task may take; `-1` means unlimited |
 | `model.max_tokens` | The output token limit per request |
-| `model.thinking_level` | `low`, `medium`, `high`, `xhigh` or `max`. A new agent uses `medium`. `xhigh` and `max` behave like the tier below them on some models. An agent that stored the old `none` tier keeps it, but it is no longer offered |
+| `model.thinking_level` | `low`, `medium`, `high`, `xhigh` or `max`. A new agent is written with its Project's new-chat level, else the default model's own default level. `xhigh` and `max` behave like the tier below them on some models. An agent that stored the old `none` tier keeps it, but it is no longer offered |
 | `model.timeoutMs` | How long to wait between events from the model provider, in milliseconds; not a limit on the whole request |
 | `max_context_length` | The context size that triggers compaction |
 | `max_session_turns` | The number of turns that triggers compaction |
@@ -280,7 +280,7 @@ Installing a plugin that carries MCP servers adds them to this list too; see [In
 
 A row may also show an icon for a server that cannot connect yet. A conversation skips that server, and its MCP connect row says why:
 
-- A key icon: the server needs setup, because the vault lacks keys its entry references. Point at it for their names. The Project owner adds them on the **Vault** tab, or with **Set up** in the plugin's **Manage installs** dialog.
+- A key icon: the server needs setup, because the vault lacks keys its entry references. Point at it for their names. The Project owner adds them on the **Vault** tab, or with **Set up** in the plugin's install flow, on its agents step.
 - A sign-in icon: the server signs in with OAuth, which this version does not support yet.
 
 ### Test MCP servers
@@ -318,7 +318,7 @@ The **Workbenches** sub-page has **Enable workbenches**, which turns all of the 
 
 - The **Enable** switch turns a workbench off without deleting anything. It leaves the chat page and the App Center, its pages stop opening, and its data and versions stay. **Version history**, **Restore**, **Export** and **Remove** still work. While **Enable workbenches** is off, every workbench is off and its own switch is greyed at the value it returns to. An agent on a machine that runs an older version shows no switches.
 - **Version history** lists up to 50 versions, newest first. **Restore** makes the workbench's source exactly that version and reloads it at once; its data (`state.json` and its data folder) stays.
-- **Remove** deletes the workbench and its data, its data folder included. Its earlier versions are no longer listed, even if a workbench with the same id is made again. A folder deleted by hand instead keeps its versions listed for the next workbench with that id. Uninstalling the plugin a workbench came from deletes it the same way; to keep its data, turn it off instead.
+- **Remove** deletes the workbench and its data, its data folder included. Its earlier versions are no longer listed, even if a workbench with the same id is made again. A folder deleted by hand instead keeps its versions listed for the next workbench with that id. Uninstalling the plugin a workbench came from deletes it the same way, except that its data folder stays unless you ask to delete it too.
 - The **Show in the App Center** switch puts the workbench in the Project's [App Center](/web-app#the-app-center) as an app every member can open with one click, or takes it off; taking it off leaves the workbench, its data and its versions alone. The checkable **Show in the App Center** at the top of the **More** menu is the same setting. It takes effect at once: it sets `penguin.appCenter.show` in the workbench's own `package.json`, leaving the rest of the file as it was, and the reload that follows is recorded as a version (a workbench that is off is not loaded). Agents on connected machines have neither the switch nor the menu item, since the App Center lists this server's agents only.
 - **Export** downloads the source as a zip with one top-level folder named after the workbench id. It never carries `state.json`, hidden files or `node_modules`, and imports back unchanged.
 - **Import workbench** offers two ways. The recommended one: enter a web page, a GitHub repository or directory, a local path, an install command or a description in **Workbench source**, then select **Open a new chat**, or **Copy prompt** to use the prompt elsewhere. The agent reads every file, stops and tells you if anything looks unsafe, then installs the workbench on this agent and reloads it. The other way, under **Upload a workbench zip**, adds a workbench from a zip with `package.json` at its root, or inside exactly one top-level folder whose name is the workbench id. A zip that holds `state.json` at the top of the workbench, hidden files, `node_modules`, links, names git refuses or names Windows cannot use is refused before anything is written. If the agent already has a workbench with that id, you are asked before its source is overwritten; its data stays, versions that loaded can still be restored from **History**, and local edits that never loaded are lost. The workbench loads at once: a load that fails is reported with its error instead of the success message.

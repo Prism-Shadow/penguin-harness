@@ -1,39 +1,40 @@
 /**
- * The client-update relay: the /api/desktop/update routes (the shell window's sessions only),
- * and the shell port they ride.
+ * The shell relay on the assembled server: the page-facing desktop routes and the host commands
+ * ride the desktop link, which every server has and a desktop shell links to whoever started the
+ * server (a fake shell here, linked as the desktop app links over `/api/desktop/link`).
  *
- * - The update status reads as null before the shell's first push, then as the pushed snapshot.
- * - check / download / install are forwarded to the shell and answered 202.
- * - A password session against the same desktop server gets 403, an anonymous caller 401, and
- *   nothing reaches the shell (install replaces the running app, so its gate is pinned every
- *   way); a plain server has no such routes; with no shell wired a command answers 503.
- * - /api/command lists what the host offers (nothing on a plain server) and forwards a run, for
- *   any admin session; whatever the host offers is forwarded, words included, and an id it did
- *   not offer answers 409.
- * - Only a well-formed updater frame is read.
- * - A wired port stores pushed frames, ignores garbage, and carries commands out.
- * - A plain Node process has no shell port to wire.
+ * - The update and tray routes answer the desktop app's window alone: a browser's session, even
+ *   the admin's, is 403 `desktop_shell_only` and reaches no shell; with no session the POSTs are
+ *   401.
+ * - With no shell linked the window reads no status and `linked: false` (the page says the app
+ *   is not connected yet), and every relayed command is 503 `shell_unreachable`; the host offers
+ *   no commands, so running one is 409 `command_unavailable` — it was never offered.
+ * - Once a shell links, the window's commands reach it as frames, and what it pushes is what the
+ *   window reads; its host commands are listed to an admin and run through it (a non-admin is
+ *   refused).
+ * - When the shell leaves, its pushes are forgotten and the relay answers 503 again; the host
+ *   offers nothing any more.
+ * - A second shell replaces the first: the first is closed with 4001 and hears nothing more, a
+ *   frame still arriving from it changes nothing, and the second starts from nothing.
  */
-import { describe, expect, it } from "vitest";
-import {
-  createDesktopApp,
-  createTestApp,
-  desktopLoginCookie,
-  loginAdmin,
-  provisionUser,
-} from "./helpers.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type {
+  DesktopTrayStatusResponse,
   DesktopUpdateStatus,
   DesktopUpdateStatusResponse,
   ErrorBody,
+  HostCommandsResponse,
 } from "../src/api/types.js";
-import { DesktopService } from "../src/services/desktop-service.js";
 import {
-  parseUpdaterStatusMessage,
-  shellPortOf,
-  wireShellUpdatePort,
-} from "../src/services/desktop-update-port.js";
-import { FakePort } from "./builtin-browser/fake-shell.js";
+  apiClient,
+  createTestApp,
+  desktopLoginCookie,
+  linkDesktopShell,
+  loginAdmin,
+  provisionUser,
+} from "./helpers.js";
+import type { TestApp } from "./helpers.js";
+import type { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 
 const STATUS: DesktopUpdateStatus = {
   appVersion: "0.2.3",
@@ -41,293 +42,152 @@ const STATUS: DesktopUpdateStatus = {
   state: "downloaded",
   version: "0.3.0",
 };
+const INSTALL_CLI = { command: "install-cli", label: "Install it", labelZh: "装上它" };
 
-describe("GET /api/desktop/update", () => {
-  it("serves null before the shell's first push, then the stored snapshot", async () => {
-    const t = await createDesktopApp();
-    try {
-      const cookie = await desktopLoginCookie(t.app);
-      const before = await t.app.request("/api/desktop/update", { headers: { cookie } });
-      expect(before.status).toBe(200);
-      expect((await before.json()) as DesktopUpdateStatusResponse).toEqual({ status: null });
+const errorCode = async (res: Response): Promise<string> =>
+  ((await res.json()) as ErrorBody).error.code;
 
-      t.deps.desktop!.setUpdateStatus(STATUS);
-      const after = await t.app.request("/api/desktop/update", { headers: { cookie } });
-      expect((await after.json()) as DesktopUpdateStatusResponse).toEqual({ status: STATUS });
-    } finally {
-      await t.cleanup();
-    }
-  });
+type Frame = Record<string, unknown>;
+const framesOf = (shell: FakeLinkSocket, type: string): Frame[] =>
+  (shell.sent as Frame[]).filter((frame) => frame.type === type);
 
-  it("answers 403 desktop_shell_only to a password-established session", async () => {
-    const t = await createDesktopApp();
-    try {
-      const admin = await loginAdmin(t.app);
-      const res = await t.app.request("/api/desktop/update", {
-        headers: { cookie: admin.cookie },
-      });
-      expect(res.status).toBe(403);
-      expect(((await res.json()) as ErrorBody).error.code).toBe("desktop_shell_only");
-    } finally {
-      await t.cleanup();
-    }
-  });
+let t: TestApp;
+let window: ReturnType<typeof apiClient>;
+let browser: ReturnType<typeof apiClient>;
 
-  it("does not exist outside desktop mode", async () => {
-    const t = await createTestApp();
-    try {
-      const admin = await loginAdmin(t.app);
-      const res = await t.app.request("/api/desktop/update", {
-        headers: { cookie: admin.cookie },
-      });
-      expect(res.status).toBe(404);
-    } finally {
-      await t.cleanup();
-    }
-  });
+beforeAll(async () => {
+  t = await createTestApp();
+  window = apiClient(t.app, desktopLoginCookie(t));
+  browser = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+});
+afterAll(async () => {
+  await t.cleanup();
 });
 
-describe("POST /api/desktop/update/{check,download,install}", () => {
-  it("forwards to the registered shell sender and answers 202", async () => {
-    const t = await createDesktopApp();
-    try {
-      const cookie = await desktopLoginCookie(t.app);
-      const actions: string[] = [];
-      t.deps.desktop!.onUpdateCommand((action) => actions.push(action));
+const updateLinked = async () =>
+  ((await (await window.get("/api/desktop/update")).json()) as DesktopUpdateStatusResponse).linked;
+const updateStatus = async () =>
+  ((await (await window.get("/api/desktop/update")).json()) as DesktopUpdateStatusResponse).status;
+const trayStatus = async () =>
+  ((await (await window.get("/api/desktop/tray")).json()) as DesktopTrayStatusResponse).status;
 
+/** Asserts the relay has no shell to reach: no status, every command 503, no host commands. */
+async function expectNoShell(): Promise<void> {
+  expect(await updateStatus()).toBeNull();
+  expect(await updateLinked()).toBe(false);
+  expect(await trayStatus()).toBeNull();
+  for (const res of [
+    await window.post("/api/desktop/update/check", {}),
+    await window.put("/api/desktop/tray", { showTrayIcon: false }),
+  ]) {
+    expect(res.status).toBe(503);
+    expect(await errorCode(res)).toBe("shell_unreachable");
+  }
+  expect(await (await browser.get("/api/command")).json()).toEqual({ commands: [], offers: [] });
+  const run = await browser.post("/api/command/install-cli", {});
+  expect(run.status).toBe(409);
+  expect(await errorCode(run)).toBe("command_unavailable");
+}
+
+describe("the shell relay", () => {
+  it("answers the desktop app's window alone, and needs a session at all", async () => {
+    const shell = linkDesktopShell(t);
+    try {
+      for (const res of [
+        await browser.get("/api/desktop/update"),
+        await browser.post("/api/desktop/update/install", {}),
+        await browser.get("/api/desktop/tray"),
+        await browser.put("/api/desktop/tray", { showTrayIcon: false }),
+      ]) {
+        expect(res.status).toBe(403);
+        expect(await errorCode(res)).toBe("desktop_shell_only");
+      }
       for (const action of ["check", "download", "install"]) {
         const res = await t.app.request(`/api/desktop/update/${action}`, {
-          method: "POST",
-          headers: { cookie, "content-type": "application/json" },
-          body: "{}",
-        });
-        expect(res.status, action).toBe(202);
-      }
-      expect(actions).toEqual(["check", "download", "install"]);
-    } finally {
-      await t.cleanup();
-    }
-  });
-
-  it("refuses a password session, an unauthenticated caller, and a plain server", async () => {
-    // install is the route that replaces the running application, so its gate is pinned
-    // in every direction rather than inferred from the GET above.
-    const t = await createDesktopApp();
-    try {
-      const admin = await loginAdmin(t.app);
-      let commanded = 0;
-      t.deps.desktop!.onUpdateCommand(() => {
-        commanded += 1;
-      });
-      for (const path of [
-        "/api/desktop/update/check",
-        "/api/desktop/update/download",
-        "/api/desktop/update/install",
-      ]) {
-        const viaPassword = await t.app.request(path, {
-          method: "POST",
-          headers: { cookie: admin.cookie, "content-type": "application/json" },
-          body: "{}",
-        });
-        expect(viaPassword.status).toBe(403);
-        expect(((await viaPassword.json()) as ErrorBody).error.code).toBe("desktop_shell_only");
-
-        const anonymous = await t.app.request(path, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: "{}",
         });
-        expect(anonymous.status).toBe(401);
+        expect(res.status, action).toBe(401);
       }
-      // Nothing reached the shell on any of those six attempts.
-      expect(commanded).toBe(0);
+      // Install replaces the running app: nothing of the above may have reached the shell.
+      expect(shell.sent).toEqual([]);
     } finally {
-      await t.cleanup();
-    }
-
-    const plain = await createTestApp();
-    try {
-      const admin = await loginAdmin(plain.app);
-      const res = await plain.app.request("/api/desktop/update/install", {
-        method: "POST",
-        headers: { cookie: admin.cookie, "content-type": "application/json" },
-        body: "{}",
-      });
-      expect(res.status).toBe(404);
-    } finally {
-      await plain.cleanup();
+      shell.leave();
     }
   });
 
-  it("answers 503 shell_unreachable while no port is wired", async () => {
-    const t = await createDesktopApp();
-    try {
-      const cookie = await desktopLoginCookie(t.app);
-      const res = await t.app.request("/api/desktop/update/check", {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: "{}",
-      });
-      expect(res.status).toBe(503);
-      expect(((await res.json()) as ErrorBody).error.code).toBe("shell_unreachable");
-    } finally {
-      await t.cleanup();
-    }
+  it("has no shell to reach before one links", async () => {
+    await expectNoShell();
   });
-});
 
-describe("/api/command", () => {
-  it("lists what the host offers and forwards a run; a plain server offers nothing", async () => {
-    const plain = await createTestApp();
+  it("carries the window's commands to a linked shell and serves what the shell pushes", async () => {
+    const shell = linkDesktopShell(t);
     try {
-      const { cookie } = await loginAdmin(plain.app);
-      const listed = await plain.app.request("/api/command", { headers: { cookie } });
-      expect(listed.status).toBe(200);
-      expect(await listed.json()).toEqual({ commands: [], offers: [] });
-      const run = await plain.app.request("/api/command/install-cli", {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: "{}",
-      });
-      expect(run.status).toBe(409);
-    } finally {
-      await plain.cleanup();
-    }
-
-    const t = await createDesktopApp();
-    try {
-      // Any admin session, not only the shell's own window: the command acts on the host.
-      const { cookie } = await loginAdmin(t.app);
-      const installCli = { command: "install-cli", label: "Install it", labelZh: "装上它" };
-      // A command this build has no words for: offered, listed, runnable.
-      const revealLogs = { command: "reveal-logs", label: "Reveal logs", labelZh: "打开日志" };
-      // A command this build HAS words for that the legacy page does not: offered, runnable,
-      // but kept out of the legacy field — the old page's own table would throw on a miss.
-      const openDevtools = { command: "open-devtools", label: "DevTools", labelZh: "开发者工具" };
-      // The host's own frame, put where the host would put it: the platform reads THAT,
-      // never a list the runtime parsed for it.
-      t.deps.shellFrames.hostCommands = {
-        type: "host-commands",
-        commands: [installCli, revealLogs, openDevtools],
-      };
-      const ran: unknown[] = [];
-      t.deps.shellFrames.post = (frame) => ran.push(frame);
-      const listed = await t.app.request("/api/command", { headers: { cookie } });
-      expect(await listed.json()).toEqual({
-        // The legacy field stays pinned to `LEGACY_HOST_COMMANDS`, not this build's
-        // vocabulary — a page older than `offers` looks every id up in a table of its own
-        // and a miss there blanks it.
-        commands: ["install-cli"],
-        offers: [installCli, revealLogs, openDevtools],
-      });
-      const run = await t.app.request("/api/command/install-cli", {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: "{}",
-      });
-      expect(run.status).toBe(202);
-      expect(ran).toEqual([{ type: "host-command", command: "install-cli" }]);
-      // Known but not offered here, and not a command at all.
-      const notOffered = await t.app.request("/api/command/check-updates", {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: "{}",
-      });
-      expect(notOffered.status).toBe(409);
-      const unknown = await t.app.request("/api/command/format-disk", {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: "{}",
-      });
-      expect(unknown.status).toBe(409);
-      // An id this build never heard of, but the host did offer: forwarded, not judged.
-      const newer = await t.app.request("/api/command/reveal-logs", {
-        method: "POST",
-        headers: { cookie, "content-type": "application/json" },
-        body: "{}",
-      });
-      expect(newer.status).toBe(202);
-      expect(ran).toEqual([
-        { type: "host-command", command: "install-cli" },
-        { type: "host-command", command: "reveal-logs" },
+      expect(await updateLinked()).toBe(true);
+      expect((await window.post("/api/desktop/update/check", {})).status).toBe(202);
+      expect(framesOf(shell, "desktop-updater-command")).toEqual([
+        { type: "desktop-updater-command", action: "check" },
       ]);
-    } finally {
-      await t.cleanup();
-    }
-  });
+      expect((await window.put("/api/desktop/tray", { showTrayIcon: false })).status).toBe(202);
+      expect(framesOf(shell, "desktop-tray-command")).toEqual([
+        { type: "desktop-tray-command", showTrayIcon: false },
+      ]);
 
-  it("is an admin's alone", async () => {
-    const t = await createTestApp();
-    try {
+      shell.emit({ type: "desktop-updater-status", status: STATUS });
+      shell.emit({ type: "desktop-tray-status", status: { showTrayIcon: false, locale: "zh" } });
+      expect(await updateStatus()).toEqual(STATUS);
+      expect(await trayStatus()).toEqual({ showTrayIcon: false, locale: "zh" });
+
+      // The host commands: offered by the shell, listed to an admin, run through the shell.
+      shell.emit({ type: "host-commands", commands: [INSTALL_CLI] });
+      expect(await (await browser.get("/api/command")).json()).toMatchObject({
+        offers: [INSTALL_CLI],
+      } satisfies Partial<HostCommandsResponse>);
+      expect((await browser.post("/api/command/install-cli", {})).status).toBe(202);
+      expect(framesOf(shell, "host-command")).toEqual([
+        { type: "host-command", command: "install-cli" },
+      ]);
       const { cookie } = await provisionUser(t.app, "bob");
-      const res = await t.app.request("/api/command", { headers: { cookie } });
-      expect(res.status).toBe(403);
+      expect((await apiClient(t.app, cookie).get("/api/command")).status).toBe(403);
     } finally {
-      await t.cleanup();
-    }
-  });
-});
-
-describe("desktop-update-port", () => {
-  it("parses only well-formed status frames", () => {
-    expect(parseUpdaterStatusMessage({ type: "desktop-updater-status", status: STATUS })).toEqual(
-      STATUS,
-    );
-    for (const data of [
-      null,
-      "status",
-      {},
-      { type: "desktop-updater-status" },
-      { type: "desktop-updater-status", status: null },
-      { type: "desktop-updater-status", status: { state: "downloaded" } }, // no appVersion
-      { type: "desktop-updater-status", status: { appVersion: "1", state: "resting" } },
-      { type: "desktop-updater-status", status: { appVersion: "1", state: "idle", seq: "7" } },
-      { type: "desktop-updater-command", status: STATUS },
-    ]) {
-      expect(parseUpdaterStatusMessage(data)).toBeNull();
+      shell.leave();
     }
   });
 
-  it("stores pushed frames and posts commands through a wired port", () => {
-    const desktop = new DesktopService("t");
-    const port = new FakePort();
-    wireShellUpdatePort(desktop, port);
+  it("forgets a departed shell's pushes and refuses again once it leaves", async () => {
+    const shell = linkDesktopShell(t);
+    shell.emit({ type: "desktop-updater-status", status: STATUS });
+    shell.emit({ type: "desktop-tray-status", status: { showTrayIcon: true, locale: "en" } });
+    shell.emit({ type: "host-commands", commands: [INSTALL_CLI] });
+    expect(await updateStatus()).toEqual(STATUS);
 
-    port.emit({ type: "desktop-updater-status", status: STATUS });
-    expect(desktop.getUpdateStatus()).toEqual(STATUS);
-    port.emit({ garbage: true });
-    expect(desktop.getUpdateStatus()).toEqual(STATUS);
-
-    expect(desktop.requestUpdateCommand("check")).toBe(true);
-    expect(port.sent).toEqual([{ type: "desktop-updater-command", action: "check" }]);
-
-    // The host's commands ride the same port: its offer in, the page's ask out. What the
-    // host names is stored as the host wrote it — an id this build never heard of included,
-    // since the host is the one that decides what it can do.
-    const offer = { command: "reveal-logs", label: "Reveal logs", labelZh: "打开日志" };
-    port.emit({
-      type: "host-commands",
-      commands: [{ command: "install-cli", label: "Install it", labelZh: "装上它" }, offer],
-    });
-    expect(desktop.getCommandOffers()).toEqual([
-      { command: "install-cli", label: "Install it", labelZh: "装上它" },
-      offer,
-    ]);
-    // The legacy list stays narrow: only ids this build also has words for.
-    expect(desktop.getCommands()).toEqual(["install-cli"]);
-    // A shell older than offers sends bare ids; they arrive as offers without words.
-    port.emit({ type: "host-commands", commands: ["install-cli"] });
-    expect(desktop.getCommandOffers()).toEqual([
-      { command: "install-cli", label: "", labelZh: "" },
-    ]);
-    // Not a list at all: ignored, and what was stored stays.
-    port.emit({ type: "host-commands", commands: "install-cli" });
-    expect(desktop.getCommands()).toEqual(["install-cli"]);
-    expect(desktop.requestCommand("install-cli")).toBe(true);
-    expect(port.sent.at(-1)).toEqual({ type: "host-command", command: "install-cli" });
+    shell.leave();
+    await expectNoShell();
+    expect(framesOf(shell, "desktop-updater-command")).toEqual([]);
   });
 
-  it("finds no shell port on a plain Node process without parentPort", () => {
-    expect(shellPortOf(process)).toBeNull();
+  it("lets a second shell replace the first, which hears nothing more", async () => {
+    const first = linkDesktopShell(t);
+    first.emit({ type: "desktop-updater-status", status: STATUS });
+    const second = linkDesktopShell(t);
+    try {
+      expect(first.closedWith).toBe(4001);
+      // The second starts from nothing: the first one's push is not its state.
+      expect(await updateStatus()).toBeNull();
+      // A frame still in flight from the replaced shell changes nothing.
+      first.emit({ type: "desktop-updater-status", status: { ...STATUS, seq: 8 } });
+      expect(await updateStatus()).toBeNull();
+
+      expect((await window.post("/api/desktop/update/check", {})).status).toBe(202);
+      expect(framesOf(second, "desktop-updater-command")).toEqual([
+        { type: "desktop-updater-command", action: "check" },
+      ]);
+      expect(framesOf(first, "desktop-updater-command")).toEqual([]);
+      second.emit({ type: "desktop-updater-status", status: { ...STATUS, seq: 9 } });
+      expect(await updateStatus()).toEqual({ ...STATUS, seq: 9 });
+    } finally {
+      second.leave();
+    }
   });
 });

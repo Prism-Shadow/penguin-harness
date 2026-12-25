@@ -7,6 +7,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "goal.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "goal.card",
@@ -18,8 +19,6 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         shortDescriptionZh: "让会话循环推进一个目标直到完成。",
         category: "office-productivity",
         icon: "icon.svg",
-        // Every new Agent gets goal mode: its hooks do nothing until a goal is started.
-        defaultInstall: true,
         quickStart: {
           prompt:
             "Write fizzbuzz.py in this Workspace that prints FizzBuzz for 1 to 30, run it, and check that every line of the output is right.",
@@ -32,7 +31,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "goal.hooks",
-        version: "2026.10.26.1",
+        version: "2026.11.29.1",
         path: "hooks",
         user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
         stop: [{ command: "stop.mjs", timeout: 60 }],

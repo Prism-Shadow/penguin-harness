@@ -47,16 +47,30 @@ import { promisify } from "node:util";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
 import { PACKAGE_NAME } from "./loader.js";
-import { npmCommand, npmEnv, npmReason, PluginInstallError } from "./install.js";
+import {
+  installedPackageDir,
+  npm,
+  npmCommand,
+  npmEnv,
+  npmReason,
+  packedFileName,
+  pluginsPrefix,
+  prefixDependencies,
+  pruneArchives,
+  PluginInstallError,
+} from "@prismshadow/penguin-library-plugin/install";
+import { ARCHIVES_DIR } from "../hmr/asset-archives.js";
 import {
   entryDir,
   entryKey,
   INDEX_FILE,
   layOutEntry,
+  INTEGRITY,
   MANIFEST_FILE,
   PACKAGE_DIR,
   readPackageJson,
   sortIndex,
+  tarballIntegrity,
   treeNames,
 } from "../../../../scripts/plugin-entry.mjs";
 import type { EntryManifest } from "../../../../scripts/plugin-entry.mjs";
@@ -416,7 +430,6 @@ export async function syncPluginStore(
   const shipped = new Set<string>();
   await onStoreQueue(async () => {
     // Preserve modules already installed through the pre-generation npm prefix.
-    const { adoptInstalledPlugins } = await import("./install.js");
     await adoptInstalledPlugins(root, log).catch((err: unknown) => {
       log(
         `[plugin-store] adopting installed modules: ${err instanceof Error ? err.message : String(err)}`,
@@ -449,4 +462,59 @@ export async function shippedNames(assetsDir: string | null): Promise<string[]> 
     return typeof name === "string" ? [name] : [];
   });
   return [...new Set(names)].sort();
+}
+
+
+/** Library content stays in its prefix; server modules load only from an activated store entry. */
+export async function storeInstalledPlugin(root: string, name: string): Promise<void> {
+  const prefix = pluginsPrefix(root);
+  const dir = installedPackageDir(prefix, name);
+  const lock = JSON.parse(
+    await fs.readFile(path.join(prefix, "package-lock.json"), "utf8").catch(() => "{}"),
+  ) as {
+    packages?: Record<string, { integrity?: string }>;
+  };
+  const recorded = lock.packages?.[`node_modules/${name}`]?.integrity;
+  let integrity = recorded?.split(/\s+/).find((value) => INTEGRITY.test(value));
+  if (integrity === undefined) {
+    // Git links need not have npm lockfile integrity. Name their locally packed tarball,
+    // rather than pretending that the registry vouched for this non-registry source.
+    const archives = path.join(prefix, ARCHIVES_DIR);
+    await fs.mkdir(archives, { recursive: true });
+    const packed = await npm(
+      prefix,
+      ["pack", "--ignore-scripts", "--json", "--pack-destination", archives],
+      dir,
+    );
+    integrity = await tarballIntegrity(path.join(archives, packedFileName(packed)));
+  }
+  await storePackage(root, dir, prefix, integrity);
+  await pruneArchives(prefix);
+}
+
+/** Adopt server modules installed before generations existed; leave their library prefix intact. */
+export async function adoptInstalledPlugins(
+  root: string,
+  log: (message: string) => void,
+): Promise<void> {
+  const prefix = pluginsPrefix(root);
+  for (const name of Object.keys(await prefixDependencies(prefix))) {
+    if (!PACKAGE_NAME.test(name)) continue;
+    const dir = installedPackageDir(prefix, name);
+    if (
+      !(await fs.access(path.join(dir, "ifaces.json")).then(
+        () => true,
+        () => false,
+      ))
+    )
+      continue;
+    try {
+      // Reuse the exact recorded SRI, or locally pack sources without one. A matching
+      // name and version alone cannot establish that an entry has the same content.
+      // storePackage itself skips entries whose exact integrity is already stored.
+      await storeInstalledPlugin(root, name);
+    } catch (err) {
+      log(`[plugin-store] adopting ${name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 }

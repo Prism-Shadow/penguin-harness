@@ -44,7 +44,10 @@ export const IDS = {
     /** The Test Sessions the evaluators ran the docs Agent in (`penguin run`): archived until kept. */
     tests: ["s-test-hooks", "s-test-mcp", "s-test-memory", "s-test-citations"],
   },
-  /** A Benchmark the docs agent wrote, one still being built, and a built-in one. */
+  /**
+   * Benchmarks of the default Agent's Self-Evolution Workbench: one the docs agent wrote, one
+   * still being built, and one the workbench seeds.
+   */
   benchmarks: {
     docs: "docs-qa-v1",
     draft: "release-notes-draft",
@@ -56,6 +59,16 @@ export const IDS = {
   },
   machine: "local",
   workspace: "/home/demo/projects/docs-expert",
+  /**
+   * The conversation a frame seeds on the connected machine when it asks for one (`remote=1`,
+   * remote-machine.ts): the machine's list id, its own id, and the Session and Workspace on it.
+   */
+  remote: {
+    machine: "ssh:gpu-box",
+    machineId: "gpu-box-a8f3c2",
+    session: "s-gpu-eval",
+    workspace: "/home/ubuntu/projects/docs-expert",
+  },
 } as const;
 
 /** Every session id the store seeds, for the tests that walk them. */

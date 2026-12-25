@@ -92,6 +92,7 @@ interface TextPayload {
 interface ThinkingPayload {
   type: "thinking";
   role: "assistant";
+  started_at?: string;
   thinking: string;
   fidelity?: Fidelity;        // required by some models to replay history
 }
@@ -107,6 +108,7 @@ interface InlineThinkingPayload {
 interface ToolCallPayload {
   type: "tool_call";
   role: "assistant";
+  started_at?: string;
   name: string;
   arguments: string;          // arguments as a JSON string
   tool_call_id: string;
@@ -125,19 +127,23 @@ interface ToolCallOutputPayload {
 interface ImageUrlPayload {
   type: "image_url";
   role: "user";
-  image_url: string;          // web URL or base64 data URL
+  image_url: string;          // web URL, base64 data URL, or penguin-file:<name> (a file in the Session scratchpad)
 }
 
 interface InlineDataPayload {
   type: "inline_data";
   role: "user" | "assistant";
-  data: string;               // other binary content, base64-encoded
+  data: string;               // other binary content, base64-encoded; or, for a user audio clip the Session
+                              // saved, penguin-file:<name> (a file in the Session scratchpad, named by
+                              // the preceding user text's `[attached file: <path>]` line)
   mime_type: string;
   fidelity?: Fidelity;
 }
 ```
 
 `sender` 区分 user 角色文本的来源：真人用户（`user`）、驱动子 Agent 的父 Agent（`parent_agent`）、harness 的自动注入（`harness`，例如后台任务的完成回报、stop 钩子 `continue` 注入的输入，以及 `user_prompt` 钩子补充的 context），以及 Server 自己的触发（`server`，例如定时任务）。这个字段不会发给供应商。
+
+流式思考和工具调用的 `started_at` 记录首个片段的 UTC 时间，完整记录的时间戳表示结束。只收到完整记录时省略起点。
 
 `tool_call` 与 `tool_call_output` 通过 `tool_call_id` 严格配对。一轮内的调用构成一个批次，输出按原始调用顺序回填（见 [Agent 运行循环](/agent-loop)）。
 
@@ -215,9 +221,9 @@ partial_text(start) → partial_text(delta) → … → partial_text(stop) → t
 | `subagent` | 父 Trace 中指向直接子 Session 的指针 |
 | `hook` | 一次钩子回答：钩子点、名称、决策，以及钩子自己的记录 |
 
-这套词汇是封闭的：只有当既有记录都不承载某个事实、读端也推导不出来时，才新增记录或字段。`task_begin` / `task_end` 是三处明示例外之一（另两处是 `request_begin.thinking_level` 与 `session_update`）：此前没有任何记录说明一个 Task 从哪里开始、是否走到终点，各读端只能从用户的 Prompt 推导。
+这套词汇是封闭的：只有当既有记录都不承载某个事实、读端也推导不出来时，才新增记录或字段。`task_begin` / `task_end` 是四处明示例外之一（另三处是 `request_begin.thinking_level`、`session_update` 与 `compaction_end.handoff`）：此前没有任何记录说明一个 Task 从哪里开始、是否走到终点，各读端只能从用户的 Prompt 推导。
 
-Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随后 stop 钩子留下的 `hook` 记录。stop 钩子以 `continue` 续出的 Task（例如 goal 的一轮）各成一对。手动压缩与模型切换不是 Task，不写这对记录。载荷只有类型：Task 如何结束，由这对记录之间的记录读出（`abort`、终局的 `request_end` 或 `compaction_end`）；由谁发起，由输入本身读出。抛出异常的 Task 不写 `task_end`，因此未闭合的 `task_begin` 表示该 Task 没有走到终点。这对记录在 Trace 中的位置见 [Trace 设计](/sessions-and-traces#trace-设计)。
+Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随后 stop 钩子留下的 `hook` 记录。stop 钩子以 `continue` 续出的 Task（例如 goal 的一轮）各成一对。手动压缩与模型切换不是 Task，不写这对记录。载荷只有类型：Task 如何结束，由这对记录之间的记录读出（`abort`、终局的 `request_end` 或 `compaction_end`）；由谁发起，由输入本身读出。开始的 Task 一律闭合：抛出异常的 Task 在异常传出之前写一条携带异常信息的 `abort` 与一条 `task_end`，因此只有进程退出才会留下未闭合的 `task_begin`。Session 是否在运行也这样读：最后一条 `task_begin` 之后没有 `task_end` 或 `abort` 即在运行（`@prismshadow/amsp` 的 `taskRunState(records)`，另返回 `taskBeganAt` 与 `lastTaskEnd`）。进程退出留下的未闭合 Task，由下一次装载该 Session 的服务端追加一条 `error_code` 为 `server_shutdown` 的 `abort` 与一条 `task_end` 闭合。这对记录在 Trace 中的位置见 [Trace 设计](/sessions-and-traces#trace-设计)。
 
 `session_update` 记录 Session 级运行设置的一次变更，载荷只列出变更后的取值，字段沿用该设置在别处的名字。目前只有一项设置，即模型：`provider` 与 `model_id` 同 `session_meta` 中的这对字段，指 Session **下一个**上下文所用的模型。会话内切换模型完成时，Session 经自己的 Trace 出口写下它，与写 Task 记录相同，从不触发开档：它写在被离开的上下文的文件末尾，有压缩时位于 `compaction_end` 之后，并在写入时推入输出流，恰好一次。在其后出现 `request_begin` 之前，该文件的上下文视为已关闭，下一个上下文开在它所记的模型上；多条时取最后一条。它不是消息，不开启 Task，也不参与 Task 用时的计算。它之所以是明示例外，是因为从切换完成到下一个文件的 `session_meta` 之间，没有别的记录记下目标模型。此前写下的 Trace 不带这条记录，读端由前后两条 `session_meta` 推导切换。
 
@@ -225,10 +231,11 @@ Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随�
 
 ```ts
 type ErrorCode =
-  // abort causes (a user interruption, or the turn cap)
+  // abort causes (a user interruption, a server shutdown, or the turn cap)
   | "user_abort"
   | "backoff_interrupted"
   | "compaction_interrupted"
+  | "server_shutdown"         // the server shut down (a restart, an update, a stop) mid-run
   | "max_turns"               // the Task reached max_turns; error_message names the cap
   // LLM request failures (request_end / compaction_end)
   | "timeout"                 // idle timeout / connection went silent
@@ -358,6 +365,19 @@ interface TokenCounts {
   cache_write: number;
   output: number;
   total: number;
+  modalities?: {             // 三项按模态细分，只在有非文本时写出；
+    cache_read: ModalityCounts;  // 缺省即全部是文本、没有按次调用（此前的所有记录都是如此）
+    cache_write: ModalityCounts;
+    output: ModalityCounts;    // 思考 + 回答
+  };
+}
+
+interface ModalityCounts {
+  text: number;               // text / image / video / audio 是 Token，上面每一项都是它们之和
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;               // 按次计费的工具调用次数：只在 output 里，不计入任何和
 }
 
 type CompactionReason = "context" | "turns" | "manual";
@@ -387,12 +407,19 @@ interface CompactionEndPayload {
                               // request's hand-off)
   error_code?: ErrorCode;     // the last failure's cause and detail; on a completed end,
   error_message?: string;     // why there was no full summary
+  handoff?: {                 // on a completed end that carries the error pair:
+    text: string;             // the user text the next context opens with, whole (the
+                              // hand-off note's [context_summary] block, or a model
+                              // switch's [model_switch_from] block)
+    trace_path?: string;      // the closed Trace file's absolute path; absent when the
+                              // Session writes no Trace
+  };
 }
 
 interface AbortPayload {
   type: "abort";
   error_code?: ErrorCode;     // user_abort / backoff_interrupted / compaction_interrupted /
-                              // max_turns (the turn cap)
+                              // server_shutdown / max_turns (the turn cap)
   error_message?: string;     // the turn cap's names the cap: "reached max turns (40)"
   reason?: string | null;     // legacy: older Traces carry the cause as English prose here;
                               // the engine no longer writes it
@@ -422,7 +449,7 @@ interface HookPayload {
 
 因条目引用了 Agent 的 Vault 中没有的键、或需要 OAuth 登录而被跳过、没有连接的 MCP Server，在 `results` 中记为 `fatal`，错误码为 `mcp_needs_setup` 或 `mcp_sign_in_required`；其 `error_message` 列出缺少的键名，从不包含值。见 [Vault 引用](/tools#vault-引用)。
 
-`compaction_end` 从不携带 `retry_in_ms`：压缩的重试由压缩请求自己的 `request_end` 宣告，而这条记录只写入 Trace。`completed` 的结束事件可以带错误字段：表示压缩完成但没有完整的摘要，错误字段说明原因。重放只读这一个事实，按恢复时的 `compaction.handoff_note` 模板重建那段开头（交接说明），因此不带错误字段的 `completed` 与此前的重放完全一致（见[上下文压缩](/agent-loop#取不到摘要时)）。区间内也可以没有任何请求：供应商在已有完成轮次的上下文上拒绝普通请求时，该请求的 `request_end` 为 `retryable`，带 `error_code: "rejected"` 与 `retry_in_ms: 0`；随后的 `compaction_begin` / `compaction_end` 事件对以 `completed` 结束，带这对错误字段、不带 `attempt`，两者之间没有任何记录；重放据此重建交接说明（见[请求被拒时的交接](/agent-loop#请求被拒时的交接)）。只有非 `completed` 的 `compaction_end` 才可能结束一次运行。旧 Trace 可能仍把 MCP 连接失败或被放弃的压缩记为 `failed`，逐个 Server 的结果里也可能是 `error` 字段，而不是这对错误字段。
+`compaction_end` 从不携带 `retry_in_ms`：压缩的重试由压缩请求自己的 `request_end` 宣告，而这条记录只写入 Trace。`completed` 的结束事件可以带错误字段：表示压缩完成但没有完整的摘要，错误字段说明原因。重放只读这一个事实，按恢复时的 `compaction.handoff_note` 模板重建那段开头（交接说明），因此不带错误字段的 `completed` 与此前的重放完全一致（见[上下文压缩](/agent-loop#取不到摘要时)）。这样的结束事件另带 `handoff`：新上下文开头的那段文本，与被关闭的 Trace 文件路径，流的读端因此可以立即显示交接说明，不必等新的 Trace 文件开出。重放不读 `handoff`；该字段出现之前写下的结束事件没有它，其交接说明仍是下一个文件开头的那条 user 文本。区间内也可以没有任何请求：供应商在已有完成轮次的上下文上拒绝普通请求时，该请求的 `request_end` 为 `retryable`，带 `error_code: "rejected"` 与 `retry_in_ms: 0`；随后的 `compaction_begin` / `compaction_end` 事件对以 `completed` 结束，带这对错误字段、不带 `attempt`，两者之间没有任何记录；重放据此重建交接说明（见[请求被拒时的交接](/agent-loop#请求被拒时的交接)）。只有非 `completed` 的 `compaction_end` 才可能结束一次运行。旧 Trace 可能仍把 MCP 连接失败或被放弃的压缩记为 `failed`，逐个 Server 的结果里也可能是 `error` 字段，而不是这对错误字段。
 
 ## 结束原因
 

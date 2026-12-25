@@ -69,18 +69,16 @@ import type { ProjectCreateResponse, UsageErrorsPage, UsageResponse } from "../s
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import type { ErrorRecordInsert } from "@prismshadow/penguin-library-observability/repos/errors";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   DEDUP_KEYS_MAX,
   DEDUP_WINDOW_MS,
   ErrorRecorder,
   MESSAGE_MAX,
-  STACK_MAX,
-  STACK_MAX_LINES,
-} from "../src/runtime/error-recorder.js";
-import { messagingErrorKind } from "../src/runtime/messaging/error-kind.js";
-import { MessagingConnectionClosedError } from "../src/runtime/messaging/qq-api.js";
-import { StreamErrorWatcher } from "../src/runtime/stream-error-watcher.js";
+} from "@prismshadow/penguin-library-observability/error-recorder";
+import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
+import { MessagingConnectionClosedError } from "@prismshadow/penguin-library-messaging/connector";
+import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";

@@ -20,6 +20,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { AmspRecord } from "@prismshadow/amsp/records";
+import { taskRunState } from "@prismshadow/amsp/records";
 import type {
   CompactionSettings,
   ModelRef,
@@ -48,6 +49,7 @@ import {
   imageUrlMessage,
   installSkill,
   loadProjectConfig,
+  entryDefaultThinkingLevel,
   ModelSwitchRefusedError,
   requestBegin,
   requestEnd,
@@ -74,13 +76,17 @@ import type {
 // and pulling a single message from handle.run yields the child session_meta before any LLM
 // request is issued — no network is ever touched. The wrapper is otherwise transparent, so
 // every other test in this file behaves as with the real class.
-const capturedEnvServices = vi.hoisted(() => ({ list: [] as unknown[] }));
+const capturedEnvServices = vi.hoisted(() => ({
+  list: [] as unknown[],
+  instances: [] as { listTools: () => Promise<unknown> }[],
+}));
 vi.mock("../src/environment/index.js", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../src/environment/index.js")>();
   class CapturingEnvironment extends mod.Environment {
     constructor(config: EnvironmentConfig) {
       super(config);
       capturedEnvServices.list.push(config.services);
+      capturedEnvServices.instances.push(this);
     }
   }
   return { ...mod, Environment: CapturingEnvironment };
@@ -106,11 +112,13 @@ const scriptedProvider = vi.hoisted(() => {
     client._streamingResponseInternal = async function* (options: { messages: unknown[] }) {
       state.requests.push(JSON.parse(JSON.stringify(options.messages)) as unknown);
       const text = state.replies?.shift() ?? "(a request the script did not expect)";
+      // MMSP's usage buckets, each a modality split; text only here.
+      const textBucket = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
       const usage = (prompt: number | null, response: number | null) => ({
-        cached_tokens: prompt === null ? null : 0,
-        prompt_tokens: prompt,
+        cached_tokens: prompt === null ? null : textBucket(0),
+        prompt_tokens: prompt === null ? null : textBucket(prompt),
         thoughts_tokens: null,
-        response_tokens: response,
+        response_tokens: response === null ? null : textBucket(response),
       });
       yield {
         role: "assistant",
@@ -399,14 +407,17 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
 
   it("falls back to the Agent config for the llm default", async () => {
     const agent = await createAgent();
-    // The seeded Agent config pins thinking_level "medium" — the only source when no option is given.
-    expect(agent.state.systemConfig.model?.thinking_level).toBe("medium");
+    // A new Agent is written with a level — the only source when no option is given.
+    expect(agent.state.systemConfig.model?.thinking_level).toBeDefined();
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "high" };
+    });
     const ws = path.join(tmpRoot, "ws-thinking-default");
     await fs.mkdir(ws, { recursive: true });
     const session = await agent.createSession({ workspaceDir: ws });
     try {
-      expect(await defaultLevelOf(session)).toBe("medium");
-      expect(mapThinkingLevel("medium")).toBeDefined(); // the name maps onto the wire enum
+      expect(await defaultLevelOf(session)).toBe("high");
+      expect(mapThinkingLevel("high")).toBeDefined(); // the name maps onto the wire enum
     } finally {
       session.dispose();
     }
@@ -426,13 +437,13 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
 
   // The full resolution chain (the single rule, comment-pinned at Agent.configuredThinkingLevel
   // and mirrored by the web draft picker's display): Agent explicit `model.thinking_level` >
-  // Project `default_chat.thinking_level` > built-in "medium".
+  // Project `default_chat.thinking_level` > the model's own default.
   it("falls back to the Project's default_chat.thinking_level when the Agent config has none", async () => {
     const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     cfg.default_chat = { thinking_level: "high" };
     await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
     const agent = await createAgent();
-    // A hand-edited config without a level (the seeded default pins "medium").
+    // A hand-edited config without a level (a new Agent is always written with one).
     await patchSystemConfig((cfg) => {
       delete cfg.model?.thinking_level;
     });
@@ -446,23 +457,27 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
     }
   });
 
-  it("Agent explicit level wins over the project default; built-in medium is the last resort", async () => {
+  it("Agent explicit level wins over the project default; the model's own default is the last resort", async () => {
+    const agent = await createAgent();
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "high" };
+    });
     const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     cfg.default_chat = { thinking_level: "low" };
     await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
-    const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-thinking-chain");
     await fs.mkdir(ws, { recursive: true });
-    // The seeded config's explicit "medium" beats the project's "low".
+    // The Agent's explicit "high" beats the project's "low".
     const explicit = await agent.createSession({ workspaceDir: ws });
     try {
-      expect(await defaultLevelOf(explicit)).toBe("medium");
+      expect(await defaultLevelOf(explicit)).toBe("high");
     } finally {
       explicit.dispose();
     }
-    // No explicit level and no project default -> the built-in "medium". Both halves of
-    // the chain are read from disk when a context opens, so the SAME Agent object sees the
-    // Project config edited underneath it.
+    // No explicit level and no project default -> the default model's own level (MMSP's;
+    // none where it names none), never a built-in one. Both halves of the chain are read from
+    // disk when a context opens, so the SAME Agent object sees the Project config edited
+    // underneath it.
     const noDefault = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     delete noDefault.default_chat;
     await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, noDefault);
@@ -470,10 +485,106 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
       delete cfg.model?.thinking_level;
     });
     const builtin = await agent.createSession({ workspaceDir: ws });
+    const entry = noDefault.models.find((m) => m.model_id === noDefault.default_model?.model_id)!;
     try {
-      expect(await defaultLevelOf(builtin)).toBe("medium");
+      expect(await defaultLevelOf(builtin)).toBe(entryDefaultThinkingLevel(noDefault, entry));
     } finally {
       builtin.dispose();
+    }
+  });
+  // Every stored level is explicit and is the level requests go out at: a new Session holds
+  // the config's level as it applies on its model, and a new Agent is written with the level a
+  // new chat in its Project sends. DeepSeek V4 Pro lists none / low / high / max.
+  const v4Pro = { provider: "deepseek", modelId: "deepseek-v4-pro" };
+  it("pins a new Session's level as the config's level applies on its model", async () => {
+    const agent = await createAgent();
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "medium" };
+    });
+    const ws = path.join(tmpRoot, "ws-thinking-pin");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({ workspaceDir: ws, ...v4Pro });
+    try {
+      expect(session.thinkingLevel).toBe("high");
+      expect(await defaultLevelOf(session)).toBe("high");
+    } finally {
+      session.dispose();
+    }
+    const asked = await agent.createSession({
+      workspaceDir: ws,
+      ...v4Pro,
+      thinkingLevel: "xhigh",
+    });
+    try {
+      // DeepSeek runs xhigh as high.
+      expect(asked.thinkingLevel).toBe("high");
+    } finally {
+      asked.dispose();
+    }
+  });
+
+  it("writes a new Agent's level as the Project's new-chat level on its default model", async () => {
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.default_model = { provider: v4Pro.provider, model_id: v4Pro.modelId };
+    cfg.default_chat = { thinking_level: "medium" };
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    expect((await createAgent()).state.systemConfig.model?.thinking_level).toBe("high");
+  });
+
+  it("writes a new Agent's level as the default model's own level when the Project names none", async () => {
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.default_model = { provider: v4Pro.provider, model_id: v4Pro.modelId };
+    delete cfg.default_chat;
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    // One the model lists: never the "medium" it does not.
+    expect(["none", "low", "high", "max"]).toContain(
+      (await createAgent()).state.systemConfig.model?.thinking_level,
+    );
+  });
+
+  // A Chat Completions row sends no level until opted in: an existing stored level (Agent,
+  // Project default, Session pin) must not start going out as reasoning_effort. Wire-level
+  // half: thinking-opt-in.test.ts.
+  it("withholds every stored level on a custom Chat Completions row until its override opts it in", async () => {
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "custom",
+      model_id: "my-chat-model",
+      client_type: "openai-chat",
+      base_url: "http://127.0.0.1:9/v1",
+      api_key: "sk-local",
+    });
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.default_chat = { thinking_level: "high" };
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-thinking-opt-in");
+    await fs.mkdir(ws, { recursive: true });
+    const llmOf = async (session: unknown) => {
+      await bootstrapped(session);
+      return (session as { engine: { deps: { llm: { withholdsThinking?: boolean } } } }).engine.deps
+        .llm;
+    };
+    const ref = { modelId: "my-chat-model", provider: "custom" };
+
+    const stored = await agent.createSession({ workspaceDir: ws, ...ref, thinkingLevel: "max" });
+    try {
+      expect((await llmOf(stored)).withholdsThinking).toBe(true);
+    } finally {
+      stored.dispose();
+    }
+
+    // Ticking two levels in the model editor opts the row in; a config write rebuilds the
+    // Project's runtimes, so the Agent is loaded again.
+    const optedIn = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const entry = optedIn.models.find((m) => m.model_id === "my-chat-model")!;
+    entry.thinking_levels = ["low", "high"];
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, optedIn);
+    const reloaded = await createAgent();
+    const sent = await reloaded.createSession({ workspaceDir: ws, ...ref, thinkingLevel: "max" });
+    try {
+      expect((await llmOf(sent)).withholdsThinking).toBe(false);
+    } finally {
+      sent.dispose();
     }
   });
 });
@@ -569,6 +680,9 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
 
   it("still honors an explicit (provider, model_id) pair over inheritance", async () => {
     const agent = await createAgent();
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "high" };
+    });
     const ws = path.join(tmpRoot, "ws-inherit-explicit");
     await fs.mkdir(ws, { recursive: true });
     const parent = await agent.createSession({
@@ -585,7 +699,7 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       expect(child.provider).toBe("deepseek");
       expect(child.model_id).toBe("deepseek-v4-pro");
       // Thinking level and workspace are inherited implicitly even with an explicit model.
-      expect(child.llm.thinkingLevel).toBe("medium");
+      expect(child.llm.thinkingLevel).toBe("high");
       expect(child.workspace).toBe(ws);
     } finally {
       parent.dispose();
@@ -613,6 +727,50 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       // The tri-state null reached the child: no level at all, not helper_agent's "medium".
       expect("thinkingLevel" in child.llm).toBe(false);
     } finally {
+      parent.dispose();
+    }
+  });
+
+  it("a child whose Task throws closes it before the error reaches the parent, and its Trace reads it stopped", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-child-throws");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    const handle = await runner.spawn({});
+    // The child's own Environment (the one its spawn constructed) fails while its first context opens.
+    vi.spyOn(capturedEnvServices.instances.at(-1)!, "listTools").mockRejectedValue(
+      new Error("the toolset is gone"),
+    );
+    try {
+      const forwarded: AmspRecord[] = [];
+      const run = handle.run({ messages: [userText("go")] });
+      await expect(
+        (async () => {
+          for (;;) {
+            const res = await run.next();
+            if (res.done) return;
+            forwarded.push(res.value);
+          }
+        })(),
+      ).rejects.toThrow("the toolset is gone");
+
+      // The parent saw the child's close, origin-stamped, before the throw.
+      const childTypes = forwarded
+        .filter((m) => m.origin?.[0] === handle.sessionId)
+        .map((m) => (m.payload as { type?: string }).type);
+      expect(childTypes.slice(-2)).toEqual(["abort", "task_end"]);
+      const located = await findLatestTraceFile(
+        tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+        handle.sessionId,
+      );
+      const childTrace = await readTrace(located!.path);
+      expect(
+        childTrace.filter((m) => (m.payload as { type?: string }).type === "task_end"),
+      ).toHaveLength(1);
+      expect(taskRunState(childTrace).running).toBe(false);
+    } finally {
+      handle.dispose();
       parent.dispose();
     }
   });
@@ -646,8 +804,8 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
     const parent = await agent.createSession({ workspaceDir: ws, thinkingLevel: null });
     const runner = lastSpawnedRunner();
     try {
-      const child = await spawnedChildMeta(runner, { thinkingLevel: "xhigh" });
-      expect(child.llm.thinkingLevel).toBe("xhigh");
+      const child = await spawnedChildMeta(runner, { thinkingLevel: "high" });
+      expect(child.llm.thinkingLevel).toBe("high");
     } finally {
       parent.dispose();
     }
@@ -673,11 +831,11 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
 
   it("makes a cross-agent child follow the parent session, not its own Agent config", async () => {
     // Seed the second Agent first (spawn verifies its system_config exists); its own seeded
-    // config (thinking "medium") and the Project default model must both lose to the parent.
+    // config and the Project default model must both lose to the parent.
     await createAgent({ agentId: "helper_agent" });
     const agent = await createAgent();
     await patchSystemConfig((cfg) => {
-      cfg.model = { ...(cfg.model ?? {}), thinking_level: "xhigh" };
+      cfg.model = { ...(cfg.model ?? {}), thinking_level: "low" };
     });
     const ws = path.join(tmpRoot, "ws-inherit-cross");
     await fs.mkdir(ws, { recursive: true });
@@ -691,8 +849,46 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       const child = await spawnedChildMeta(runner, { agentId: "helper_agent" });
       expect(child.provider).toBe("anthropic");
       expect(child.model_id).toBe("claude-sonnet-4-6");
-      expect(child.llm.thinkingLevel).toBe("xhigh");
+      expect(child.llm.thinkingLevel).toBe("low");
       expect(child.workspace).toBe(ws);
+    } finally {
+      parent.dispose();
+    }
+  });
+
+  it("resuming a released child session does not re-emit session_meta onto the parent stream", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resume-no-meta");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    try {
+      const spawned = await runner.spawn({});
+      const childSessionId = spawned.sessionId;
+      // First run emits session_meta (or takeMeta takes it) and persists the child Trace.
+      expect(spawned.takeMeta?.()?.type).toBe("session_meta");
+      scriptedProvider.state.replies = ["done"];
+      for await (const _ of spawned.run({ messages: [userText("initial")] })) {
+        // drain first run so the Trace file is written
+      }
+      spawned.dispose();
+
+      // Resuming the same child session later (e.g. via input_subagent after release) must not
+      // emit session_meta a second time, which would write a duplicate subagent pointer in the
+      // parent Trace.
+      const resumed = await runner.resume!({ sessionId: childSessionId });
+      try {
+        expect(resumed.takeMeta?.() ?? null).toBeNull();
+        scriptedProvider.state.replies = ["done again"];
+        const emitted: AmspRecord[] = [];
+        for await (const msg of resumed.run({ messages: [userText("follow-up")] })) {
+          emitted.push(msg);
+        }
+        expect(emitted.length).toBeGreaterThan(0);
+        expect(emitted.some((m) => m.type === "session_meta")).toBe(false);
+      } finally {
+        resumed.dispose();
+      }
     } finally {
       parent.dispose();
     }
@@ -766,14 +962,49 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
   });
 });
 
+describe("Agent.createSession custom audio input", () => {
+  it("keeps a declaration across key rotation and limits it to the configured endpoint", async () => {
+    const ref = { provider: "custom", model_id: "voice-example" };
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      ...ref,
+      client_type: "openai-chat",
+      base_url: "https://one.invalid",
+      api_key: "sk-local",
+    });
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    cfg.models.find((m) => m.model_id === ref.model_id)!.audio_input = true;
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, { ...ref, api_key: "sk-replaced" });
+    const agent = await createAgent();
+    const workspaceDir = path.join(tmpRoot, "ws-audio");
+    await fs.mkdir(workspaceDir, { recursive: true });
+    for (const baseUrl of ["https://one.invalid", "https://two.invalid"]) {
+      const session = await agent.createSession({
+        modelId: ref.model_id,
+        provider: ref.provider,
+        workspaceDir,
+        baseUrl,
+        apiKey: "sk-test",
+      });
+      try {
+        await bootstrapped(session);
+        expect((session as unknown as { modelHasAudio: boolean }).modelHasAudio).toBe(
+          baseUrl === "https://one.invalid",
+        );
+      } finally {
+        session.dispose();
+      }
+    }
+  });
+});
+
 describe("Agent.createSession max output tokens (per-model cap wins over the Agent config)", () => {
   // Reads a constructed GenerativeModel's request config (private; runtime-accessible for assertion).
   const uniConfigOf = (llm: unknown) =>
     (llm as { uniConfig?: { max_tokens?: number } }).uniConfig ?? {};
 
   it("uses the entry's max_tokens in llmConfig, and inherits the seeded 32000 when unset", async () => {
-    // A 32k-context local model: the seeded per-Agent default (32000 output tokens) cannot fit
-    // into its window together with any prompt — the pinned per-model cap must win.
+    // A pinned per-model cap wins over the Agent's ceiling.
     await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
       provider: "custom",
       model_id: "local-32k",
@@ -808,6 +1039,47 @@ describe("Agent.createSession max output tokens (per-model cap wins over the Age
       expect(uniConfigOf(llm).max_tokens).toBe(32000);
     } finally {
       inherited.dispose();
+    }
+  });
+
+  it("clamps a request to the entry's max_output_tokens, keeping it through an upsert", async () => {
+    // The catalog writes a model's own output limit onto its row; a request to that model never
+    // asks for more, whatever the Agent's ceiling. `penguin config model add` on the same row
+    // (here: a new key) keeps the fact rather than dropping it.
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "custom",
+      model_id: "out-16k",
+      client_type: "openai",
+      context_window: 1_000_000,
+      api_key: "sk-local",
+    });
+    const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const row = cfg.models.find((m) => m.model_id === "out-16k")!;
+    row.max_output_tokens = 16000;
+    await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "custom",
+      model_id: "out-16k",
+      api_key: "sk-rotated",
+    });
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-output-cap");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({
+      workspaceDir: ws,
+      modelId: "out-16k",
+      provider: "custom",
+    });
+    try {
+      await bootstrapped(session);
+      const llm = (session as unknown as { engine: { deps: { llm: unknown } } }).engine.deps.llm;
+      // The value the next request would put on the wire (private; runtime-accessible).
+      const nextCap = (
+        llm as { effectiveMaxTokens(newMessages: AmspRecord[]): number | undefined }
+      ).effectiveMaxTokens([]);
+      expect(nextCap).toBe(16000);
+    } finally {
+      session.dispose();
     }
   });
 
@@ -1145,6 +1417,9 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
 
   it("the context opened after compaction is rebuilt whole — prompt, toolset, vault, run settings — and its records describe it", async () => {
     const agent = await createAgent();
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...(cfg.model ?? {}), thinking_level: "low" };
+    });
     const ws = path.join(tmpRoot, "ws-rebuild");
     await fs.mkdir(ws, { recursive: true });
     const session = await agent.createSession({ workspaceDir: ws });
@@ -1177,7 +1452,9 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
       expect(after.systemPrompt).toContain("NEW_API_KEY");
       expect(toolNames(after.tools)).not.toContain("write_file");
       expect(toolNames(after.tools)).toContain("read_file");
-      expect(after.thinkingLevel).toBe("high");
+      // The thinking level is the one exception: it was pinned when the Session was created
+      // (its index row shows it), so the Agent's edit reaches new Sessions, not this one.
+      expect(after.thinkingLevel).toBe("low");
       // …the vault's values went straight into the Environment's command environment…
       expect(environmentVaultOf(session)).toEqual({ NEW_API_KEY: "shh" });
       // …the engine settings follow the re-read config…
@@ -1266,13 +1543,16 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     const levelOf = (session: { metaMessage: AmspRecord }) =>
       (session.metaMessage.payload as { thinking_level?: string }).thinking_level;
 
-    // The seeded config pins "medium"; a `null` pin (a subagent whose parent has none) runs
+    // The Agent's level pins the Session; a `null` pin (a subagent whose parent has none) runs
     // without a level. Neither is recorded: the level is a per-request parameter.
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "high" };
+    });
     const configured = await agent.createSession({ workspaceDir: ws });
     const unlevelled = await agent.createSession({ workspaceDir: ws, thinkingLevel: null });
     try {
       await bootstrapped(configured);
-      expect(lastBuilt()!.thinkingLevel).toBe("medium");
+      expect(lastBuilt()!.thinkingLevel).toBe("high");
       expect(levelOf(configured)).toBeUndefined();
       await bootstrapped(unlevelled);
       expect(lastBuilt()!.thinkingLevel).toBeUndefined();
@@ -1330,15 +1610,18 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     const engineLevelOf = (session: unknown) =>
       (session as { engine: { thinkingLevel?: string } }).engine.thinkingLevel;
 
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "low" };
+    });
     const session = await agent.createSession({ workspaceDir: ws });
     try {
       // Assigned before the first run: buffered on the Session, handed to the engine when
-      // it is built. The context's own base stays the config default ("medium").
+      // it is built. The context's own base stays the level pinned at creation ("low").
       session.thinkingLevel = "high";
       expect(session.thinkingLevel).toBe("high");
       expect(levelOf(session)).toBeUndefined();
       await bootstrapped(session);
-      expect(lastBuilt()!.thinkingLevel).toBe("medium");
+      expect(lastBuilt()!.thinkingLevel).toBe("low");
       expect(engineLevelOf(session)).toBe("high");
 
       // Reassigned mid-session: engine state for every subsequent request; the context a
@@ -1350,7 +1633,7 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
       expect(
         (opened.sessionMeta!.payload as { thinking_level?: string }).thinking_level,
       ).toBeUndefined();
-      expect(lastBuilt()!.thinkingLevel).toBe("medium");
+      expect(lastBuilt()!.thinkingLevel).toBe("low");
       expect(session.thinkingLevel).toBe("xhigh");
     } finally {
       session.dispose();
@@ -1686,8 +1969,8 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
     try {
       await bootstrapped(session);
       const open = openerOf(session);
-      // The fold the engine asks for a steering message's images: `null` means the running
-      // context's model takes them as they are.
+      // The fold the engine asks for a steering message's images: the image record stays (as a
+      // reference) only while the running context's model takes images.
       const { foldInputImages } = (
         session as unknown as {
           engine: {
@@ -1701,7 +1984,11 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       const kept = await open();
       expect((kept.sessionMeta!.payload as { model_id: string }).model_id).toBe("deepseek-flash");
       const deepseek = agent.projectConfig.models.find((m) => m.model_id === "deepseek-flash")!;
-      expect((await foldInputImages(picture)) === null).toBe(deepseek.vision !== false);
+      const keepsImage = async () =>
+        (await foldInputImages(picture))!.some(
+          (m) => (m.payload as { type: string }).type === "image_url",
+        );
+      expect(await keepsImage()).toBe(deepseek.vision !== false);
       expect(lastBuilt()!.modelId).toBe("deepseek-flash");
       expect(session.modelId).toBe("deepseek-flash");
 
@@ -1710,7 +1997,7 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       expect((switched.sessionMeta!.payload as { model_id: string }).model_id).toBe(
         "claude-sonnet-4-6",
       );
-      expect(await foldInputImages(picture)).toBeNull();
+      expect(await keepsImage()).toBe(true);
       expect(lastBuilt()!.modelId).toBe("claude-sonnet-4-6");
       expect(lastBuilt()!.systemPrompt).toContain("claude-sonnet-4-6");
       // The Session's own answer follows the opened context.

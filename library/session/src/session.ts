@@ -10,17 +10,21 @@ import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
+  BackgroundTaskDoneEvent,
   CompactAvailability,
   SessionTitleResult,
   StopReason,
   SubagentMessageOptions,
+  SubagentResolver,
   SubagentMessageOutcome,
   ThinkingLevelName,
+  ToolCallListing,
   ToolCallPayload,
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
+import type { ScheduleDefinition } from "./schedule-file.js";
 import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
@@ -41,6 +45,8 @@ export interface PendingSteeringInfo {
   text: string;
   /** Number of images that rode along. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments that rode along. */
   files: number;
 }
@@ -52,6 +58,8 @@ export interface PendingFollowUpInfo {
   text: string;
   /** Number of images in the queued input. */
   images: number;
+  /** Audio clips queued for the model, omitted when there are none. */
+  audio?: number;
   /** Number of file attachments in the queued input. */
   files: number;
   /** An interrupt waiting for the run it aborted to settle: it starts first, and no other interrupt can move it. */
@@ -158,6 +166,11 @@ export interface SessionSandbox {
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
+/**
+ * Why an `approval_request` asks when its approval mode did not send it: a command-policy
+ * `ask` rule matched the call (`rule` is its name). Core's own type, the reason its policy
+ * wrapper hands the approve callback, carried to the card as it is.
+ */
 export type ApprovalReason = CoreApprovalReason;
 
 /** SessionIndex: the mechanism SessionsRepo implements. */
@@ -175,6 +188,7 @@ export abstract class SessionIndex {
   abstract listByProject(projectId: string): SessionRow[];
   /** Every row across all Projects (newest activity first) — the harness-wide status bar's view. */
   abstract listAll(): SessionRow[];
+  abstract findBySuffix(projectId: string, suffix: string): SessionRow[];
   abstract updateApprovalMode(sessionId: string, mode: ApprovalMode): void;
   abstract updateSandbox(sessionId: string, sandbox: SandboxSettings): void;
   abstract updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void;
@@ -204,6 +218,15 @@ export abstract class SessionDrivers {
   abstract note(sessionId: string, userId: string): void;
   /** The human `sessionId` acts for; null for a Session the server does not know. */
   abstract driverOf(sessionId: string): string | null;
+  /**
+   * The person whose run is in progress in `sessionId` right now — the signed-in user who started
+   * it (RuntimeEntry.runDriver) — or, for a subagent's Session, in its root; null when no run is
+   * in progress, or the one in progress was started by nobody (the local API token, a schedule
+   * without a creator, the Agent API, company mode, a goal, a compaction) or was steered by
+   * someone else. Memory only: nothing is in progress after a restart. What a `session-driver`
+   * plugin command runs as for an Agent.
+   */
+  abstract runDriverOf(sessionId: string): string | null;
 }
 
 /**
@@ -218,19 +241,20 @@ export interface RunStarter {
 }
 
 /** AgentState: the mechanism AgentStateStore implements — the Session runtime's in-memory state, data only. */
-export abstract class AgentState extends Interface<{
+@Interface()
+export abstract class AgentState {
   /** The live Session runtimes, keyed by Session id. */
-  readonly entries: Map<string, RuntimeEntry>;
-  readonly childRoots: Map<string, string>;
-  readonly locks: Map<string, Promise<unknown>>;
-  readonly deletingAgents: Set<string>;
-  readonly deletingSessions: Set<string>;
-  readonly agentGenerations: Map<string, number>;
+  abstract readonly entries: Map<string, RuntimeEntry>;
+  abstract readonly childRoots: Map<string, string>;
+  abstract readonly locks: Map<string, Promise<unknown>>;
+  abstract readonly deletingAgents: Set<string>;
+  abstract readonly deletingSessions: Set<string>;
+  abstract readonly agentGenerations: Map<string, number>;
   /** The live fragment log. */
-  readonly liveTail: LiveTail;
+  abstract readonly liveTail: LiveTail;
   /** The generation working on this state right now; every generation points it at itself when it takes the state over. */
-  current: RunStarter | null;
-}>() {}
+  abstract current: RunStarter | null;
+}
 
 /** The target pair plus a run's options (`approve` answers the run's tool rounds). */
 export type RunOpts = {
@@ -264,6 +288,8 @@ export interface RecallableFile {
 export interface RecallStore {
   text: string;
   images: string[];
+  /** The audio clips as submitted (WAV / MP3 data URLs, PRFC-0041); absent = none. */
+  audio?: string[];
   files: RecallableFile[];
 }
 
@@ -285,6 +311,8 @@ export interface QueuedFollowUp {
    * waiting on and starts first. Interrupts keep their own order at the head of the queue.
    */
   interrupt?: true;
+  /** The signed-in person who queued it: the driver of the run it becomes (RuntimeEntry.runDriver). */
+  driver?: string;
 }
 
 /** One undelivered steering entry: the display info broadcast on task_state, plus what a recall needs — the exact input list core queued (its unsteer handle) and the original content. */
@@ -302,6 +330,146 @@ export interface SessionBackgroundTasks {
   subagents: number;
 }
 
+/**
+ * A complete (provider, modelId) model reference (the agent API contract names it). The
+ * definition lives with the session contract (SessionInfo and the runtime port name it); the
+ * agent API domain re-exports it unchanged.
+ */
+export interface ModelRefDto {
+  provider: string;
+  modelId: string;
+}
+
+/**
+ * The chat channels a Session can be bound to. The definition lives with the session contract
+ * (SessionInfo names it); the messaging domain re-exports it unchanged.
+ */
+export type MessagingChannel = "feishu" | "telegram" | "qq" | "wechat" | "discord";
+
+/** From packages/server (api/types.ts): one Session as the list and the single GET serve it. The contract names it, so the type lives with the contract. */
+export interface SessionInfo {
+  sessionId: string;
+  projectId: string;
+  agentId: string;
+  /**
+   * Provider group of the session's **current** model (paired with `modelId` to form a model
+   * reference). It moves with each in-session switch (`POST /api/sessions/:id/switch-model`).
+   */
+  provider: string;
+  /** Last confirmed target while it waits for, or is carrying out, a model handoff. */
+  pendingModel?: ModelRefDto;
+  /** Single-Session GET: the latest accepted switch that later failed, while its live channel exists. */
+  modelSwitchFailure?: ModelRefDto & { id: string };
+  /** Upstream model_id of the session's current model (the request id sent to MMSP). */
+  modelId: string;
+  workspace: string;
+  approvalMode: ApprovalMode;
+  /** The Session's own sandbox policy (see {@link SessionSandbox}). */
+  sandbox: SessionSandbox;
+  /**
+   * Thinking level pinned for this Session (set via PATCH; the Web App's in-chat picker).
+   * Unset = never pinned: each model context the Session opens reads the Agent config's
+   * `model.thinking_level`, so config edits keep taking effect. Once pinned it survives
+   * reloads and applies from the Session's very next LLM request — the thinking level is
+   * the soft-limited runtime parameter, changeable mid-context at the cost of the
+   * provider's cached context (the picker advises compacting first) — and every later
+   * context opens at it; an Agent-config change no longer moves it.
+   */
+  thinkingLevel?: ThinkingLevelName;
+  /** Short title auto-generated by the model after the first turn; unset until generated (frontend shows "New Chat"). */
+  title?: string;
+  /**
+   * What kind of conversation this is, read from core session_meta — the single source of
+   * truth (the DB stores no source). With the user's marks it decides where the Session is
+   * listed (`archived`): a `user` Session is in the sidebar until archived; an `api`,
+   * `schedule`, `cli` or `workbench` Session is archived until the user keeps it, and in the sidebar marked
+   * with its source once kept; a `subagent` or `company` Session is in no list — its parent's
+   * Agent panel and company mode's own views open them. A Trace head that records no source
+   * (written before it was required) reads as `company` for a row the organization runtime
+   * opened (`client: "org"`), else as `user`; so does such a row before its first run. Absent
+   * only while any other row is not yet classified (its Trace head has not been read yet),
+   * which renders as `user`.
+   */
+  source?: SessionSource;
+  createdAt: string;
+  /**
+   * Last activity the server drove for this Session (ISO 8601, same convention as
+   * createdAt), monotonic — it never moves backwards. Set to createdAt at creation, then
+   * stamped when a run starts and again when it ends; a run here is one Task, one
+   * compaction, or one whole goal loop (every round of a goal belongs to a single run, so
+   * an N-round goal stamps twice, not 2N times).
+   *
+   * Two kinds of row therefore stay at createdAt no matter how busy they look: Sessions
+   * adopted from a CLI Trace (this server drives none of their runs) and subagent rows
+   * (their work is driven through the parent Session's entry). Reading real activity for
+   * those would mean consulting the Trace tree, which this field deliberately does not do.
+   *
+   * Rows that predate the field are backfilled once at startup from the Session's most
+   * recent request timestamp, falling back to createdAt.
+   */
+  lastActiveAt: string;
+  status: SessionStatus;
+  /** Number of approvals awaiting human decision (a persisted count outside server events, for list badges). */
+  pendingApprovalCount: number;
+  /** Number of queued follow-up tasks (`queueIfBusy`) awaiting auto-start once the session is idle. */
+  pendingFollowUpCount: number;
+  /** Whether a Trace record exists (a Task has been started). */
+  hasTrace: boolean;
+  /**
+   * Whether the Session is archived — the listing rule's answer, never the bare mark: the user
+   * archived it, or a program opened it (source `api`, `schedule`, `cli` or `workbench`) and the user has
+   * not kept it. An archived Session is left out of the sidebar and listed on the archive page
+   * (`/api/me/archived-sessions`). Always false for a `subagent` or `company` Session, which is
+   * in no list.
+   */
+  archived: boolean;
+  /**
+   * Absolute path of the session's latest Trace file (the current context shard); absent
+   * when no Trace exists yet. Populated on the **single-session GET only** — list rows omit
+   * it (locating it costs a directory walk per Session). The web's `/model` switch puts it
+   * into the new session's `[model_switch_from]` block so the model can read the source
+   * history itself when it needs it.
+   */
+  tracePath?: string;
+  /** Present when the Session has an ENABLED messaging binding: its channel (the sidebar row's per-channel indicator). */
+  messagingChannel?: MessagingChannel;
+  /**
+   * Company mode: the organization that owns this Session — a desk session of one of its
+   * employees, or a session contributing to one of its tickets — read from the organization
+   * caches. Absent for every ordinary Session. Development mode's list asks the server to
+   * leave every such row out (`excludeOrg=1` on the list route — page and totals alike) and
+   * still drops one that reaches it by another door; the company sidebar's 工位 group and the
+   * tickets are where these Sessions are reached instead.
+   */
+  orgId?: string;
+  /**
+   * Which client opened the Session, as stored on the index row: "cli" from the CLI (a
+   * Session adopted from a legacy CLI-direct Trace included), "org" from the organization
+   * runtime (a desk or a ticket session, and every sub-session one of those spawns), "api"
+   * from an Agent API run (the only Sessions the API may continue), "web" otherwise. Absent
+   * only on a row that predates the column, which reads as "web". Unlike
+   * {@link SessionInfo.orgId} — projected from the organization caches, so it disappears with
+   * the organization and is not read while company mode is off — this is a durable stamp on
+   * the row: development mode's list hides an "org" Session either way.
+   */
+  client?: "web" | "cli" | "org" | "api" | "workbench";
+  /**
+   * Background work the Session's loaded runtime still owns: command sessions running past
+   * their yield window (`exec_command` promotions and `run_in_background` launches) and
+   * background subagent sessions mid-round. Read from the runtime's in-memory registries —
+   * no Trace is consulted — and present only while at least one count is non-zero, so a
+   * Session that is not loaded (a resumed entry starts with empty registries) and one with
+   * nothing running both omit it. Changes are pushed as `session_background` on the user
+   * channel; list rows and the single-session GET carry the same field.
+   */
+  backgroundTasks?: SessionBackgroundTasks;
+}
+
+/** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
+export interface SessionResponse {
+  session: SessionInfo;
+}
+
 /** Minimal interface for a runtime Session (satisfied by core Session; tests may inject a fake implementation). */
 export interface RuntimeSession {
   readonly sessionId: string;
@@ -311,6 +479,8 @@ export interface RuntimeSession {
    * per-session report.
    */
   readonly resumedHistory?: readonly unknown[];
+  /** Core's current context header, available even when a CLI attaches after its first Task. */
+  readonly metaMessage?: AmspRecord;
   run(newMessages: AmspRecord[], opts: RunOpts): AsyncGenerator<AmspRecord>;
   compact(opts: RunOpts): AsyncGenerator<AmspRecord>;
   /**
@@ -321,6 +491,8 @@ export interface RuntimeSession {
    */
   readonly provider?: string;
   readonly modelId?: string;
+  /** Checks current Project configuration and credentials without starting a switch. */
+  validateSwitchTarget?(ref: { provider: string; modelId: string }): Promise<void>;
   /**
    * Switches the Session's model in place (core `Session.switchModel`): closes the running
    * context on the model it ran on, then opens the next one on the target. A completed switch
@@ -396,6 +568,10 @@ export interface RuntimeSession {
   takeBackgroundNotices?(): AmspRecord[];
   /** Whether completion notices are still queued (core `Session.hasPendingBackgroundNotices`); pins the entry against idle eviction. Optional, like onBackgroundNotice. */
   hasPendingBackgroundNotices?(): boolean;
+  /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
+  recoverBackgroundNotices?(events: readonly BackgroundTaskDoneEvent[]): void;
+  /** Whether background results are still owed — a queued notice, or reporting work still running (core `Session.hasOutstandingBackgroundWork`); an idle Session without them is quiescent. Optional: a fake without it reads as quiescent. */
+  hasOutstandingBackgroundWork?(): boolean;
   /** Refreshes the listen-port probes behind the process list's `serviceUrl` (core `Session.probeBackgroundCommandServices`). Optional: test fakes may omit it. */
   probeBackgroundCommandServices?(): Promise<void>;
   /** Subscribes live-forwarded background-subagent messages (core `Session.onBackgroundMessage`); the manager publishes them to the session channel. Optional: test fakes may omit it. */
@@ -406,9 +582,22 @@ export interface RuntimeSession {
   killBackgroundCommand?(processId: string): boolean;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */
   detachToolCall?(toolCallId: string): ToolDetachResult;
+  /** The tool calls the Session is executing right now (core `Session.listToolCalls`), for a task monitor. Optional: test fakes may omit it, reading as none. */
+  listToolCalls?(): ToolCallListing[];
+  /** Executing tool calls of one live subagent child session. Optional. */
+  listSubagentToolCalls?(childSessionId: string): ToolCallListing[];
+  /** Background command processes owned by one live subagent child session. Optional. */
+  listSubagentBackgroundCommands?(childSessionId: string): BackgroundCommandInfo[];
+  /** Kills one background command process of one live subagent child session. Optional. */
+  killSubagentBackgroundCommand?(childSessionId: string, processId: string): boolean;
+  /** Detaches one executing tool call of one live subagent child session. Optional. */
+  detachSubagentToolCall?(childSessionId: string, toolCallId: string): ToolDetachResult;
   /** Whether a background subagent is mid-round (core `Session.hasRunningBackgroundSubagents`); pins the entry against idle eviction. Optional, like listBackgroundCommands. */
   hasRunningBackgroundSubagents?(): boolean;
+  /** Immediately stop accepting children and wait for any outstanding host revival or run; `reason` is their abort reason (core `Session.disposeSubagents`). */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /** All live subagent child sessions of the Session's environment (core `Session.listBackgroundSubagents`). Optional, like listBackgroundCommands. */
+  setSubagentResolver?(resolve: SubagentResolver): void;
   listBackgroundSubagents?(): BackgroundSubagentInfo[];
   /** Host message to one child session — steering mid-run, a follow-up run when idle, a revival when released (core `Session.sendToBackgroundSubagent`). Optional. */
   sendToBackgroundSubagent?(
@@ -501,6 +690,12 @@ export interface RuntimeEntry {
   provider: string;
   modelId: string;
   session: RuntimeSession;
+  /** Credential reloads may replace a runtime whose tools are still running. */
+  retired?: Map<RuntimeSession, Promise<void> | null>;
+  /** A confirmed choice waiting behind the inputs already queued when it was made. */
+  queuedModel?: { target: { provider: string; modelId: string }; after: Set<string> };
+  /** The target of the handoff already in progress. */
+  switchingModel?: { provider: string; modelId: string };
   /**
    * The ordinary load's refusal, while this runtime — loaded for a model switch alone, because
    * the ordinary load refused it (see `SessionLoader.load`'s `switchTo`) — is still on the model
@@ -526,6 +721,13 @@ export interface RuntimeEntry {
    * Deliberately NOT discarded on abort: they are future tasks the user explicitly queued.
    */
   followUps: QueuedFollowUp[];
+  /**
+   * The signed-in person who started the run in progress, set when the run launches (under the
+   * Session lock) and cleared when it ends; null while idle, for a run nobody started (the local
+   * API token, a schedule without a creator, the Agent API, company mode, a goal, a compaction),
+   * and once someone else steers the run. Read by SessionDrivers.runDriverOf.
+   */
+  runDriver?: string | null;
   /**
    * The running Task's input messages, held from launch until the run ends. The engine
    * writes these exact envelopes to the Trace only after the session bootstrap (MCP
@@ -578,38 +780,11 @@ export interface RuntimeEntry {
   backgroundTasks: SessionBackgroundTasks;
 }
 
-/** From packages/server (runtime/schedule-file.ts): a registered task's definition, as the
- * schedule file states it. The contract carries the shape a schedule read shows; the
- * scheduler's file parser owns the rest of the file's fields. */
-export interface ScheduleDefinition {
-  name: string;
-  /** The Prompt to send (required). */
-  prompt: string;
-  /** Enabled switch; disabled by default. */
-  enabled: boolean;
-  /** Original text of the first trigger time (for API echo, preserving the written form). */
-  startAt: string;
-  /** First trigger time (epoch ms). */
-  startAtMs: number;
-  /** Original text of the end time. */
-  endAt?: string;
-  /** Original text of the trigger period (e.g. `30m`, for API echo); undefined means a one-shot task. */
-  period?: string;
-  /** Trigger period (ms); undefined means a one-shot task. */
-  periodMs?: number;
-  /** End time (epoch ms); no more triggers once past it. */
-  endAtMs?: number;
-  /** The target Session to bind to; defaults to creating a new Session each time. */
-  sessionId?: string;
-  /** Workspace for new-Session mode (same semantics as manually starting a session; a temporary workspace is auto-created if unspecified). */
-  workspace?: string;
-  /** Model for new-Session mode (upstream id, always paired with provider; omit both for the Project's default reference). */
-  modelId?: string;
-  /** Provider for new-Session mode: the model reference's other half, always paired with modelId. */
-  provider?: string;
-}
+/** The schedule file's parsed definition — the schedule-file module (this package) owns the
+ * shape; the contract re-exports it so the Schedules mechanism reads its own vocabulary. */
+export type { ScheduleDefinition } from "./schedule-file.js";
 
-/** From packages/server (runtime/scheduler.ts): the in-memory view of a registered task. */
+/** The in-memory view of a registered task (the scheduler's listAgent returns these). */
 export interface ScheduleEntry {
   def: ScheduleDefinition;
   state: ScheduleStateRow;
@@ -636,7 +811,10 @@ export abstract class Schedules {
     name: string;
     startAtMs: number;
     defHash: string;
+    /** Who vouches for the file as it stands: a person's own save; null for the token or a file found on disk. */
     creatorUserId: string | null;
+    /** A person's save through the schedules route: the creator is written even when nothing changed. */
+    attested?: boolean;
   }): { row: ScheduleStateRow; fresh: boolean };
   abstract markSlot(projectId: string, agentId: string, name: string, slotMs: number): void;
   abstract markFired(

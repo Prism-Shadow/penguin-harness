@@ -11,18 +11,28 @@
  * - Foreign and unknown Sessions are 404s, as on every Session route.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { toolCall, withOrigin } from "@prismshadow/penguin-core";
+import {
+  partialText,
+  sessionMeta,
+  subagentEvent,
+  taskBegin,
+  taskEnd,
+  toolCall,
+  userText,
+  withOrigin,
+} from "@prismshadow/penguin-core";
 import type {
+  ApproveFn,
   BackgroundSubagentInfo,
   AmspRecord,
   SubagentMessageOptions,
   SubagentMessageOutcome,
 } from "@prismshadow/penguin-core";
-import { ApprovalRegistry } from "../src/runtime/approvals.js";
+import { ApprovalRegistry } from "@prismshadow/penguin-library-session/runtime/approvals";
 import type { ServerEvent, SubagentMessageResponse } from "../src/api/types.js";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "subuser-default_project";
@@ -42,6 +52,8 @@ function subagentsFakeSession(
   sent: SentMessage[],
   aborts: string[],
   stateListeners: (() => void)[],
+  bgMessageListeners: ((msg: AmspRecord) => void)[] = [],
+  approvalFallbacks: ApproveFn[] = [],
 ): RuntimeSession {
   return fakeSession(sessionId, {
     listBackgroundSubagents: () => children.map((c) => ({ ...c })),
@@ -77,7 +89,12 @@ function subagentsFakeSession(
     onSubagentState: (listener: () => void) => {
       stateListeners.push(listener);
     },
-    setSubagentApprovalFallback: () => {},
+    onBackgroundMessage: (listener: (msg: AmspRecord) => void) => {
+      bgMessageListeners.push(listener);
+    },
+    setSubagentApprovalFallback: (approve: ApproveFn) => {
+      approvalFallbacks.push(approve);
+    },
   });
 }
 
@@ -91,6 +108,8 @@ describe("session subagent routes and liveness", () => {
   let sent: SentMessage[];
   let aborts: string[];
   let stateListeners: (() => void)[];
+  let bgMessageListeners: ((msg: AmspRecord) => void)[];
+  let approvalFallbacks: ApproveFn[];
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -100,7 +119,7 @@ describe("session subagent routes and liveness", () => {
   afterAll(async () => {
     await t.cleanup();
   });
-  beforeEach(() => {
+  beforeEach(async () => {
     SID = uniqueSessionId();
     CHILD_RELEASED = uniqueSessionId();
     children = [
@@ -110,13 +129,93 @@ describe("session subagent routes and liveness", () => {
     sent = [];
     aborts = [];
     stateListeners = [];
-    adoptSession(t.deps, subagentsFakeSession(SID, children, sent, aborts, stateListeners), {
-      projectId: PROJECT,
-      approvalMode: "always-ask",
-    });
+    bgMessageListeners = [];
+    approvalFallbacks = [];
+    const parent = adoptSession(
+      t.deps,
+      subagentsFakeSession(
+        SID,
+        children,
+        sent,
+        aborts,
+        stateListeners,
+        bgMessageListeners,
+        approvalFallbacks,
+      ),
+      {
+        projectId: PROJECT,
+        approvalMode: "always-ask",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    );
     // A released child with its own session row: the message route resolves its owning agent
     // from this row and asks core to revive it.
     t.deps.sessionsRepo.insert(sessionRow(CHILD_RELEASED, { projectId: PROJECT }));
+    await writeTraceFile(t.root, PROJECT, parent.agentId, "2026-02-01", SID, 1, [
+      sessionMeta({
+        session_id: SID,
+        provider: "custom",
+        model_id: "m1",
+        model_context_window: 1000,
+        system_prompt: "",
+        agent_state: "/tmp/a",
+        workspace: "/tmp/w",
+        source: "user",
+      }),
+      taskBegin(),
+      subagentEvent(CHILD_RELEASED),
+    ]);
+  });
+
+  it("pages direct children across Tasks and shards by pointer position, skipping inherited fork history", async () => {
+    const stamp = "2026-02-01T12:00:00.000Z";
+    const meta = sessionMeta({
+      session_id: SID,
+      provider: "custom",
+      model_id: "m1",
+      model_context_window: 1000,
+      system_prompt: "",
+      agent_state: "/tmp/a",
+      workspace: "/tmp/w",
+      source: "user",
+    });
+    const earlier = uniqueSessionId(),
+      later = uniqueSessionId(),
+      inherited = uniqueSessionId();
+    await writeTraceFile(t.root, PROJECT, "default_agent", "2026-02-01", SID, 1, [
+      meta,
+      taskBegin(),
+      { ...subagentEvent(inherited), timestamp: "2025-12-31T23:00:00.000Z" },
+      { ...subagentEvent(earlier), timestamp: stamp },
+    ]);
+    await writeTraceFile(t.root, PROJECT, "default_agent", "2026-02-01", SID, 2, [
+      meta,
+      taskBegin(),
+      { ...subagentEvent(later), timestamp: stamp },
+    ]);
+    const path = `/api/sessions/${SID}/subagents?limit=1`;
+    const first = (await (await api.get(path)).json()) as {
+      items: { sessionId: string; turnKey: string }[];
+      nextCursor: string;
+    };
+    expect(first.items.map((item) => item.sessionId)).toEqual([later]);
+    const next = (await (
+      await api.get(path + "&before=" + first.nextCursor)
+    ).json()) as typeof first;
+    expect(next.items.map((item) => item.sessionId)).toEqual([earlier]);
+    expect(next.items[0]!.turnKey).not.toBe(first.items[0]!.turnKey);
+    expect(next.nextCursor).toBeNull();
+    expect((await api.get(path + "&before=incorrect")).status).toBe(400);
+  });
+
+  it("does not revive a different parent's child merely because its row is in the same Project", async () => {
+    const unrelated = uniqueSessionId();
+    t.deps.sessionsRepo.insert(sessionRow(unrelated, { projectId: PROJECT }));
+    const res = await api.post(`/api/sessions/${SID}/subagents/${unrelated}/message`, {
+      text: "Hello",
+    });
+    expect(res.status).toBe(404);
+    expect((await outsider.get(`/api/sessions/${SID}/subagents`)).status).toBe(404);
   });
 
   it("message: steering while the child runs, a follow-up run while it is idle", async () => {
@@ -244,5 +343,94 @@ describe("session subagent routes and liveness", () => {
     ).toBe(404);
     expect(sent).toEqual([]);
     expect(aborts).toEqual([]);
+  });
+
+  it("jumping to a running subagent session reports running status, streams live child records/approvals, and converges to idle", async () => {
+    const childId = uniqueSessionId();
+    children[0] = { sessionId: childId, subagentId: "subagent-jump01", running: true };
+    t.deps.sessionsRepo.insert(
+      sessionRow(childId, { projectId: PROJECT, approvalMode: "always-ask" }),
+    );
+    stateListeners[0]!();
+
+    // 1. Direct GET /api/sessions/:childId reports status "running" while hosted by parent.
+    const infoRes = await api.get(`/api/sessions/${childId}`);
+    expect(infoRes.status).toBe(200);
+    const infoJson = (await infoRes.json()) as { session: { status: string } };
+    expect(infoJson.session.status).toBe("running");
+
+    // 2. Subscribing to /api/sessions/:childId/stream delivers task_state: "running" on first frame.
+    const streamRes = await api.get(`/api/sessions/${childId}/stream`);
+    expect(streamRes.status).toBe(200);
+    const reader = streamRes.body!.getReader();
+    const { value } = await reader.read();
+    await reader.cancel();
+    const firstFrame = new TextDecoder().decode(value);
+    expect(firstFrame).toContain('"type":"task_state"');
+    expect(firstFrame).toContain('"state":"running"');
+
+    // 3. Subscribe to the child's channel and verify origin-stripped live messages, liveFragments, and approvals.
+    const childServerEvents: ServerEvent[] = [];
+    const childRecords: AmspRecord[] = [];
+    t.deps.channels.get(childId).subscribe((evt) => {
+      if (evt.event === "server_event") {
+        childServerEvents.push(JSON.parse(evt.data) as ServerEvent);
+      } else {
+        childRecords.push(JSON.parse(evt.data) as AmspRecord);
+      }
+    });
+
+    const forward = bgMessageListeners[0]!;
+    forward(withOrigin(taskBegin(), childId));
+    forward(withOrigin(userText("investigate bug", "parent_agent"), childId));
+    forward(withOrigin(partialText("start", ""), childId));
+    forward(withOrigin(partialText("delta", "analyzing..."), childId));
+
+    expect(t.deps.manager.pendingInputs(childId)).toHaveLength(1);
+    expect((t.deps.manager.pendingInputs(childId)[0]!.payload as { text?: string }).text).toBe(
+      "investigate bug",
+    );
+    expect(t.deps.manager.liveFragments(childId)).toHaveLength(1);
+    expect((t.deps.manager.liveFragments(childId)[0]!.payload as { text?: string }).text).toBe(
+      "analyzing...",
+    );
+    expect(childRecords.every((r) => !r.origin?.length)).toBe(true);
+
+    // 4. Child tool approval escalates to the child's channel (origin-stripped) and can be decided on the child session.
+    const fallbackApprove = approvalFallbacks[0]!;
+    const decisionPromise = fallbackApprove(
+      withOrigin(
+        toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "tc_child_1" }),
+        childId,
+      ),
+    );
+    expect(t.deps.manager.pendingApprovalCount(childId)).toBe(1);
+    expect(t.deps.manager.pendingApprovals(childId)[0]?.origin).toBeUndefined();
+    const approvalEvt = childServerEvents.find((e) => e.type === "approval_request");
+    expect(approvalEvt).toBeDefined();
+    expect(
+      approvalEvt && approvalEvt.type === "approval_request" ? approvalEvt.origin : "missing",
+    ).toBeUndefined();
+
+    expect(t.deps.manager.decideApproval(childId, "tc_child_1", "allow")).toBe(true);
+    expect(await decisionPromise).toBe("allow");
+
+    // 5. Steer and abort directly on the child session route while it is hosted.
+    const steerRes = await api.post(`/api/sessions/${childId}/tasks`, {
+      input: [{ type: "text", text: "also check edge cases" }],
+      steerIfBusy: true,
+    });
+    expect(steerRes.status).toBe(202);
+    expect((await steerRes.json()) as { steered?: boolean }).toMatchObject({ steered: true });
+    expect(sent.at(-1)?.childSessionId).toBe(childId);
+
+    // 6. When the child finishes, task_end and state listener converge child status to "idle" and clear liveFragments.
+    children[0]!.running = false;
+    forward(withOrigin(taskEnd(), childId));
+    stateListeners[0]!();
+
+    expect(t.deps.manager.statusOf(childId)).toBe("idle");
+    expect(t.deps.manager.liveFragments(childId)).toEqual([]);
+    expect(childServerEvents.some((e) => e.type === "task_state" && e.state === "idle")).toBe(true);
   });
 });

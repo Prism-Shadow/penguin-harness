@@ -25,6 +25,7 @@ Where to go:
 - **The Chrome on the server's machine** needs Google Chrome or Chromium installed on that machine, and is for administrators.
 - The desktop app uses the built-in browser until you [switch](#switch-between-backends). On any other server an administrator who has paired no Chrome of their own gets the Chrome on the server's machine when it has one; everyone else gets their own Chrome. Your agents never choose the backend, and a backend that is unavailable never falls back to another.
 - An agent drives the browser of the person driving its conversation: the one who sent the message that started the run, or, for a scheduled task, the person who created it. On a server with several accounts, everyone pairs their own Chrome, and an agent never uses anyone else's.
+- The browser comes with the preinstalled `browser-automation` plugin: its server module, its panel and settings in the app, the `penguin browser` command and the Skill. Every Project lists the server module, so the browser is on by default. An administrator can stop the module under **Settings › Plugins**, or take it out of a Project's plugin list; while no Project on the server runs it, the **Browser** panel, the two Browser settings pages and the link menu's **Open in built-in browser** are gone, and `penguin browser status` says the browser is off.
 
 ## Open the Browser panel
 
@@ -51,7 +52,7 @@ The panel follows the app's light or dark theme; the pages themselves keep their
 
 ## Set a homepage
 
-The homepage is the page every new tab opens: the one **+** opens, the one the panel opens when it has no tab, and a new tab an agent opens without an address. While it loads, the tab already shows the homepage's address. Without a homepage, a new tab shows a start page of common sites (Google, Bing, Baidu, GitHub, Stack Overflow and Wikipedia): select one to open it in that tab, or type into the address bar, which is ready for an address.
+The homepage is the page every new tab opens: the one **+** opens, the one the panel opens when it has no tab, and a new tab an agent opens without an address. While it loads, the tab already shows the homepage's address. Without a homepage, a new tab shows a start page of common sites (Google, Bing, Baidu, GitHub, Stack Overflow and Wikipedia): select one to open it in that tab, or type into the address bar, which is ready for an address. Each site shows its own icon. PenguinHarness reads the icon from that site and refreshes it once a week; it asks no other site and no icon service. A site it cannot reach shows a plain symbol instead.
 
 1. In the toolbar's menu, select **Set homepage…**.
 2. Enter an address. It is read as the address bar reads one: a bare domain such as `example.com` opens over `https://`, and the field shows the page it will open. To take the page on screen, select **Use current page**.
@@ -60,6 +61,12 @@ The homepage is the page every new tab opens: the one **+** opens, the one the p
 While a homepage is set, a **Home** button beside **Reload** goes to it. To remove the homepage, select **Clear** in the same dialog and save the empty field.
 
 ## Open links from a conversation
+
+In the desktop app, clicking a web link in a conversation opens it in a new tab of the built-in browser and brings the Browser panel up in that conversation's dock; the conversation stays where it is, and one click on it takes you back. To open links in the system browser instead, set **Open links in** to **System browser** on the browser-automation plugin's settings page (it appears only in the desktop app, while agents use the built-in browser). A Ctrl- or ⌘-click, a middle click, or any click while agents use your Chrome always opens the link in the system browser; in a browser window, links keep opening in a new tab.
+
+This covers the links in replies and the web addresses in a tool's output, in notice lines such as **[Aborted]**, and in the messages you send: a tool's output gets its links once it has finished arriving.
+
+A tab opened this way is your page: an agent's command that names no tab never acts on it, and `penguin browser tabs` marks it `[user]`.
 
 Right-click a web link in a conversation, or press Shift+F10 or the Menu key while the link has focus, to open its menu:
 
@@ -71,7 +78,15 @@ When text in the conversation is selected as well, **Copy** and **Add to convers
 
 ## When an agent uses the browser
 
-While an agent is working in a tab, a slow pulsing ring runs around the page and an icon in the toolbar says so. The agent's commands act on the page through the browser's developer tools, not through your mouse and keyboard, so you can watch without anything moving on your screen. Before an agent types into a page, the keyboard focus moves into that page, the same as when the agent clicks, so its text never lands in the composer or the address bar. If you were typing a message, click back into the composer to go on. Avoid clicking inside the page while the agent is working on it: your clicks change the page under the agent.
+While an agent is working in a tab, a slow pulsing ring runs around the page, and a bar between the toolbar and the page says what the agent is doing. The agent's commands act on the page through the browser's developer tools, not through your mouse and keyboard, so you can watch without anything moving on your screen. Before an agent types into a page, the keyboard focus moves into that page, the same as when the agent clicks, so its text never lands in the composer or the address bar. If you were typing a message, click back into the composer to go on.
+
+From the agent's first browser command until its reply ends, the tabs it uses are its own. Its pointer is drawn over the page as a dark arrow labelled **Agent** and what it is doing, gliding along the path the agent's mouse takes (to the field it types into too). The bar above the page stays between its commands, and switching tabs in the panel does not move it to the tab you chose.
+
+### Take control
+
+By default the page ignores your clicks, scrolling and keys while the agent holds it, so you cannot change the page under it by accident. Over the page your pointer shows that it is not allowed, and the bar above the page offers **Take control** the whole time; select it to act on the page yourself. The agent's pointer goes, and an action it had under way stops before its next click or key. The agent's turn goes on, but its browser commands wait for you: it says in the conversation what it needs you to do. When you are done, select **Hand back to Agent** on the same bar. The agent asks you to take control itself for steps that are yours alone, such as a CAPTCHA, a two-factor code or a payment confirmation.
+
+To use the page alongside the agent instead, turn on **Let me use the browser while the Agent drives** in **Plugins › Browser automation**. The agent's pointer and its hold on the tab stay, but nothing blocks your input; what the agent sees change on the page then includes what you did. The setting is yours alone, and an agent cannot change it.
 
 A dialog the page opens while an agent acts is answered for it, so the page does not wait on you: an alert is accepted, and a confirmation or a leave-page dialog is dismissed unless the agent asked to accept it. Dialogs that appear while you browse show as usual.
 
@@ -112,7 +127,7 @@ When [your own Chrome](#use-your-own-chrome) is connected, the import dialog als
 
 Chrome then opens a page that names the server asking for the cookies. Nothing is sent until you select **Allow** there. Select **Deny**, close the page, or leave it for two minutes, and nothing is sent. When an import from a profile skipped app-bound cookies and your Chrome is connected, **Import through the Chrome extension** in the result takes you straight to this option.
 
-The extension needs the `cookies` permission and access to all sites for this. Neither adds a warning to the ones Chrome showed when you installed it, so updating the extension does not ask again; the page above asks each time.
+Only this import needs the `cookies` permission and access to all sites, so the extension does not ask for them when you install it. When you select **Allow**, it asks Chrome for both; if Chrome asks you and you decline, nothing is sent. Chrome keeps them for later imports, which ask on the page above only.
 
 Import only reads: every file is copied to a temporary directory, read there and deleted, and nothing is written to the other browser. Imported history is kept together with the built-in browser's own, up to the newest 5,000 pages. Import is available to administrators only.
 
@@ -165,7 +180,7 @@ When agents use your Chrome, the panel shows their tabs rather than pages:
 - The tab strip lists the tabs the agents drive in your Chrome. **+** opens a new tab there, at the homepage or a blank page, and **×** closes one.
 - The toolbar has the address bar, which opens an address in the active tab, and the menu.
 - In place of the page, the panel says **This tab is open in your Chrome**. **Show in Chrome** brings Chrome to the front on that tab.
-- While an agent acts in a tab, a pulsing ring and an icon in the toolbar say so, as with the built-in browser.
+- While an agent acts in a tab, a pulsing ring and an icon in the toolbar say so.
 - When your Chrome is not connected, the panel says **Chrome is not connected**, names the paired Chrome, and offers **Reconnect help**. When an administrator has turned Chrome connections off, it says **Chrome connections are off**.
 
 The menu's status row reads **Chrome: connected · <name>**, **Chrome: not connected**, **No Chrome paired** or **Chrome connections are off**, with **Connect your Chrome…** or **Manage…** beside it.
@@ -186,6 +201,7 @@ What reaches the server is what the agent asks of a driven tab, as with the buil
 
 - While the agent works, Chrome shows a bar saying **PenguinHarness Browser started debugging this browser**. It goes away a minute after the agent's last command, and comes back with the next one. **Cancel** on that bar takes every tab back at once; the agent cannot use them again until you hand them over.
 - To take one tab back, drag it out of the Penguin group, close it, or select the extension's icon on it and choose **Release this tab**. The agent's next command on it fails with `tab_released`, and it opens a new tab instead.
+- **Take control** in the extension's popup, or on the tab's card in the Browser panel, lets you use a tab the agent holds while its input is blocked, as in [the built-in browser](#take-control). The agent waits until you select **Hand back to Agent**. While the agent holds a tab, Chrome's debugging bar stays.
 - **Pause** in the extension's popup stops every command until you select **Resume**. The tabs stay where they are.
 - **Revoke** the Chrome in **Settings › Browser**, turn the extension off in `chrome://extensions`, or, in the desktop app, switch back to the built-in browser.
 
@@ -251,7 +267,7 @@ return [...document.querySelectorAll('.order-card')].length;
 EOF
 ```
 
-- `scan` prints the page as simplified HTML, or as text with `--text`: hidden, floating and covered elements are dropped, and long lists are cut to three items with a hint naming the selector of the rest.
+- `scan` prints what is in the viewport as simplified HTML, or as text with `--text`, each interactive element marked with a ref such as `[@12]` that `click`, `type` and `wait` take; `--full` reads the whole page, where long lists are cut to three items with a hint naming the selector of the rest, and `--within` one element. Hidden, floating and covered elements are dropped; a closed menu stays as one line marked `hidden`.
 - `exec` runs JavaScript in the page and reports its return value, how many elements changed, messages that appeared and vanished, and tabs that opened.
 - `click` and `type` send real mouse and keyboard input, which pages cannot tell from a person's.
 - `screenshot`, `cdp` (a raw Chrome DevTools Protocol command) and `history` cover the rest.
@@ -298,7 +314,7 @@ Every tab is a whole web page with memory of its own: a busy shopping or news si
 | The picture of a tab | JPEG frames, at most 15 a second, only while somebody watches |
 | Pairing code | Works once, for 10 minutes; five wrong tries end it |
 | Load warning | Over 1.5 GB of memory in the tabs, under 10% of this computer's memory free, or over 12 tabs |
-| `scan` body | 35,000 characters by default (`--max-chars`); a third of that with `--text` |
+| `scan` body | 12,000 characters by default for the viewport, 35,000 with `--full` or `--within` (`--max-chars`); a third of that with `--text` |
 | `exec` return value shown | 8,000 characters; `--save` writes all of it to a file |
 | `exec` script time | 15 seconds by default (`--timeout`) |
 | Page load wait | 15 seconds for `open` |

@@ -23,17 +23,17 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
   echo "== build core/server/cli/web =="
   (cd "$ROOT" \
     && pnpm --filter @prismshadow/penguin-core build \
-    && pnpm --filter @prismshadow/penguin-server... \
-      --filter @prismshadow/penguin-web... \
-      --filter @prismshadow/penguin-cli build \
-      -r build) || { echo "BUILD FAILED"; exit 1; }
-  # The builtin plugins and the index the build rebuilds from them, beside the program the way
-  # an installation ships them (`<program>/../plugins`): the catalogue's builtin rows come
-  # from there, and a server run from dist/ has none otherwise. Cached by content.
-  echo "== stage builtin plugins =="
-  (cd "$ROOT" && node scripts/build-plugins.mjs --out packages/server/plugins) \
-    || { echo "PLUGIN BUILD FAILED"; exit 1; }
+    && pnpm --filter @prismshadow/penguin-server build \
+    && pnpm --filter @penguinharness/browser-automation build \
+    && pnpm --filter @penguinharness/computer-use build \
+    && pnpm --filter @penguinharness/storage build \
+    && pnpm --filter @penguinharness/backup build \
+    && pnpm --filter @prismshadow/penguin-web build) || { echo "BUILD FAILED"; exit 1; }
 fi
+
+# The preinstalled plugins' server modules (the agent browser's among them) load from the builtin
+# prefix beside the server's entry, which an installed server ships and this checkout stages.
+node "$ROOT/scripts/stage-dev-plugins.mjs" || { echo "STAGING THE BUILTIN PLUGINS FAILED"; exit 1; }
 
 echo "== start mock LLM =="
 MOCK_PORT=$MOCK_PORT node "$HERE/mock-llm.mjs" &
@@ -48,8 +48,7 @@ echo "== start server =="
 PENGUIN_HOME="$DATA" PORT=$SRV_PORT HOST=127.0.0.1 PENGUIN_WEB_DB="$DATA/web.db" \
   PENGUIN_WEB_DIST="$ROOT/packages/web/dist" \
   PENGUIN_SEED_ADMIN_PASSWORD=penguin-2026 \
-  PENGUIN_PLUGIN_INDEX=off \
-  node "$ROOT/packages/server/dist/index.js" >"$LOGS/server.log" 2>&1 &
+  node --import "$HERE/mock-penguin-go.mjs" "$ROOT/packages/server/dist/index.js" &
 SRV_PID=$!
 
 echo "== wait for server =="

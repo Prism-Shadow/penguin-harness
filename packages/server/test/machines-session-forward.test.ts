@@ -29,8 +29,11 @@ import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { Http } from "../src/http/app.js";
-import { machineApi } from "../src/machines/machine-api.js";
-import { StreamAnswer, carryStreamAnswer } from "../src/socket/stream-answer.js";
+import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
+import {
+  StreamAnswer,
+  carryStreamAnswer,
+} from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeMachinesNode } from "./fixtures/machines.js";
@@ -182,6 +185,17 @@ const errorOf = async (res: Response) =>
   ((await res.json()) as { error: { code: string; details?: Record<string, string> } }).error;
 
 describe("a Session-level request for a machine's Session", () => {
+  it("returns an offline miss without asking the fleet to locate an unknown Session", async () => {
+    const calls = seen.length;
+    const frames = socketCalls.length;
+    const res = await apiClient(t.app, admin).get(
+      "/api/sessions/no-saved-location/history?cached=1",
+    );
+    expect(await res.text()).toContain('"code":"history_cache_miss"');
+    expect(seen).toHaveLength(calls);
+    expect(socketCalls).toHaveLength(frames);
+  });
+
   it("is answered here when this server holds the Session, even if a machine holds the same id", async () => {
     const res = await apiClient(t.app, admin).get(`/api/sessions/${LOCAL}`);
     expect(res.status).toBe(200);

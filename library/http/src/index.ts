@@ -10,6 +10,7 @@ export {
   badRequest,
   errorBody,
   handleError,
+  isHttpError,
   isMissingCredential,
   modelCredentialMissing,
 } from "./errors.js";
@@ -52,3 +53,21 @@ export {
 } from "./public-origin.js";
 export type { ForwardedHeaders, OriginRule } from "./public-origin.js";
 export { WEB_APP_CSP } from "./page-csp.js";
+export {
+  MAX_ARCHIVE_BYTES,
+  MAX_ARCHIVE_FILES,
+  MAX_FILE_BYTES,
+  MAX_TOTAL_BYTES,
+  assertSafeEntryPath,
+  unzipBounded,
+  skillTooLarge,
+} from "./skill-import-limits.js";
+export type { UnzipLimits } from "./skill-import-limits.js";
+export { CONTROL_CHARACTER, specialEntries, assertDistinctPaths } from "./zip-entries.js";
+
+export * from "./socket-frames.js";
+export * from "./socket-credit-window.js";
+export * from "./socket-stream-answer.js";
+export * from "./socket-line-frames.js";
+export * from "./socket-sse-text.js";
+export * from "./event-stream.js";

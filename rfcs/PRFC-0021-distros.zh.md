@@ -1,11 +1,10 @@
-# PRFC-0021 发行通道：harness 抵达一台机器的共用词表
+# PRFC-0021 Penguin Distro Channels
 
 [English](PRFC-0021-distros.md)
 
 - Feature Name: `distro-channels`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: —（本 RFC 固定词表；它喂养的各通道工作——harness meta 落位与 CLI 解析——由各自的 RFC 承载）
+- Category: Harness / Distribution
 
 ## Summary
 [summary]: #summary

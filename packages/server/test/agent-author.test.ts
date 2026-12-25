@@ -27,9 +27,9 @@ import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentDir, systemConfigPath } from "@prismshadow/penguin-core";
 import type { AgentConfigResponse, AgentsResponse } from "../src/api/types.js";
-import { ORG_CONFIG_DEFAULTS } from "../src/organization/files.js";
-import type { OrgEmployee } from "../src/organization/files.js";
-import { OrgStore } from "../src/organization/store.js";
+import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
+import type { OrgEmployee } from "@prismshadow/penguin-library-organization/files";
+import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

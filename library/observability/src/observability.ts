@@ -19,6 +19,7 @@ import type {
   UsageRecordInsert,
   UsageSeriesGranularity,
   UsageSeriesModelSums,
+  UsageToolModelSums,
   PeakTier,
 } from "./repos/usage.js";
 import type {
@@ -53,46 +54,25 @@ import type {
  * error recorder, usage recorder, usage service and api types. The contract names
  * them, so the types live with the contract. */
 
-/** Capture-site source (maps one-to-one to error_records.source). */
-export type ErrorSource =
-  | "http"
-  | "organization"
-  | "session"
-  | "llm"
-  | "environment"
-  | "compaction"
-  | "usage"
-  | "title"
-  | "subagent"
-  | "process"
-  | "schedule"
-  | "messaging"
-  | "id_suggest"
-  /** The API socket (PRFC-0011): a call that failed inside the platform, or the socket itself. */
-  | "socket"
-  /** A connected machine's relay: its socket, its event stream, a terminal relayed to it. */
-  | "machine"
-  | "plugin"
-  /** Reported by a browser over POST /api/errors/browser: what the server cannot see. */
-  | "browser";
-
-/** Error classification: see file header — the criterion is "does a human need to step in". */
-export type ErrorKind = "expected" | "unexpected";
-
-export interface ErrorRecordArgs {
-  source: ErrorSource;
-  /** The caught error (unknown: the value caught may not be an Error; failures from the message stream pass the reason text directly). */
-  err: unknown;
-  ctx?: ErrorContext;
-  /** Semantic code (required for non-HTTP sources, e.g. session_run_failed); defaults to HttpError.code. */
-  code?: string;
-  /** HTTP status code; leave empty for non-HTTP sources. */
-  status?: number;
-  /** Explicit classification (see file header); defaults to inferring from `HttpError` — HTTP sources rely on this, other sources should pass it explicitly. */
-  kind?: ErrorKind;
-  /** A stack from elsewhere (a browser's report); absent, an unexpected Error's own stack is kept. */
-  stack?: string;
-}
+import type {
+  ErrorContext,
+  ErrorKind,
+  ErrorRecordArgs,
+  ErrorSink,
+  ErrorSource,
+  UsageContext,
+  UsageRecorderPort,
+} from "@prismshadow/penguin-library-http/observability-ports";
+export {
+  MESSAGE_MAX,
+  type ErrorContext,
+  type ErrorKind,
+  type ErrorRecordArgs,
+  type ErrorSink,
+  type ErrorSource,
+  type UsageContext,
+  type UsageRecorderPort,
+} from "@prismshadow/penguin-library-http/observability-ports";
 
 /** What the dedup dropped for one key, counted in memory only (see error-recorder's header). */
 export interface SuppressedCount {
@@ -108,17 +88,6 @@ export interface SuppressedFilter {
   projectId: string;
   includeGlobal?: boolean;
   sessionId?: string;
-}
-
-export interface UsageContext {
-  projectId: string;
-  agentId: string;
-  /** Top-level Session id (the current actual id after self-heal). */
-  sessionId: string;
-  /** Vendor grouping for the top-level Session's model (paired with modelId; the fallback attribution when the origin mapping has no hit). */
-  provider: string;
-  /** Upstream model_id of the top-level Session (paired with provider). */
-  modelId: string;
 }
 
 export interface UsageQuery {
@@ -185,6 +154,15 @@ export interface UsageModelTotals {
   totals: UsageModelTotal[];
 }
 
+/**
+ * GET /api/projects/:p/usage/sessions/:sessionId — one Session's lifetime usage row (the chat
+ * header's cost and its details popover): the row the per-Session dashboard (`groupBy=session`,
+ * no range) holds for it, or null when the Session has no records yet.
+ */
+export interface UsageSessionResponse {
+  usage: UsageGroupRow | null;
+}
+
 export interface UsageErrorsPage {
   items: UsageErrorItem[];
   /** Filtered record count — the occurrences, which is what the cost-center badge counts. */
@@ -219,7 +197,8 @@ export interface UsageResponse {
   /**
    * Per-Agent counts per bucket, aligned index-for-index with `series`, sorted
    * by total requests descending. Unaffected by the agent filter — the by-Agent
-   * chart draws the whole breakdown — but affected by date/model filters.
+   * chart draws the whole breakdown — but affected by date/model filters. A tool
+   * request made with no Session is no Agent's and is left out.
    */
   byAgentSeries: UsageAgentSeries[];
   /**
@@ -228,9 +207,14 @@ export interface UsageResponse {
    * chart draws the whole breakdown — but affected by date/agent filters.
    */
   byModelSeries: UsageModelSeries[];
+  /**
+   * Tool requests over the selected range, one row per purpose, costliest first; affected by the
+   * agent/model filters. Empty when there were none.
+   */
+  tools: UsageToolRow[];
   /** Server-side error capture stats (affected by date/agent filters; unaffected by model filter). */
   errors: UsageErrors;
-  /** List of Agent ids that have appeared in this Project (for the filter dropdown; unaffected by current filters). */
+  /** List of Agent ids that have appeared in this Project (for the filter dropdown; unaffected by current filters; a Session-less request's empty id is not one). */
   agentIds: string[];
   /** List of Model paired references that have appeared in this Project (for the filter dropdown). */
   models: ModelRefDto[];
@@ -279,11 +263,32 @@ export interface UsageErrorSuppressed {
 }
 
 export interface UsageBucket {
+  /** Tokens of chat turns (and Session titles); a tool request's are not counted (see `toolRequests`). */
   total: number;
+  /** Every request, tool requests included. */
   requests: number;
-  /** Cost converted using current pricing at query time (USD); a partial sum when uncosted Models are included, null if none has pricing. */
+  /** Cost converted using current pricing at query time (USD); a partial sum when uncosted Models are included, null if none has pricing. Tool requests included. */
   cost: number | null;
   /** Whether any Model has no pricing (its usage isn't included in cost; counted once pricing is added later). */
+  hasUncosted: boolean;
+  /**
+   * Of `requests`, those a plugin made through ProjectModelRequests (rows with a `purpose`): an
+   * image, a transcription, a search. Their Tokens are MMSP's units (a search counts as 1,000), so
+   * they are listed by count and cost rather than added to `total`.
+   */
+  toolRequests: number;
+  /** Of `cost`, what the tool requests cost; null when none of them is priced. */
+  toolCost: number | null;
+}
+
+/** The tool requests of one purpose over the queried range (the Cost Center's list of tool requests). */
+export interface UsageToolRow {
+  /** What they were for: `<package>:<operation>`, as the plugin named it. */
+  purpose: string;
+  requests: number;
+  /** Their cost at current pricing (USD); null when none is priced. */
+  cost: number | null;
+  /** Whether some ran on a model without pricing. */
   hasUncosted: boolean;
 }
 
@@ -309,6 +314,7 @@ export interface UsageGroupRow {
 
 export interface UsageSeriesPoint {
   bucket: string;
+  /** The Token buckets (`cacheRead` … `total`) are chat turns' only; requests and cost count tool requests too. */
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -395,6 +401,11 @@ export abstract class UsageStore {
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
   ): UsageSeriesModelSums[];
+  abstract toolsByModel(
+    projectId: string,
+    f?: UsageFilter,
+    tiers?: readonly PeakTier[],
+  ): UsageToolModelSums[];
   abstract agentSeries(
     projectId: string,
     granularity: UsageSeriesGranularity,
@@ -415,6 +426,17 @@ export abstract class UsageRecording {
   ): Promise<void>;
 }
 
+/**
+ * The clock the usage statistics read time through — "today", "last 7 days" and the default
+ * series window all start from it. A structural port: the server's `Clock` capability
+ * satisfies it (the Provider in packages/server binds the service's field by hand; tests
+ * pass a stub). Declared here so the package never imports the server.
+ */
+@Interface()
+export abstract class UsageClock {
+  abstract now(): Date;
+}
+
 /** UsageQueries: the mechanism UsageService implements. */
 @Interface()
 export abstract class UsageQueries {
@@ -422,6 +444,7 @@ export abstract class UsageQueries {
   abstract queryErrors(projectId: string, q: UsageErrorsQuery): UsageErrorsPage;
   abstract clearErrors(projectId: string, q: UsageErrorsClearQuery): number;
   abstract modelTotals(projectId: string): UsageModelTotals;
+  abstract sessionUsage(projectId: string, sessionId: string): Promise<UsageGroupRow | null>;
   abstract costBySession(
     projectId: string,
     sessionIds: readonly string[],
@@ -452,12 +475,3 @@ export interface UsageErrorCount {
 }
 
 /** Where an error was captured (was api/types.ts's; the Errors contract names it). */
-export interface ErrorContext {
-  projectId?: string;
-  agentId?: string;
-  sessionId?: string;
-  /** The Task: the timestamp of its input message — the prompt's own Trace timestamp. */
-  taskId?: string;
-  /** The request; absent, the recorder takes telemetry's request key (set only while telemetry is on). */
-  requestId?: string;
-}

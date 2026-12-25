@@ -9,7 +9,7 @@
  * what it contributes is visible to all of them.
  *
  * The closure is read from the FILES, without the database: this runs at boot, before the
- * platform exists, and a Project is a directory holding a `.project_config.toml`.
+ * platform exists, and a Project is a folder of `<root>/projects/` holding a `.project_config.toml`.
  *
  * A name resolves in ONE place: the current generation under `<root>/plugins/`, which the
  * closure is resolved to against the plugin store before anything is imported
@@ -23,11 +23,11 @@
  * default export, whose manifests the package's generated `ifaces.json` carries.
  */
 import fs from "node:fs/promises";
-import type { Dirent } from "node:fs";
 import { parse as parseToml } from "smol-toml";
 import {
   effectivePluginTable,
   IFACES_FILE,
+  listProjectDirs,
   parsePluginTables,
   projectConfigPath,
   type PluginDeclaration,
@@ -35,7 +35,6 @@ import {
   readPluginTable,
 } from "@prismshadow/penguin-core";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { findPackageJSON } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
@@ -55,15 +54,13 @@ import {
 } from "./activation.js";
 import { shippedNames, storeSources } from "./store.js";
 import { sweepPlugins, type PluginPin } from "./gc.js";
-import { pluginsPrefix } from "./install.js";
-import { unpackedAssetsDir } from "../hmr/asset-archives.js";
 
 import { readManifest } from "../hmr/manifest.js";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
-import type { LoadedPlugin } from "./host.js";
-import { PluginHost, pluginHostFrom } from "./host.js";
+import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
+import { PluginHost, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import platformTable from "../ifaces.json" with { type: "json" };
-import { checkIfaces, ifaceQuestions } from "./iface-check.js";
+import { checkIfaces, ifaceQuestions, packageOf } from "@prismshadow/penguin-library-plugin/iface-check";
 import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typescript.js";
 
 /**
@@ -74,7 +71,7 @@ import { loadTypeScript, TypeScriptUnavailable, type TypeScript } from "./typesc
  */
 export const PLUGINS_FILE = ".project_config.toml";
 
-export type { LoadedPlugin } from "./host.js";
+export type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
 
 /**
  * The RESIDENT builtin plugins: loaded whatever the Projects list, the one exception to the
@@ -122,24 +119,7 @@ export interface PluginLoadResult {
 }
 /** The Project ids of a data root: every directory holding a `.project_config.toml`. */
 export async function listProjectIds(root: string): Promise<string[]> {
-  let entries: Dirent[];
-  try {
-    entries = await fs.readdir(root, { withFileTypes: true });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  const ids: string[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    try {
-      await fs.access(projectConfigPath(root, entry.name));
-      ids.push(entry.name);
-    } catch {
-      // Not a Project directory: `hmr`, `store`, whatever else lives beside them.
-    }
-  }
-  return ids.sort();
+  return (await listProjectDirs(root)).map((project) => project.id);
 }
 
 /**
@@ -548,8 +528,12 @@ async function interfaceMisfits(
   own: IfaceTable,
   defs: readonly ModuleDef[],
   assets: string | null,
+  /** The package's own name: an interface it declares itself is no host interface to compare. */
+  ownPackage: string | null,
 ): Promise<string[]> {
-  const questions = ifaceQuestions(defs.map((d) => d.manifest));
+  const questions = ifaceQuestions(defs.map((d) => d.manifest)).filter(
+    (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
+  );
   if (questions.length === 0) return [];
   let ts: TypeScript;
   try {
@@ -567,6 +551,16 @@ async function interfaceMisfits(
     );
   }
   return fit.problems;
+}
+
+/** The `name` in a package.json, or null when it has none or cannot be read. */
+function packageNameOf(manifest: string): string | null {
+  try {
+    const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name;
+    return typeof name === "string" ? name : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The package's default export as a Plugin, or null when it is not one. */
@@ -724,6 +718,7 @@ export async function loadPlugins(
         read.ifaces,
         [...modules, ...replaces],
         pushedAssets,
+        packageNameOf(read.where),
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
       loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });

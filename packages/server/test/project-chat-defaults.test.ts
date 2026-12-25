@@ -103,7 +103,10 @@ describe("project chat defaults", () => {
     expect(await put.json()).toEqual(body);
     expect(await (await member.get(url)).json()).toEqual({ ...body, ...SERVED });
 
-    const toml = await fs.readFile(path.join(t.root, projectId, ".project_config.toml"), "utf8");
+    const toml = await fs.readFile(
+      path.join(t.root, "projects", projectId, ".project_config.toml"),
+      "utf8",
+    );
     expect(toml).toContain("[default_chat]");
     expect(toml).toContain('agent_id = "default_agent"');
     expect(toml).toContain('thinking_level = "high"');
@@ -119,7 +122,10 @@ describe("project chat defaults", () => {
     expect(await (await owner.get(url)).json()).toEqual({ ...{ thinkingLevel: "low" }, ...SERVED });
     // Empty body: the block disappears from the toml entirely.
     expect(await (await owner.put(url, {})).json()).toEqual({});
-    const toml = await fs.readFile(path.join(t.root, projectId, ".project_config.toml"), "utf8");
+    const toml = await fs.readFile(
+      path.join(t.root, "projects", projectId, ".project_config.toml"),
+      "utf8",
+    );
     expect(toml).not.toContain("default_chat");
   });
 
@@ -138,12 +144,17 @@ describe("project chat defaults", () => {
     expect(await (await owner.get(url)).json()).toEqual({ ...{}, ...SERVED });
   });
 
-  it("rejects invalid enum values with 400 — including thinkingLevel 'none'", async () => {
+  it("rejects invalid enum values with 400", async () => {
     expect((await owner.put(url, { approvalMode: "yolo" })).status).toBe(400);
-    // "none" is a valid per-turn wire value but never a project default.
-    expect((await owner.put(url, { thinkingLevel: "none" })).status).toBe(400);
+    expect((await owner.put(url, { thinkingLevel: "extreme" })).status).toBe(400);
     expect((await owner.put(url, { thinkingLevel: 3 })).status).toBe(400);
     expect(await (await owner.get(url)).json()).toEqual({ ...{}, ...SERVED });
+  });
+
+  it("stores thinkingLevel 'none' as the default for a model that can turn thinking off", async () => {
+    const res = await owner.put(url, { thinkingLevel: "none" });
+    expect(res.status).toBe(200);
+    expect(await (await owner.get(url)).json()).toMatchObject({ thinkingLevel: "none" });
   });
 
   it("keeps models, credentials and the name — the write is read-modify-write", async () => {
@@ -164,7 +175,10 @@ describe("project chat defaults", () => {
     expect(models.defaultModel).toEqual({ provider: "custom", modelId: "m-1" });
     expect(models.models).toHaveLength(1);
     // The key is masked on read, so assert on the file: a replacing write would drop it.
-    const toml = await fs.readFile(path.join(t.root, projectId, ".project_config.toml"), "utf8");
+    const toml = await fs.readFile(
+      path.join(t.root, "projects", projectId, ".project_config.toml"),
+      "utf8",
+    );
     expect(toml).toContain("sk-super-secret-key-123456");
     expect(toml).toContain('name = "Shared"');
     expect(toml).toContain('approval_mode = "deny-all"');
@@ -179,7 +193,10 @@ describe("project chat defaults", () => {
       ...{ workspace: "/srv/data" },
       ...SERVED,
     });
-    const toml = await fs.readFile(path.join(t.root, projectId, ".project_config.toml"), "utf8");
+    const toml = await fs.readFile(
+      path.join(t.root, "projects", projectId, ".project_config.toml"),
+      "utf8",
+    );
     expect(toml).toContain('name = "Renamed"');
   });
 });
@@ -226,7 +243,10 @@ describe("models default (narrow default-model switch)", () => {
     expect(models.defaultModel).toEqual({ provider: "custom", modelId: "m-2" });
     expect(models.models.find((m) => m.modelId === "m-2")?.isDefault).toBe(true);
     // RMW: the other entry's inline credential is untouched.
-    const toml = await fs.readFile(path.join(t.root, projectId, ".project_config.toml"), "utf8");
+    const toml = await fs.readFile(
+      path.join(t.root, "projects", projectId, ".project_config.toml"),
+      "utf8",
+    );
     expect(toml).toContain("sk-super-secret-key-123456");
   });
 

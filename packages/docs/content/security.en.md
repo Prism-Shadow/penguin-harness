@@ -21,7 +21,7 @@ One principle runs through every scenario:
 | --- | --- |
 | Claim a fresh server through a printed sign-in link; no password exists yet, and none is shown | The startup notice |
 | Sign in with a password, stored as an scrypt hash, with attempts throttled | Web login page, `penguin auth login` |
-| The desktop app signs its own window in, silently | A one-shot token when the window opens |
+| The desktop app signs its own window in, silently | A session the app mints into the data root |
 | Mint a session from local ownership, with no password involved | `penguin auth token` |
 | Exchange local ownership for a one-hour Penguin Remote browser session | `POST /api/remote/session` |
 | Manage machines over ssh with no password on the wire | The **Machines** page |
@@ -75,7 +75,7 @@ The session the link grants carries `via: setup`. It has exactly one special all
 
 ### Sign in from the desktop app
 
-The desktop app's shell owns the server process it embeds, so its window is let in on that fact alone. The window's first navigation redeems a one-shot token the shell minted, and lands signed in with `via: desktop`. The token dies when it is redeemed, so a leaked URL replays nothing.
+The desktop app signs its window in the way `penguin auth token` mints a session: by writing a session row into the data root's own database, which only an account that can write the data root can do. The window gets that session's cookie and is signed in with `via: desktop`, whoever started the server. The app opens the desktop link and stops a server with a separate, short-lived session of the same kind, so signing out in the window does not cut the app off.
 
 ## Manage passwords
 
@@ -116,6 +116,8 @@ Scripts and the CLI never need a password, because local ownership already outra
 When a CLI command runs against a server on this machine, it authenticates with the sign-in stored on the data root (`penguin auth login`, or `penguin auth token` below), else with the local API token, which the server writes to `<root>/api-token` at every start. See [CLI Reference](/cli#server-connection). An agent's commands carry their session's own credential instead, which reaches the agent's own sessions and never an admin route.
 
 The local API token cannot change an agent's exposure: turning an agent's API on, keyless access, its approval mode, its keys and the server-wide Agent API switch take a person's sign-in, because every agent's commands carry that token. The server refuses the token on them with `403` `human_required`, and outside a Session the CLI then sends the request once more with your stored sign-in, if you have one; `penguin auth token`, below, gives the CLI that sign-in. This keeps an agent from exposing itself through the credential the harness hands it; it is not a boundary, since a process running as the data root's OS account can mint a session too. The sandbox is what bounds an agent.
+
+For the same reason the token can read the plugin settings (Settings → Plugins) but not save them or run their actions, so an agent cannot loosen its own sandbox or switch on a plugin's riskier powers. A plugin command can also ask to run for a person rather than for the administrator the token stands for: an agent's call then needs a Session, and runs as the signed-in person whose message that Session is working on right now. With no such run in progress — a schedule nobody signed for, the Agent API, company mode, a goal, or a run someone else steered — it is refused. A schedule's runs count as the person who saved it with their own sign-in, until an agent or anyone else changes its file. This narrows the token as well; it is not a boundary: an agent can name another Session of a Project it reaches and borrow the person whose run is in progress there. Real confinement waits for each Session to get a credential of its own.
 
 Penguin Remote may exchange that local ownership for a browser session by sending `POST /api/remote/session` with `Authorization: Bearer <local API token>`, `Content-Type: application/json`, and an empty JSON object. This is the only accepted credential: password, desktop, setup, and Remote cookies are refused even when they belong to the administrator. Refused cookie requests do not renew the session or set a Cookie.
 

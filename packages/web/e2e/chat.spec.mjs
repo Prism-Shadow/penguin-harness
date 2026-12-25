@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -9,6 +10,7 @@ const P = "password123";
 test("chat + tool approval + stats/cost/copy + traces + files", async ({ page }) => {
   // --- seed via API (cookies land in the browser context) ---
   await provisionAndLogin(page.request, U, P);
+  await setAccountPrefs(page.request, { activityDisplayMode: "standard", currency: "USD" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -176,8 +178,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // prove nothing about this line.
   const copyBtn = page.getByRole("button", { name: "复制回复" }).first();
   const statsLine = copyBtn.locator("xpath=..");
-  // Cost chip (pricing set). visible-filtered: the chip renders a desktop value plus a
-  // display:none compact twin for phones, and both match the money pattern.
+  // Cost chip (pricing set). visible-filtered so a hidden copy elsewhere in the line (another
+  // chip's phone-only twin) can never satisfy the assertion.
   await expect(statsLine.locator("text=/\\$0\\.\\d+/").filter({ visible: true })).toBeVisible();
 
   // Hidden by default but SPACE-RESERVED (opacity-0, not hidden). Park the cursor first: after
@@ -401,8 +403,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // --- session expiry: any 401 sends the user back to /login (no stuck error page) ---
   // Clearing the cookie is what a rebuilt web.db looks like to the browser.
   await page.context().clearCookies();
-  // Stay in the SPA: navigating to 成本中心 ("Cost Center") fires GET /usage -> 401 -> global redirect.
-  await page.getByRole("link", { name: "成本中心" }).click();
+  // Stay in the SPA: opening the App Center fires GET /app-center -> 401 -> global redirect.
+  await page.getByRole("link", { name: "应用中心" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.locator("form").getByRole("button", { name: "登录" })).toBeVisible();
 });

@@ -69,6 +69,20 @@ async function expectPaperEdge(page, surface, stroke = surface) {
   expect(sides, "painted top, right, bottom and left borders").toEqual([true, true, true, true]);
 }
 
+// Compact starts folded. Let the opening transition finish before sampling the closing edge.
+async function openRunningGroup(page) {
+  const frame = page
+    .locator(".ui-frame")
+    .filter({ has: page.locator('[data-group-header][data-state="running"]') })
+    .first();
+  const head = frame.locator("[data-group-header]");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(frame.locator(":scope > [data-fold]")).toHaveAttribute("data-fold", "settled");
+  return { frame, head };
+}
+
 for (const [mode, lang, width] of [
   ["light", "en", 1280],
   ["dark", "zh", 390],
@@ -79,17 +93,14 @@ for (const [mode, lang, width] of [
     await page.setViewportSize({ width, height: 850 });
     const prefs = new URLSearchParams({ theme: "doodle", mode, lang });
     await page.goto(`/app.html?route=/chat/s-link-check&${prefs}`);
-    const frame = page
-      .locator(".ui-frame")
-      .filter({ has: page.locator('[data-group-header][data-state="running"]') })
-      .first();
-    const head = frame.locator("[data-group-header]");
+    const { frame, head } = await openRunningGroup(page);
     await expect(head).toHaveCSS(
       "background-color",
       await frame.evaluate((el) => getComputedStyle(el).backgroundColor),
     );
     await expectPaperEdge(page, frame, head);
-    await expectCaptionInk(head.locator('[data-slot="detail"]:visible').first(), head);
+    await expectCaptionInk(head.locator("[data-step-count]"), head);
+    await expectCaptionInk(head.locator('[data-step-elapsed] [data-slot="detail"]'), head);
     await head.focus();
     await head.press("Enter");
     await expect(head).toHaveAttribute("aria-expanded", "false");
@@ -135,9 +146,8 @@ for (const [mode, lang, width] of [
 test("Doodle keeps the fold's perimeter in place while the sheet closes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/app.html?route=/chat/s-link-check&theme=doodle&mode=light&lang=zh");
-  const header = page.locator('[data-group-header][data-state="running"]').first();
-  await expect(header).toHaveAttribute("aria-expanded", "true");
-  const phases = await header.evaluate(async (button) => {
+  const { head } = await openRunningGroup(page);
+  const phases = await head.evaluate(async (button) => {
     const frame = button.closest(".ui-frame");
     const samples = [];
     button.click();
@@ -169,28 +179,31 @@ for (const [lang, mode, width] of [
   ["zh", "light", 1280],
   ["en", "dark", 390],
 ]) {
-  test(`Doodle marks the folder and the example accepted into the draft (${lang})`, async ({
+  test(`Doodle preset shortcuts fill the draft and pick an existing app to optimize (${lang})`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto(`/app.html?route=/chat/new&theme=doodle&mode=${mode}&lang=${lang}`);
-    const box = page.locator('.ui-start [data-slot="folders"]');
-    const folder = box.locator('[data-slot="folder"]').nth(1);
-    await folder.focus();
-    await page.keyboard.press("Enter");
-    await expect(folder).toHaveAttribute("aria-expanded", "true");
-    const examples = box.locator('[data-slot="rows"] button[data-slot="row"]');
+    const box = page.locator('.ui-start [data-slot="examples"]');
+    const examples = box.locator('[data-slot="suggestion"]');
+    await expect(examples).toHaveCount(3);
     const first = examples.first();
-    await first.click();
+    // Suggestions accept keyboard focus after the Agent’s Skills have loaded.
+    await expect(first).toBeEnabled();
+    await first.focus();
+    await page.keyboard.press("Enter");
     await expect(first).toHaveAttribute("aria-current", "true");
-    await expect(folder.locator('[data-slot="example-check"]')).toBeVisible();
-    await expect(first.locator('[data-slot="example-check"]')).toBeVisible();
     const draft = page.locator(".ui-start textarea").first();
     const text = await draft.inputValue();
     expect(text).not.toBe("");
     await draft.fill(text + "!");
     await expect(box.locator('[aria-current="true"]')).toHaveCount(0);
-    await examples.nth(1).click();
+    const optimizeBtn = examples.nth(1);
+    await optimizeBtn.click();
+    const search = page.getByRole("searchbox", { name: /Search apps|搜索应用/ });
+    await expect(search).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
     const confirmation = page.getByRole("dialog");
     await expect(confirmation).toBeVisible();
     await confirmation.getByRole("button", { name: /^(Cancel|取消)$/ }).click();

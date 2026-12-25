@@ -27,9 +27,8 @@ import {
   resolvePort,
   supervisorDecision,
   waitForReady,
-} from "../src/cli/serve.js";
-import { serveMessages } from "../src/cli/messages.js";
-import { serverCliCommands } from "../src/cli/module.js";
+} from "../src/commands/serve.js";
+import { getMessages } from "../src/messages/index.js";
 
 /** A CliContext for registration: the serve group reads the language and the root; nothing else is touched here. */
 function fakeCtx(root: string, language: "en" | "zh" = "en"): CliContext {

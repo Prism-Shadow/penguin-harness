@@ -1,8 +1,13 @@
 /**
  * Server-client plumbing: connection resolution order (--server > PENGUIN_API_URL >
  * live server.lock > auto-start), the remote-token gate, the SSE parser, and session
- * reference resolution (full id / unique fragment / ambiguity), and where the credential
- * comes from.
+ * reference resolution (full id / unique fragment / ambiguity).
+ *
+ * - Given a server that is still starting (its starting 503), a request waits it out, says so
+ *   once on stderr, and is sent as it was once the server answers; any other 503 is the answer.
+ * - Given a plugin command the server refuses for the token outside a Session (403
+ *   `session_required`), the client never sends the person's stored sign-in instead: an Agent can
+ *   unset PENGUIN_SESSION_ID, so the refusal stands everywhere.
  */
 import fs from "node:fs";
 import net from "node:net";
@@ -21,6 +26,7 @@ import {
   ServerClient,
   shortSessionId,
   getMessages,
+  writeSession,
 } from "@prismshadow/penguin-server/cli";
 
 import { FakeServer } from "./fake-server.js";
@@ -213,79 +219,110 @@ describe("option defaults", () => {
   });
 });
 
-describe("credential resolution", () => {
+describe("a plugin command that runs for a Session's driver, called outside a Session", () => {
+  const realFetch = globalThis.fetch;
   let root: string;
+  let sent: Array<Record<string, string>>;
+
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-cli-cred-"));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-client-"));
+    process.env.PENGUIN_API_TOKEN = "boot-token";
+    writeSession(root, { server: "http://localhost:7399", userId: "mia", token: "login-mia" });
+    sent = [];
+    // The server: the token is refused; a person's sign-in would run the command.
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      const headers = (init.headers ?? {}) as Record<string, string>;
+      sent.push(headers);
+      return headers.authorization !== undefined
+        ? new Response(JSON.stringify({ error: { code: "session_required", message: "x" } }), {
+            status: 403,
+          })
+        : new Response(JSON.stringify({ exitCode: 0, stdout: "ran\n", stderr: "" }), {
+            status: 200,
+          });
+    }) as typeof fetch;
   });
   afterEach(() => {
+    globalThis.fetch = realFetch;
     fs.rmSync(root, { recursive: true, force: true });
   });
-  const conn = (baseUrl: string) => ({
-    baseUrl,
-    root,
-    autoStarted: false,
-    loopback: true,
-    fromRoot: false,
-  });
-  const storeLogin = (server: string) =>
-    fs.writeFileSync(
-      path.join(root, "cli-session.json"),
-      JSON.stringify({ server, userId: "admin", token: "signed-in" }),
+
+  it("never sends the stored sign-in in the token's place: the refusal stands", async () => {
+    const client = new ServerClient(
+      {
+        baseUrl: "http://localhost:7399",
+        root,
+        autoStarted: false,
+        loopback: true,
+        fromRoot: true,
+      },
+      t,
     );
-
-  const writeTokenFile = (value: string) => fs.writeFileSync(path.join(root, "api-token"), value);
-
-  it("outside a Session: PENGUIN_API_TOKEN, then the stored sign-in, then the api-token file", () => {
-    writeTokenFile("boot-token\n");
-    expect(new ServerClient(conn("http://localhost:7364"), t).tokenSource).toBe("file");
-    storeLogin("http://localhost:7364");
-    expect(new ServerClient(conn("http://localhost:7364"), t).tokenSource).toBe("login");
-    process.env.PENGUIN_API_TOKEN = "from-env";
-    expect(new ServerClient(conn("http://localhost:7364"), t).tokenSource).toBe("env");
-  });
-
-  it("the api-token file is never read for a remote target", () => {
-    writeTokenFile("boot-token\n");
-    const remote = { ...conn("https://remote.example"), loopback: false };
-    expect(new ServerClient(remote, t).tokenSource).toBe("none");
-  });
-
-  it("a 401 with the file's token re-reads the file once and retries (the server restarted)", async () => {
-    writeTokenFile("old-boot\n");
-    const client = new ServerClient(conn("http://localhost:7364"), t);
-    const seen: Array<string | undefined> = [];
-    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
-      const auth = (init.headers as Record<string, string>).authorization;
-      seen.push(auth);
-      return auth === "Bearer new-boot"
-        ? new Response(JSON.stringify({ ok: true }), { status: 200 })
-        : new Response("{}", { status: 401 });
+    await expect(client.request("POST", "/api/cli/commands/run", {})).rejects.toMatchObject({
+      status: 403,
+      code: "session_required",
     });
-    vi.stubGlobal("fetch", fetchMock);
-    try {
-      writeTokenFile("new-boot\n");
-      await expect(client.request("GET", "/api/me")).resolves.toEqual({ ok: true });
-      expect(seen).toEqual(["Bearer old-boot", "Bearer new-boot"]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(sent.map((h) => h.authorization ?? h.cookie)).toEqual(["Bearer boot-token"]);
+  });
+});
+
+describe("a server that is still starting", () => {
+  const realFetch = globalThis.fetch;
+  const conn = {
+    baseUrl: "http://localhost:7398",
+    root: os.tmpdir(),
+    autoStarted: true,
+    loopback: true,
+    fromRoot: true,
+  };
+  /** What the server answers while it binds its port and builds its App (hmr/starting.ts). */
+  const starting = () =>
+    new Response("penguin-server is starting", {
+      status: 503,
+      headers: { "retry-after": "1", "content-type": "text/plain; charset=utf-8" },
+    });
+  let bodies: unknown[];
+
+  beforeEach(() => {
+    process.env.PENGUIN_API_TOKEN = "boot-token";
+    bodies = [];
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    vi.restoreAllMocks();
   });
 
-  it("outside a Session the sign-in stored on the data root is used, for loopback targets only", () => {
-    storeLogin("http://localhost:7364");
-    // An auto-started server on another port serves the same root: the sign-in holds there too.
-    expect(new ServerClient(conn("http://localhost:41234"), t).tokenSource).toBe("login");
-    const remote = { ...conn("https://remote.example"), loopback: false };
-    expect(new ServerClient(remote, t).tokenSource).toBe("none");
+  it("waits until it answers, says so once, and sends the request as it was", async () => {
+    let startingFor = 3;
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      if (startingFor-- > 0) return starting();
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const answer = await new ServerClient(conn, t).request("POST", "/api/x", { text: "hello" });
+
+    expect(answer).toEqual({ ok: true });
+    expect(bodies).toEqual(Array(4).fill(JSON.stringify({ text: "hello" })));
+    expect(stderr.mock.calls.map(([text]) => text)).toEqual([
+      `${t.client.serverStarting(conn.baseUrl)}\n`,
+    ]);
   });
 
-  it("inside a Session only the environment's credential counts", () => {
-    storeLogin("http://localhost:7364");
-    writeTokenFile("boot-token\n");
-    process.env.PENGUIN_SESSION_ID = "session-2026-09-30-00-00-00-00000000";
-    expect(new ServerClient(conn("http://localhost:7364"), t).tokenSource).toBe("none");
-    process.env.PENGUIN_API_TOKEN = "pst1.claims.mac";
-    expect(new ServerClient(conn("http://localhost:7364"), t).tokenSource).toBe("env");
+  it("takes any other 503 as the answer at once", async () => {
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return new Response(
+        JSON.stringify({ error: { code: "server_unavailable", message: "restarting" } }),
+        { status: 503 },
+      );
+    }) as typeof fetch;
+
+    await expect(new ServerClient(conn, t).request("GET", "/api/x")).rejects.toMatchObject({
+      status: 503,
+      code: "server_unavailable",
+    });
+    expect(bodies).toHaveLength(1);
   });
 });

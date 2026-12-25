@@ -17,6 +17,12 @@ export interface WorkbenchInfo {
   id: string;
   name: string;
   version: string | null;
+  /**
+   * The page id this workbench's Sessions record as their source (`PageSource`):
+   * `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, assigned by the server in memory and exposed on the
+   * workbench's module `ctx` and `WorkbenchHost`. Absent only from a server that predates page ids.
+   */
+  pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
   revision: string;
   /** Content revision of `ui/`: the cache key of the workbench's pages. Null when it has no `ui/`. */
@@ -47,6 +53,11 @@ export interface WorkbenchInfo {
    */
   icon?: IconRef;
   /**
+   * The full-colour icon that declaration names (`appCenter.colorIcon`), shown in the App Center or
+   * not: the same `IconRef` its shortcut carries. Absent without one that holds up.
+   */
+  colorIcon?: IconRef;
+  /**
    * Its own switch: false while a `.disabled` marker sits in its folder. It runs only while this
    * and the Agent-wide switch (`WorkbenchesResponse.enabled`) are both on; a disabled one is not
    * loaded, serves nothing and shows no tab, but is still listed here. Absent from a server that
@@ -62,8 +73,17 @@ export interface WorkbenchInfo {
   showInSidebar?: boolean;
 }
 
-/** How the Web App draws a contributed tab: a page of the workbench, or a renderer it carries. */
-export type WorkbenchTabRenderer = { iframe: { src: string } } | { builtin: string };
+/**
+ * How the Web App draws a contributed tab: a page of the workbench in a frame. There is no other
+ * renderer; a manifest naming one fails the workbench's load.
+ */
+export type WorkbenchTabRenderer = {
+  iframe: {
+    src: string;
+    /** Let a user gesture capture relative mouse movement in this tab. */
+    pointerLock?: boolean;
+  };
+};
 
 /**
  * One tab beside Chat, as the workbench contributed it (`WebModule.sessionTabs`). In a
@@ -111,15 +131,23 @@ export interface WorkbenchAppCenter {
   /**
    * An image file under `ui/`, at most 256 KB: SVG, PNG, JPEG, WebP, GIF or AVIF, its extension
    * naming the format its bytes are, and an SVG holding no script, handler or outside reference.
-   * A letter tile when absent.
+   * The default app icon when absent.
    */
   icon?: string;
+  /**
+   * A full-colour square icon under `ui/`, in the formats and size `icon` takes but never a
+   * monochrome SVG: the App Center's tile and the sidebar's round mark draw it filling the shape.
+   * Kept only when it holds up; one that does not is dropped with a hint, and the shortcut stays.
+   */
+  colorIcon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
 }
 
 /** One tile of the App Center: a workbench whose manifest does not keep it off. */
 export interface AppCenterShortcut {
+  /** The workbench package's declared name, independent of its Agent-local installation folder. */
+  packageName?: string;
   agentId: string;
   agentName: string;
   workbenchId: string;
@@ -131,6 +159,18 @@ export interface AppCenterShortcut {
    * is a monochrome SVG drawn in the text colour. Absent without a declared icon that reads clean.
    */
   icon?: IconRef;
+  /**
+   * The declared full-colour icon (`…/app-center/color-icon?rev=<hash>`, `tint` false): drawn
+   * filling the App Center's tile and the sidebar's round mark, before `icon`. Absent without a
+   * declared one that holds up.
+   */
+  colorIcon?: IconRef;
+  /**
+   * The library plugin that installed the workbench, by its name (the folder's `.plugin.json`
+   * receipt); absent for one the Agent or a person wrote. The App Center links such a tile to its
+   * plugin in the market.
+   */
+  plugin?: string;
   /** The full page the tile opens: /app/<projectId>/<agentId>/<workbenchId>[/<tab>]. */
   path: string;
   /** The tab the shortcut opens when the declaration names one; else the workbench's first. */
@@ -143,6 +183,12 @@ export interface AppCenterShortcut {
   build: "ready" | "building" | "failed";
   /** With build "failed": the load error `.build/status.json` records. */
   error?: string;
+  /**
+   * Whether the installation is listed in its Agent's sidebar (`WorkbenchInfo.showInSidebar`):
+   * what a tile's checkable "Show in the sidebar" reads. Absent from a server that predates the
+   * setting, which the Web reads as "no switch to show".
+   */
+  showInSidebar?: boolean;
 }
 
 /**
@@ -265,4 +311,52 @@ export interface IconRef {
   url: string;
   /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
   tint: boolean;
+}
+
+/**
+ * The approval modes a workbench may open a Session with: two of a Session's existing modes,
+ * the two that decide every tool call by themselves. Nobody watches a workbench Session, so a
+ * mode that puts a call to a person (`read-only`, `always-ask`) is not offered.
+ */
+export type WorkbenchApprovalMode = "allow-all" | "deny-all";
+
+/**
+ * Who shares a workbench's folders:
+ *
+ * - `agent` (the default): this Agent's copy of the app alone. Its `dataDir` travels in the
+ *   Agent export with the workbench's data; all three go when the workbench is removed.
+ * - `server`: every copy of the same app (the same plugin's workbench) on this data root, across
+ *   its Projects and Agents — a model's weights, a tool's binaries. Never exported, never removed
+ *   with a workbench.
+ * - `machine`: every data root of this OS user on this computer (the installed app, a dev
+ *   instance) — a small local server one computer runs once. Never exported, never removed.
+ *
+ * The shared levels belong to apps installed from a plugin: the plugin's name is what makes two
+ * copies one app. Only the handler writes them; the Agent's sandboxed commands may not.
+ */
+import type {
+  WorkbenchDataLevel,
+  WorkbenchDataPaths,
+} from "@prismshadow/penguin-library-http/data-dirs";
+
+export type { WorkbenchDataLevel, WorkbenchDataPaths };
+
+/**
+ * One viewer's arrangement of a Project's App Center: the grid in order, each item an app by its
+ * `<agentId>/<workbenchId>` key or a folder of apps. Kept per account in
+ * `ui_prefs.appCenterLayouts`, by Project id, and written only through
+ * PUT /api/projects/:projectId/app-center/layout.
+ */
+export interface AppCenterLayout {
+  v: 1;
+  items: AppCenterLayoutItem[];
+}
+export type AppCenterLayoutItem =
+  { type: "app"; app: string } | { type: "folder"; id: string; name: string; apps: string[] };
+
+export interface AppCenterUnavailable {
+  /** The catalog could not read these Agents or their workbench switch is off. */
+  agents: string[];
+  /** Installed workbenches temporarily unable to contribute a tile. */
+  apps: string[];
 }

@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-server",
-  "version": "0.2.18",
+  "version": "0.2.23",
   "type": "module",
   "description": "PenguinHarness web server: multi-user authentication and authorization, Session execution with SSE streaming, and usage accounting, built on @prismshadow/penguin-core.",
   "license": "Apache-2.0",
@@ -18,6 +18,10 @@
       "types": "./dist/api/types.d.ts",
       "import": "./dist/api/types.js"
     },
+    "./ticket-id": {
+      "types": "./dist/ticket-id.d.ts",
+      "import": "./dist/ticket-id.js"
+    },
     "./model-catalog": {
       "types": "./dist/model-catalog.d.ts",
       "import": "./dist/model-catalog.js"
@@ -29,6 +33,10 @@
     "./lock": {
       "types": "./dist/lock.d.ts",
       "import": "./dist/lock.js"
+    },
+    "./start-progress": {
+      "types": "./dist/start-progress.d.ts",
+      "import": "./dist/start-progress.js"
     },
     "./initial-password": {
       "types": "./dist/initial-password.d.ts",
@@ -58,10 +66,6 @@
       "types": "./dist/auth-token.d.ts",
       "import": "./dist/auth-token.js"
     },
-    "./session-scope": {
-      "types": "./dist/auth/session-scope.d.ts",
-      "import": "./dist/auth/session-scope.js"
-    },
     "./secret-file": {
       "types": "./dist/secret-file.d.ts",
       "import": "./dist/secret-file.js"
@@ -70,22 +74,18 @@
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.js"
     },
-    "./plugin/loader": {
-      "types": "./dist/plugin/loader.d.ts",
-      "import": "./dist/plugin/loader.js"
-    },
-    "./cli/manifest": {
-      "types": "./dist/cli/module.d.ts",
-      "import": "./dist/cli/module.js"
-    },
-    "./cli/serve": {
-      "types": "./dist/cli/serve.d.ts",
-      "import": "./dist/cli/serve.js"
-    },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"
-    }
+    },
+    "./session-scope/types": "./dist/auth/session-scope.d.ts",
+    "./session-scope/import": "./dist/auth/session-scope.js",
+    "./plugin/loader/types": "./dist/plugin/loader.d.ts",
+    "./plugin/loader/import": "./dist/plugin/loader.js",
+    "./cli/manifest/types": "./dist/cli/module.d.ts",
+    "./cli/manifest/import": "./dist/cli/module.js",
+    "./cli/serve/types": "./dist/cli/serve.d.ts",
+    "./cli/serve/import": "./dist/cli/serve.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -96,27 +96,31 @@
     "dev": "node ../../scripts/dev-prebuild.mjs && node ../../scripts/run-with-env.mjs --unset=PENGUIN_CLI_ENTRY PENGUIN_HOME=~/.penguin/dev-data PENGUIN_PROFILE=dev PORT=7368 -- node ../../scripts/dev-server.mjs src/index.ts",
     "start": "node --disable-warning=ExperimentalWarning dist/index.js",
     "typecheck": "pnpm gen:ifaces && tsc --noEmit -p tsconfig.json",
-    "gen:ifaces": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out src/ifaces.json",
+    "gen:ifaces": "node ../../scripts/gen-ifaces.mjs --project tsconfig.ifaces.json --project ../../tsconfig.ifaces.json --sources src --sources test --sources ../../library --exclude \"../../library/*/src/web/**\" --exclude \"../../plugins/*/src/web/**\" --out src/ifaces.json",
     "test": "pnpm gen:ifaces && vitest run --passWithNoTests",
-    "build": "pnpm gen:ifaces && node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=4096 -- tsup"
+    "build": "pnpm gen:ifaces && node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=4096 -- tsup && node ../../scripts/stage-release-library.mjs"
   },
   "dependencies": {
-    "@hono/node-server": "^2.0.5",
+    "@hono/node-server": "^2.1.11",
     "@larksuiteoapi/node-sdk": "^1.73.0",
     "@penguinharness/a2ui": "workspace:*",
     "@penguinharness/ace-rsi-toolkit": "workspace:*",
     "@penguinharness/agent-company": "workspace:*",
     "@penguinharness/agent-development": "workspace:*",
     "@penguinharness/agent-evaluation": "workspace:*",
+    "@penguinharness/agent-state-gix": "workspace:*",
     "@penguinharness/ape-rsi-toolkit": "workspace:*",
     "@penguinharness/awm-rsi-toolkit": "workspace:*",
+    "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
+    "@penguinharness/computer-use": "workspace:*",
     "@penguinharness/continual-learning": "workspace:*",
     "@penguinharness/data-analysis": "workspace:*",
     "@penguinharness/default-rsi-toolkit": "workspace:*",
     "@penguinharness/goal": "workspace:*",
     "@penguinharness/humanizer": "workspace:*",
     "@penguinharness/model-development": "workspace:*",
+    "@penguinharness/multimodal-tools": "workspace:*",
     "@penguinharness/openskill-rsi-toolkit": "workspace:*",
     "@penguinharness/opro-rsi-toolkit": "workspace:*",
     "@penguinharness/penguin-support": "workspace:*",
@@ -126,6 +130,8 @@
     "@penguinharness/skilladam-rsi-toolkit": "workspace:*",
     "@penguinharness/skillopt-rsi-toolkit": "workspace:*",
     "@penguinharness/software-development": "workspace:*",
+    "@penguinharness/storage": "workspace:*",
+    "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
     "@penguinharness/trace-rsi-toolkit": "workspace:*",
     "@penguinharness/use-bento-slides": "workspace:*",
@@ -134,7 +140,7 @@
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/chat-markdown": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.10",
+    "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-organization": "workspace:*",
     "@types/node": "^24.0.0",
@@ -143,42 +149,69 @@
     "css-tree": "^3.2.1",
     "dotenv": "^17.0.0",
     "fflate": "^0.8.3",
-    "hono": "^4.13.11",
+    "hono": "4.13.24",
     "isomorphic-git": "^1.44.0",
+    "mdast-util-gfm-footnote": "^2.1.0",
+    "mdast-util-gfm-strikethrough": "^2.0.0",
+    "mdast-util-gfm-table": "^2.0.0",
+    "mdast-util-gfm-task-list-item": "^2.0.0",
+    "micromark-extension-cjk-friendly": "^2.0.2",
+    "micromark-extension-gfm-footnote": "^2.1.0",
+    "micromark-extension-gfm-strikethrough": "^2.1.0",
+    "micromark-extension-gfm-table": "^2.1.1",
+    "micromark-extension-gfm-task-list-item": "^2.1.0",
+    "minimatch": "^11.0.12",
     "node-pty": "^1.1.0",
+    "parse5": "^8.0.1",
     "remark-parse": "^11.0.0",
     "safe-regex": "^2.1.1",
     "smol-toml": "^1.9.1",
-    "tar": "^7.5.21",
+    "tar": "^8.1.6",
     "typescript": "^5.6.0",
     "undici": "^7.29.1",
     "unified": "^11.0.5",
     "which": "^5.0.0",
-    "ws": "^8.18.3",
+    "ws": "^8.23.1",
     "yaml": "^2.5.0"
   },
   "devDependencies": {
+    "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",
+    "@penguinharness/agent-state-gitcl": "workspace:*",
+    "@penguinharness/continual-learning": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.26/continual-learning-0.2.20.tgz",
+    "@penguinharness/default-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz",
+    "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz",
+    "@penguinharness/skill-porting": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz",
+    "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
     "@prismshadow/penguin-hmr": "workspace:*",
+    "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-docs": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-organization": "workspace:*",
+    "@prismshadow/penguin-library-platform": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-sandbox": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-terminal": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@types/mdast": "^4.0.4",
     "@types/which": "^3.0.4",
     "@types/ws": "^8.18.1",
     "@vitest/coverage-v8": "4.1.12",
+    "isomorphic-git": "^1.44.0",
     "tsup": "^8.3.0",
     "tsx": "^4.20.0",
     "vitest": "^4.1.12"

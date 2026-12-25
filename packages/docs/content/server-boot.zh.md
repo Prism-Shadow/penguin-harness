@@ -24,13 +24,13 @@ description: 从进程入口到 App 开始服务的组装顺序、各子系统�
 | 直接运行 | `node dist/index.js`（`server/package.json` 里的 `start`） |
 | CLI（`penguin server` / `penguin web`） | 设好 `PORT`/`HOST` 并导出 `PENGUIN_CLI_ENTRY`，然后以**受监管的子进程**运行 Server，由子进程导入 `@prismshadow/penguin-server` |
 | CLI 自动启动 | CLI 命令发现没有运行中的 Server 时，以 `PORT=0` 派生一个分离的 `server` 子命令，等数据根的锁生效后再接入 |
-| 桌面应用 | `utilityProcess.fork` 拉起一个**独立**的 Server 进程，并注入它需要的环境变量 |
+| 桌面应用 | 数据根上没有 Server 时，`utilityProcess.fork` 拉起一个**独立**的 Server 进程，并注入它需要的环境变量；已有时直接连上它 |
 
-受监管的子进程以 `node <entry> server …` 运行，带有 `PENGUIN_SERVE_CHILD=1` 标记，并通过 `PENGUIN_SUPERVISED=1` 得知有监管者。父进程转发终端的信号，以子进程的退出码退出；子进程以 **重启以更新** 所要求的重启码退出时，父进程重新拉起它。每次拉起子进程前，父进程都会检查数据根：推送过 CLI 时，`<entry>` 是已安装入口旁边的 `penguin-hmr` 加载器，子进程运行推送来的 CLI；否则就是已安装的入口。子进程把自己的 `<entry>` 导出为 `PENGUIN_CLI_ENTRY`，所以推送落地后，Agent 的 `penguin` 与自更新都运行推送来的 CLI（`penguin update` 按已安装入口旁边的加载器找到所在的安装）。自动启动经由同一个父进程，因此这样启动的 Server 同样运行推送来的 CLI。用 tsx 运行的开发实例无法由 node 重新派生，CLI 就改为在本进程内导入 Server。`penguin web` 还会轮询到就绪后打开浏览器。
+受监管的子进程以 `node <entry> server …` 运行，带有 `PENGUIN_SERVE_CHILD=1` 标记，并通过 `PENGUIN_SUPERVISED=1` 得知有监管者。父进程转发终端的信号，以子进程的退出码退出；子进程以 **重启以更新** 所要求的重启码退出时，父进程重新拉起它。用 tsx 运行的开发实例无法由 node 重新派生，CLI 就改为在本进程内导入 Server。`penguin web` 还会轮询到就绪后打开浏览器。
 
 自动启动的输出写入 `<root>/logs/server-auto-<date>.log`。
 
-桌面应用经环境变量注入 `PENGUIN_HOME`、`HOST`、`PORT`、`PENGUIN_DESKTOP_TOKEN` 和 `PENGUIN_PORT_FILE`；应用指定了 `PENGUIN_WEB_DIST` 和 `PENGUIN_CLI_ENTRY` 时，也一并注入。被拉起的进程在数据根里有推送来的 CLI 时运行它的 Server，并把 `PENGUIN_CLI_ENTRY` 设为随应用 CLI 一起打包的 `penguin-hmr` 加载器；否则运行随应用打包的 Server。
+桌面应用经环境变量注入 `PENGUIN_HOME`、`HOST`、`PORT` 和 `PENGUIN_PORT_FILE`；应用指定了 `PENGUIN_WEB_DIST` 和 `PENGUIN_CLI_ENTRY` 时，也一并注入。这些都不改变 Server 的行为：应用启动的 Server 与 `penguin server` 启动的完全一样，应用也以同样的方式接入二者——写入数据根的会话，加上桌面链路（`GET /api/desktop/link`）。
 
 > [!NOTE]
 > Server 自身的配置只来自环境变量（`server/src/config.ts`）。`system_config.yaml` 是 Agent 级状态，在 Session 运行时读取，与 Server 启动无关。
@@ -154,7 +154,7 @@ createInner
 
 插件是一组模块，与 harness 自身的构成单位相同，写法也相同：`@Component` / `@Module` 类，字段上是 `@Use` / `@Provide` / `@Bind`。
 
-包的 manifest 是生成的，不是手写的：包的构建对自己的 tsconfig 运行 `gen-ifaces`，把生成的 `ifaces.json` 放在 `package.json` 旁一起发布。这张表就是包的模块载荷；一个包列进某个 Project 的 `[plugins]` 表，就是插件。
+包的 manifest 是生成的，不是手写的：包的构建对自己的 tsconfig 运行 `penguin-kit build`，把生成的 `ifaces.json` 放在 `package.json` 旁一起发布。这张表就是包的模块载荷；一个包列进某个 Project 的 `[plugins]` 表，就是插件。
 
 默认导出是 `{ modules?: [<class>, …], replaces?: [<class>, …] }`：
 
@@ -169,7 +169,7 @@ createInner
 
 | 时机 | 频率 | 发生什么 |
 | --- | --- | --- |
-| 加载 | 每 App 一次 | 平台的 `create()` 读取闭包，即所有 Project 的 `[plugins]` 表的并集。它先按这些表对照插件仓激活对应的那一代（`<数据根>/plugins/current`，启动失败时翻回），再在这一代里解析每个 specifier 并导入，读取它 `package.json` 旁的 `ifaces.json`（没有即没有模块），把默认导出点名的每个类对照表中的 manifest 核对。之前的 App 从同一个未改动的文件导入过的条目直接复用，不再重新导入。点名了类却没有表的包（没构建过）、类与表不一致的包（构建陈旧）会带原因被跳过，原因显示在该 Project 的插件列表里；`.project_config.toml` 无法读取或解析的 Project 不贡献任何插件 |
+| 加载 | 每 App 一次 | 平台的 `create()` 读取闭包，即所有 Project 的 `[plugins]` 表的并集。它解析每个 specifier（从数据根的 `plugins/` 前缀、随正在启动的版本发布的插件或安装目录中查找）并导入，读取它 `package.json` 旁的 `ifaces.json`（没有即没有模块），把默认导出点名的每个类对照表中的 manifest 核对。之前的 App 从同一个未改动的文件导入过的条目直接复用，不再重新导入。点名了类却没有表的包（没构建过）、类与表不一致的包（构建陈旧）会带原因被跳过，原因显示在该 Project 的插件列表里；`.project_config.toml` 无法读取或解析的 Project 不贡献任何插件 |
 | 校验 + 创建 | 每 App 一次 | 平台把插件模块加入自己的树；整棵树先作为数据校验（requires 按签名解析、contribution 按槽位校验），再按依赖顺序创建，所以模块在每次启动、每次热替换、每次重组时都是全新创建的 |
 | 释放 | 每 App 一次 | App 释放时，模块通过 `effect()` 登记的清理按创建逆序执行；插件的任何东西都不会进入下一代 |
 

@@ -8,9 +8,10 @@
  * fetched separately by the models balance route; authorization retains no account metadata.
  */
 import { randomBytes } from "node:crypto";
-import { userAgent } from "@prismshadow/penguin-core";
+import { PRICED_MODALITIES, userAgent, type BucketRates } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import { PENGUIN_GO_PROVIDER_ID } from "./model-catalog/catalog.js";
+import { PENGUIN_GO_PROVIDER_ID, type OffPeakDiscount } from "./model-catalog/catalog.js";
+import { offPeakScheduleOf } from "./off-peak-schedule.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
 import type { DefaultModelOffer } from "./model.js";
 import {
@@ -113,17 +114,65 @@ function platformPrice(value: unknown, label: string): number {
   return value;
 }
 
+/** A modality's prices as the platform states them: each bucket optional, at least one present. */
+function platformBucketPrices(value: unknown, label: string): BucketRates {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`The platform returned invalid ${label} prices.`);
+  }
+  const prices = value as Record<string, unknown>;
+  const out: BucketRates = {};
+  if (prices.cacheRead !== undefined) {
+    out.cacheRead = platformPrice(prices.cacheRead, `${label} cache read`);
+  }
+  if (prices.cacheWrite !== undefined) {
+    out.cacheWrite = platformPrice(prices.cacheWrite, `${label} cache write`);
+  }
+  if (prices.output !== undefined) out.output = platformPrice(prices.output, `${label} output`);
+  if (Object.keys(out).length === 0)
+    throw new Error(`The platform returned empty ${label} prices.`);
+  return out;
+}
+
+/**
+ * A platform price table: the three text prices, then whatever modality tables and per-call price
+ * the platform states (`image` / `video` / `audio` with `cacheRead` / `cacheWrite` / `output`,
+ * `tool` with `output` only) — the whole table, which the sync writes onto the row as it is.
+ */
 function platformPricing(value: unknown, label: string): PlatformCatalogPricing {
   const pricing = asRecord(value);
   if (pricing.unit !== "usd_per_mtok") {
     throw new Error(`The platform returned an unsupported ${label} pricing unit.`);
   }
-  return {
+  const out: PlatformCatalogPricing = {
     unit: "usd_per_mtok",
     cacheRead: platformPrice(pricing.cacheRead, `${label} cache read`),
     cacheWrite: platformPrice(pricing.cacheWrite, `${label} cache write`),
     output: platformPrice(pricing.output, `${label} output`),
   };
+  for (const m of PRICED_MODALITIES) {
+    if (pricing[m] !== undefined) out[m] = platformBucketPrices(pricing[m], `${label} ${m}`);
+  }
+  if (pricing.tool !== undefined) {
+    const tool = asRecord(pricing.tool);
+    out.tool = { output: platformPrice(tool.output, `${label} tool call`) };
+  }
+  return out;
+}
+
+/** Every price of a table by name ("output", "image.output", "tool.output"), for a one-to-one comparison. */
+function priceList(pricing: PlatformCatalogPricing): Map<string, number> {
+  const out = new Map<string, number>([
+    ["cacheRead", pricing.cacheRead],
+    ["cacheWrite", pricing.cacheWrite],
+    ["output", pricing.output],
+  ]);
+  for (const m of PRICED_MODALITIES) {
+    for (const [bucket, v] of Object.entries(pricing[m] ?? {})) {
+      if (v !== undefined) out.set(`${m}.${bucket}`, v);
+    }
+  }
+  if (pricing.tool?.output !== undefined) out.set("tool.output", pricing.tool.output);
+  return out;
 }
 
 /**
@@ -152,14 +201,36 @@ function platformPromotion(
   const listPricing = platformPricing(model.listPricing, "list");
   const close = (actual: number, list: number): boolean =>
     Math.abs(actual - list * (1 - discount)) <= 1e-9 * Math.max(1, Math.abs(actual));
+  // The fraction comes off the whole table: the two state the same prices, each billed one the
+  // list one less the fraction.
+  const billedPrices = priceList(billed);
+  const listPrices = priceList(listPricing);
   if (
-    !close(billed.cacheRead, listPricing.cacheRead) ||
-    !close(billed.cacheWrite, listPricing.cacheWrite) ||
-    !close(billed.output, listPricing.output)
+    billedPrices.size !== listPrices.size ||
+    [...listPrices].some(([name, list]) => {
+      const actual = billedPrices.get(name);
+      return actual === undefined || !close(actual, list);
+    })
   ) {
     throw new Error("The platform returned inconsistent discount metadata.");
   }
   return { listPricing, discount };
+}
+
+/**
+ * The peak/off-peak schedule a platform model carries, if any. Its `pricing` (and `listPricing`)
+ * is then the PEAK price, and the schedule's rate comes off outside the windows — on top of any
+ * promotion, the two multiplying. A schedule that is present must be a valid one: it is written
+ * into the usage aggregations' SQL (see offPeakScheduleOf), so a malformed one fails the whole
+ * catalog, as a malformed discount does.
+ */
+function platformOffPeak(model: Record<string, unknown>): OffPeakDiscount | undefined {
+  if (model.offPeakDiscount === undefined) return undefined;
+  const schedule = offPeakScheduleOf(model.offPeakDiscount);
+  if (schedule === undefined) {
+    throw new Error("The platform returned an invalid off-peak schedule.");
+  }
+  return schedule;
 }
 
 function platformCatalog(value: unknown, requireEnvelope: boolean): PlatformModelCatalog {
@@ -211,14 +282,17 @@ function platformCatalog(value: unknown, requireEnvelope: boolean): PlatformMode
     }
     const billed = platformPricing(model.pricing, "effective");
     const promotion = platformPromotion(model, billed);
+    const offPeak = platformOffPeak(model);
     return {
       modelId,
       displayName,
       contextWindow: Number(contextWindow),
+      ...(maxOutputTokens !== undefined ? { maxOutputTokens: Number(maxOutputTokens) } : {}),
       supportsVision: model.supportsVision,
       // A Project stores the list price; the promotion travels apart, as the fraction.
       pricing: promotion?.listPricing ?? billed,
       ...(promotion !== undefined ? { discount: promotion.discount } : {}),
+      ...(offPeak !== undefined ? { offPeak } : {}),
       baseUrl,
       clientType: "mmsp" as const,
     };
@@ -582,6 +656,23 @@ export class PlatformAuthService {
 }
 
 /** The per-App key authorization capability consumed by Project model routes. */
-export abstract class PlatformAuth extends Interface<
-  Pick<PlatformAuthService, "start" | "status" | "retryApply" | "sync" | "cancel">
->() {}
+@Interface()
+export abstract class PlatformAuth {
+  abstract start(input: { projectId: string; userId: string }): Promise<{
+    flowId: string;
+    authorizeUrl: string;
+    expiresAt: string;
+  }>;
+  abstract status(input: {
+    flowId: string;
+    projectId: string;
+    userId: string;
+  }): Promise<PlatformAuthStatusResult>;
+  abstract retryApply(input: {
+    flowId: string;
+    projectId: string;
+    userId: string;
+  }): Promise<PlatformAuthStatusResult>;
+  abstract sync(projectId: string): Promise<PlatformModelApplyResult>;
+  abstract cancel(input: { flowId: string; projectId: string; userId: string }): void;
+}

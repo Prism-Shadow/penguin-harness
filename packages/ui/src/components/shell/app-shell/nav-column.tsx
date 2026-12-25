@@ -25,17 +25,13 @@
  * motion, so the column eases to its new width. Folding mid-drag drops the drag: the rail has no
  * handle.
  *
- * A dock lifted to fullscreen (`DockFrame`, which marks its root `data-fullscreen`) puts its own
- * handle on the cover's leading edge, and the right dock's cover starts where this column ends:
- * the two handles would claim the same strip, and this one would win, since it is chrome over
- * the window the dock is isolated in. While a surface is lifted, the strip is the dock's, the way
- * back out of fullscreen by drag, and this handle takes no pointer; the keyboard still reaches it.
  */
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
 import { ResizeHandle } from "../../layout/resize-handle/resize-handle";
 import { clampNavWidth, NAV_MIN_WIDTH, navMaxWidth } from "./nav-width";
+import { useWindowWidth } from "./use-window-width";
 import { NavigationBackdrop } from "./wallpaper";
 
 /** Lets the reader size the open column by dragging its end edge. */
@@ -55,20 +51,6 @@ export interface NavResize {
 /** The theme's own widths, as classes: folded to the rail, and open until the edge is dragged. */
 const RAIL_WIDTH = " w-12";
 const THEME_WIDTH = " w-64 lg:w-72";
-
-const subscribeToResize = (onChange: () => void): (() => void) => {
-  window.addEventListener("resize", onChange);
-  return () => window.removeEventListener("resize", onChange);
-};
-
-/** The window's width, followed as it resizes; 0 where there is no window (static markup). */
-function useWindowWidth(): number {
-  return useSyncExternalStore(
-    subscribeToResize,
-    () => window.innerWidth,
-    () => 0,
-  );
-}
 
 export function NavColumn({
   collapsed,
@@ -166,7 +148,6 @@ export function NavColumn({
           onResizeEnd={end}
           onStep={step}
           onReset={() => resize.onChange(null)}
-          className="[.ui-shell:has([data-fullscreen])_&]:pointer-events-none"
         />
       )}
     </aside>

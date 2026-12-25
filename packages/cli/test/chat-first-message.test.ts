@@ -8,6 +8,11 @@
  *   makes no write request at all: no Session, no PATCH, no Task.
  * - The banner names the agent, the Workspace and the model the Session will have (the
  *   Project's default when the chat names none) and says it starts with the first message.
+ * - A model that cannot run is said under the banner, before any message, with the `penguin
+ *   config` command that fixes it: no default model, a model the Project does not configure, no
+ *   API key (and the variable the server would read one from); a key that reaches it, or an
+ *   endpoint called without one, says nothing. The first message is then refused in the CLI's
+ *   words, the message kept and no Session left.
  * - The first message creates exactly one Session, carrying the flags and the thinking level
  *   held before it; later messages go to the same Session. (A model switched before it: see
  *   chat-switch-model.test.ts.)
@@ -149,6 +154,22 @@ describe("starting penguin chat and leaving it", () => {
     });
   }
 
+  it("selects an installed plugin command without creating a Session and carries it on subsequent messages", async () => {
+    server.plugins.library = [{ name: "discuss", composerMode: true, composerCommand: "outline" }];
+    server.plugins.agentHooks.set("default_project/default_agent", ["discuss"]);
+    const bare = await driveChat(["/outline", "/exit"]);
+    expect(bare).toContain(t.composerModeState("outline", true));
+    expect(writes()).toEqual([]);
+    await driveChat(["/outline first draft", "second draft", "/outline", "plain", "/exit"]);
+    const [session] = [...server.sessions.values()];
+    expect(taskTexts(session!)).toEqual(["first draft", "second draft", "plain"]);
+    expect(session!.tasks.map((task) => task.promptHooks)).toEqual([
+      ["discuss"],
+      ["discuss"],
+      undefined,
+    ]);
+  });
+
   it("writes nothing when left with Ctrl-C twice on a terminal", async () => {
     const tty = startTerminalChat();
     await vi.waitFor(() => expect(tty.printed()).toContain("> "));
@@ -170,10 +191,134 @@ describe("starting penguin chat and leaving it", () => {
     expect(out).toContain(t.chatNewConversation());
   });
 
-  it("names the model it is given, without reading the Project's default", async () => {
+  it("names the model it is given", async () => {
     const out = await driveChat(["/exit"], ["--model-id", "m-given", "--provider", "p-given"]);
     expect(out).toContain("Model: m-given");
-    expect(server.requests.some((r) => r.path.endsWith("/models"))).toBe(false);
+  });
+});
+
+describe("a model that cannot run, said when the chat opens", () => {
+  /** The banner's part of the output: everything before the first prompt's hints line. */
+  const opening = (out: string) => out.slice(0, out.indexOf(t.chatHints()));
+  const deepseekRow = (
+    effective: Record<string, unknown>,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    provider: "deepseek",
+    modelId: "deepseek-flash",
+    effective: { baseUrlSource: "none", clientTypeSource: "none", ...effective },
+    isDefault: true,
+    ...extra,
+  });
+
+  it("no default model: the commands that list the models and set one, then the CLI's refusal", async () => {
+    server.defaultModel = null;
+    const out = await driveChat(["hello", "/exit"]);
+    expect(out).toContain(`Model: ${t.chatNoDefaultModel()}`);
+    expect(opening(out)).toContain(
+      t.chatNoticeNoDefaultModel(
+        "penguin config model list",
+        "penguin config model default --provider <group> --model-id <id>",
+      ),
+    );
+    // The first message cannot create a Session: the CLI's own way out, and the message is kept.
+    expect(out).toContain(t.client.noDefaultModel());
+    expect(out).toContain(t.chatMessageKept());
+    expect(server.sessions.size).toBe(0);
+  });
+
+  it("no API key: the command that sets the group's key and the variable the server reads", async () => {
+    server.defaultModel = { provider: "deepseek", modelId: "deepseek-flash" };
+    server.projectModels = [deepseekRow({ apiKeySource: "none" }, { envKey: "DEEPSEEK_API_KEY" })];
+    const out = await driveChat(["hello", "/exit"], ["--project-id", "proj_x"]);
+    expect(opening(out)).toContain(
+      t.chatNoticeNoKey(
+        "deepseek-flash (deepseek)",
+        "penguin config model add --provider deepseek --api-key <key> --project-id proj_x",
+        "DEEPSEEK_API_KEY",
+      ),
+    );
+    // Refused in the CLI's words, never the Web App's Models page.
+    expect(out).toContain(t.client.modelCredentialMissing());
+    expect(out).not.toContain("Models page");
+    expect(out).toContain(t.chatMessageKept());
+    expect(server.sessions.size).toBe(0);
+  });
+
+  it("no API key on a model with an endpoint of its own: the command that sets the model's key", async () => {
+    server.defaultModel = { provider: "deepseek", modelId: "deepseek-flash" };
+    server.projectModels = [
+      deepseekRow(
+        {
+          apiKeySource: "none",
+          baseUrlSource: "model",
+          baseUrl: "https://proxy.example.invalid/v1",
+        },
+        { credential: { baseUrl: "https://proxy.example.invalid/v1" } },
+      ),
+    ];
+    const out = await driveChat(["/exit"]);
+    expect(opening(out)).toContain(
+      t.chatNoticeNoKey(
+        "deepseek-flash (deepseek)",
+        "penguin config model add --provider deepseek --model-id deepseek-flash --api-key <key>",
+        undefined,
+      ),
+    );
+  });
+
+  it("a model the Project does not configure: the command that adds it", async () => {
+    const out = await driveChat(["/exit"], ["--model-id", "m-given", "--provider", "p-given"]);
+    expect(opening(out)).toContain(
+      t.chatNoticeModelNotConfigured(
+        "m-given (p-given)",
+        "penguin config model list",
+        "penguin config model add --provider p-given --model-id m-given",
+      ),
+    );
+  });
+
+  it("a model switched to before the first message is checked the same way", async () => {
+    server.projectModels = [
+      { ...server.defaultModel!, effective: { apiKeySource: "provider" } },
+      deepseekRow({ apiKeySource: "none" }, { isDefault: false }),
+    ];
+    const out = await driveChat(["/switch-model deepseek deepseek-flash", "/exit"]);
+    expect(opening(out)).not.toContain("API key");
+    expect(out).toContain(
+      t.chatNoticeNoKey(
+        "deepseek-flash (deepseek)",
+        "penguin config model add --provider deepseek --api-key <key>",
+        undefined,
+      ),
+    );
+  });
+
+  it("says nothing when a key reaches the model, or its endpoint is called without one", async () => {
+    server.defaultModel = { provider: "deepseek", modelId: "deepseek-flash" };
+    server.projectModels = [deepseekRow({ apiKeySource: "env" }, { envKeyMasked: "sk-…abcd" })];
+    expect(opening(await driveChat(["/exit"]))).not.toContain("API key");
+
+    // An open vLLM server: its client calls the endpoint with no key.
+    server.defaultModel = { provider: "vllm", modelId: "local-model" };
+    server.projectProviders = {
+      vllm: { baseUrl: "http://127.0.0.1:8000/v1", clientType: "openai-chat-vllm-adapter" },
+    };
+    server.projectModels = [
+      {
+        provider: "vllm",
+        modelId: "local-model",
+        effective: {
+          apiKeySource: "none",
+          baseUrl: "http://127.0.0.1:8000/v1",
+          baseUrlSource: "provider",
+          clientType: "openai-chat-vllm-adapter",
+          clientTypeSource: "provider",
+        },
+        isDefault: true,
+      },
+    ];
+    expect(opening(await driveChat(["/exit"]))).not.toContain("API key");
   });
 });
 

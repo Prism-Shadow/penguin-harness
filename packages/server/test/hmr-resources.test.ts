@@ -17,7 +17,7 @@ import {
 import type { Json } from "@prismshadow/penguin-core/kernel";
 import { HotResources } from "@prismshadow/penguin-hmr";
 import { TerminalManager } from "../src/terminal/manager.js";
-import type { TerminalSession } from "../src/terminal/session.js";
+import type { TerminalSession } from "@prismshadow/penguin-library-terminal/session";
 import { DECLARED_RESOURCES as PARKED, packagedPlatform } from "../src/hmr/platform.js";
 import {
   RESOURCE_IFACES_RESOURCE_ID,

@@ -15,6 +15,10 @@
  * shares the live text's grid cell), so the frame does not grow line by line as text arrives.
  * The output's copy is uncapped: the live output takes the output block's height cap only once
  * it is done, as it does in the transcript.
+ *
+ * Under them, tool rows in a column as narrow as a chat beside an open side panel: a long tool
+ * name with a running call's action, a finished one with its background marker, and a command
+ * whose subtitle gives way first. The right end keeps its whole width in every theme and locale.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -131,13 +135,50 @@ function StreamCaption({ tokens }: { tokens: StreamTokens }) {
   );
 }
 
+/** Tool rows at a narrow column's width, each with something at its right end. */
+function NarrowToolRows() {
+  const { S } = useGallery();
+  const t = S.library.streaming;
+  // A fixed clock, so the rows measure the same on every render and in every shot.
+  const duration = { live: false as const, ms: 15_000 };
+  const action = { label: t.sendToBackground, onClick: () => {} };
+  return (
+    <div className="lib-box" style={{ width: 260 }}>
+      <ToolCallCard
+        state="running"
+        name="communicate_with_subagent"
+        duration={duration}
+        action={action}
+        argumentsText={'{"subagent_id": "8f2b100e"}'}
+      />
+      <ToolCallCard
+        state="done"
+        name="communicate_with_subagent"
+        subtitle={t.waitSubagent}
+        duration={duration}
+        marker={t.backgroundMarker}
+        argumentsText={'{"subagent_id": "8f2b100e"}'}
+      />
+      <ToolCallCard
+        state="running"
+        name="exec"
+        subtitle={t.buildCommand}
+        duration={duration}
+        action={action}
+        argumentsText={'{"cmd": "pnpm -r build && pnpm test"}'}
+      />
+    </div>
+  );
+}
+
 export function StreamingBoard() {
   const { S, state } = useGallery();
   const t = S.library.streaming;
   const answer = streamingAnswer(state.lang);
   const [run, setRun] = useState(0);
   const [activityMode, setActivityMode] = useState<ActivityDisplayMode>("standard");
-  const [finished, setFinished] = useState(false);
+  const [elapsed, setElapsed] = useState<number>();
+  const finished = elapsed !== undefined;
   const [started, setStarted] = useState(Date.now);
   const activityState = finished ? "done" : "running";
   const stream = useScriptedStream(answer, run);
@@ -167,8 +208,10 @@ export function StreamingBoard() {
             variant="secondary"
             size="xs"
             onClick={() => {
-              if (finished) setStarted(Date.now());
-              setFinished(!finished);
+              if (finished) {
+                setStarted(Date.now());
+                setElapsed(undefined);
+              } else setElapsed(Date.now() - started);
             }}
           >
             {finished ? t.restart : t.finish}
@@ -189,8 +232,9 @@ export function StreamingBoard() {
           displayMode={activityMode}
           state={activityState}
           title={finished ? t.finished : t.running}
-          runTiming={{ startMs: started, durationMs: finished ? 3000 : undefined }}
-          terminal={finished ? { label: t.finished, state: "done", durationMs: 3000 } : undefined}
+          startMs={started}
+          durationMs={elapsed}
+          terminal={finished ? { label: t.finished, state: "done" } : undefined}
           rows={[
             {
               key: "plan",
@@ -220,7 +264,9 @@ export function StreamingBoard() {
                   state={activityState}
                   name="read_file"
                   subtitle={t.read}
-                  duration={finished ? { live: false, ms: 1200 } : { live: true, sinceMs: started }}
+                  duration={
+                    finished ? { live: false, ms: elapsed } : { live: true, sinceMs: started }
+                  }
                   argumentsText={'{"file_path": "notes.md"}'}
                   output="# Weekly sync"
                 />
@@ -256,6 +302,9 @@ export function StreamingBoard() {
         ) : (
           <StreamCaption tokens={tokens} />
         )}
+      </BoardGroup>
+      <BoardGroup title={t.narrow} aside={t.narrowAside}>
+        <NarrowToolRows />
       </BoardGroup>
     </div>
   );

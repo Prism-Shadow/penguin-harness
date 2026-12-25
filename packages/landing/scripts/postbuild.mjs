@@ -17,13 +17,50 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { notFoundShell, shellFor } from "./route-shell.mjs";
-import { absoluteUrl, blogRoutes, hubRoutes, pageRoutes } from "./site-routes.mjs";
+import { notFoundShell, shellFor, withDirectoryLinks } from "./route-shell.mjs";
+import {
+  absoluteUrl,
+  BASE_PATH,
+  blogRoutes,
+  hubRoutes,
+  pageRoutes,
+  rfcRoutes,
+} from "./site-routes.mjs";
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
 const shell = readFileSync(join(dist, "index.html"), "utf8");
 
-const routes = [...pageRoutes(), ...blogRoutes(), ...hubRoutes()];
+// Preload the current route and its static imports beside the router on a direct visit.
+// The directory, other pages and detail records retain their own request boundaries.
+const manifest = JSON.parse(readFileSync(join(dist, ".vite/manifest.json"), "utf8"));
+const routeEntries = new Map([
+  ["/", "home"],
+  ["/blog/", "blog-list"],
+  ["/download/", "download"],
+  ["/plugins/", "plugins"],
+]);
+function shellForRoute(route) {
+  const name = routeEntries.get(route);
+  if (!name) return shell;
+  const chunk = Object.values(manifest).find((item) => item.isDynamicEntry && item.name === name);
+  if (!chunk) throw new Error(`[postbuild] missing ${name} page in the Vite manifest`);
+  const files = new Set();
+  function preload(item) {
+    if (files.has(item.file) || item.isEntry) return;
+    files.add(item.file);
+    for (const imported of item.imports ?? []) preload(manifest[imported]);
+  }
+  preload(chunk);
+  return shell.replace(
+    "</head>",
+    () =>
+      [...files]
+        .map((file) => `<link rel="modulepreload" crossorigin href="${BASE_PATH}/${file}">`)
+        .join("") + "</head>",
+  );
+}
+writeFileSync(join(dist, "index.html"), shellFor(shellForRoute("/"), absoluteUrl("/")));
+const routes = [...pageRoutes(), ...blogRoutes(), ...rfcRoutes(), ...hubRoutes()];
 for (const { route, meta } of routes) {
   // A page's own share card must ship with it: unfurlers fetch it by absolute URL, so a missing
   // file would only show up as a broken preview after the deploy.
@@ -34,14 +71,18 @@ for (const { route, meta } of routes) {
   }
   const dir = join(dist, route);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(
-    join(dir, "index.html"),
-    shellFor(
-      shell,
-      absoluteUrl(route),
-      meta === undefined ? undefined : { ...meta, image: absoluteUrl(meta.image) },
-    ),
+  let html = shellFor(
+    shellForRoute(route),
+    absoluteUrl(route),
+    meta === undefined ? undefined : { ...meta, image: absoluteUrl(meta.image) },
   );
+  if (["/plugins/", "/benchmarks/", "/blog/"].includes(route)) {
+    const links = routes
+      .filter((entry) => entry.route.startsWith(route) && entry.route !== route)
+      .map((entry) => ({ href: BASE_PATH + entry.route, label: entry.meta.title }));
+    html = withDirectoryLinks(html, links);
+  }
+  writeFileSync(join(dir, "index.html"), html);
 }
 
 writeFileSync(join(dist, "404.html"), notFoundShell(shell));

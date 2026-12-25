@@ -11,8 +11,9 @@
  *
  * This table is fixed by the build. The CLI bundle a push carries is the same code that
  * starts the server, so the CLI process and the server process see the same commands. A
- * plugin's commands are not here: they are contributions to the server's tree, and the CLI
- * lists and runs them through the server (plugin-cli-commands.ts).
+ * plugin's commands are not here: a plugin the build ships adds them through its CLI module
+ * (cli-modules.ts, its own slot and table), and a plugin installed on a server contributes
+ * them to the server's tree, which lists and runs them (plugin-cli-commands.ts).
  *
  * The host boots this module once per invocation, turns each key into its command node,
  * writes the summary as the node's description, then calls the bound register with that
@@ -39,7 +40,7 @@ import type {
   CliCommandData,
   CliCommandSummary,
 } from "@prismshadow/penguin-core/cli";
-import type { Messages } from "@prismshadow/penguin-server/cli";
+import type { CliMessages } from "./messages/index.js";
 /**
  * The generated component table: the CLI's own command classes (by relative path) plus the
  * five resource commands contributed by the server package (through its `cli` subpath).
@@ -52,7 +53,7 @@ export interface BuiltinCommand {
   readonly id: string;
   readonly key: string;
   readonly summary: CliCommandSummary;
-  readonly code: CliCommandCode<Messages>;
+  readonly code: CliCommandCode<CliMessages>;
 }
 
 /** The collector's face: the CLI's commands, in contribution order (the order help lists them in). */
@@ -63,7 +64,7 @@ export abstract class CliCommands {
 
 /** The slot `CliCommandsModule` owns: a command's key and summary, and the code half it binds. */
 export interface CliCommandsSlots {
-  commands: Slot<CliCommandData, CliCommandCode<Messages>>;
+  commands: Slot<CliCommandData, CliCommandCode<CliMessages>>;
 }
 
 /** Owns the `commands` slot; its contributors are the command classes of the generated table. */
@@ -77,7 +78,7 @@ export class CliCommandsModule {
       id: c.id,
       key: c.data.key as string,
       summary: c.data.summary as unknown as CliCommandSummary,
-      code: c.code as CliCommandCode<Messages>,
+      code: c.code as CliCommandCode<CliMessages>,
     }));
     this.cliCommands = { list: () => commands };
   }

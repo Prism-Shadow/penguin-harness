@@ -39,7 +39,7 @@ The CLI and the Web App talk to the Server over HTTP and SSE. Among the shipped 
 | `packages/amsp` | The protocol package: the [AMSP records](/amsp-records) with their builders and markers (core re-exports them), the [AMSP](/amsp) wire types of the [Agent API](/agent-api), and a zero-dependency client for Node and browsers |
 | `packages/cli` | Terminal client of the Server: REPL and one-shot runs over HTTP and SSE. It starts a local Server when none is running. Only `penguin config` reads and writes configuration files directly through the SDK |
 | `packages/web` | Rendering SPA: renders the stream of AMSP records and contains no engine logic |
-| `packages/desktop` | Desktop app: an Electron shell that runs the Server as a `utilityProcess` and opens its window on the local HTTP address |
+| `packages/desktop` | Desktop app: an Electron shell, a client of the Server on its data root; it runs one as a `utilityProcess` when none is running, and opens its window on the local HTTP address |
 | `packages/hmr` | The hot-update mechanism: the version store, the atomic commit, the resource registry, and park → boot → swap |
 | `plugins/*` | The built-in plugin library, one package per plugin: Skills (`SKILL.md` directories) and Session hooks (script packages), loaded by core |
 
@@ -95,7 +95,7 @@ Item by item, each design maps to an owner and to the file or module that carrie
 | Secrets | File layer | Vault: `agent_state/.vault.toml`; model credentials: `.project_config.toml` (both 0600) |
 | The model table and the default model | File layer | `<project>/.project_config.toml` |
 | Run history (the sole source of truth for recovery) | File layer | `traces/<date>/<session>_<index>.jsonl` — see [Sessions & Traces](/sessions-and-traces) |
-| Benchmark cases and scores | File layer | `<project>/benchmarks/<id>/` — see [Self-Improvement](/self-improvement) |
+| Benchmark cases and scores | File layer | The Self-Evolution Workbench's data folder, `<project>/agents/default_agent/app/data/benchmark/<id>/` for the default agent's — see [Self-Improvement](/self-improvement) |
 | Snapshots | File layer | `snapshots/v<version>.tar.gz`; the export/import service lives in the Server |
 | Streaming rendering, approval UI, charts | CLI / Web | `cli/src`, `web/src` (pure rendering, no engine logic) |
 
@@ -104,7 +104,7 @@ Item by item, each design maps to an owner and to the file or module that carrie
 
 ## The state layer
 
-Below the engine sits a purely file-based state layer. Its root is `~/.penguin/data` (override it with `PENGUIN_HOME`), organized as `<project>/agents/<agent>/`:
+Below the engine sits a purely file-based state layer. Its root is `~/.penguin/data` (override it with `PENGUIN_HOME`), organized as `projects/<project>/agents/<agent>/`:
 
 | Component | Location | Contents |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ packages/web/src
 ├── lib/amsp/     # AmspRecord stream → view-model reducer; connect-first + dedup stream controller
 ├── components/   # ui primitives (modal / drawer / select …) and the app layout
 ├── pages/        # the login pages
-└── features/     # chat / agents / skills / plugins / models / usage / traces / benchmark / schedules / company / settings / admin … pages
+└── features/     # chat / agents / skills / plugins / models / usage / traces / app-center / schedules / company / settings / admin … pages
 ```
 
 The Server's routes and delivery guarantees are detailed on [Server API](/server-api), and how the Server process assembles its subsystems on [Server Boot and Subsystems](/server-boot).

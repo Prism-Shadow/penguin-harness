@@ -9,6 +9,8 @@
  * theme and language, and every composer mounts with the account's draft. Signing out sends what
  * is still pending first, then stops carrying edits.
  */
+import { clearDraftUploads } from "../lib/draft-uploads";
+import { clearDownloads } from "../lib/downloads";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import type { MeResponse, UploadPolicy, UserInfo } from "@prismshadow/penguin-server/api";
@@ -21,6 +23,22 @@ import { forgetCatalogs } from "../lib/catalog-storage";
 
 /** How long signing out waits for pending edits to reach the account before it goes ahead. */
 const SIGN_OUT_FLUSH_MS = 2000;
+
+/**
+ * Stand-in until GET /api/me answers, matching the server's shipped defaults. The window is the
+ * mount-time fetch, before a composer can be used at all; the server re-validates every upload
+ * against the real limits regardless, so a stale value here can only make the composer's
+ * pre-flight check slightly wrong, never let an oversize file through.
+ */
+const DEFAULT_UPLOAD_LIMITS: UploadLimits = {
+  attachmentMaxMb: 100,
+  attachmentTotalMb: 120,
+  attachmentMaxCount: 20,
+  imageMaxMb: 20,
+  imageMaxCount: 20,
+  attachmentLimitMinMb: 1,
+  attachmentLimitMaxMb: 200,
+};
 
 /**
  * A GET /api/me issued right after a successful login failed: does the session it was meant to
@@ -62,15 +80,11 @@ interface AuthContextValue {
    */
   previewIsolated: boolean;
   /**
-   * Whether the server runs in desktop mode (spawned by the desktop shell). The UI then
-   * hides the logout entry, the initial-password banner and the self-update entry — the
-   * desktop app manages sign-in and updates itself.
-   */
-  desktopMode: boolean;
-  /**
-   * How THIS session was established — a browser signed into a desktop-mode server holds a
-   * "password" session. "desktop" and "setup" may change the password without the old one
-   * (see omitsOldPassword in lib/account-menu). "remote" is a page reached through Penguin
+   * How THIS session was established — the one fact that tells the desktop app's own window
+   * ("desktop", a session the shell minted for itself, whoever started the server) from every
+   * other page (see isDesktopShellWindow in lib/account-menu). The UI then hides the logout
+   * entry and the initial-password banner and updates through the shell. "desktop" and
+   * "setup" may change the password without the old one (see omitsOldPassword). "remote" is a page reached through Penguin
    * Remote and is treated like "password" everywhere. ("token" marks Bearer-authenticated API
    * callers and never occurs in a browser session; it is carried for type parity with the
    * server.)
@@ -123,7 +137,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Assume isolated until told otherwise: the warning is the exceptional state, and
   // flashing it during initialization would be noise.
   const [previewIsolated, setPreviewIsolated] = useState(true);
-  const [desktopMode, setDesktopMode] = useState(false);
   const [sessionVia, setSessionVia] = useState<MeResponse["sessionVia"]>("password");
   const [uploadPolicy, setUploadPolicy] = useState<UploadPolicy>(DEFAULT_UPLOAD_POLICY);
   // Off until /api/me says otherwise, as it is on a server nobody has turned it on: the mode
@@ -139,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The session is gone: nothing more can reach the account, and the journal keeps what
       // was pending for this account's next sign-in. What machines answered it is not kept.
       stopAccountSync();
+      clearDraftUploads();
       forgetCatalogs(() => true);
       setUser(null);
       setPerfSwitch(false);
@@ -156,7 +170,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!(await startAccountSync(res.user.userId)) || cancelled) return;
         setUser(res.user);
         setPreviewIsolated(res.previewIsolated);
-        setDesktopMode(res.desktopMode);
         setSessionVia(res.sessionVia);
         setUploadPolicy(res.uploadPolicy);
         setCompanyMode(res.companyMode);
@@ -212,7 +225,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!(await startAccountSync(me.user.userId))) return;
       setUser(me.user);
       setPreviewIsolated(me.previewIsolated);
-      setDesktopMode(me.desktopMode);
       setSessionVia(me.sessionVia);
       setUploadPolicy(me.uploadPolicy);
       setCompanyMode(me.companyMode);
@@ -235,6 +247,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_FLUSH_MS)),
     ]);
     stopAccountSync();
+    clearDraftUploads();
+    // The download list names files: nothing of it stays for the next person in this browser.
+    clearDownloads();
     try {
       await api.logout();
     } finally {
@@ -250,7 +265,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const res = await api.getMe();
     setUser(res.user);
     setPreviewIsolated(res.previewIsolated);
-    setDesktopMode(res.desktopMode);
     setSessionVia(res.sessionVia);
     setCompanyMode(res.companyMode);
     setPerfSwitch(res.telemetry === true);
@@ -261,7 +275,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         previewIsolated,
-        desktopMode,
         sessionVia,
         uploadPolicy,
         companyMode,

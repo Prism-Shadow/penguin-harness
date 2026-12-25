@@ -2,13 +2,25 @@
 /**
  * The App Center page (/apps): the Project's home screen of workbench shortcuts.
  *
- * - A tile is the app's icon and name only; its hint names the whole title and the Agent. The
- *   tiles keep the server's order until the viewer arranges them.
+ * - A tile is the app's icon and name only, with no hover hint repeating its title; its
+ *   accessible name adds the Agent. The tiles keep the server's order until the viewer arranges
+ *   them.
+ * - A workbench we ship wears its own artwork on the app tile, keyed by the plugin that installed
+ *   it; any other app without a monochrome icon wears the default app icon on the default tile.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
  *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
+ * - Back returns to the grid and the app keeps running: its frame stays mounted, out of sight and
+ *   reach, and its tile says it is running; a click on that tile brings back the
+ *   same frame rather than a new one. Close ends the app: its frame is gone and its tile plain,
+ *   and opening it again starts a new frame. A folder holding a running app says how many run.
+ * - Several apps run at once, and a running app outlives a visit to another page; switching
+ *   Project ends the apps of the Project left.
+ * - A surface outside the App Center lists the running apps, each saying whether its window is in
+ *   front, and brings one back from another page: the same frame, and Back returns to that page.
  * - A building tile does not open, by click or by its menu, and turns live by itself when the
  *   server says the workbench loaded; the news that a load started turns a tile to building.
- * - A failed tile still opens, and its menu shows the recorded error.
+ * - A failed tile still opens, and its menu shows the recorded error, which offers its report and
+ *   "Fix with AI": that asks first, then opens a chat holding the repair prompt.
  * - "View in agent settings" opens the Agent's settings on the Workbenches sub-page.
  * - Dragging a tile beside another reorders the grid, onto another makes a folder; the menu's
  *   forward and backward move one too. Each arrangement is stored as the viewer's layout, and a
@@ -27,13 +39,26 @@
 import { act, createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { AppCenterPage } from "../src/features/app-center/app-center-page";
+import {
+  DEFAULT_APP_ART,
+  DEFAULT_APP_HUE,
+  appArtOf,
+  closeReport,
+  reportStore,
+} from "@prismshadow/penguin-ui";
+import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
+import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import { ADMIN_ME } from "./helpers/admin-settings";
+import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { useRestoreApp, useRunningApps } from "../src/lib/running-apps";
+import { useProject } from "../src/state/project";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
 import { ThemeProvider } from "../src/state/theme";
 import {
   AGENT_ID,
+  OTHER_PROJECT_ID,
   PROJECT_ID,
   agentServer,
   buttonIn,
@@ -42,6 +67,7 @@ import {
   whereIs,
 } from "./helpers/agent-app";
 import { button, click, pressEscape, run, settle, type, unmountAll } from "./helpers/dom";
+import { hoverHint } from "./helpers/hover-hint";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
   id,
@@ -66,14 +92,44 @@ const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo
 
 const key = (id: string) => `${AGENT_ID}/${id}`;
 
+/** Switches to the other Project, as the sidebar's Project switcher does. */
+function SwitchProject() {
+  const { setCurrentProjectId } = useProject();
+  return h("button", { onClick: () => setCurrentProjectId(OTHER_PROJECT_ID) }, "Switch Project");
+}
+
+/** A surface outside the App Center that lists the running apps, as the sidebar's list does. */
+function RunningList() {
+  const running = useRunningApps();
+  const restore = useRestoreApp();
+  return h(
+    "ul",
+    { "aria-label": "Running apps" },
+    running.map((app) =>
+      h(
+        "li",
+        { key: app.key },
+        h("button", { "aria-pressed": app.shown, onClick: () => restore(app.key) }, app.title),
+      ),
+    ),
+  );
+}
+
 async function open(
   workbenches: WorkbenchInfo[],
-  options: { layout?: AppCenterLayout; building?: string[] } = {},
+  options: {
+    layout?: AppCenterLayout;
+    building?: string[];
+    otherProject?: boolean;
+    receipts?: Array<{ name: string; plugin: string; version: string }>;
+  } = {},
 ) {
   setActiveStrings(en);
   const server = agentServer(undefined, {
     workbenches,
+    ...(options.receipts !== undefined ? { parts: { receipts: options.receipts } } : {}),
     ...(options.layout !== undefined ? { appCenterLayout: options.layout } : {}),
+    ...(options.otherProject === true ? { otherProject: true } : {}),
   });
   for (const id of options.building ?? []) server.setBuilding(id, true);
   const router = await mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
@@ -86,12 +142,21 @@ async function open(
         element: h("p", null, "Workbench page"),
       },
     ],
+    // The App Center's windows live in the shell's layer over the page area, beside every page.
+    layers: [
+      h(ThemeProvider, null, h(WorkspaceWindows)),
+      h(RunningList),
+      ...(options.otherProject === true ? [h(SwitchProject)] : []),
+    ],
   });
   await until(
     () => grid() !== null || document.body.textContent?.includes(en.appCenter.emptyTitle) === true,
   );
   return { server, router };
 }
+
+/** Leaves the window in front the way a user does: Back, to the view it was opened over. */
+const back = (router: { navigate(to: number): unknown }) => run(() => router.navigate(-1));
 
 /** Settles, letting real time pass too (the page gathers workbench news for a moment). */
 async function until(ready: () => boolean): Promise<void> {
@@ -123,6 +188,20 @@ const folderButton = (name: string) =>
   [...document.querySelectorAll<HTMLLIElement>("li[data-folder] > button")].find(
     (b) => spoken(b) === name,
   )!;
+
+/** An app's window by its title, shown or minimized, and the frame inside it. */
+const windowOf = (title: string) =>
+  document.querySelector<HTMLElement>(`section[aria-label="${title}"]`);
+const frameOf = (title: string) => windowOf(title)?.querySelector("iframe") ?? null;
+/** Whether the element is on screen and reachable: no window around it is hidden. */
+const reachable = (el: Element) => el.closest("[data-window]")?.hasAttribute("inert") === false;
+/** The tile's accessible name with the state it carries. */
+const tileNamed = (id: string) => tileButton(key(id)).getAttribute("aria-label");
+/** The running apps the outside list shows, each with whether its window is in front. */
+const listed = () =>
+  [...document.querySelectorAll('ul[aria-label="Running apps"] button')].map(
+    (b) => `${b.textContent}${b.getAttribute("aria-pressed") === "true" ? " (in front)" : ""}`,
+  );
 
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
 const menuItem = (label: string) => {
@@ -219,7 +298,7 @@ afterEach(async () => {
   setActiveStrings(zh);
 });
 
-it("shows each tile as its icon and name, in the server's order, with the Agent in its hint", async () => {
+it("shows each tile as its icon and name, in the server's order, with the Agent in its accessible name", async () => {
   await open([
     workbench("board"),
     workbench("notes"),
@@ -228,9 +307,8 @@ it("shows each tile as its icon and name, in the server's order, with the Agent 
   expect(order()).toEqual([key("board"), key("notes")]);
   // The ids are the address, never the text; the Agent is not written on the tile.
   expect(spoken(tileButton(key("board")))).toBe("Board");
-  expect(tileButton(key("board")).getAttribute("data-tooltip")).toBe(
-    en.appCenter.tileTip("Board", "Helper"),
-  );
+  expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", null));
+  expect(await hoverHint(tileButton(key("board")))).toBeNull();
 });
 
 it("opens an app windowed over the grid, and its close returns to the grid", async () => {
@@ -241,9 +319,159 @@ it("opens an app windowed over the grid, and its close returns to the grid", asy
   // The grid stays mounted underneath, out of reach.
   expect(grid()?.closest("[data-window]")?.hasAttribute("inert")).toBe(true);
 
-  await click(button(en.appCenter.windowClose));
+  await pageAction("Board", en.appCenter.windowClose);
   expect(whereIs(router)).toBe("/apps");
   expect(grid()?.closest("[data-window]")?.hasAttribute("inert")).toBe(false);
+  expect(document.activeElement).toBe(tileButton(key("board")));
+});
+
+it("leaves an app for its tile with Back, still running, and its tile brings back the same window", async () => {
+  const { router } = await open([workbench("board"), workbench("notes")]);
+  await click(tileButton(key("board")));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+
+  await back(router);
+  expect(whereIs(router)).toBe("/apps");
+  expect(reachable(grid()!)).toBe(true);
+  // The app keeps running: its frame is the same element, mounted but out of sight and reach.
+  expect(frame.isConnected).toBe(true);
+  expect(reachable(frame)).toBe(false);
+  expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
+  expect(await hoverHint(tileButton(key("board")))).toBeNull();
+  expect(tileNamed("notes")).toBe(en.appCenter.tileName("Notes", "Helper", null));
+
+  await click(tileButton(key("board")));
+  expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
+  expect(frameOf("Board")).toBe(frame);
+  expect(reachable(frame)).toBe(true);
+  expect(reachable(grid()!)).toBe(false);
+  expect(document.querySelectorAll("iframe")).toHaveLength(1);
+
+  // Back leaves the window again, the app still running.
+  await back(router);
+  expect(whereIs(router)).toBe("/apps");
+  expect(frame.isConnected).toBe(true);
+  expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
+});
+
+it("closing an app ends it: the frame goes, the tile is plain, and opening it starts anew", async () => {
+  await open([workbench("board")]);
+  await click(tileButton(key("board")));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+
+  await pageAction("Board", en.appCenter.windowClose);
+  expect(frame.isConnected).toBe(false);
+  expect(windowOf("Board")).toBeNull();
+  expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", null));
+  expect(reachable(grid()!)).toBe(true);
+
+  await click(tileButton(key("board")));
+  await until(() => frameOf("Board") !== null);
+  expect(frameOf("Board")).not.toBe(frame);
+});
+
+it("keeps several apps running at once, and through a visit to another page", async () => {
+  const { router } = await open([workbench("board"), workbench("notes")]);
+  await click(tileButton(key("board")));
+  await until(() => frameOf("Board") !== null);
+  const board = frameOf("Board")!;
+  await back(router);
+  await click(tileButton(key("notes")));
+  await until(() => frameOf("Notes") !== null);
+  const notes = frameOf("Notes")!;
+  await back(router);
+  expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
+  expect(tileNamed("notes")).toBe(en.appCenter.tileName("Notes", "Helper", en.appCenter.running));
+
+  // Away from the App Center its page is gone, the apps are not, and none is on screen.
+  await click([...document.querySelectorAll("a")].find((a) => a.textContent === "Sidebar chat")!);
+  expect(whereIs(router)).toBe("/chat");
+  expect(grid()).toBeNull();
+  expect([board.isConnected, notes.isConnected]).toEqual([true, true]);
+  expect([reachable(board), reachable(notes)]).toEqual([false, false]);
+
+  await run(() => router.navigate("/apps"));
+  await until(() => grid() !== null);
+  await click(tileButton(key("notes")));
+  expect(frameOf("Notes")).toBe(notes);
+  expect([reachable(board), reachable(notes)]).toEqual([false, true]);
+});
+
+it("lists the running apps outside the App Center and brings one back over the page it was on", async () => {
+  const { router } = await open([workbench("board"), workbench("notes")]);
+  expect(listed()).toEqual([]);
+  await click(tileButton(key("board")));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+  expect(listed()).toEqual(["Board (in front)"]);
+  await back(router);
+  await click([...document.querySelectorAll("a")].find((a) => a.textContent === "Sidebar chat")!);
+  expect(listed()).toEqual(["Board"]);
+
+  // The running-apps list's own row: the sidebar's app row carries the same name.
+  await click(
+    [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="Running apps"] button')].find(
+      (b) => b.textContent === "Board",
+    )!,
+  );
+  expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
+  expect(frameOf("Board")).toBe(frame);
+  expect(reachable(frame)).toBe(true);
+  expect(listed()).toEqual(["Board (in front)"]);
+
+  await back(router);
+  expect(whereIs(router)).toBe("/chat");
+  expect(frame.isConnected).toBe(true);
+  expect(listed()).toEqual(["Board"]);
+});
+
+it("draws a workbench we ship with its own artwork, and any other app with the default app icon on the default tile", async () => {
+  await open([workbench("slides"), workbench("notes")], {
+    receipts: [
+      { name: "slides", plugin: "use-bento-slides", version: "1.0.0" },
+      { name: "notes", plugin: "use-bento-slides", version: "1.0.0" },
+    ],
+  });
+  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>("[data-app-tile]")!;
+  const drawn = (el: Element) =>
+    [...el.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
+  const layers = (art: { layers: readonly { d: string }[] }) => art.layers.map((l) => l.d);
+  expect(drawn(tile("slides"))).toEqual(layers(appArtOf("use-bento-slides/slides")!));
+  expect(drawn(tile("notes"))).toEqual(layers(DEFAULT_APP_ART));
+  expect(tile("notes").dataset.appHue).toBe(DEFAULT_APP_HUE);
+  expect(tile("notes").textContent).toBe("");
+});
+
+it("says how many apps of a folder are running, on the folder's tile", async () => {
+  const layout: AppCenterLayout = {
+    v: 1,
+    items: [{ type: "folder", id: "fwork", name: "Work", apps: [key("board"), key("notes")] }],
+  };
+  const { router } = await open([workbench("board"), workbench("notes")], { layout });
+  expect(folderButton("Work").getAttribute("aria-label")).toBe(
+    en.appCenter.folderName("Work", 2, 0),
+  );
+  await click(folderButton("Work"));
+  await click(tileButton(key("board")));
+  await until(() => frameOf("Board") !== null);
+  await back(router);
+  expect(folderButton("Work").getAttribute("aria-label")).toBe(
+    en.appCenter.folderName("Work", 2, 1),
+  );
+});
+
+it("ends the apps of a Project when the viewer switches to another", async () => {
+  const { router } = await open([workbench("board")], { otherProject: true });
+  await click(tileButton(key("board")));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+  await back(router);
+  expect(frame.isConnected).toBe(true);
+
+  await click(button("Switch Project"));
+  expect(frame.isConnected).toBe(false);
 });
 
 it("opens an app full screen from its menu, carrying the way back to the App Center", async () => {
@@ -259,6 +487,14 @@ it("opens the Agent's Workbenches sub-page from a tile's View in agent settings"
   await rightClick(tileButton(key("board")));
   await click(menuItem(en.appCenter.menu.viewInSettings));
   expect(whereIs(router)).toBe(`/agents/${AGENT_ID}?tab=workbenches`);
+});
+
+it("keeps the App Center visibility action without a pin-to-sidebar setting", async () => {
+  const { server } = await open([workbench("board", { showInSidebar: true })]);
+  await rightClick(tileButton(key("board")));
+  expect(menuItem(en.appCenter.menu.removeFromAppCenter)).toBeTruthy();
+  expect(() => menuItem("Show in the sidebar")).toThrow();
+  expect(server.writes().filter((write) => write.path.endsWith("/sidebar"))).toEqual([]);
 });
 
 it("does not open a building app, and turns it live when the server says it loaded", async () => {
@@ -300,6 +536,28 @@ it("still opens a failed app, and its menu shows the recorded error", async () =
   await click(button(en.common.close));
   await click(tileButton(key("board")));
   expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
+});
+
+it("offers the recorded error's report, and Fix with AI, which asks before it opens a chat", async () => {
+  const error = "index.ts:1:1 TS1005 ';' expected";
+  localStorage.clear();
+  const { router } = await open([workbench("board", { error })]);
+  await rightClick(tileButton(key("board")));
+  await click(menuItem(en.appCenter.menu.showError));
+  await click(topDialog().querySelector("[data-report-issue]")!);
+  expect(reportStore.getState().open?.output?.text).toBe(error);
+  expect(reportStore.getState().open?.facts).toContainEqual(["Workbench", "board"]);
+  closeReport();
+
+  await click(buttonIn(topDialog(), en.plugins.repair));
+  // The error's dialog gives way to the question, and nothing has moved yet.
+  expect(topDialog().getAttribute("aria-label")).toBe(en.plugins.repairTitle("Board"));
+  expect(whereIs(router)).toBe("/apps");
+  await click(buttonIn(topDialog(), en.plugins.repairOpen));
+  await until(() => whereIs(router) === "/chat/new");
+  const draft = loadDraft(draftKey(ADMIN_ME.user.userId, PROJECT_ID));
+  expect(draft).toMatchObject({ agentId: AGENT_ID, workspace: "", aiPrefill: true });
+  expect(draft.text).toContain(error);
 });
 
 it("reorders by dragging a tile beside another, and stores the order as the viewer's", async () => {
@@ -357,9 +615,12 @@ it("makes a folder from the keyboard with Move to…, and opens it as a panel ov
   await open([workbench("board"), workbench("notes")]);
   await press(tileButton(key("notes")), { key: "F10", shiftKey: true });
   await click(menuItem(en.appCenter.menu.moveTo));
-  // The second page of the same menu: back, then the apps it can make a new folder with.
+  // Move to lists folder actions. The full app picker lives in the creation dialog.
   expect(spoken(document.activeElement!)).toBe(en.appCenter.menu.back);
-  await click(menuItem("Board"));
+  expect(menu()?.textContent).not.toContain("Board");
+  await click(menuItem(en.appCenter.menu.newFolder));
+  await click(appBox("Board"));
+  await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
   expect(order()).toEqual([`folder:${en.appCenter.newFolder}`]);
 
   await click(folderButton(en.appCenter.newFolder));
@@ -375,25 +636,22 @@ it("makes a folder from the keyboard with Move to…, and opens it as a panel ov
     [...panel.querySelectorAll("li[data-app]")].map((li) => (li as HTMLElement).dataset["app"]),
   ).toEqual([key("board"), key("notes")]);
 
-  // Dragged out onto the home grid, an app leaves the folder, which keeps its one app.
   await dragOut(key("notes"));
-  expect(order()).toEqual([`folder:${en.appCenter.newFolder}`, key("notes")]);
-  expect(document.querySelector(".ui-scrim")).toBeNull();
-
-  // The last app out leaves no folder behind.
-  await click(folderButton(en.appCenter.newFolder));
-  await dragOut(key("board"));
   expect(order()).toEqual([key("board"), key("notes")]);
+  expect(document.querySelector(".ui-scrim")).toBeNull();
 });
 
 it("returns a windowed app to its folder and closes the folder back to its trigger", async () => {
-  const { router } = await open([workbench("notes")], {
-    layout: { v: 1, items: [{ type: "folder", id: "study", name: "Study", apps: [key("notes")] }] },
+  const { router } = await open([workbench("notes"), workbench("board")], {
+    layout: {
+      v: 1,
+      items: [{ type: "folder", id: "study", name: "Study", apps: [key("notes"), key("board")] }],
+    },
   });
   const trigger = folderButton("Study");
   await click(trigger);
   await click(tileButton(key("notes")));
-  await click(button(en.appCenter.windowClose));
+  await pageAction("Notes", en.appCenter.windowClose);
   expect(whereIs(router)).toBe("/apps?folder=study");
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
@@ -408,12 +666,12 @@ it("returns a windowed app to its folder and closes the folder back to its trigg
 });
 
 it("opens a second folder directly and leaves focus in the newly opened group", async () => {
-  await open([workbench("board"), workbench("notes")], {
+  await open([workbench("board"), workbench("notes"), workbench("tasks"), workbench("todo")], {
     layout: {
       v: 1,
       items: [
-        { type: "folder", id: "first", name: "Work", apps: [key("board")] },
-        { type: "folder", id: "second", name: "Study", apps: [key("notes")] },
+        { type: "folder", id: "first", name: "Work", apps: [key("board"), key("tasks")] },
+        { type: "folder", id: "second", name: "Study", apps: [key("notes"), key("todo")] },
       ],
     },
   });
@@ -449,7 +707,7 @@ it("makes a folder of the apps checked in the header's New folder, at the first 
   ]);
 });
 
-it("opens New folder… from a tile's Move to… with that app checked, and keeps a folder of one", async () => {
+it("opens New folder… from a tile's Move to… with one app checked and requires a second member", async () => {
   const layout: AppCenterLayout = {
     v: 1,
     items: [{ type: "folder", id: "fwork", name: "Work", apps: [key("todo"), key("board")] }],
@@ -465,12 +723,14 @@ it("opens New folder… from a tile's Move to… with that app checked, and keep
   expect(appBox("Todo").closest("label")?.textContent).toContain(
     en.appCenter.newFolderInFolder("Work"),
   );
+  expect(buttonIn(topDialog(), en.appCenter.newFolderCreate).disabled).toBe(true);
+  await click(appBox("Todo"));
   await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
-  expect(order()).toEqual(["folder:Work", `folder:${en.appCenter.newFolder}`]);
+  expect(order()).toEqual([key("board"), `folder:${en.appCenter.newFolder}`]);
   expect(server.appCenterLayout()?.items[1]).toMatchObject({
     type: "folder",
     name: en.appCenter.newFolder,
-    apps: [key("notes")],
+    apps: [key("todo"), key("notes")],
   });
 });
 

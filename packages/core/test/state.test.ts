@@ -50,6 +50,7 @@ import {
   scratchpadDir,
   projectConfigFromTable,
   projectConfigPath,
+  projectDir,
   providerConnectionShape,
   removeVaultEntry,
   renderProjectConfigToml,
@@ -67,6 +68,7 @@ import {
   type SystemConfig,
 } from "../src/state/index.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "../src/state/command-policy-defaults.js";
+import { evaluateCommandPolicy } from "../src/internal/command-policy.js";
 import { seedProject, seededProjectConfig } from "./seeded-project.js";
 import { sessionEnvironment } from "../src/internal/session-support.js";
 
@@ -107,8 +109,8 @@ describe("paths / resolveRoot", () => {
 });
 
 describe("loadAgentState", () => {
-  // Timeout: initialization writes the full layout — 15 library skills plus the example
-  // benchmark, dozens of small files — and this first init test also pays the cold-I/O cost
+  // Timeout: initialization writes the full layout — the library skills, dozens of small
+  // files — and this first init test also pays the cold-I/O cost
   // (first-touch reads of the skills package, Defender scans) on Windows runners, where a
   // slow-disk moment has pushed it past the 5s default. Purely a failure deadline: passing
   // runs stay as fast as before on every platform.
@@ -931,6 +933,30 @@ describe("project-config round trip", () => {
     );
   });
 
+  it("keeps a row's thinking_levels override through an upsert that does not name it", async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      [
+        "[[models]]",
+        'provider = "deepseek"',
+        'model_id = "deepseek-v4-pro"',
+        'thinking_levels = ["none", "max"]',
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "deepseek",
+      model_id: "deepseek-v4-pro",
+      api_key: "sk-row",
+    });
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(
+      getModel(loaded, { provider: "deepseek", model_id: "deepseek-v4-pro" })?.thinking_levels,
+    ).toEqual(["none", "max"]);
+  });
+
   it('keeps a stored client_type = "gemini-official" as written, and it still reaches Google\'s official client', async () => {
     // MMSP 0.5.2 named the official Gemini client google-official and kept its earlier name
     // as an alias. A Project that stores the earlier name is neither migrated nor rewritten:
@@ -1435,9 +1461,11 @@ describe("project-config round trip", () => {
 });
 
 describe("command_policy (sandbox command policy block)", () => {
-  it("the default config seeds the factory rules (model-presets philosophy)", () => {
+  it("the default config seeds the factory rules (model-presets philosophy), switched off", () => {
     const cfg = defaultProjectConfig();
     expect(cfg.command_policy?.rules).toEqual(DEFAULT_COMMAND_POLICY_RULES);
+    // A new Project's policy matches nothing until a person switches it on.
+    expect(evaluateCommandPolicy("rm -rf /", cfg.command_policy)).toBeNull();
     // Seeding copies the list: mutating a seeded config must not touch the constant.
     cfg.command_policy!.rules!.pop();
     expect(defaultProjectConfig().command_policy?.rules).toEqual(DEFAULT_COMMAND_POLICY_RULES);
@@ -1482,7 +1510,7 @@ describe("command_policy (sandbox command policy block)", () => {
       file,
       [
         "[command_policy]",
-        'enabled = "off"', // wrong type -> dropped -> defaults to enabled
+        'enabled = "on"', // wrong type -> dropped -> reads as off, like an absent key
         "[[command_policy.rules]]",
         'name = "ok-rule"',
         'pattern = "\\\\bcurl\\\\b"',
@@ -2072,12 +2100,21 @@ describe("default_chat (new-chat defaults block)", () => {
         'agent_id = "default_agent"',
         "workspace = 3", // wrong type -> dropped
         'approval_mode = "yolo"', // unknown enum -> dropped
-        'thinking_level = "none"', // "none" is never a project default -> dropped
+        'thinking_level = "extreme"', // not a level -> dropped
       ].join("\n") + "\n",
       "utf8",
     );
     const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     expect(loaded.default_chat).toEqual({ agent_id: "default_agent" });
+  });
+
+  it('keeps thinking_level = "none": a model that can turn thinking off offers it as a default', async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '[default_chat]\nthinking_level = "none"\n', "utf8");
+    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toEqual({
+      thinking_level: "none",
+    });
   });
 
   it("drops the block entirely when it is not a table or nothing valid remains", async () => {
@@ -2165,8 +2202,12 @@ describe("single hidden config file (.project_config.toml, credentials inlined)"
     }
     expect(await fs.readFile(file, "utf8")).toContain("sk-split-1");
     // The old two-file layout is no longer produced.
-    expect(await exists(path.join(tmpRoot, DEFAULT_PROJECT_ID, "project_config.toml"))).toBe(false);
-    expect(await exists(path.join(tmpRoot, DEFAULT_PROJECT_ID, ".credentials.toml"))).toBe(false);
+    expect(
+      await exists(path.join(projectDir(tmpRoot, DEFAULT_PROJECT_ID), "project_config.toml")),
+    ).toBe(false);
+    expect(
+      await exists(path.join(projectDir(tmpRoot, DEFAULT_PROJECT_ID), ".credentials.toml")),
+    ).toBe(false);
   });
 
   // POSIX-only: Windows has no owner-only mode bits to converge.

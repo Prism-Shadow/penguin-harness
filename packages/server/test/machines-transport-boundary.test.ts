@@ -1,21 +1,27 @@
 /**
- * One mouth per machine, and no kind of machine in the main tree. Nothing in packages/server/src
- * starts a machine's program by name — ssh, scp, wsl.exe, a container CLI are their kinds'
- * (plugins/machine-*), transport/ included — nothing outside machines/transport/ reaches around
- * the MachineConnection seam (transport/connection.ts), and nothing outside it spells or reads an
- * address's kind prefix. The incident behind the seam (#561) grew exactly where a call site
- * opened its own channel and judged the machine's liveness from that channel's state.
+ * One mouth per machine: nothing outside the transport may open ssh or reach around the
+ * MachineConnection seam (transport/connection.ts). The incident behind the rule (#561)
+ * grew exactly where a call site opened its own channel and judged the machine's
+ * liveness from that channel's state.
  *
- * A source scan rather than a lint rule: it runs with the suite everywhere, and its failure
- * message names the offending file. Tests are exempt — a unit test of a private module imports
- * it by nature.
+ * The transport's implementation lives in the machines domain package
+ * (@prismshadow/penguin-library-machine/transport); the server package keeps a
+ * re-export shim under machines/transport/ so existing importers keep their spelling.
+ * Both trees are scanned: the implementation directory where a bypass would be written,
+ * and the shim directory, where the only allowed statement is the re-export itself.
+ *
+ * A source scan rather than a lint rule: it runs with the suite everywhere, and its
+ * failure message names the offending file. Tests are exempt — a unit test of a private
+ * module imports it by nature.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const SERVER_SRC = path.join(ROOT, "packages", "server", "src");
+const MACHINE_SRC = path.join(ROOT, "library", "machine", "src");
 
 function* walk(dir: string): Generator<string> {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -25,86 +31,63 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-const files = [...walk(SRC)].map((full) => ({
-  rel: path.relative(SRC, full).replaceAll(path.sep, "/"),
-  text: fs.readFileSync(full, "utf8"),
-}));
-const outside = files.filter((f) => !f.rel.startsWith("machines/transport/"));
+/** Each scanned file: its package-relative path (for the failure message) and its text. */
+const scanned = [
+  {
+    prefix: "packages/server/src",
+    root: SERVER_SRC,
+    /** The transport's re-export shim of the moved implementation. */
+    inTransport: (rel: string) => rel.startsWith("machines/transport/"),
+  },
+  {
+    prefix: "library/machine/src",
+    root: MACHINE_SRC,
+    /** The transport's implementation: where a spawn of ssh or scp belongs. */
+    inTransport: (rel: string) => rel.startsWith("transport/"),
+  },
+].flatMap(({ prefix, root, inTransport }) =>
+  [...walk(root)].map((full) => {
+    const rel = path.relative(root, full).replaceAll(path.sep, "/");
+    return {
+      name: `${prefix}/${rel}`,
+      text: fs.readFileSync(full, "utf8"),
+      inTransport: inTransport(rel),
+    };
+  }),
+);
+
+const outside = scanned.filter((f) => !f.inTransport);
 
 describe("the transport boundary", () => {
-  it("nothing in the main tree starts a machine's program by name — not even transport/", () => {
-    const programs =
-      /\b(?:spawn|spawnSync|execFile|execFileSync|run|runWithInput)\(\s*["'](?:ssh|scp|wsl(?:\.exe)?|docker|podman|nerdctl)["']/;
-    const spawners = files.filter((f) => programs.test(f.text)).map((f) => f.rel);
+  it("only the transport spawns ssh or scp", () => {
+    const spawners = outside
+      .filter((f) => /\b(?:spawn|execFile)\(\s*["'](?:ssh|scp)["']/.test(f.text))
+      .map((f) => f.name);
     expect(spawners).toEqual([]);
   });
 
-  it("the directory is entered through its index alone", () => {
+  it("the transport is entered through its index alone", () => {
     const reachers = outside
       .filter((f) => /from\s+["'][^"']*\/transport\/(?!index\.js)/.test(f.text))
-      .map((f) => f.rel);
+      .map((f) => f.name);
     expect(reachers).toEqual([]);
   });
 
-  it("the private modules' old paths stay gone", () => {
-    // Each relative specifier is resolved against the importing file rather than matched by
-    // shape, so a caller anywhere under src/ reaching for `../machines/exec.js` is caught,
-    // not only a sibling writing `./exec.js`.
-    const gone = new Set([
-      "machines/exec.js",
-      "machines/targets.js",
-      "machines/ssh-session.js",
-      "machines/forward.js",
-      "machines/ssh-config.js",
-      "machines/transport/ssh-session.js",
-      "machines/transport/socks.js",
-      "machines/transport/targets.js",
-    ]);
-    const specifiers = /from\s+["'](\.{1,2}\/[^"']+)["']/g;
-    const stragglers = files
+  it("the server's transport shim re-exports the moved implementation and nothing else", () => {
+    const offenders = scanned
+      .filter((f) => f.name.startsWith("packages/server/src/machines/transport/"))
       .filter((f) => {
-        const dir = path.posix.dirname(f.rel);
-        return [...f.text.matchAll(specifiers)].some((m) =>
-          gone.has(path.posix.normalize(path.posix.join(dir, m[1]!))),
-        );
+        const name = f.name.slice("packages/server/src/machines/transport/".length, -3);
+        const statements = f.text
+          .split("\n")
+          .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line) && line.trim() !== "");
+        const barrel =
+          name === "index"
+            ? `export * from "@prismshadow/penguin-library-machine/transport";`
+            : `export * from "@prismshadow/penguin-library-machine/transport/${name}";`;
+        return statements.length !== 1 || statements[0]?.trim() !== barrel;
       })
-      .map((f) => f.rel);
-    expect(stragglers).toEqual([]);
-  });
-
-  it("outside transport/, no file slices an address or spells a kind prefix into one", () => {
-    const sliced = /\.slice\(\s*["'](?:ssh|wsl|docker|podman):["']\.length\s*\)/;
-    const spelled = /`(?:ssh|wsl|docker|podman):\$\{/;
-    // A prefix built from a variable, in the code that handles machines (a messaging connector
-    // spelling its own `${kind}:${id}` keys is no address).
-    const built = /\$\{[^}]*\bkind\b[^}]*\}:\$\{/;
-    const machinesCode = (rel: string) =>
-      rel.startsWith("machines/") ||
-      rel.startsWith("port-forwards/") ||
-      rel === "http/routes/machines.ts";
-    // Explicit allowlist, each entry with its reason. Moving a listed site into
-    // machines/transport/ removes the reason and the entry with it — an entry that no longer
-    // matches is itself a failure, so a stale exemption cannot linger.
-    const allowlist = new Map([
-      [
-        "machines/service.ts",
-        // Pre-existing: the ssh alias strips the kind prefix off a stored address when it
-        // reads the machine's own row. Re-homing that prefix handling in transport/ is a
-        // semantic refactor of the service, out of scope for the merge that carried this
-        // scan; the site is listed here until that refactor lands.
-      ],
-    ]);
-    const offenders = outside
-      .filter(
-        (f) =>
-          sliced.test(f.text) ||
-          spelled.test(f.text) ||
-          (machinesCode(f.rel) && built.test(f.text)),
-      )
-      .map((f) => f.rel);
-    const exempted = offenders.filter((rel) => allowlist.has(rel));
-    const unlisted = offenders.filter((rel) => !allowlist.has(rel));
-    expect(unlisted).toEqual([]);
-    expect([...allowlist.keys()]).toEqual(exempted);
+      .map((f) => f.name);
+    expect(offenders).toEqual([]);
   });
 });

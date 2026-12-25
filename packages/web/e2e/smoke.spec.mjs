@@ -7,8 +7,9 @@
  *   not written its file; approving it executes the command and completes the reply.
  * - Given a completed conversation, when it reloads and receives a follow-up, history appears
  *   once and the new turn completes instead of becoming stranded (the #89 regression).
- * - Given earlier work in Compact, the step number stays separate from the latest-step shortcut.
- *   That shortcut follows Next in visual and keyboard order, including at phone widths.
+ * - Work starts in Compact. A saved display choice survives reopening the turn in another theme.
+ * - Work displays share the count and elapsed time, including after a completed turn is reopened.
+ * - A skewed browser clock measures live thinking and resumes it across a mid-thought reload.
  * - Given a Compact run waiting on an approval, its line opens by itself with Allow and Deny.
  */
 import { test, expect } from "@playwright/test";
@@ -26,7 +27,7 @@ test.use({ actionTimeout: 10_000 });
 
 async function createSession(page, userId, approvalMode = "always-ask", themeId = null) {
   await provisionAndLogin(page.request, userId, PASSWORD);
-  await setAccountPrefs(page.request, { themeId });
+  await setAccountPrefs(page.request, { themeId, activityDisplayMode: null });
   const projects = await page.request.get(`${BASE}/api/projects`);
   expect(projects.ok(), await projects.text()).toBeTruthy();
   const projectId = (await projects.json()).projects[0].projectId;
@@ -82,10 +83,15 @@ test("a pending tool survives reload and writes only after approval", async ({ p
   await send(page, "files rewrite test printf smoke-approved > smoke-approved.txt");
   const allow = page.getByRole("button", { name: "允许", exact: true });
   await expect(allow).toBeVisible();
+  const pendingGroup = page.locator("[data-step-view]").filter({ has: allow });
+  const header = pendingGroup.locator("[data-group-header]");
+  await expect(pendingGroup).toHaveAttribute("data-step-view", "compact");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
 
   await page.reload();
   await expect(allow).toBeVisible();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
   await allow.click();
   await expect(page.getByText("The file was rewritten.", { exact: true })).toBeVisible();
@@ -153,11 +159,12 @@ test("the account's display setting changes saved history and survives a differe
 
   const group = activityRoot(page),
     rows = activityRows(group);
-  // A new account starts in Standard on every theme, including Doodle.
+  await expect(group).toHaveAttribute("data-step-view", "compact");
+  await expect(rows).toHaveCount(0);
   await openSteps(group);
   await expect(rows).toHaveCount(4);
   await expectFoldedBodies(group);
-  await expect(group.locator("[data-step-navigation]")).toHaveCount(0);
+  await expect(group.locator("[data-step-count]")).toHaveText("2 步");
   await changeActivityDisplay(page, userId, "展开");
   await openSteps(group);
   await expect(rows).toHaveCount(4);
@@ -165,28 +172,33 @@ test("the account's display setting changes saved history and survives a differe
   await expect(group.getByText("entry 2", { exact: true })).toBeVisible();
   await changeActivityDisplay(page, userId, "紧凑");
 
-  const nav = group.locator("[data-step-navigation]");
-  await expect(nav).toContainText("第 5 步");
+  const count = group.locator("[data-step-count]");
+  await expect(count).toHaveText("2 步");
   await expect(group.locator("[data-step-terminal]")).toBeVisible();
   await expect(rows).toHaveCount(0);
   await expectFoldedBodies(group);
-  await group.getByRole("button", { name: "上一步" }).click();
-  await expect(nav).toContainText("第 4 步");
-  await expect(rows).toHaveCount(0);
   await openSteps(group);
   await expect(rows).toHaveCount(4);
   await expectFoldedBodies(group);
   await rows.last().locator("button[aria-expanded]").first().click();
   await expect(rows.getByText("entry 2", { exact: true })).toBeVisible();
 
+  await changeActivityDisplay(page, userId, "标准");
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get(`${BASE}/api/me/prefs`)).json()).prefs.activityDisplayMode,
+    )
+    .toBe("standard");
   await setAccountPrefs(page.request, { themeId: "github" });
   await page.reload();
-  await expect(nav).toContainText("第 5 步");
+  await expect(group).toHaveAttribute("data-step-view", "standard");
+  await expect(count).toHaveText("2 步");
   await expect(rows).toHaveCount(0);
   await expect(page.getByText("Both tools finished.", { exact: true })).toHaveCount(1);
 });
 
-test("compact navigation stays on one line while the run advances and preserves a reader's earlier page", async ({
+test("compact activity follows two approvals while preserving the first reader's open details", async ({
   page,
   context,
 }) => {
@@ -195,11 +207,9 @@ test("compact navigation stays on one line while the run advances and preserves 
   await changeActivityDisplay(page, userId, "紧凑");
   await send(page, "activity pages test");
   const group = activityRoot(page),
-    nav = group.locator("[data-step-navigation]"),
+    count = group.locator("[data-step-count]"),
     rows = activityRows(group);
-  const previous = group.getByRole("button", { name: "上一步" }),
-    next = group.getByRole("button", { name: "下一步" });
-  await expect(nav).toContainText("第 2 步");
+  await expect(count).toHaveText("1 步");
   // The run waits on an approval: the line opens by itself, so Allow and Deny show at once.
   await expect(rows).toHaveCount(2);
   await expect(group.getByRole("button", { name: "允许", exact: true })).toBeVisible();
@@ -207,73 +217,158 @@ test("compact navigation stays on one line while the run advances and preserves 
   await expect(rows.first()).not.toContainText("I will check");
 
   const total = group.locator("[data-step-elapsed] .font-mono");
-  const runningTime = await total.innerText();
-  await expect(total).not.toHaveText(runningTime);
+  const waitingTime = await total.innerText();
   const reviewer = await context.newPage();
   await reviewer.goto(`/chat/${sessionId}`);
   const reviewing = activityRoot(reviewer);
-  await previous.click();
-  await expect(nav).toContainText("第 1 步");
-  await openSteps(group);
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).not.toContainText("I will check");
-  await expect(group.getByRole("button", { name: "允许", exact: true })).toBeVisible();
   await rows.locator("button[aria-expanded]").first().click();
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
 
-  // A second, real reader approves the very same Session. Neither advancing nor finishing
-  // the run may take the first reader off their chosen page.
+  await expect(total).toHaveText(waitingTime);
+
+  // The second reader approves the same Session while the first keeps the original thinking open.
   await openSteps(reviewing);
   const allow = reviewing.getByRole("button", { name: "允许", exact: true });
   if (!(await allow.isVisible()))
     await activityRows(reviewing).locator("button[aria-expanded]").first().click();
   await allow.click();
-  await expect(reviewing.locator("[data-step-navigation]")).toContainText("第 4 步");
-  await expect(nav).toContainText("第 1 步");
+  await expect(count).toHaveText("2 步");
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
   await group.locator("[data-group-header]").click();
   await expect(rows).toHaveCount(0);
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: 844 });
-    const head = group.locator("[data-group-header]");
-    const [labelBox, navBox] = await Promise.all([head.boundingBox(), nav.boundingBox()]);
-    expect(Math.abs(labelBox.y + labelBox.height / 2 - navBox.y - navBox.height / 2)).toBeLessThan(
-      3,
-    );
-    await expect
-      .poll(() =>
-        nav.locator("button:enabled").evaluateAll((buttons) =>
-          buttons.every((button) => {
-            const r = button.getBoundingClientRect();
-            return button.contains(
-              document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
-            );
-          }),
-        ),
-      )
-      .toBe(true);
-    await next.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(nav).toContainText("第 2 步");
-    await previous.click();
-    await expect(nav).toContainText("第 1 步");
-  }
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(reviewing.locator("[data-step-navigation]")).toContainText("第 4 步");
   await openSteps(reviewing);
   if (!(await allow.isVisible()))
     await activityRows(reviewing).locator("button[aria-expanded]").first().click();
   await allow.click();
   await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
-  await expect(nav).toContainText("第 1 步");
+  await expect(count).toHaveText("2 步");
   await expect(rows).toHaveCount(0);
-  await expect(reviewing.locator("[data-step-navigation]")).toContainText("第 5 步");
+  await expect(reviewing.locator("[data-step-terminal] [data-slot=label]")).toHaveText("运行完毕");
   await reviewer.close();
 });
 
-test("reopened ten-step work shows tool context, the same total and every row on each page", async ({
+for (const mode of ["standard", "expanded", "compact"]) {
+  for (const scenario of ["text", "thinking", "tool"]) {
+    test(`${mode}: ${scenario} work time during a long final answer and after reload`, async ({
+      page,
+    }) => {
+      const skew =
+        scenario === "thinking" ? { standard: 300_000, expanded: -300_000, compact: 0 }[mode] : 0;
+      const reloadThinking = skew < 0;
+      await createSession(page, `clock${mode}${scenario}`, "allow-all");
+      await setAccountPrefs(page.request, { activityDisplayMode: mode });
+      await page.reload();
+      if (skew) await page.clock.setSystemTime(Date.now() + skew);
+      await send(page, `activity clock fixture ${scenario}${reloadThinking ? " reload" : ""}`);
+      const group = activityRoot(page);
+      const header = group.locator("[data-group-header]");
+      const clock = header.locator("[data-step-elapsed] [data-slot=detail]");
+      const count = header.locator("[data-step-count]");
+      if (scenario !== "text") {
+        await expect(header).toBeVisible();
+        await expect(header.locator("[data-slot=label]")).toHaveText(
+          mode === "compact" ? "思考" : "运行中",
+        );
+        await expect(count).toHaveCount(0);
+      }
+      if (skew > 0) await expect(clock).toHaveText("0s", { timeout: 650 });
+      if (reloadThinking) {
+        await expect(clock).toHaveText("2s", { timeout: 3500 });
+        await page.reload();
+        await expect(clock).toHaveText(/^[2-4]s$/, { timeout: 1500 });
+      }
+      const reply = page
+        .locator(".ui-stream.md-body")
+        .filter({ hasText: /answer-part-1 / })
+        .first();
+      await expect(reply).toContainText("answer-part-2 ");
+      await expect(reply).not.toContainText("answer-part-16");
+      if (scenario === "text") {
+        await expect(group).toHaveCount(0);
+      } else if (scenario === "tool") {
+        await expect(count).toHaveText("1 步");
+      } else {
+        await expect(count).toHaveCount(0);
+      }
+      const frozen = scenario === "text" ? null : await clock.innerText();
+      await expect(reply).toContainText("answer-part-10 ");
+      if (frozen !== null) await expect(clock).toHaveText(frozen);
+      await expect(reply).toContainText("answer-part-16");
+      if (frozen !== null) await expect(header.locator("[data-slot=label]")).toHaveText("运行完毕");
+      await page.reload();
+      await expect(reply).toContainText("answer-part-16");
+      if (frozen === null) await expect(group).toHaveCount(0);
+      else {
+        await expect(clock).toHaveText(frozen);
+        await expect(header.locator("[data-slot=label]")).toHaveText("运行完毕");
+        await expect(count).toHaveCount(scenario === "tool" ? 1 : 0);
+      }
+    });
+  }
+}
+
+test("the live tool count and clock follow the caption in each display mode", async ({ page }) => {
+  const sessionId = await createSession(page, "smokeliveworkalignment", "always-ask", "modern");
+  await send(page, "ten-step work history");
+  const group = activityRoot(page),
+    header = group.locator("[data-group-header]");
+  for (const lang of ["en", "zh"]) {
+    for (const activityDisplayMode of ["standard", "expanded", "compact"]) {
+      await setAccountPrefs(page.request, { lang, activityDisplayMode, toolAliases: false });
+      await page.reload();
+      await expect(group).toHaveAttribute("data-step-view", activityDisplayMode);
+      await expect(header.locator("[data-step-count]")).toHaveText(
+        lang === "zh" ? "1 步" : "1 step",
+      );
+      await expect(header).not.toHaveAttribute("data-step-terminal", "true");
+      if (activityDisplayMode === "compact") await expect(header).toContainText("起草评审记录");
+      for (const width of [1280, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        const geometry = await header.evaluate((el) => {
+          const summary = el.querySelector("[data-step-summary]").getBoundingClientRect();
+          const tally = el.querySelector("[data-step-count]");
+          const timer = el.querySelector("[data-step-elapsed] [data-slot=detail]");
+          const styles = (node) => {
+            const css = getComputedStyle(node);
+            return [
+              css.fontFamily,
+              css.fontSize,
+              css.fontWeight,
+              css.fontVariantNumeric,
+              css.lineHeight,
+            ];
+          };
+          const count = tally.getBoundingClientRect(),
+            clock = timer.getBoundingClientRect();
+          return {
+            afterSummary: count.left - summary.right,
+            afterCount: clock.left - count.right,
+            baseline: Math.abs(count.bottom - clock.bottom),
+            right: clock.right,
+            countStyle: styles(tally),
+            clockStyle: styles(timer),
+          };
+        });
+        expect(geometry.afterSummary).toBeGreaterThanOrEqual(0);
+        expect(geometry.afterSummary).toBeLessThan(18);
+        expect(geometry.afterCount).toBeGreaterThan(0);
+        expect(geometry.afterCount).toBeLessThan(18);
+        expect(geometry.baseline).toBeLessThanOrEqual(1);
+        expect(geometry.countStyle).toEqual(geometry.clockStyle);
+        expect(geometry.countStyle).toContain("tabular-nums");
+        expect(geometry.right).toBeLessThanOrEqual(width);
+      }
+    }
+  }
+  await expect(await page.request.post(`/api/sessions/${sessionId}/abort`, { data: {} })).toBeOK();
+  await expect(header.locator('[data-slot="label"]')).toHaveText("已停止");
+  await page.reload();
+  await expect(header.locator('[data-slot="label"]')).toHaveText("已停止");
+});
+
+test("reopened ten-step history keeps its compact header together on desktop and narrow screens", async ({
   page,
-}, testInfo) => {
+}) => {
   await createSession(page, "smokeworkhistory", "allow-all", "doodle");
   await setAccountPrefs(page.request, { activityDisplayMode: "compact", toolAliases: false });
   await page.reload();
@@ -281,104 +376,105 @@ test("reopened ten-step work shows tool context, the same total and every row on
   await expect(page.getByText("The review notes are ready.", { exact: true })).toBeVisible();
   const group = activityRoot(page),
     head = group.locator("[data-group-header]"),
-    nav = group.locator("[data-step-navigation]");
-  const elapsed = group.locator("[data-step-elapsed]"),
+    count = head.locator("[data-step-count]"),
+    elapsed = head.locator("[data-step-elapsed]"),
+    arrow = head.locator('[data-slot="toggle"]'),
     rows = activityRows(group);
-  await page.clock.install();
-  for (const [lang, previous, next, latest, step, jump, step3] of [
-    ["zh", "上一步", "下一步", "最新步骤", "第 10 步", "跳转到步骤", "第 3 步"],
-    ["en", "Previous step", "Next step", "Latest step", "Step 10", "Go to step", "Step 3"],
+  for (const [lang, n] of [
+    ["zh", "10 步"],
+    ["en", "10 steps"],
   ]) {
-    await setAccountPrefs(page.request, { lang });
-    await page.reload();
-    await expect(group.locator("[data-step-terminal]")).toBeVisible();
-    const time = await elapsed.locator(".font-mono").innerText();
-    await group.getByRole("button", { name: previous, exact: true }).click();
-    await expect(nav).toHaveAttribute("aria-label", step);
-    await expect(head).toContainText("read_file");
-    await expect(head).toContainText("核对本周评审记录");
-    await expect(head).toContainText("…/每周 总结/评审 记录.md");
-    await expect(rows).toHaveCount(0);
-    await group.screenshot({ path: testInfo.outputPath(`step-10-${lang}.png`) });
-    const nextButton = nav.getByRole("button", { name: next, exact: true });
-    const latestButton = nav.getByRole("button", { name: latest, exact: true });
-    const readout = nav.locator("[aria-live]");
-    const number = nav.getByRole("textbox", { name: jump, exact: true });
-    const fontOf = (el) =>
-      el.evaluate((node) => {
-        const style = getComputedStyle(node);
-        return `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      });
-    for (const width of [375, 320]) {
-      await page.setViewportSize({ width, height: 780 });
-      const [box, positionBox, nextBox, latestBox, elapsedBox] = await Promise.all(
-        [group.locator("[data-step-head]"), readout, nextButton, latestButton, elapsed].map((el) =>
-          el.boundingBox(),
-        ),
+    const positions = new Map();
+    let time;
+    for (const activityDisplayMode of ["standard", "expanded", "compact"]) {
+      await setAccountPrefs(page.request, { lang, activityDisplayMode });
+      await page.reload();
+      await expect(group).toHaveAttribute("data-step-view", activityDisplayMode);
+      await expect(head).toHaveAttribute("data-step-terminal", "true");
+      await expect(head.locator('[data-slot="label"]')).toHaveText(
+        lang === "zh" ? "运行完毕" : "Done",
       );
-      expect(positionBox.x + positionBox.width).toBeLessThanOrEqual(nextBox.x + 1);
-      expect(nextBox.x + nextBox.width).toBeLessThanOrEqual(latestBox.x + 1);
-      // The total sits after the pager, at the end of the line.
-      expect(latestBox.x + latestBox.width).toBeLessThanOrEqual(elapsedBox.x + 1);
-      expect(elapsedBox.x + elapsedBox.width).toBeLessThanOrEqual(
-        Math.min(width, box.x + box.width) + 1,
-      );
-      // The step number turns editable in place: same box, same type as the words around it.
-      await expect(number).toHaveValue("10");
-      expect(await fontOf(number)).toBe(await fontOf(readout));
-      const resting = await number.boundingBox();
-      await number.click();
-      await expect(number).toBeFocused();
-      expect(await number.boundingBox()).toEqual(resting);
-      await page.keyboard.press("Escape");
-      await nav.getByRole("button", { name: previous, exact: true }).focus();
-      await page.keyboard.press("Tab");
-      await expect(number).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(nextButton).toBeFocused();
-      await page.keyboard.press("Tab");
-      await expect(latestButton).toBeFocused();
+      await expect(head).not.toContainText("read_file");
+      await expect(count).toHaveText(n);
+      await expect(rows).toHaveCount(activityDisplayMode === "expanded" ? 20 : 0);
+      time ??= await elapsed.locator(".font-mono").innerText();
+      await expect(elapsed.locator(".font-mono")).toHaveText(time);
+      for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        const [box, title, tally, clock, toggle] = await Promise.all(
+          [head, head.locator('[data-slot="label"]'), count, elapsed, arrow].map((el) =>
+            el.boundingBox(),
+          ),
+        );
+        const offsets = [tally.x - box.x, clock.x - box.x, tally.y - box.y, clock.y - box.y];
+        const reference = positions.get(width) ?? offsets;
+        positions.set(width, reference);
+        for (const [i, value] of offsets.entries()) {
+          expect(Math.abs(value - reference[i])).toBeLessThanOrEqual(1);
+        }
+        for (const part of [tally, clock, toggle]) {
+          expect(part.x).toBeGreaterThanOrEqual(box.x);
+          expect(part.x + part.width).toBeLessThanOrEqual(Math.min(width, box.x + box.width) + 1);
+          expect(Math.abs(part.y + part.height / 2 - (title.y + title.height / 2))).toBeLessThan(5);
+        }
+        expect(clock.x - tally.x - tally.width).toBeLessThan(18);
+        expect(toggle.x - clock.x - clock.width).toBeLessThan(18);
+        await expect(head.locator("button,input")).toHaveCount(0);
+      }
     }
-    const label = head.locator('[data-slot="label"]');
-    const visibleName = await label.evaluate((el) => {
-      const text = el.getBoundingClientRect();
-      const strip = el.parentElement.getBoundingClientRect();
-      return Math.min(text.right, strip.right) - Math.max(text.left, strip.left);
-    });
-    expect(visibleName).toBeGreaterThan(30);
-    await page.screenshot({ path: testInfo.outputPath(`step-10-phone-${lang}.png`) });
-    const path = head.locator('[data-tooltip-content="code"]');
-    await path.evaluate((el) => {
-      const strip = el.parentElement;
-      strip.scrollLeft = strip.scrollWidth;
-    });
-    await expect(path).toBeInViewport();
-    await path.evaluate((el) => {
-      el.parentElement.scrollLeft = 0;
-    });
-    // A step typed into the readout is the page shown; Escape puts the shown one back.
-    await number.fill("3");
-    await number.press("Enter");
-    await expect(nav).toHaveAttribute("aria-label", step3);
-    await expect(rows).toHaveCount(0);
-    await number.fill("1");
-    await number.press("Escape");
-    await expect(number).toHaveValue("3");
-    await expect(nav).toHaveAttribute("aria-label", step3);
-    await head.click();
-    await expect(rows).toHaveCount(10);
-    const first = rows.first();
-    await first.locator("button[aria-expanded]").first().click();
-    await expect(first).toContainText("Reviewing item 1.");
-    await latestButton.click();
-    await expect(latestButton).toBeHidden();
-    await expect(group.locator("[data-step-terminal]")).toBeVisible();
-    await expect(rows).toHaveCount(10);
-    await expect(first).toContainText("Reviewing item 1.");
+    await head.focus();
+    await page.keyboard.press("Enter");
+    await expect(rows).toHaveCount(20);
+    const firstThinking = rows.first().locator("button[aria-expanded]").first();
+    for (const height of [800, 740]) {
+      await page.setViewportSize({ width: 320, height });
+      await firstThinking.click();
+      await expect(rows.first()).toContainText("Reviewing item 1.");
+      await firstThinking.click();
+    }
     await expect(elapsed.locator(".font-mono")).toHaveText(time);
-    await page.clock.fastForward(3000);
-    await expect(elapsed.locator(".font-mono")).toHaveText(time);
-    await page.setViewportSize({ width: 1280, height: 1120 });
-    await group.screenshot({ path: testInfo.outputPath(`full-history-${lang}.png`) });
   }
+});
+
+test("the reply form stays inside the conversation and fills the composer from the keyboard", async ({
+  page,
+}) => {
+  await createSession(page, "smokea2uireview", "allow-all");
+  await send(page, "prepare the A2UI review card");
+  const card = page.locator('[data-a2ui="form"]');
+  for (const [width, themeId, themeMode] of [
+    [1280, "modern", "dark"],
+    [320, "doodle", "light"],
+  ]) {
+    await setAccountPrefs(page.request, { themeId, themeMode });
+    await page.setViewportSize({ width, height: 800 });
+    await page.reload();
+    await expect(
+      page.getByText("Review the changes before scheduling the release.", { exact: true }),
+    ).toBeVisible();
+    await expect(card.getByText("Review request", { exact: true })).toBeVisible();
+    const surface = await card.evaluate((el) => ({
+      border: getComputedStyle(el).borderTopWidth,
+      inset: getComputedStyle(el).paddingInlineStart,
+      fill: getComputedStyle(el).backgroundColor,
+      width: el.clientWidth,
+      content: el.scrollWidth,
+      right: el.getBoundingClientRect().right,
+    }));
+    expect(parseFloat(surface.border)).toBeGreaterThan(0);
+    expect(parseFloat(surface.inset)).toBeGreaterThanOrEqual(8);
+    expect(surface.fill).not.toEqual("rgba(0, 0, 0, 0)");
+    expect(surface.content).toBeLessThanOrEqual(surface.width + 1);
+    expect(surface.right).toBeLessThanOrEqual(width);
+    await expect(card.getByRole("button", { name: "Use answers" })).toBeDisabled();
+  }
+  const reviewer = card.getByRole("textbox", { name: /Reviewer/ });
+  await reviewer.fill("Morgan");
+  await reviewer.press("Enter");
+  await expect(page.locator('[data-slot="composer"] textarea:visible')).toHaveValue(
+    /Reviewer.*Morgan/,
+  );
+  await expect(
+    page.getByText("Send the review when you are ready.", { exact: true }),
+  ).toBeVisible();
 });

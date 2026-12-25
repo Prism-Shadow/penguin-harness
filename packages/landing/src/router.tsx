@@ -13,6 +13,7 @@ import { lazy, Suspense, useEffect } from "react";
 import type { ComponentType } from "react";
 import {
   BrowserRouter,
+  Link,
   Navigate,
   Outlet,
   Route,
@@ -21,32 +22,38 @@ import {
   useNavigationType,
   useParams,
 } from "react-router";
-import { useRouteScroll, useSiteLocale } from "@prismshadow/penguin-ui/site";
+import { SiteNav, useRouteScroll, useSiteLocale } from "@prismshadow/penguin-ui/site";
+import type { SiteLinkProps } from "@prismshadow/penguin-ui/site";
 import { DOCS_URL, GALLERY_URL } from "./lib/links";
-import { getPost, loadPostBody } from "./lib/blog";
+import { useRouteCanonical } from "./lib/document-meta";
 import { useListReturn } from "./lib/hub/back";
 import { AnnouncementBar } from "./components/announcement-bar";
-import { Nav } from "./components/nav";
 import { Footer } from "./components/footer";
 import { NeonBackground } from "./components/neon-bg";
 import { PostPending } from "./components/post-pending";
-import { HomePage } from "./pages/home";
-import { BlogListPage } from "./pages/blog-list";
-import { DownloadPage } from "./pages/download";
+
+function routeLink({ href, ...props }: SiteLinkProps) {
+  return <Link to={href} {...props} />;
+}
 
 const AmspPage = lazy(() =>
   import("./pages/amsp").then((module) => ({ default: module.AmspPage })),
 );
 
 /** The hub pages: each list page and each detail page is a chunk of its own. */
-const hubPage = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+const routePage = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
   lazy(() => load().then((module) => ({ default: module[name] })));
-const PluginsPage = hubPage(() => import("./pages/hub/plugins"), "PluginsPage");
-const PluginPage = hubPage(() => import("./pages/hub/plugin"), "PluginPage");
-const BenchmarksPage = hubPage(() => import("./pages/hub/benchmarks"), "BenchmarksPage");
-const BenchmarkPage = hubPage(() => import("./pages/hub/benchmark"), "BenchmarkPage");
-const LeaderboardsPage = hubPage(() => import("./pages/hub/leaderboards"), "LeaderboardsPage");
-const LeaderboardPage = hubPage(() => import("./pages/hub/leaderboard"), "LeaderboardPage");
+const HomePage = routePage(() => import("./pages/home"), "HomePage");
+const BlogListPage = routePage(() => import("./pages/blog-list"), "BlogListPage");
+const DownloadPage = routePage(() => import("./pages/download"), "DownloadPage");
+const PluginsPage = routePage(() => import("./pages/hub/plugins"), "PluginsPage");
+const PluginPage = routePage(() => import("./pages/hub/plugin"), "PluginPage");
+const BenchmarksPage = routePage(() => import("./pages/hub/benchmarks"), "BenchmarksPage");
+const BenchmarkPage = routePage(() => import("./pages/hub/benchmark"), "BenchmarkPage");
+const LeaderboardsPage = routePage(() => import("./pages/hub/leaderboards"), "LeaderboardsPage");
+const LeaderboardPage = routePage(() => import("./pages/hub/leaderboard"), "LeaderboardPage");
+const RfcsPage = routePage(() => import("./pages/rfcs"), "RfcsPage");
+const RfcDocPage = routePage(() => import("./pages/rfc-doc"), "RfcDocPage");
 
 const BlogPostPage = lazy(() =>
   import("./pages/blog-post").then((page) => ({ default: page.BlogPostPage })),
@@ -60,11 +67,15 @@ const BlogPostPage = lazy(() =>
 function BlogPostRoute() {
   const { slug = "" } = useParams();
   const { locale } = useSiteLocale();
-  const post = getPost(slug, locale);
   useEffect(() => {
     // A chunk that fails to load reloads the page (main.tsx): nothing to handle here.
-    if (post) void loadPostBody(post).catch(() => undefined);
-  }, [post]);
+    void import("./lib/blog")
+      .then(({ getPost, loadPostBody }) => {
+        const post = getPost(slug, locale);
+        if (post) return loadPostBody(post);
+      })
+      .catch(() => undefined);
+  }, [slug, locale]);
   return (
     <Suspense fallback={<PostPending />}>
       <BlogPostPage />
@@ -90,15 +101,20 @@ function SiblingRedirect({ url }: { url: string }) {
 function Layout() {
   const location = useLocation();
   const navigationType = useNavigationType();
+  useRouteCanonical(location.pathname);
   useRouteScroll(location);
   // After the route scroll: Back to a hub list puts it where the visitor left it.
   useListReturn(location, navigationType);
 
   return (
     <div className="relative flex min-h-full flex-col">
-      {location.pathname !== "/" && <NeonBackground />}
+      {!location.pathname.startsWith("/rfcs") && <NeonBackground />}
       <AnnouncementBar />
-      <Nav />
+      <SiteNav
+        siteRoot={import.meta.env.BASE_URL}
+        pathname={location.pathname}
+        renderLink={routeLink}
+      />
       <main className="flex-1">
         <Outlet />
       </main>
@@ -113,18 +129,27 @@ export function AppRouter() {
     <BrowserRouter basename={basename}>
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={<HomePage />} />
-          <Route path="/blog" element={<BlogListPage />} />
+          <Route
+            index
+            element={
+              <Suspense fallback={<PostPending />}>
+                <HomePage />
+              </Suspense>
+            }
+          />
           <Route path="/blog/:slug" element={<BlogPostRoute />} />
-          <Route path="/download" element={<DownloadPage />} />
           {(
             [
+              ["/blog", BlogListPage],
+              ["/download", DownloadPage],
               ["/plugins", PluginsPage],
               ["/plugins/:id", PluginPage],
               ["/benchmarks", BenchmarksPage],
               ["/benchmarks/:id", BenchmarkPage],
               ["/leaderboards", LeaderboardsPage],
               ["/leaderboards/:id", LeaderboardPage],
+              ["/rfcs", RfcsPage],
+              ["/rfcs/:id", RfcDocPage],
             ] as const
           ).map(([path, Page]) => (
             <Route

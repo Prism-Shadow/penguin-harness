@@ -5,10 +5,10 @@
  *   it used to blow out the card under English copy);
  * - the draft state doesn't show the context-usage ring (no session yet); it shows normally
  *   once inside a session;
- * - the start page's version line (version, build date, update hint) sits under the slogan at
- *   the name's left edge at every width, in both languages, and is one line wherever the counts
- *   sit beside the brand (it used to ride beside the name at some widths, drop under it at
- *   others, and break after "Last updated" or strand the hint on a line of its own);
+ * - the start page's version line (version and build date) sits under the slogan at the name's
+ *   left edge at every width, in both languages, and is one line wherever the counts sit beside
+ *   the brand (it used to ride beside the name at some widths, drop under it at others, and break
+ *   after "Last updated");
  * - the models page at 390x844 must not overflow horizontally, and text must not overlap
  *   (the group header's provider name used to get pushed out of the button box and overlap
  *   the group-level actions), and its model dialog opts every field out of browser autofill
@@ -31,8 +31,8 @@
  *   chrome used to stop fitting below ~412px;
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
  * - the collapsed rail shows, in product-specified order, last conversation / new chat /
- *   Agents / Models / Plugins / Cost Center / Evaluation Center (the user is a member, so no
- *   Machines), each labeled by a localized (en + zh) styled tooltip on hover and by no native
+ *   Agents / App Center (the system apps open from the App Center, which stays lit on their
+ *   pages), each labeled by a localized (en + zh) styled tooltip on hover and by no native
  *   `title` (two tooltips would stack); "last conversation" targets the most recently active
  *   non-archived session and is disabled while none exists; expanding from the rail restores
  *   the pinned sidebar;
@@ -300,7 +300,8 @@ test("layout: start page version line sits under the slogan at every width", asy
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
-  // A release build's stamped date and a newer release waiting: the line at its longest.
+  // A release build's stamped date: the line at its longest. A newer release waiting no longer
+  // adds to it — the update button beside the account is where that shows.
   await page.route(`${BASE}/api/version`, async (route) => {
     const res = await route.fetch();
     await route.fulfill({
@@ -328,7 +329,7 @@ test("layout: start page version line sits under the slogan at every width", asy
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`${BASE}/chat/new`);
       const line = page.locator("p").filter({ hasText: /^v\d+\.\d+\.\d+ ·/ });
-      await line.getByRole("button", { name: /99\.0\.0/ }).waitFor();
+      await line.waitFor();
       const g = await line.evaluate((p) => {
         const name = document.querySelector("h1").getBoundingClientRect();
         const slogan = document.querySelector("h1").nextElementSibling.getBoundingClientRect();
@@ -512,41 +513,31 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail renders all 8 entries, "last conversation" disabled ---
+  // --- No sessions yet: the rail renders all 4 entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
   const rail = page.locator("aside nav");
   const entries = rail.locator("a, button");
-  await expect(entries).toHaveCount(8);
+  await expect(entries).toHaveCount(4);
   await expect(rail.getByRole("button", { name: "Last conversation" })).toBeDisabled();
 
   // --- Order and tooltips (en): aria-label defines the order, and the styled tooltip shows the
   // same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = [
-    "Last conversation",
-    "New chat",
-    "Agents",
-    "App Center",
-    "Models",
-    "Plugins",
-    "Cost Center",
-    "Evaluation Center",
-  ];
+  const EN = ["Last conversation", "New chat", "Agents", "App Center"];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
-  // An entry on a badge trail appends what is waiting (" · …") to its name, and Models does
-  // here: replacing the Project's model table above leaves presets to sync. The order is
-  // about the names.
+  // An entry on a badge trail appends what is waiting (" · …") to its name. The order is about
+  // the names.
   const names = async () => (await attrs("aria-label")).map((label) => label.split(" · ")[0]);
   expect(await names(), "rail order (en)").toEqual(EN);
   // No native title anywhere on the rail: it would open a second, slower tooltip under the
   // styled one, which is the whole reason the styled one exists.
   expect(await attrs("title"), "rail carries no native tooltips (en)").toEqual(EN.map(() => null));
   const tooltip = page.getByTestId("tooltip");
-  await rail.getByRole("link", { name: "Models" }).hover();
-  await expect(tooltip, "rail tooltip (en)").toHaveText(/^Models/);
+  await rail.getByRole("link", { name: "App Center" }).hover();
+  await expect(tooltip, "rail tooltip (en)").toHaveText(/^App Center/);
   await rail.getByRole("button", { name: "Last conversation" }).hover();
   await expect(tooltip, "rail tooltip follows the pointer (en)").toHaveText("Last conversation");
 
@@ -596,29 +587,24 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
     ACTIVE_FILL,
   );
 
-  // --- Page entries navigate and highlight like the pinned nav ---
-  await rail.getByRole("link", { name: "Plugins" }).click();
+  // --- Page entries navigate and highlight like the pinned nav; the App Center stays lit on a
+  // system app it opened ---
+  await rail.getByRole("link", { name: "App Center" }).click();
+  await expect(page).toHaveURL(`${BASE}/apps`);
+  await expect(rail.getByRole("link", { name: "App Center" })).toHaveClass(ACTIVE_FILL);
+  await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(`${BASE}/plugins`);
-  await expect(rail.getByRole("link", { name: "Plugins" })).toHaveClass(ACTIVE_FILL);
+  await expect(rail.getByRole("link", { name: "App Center" })).toHaveClass(ACTIVE_FILL);
 
   // --- zh: tooltips follow the product-specified wording ---
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
-  await expect(entries).toHaveCount(8);
-  const ZH = [
-    "最近一次对话",
-    "新建对话",
-    "智能体",
-    "应用中心",
-    "模型库",
-    "插件市场",
-    "成本中心",
-    "评估中心",
-  ];
+  await expect(entries).toHaveCount(4);
+  const ZH = ["最近一次对话", "新建对话", "智能体", "应用中心"];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
-  await rail.getByRole("link", { name: "模型库" }).hover();
-  await expect(page.getByTestId("tooltip"), "rail tooltip (zh)").toHaveText(/^模型库/);
+  await rail.getByRole("link", { name: "应用中心" }).hover();
+  await expect(page.getByTestId("tooltip"), "rail tooltip (zh)").toHaveText(/^应用中心/);
 
   // --- Expand: the rail's top button (localized) restores the pinned sidebar ---
   await page.getByRole("button", { name: "展开侧栏" }).click();
@@ -810,7 +796,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page.locator("button[aria-expanded]").filter({ hasText: "Running" }).first();
+  const workHeader = page
+    .locator("[data-step-view]")
+    .filter({ has: page.getByRole("button", { name: "Allow", exact: true }) })
+    .locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",

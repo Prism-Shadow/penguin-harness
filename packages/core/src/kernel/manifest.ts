@@ -25,19 +25,23 @@
 import { type } from "arktype";
 import type { Json, JsonObject } from "./json.js";
 
+/** One dependency entry in a {@link Manifest}'s `requires` map, naming the required interface and optional provider module. */
 export interface Requirement {
   readonly iface: string;
   readonly from?: string;
 }
 
+/** Serializable context version and optional arktype schema declared by a {@link Manifest}. */
 export interface ContextDecl {
   readonly version: number;
   /** An arktype definition; absent = opaque (anything parks). */
   readonly schema?: Json;
 }
 
+/** Reference to a static child module by name or a keyed collection of child modules. */
 export type ChildRef = string | { readonly keyed: string };
 
+/** Pure-data module manifest declaring requirements, provided interfaces, contribution slots, children, and parked context. */
 export interface Manifest {
   readonly name: string;
   readonly requires: Readonly<Record<string, Requirement>>;
@@ -58,16 +62,19 @@ export interface Manifest {
   readonly kind?: "module" | "component";
 }
 
-const ManifestType = type({
-  name: "string > 0",
-  "requires?": { "[string]": { iface: "string > 0", "from?": "string > 0" } },
-  "provides?": { "[string]": "string > 0" },
-  "contributes?": { "[string]": type({ id: "string > 0", "[string]": "unknown" }).array() },
-  "context?": { version: "number.integer >= 1", "schema?": "unknown" },
-  "children?": type("string").or({ keyed: "string" }).array(),
-  "exports?": "string[]",
-  "kind?": "'module' | 'component'",
-});
+let cachedManifestType: ReturnType<typeof buildManifestType> | null = null;
+function buildManifestType() {
+  return type({
+    name: "string > 0",
+    "requires?": { "[string]": { iface: "string > 0", "from?": "string > 0" } },
+    "provides?": { "[string]": "string > 0" },
+    "contributes?": { "[string]": type({ id: "string > 0", "[string]": "unknown" }).array() },
+    "context?": { version: "number.integer >= 1", "schema?": "unknown" },
+    "children?": type("string").or({ keyed: "string" }).array(),
+    "exports?": "string[]",
+    "kind?": "'module' | 'component'",
+  });
+}
 
 /**
  * Strict parse of a manifest document; throws with the arktype summary on failure. An empty
@@ -75,6 +82,7 @@ const ManifestType = type({
  * plugin that only contributes writes its name and its contributions — and reads as empty.
  */
 export function parseManifest(doc: unknown, where = "manifest"): Manifest {
+  const ManifestType = (cachedManifestType ??= buildManifestType());
   const out = ManifestType(doc);
   if (out instanceof type.errors) throw new Error(`${where}: ${out.summary}`);
   return {

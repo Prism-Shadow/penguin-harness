@@ -21,7 +21,7 @@ PenguinHarness 用真实凭据在真实机器上运行 Agent，所以值得弄�
 | --- | --- |
 | 通过启动时打印的登录链接认领新服务器；此时还不存在密码，也不会显示任何密码 | 启动提示 |
 | 用密码登录；密码以 scrypt 哈希存储，登录尝试有频率限制 | Web 登录页、`penguin auth login` |
-| 桌面应用静默登录自己的窗口 | 窗口打开时的一次性令牌 |
+| 桌面应用静默登录自己的窗口 | 应用写入数据根的会话 |
 | 凭本地所有权铸造会话，全程不需要密码 | `penguin auth token` |
 | 将本地所有权兑换为一小时的 Penguin Remote 浏览器会话 | `POST /api/remote/session` |
 | 通过 ssh 管理机器，网络上不传密码 | **机器管理**页面 |
@@ -75,7 +75,7 @@ PenguinHarness 用真实凭据在真实机器上运行 Agent，所以值得弄�
 
 ### 从桌面应用登录
 
-桌面应用的外壳拥有它内嵌的服务器进程，仅凭这一点，窗口即可进入。窗口的首次导航会兑换外壳铸造的一次性令牌，随后以 `via: desktop` 登录。令牌一经兑换即作废，URL 泄露也无法重放。
+桌面应用登录窗口的方式与 `penguin auth token` 铸造会话相同：把一行会话直接写入数据根自己的数据库，而只有能写数据根的账号才做得到。窗口拿到这个会话的 cookie，以 `via: desktop` 登录，与服务器由谁启动无关。应用打开桌面链路、停止服务器时，用的是另一个同类的短期会话，因此在窗口里退出登录不会让应用失去连接。
 
 ## 管理密码
 
@@ -116,6 +116,8 @@ PenguinHarness 用真实凭据在真实机器上运行 Agent，所以值得弄�
 CLI 命令访问本机上的服务器时，用存在数据根目录里的登录认证（`penguin auth login`，或下文的 `penguin auth token`），没有登录再用本地 API token；服务器每次启动都会把它写入 `<root>/api-token`。参见 [CLI 参考](/cli#服务器连接)。Agent 的命令带的是它所在会话自己的凭据，只够得到本 Agent 自己的会话，够不到管理员路由。
 
 本地 API token 不能改变 Agent 的对外暴露：开启 Agent 的 API、无密钥访问、审批模式、密钥，以及整台服务器的 Agent API 开关，都需要人的登录，因为每个 Agent 的命令都带着这个 token。服务器以 `403` `human_required` 拒绝携带 token 的这类请求，在 Session 之外，CLI 随即带着你保存的登录（如果有）把请求再发一次；下文的 `penguin auth token` 能为 CLI 提供这样的登录。这防止 Agent 借 harness 交给它的凭据自行对外开放，但不是边界：以数据根目录所属操作系统账号运行的进程同样能铸造会话。约束 Agent 的是沙盒。
+
+出于同样的原因，这个 token 能读取插件设置（设置 › 插件），但不能保存，也不能运行其中的操作，Agent 因此无法自行放宽自己的沙盒，或打开某个插件风险更高的能力。插件命令还可以要求为某个人运行，而不是为 token 所代表的管理员运行：这时 Agent 的调用必须指明 Session，并以该 Session 此刻正在处理其消息的那位已登录者的身份运行。没有这样的运行在进行——无人署名的定时任务、Agent API、公司模式、目标模式，或被他人插话过的运行——时一律拒绝。定时任务的运行算作以自己的登录保存它的人，直到 Agent 或其他人改动了它的文件。这同样是对 token 的收窄，而不是边界：Agent 可以指明它能触及的 Project 中的另一个 Session，借用那里正在进行的运行的发起者。真正的隔离要等每个 Session 有了自己的凭据。
 
 Penguin Remote 可以凭这种本地所有权，通过 `POST /api/remote/session` 兑换浏览器会话。请求必须携带 `Authorization: Bearer <本地 API token>`、`Content-Type: application/json` 和空 JSON 对象。它只接受这一种凭证：即使属于管理员，密码、桌面、首次登录和 Remote Cookie 也会被拒绝。被拒绝的 Cookie 请求不会续期会话，也不会设置 Cookie。
 

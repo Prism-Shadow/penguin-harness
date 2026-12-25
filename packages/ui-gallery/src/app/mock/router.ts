@@ -5,8 +5,7 @@
  * treats as a gap. A signed-out request to anything but the public routes answers 401, as the
  * server does, so the app's sign-out path is exercised too.
  *
- * Machine-routed paths (`/server/<id>/api/…`) are answered as if by this server: the demo has
- * one machine's worth of everything.
+ * Machine-routed Session paths read that machine's own rows and channels.
  */
 import { ApiError, UNMOCKED } from "./errors";
 import type { DemoStore } from "./store";
@@ -115,8 +114,18 @@ export class Router {
     return this.routes.map(({ method, pattern }) => ({ method, pattern }));
   }
 
-  async dispatch(store: DemoStore, method: Method, url: string, body: unknown): Promise<Answer> {
-    const { path, query } = splitUrl(url);
+  /**
+   * Answers a request. `cached`: the hub's copy of a machine's conversation is read, which it
+   * answers whether or not the machine is connected.
+   */
+  async dispatch(
+    store: DemoStore,
+    method: Method,
+    url: string,
+    body: unknown,
+    cached = false,
+  ): Promise<Answer> {
+    const { path, query, machineId } = splitUrl(url);
     const found = this.match(method, path);
     if (found === null) {
       throw new ApiError(
@@ -128,8 +137,20 @@ export class Router {
     if (!store.signedIn && !this.publicPaths.has(found.route.pattern)) {
       throw new ApiError(401, "unauthorized", "Not signed in.");
     }
+    // What lives on a machine is answered by that machine: its conversations, workbenches and
+    // terminals, and the files of a folder on it (the Files panel's directory routes).
+    const machineRoute =
+      /\/(?:sessions|archived-sessions|workbenches|workspace-files)(?:\/|$)/.test(path) ||
+      /^\/api\/terminals(?:\/|$)/.test(path);
+    if (
+      machineRoute &&
+      found.params.projectId &&
+      found.params.projectId !== store.f.project.projectId
+    ) {
+      fail(404, "not_found", "Project not found.");
+    }
     const result = await found.route.handler({
-      store,
+      store: machineRoute ? store.sessionsOn(machineId, cached) : store,
       method,
       path,
       params: found.params,
@@ -168,16 +189,20 @@ function decode(segment: string): string {
 }
 
 /** The path (machine prefix removed) and query of a request URL, relative or absolute. */
-export function splitUrl(url: string): { path: string; query: URLSearchParams } {
+export function splitUrl(url: string): {
+  path: string;
+  query: URLSearchParams;
+  machineId: string | null;
+} {
   const withoutOrigin = url.replace(/^[a-z]+:\/\/[^/]+/i, "");
   const hash = withoutOrigin.indexOf("#");
   const clean = hash === -1 ? withoutOrigin : withoutOrigin.slice(0, hash);
   const q = clean.indexOf("?");
   let path = q === -1 ? clean : clean.slice(0, q);
   const query = new URLSearchParams(q === -1 ? "" : clean.slice(q + 1));
-  const machine = /^\/server\/[^/]+(\/api\/.*)$/.exec(path);
-  if (machine) path = machine[1]!;
-  return { path, query };
+  const machine = /^\/server\/([^/]+)(\/api\/.*)$/.exec(path);
+  if (machine) path = machine[2]!;
+  return { path, query, machineId: machine ? decode(machine[1]!) : null };
 }
 
 /** Whether a URL is one the mock answers: this server's API, or a machine's through it. */

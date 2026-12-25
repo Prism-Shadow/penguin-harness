@@ -15,6 +15,10 @@
  * machine may have changed while it was out of reach — and a machine out of reach keeps its last
  * answer, not live. A machine that refuses the read, or leaves the Project's list, takes its
  * answer with it.
+ *
+ * A page that reads the machines only on demand (the App Center's "Remote machine apps" folder) passes
+ * `active: false` until the viewer asks: the machines are listed, each with what the tab last
+ * held, and none is asked anything.
  */
 import { useEffect, useRef } from "react";
 import { useAuth } from "../state/auth";
@@ -34,6 +38,8 @@ export interface MachineCatalog<T> {
   error: string | null;
   /** Asks the machine again (readers on screen read at once). */
   refresh: () => void;
+  /** Asks the machine again and settles once it has answered or failed (a write waits on it). */
+  reread: () => Promise<void>;
 }
 
 /** How long an answer stands before a page that mounts asks again (ms). */
@@ -43,6 +49,8 @@ export function useMachineCatalogs<T>(
   store: ReadStore<T>,
   projectId: string | null,
   load: (projectId: string, machineId: string) => Promise<T>,
+  /** False: nothing is asked of any machine (yet); the list and the tab's copies still show. */
+  active = true,
 ): MachineCatalog<T>[] {
   const { user } = useAuth();
   const { state, settled } = useMachines();
@@ -51,7 +59,7 @@ export function useMachineCatalogs<T>(
   const keys = machines.map((m) => catalogKey(scope!, m.machineId));
   const requests = machines.map((m, i) => ({
     key: keys[i]!,
-    enabled: m.link === "connected",
+    enabled: active && m.link === "connected",
     run: () => load(projectId!, m.machineId),
   }));
 
@@ -81,5 +89,9 @@ export function useMachineCatalogs<T>(
     // A re-read under way keeps an answer of this page load live: nothing on screen flickers.
     live: machine.link === "connected" && reads[i]!.fresh && !reads[i]!.error,
     refresh: () => store.invalidate(keys[i]!),
+    reread: () => {
+      store.invalidate(keys[i]!);
+      return store.read(keys[i]!, requests[i]!.run).catch(() => undefined);
+    },
   }));
 }

@@ -132,6 +132,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "Which theme renders the app (the key lives in @prismshadow/penguin-ui/boot); pure appearance.",
   },
   {
+    kind: "family",
+    key: "penguin.serverModules.",
+    scope: "install",
+    why: "The plugin server modules this server ran when this browser last asked, per account (web-app/running-modules.ts); they are this data root's plugins, so another root's list is stale.",
+  },
+  {
     kind: "exact",
     key: "penguin.prGraph.showOthers",
     scope: "browser",
@@ -289,21 +295,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.sidebarNavGroupCollapsed",
+    key: "penguin.sidebarApps.folded",
     scope: "browser",
-    why: "Whether the static page-nav group is folded; the nav is built from a compile-time manifest.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.sidebarNavPinned",
-    scope: "browser",
-    why: "Which nav entries stay out of the fold; keyed by the compile-time manifest, names nothing on the server.",
-  },
-  {
-    kind: "family",
-    key: "penguin.sidebarModeNavPinned.",
-    scope: "browser",
-    why: "Which of a sidebar mode's nav entries (company mode's) stay out of the fold, one key per mode; names nothing on the server.",
+    why: "Whether the sidebar's app group is folded; one flag for every Agent, names nothing on the server.",
   },
   {
     kind: "exact",
@@ -330,10 +324,22 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "How the Plugins page groups its cards (category, status, contents or none) — the MODE, valid against any root.",
   },
   {
+    kind: "family",
+    key: "penguin.pluginInstalls.",
+    scope: "install",
+    why: "Which Agents took which plugins and when, per Project (plugin install-history.ts): the market's Open and the install guide's default location read it, and its Agent and Project ids are this data root's.",
+  },
+  {
     kind: "exact",
-    key: "penguin.pluginsGroupsFolded",
+    key: "penguin.pluginsLayout",
     scope: "browser",
-    why: "Which of the Plugins page's sections are folded, keyed by grouping and category, status or contents id; those ids ship with the build and name nothing on the server.",
+    why: "The plugin market's view, list or cards — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server, and the server copy is the truth.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.pluginsSort",
+    scope: "browser",
+    why: "How the Plugins page orders its cards (selected first, recently updated, most used, name) — the MODE, valid against any root.",
   },
   {
     kind: "exact",
@@ -349,9 +355,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.pluginsIncompatibleOnly",
+    key: "penguin.sendShortcut",
     scope: "browser",
-    why: "Whether the Plugins page lists only the plugins this build cannot fully run; a view preference that names no plugin, valid against any root.",
+    why: "The account's send key for chats and channels, cached here independently of the data root.",
   },
   {
     kind: "exact",
@@ -361,12 +367,30 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.uploadOriginalImages",
+    scope: "browser",
+    why: "Whether the composer sends picked images at original quality — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server.",
+  },
+  {
+    kind: "exact",
     key: "penguin.notifications",
     scope: "browser",
     why: "Whether task-completion notifications were asked for; it pairs with an OS permission that belongs to this browser rather than to any data root, and clearing it would silently stop notifications the user opted into.",
   },
 
   // --------------------------------------------------------------- install-scoped state
+  {
+    kind: "exact",
+    key: "penguin.downloads",
+    scope: "install",
+    why: "The download panel's list (lib/downloads/download-store.ts): each row's URL names a Session, a Workspace path or an Agent of this data root, so its Retry against another root would fetch nothing that exists.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.downloads.panel",
+    scope: "install",
+    why: "Whether the download panel is open (lib/downloads/download-store.ts): it opens over the list above, and goes with it.",
+  },
   {
     kind: "family",
     key: "penguin.chatDraft.",
@@ -417,6 +441,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
+    key: "penguin.appCenterRecent.",
+    scope: "install",
+    why: "The App Center's recently used apps, per account and Project (library/workbench app-center/recent-apps.ts): layout keys naming this root's Agents and machines.",
+  },
+  {
+    kind: "family",
     key: "penguin.catalog.",
     scope: "install",
     why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts): it names that machine's Agents and apps, so a sweep forgets the tab's copies too (forgetCatalogs).",
@@ -426,6 +456,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.machineSessions.",
     scope: "install",
     why: "The Sessions each machine was last seen holding, shown until its connection is held again. Project id and machine id in the key, Session ids in the value — a new root knows none of them.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.modelOnboardingDismissed",
+    scope: "install",
+    why: "The Projects whose first-run model guide was closed in this browser — Project ids of this root.",
   },
   {
     kind: "exact",
@@ -546,6 +582,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.tokenDanceBannerDismissed",
     scope: "browser",
     why: "That the models page's TokenDance banner was dismissed in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.hostNoticeDismissed",
+    scope: "browser",
+    why: "The desktop shell's notices closed in this browser, keyed by host command and the notice's words; they describe the machine, not a data root, and a wipe is not a request to show them again.",
   },
   {
     kind: "exact",

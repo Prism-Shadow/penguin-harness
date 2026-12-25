@@ -2,8 +2,9 @@
  * The public origin and the origin check behind a trusted proxy, in the two deployments that
  * trust one.
  *
- * A desktop reached through the Penguin Remote relay: the relay terminates TLS and forwards to the
- * server over plain HTTP, keeping `Host` and setting `X-Forwarded-Proto: https`.
+ * A server the desktop app started (PENGUIN_ACCEPT_OWN_ORIGIN=1), reached through the Penguin
+ * Remote relay: the relay terminates TLS and forwards to the server over plain HTTP, keeping
+ * `Host` and setting `X-Forwarded-Proto: https`.
  * - A key authorization started there, over HTTP or over the API socket, sends the provider's
  *   redirect back to the https address the browser is on, and a pairing code names that address.
  * - A write from that origin passes, and so does one whose `Origin` a relay rewrote to `http://`
@@ -20,10 +21,11 @@ import { serve } from "@hono/node-server";
 import type { Server as HttpServer } from "node:http";
 import { WebSocket } from "ws";
 import type { BrowserExtensionPairingResponse, ModelOAuthStartResponse } from "../src/api/types.js";
-import { apiSocketPath } from "../src/socket/ref.js";
-import { attachTerminalWebSocket } from "../src/terminal/ws.js";
-import { createDesktopApp, createTestApp, loginAdmin } from "./helpers.js";
+import { apiSocketPath } from "../src/api/types.js";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
+import { createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { browserPlugin } from "./builtin-browser/plugin.js";
 
 const HOST = "u634.go.penguin.ooo";
 const PUBLIC = `https://${HOST}`;
@@ -118,8 +120,13 @@ async function onSocket(
   }
 }
 
-describe("a desktop behind the relay", () => {
-  const d = deployment(() => createDesktopApp({ config: { trustProxy: true } }));
+describe("a server the desktop app started, behind the relay", () => {
+  const d = deployment(() =>
+    createTestApp({
+      plugins: browserPlugin(),
+      config: { trustProxy: true, acceptOwnOrigin: true },
+    }),
+  );
 
   it("redirects a key authorization back to the https address the browser is on", async () => {
     const res = await relayed(d, START, PUBLIC, KEY);
@@ -175,7 +182,9 @@ describe("a desktop behind the relay", () => {
 });
 
 describe("a server behind a trusted proxy", () => {
-  const d = deployment(() => createTestApp({ config: { trustProxy: true } }));
+  const d = deployment(() =>
+    createTestApp({ plugins: browserPlugin(), config: { trustProxy: true } }),
+  );
   const server = { trustProxy: true, acceptOwnOrigin: false };
 
   it("takes the public origin, and refuses http:// on the public host even with no body", async () => {

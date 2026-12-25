@@ -50,6 +50,7 @@ import {
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
 import { replaceInputImages } from "../engine/rejected-images.js";
+import { parseTraceFileName } from "./file-name.js";
 import type {
   CompactionBeginPayload,
   CompactionMode,
@@ -116,7 +117,7 @@ export interface ResumeResult {
   /**
    * A `compaction_begin` in this file has no matching `compaction_end`: the user quit (or the
    * process died) while the compaction ran. That compaction simply **failed** — the resume
-   * path closes the span with a `failed` `compaction_end` before any new record lands, and
+   * path closes the span with a `retryable` `compaction_end` before any new record lands, and
    * its half-written summary is discarded rather than reconstructed (best-effort: the
    * original context is still intact, and the standing threshold makes the compaction up at
    * the next trigger). Closing the span is what keeps the conversation that follows visible:
@@ -213,12 +214,11 @@ export interface LocatedTraceFile {
   index: number;
 }
 
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
-
 /**
  * Locate the **highest-index** Trace file for a Session (one Trace file corresponds to one
- * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index3>.jsonl`; returns
- * null if no match is found.
+ * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl` (where
+ * `<index>` is zero-padded to at least 3 digits: `001`..`999`, `1000`, …); returns null if no
+ * match is found.
  */
 export async function findLatestTraceFile(
   tracesDir: string,
@@ -227,11 +227,10 @@ export async function findLatestTraceFile(
   let best: LocatedTraceFile | null = null;
   for (const dateDir of await listDirs(tracesDir)) {
     for (const file of await listFiles(join(tracesDir, dateDir))) {
-      const match = TRACE_FILE_RE.exec(file);
-      if (!match || match[1] !== sessionId) continue;
-      const index = Number(match[2]);
-      if (!best || index > best.index) {
-        best = { path: join(tracesDir, dateDir, file), dateDir, index };
+      const parsed = parseTraceFileName(file);
+      if (!parsed || parsed.sessionId !== sessionId) continue;
+      if (!best || parsed.index > best.index) {
+        best = { path: join(tracesDir, dateDir, file), dateDir, index: parsed.index };
       }
     }
   }
@@ -248,10 +247,10 @@ export async function latestSessionId(tracesDir: string): Promise<string | null>
   for (const dateDir of dateDirs) {
     const files = (await listFiles(join(tracesDir, dateDir))).sort((a, b) => b.localeCompare(a));
     for (const file of files) {
-      const match = TRACE_FILE_RE.exec(file);
-      if (!match) continue;
+      const parsed = parseTraceFileName(file);
+      if (!parsed) continue;
       if (await hasResumableTraceContent(join(tracesDir, dateDir, file))) {
-        return match[1]!;
+        return parsed.sessionId;
       }
     }
   }
@@ -417,12 +416,11 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   /** Whether we're between a matched pair of compaction events: the compaction prompt in this
    * span is not conversational input and must not be resent as-is if uncommitted. */
   let inCompaction = false;
-  /** The last compaction_begin still waiting for its end (null once matched): a non-null value at the end of the file is a compaction the user quit out of, closed as failed by the resume path (see ResumeResult.danglingCompaction). */
+  /** The last compaction_begin still waiting for its end (null once matched): a non-null value at the end of the file is a compaction the user quit out of, which the resume path closes (see ResumeResult.danglingCompaction). */
   let danglingBegin: AmspRecord<CompactionBeginPayload> | null = null;
-  /** Ids of tool_calls that are committed (in history) and ids of outputs that are paired (in
-   * history input). */
-  const committedCallIds = new Set<string>();
-  const answeredIds = new Set<string>();
+  /** Declaration rank of each committed tool_call (in history) and the subset still awaiting an output. */
+  const committedCallRanks = new Map<string, number>();
+  const unansweredCallIds = new Set<string>();
   let sessionTurns = 0;
   const renderMessages: AmspRecord[] = [];
 
@@ -469,28 +467,38 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         // for by the provider after resume ("Replay Rules"' strict pairing guarantee).
         const eligible = snapshot.filter((m) => {
           const id = toolCallOutputId(m);
-          return id === null || (committedCallIds.has(id) && !answeredIds.has(id));
+          return id === null || unansweredCallIds.has(id);
         });
         // Structural repair (best-effort): a tool_call committed earlier but still unpaired — its
         // matching output was once sent as synthesized carry-over but **never written to Trace**
-        // — resynthesize a placeholder before this turn's input, to keep the injected history
-        // structurally valid (every assistant tool_use is followed by a user tool_result).
+        // — resynthesize a placeholder behind this turn's persisted outputs and ahead of any
+        // user text or images, to keep the injected history structurally valid.
         const snapshotOutputIds = new Set(
           eligible.map(toolCallOutputId).filter((id): id is string => id !== null),
         );
-        for (const id of committedCallIds) {
-          if (answeredIds.has(id) || snapshotOutputIds.has(id)) continue;
-          history.push(placeholderFor(id));
-          answeredIds.add(id);
+        const historyBackfill: CompleteModelMessage[] = [];
+        for (const id of unansweredCallIds) {
+          if (snapshotOutputIds.has(id)) continue;
+          historyBackfill.push(placeholderFor(id));
         }
-        history.push(...(eligible as CompleteModelMessage[]), ...outputs);
-        for (const id of snapshotOutputIds) answeredIds.add(id);
+        unansweredCallIds.clear();
+        for (const m of orderTurnInput(
+          eligible as CompleteModelMessage[],
+          historyBackfill,
+          committedCallRanks,
+        )) {
+          history.push(m);
+        }
+        for (const m of outputs) history.push(m);
         // Every complete tool_call of a committed request is a committed call: a call closed
         // early belongs to a request that did not complete, which never reaches here. A
         // `stop_reason` on records written by older versions is not read.
         for (const m of outputs) {
           const p = m.payload as Partial<ToolCallPayload>;
-          if (p.type === "tool_call" && p.tool_call_id) committedCallIds.add(p.tool_call_id);
+          if (p.type === "tool_call" && p.tool_call_id && !committedCallRanks.has(p.tool_call_id)) {
+            committedCallRanks.set(p.tool_call_id, committedCallRanks.size);
+            unansweredCallIds.add(p.tool_call_id);
+          }
         }
         // A committed request inside a compaction span enters history as usual (MMSP
         // committed it — e.g. an invalid-summary attempt of a compaction that then failed),
@@ -557,21 +565,21 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   // tool_result with no preceding tool_use, which the provider would reject.
   pending = pending.filter((m) => {
     const id = toolCallOutputId(m);
-    return id === null || (committedCallIds.has(id) && !answeredIds.has(id));
+    return id === null || unansweredCallIds.has(id);
   });
 
   // —— Pairing backfill: for any tool_call committed in history with no matching output in
   // either history or pending input, add an interrupted-state placeholder to pending input.
   // Placeholders exist only in memory (synthesized carry-over is never written to Trace) and are
   // resynthesized on each resume as needed.
-  const pairedIds = new Set<string>(answeredIds);
+  const pendingOutputIds = new Set<string>();
   for (const m of pending) {
     const id = toolCallOutputId(m);
-    if (id !== null) pairedIds.add(id);
+    if (id !== null) pendingOutputIds.add(id);
   }
   const pairingBackfill: AmspRecord[] = [];
-  for (const id of committedCallIds) {
-    if (pairedIds.has(id)) continue;
+  for (const id of unansweredCallIds) {
+    if (pendingOutputIds.has(id)) continue;
     pairingBackfill.push(placeholderFor(id));
   }
 
@@ -606,7 +614,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
 
   return {
     history,
-    carryOver: [...pending, ...pairingBackfill],
+    carryOver: orderTurnInput(pending, pairingBackfill, committedCallRanks),
     contextClosed: false,
     ...(opensWith ? { openingSummary: opening } : {}),
     sessionTokens,
@@ -653,4 +661,24 @@ function lastRequestTotalOf(messages: AmspRecord[]): number {
     if (p.type === "token_usage" && p.request) return p.request.total;
   }
   return 0;
+}
+
+/**
+ * A turn's input in the order the live engine sends it: the outputs persisted for committed
+ * calls, in call order (tools finish in any order and are written as they finish; the model is
+ * answered in the order it asked); then the placeholders for calls that have none, in call
+ * order — the engine's carry-over puts them behind the real outputs too; then everything else.
+ * A provider takes tool results only at the head of the user turn that follows the calls.
+ */
+function orderTurnInput<T extends AmspRecord>(
+  records: T[],
+  backfill: T[],
+  committedCallRanks: ReadonlyMap<string, number>,
+): T[] {
+  const outputs: T[] = [];
+  const rest: T[] = [];
+  for (const m of records) (toolCallOutputId(m) === null ? rest : outputs).push(m);
+  const rank = (m: T): number => committedCallRanks.get(toolCallOutputId(m)!)!;
+  outputs.sort((a, b) => rank(a) - rank(b));
+  return [...outputs, ...backfill, ...rest];
 }

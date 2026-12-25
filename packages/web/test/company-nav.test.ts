@@ -1,6 +1,6 @@
 /**
- * Company mode's navigation (features/company/company-nav.ts) and the work-mode mirrors in
- * localStorage (features/company/work-mode.ts).
+ * Company mode's navigation (library/organization/src/web/company/company-nav.ts) and the work-mode mirrors in
+ * localStorage (lib/work-mode.ts).
  *
  * - An organization key is `<projectId>/<orgId>` and parses back; anything but two non-empty
  *   segments is refused.
@@ -33,11 +33,8 @@ import {
   orgPagePath,
   parseOrgKey,
   resolveOrgLanding,
-} from "../src/features/company/company-nav";
-import { DEFAULT_CHANNEL_ID } from "../src/features/company/channel-list";
-import { COMPANY_NAV_ICONS, ORG_PAGE_ICONS } from "../src/features/company/company-nav-icons";
-import { zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+} from "@prismshadow/penguin-library-organization/web/company/company-nav";
+import { DEFAULT_CHANNEL_ID } from "@prismshadow/penguin-library-organization/web/company/channel-list";
 import {
   LAST_ORG_KEY,
   WORK_MODE_KEY,

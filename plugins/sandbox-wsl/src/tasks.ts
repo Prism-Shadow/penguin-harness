@@ -54,8 +54,8 @@ export const UBUNTU_IMAGES = "https://cdimage.ubuntu.com/ubuntu-base/releases";
 export const UBUNTU_ARCHIVE = "http://archive.ubuntu.com/ubuntu";
 export const UBUNTU_SECURITY = "http://security.ubuntu.com/ubuntu";
 export const ALPINE_MIRROR = "https://dl-cdn.alpinelinux.org/alpine";
-/** `nodejs` is what runs the harness's file-tool helper inside the distro (see core's fs-worker.ts); the rest is what a shell session expects to find. */
-export const DEFAULT_PACKAGES = ["git", "curl", "nodejs"];
+/** `nodejs` is what runs the harness's file-tool helper inside the distro (see core's fs-worker.ts); the rest (`git`, `curl`, `ripgrep`) is what a shell session expects to find. */
+export const DEFAULT_PACKAGES = ["git", "curl", "nodejs", "ripgrep"];
 /** The account commands run as inside the distro: not root, so bwrap is the only way up. */
 export const SANDBOX_USER = "penguin";
 
@@ -450,7 +450,7 @@ export function provisionScript(
     "EOF",
   ];
   if (base === "ubuntu") {
-    const pkgs = ["bubblewrap", "ca-certificates", ...packages].filter(
+    const pkgs = ["bubblewrap", "ca-certificates", "ripgrep", ...packages].filter(
       (p, i, all) => all.indexOf(p) === i,
     );
     return [
@@ -470,11 +470,14 @@ export function provisionScript(
       // Recommends are off, so the account tools are named rather than assumed.
       `id ${SANDBOX_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${SANDBOX_USER}`,
       "bwrap --version",
+      "rg --version",
       "echo PENGUIN-PROVISIONED",
       "",
     ].join("\n");
   }
-  const pkgs = ["bubblewrap", "bash", ...packages].filter((p, i, all) => all.indexOf(p) === i);
+  const pkgs = ["bubblewrap", "bash", "ripgrep", ...packages].filter(
+    (p, i, all) => all.indexOf(p) === i,
+  );
   const repo = mirror === "" ? ALPINE_MIRROR : mirror;
   return [
     "set -e",
@@ -487,6 +490,7 @@ export function provisionScript(
     `apk add --no-progress ${pkgs.join(" ")}`,
     `id ${SANDBOX_USER} >/dev/null 2>&1 || adduser -D -s /bin/bash ${SANDBOX_USER}`,
     "bwrap --version",
+    "rg --version",
     "echo PENGUIN-PROVISIONED",
     "",
   ].join("\n");
@@ -714,6 +718,19 @@ export async function check(
     node.code === 0
       ? node.stdout.trim()
       : "nodejs is not installed: hook scripts and the file tools fail under this sandbox until the distro is initialized again with it.",
+  );
+
+  report({ en: "ripgrep is in the distro", zh: "发行版里有 ripgrep" });
+  const rg = await confined(base, "rg --version");
+  add(
+    "ripgrep (rg) is installed for shell search",
+    "已安装 ripgrep（rg）用于命令搜索",
+    // Information, not a verdict: a distro initialized before ripgrep joined the provisioning
+    // list still confines commands correctly, so its Check must not start failing.
+    rg.code === 0 ? true : null,
+    rg.code === 0
+      ? (rg.stdout.trim().split("\n")[0] ?? "ok")
+      : "ripgrep is not installed: `rg` is unavailable under this sandbox until the distro is initialized again.",
   );
 
   report({ en: "writing the Workspace", zh: "写工作区" });

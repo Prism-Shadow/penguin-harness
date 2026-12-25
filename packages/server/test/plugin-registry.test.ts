@@ -4,19 +4,29 @@
  * - The shared index format is validated whole: a flat array of per-version entries in order;
  *   a non-array or one malformed entry fails the document, naming the source or the position
  *   (unlike a plugin list's per-entry tolerance).
- * - The builtin catalogue lists the sandbox backends that live in plugins/, each named,
+ * - The builtin catalogue lists the server modules that live in plugins/ — the sandbox backends
+ *   (in their category) and agent-state-gix (in none), alongside computer-use (in the category its card names) — each named,
  *   versioned, titled, described and licensed as the package names itself, described in both
  *   languages as its own card contribution describes it and drawn with its icon.svg (both of which
- *   it publishes), and serves each one's own shipped README.md; a listed package not on this
- *   machine, a name it does not list and a remote registry have no readme.
+ *   it publishes), repeats the platforms each declares itself the default backend for (what the
+ *   host offers, in index order), and serves each one's own shipped README.md; a listed package
+ *   not on this machine, a name it does not list and a remote registry have no readme.
  * - A package on this machine describes itself in the listing over what its row says (its card
  *   and its icon); one with neither, and a row whose package is not here, stay as the index wrote
  *   them. An icon is named by the URL the registry serves it at — the embedded row's SVG or the
  *   package's own file, as an image — and one that is not a plain SVG is neither named nor served.
+ * - A server module the build ships that neither an index nor the plugin library lists (a
+ *   package of server modules alone, as the backup plugin is) is listed from its own package —
+ *   named, described and drawn as its card says, in the category its card names; a shipped
+ *   package the library lists, and one an index lists, get no second row.
  * - The HTTP registry fetches its index URL and runs the document through the same validator;
  *   an HTTP error, non-JSON and a malformed document fail it; a failed connection is tried
  *   again, an answer is not. No network: fetch is the suite's fetch fake.
- * - A remote entry never carries an icon (this server would serve it as its own image): the HTTP
+ * - A fresh install can list plugins through the publisher’s Pages copy when GitHub times out.
+ * - Only the official nightly source can load its matching Pages preview across origins.
+ * - Given a pinned colour icon, listing never fetches it. The image request verifies its
+ *   bytes independently. A stalled image leaves subsequent reads available and shares its fetch. Bad pins and monochrome images leave the listing usable.
+ * - A remote entry never carries an unpinned icon (this server would serve it as its own image): the HTTP
  *   registry drops it and keeps the rest of the row, and so does the route for a document a
  *   previous App fetched and parked.
  * - A published index may be slow or down without emptying the page: the cache and the
@@ -30,6 +40,7 @@
  *   name the deployment does not list and needs the name.
  */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -57,11 +68,16 @@ import {
   isSemver,
   mergeIndexes,
   newestPerName,
+  NIGHTLY_INDEX_URL,
   parsePluginIndex,
+  sandboxDefaultsFor,
   selectIndexChannel,
-} from "../src/plugin/registry.js";
-import { indexUrlsOf } from "../src/plugin/index-config.js";
-import type { IndexDocumentEntry, PluginRegistry } from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { indexUrlsOf } from "@prismshadow/penguin-library-plugin/index-config";
+import type {
+  IndexDocumentEntry,
+  PluginRegistry,
+} from "@prismshadow/penguin-library-plugin/registry";
 import { pluginRegistryRoutes } from "../src/http/routes/plugins.js";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
@@ -69,12 +85,16 @@ import type { TestApp } from "./helpers.js";
 import { contentTable } from "./plugin-fixtures.js";
 
 /** A listing's rows as the index wrote them, but for the icon, which the listing names by URL. */
-const withoutIcons = <T extends { icon?: unknown }>(entries: readonly T[]): Omit<T, "icon">[] =>
-  entries.map(({ icon: _icon, ...row }) => row as Omit<T, "icon">);
+/** Rows without their icons, and without the source the listing says listed each (`listedBy`). */
+const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown }>(
+  entries: readonly T[],
+): Omit<T, "icon" | "listedBy">[] =>
+  entries.map(({ icon: _icon, listedBy: _by, ...row }) => row as Omit<T, "icon" | "listedBy">);
 
 /** The first bytes of a PNG: as much of one as its format is told by. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 
+const PAGES_INDEX = "https://prism-shadow.github.io/penguin-harness-plugins/index.json";
 const VALID_ENTRY: IndexDocumentEntry = {
   name: "@example/penguin-plugin-demo",
   version: "1.0.0",
@@ -84,6 +104,20 @@ const VALID_ENTRY: IndexDocumentEntry = {
 };
 
 describe("parsePluginIndex", () => {
+  it("only lets the serving machine report a downloaded version", () => {
+    expect(
+      parsePluginIndex(
+        [
+          {
+            ...VALID_ENTRY,
+            localInstall: { version: "9.9.9", libraryOnly: true, updateAvailable: false },
+          },
+        ],
+        "published",
+      ),
+    ).toEqual([VALID_ENTRY]);
+  });
+
   it("accepts a flat array of per-version entries and preserves order", () => {
     const doc = [
       VALID_ENTRY,
@@ -141,6 +175,65 @@ describe("httpPluginRegistry", () => {
     const entries = await httpPluginRegistry(url, registry.fetch).index();
     expect(registry.calls.map((call) => call.url)).toEqual([url]);
     expect(entries).toEqual([VALID_ENTRY]);
+  });
+
+  it("accepts the official Pages preview only for the nightly entry that owns it", async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5" fill="red"/></svg>';
+    const colorIcon =
+      "https://prism-shadow.github.io/penguin-harness-plugins/assets/@example/penguin-plugin-demo/1.0.0/color-icon.svg";
+    const entry = {
+      ...VALID_ENTRY,
+      colorIcon,
+      colorIconIntegrity: "sha512-" + createHash("sha512").update(svg).digest("base64"),
+    };
+    const remote = fakeFetch((call) =>
+      call.url === colorIcon ? new Response(svg) : jsonResponse([entry]),
+    );
+    const nightly = httpPluginRegistry([NIGHTLY_INDEX_URL, PAGES_INDEX], remote.fetch);
+    const other = httpPluginRegistry(url, remote.fetch);
+    await nightly.index();
+    await other.index();
+    expect(await other.icon!(entry.name, undefined, "colorIcon")).toBeNull();
+    expect(
+      await nightly.icon!(entry.name, [{ ...entry, version: "1.0.1" }], "colorIcon"),
+    ).toBeNull();
+    expect(remote.calls.map((c) => c.url)).toEqual([NIGHTLY_INDEX_URL, url]);
+    expect((await nightly.icon!(entry.name, undefined, "colorIcon"))?.format).toBe("svg");
+    expect(remote.calls.at(-1)?.url).toBe(colorIcon);
+  });
+
+  it("accepts the official Pages mark (icon.svg) only for the nightly entry that owns it", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4" stroke="currentColor"/></svg>';
+    const icon =
+      "https://prism-shadow.github.io/penguin-harness-plugins/assets/@example/penguin-plugin-demo/1.0.0/icon.svg";
+    const entry = {
+      ...VALID_ENTRY,
+      icon,
+      iconIntegrity: "sha512-" + createHash("sha512").update(svg).digest("base64"),
+      iconTint: true,
+    };
+    const remote = fakeFetch((call) =>
+      call.url === icon ? new Response(svg) : jsonResponse([entry]),
+    );
+    const nightly = httpPluginRegistry(NIGHTLY_INDEX_URL, remote.fetch);
+    const other = httpPluginRegistry(url, remote.fetch);
+    expect(await nightly.index()).toEqual([entry]);
+    await other.index();
+    // Another source is not granted the publisher's Pages, and a row for another version is not
+    // the entry that file belongs to.
+    expect(await other.icon!(entry.name, undefined, "icon")).toBeNull();
+    expect(await nightly.icon!(entry.name, [{ ...entry, version: "1.0.1" }], "icon")).toBeNull();
+    expect(remote.calls.map((c) => c.url)).toEqual([NIGHTLY_INDEX_URL, url]);
+    const mark = await nightly.icon!(entry.name, undefined, "icon");
+    expect(mark?.format).toBe("svg");
+    expect(mark?.tint).toBe(true);
+    expect(remote.calls.at(-1)?.url).toBe(icon);
+  });
+
+  it("drops a row's tint hint that is not a boolean, and keeps the row", async () => {
+    const registry = fakeFetch(() => jsonResponse([{ ...VALID_ENTRY, iconTint: "yes" }]));
+    expect(await httpPluginRegistry(url, registry.fetch).index()).toEqual([VALID_ENTRY]);
   });
 
   it("drops a remote entry's icon, an SVG this server would serve as its own, and keeps the rest of the row", async () => {
@@ -291,7 +384,7 @@ describe("httpPluginRegistry", () => {
 });
 
 /**
- * The index asserts a name, version, description and license for four packages that live
+ * The index asserts a name, version, description and license for the packages that live
  * beside it in this workspace, and their readmes are those packages' own README.md files.
  * None of that is enforced by anything the packages do, so it is asserted here: the listing
  * is the specifier a Project's list names, and a catalogue that describes
@@ -333,19 +426,35 @@ const built = [...packages].filter(
 );
 
 const GENERATOR = fileURLToPath(new URL("../../../scripts/gen-ifaces.mjs", import.meta.url));
+/**
+ * moduleCards runs the interface generator, a TypeScript program, once per listed package, two at
+ * a time: tens of seconds on a macOS runner, past the 10 s default hook timeout.
+ */
+const MODULE_CARDS_TIMEOUT_MS = 120_000;
 type Card = NonNullable<LibraryContributions["card"]>;
 
+/** The platforms a package's sandbox providers declare it the default backend for, in order. */
+function defaultsDeclared(table: NonNullable<ReturnType<typeof readPluginTable>>): string[] {
+  return Object.values(table.manifests).flatMap((manifest) =>
+    (manifest.contributes["SandboxModule.providers"] ?? []).flatMap(
+      (provider) => (provider as { defaultFor?: string[] }).defaultFor ?? [],
+    ),
+  );
+}
+
 /**
- * The sandbox backends' cards as their builds write them: the generator each `build` runs, over
+ * The server modules' cards as their builds write them: the generator each `build` runs, over
  * the package's own compiler options with its entry alone as the root (its tests are not part of
  * its table), into a temp table read by core's reader. Generated here rather than read from the
  * packages — they are no dependency of the server, so nothing before this suite built them — and
  * from the source as it is, so a stale table cannot pass. Two at a time: each is a TypeScript
  * program of its own, beside the suite's other workers.
  */
-async function sandboxCards(dirs: readonly string[]): Promise<Map<string, Card>> {
+async function moduleCards(
+  dirs: readonly string[],
+): Promise<Map<string, Card & { defaultFor: string[] }>> {
   const out = await mkdtemp(path.join(tmpdir(), "penguin-sandbox-tables-"));
-  const cards = new Map<string, Card>();
+  const cards = new Map<string, Card & { defaultFor: string[] }>();
   const generate = async (dir: string) => {
     const at = path.join(out, dir);
     await mkdir(at, { recursive: true });
@@ -366,7 +475,11 @@ async function sandboxCards(dirs: readonly string[]): Promise<Map<string, Card>>
       path.join(at, "ifaces.json"),
     ]);
     const warnings: string[] = [];
-    cards.set(dir, libraryContributions(readPluginTable(at)!, warnings).card ?? {});
+    const table = readPluginTable(at)!;
+    cards.set(dir, {
+      ...(libraryContributions(table, warnings).card ?? {}),
+      defaultFor: defaultsDeclared(table),
+    });
     expect(warnings, dir).toEqual([]);
   };
   try {
@@ -457,76 +570,13 @@ describe("plugin readmes", () => {
 });
 
 describe("the builtin catalogue and the packages it lists", () => {
-  it("describes every package the build ships from its own package.json", () => {
-    expect(built.length).toBeGreaterThan(0);
-    for (const [name, { manifest }] of built) {
-      const entry = manifestOf(manifest as never, name, manifest.version, hash("c"));
-      expect(entry.description, name).not.toBe("");
-      expect(entry.authors.length, `${name} names no author`).toBeGreaterThan(0);
-      expect(["Apache-2.0", "MIT"], name).toContain(entry.license);
-      expect(entry.categories?.length ?? 0, `${name} names no category`).toBeGreaterThan(0);
-    }
-  });
-
-  it("describes each backend in both languages with the package's own penguin block and icon.svg", async () => {
-    const backends = [...packages].filter(([, { dir }]) => dir.startsWith("sandbox-"));
-    expect(backends).toHaveLength(4);
-    const shipped = await shippedPrefix(backends.map(([name]) => name));
-    try {
-      for (const [name, { dir, manifest }] of backends) {
-        const entry = {
-          ...manifestOf(manifest as never, name, manifest.version, hash("c")),
-          ...(await localPluginDisplay(name, shipped.bases)),
-        };
-        expect(entry, entry.name).toMatchObject({
-          description: manifest.description,
-          descriptionZh: manifest.penguin?.description_zh,
-          shortDescription: manifest.penguin?.short_description,
-          shortDescriptionZh: manifest.penguin?.short_description_zh,
-          icon: readFileSync(`${PLUGINS_DIR}${dir}/icon.svg`, "utf8"),
-          categories: [manifest.penguin?.category],
-        });
-        expect(manifest.files, entry.name).toContain("icon.svg");
-      }
-    } finally {
-      await rm(shipped.dir, { recursive: true, force: true });
-    }
-  });
-
-  it("files the three machine kinds under their own category", () => {
-    const kinds = built.filter(([, { dir }]) => dir.startsWith("machine-"));
-    expect(kinds.map(([name]) => name).sort()).toEqual([
-      "@prismshadow/penguin-plugin-machine-docker",
-      "@prismshadow/penguin-plugin-machine-ssh",
-      "@prismshadow/penguin-plugin-machine-wsl",
-    ]);
-    for (const [name, { manifest }] of kinds) {
-      expect(manifestOf(manifest as never, name, manifest.version, hash("c")).categories).toEqual([
-        "machine",
-      ]);
-    }
-  });
-
-  it("marks builtin backends with the platforms their packages declare", async () => {
-    const index = await builtinPluginRegistry().index();
-    for (const entry of index) {
-      expect(entry.os, entry.name).toEqual(packages.get(entry.name)!.manifest.penguinOs);
-    }
-    expect(index.find((e) => e.name === "@penguinharness/sandbox-bwrap")!.os).toEqual(["linux"]);
-    expect(index.find((e) => e.name === "@penguinharness/sandbox-seatbelt")!.os).toEqual([
-      "darwin",
-    ]);
-    expect(index.find((e) => e.name === "@penguinharness/sandbox-wsl")!.os).toEqual(["win32"]);
-    expect(index.find((e) => e.name === "@penguinharness/sandbox-dsh")!.os).toBeUndefined();
-  });
-
-  let cards: Map<string, Card>;
+  let cards: Map<string, Card & { defaultFor: string[] }>;
   beforeAll(async () => {
     const index = await builtinPluginRegistry().index();
-    cards = await sandboxCards(index.map((entry) => packages.get(entry.name)!.dir));
-  });
+    cards = await moduleCards(index.map((entry) => packages.get(entry.name)!.dir));
+  }, MODULE_CARDS_TIMEOUT_MS);
 
-  it("lists the sandbox backends in plugins/, each named as that package names itself", async () => {
+  it("lists the server modules in plugins/, each named as that package names itself", async () => {
     const index = await builtinPluginRegistry().index();
     // Valid under the format every registry is held to.
     expect(parsePluginIndex(index, "builtin")).toEqual(index);
@@ -534,8 +584,11 @@ describe("the builtin catalogue and the packages it lists", () => {
     for (const entry of index) {
       const pkg = packages.get(entry.name);
       expect(pkg, `${entry.name} is listed but is no package in plugins/`).toBeDefined();
-      expect(entry.categories, entry.name).toHaveLength(1);
-      expect(entry.categories![0], entry.name).toBe("sandbox");
+      // A sandbox backend sits in its category; another server module in the one its card names,
+      // or in none (Other), as the card test below checks.
+      if (pkg!.dir.startsWith("sandbox-")) {
+        expect(entry.categories, entry.name).toEqual(["sandbox"]);
+      }
       expect(pkg!.manifest.version, entry.name).toBe(entry.version);
       expect(pkg!.manifest.description, entry.name).toBe(entry.description);
       expect(pkg!.manifest.license, entry.name).toBe(entry.license);
@@ -547,7 +600,7 @@ describe("the builtin catalogue and the packages it lists", () => {
    * package says of itself — its card contribution, in the ifaces.json its build writes, and its
    * icon.svg — and the package publishes both, for the card of a server it is installed on.
    */
-  it("describes each backend in both languages with the package's own card and icon.svg", async () => {
+  it("describes each module in both languages with the package's own card and icon.svg", async () => {
     for (const entry of await builtinPluginRegistry().index()) {
       const { dir, manifest } = packages.get(entry.name)!;
       const card = cards.get(dir)!;
@@ -559,11 +612,35 @@ describe("the builtin catalogue and the packages it lists", () => {
         shortDescription: card.shortDescription,
         shortDescriptionZh: card.shortDescriptionZh,
         icon: readFileSync(`${PLUGINS_DIR}${dir}/icon.svg`, "utf8"),
-        categories: [card.category],
       });
+      expect(entry.categories, entry.name).toEqual(
+        card.category === undefined ? undefined : [card.category],
+      );
       expect(manifest.files, entry.name).toContain("icon.svg");
       expect(manifest.files, entry.name).toContain("ifaces.json");
     }
+  });
+
+  /**
+   * The host names no backend: the platforms a backend is the default for are its package's own
+   * declaration, which its row repeats, and the host reads them from the index.
+   */
+  it("repeats the platforms each backend declares itself the default for, and offers them in index order", async () => {
+    const index = await builtinPluginRegistry().index();
+    for (const entry of index) {
+      const declared = cards.get(packages.get(entry.name)!.dir)!.defaultFor;
+      expect(entry.sandboxDefaultFor ?? [], entry.name).toEqual(declared);
+    }
+    for (const platform of ["linux", "darwin", "win32"]) {
+      const offered = sandboxDefaultsFor(platform, index);
+      expect(offered.length, platform).toBeGreaterThan(0);
+      expect(offered).toEqual(
+        index.filter((e) => e.sandboxDefaultFor?.includes(platform)).map((e) => e.name),
+      );
+    }
+    expect(sandboxDefaultsFor("aix", index)).toEqual([]);
+    // A row that declares nothing is the default for no platform.
+    expect(sandboxDefaultsFor("linux", [{ name: "@acme/backend" }])).toEqual([]);
   });
 
   it("serves each package's own README.md, which the package ships", async () => {
@@ -601,6 +678,9 @@ describe("the registry routes", () => {
     const res = await apiClient(t.app, admin.cookie).get("/api/plugins/registry");
     expect(res.status).toBe(200);
     const body = (await res.json()) as PluginIndexResponse;
+    // Each row says which source listed it — here the index this build embeds — so the install
+    // guide can say where a plugin comes from.
+    expect(body.plugins.map((e) => e.listedBy)).toEqual(body.plugins.map(() => "builtin"));
     expect(withoutIcons(body.plugins)).toEqual(withoutIcons(await builtinPluginRegistry().index()));
   });
 
@@ -1014,6 +1094,37 @@ describe("the published index source", () => {
     expect(cleared.pending).toEqual([]);
   });
 
+  it("uses the default mirrors without a settings edit and keeps the nightly source identity", async () => {
+    const fake = stubFetch(({ url }) => {
+      if (url === NIGHTLY_INDEX_URL) throw fetchFailed("UND_ERR_CONNECT_TIMEOUT");
+      return jsonResponse([VALID_ENTRY]);
+    });
+    const t = await createTestApp();
+    try {
+      const admin = await loginAdmin(t.app);
+      const client = apiClient(t.app, admin.cookie);
+      // Restore the published source suppressed by the test harness. Leave mirrors untouched.
+      await client.put("/api/admin/plugin-config", {
+        name: "plugin-index",
+        values: { sources: [NIGHTLY_INDEX_URL] },
+      });
+      const list = async () =>
+        (await (await client.get("/api/plugins/registry")).json()) as PluginIndexResponse;
+      expect((await list()).pending).toEqual([NIGHTLY_INDEX_URL]);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const body = await list();
+      expect(body.failures).toEqual([]);
+      expect(body.plugins.find((entry) => entry.name === VALID_ENTRY.name)).toMatchObject({
+        ...VALID_ENTRY,
+        listedBy: NIGHTLY_INDEX_URL,
+      });
+      expect(fake.calls.map((call) => call.url)).toEqual([NIGHTLY_INDEX_URL, PAGES_INDEX]);
+    } finally {
+      vi.unstubAllGlobals();
+      await t.cleanup();
+    }
+  });
+
   it("the sources come from the plugin-index settings group, changed without a restart", async () => {
     const t = await createTestApp();
     try {
@@ -1022,11 +1133,16 @@ describe("the published index source", () => {
       // The test app stores an emptied list (no test may reach the network to list plugins);
       // the declared default beside it carries the published index, and a save replaces it.
       const before = (await (await client.get("/api/admin/plugin-config")).json()) as {
-        plugins: { name: string; values: Record<string, unknown> }[];
+        plugins: {
+          name: string;
+          values: Record<string, unknown>;
+          configuration: { properties: { sources?: { default: string[] } } };
+        }[];
       };
       const group = before.plugins.find((p) => p.name === "plugin-index");
       expect(group).toBeDefined();
       expect(group!.values.sources).toEqual([]);
+      expect(group!.configuration.properties.sources?.default).toEqual([NIGHTLY_INDEX_URL]);
       // A save is stored and answered; the list reaches the document.
       const saved = await client.put("/api/admin/plugin-config", {
         name: "plugin-index",
@@ -1084,7 +1200,10 @@ describe("the route's own merge", () => {
       },
     });
     const body = (await (await routes.request("/")).json()) as PluginIndexResponse;
-    expect(body.plugins.find((entry) => entry.name === published.name)).toEqual(published);
+    expect(body.plugins.find((entry) => entry.name === published.name)).toEqual({
+      ...published,
+      listedBy: url,
+    });
   });
 
   it("a parked document without its URL seeds nothing", async () => {
@@ -1186,6 +1305,107 @@ describe("the route's own merge", () => {
     const read = async (routes: ReturnType<typeof pluginRegistryRoutes>) =>
       (await (await routes.request("/")).json()) as PluginIndexResponse;
 
+    it("lists before any colour icon is requested and only serves verified colour images", async () => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5" fill="red"/></svg>';
+      const mono = svg.replace("red", "currentColor");
+      const entry = (id: string, bytes: string) => ({
+        ...VALID_ENTRY,
+        name: "@example/" + id,
+        colorIcon: "/" + id + ".svg",
+        colorIconIntegrity: "sha512-" + createHash("sha512").update(bytes).digest("base64"),
+      });
+      let answer!: (response: Response) => void;
+      const pending = new Promise<Response>((resolve) => {
+        answer = resolve;
+      });
+      const remote = fakeFetch((call) => {
+        if (call.url === url)
+          return jsonResponse([
+            entry("photo", svg),
+            entry("mono", mono),
+            entry("bad", "other"),
+            { ...entry("missing", svg), colorIconIntegrity: undefined },
+          ]);
+        if (call.url.endsWith("/photo.svg")) return pending;
+        return new Response(call.url.endsWith("/mono.svg") ? mono : svg);
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.advanceTimersByTimeAsync(0);
+      const listing = await read(routes);
+      expect(remote.calls.map((c) => c.url)).toEqual([url]);
+      const row = (id: string) => listing.plugins.find((p) => p.name === "@example/" + id)!;
+      expect(row("missing").colorIcon).toBeUndefined();
+      const preview = (id: string) =>
+        routes.request(row(id).colorIcon!.url.replace("/api/plugins/registry", ""));
+      expect(row("photo").colorIcon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/color-icon\?name=.*&rev=/),
+        tint: false,
+      });
+      const first = preview("photo");
+      const second = preview("photo");
+      await vi.advanceTimersByTimeAsync(0);
+      expect((await read(routes)).plugins).toEqual(listing.plugins);
+      expect(remote.calls.map((c) => c.url)).toEqual([url, "https://registry.example/photo.svg"]);
+      answer(new Response(svg));
+      const response = await first;
+      expect(await (await second).text()).toBe(svg);
+      expect(response.headers.get("cache-control")).toContain("immutable");
+      expect(response.headers.get("content-security-policy")).toContain("sandbox");
+      expect(await response.text()).toBe(svg);
+      expect((await preview("mono")).status).toBe(404);
+      expect((await preview("bad")).status).toBe(404);
+    });
+
+    it("lists a pinned mark as its row says it is drawn, before anyone fetches it, and serves it verified", async () => {
+      const mono =
+        '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h4" stroke="currentColor"/></svg>';
+      const photo = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5" fill="red"/></svg>';
+      const pinOf = (bytes: string) =>
+        "sha512-" + createHash("sha512").update(bytes).digest("base64");
+      const remote = fakeFetch((call) => {
+        if (call.url === url)
+          return jsonResponse([
+            {
+              ...VALID_ENTRY,
+              name: "@example/mark",
+              icon: "/mark.svg",
+              iconIntegrity: pinOf(mono),
+              iconTint: true,
+            },
+            {
+              ...VALID_ENTRY,
+              name: "@example/photo",
+              icon: "/photo.svg",
+              iconIntegrity: pinOf(photo),
+            },
+            { ...VALID_ENTRY, name: "@example/unpinned", icon: "/mark.svg", iconTint: true },
+          ]);
+        return new Response(call.url.endsWith("/mark.svg") ? mono : photo);
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.advanceTimersByTimeAsync(0);
+      const listing = await read(routes);
+      expect(remote.calls.map((c) => c.url)).toEqual([url]);
+      const row = (id: string) => listing.plugins.find((p) => p.name === "@example/" + id)!;
+      expect(row("mark").icon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/icon\?name=.*&rev=/),
+        tint: true,
+      });
+      expect(row("photo").icon).toEqual({
+        url: expect.stringMatching(/^\/api\/plugins\/registry\/icon\?name=.*&rev=/),
+        tint: false,
+      });
+      expect(row("unpinned").icon).toBeUndefined();
+      expect(row("mark")).not.toHaveProperty("iconTint");
+      const served = await routes.request(
+        row("mark").icon!.url.replace("/api/plugins/registry", ""),
+      );
+      expect(served.status).toBe(200);
+      expect(await served.text()).toBe(mono);
+    });
+
     it("lists the builtin entries at once, names it pending, and lists its entries on a read after it answers", async () => {
       let answer!: (res: Response) => void;
       const remote = fakeFetch(
@@ -1260,6 +1480,9 @@ describe("the route's own merge", () => {
     const installedHere: IndexDocumentEntry = {
       ...VALID_ENTRY,
       name: "@example/penguin-plugin-here",
+      version: "1.1.0",
+      channels: [{ kind: "github", url: "https://example.com/release.tgz" }],
+      integrity: "sha512-test",
       title: "Old title",
       titleZh: "旧名称",
     };
@@ -1281,6 +1504,7 @@ describe("the route's own merge", () => {
       await writeFile(
         path.join(dir, "ifaces.json"),
         contentTable(installedHere.name, {
+          workbenches: ["slides"],
           card: {
             title: "Local demo",
             titleZh: "本地示例",
@@ -1305,6 +1529,7 @@ describe("the route's own merge", () => {
       expect(body.plugins).toEqual([
         {
           ...installedHere,
+          localInstall: { version: "1.0.0", libraryOnly: true, updateAvailable: true },
           title: "Local demo",
           titleZh: "本地示例",
           descriptionZh: "一个示例插件。",
@@ -1316,9 +1541,14 @@ describe("the route's own merge", () => {
             ),
             tint: false,
           },
+          listedBy: "published",
         },
-        bare,
-        elsewhere,
+        {
+          ...bare,
+          localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false },
+          listedBy: "published",
+        },
+        { ...elsewhere, listedBy: "published" },
       ]);
       const served = await routes.request(
         body.plugins[0]!.icon!.url.replace("/api/plugins/registry", ""),
@@ -1354,7 +1584,14 @@ describe("the route's own merge", () => {
         bases: () => [{ file: path.join(prefix, "package.json"), builtin: false }],
       });
       const body = (await (await routes.request("/")).json()) as PluginIndexResponse;
-      expect(body.plugins).toEqual([{ ...entry, shortDescription: "Risky." }]);
+      expect(body.plugins).toEqual([
+        {
+          ...entry,
+          shortDescription: "Risky.",
+          localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false },
+          listedBy: "published",
+        },
+      ]);
       const served = await routes.request(`/icon?name=${encodeURIComponent(entry.name)}`);
       expect(served.status).toBe(404);
     } finally {
@@ -1555,5 +1792,111 @@ describe("pickIndexEntry", () => {
     expect(pickIndexEntry(entries, VALID_ENTRY.name, { version: "2.0.0" })).toEqual({
       refused: expect.stringMatching(/listed without an integrity/),
     });
+  });
+});
+
+/**
+ * A server module the build ships that neither an index nor the plugin library lists — a package
+ * of server modules alone, as the backup plugin is — would otherwise be named by its package on
+ * the Plugins page and the module requests page. The listing lets it describe itself, as a
+ * package an admin installed from a zip does.
+ */
+describe("the build's own server modules in the listing", () => {
+  const ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 7h16v13H4z"/></svg>\n';
+  let shipped: string;
+  let bases: PluginBase[];
+
+  /** Writes `name` into the shipped prefix as the build installs it, and lists it there. */
+  const ship = async (
+    name: string,
+    table: string,
+    manifest: Record<string, unknown> = {},
+    extra: Record<string, string> = {},
+  ) => {
+    const dir = path.join(shipped, "node_modules", ...name.split("/"));
+    await mkdir(dir, { recursive: true });
+    const files: Record<string, string> = {
+      "package.json": JSON.stringify({ name, version: "0.2.22", ...manifest }),
+      "ifaces.json": table,
+      "index.js": "export default { modules: [] };\n",
+      ...extra,
+    };
+    for (const [file, body] of Object.entries(files)) await writeFile(path.join(dir, file), body);
+    const prefix = JSON.parse(readFileSync(path.join(shipped, "package.json"), "utf8")) as {
+      dependencies?: Record<string, string>;
+    };
+    prefix.dependencies = { ...prefix.dependencies, [name]: "0.2.22" };
+    await writeFile(path.join(shipped, "package.json"), JSON.stringify(prefix));
+  };
+
+  beforeEach(async () => {
+    shipped = await mkdtemp(path.join(tmpdir(), "penguin-shipped-modules-"));
+    await writeFile(path.join(shipped, "package.json"), '{"name":"penguin-builtin-plugins"}');
+    bases = [{ file: path.join(shipped, "package.json"), builtin: true }];
+  });
+  afterEach(async () => {
+    await rm(shipped, { recursive: true, force: true });
+  });
+
+  const listing = async (registries: PluginRegistry[] = []) => {
+    const routes = pluginRegistryRoutes({ registries, bases: () => bases });
+    return { routes, body: (await (await routes.request("/")).json()) as PluginIndexResponse };
+  };
+
+  it("names a shipped server module no index lists by its own card, in both languages, with its icon and category", async () => {
+    await ship(
+      "@penguinharness/backup",
+      contentTable("@penguinharness/backup", {
+        card: {
+          title: "Backup",
+          titleZh: "备份",
+          descriptionZh: "分别备份各部分。",
+          shortDescription: "Back up by part.",
+          shortDescriptionZh: "按部分备份。",
+          category: "office-productivity",
+          icon: "icon.svg",
+        },
+      }),
+      { description: "Back up a server by part.", license: "Apache-2.0" },
+      { "icon.svg": ICON },
+    );
+    const { routes, body } = await listing();
+    const row = body.plugins.find((e) => e.name === "@penguinharness/backup");
+    expect(row).toMatchObject({
+      version: "0.2.22",
+      title: "Backup",
+      titleZh: "备份",
+      description: "Back up a server by part.",
+      descriptionZh: "分别备份各部分。",
+      shortDescription: "Back up by part.",
+      shortDescriptionZh: "按部分备份。",
+      categories: ["office-productivity"],
+      license: "Apache-2.0",
+      listedBy: "builtin",
+    });
+    // Its tile is its own icon, served by the listing's route.
+    const icon = await routes.request(row!.icon!.url.replace(/^\/api\/plugins\/registry/, ""));
+    expect(icon.status).toBe(200);
+    expect(await icon.text()).toBe(ICON);
+  });
+
+  it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {
+    await ship(
+      "@penguinharness/storage",
+      contentTable("@penguinharness/storage", { card: { title: "Storage" }, skills: ["storage"] }),
+    );
+    await ship(
+      "@penguinharness/sandbox-bwrap",
+      contentTable("@penguinharness/sandbox-bwrap", { card: { title: "Own title" } }),
+    );
+    const indexed: IndexDocumentEntry = {
+      ...VALID_ENTRY,
+      name: "@penguinharness/sandbox-bwrap",
+      title: "Linux Sandbox",
+    };
+    const { body } = await listing([stubRegistry("builtin", [indexed]).registry]);
+    expect(body.plugins.map((e) => e.name)).toEqual(["@penguinharness/sandbox-bwrap"]);
+    expect(body.plugins[0]).toMatchObject({ version: VALID_ENTRY.version });
   });
 });

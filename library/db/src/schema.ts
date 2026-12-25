@@ -22,6 +22,16 @@ CREATE TABLE IF NOT EXISTS model_promotions ( -- NOT a cache rebuildable from fi
   PRIMARY KEY (project_id, provider, model_id)
 );`;
 
+export const MODEL_OFF_PEAK_SQL = `
+CREATE TABLE IF NOT EXISTS model_off_peak ( -- NOT a cache rebuildable from files: the only record of the peak/off-peak schedule a platform (Penguin Go) bills a Project row on (.project_config.toml keeps the row's peak list price), written by Penguin Go authorization / sync and read by cost; lost rows price usage at list until the next sync writes them back
+  project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  provider   TEXT NOT NULL,
+  model_id   TEXT NOT NULL,
+  schedule   TEXT NOT NULL,  -- JSON { rate, utcOffsetMinutes, peakDays, peakHours }: billed = list × (1 − rate) outside the peak windows
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, provider, model_id)
+);`;
+
 export const MODEL_PROVIDER_AUTH_TOKENS_SQL = `
 CREATE TABLE IF NOT EXISTS model_provider_auth_tokens ( -- Server-side OAuth refresh metadata for provider groups. The current request token remains in .project_config.toml as api_key; this table holds only the refresh material that must never be returned to the frontend or written into Project files.
   project_id              TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
@@ -69,6 +79,7 @@ CREATE TABLE IF NOT EXISTS project_members (  -- member grants only; owners are 
   PRIMARY KEY (project_id, user_id)
 );
 ${MODEL_PROMOTIONS_SQL}
+${MODEL_OFF_PEAK_SQL}
 ${MODEL_PROVIDER_AUTH_TOKENS_SQL}
 CREATE TABLE IF NOT EXISTS agents (           -- index only; name/description live in system_config.yaml
   project_id TEXT NOT NULL,
@@ -110,7 +121,9 @@ CREATE TABLE IF NOT EXISTS usage_records (
   cache_write       INTEGER NOT NULL,
   output            INTEGER NOT NULL,
   total             INTEGER NOT NULL,         -- from token_usage.request (one row per Request)
-  status            TEXT NOT NULL DEFAULT 'completed'  -- request outcome: completed=success (with tokens); others=failure (0 tokens, for success rate)
+  status            TEXT NOT NULL DEFAULT 'completed', -- request outcome: completed=success (with tokens); others=failure (0 tokens, for success rate)
+  purpose           TEXT,                     -- what a request outside a chat turn was for ('<package>:<operation>', ProjectModelRequests); NULL = a chat turn's (and the Session title's)
+  modalities        TEXT                      -- token_usage.request.modalities as JSON (the three buckets split by text/image/video/audio/tool); NULL = all text, no tool call (every row before it)
 );                                            -- cost is not stored: computed at query time from current pricing
 CREATE INDEX IF NOT EXISTS idx_usage_project_date ON usage_records(project_id, date);
 CREATE INDEX IF NOT EXISTS idx_usage_session_ts ON usage_records(session_id, ts);  -- (session_id) alone was idx_usage_session (dropped on open): ts makes the last_active_at backfill's MAX(ts) a covering index scan instead of a random row lookup per usage record
@@ -121,7 +134,7 @@ CREATE TABLE IF NOT EXISTS error_records (     -- server-side error capture (the
   project_id TEXT,                     -- nullable: sign-in/registration and process-level errors have no Project context
   agent_id   TEXT,
   session_id TEXT,
-  source     TEXT NOT NULL,            -- http | session | usage | title | subagent | process | llm | environment | compaction | schedule | messaging | socket | machine | plugin | browser | ...
+  source     TEXT NOT NULL,            -- http | session | usage | title | subagent | process | llm | environment | compaction | schedule | messaging | organization | id_suggest | plugin | socket | machine | browser | project | ...
   kind       TEXT NOT NULL,            -- expected (HttpError, business 4xx) | unexpected (500/runtime)
   code       TEXT NOT NULL,            -- HttpError.code / internal / session_run_failed / ...
   status     INTEGER,                  -- HTTP status code; NULL for non-HTTP sources
@@ -232,6 +245,31 @@ CREATE INDEX IF NOT EXISTS idx_agent_api_keys_agent ON agent_api_keys(project_id
 CREATE TABLE IF NOT EXISTS server_settings (   -- admin-level server-global settings (GET/PUT /api/admin/settings)
   key   TEXT PRIMARY KEY,                     -- setting name, e.g. 'proxy_for_app'
   value TEXT NOT NULL                         -- JSON-encoded value; an absent row means the setting's built-in default
+);
+CREATE TABLE IF NOT EXISTS plugin_module_requests ( -- who asked this server to run a plugin's server module, and what an administrator decided; one row per package. The record of asks and decisions, not of what runs: the plugin tables are that
+  package      TEXT PRIMARY KEY,              -- npm package name, as a plugin table lists it
+  plugin       TEXT NOT NULL,                 -- the library plugin's name, for display
+  project_id   TEXT REFERENCES projects(project_id) ON DELETE SET NULL, -- whose table lists it, or will; NULL once that Project is gone, and for a preinstalled module (every Project's)
+  agent_id     TEXT,                          -- the Agent whose install asked first; display only
+  requested_by TEXT NOT NULL,                 -- user id; '' when no person was behind it (company mode's reconcile, a preinstall's one-time listing)
+  requested_at TEXT NOT NULL,
+  decision     TEXT,                          -- NULL pending | 'enabled' | 'declined'
+  decided_by   TEXT,                          -- equals requested_by when nobody else had to decide
+  decided_at   TEXT,
+  via          TEXT                           -- how it was enabled: 'builtin' | 'admin' | 'approval'; NULL while pending or declined
+);
+CREATE TABLE IF NOT EXISTS plugin_module_preinstalls ( -- the preinstalled built-in modules this server has handled for each Project (PRFC-0030): listed in its own table once, or passed over for good. A Project with a row never gets the one-time listing of that package again, so an administrator's removal stands
+  package    TEXT NOT NULL,                   -- npm package name, as a plugin table lists it
+  project_id TEXT NOT NULL,                   -- the Project directory's id; no foreign key: a directory the CLI made has no row yet
+  listed_at  TEXT NOT NULL,                   -- when this server handled the pair
+  PRIMARY KEY (package, project_id)
+);
+CREATE TABLE IF NOT EXISTS project_data_migrations ( -- the one-time migrations of a Project's files this server has begun and finished (PRFC-0036's, until 1.0): a finished row is never run again, a begun one is resumed from what is on disk
+  name        TEXT NOT NULL,                  -- the migration, e.g. '2026-11-26-rsi-workbench'
+  project_id  TEXT NOT NULL,                  -- the Project directory's id; no foreign key: a directory the CLI made has no row yet
+  begun_at    TEXT NOT NULL,                  -- when this server first started it for the Project
+  finished_at TEXT,                           -- NULL until it is done
+  PRIMARY KEY (name, project_id)
 );
 CREATE TABLE IF NOT EXISTS machine (           -- this server's OWN identity, minted here and never assigned from outside (what 'penguin server status' reports)
   singleton  INTEGER PRIMARY KEY CHECK (singleton = 1),  -- exactly one row, enforced by the schema rather than by convention

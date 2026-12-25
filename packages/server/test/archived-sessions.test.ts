@@ -50,7 +50,7 @@ import type {
   SessionsResponse,
 } from "../src/api/types.js";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeSession } from "./fixtures/session.js";
@@ -62,11 +62,10 @@ describe("the archive page", () => {
   let t: TestApp;
   let seq = 0;
 
-  // Every Project is written with the built-in Agent's skills (createTestApp leaves the built-in
-  // Benchmarks out), and on the Windows runner writing and removing them is a real share of a
-  // scenario's time. So each scenario boots its own app and removes its own data root (one root
-  // shared by all of them once outgrew the 30 s hook budget), and provisions only the users it
-  // needs; each user brings a default Project.
+  // Every Project is written with the built-in Agent's skills, and on the Windows runner writing
+  // and removing them is a real share of a scenario's time. So each scenario boots its own app
+  // and removes its own data root (one root shared by all of them once outgrew the 30 s hook
+  // budget), and provisions only the users it needs; each user brings a default Project.
   beforeEach(async () => {
     t = await createTestApp();
   });
@@ -96,7 +95,16 @@ describe("the archive page", () => {
   }
 
   const traceFile = (projectId: string, sessionId: string) =>
-    path.join(t.root, projectId, "agents", AGENT, "traces", DAY, `${sessionId}_001.jsonl`);
+    path.join(
+      t.root,
+      "projects",
+      projectId,
+      "agents",
+      AGENT,
+      "traces",
+      DAY,
+      `${sessionId}_001.jsonl`,
+    );
 
   /**
    * A Session as an earlier process left it: its index row (with `title` stored when given) and,
@@ -160,7 +168,7 @@ describe("the archive page", () => {
 
   /** The merged temporary Workspaces' kind of path: core's auto-created directory. */
   const tempWorkspace = (projectId: string) =>
-    path.join(t.root, projectId, "agents", AGENT, "workspaces", "tmp-0000abcd");
+    path.join(t.root, "projects", projectId, "agents", AGENT, "workspaces", "tmp-0000abcd");
 
   /** One Session of every kind, in this order (so `latest` rises down the list). */
   async function seedEveryKind(w: Awaited<ReturnType<typeof worldWithPeer>>) {

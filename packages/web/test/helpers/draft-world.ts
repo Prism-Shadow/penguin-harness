@@ -12,7 +12,8 @@
  * {@link DraftWorld.release}, and have the next task answer with a self-healed id, as a
  * restarted server does for a Session with no Trace. Given a plugin library, it answers the
  * library and the Agent's plugin lists, and installs a plugin's hook package on the Agent as the
- * plugin routes do (refusable too).
+ * plugin routes do (refusable too). A world can also give the Project another model table (one
+ * with no default model, say) and make the signed-in user a member of it.
  *
  * The frame is the app's own shape at the route level: a memory data router at `/chat/new`
  * whose root holds the Project, machines and Session-list providers around the draft and a
@@ -25,18 +26,20 @@ import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import type {
   ChatDefaultsDto,
   MachinesResponse,
+  ProjectRole,
   ModelsResponse,
   PluginItem,
   ServerEvent,
   SessionInfo,
   SessionsBatchRequest,
+  UiPrefs,
 } from "@prismshadow/penguin-server/api";
 import { AuthProvider } from "../../src/state/auth";
 import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider, useProject } from "../../src/state/project";
 import { MachinesProvider } from "../../src/state/machines";
 import { SessionsProvider, useSessions } from "../../src/state/sessions";
-import { DraftView } from "../../src/features/chat/body/draft-view";
+import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import { ADMIN_ME } from "./admin-settings";
 import { socketWorld } from "./api-socket-world";
 import { mount } from "./dom";
@@ -120,18 +123,32 @@ export interface DraftWorld {
   healNext(): void;
 }
 
+/** The model table the current world's Project answers with, and the draft is handed. */
+let projectModels: ModelsResponse = MODELS;
+
 /**
  * `chatDefaults` is the Project's `[default_chat]` block the server answers with (none by
- * default). `plugins` is the plugin library and the hook packages the Agent starts with; without
- * it the plugin routes are not there.
+ * default), or what each server answers (null for this one: a block, a refusal, or a promise
+ * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
+ * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
+ * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
+ * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
+ * this world does not (another surface's routes, on any server), or passes with undefined.
  */
 export function draftWorld(
   options: {
-    chatDefaults?: ChatDefaultsDto;
+    chatDefaults?:
+      | ChatDefaultsDto
+      | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
+    models?: ModelsResponse;
+    role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
+    account?: UiPrefs;
+    extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
   } = {},
 ): DraftWorld {
   socketWorld.reset();
+  projectModels = options.models ?? MODELS;
   /** Every Session by id, with the server that holds it (null = this one). */
   const sessions = new Map<string, { info: SessionInfo; machine: string | null }>();
   let seq = 0;
@@ -187,14 +204,14 @@ export function draftWorld(
   const answer = async (request: FetchRequest): Promise<Response> => {
     const { method, path, machine } = request;
     if (path === "/api/me") return json(ADMIN_ME);
-    if (path === "/api/me/prefs") return json({ prefs: {} });
+    if (path === "/api/me/prefs") return json({ prefs: options.account ?? {} });
     if (path === "/api/projects") {
       return json({
         projects: [
           {
             projectId: PROJECT_ID,
             name: "Project",
-            role: "owner",
+            role: options.role ?? "owner",
             ownerUserId: "admin",
             createdAt: "2026-01-01T00:00:00Z",
           },
@@ -203,8 +220,13 @@ export function draftWorld(
     }
     const project = `/api/projects/${PROJECT_ID}`;
     if (path === `${project}/machines`) return json(machines);
-    if (path === `${project}/chat-defaults`) return json(options.chatDefaults ?? {});
-    if (path === `${project}/models`) return json(MODELS);
+    if (path === `${project}/chat-defaults`) {
+      const defaults = options.chatDefaults;
+      if (typeof defaults !== "function") return json(defaults ?? {});
+      const answered = await defaults(machine);
+      return answered instanceof Response ? answered : json(answered);
+    }
+    if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
       return json({
         agents: [
@@ -288,6 +310,8 @@ export function draftWorld(
       }
       return new Response(null, { status: 204 });
     }
+    const extra = options.extra?.(request);
+    if (extra !== undefined) return extra;
     return apiError(404, "not_found");
   };
 
@@ -334,7 +358,7 @@ function Rows() {
 function Draft() {
   const { currentProject } = useProject();
   if (currentProject === null) return null;
-  return h(DraftView, { projectId: currentProject.projectId, models: MODELS });
+  return h(DraftView, { projectId: currentProject.projectId, models: projectModels });
 }
 
 /** A media query that never matches, and never changes (jsdom has no `matchMedia`). */
@@ -370,6 +394,29 @@ export async function mountDraft() {
       },
     ],
     { initialEntries: ["/chat/new"] },
+  );
+  vi.stubGlobal("matchMedia", unmatchedQuery);
+  await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));
+  return router;
+}
+
+/**
+ * Mounts `element` inside the same frame — the Project, machines and Session-list providers, under
+ * the sign-in gate — for a surface that reads the Project's connected machines.
+ */
+export async function mountInWorld(element: ReturnType<typeof h>) {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/",
+        element: h(
+          SignedIn,
+          null,
+          h(ProjectProvider, null, h(MachinesProvider, null, h(SessionsProvider, null, element))),
+        ),
+      },
+    ],
+    { initialEntries: ["/"] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));

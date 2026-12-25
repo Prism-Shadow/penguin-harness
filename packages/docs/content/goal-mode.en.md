@@ -15,7 +15,7 @@ Goal mode lets you give an agent an objective instead of a single message. The h
 
 **Before you begin**
 
-- The agent has the `goal` plugin installed. Every new agent gets it, and so does `default_agent`; an agent created before it was a default can install it from the plugin library, or from the composer when you pick goal mode.
+- The agent has the `goal` plugin installed. An agent can install it from the plugin library, or from the composer when you pick goal mode.
 - The agent's hooks are on: **Enable hooks** on the **Hooks** sub-page of the agent's **Plugins** tab. Hooks are on unless the Project owner switched them off.
 
 Without the plugin, or with hooks off, the agent cannot start a goal. The Web App and the API report `409 goal_plugin_not_installed` instead of running a Task that would simply end.
@@ -86,7 +86,7 @@ The file always holds the goal's current state, and the Web server restores the 
 
 Each round starts with a protocol message: plain user text stamped `sender: "harness"`, with no marker block. The stamp alone marks it as sent by the harness. In the Web App it appears as a compact collapsed card, **Injected by the harness**, in the same form as background notices; expand the card to read the full text.
 
-Round 1 sends your own message first, exactly as you wrote it, with its text, images and skill-invocation blocks. The protocol message follows it and points back at your message as the objective. Later rounds restate the objective from the goal file.
+Round 1 sends your own message first, exactly as you wrote it, with its text, images, audio clips and skill-invocation blocks. The protocol message follows it and points back at your message as the objective. Later rounds restate the objective from the goal file.
 
 The protocol message embeds the `GOAL.json` the hook has just written, including the round, the Tokens used and the budget, so the model sees exactly the file it is asked to edit. It also sets the working rules:
 
@@ -98,17 +98,17 @@ When the Task ends, the stop hook reads the Trace and the goal file, and acts on
 
 1. **The file says `complete`.** The goal is done.
 2. **The file says `blocked`.** The model's final reply says what it needs from you. The rules require the same blocking condition to persist for three consecutive rounds before the model may claim `blocked`, so a passing obstacle does not end the goal.
-3. **The Task was cut off**: an `abort` event from a user stop, a last request that failed for good, or the per-Task `max_turns` notice. The goal ends as `aborted`. The model never got to write the file, and another round would hit the same cutoff.
+3. **The Task was cut off**: an `abort` event from a user stop, a last request that failed for good, or the per-Task `max_turns` notice. A compaction stands for the requests inside it: one that handed off because its summary request failed is no failure, while one that failed or was stopped is. The goal ends as `aborted`. The model never got to write the file, and another round would hit the same cutoff.
 4. **The wrap-up round just ran.** The goal ends as `budget_limited`.
 5. **100 rounds have run.** The goal ends as `aborted`. This backstop catches a goal with no budget, or a very large one, whose model never writes the file.
 6. **The budget is used up.** One wrap-up round runs next.
 7. **Otherwise**, the next round starts.
 
-### Images in an objective
+### Images and audio in an objective
 
-An objective can include images. They are sent in round 1 as ordinary input, and the model sees them then. Later rounds re-inject only the objective text.
+Describe the objective in text. You can include images in round 1, along with WAV or MP3 clips if the model supports audio input. Later rounds repeat only the objective text.
 
-An image cannot replace the text: a picture alone does not state an objective, so a goal input without text is rejected. File attachments are refused, because nothing carries them from one round to the next.
+Goal mode does not accept ordinary file attachments.
 
 ## Token budget
 

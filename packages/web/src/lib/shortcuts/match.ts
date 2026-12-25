@@ -2,6 +2,7 @@
  * Matching an event against the resolved keymap. Pure: the caller supplies the keymap, the
  * scopes that currently hold focus and the platform, and gets back a command id or null.
  */
+import type { SendShortcut } from "../send-shortcut-pref";
 import { chordEquals, chordOf } from "./chord";
 import { usCharacter } from "./format";
 import { SHORTCUT_COMMANDS } from "./registry";
@@ -25,6 +26,7 @@ export function matchShortcut(
   keymap: Keymap,
   scopes: readonly ShortcutScope[],
   platform: Platform,
+  isOverride?: (id: CommandId) => boolean,
 ): CommandId | null {
   const chord = chordOf(e, platform);
   if (chord === null) return null;
@@ -33,7 +35,7 @@ export function matchShortcut(
     if (!scopes.includes(cmd.scope)) continue;
     if (!boundTo(keymap, cmd.id, chord)) continue;
     if (cmd.scope !== "global") return cmd.id;
-    global ??= cmd.id;
+    if (global === null || (isOverride?.(cmd.id) && !isOverride(global))) global = cmd.id;
   }
   return global;
 }
@@ -43,6 +45,17 @@ export function isShortcut(e: KeyLike, keymap: Keymap, id: CommandId, platform: 
   const chord = chordOf(e, platform);
   if (chord === null) return false;
   return boundTo(keymap, id, chord);
+}
+
+/**
+ * Both message boxes use Enter by key so virtual keyboards and the number pad work too.
+ * The default accepts Enter with or without Mod. Opting into Mod requires that exact modifier.
+ */
+export function isSendShortcut(e: KeyLike, shortcut: SendShortcut, platform: Platform): boolean {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return false;
+  if (shortcut === "enter") return true;
+  const chord = chordOf(e, platform);
+  return chord?.mod === true && !chord.alt && !chord.ctrl;
 }
 
 /**

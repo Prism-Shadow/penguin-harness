@@ -29,6 +29,7 @@ import type {
   SiteRemarkPlugins,
   SiteRemarkRehypeOptions,
 } from "@prismshadow/penguin-ui/site";
+import { useDocumentMeta } from "../lib/document-meta";
 import { S } from "../lib/strings";
 import type { Strings } from "../lib/strings";
 import { SITE_HOSTS } from "../lib/links";
@@ -43,6 +44,7 @@ import { routeLink } from "../components/route-link";
 import { ExternalLink, ExternalLinkScope } from "../components/external-link";
 import { PostPending } from "../components/post-pending";
 import { MdFigure } from "../blog-widgets/figure";
+import { ReplayProvider } from "../blog-widgets/chatbot-rsi/replay";
 
 /**
  * The host names that are this site: the production ones, and the one this page is served from
@@ -244,7 +246,7 @@ function footnoteOptionsFor(strings: Strings): SiteRemarkRehypeOptions {
  * article's styles never reach it).
  */
 export function PostBody({ body, className }: { body: string; className?: string }) {
-  return (
+  const content = (
     <ExternalLinkScope>
       <SiteMarkdown
         variant="post"
@@ -259,6 +261,7 @@ export function PostBody({ body, className }: { body: string; className?: string
       </SiteMarkdown>
     </ExternalLinkScope>
   );
+  return body.includes('data-widget="rsi-') ? <ReplayProvider>{content}</ReplayProvider> : content;
 }
 
 const otherLocale = (post: BlogPost) => (post.lang === "en" ? "zh" : "en");
@@ -321,6 +324,7 @@ export function BlogPostPage() {
   const { slug = "" } = useParams();
   const { locale } = useSiteLocale();
   const post = getPost(slug, locale);
+  useDocumentMeta(post && `${post.title} | ${S.siteName}`, post?.excerpt, { type: "article" });
   const body = usePostBody(post);
   const toc = useMemo(() => (body === undefined ? [] : extractToc(body)), [body]);
   const { activeId, pinTo } = useActiveTocEntry(toc);

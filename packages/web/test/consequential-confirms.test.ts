@@ -4,7 +4,7 @@
  * Each entry names a module and the function in it that does the consequential thing — removes
  * a member, restores the default command rules, deletes a machine from the Project, stops a
  * machine's server, uninstalls the program from a machine or installs it there again, stops a
- * running process, runs a plugin's action, clears an organization draft, deletes an
+ * running process, clears an organization draft, deletes an
  * organization (and by default its Agents), syncs the model presets, revokes a paired Chrome,
  * deletes an archived conversation from its stub or the archive page. Every reference to that
  * function must sit inside a `ConfirmModal`'s `onConfirm`: directly, or in the body of a
@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
-import { expectEveryRootScanned, scanSources, sourceFile } from "./helpers/roots";
+import { appIdOf, expectEveryRootScanned, scanSources, sourceFile } from "./helpers/roots";
 
 const SCAN = scanSources();
 
@@ -24,20 +24,22 @@ const SCAN = scanSources();
  * and the list is meant to empty.
  */
 const GUARDED: ReadonlyArray<readonly [string, string]> = [
-  ["features/projects/project-dialogs/members-section.tsx", "doRemove"],
-  ["features/projects/project-dialogs/security-policy-section.tsx", "restoreDefaults"],
-  ["features/machines/machines-page.tsx", "deleteMachine"],
-  ["features/machines/machines-page.tsx", "stopServer"],
-  ["features/machines/machines-page.tsx", "uninstall"],
-  ["features/machines/machines-page.tsx", "reinstall"],
-  ["features/chat/session/main-chat-dialogs.tsx", "onKillProcess"],
-  ["features/settings/plugins-section.tsx", "runAction"],
-  ["features/company/org-dialogs.tsx", "dropDraft"],
-  ["features/company/org-dialogs.tsx", "doDelete"],
-  ["features/models/preset-sync.tsx", "runPresetSync"],
-  ["features/settings/browser-section.tsx", "revokeChrome"],
-  ["features/chat/archived-session-stub.tsx", "remove"],
-  ["features/settings/archived-sessions-section.tsx", "deletePending"],
+  ["library/project/src/web/projects/project-dialogs/members-section.tsx", "doRemove"],
+  [
+    "library/project/src/web/projects/project-dialogs/security-policy-section.tsx",
+    "restoreDefaults",
+  ],
+  ["library/machine/src/web/machines-page.tsx", "deleteMachine"],
+  ["library/machine/src/web/machines-page.tsx", "stopServer"],
+  ["library/machine/src/web/machines-page.tsx", "uninstall"],
+  ["library/machine/src/web/machines-page.tsx", "reinstall"],
+  ["library/session/src/web/chat/session/main-chat-dialogs.tsx", "onKillProcess"],
+  ["library/organization/src/web/company/org-dialogs.tsx", "dropDraft"],
+  ["library/organization/src/web/company/org-dialogs.tsx", "doDelete"],
+  ["library/model/src/web/models/preset-sync.tsx", "runPresetSync"],
+  ["plugins/browser-automation/src/web/browser-section.tsx", "revokeChrome"],
+  ["library/session/src/web/chat/archived-session-stub.tsx", "remove"],
+  ["library/setting/src/web/archived-sessions-section.tsx", "deletePending"],
 ];
 
 const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute =>
@@ -48,7 +50,7 @@ const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute =>
  * inside one — none at all means the entry names a function that was renamed or removed.
  */
 function references(file: string, action: string): { unguarded: string[]; confirmed: number } {
-  const src = sourceFile(SCAN, `packages/web/src/${file}`);
+  const src = sourceFile(SCAN, appIdOf(file));
   const sf = ts.createSourceFile(
     src.path,
     src.text,

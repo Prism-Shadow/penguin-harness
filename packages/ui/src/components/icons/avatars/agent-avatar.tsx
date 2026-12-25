@@ -18,9 +18,8 @@
  *
  * The colour and the accessory hash the Agent's id — never its display name — so they survive
  * renames, and every drawing paints the same colours, the same face and the same accessory, so
- * they survive theme switches too. No initial is drawn: every place an avatar sits shows the
- * Agent's name beside it or on hover, and at the 14–18 px most avatars are drawn at, a letter and
- * a penguin do not both fit.
+ * they survive theme switches too. The avatar never draws a letter: each placement shows the
+ * Agent's name beside it or on hover, and the penguin is the Agent's default avatar.
  */
 import { useState } from "react";
 import { agentAccessory } from "./agent-accessory";

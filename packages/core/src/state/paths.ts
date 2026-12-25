@@ -1,13 +1,17 @@
 /**
  * Local directory layout for Agent State and Project config.
  *
- * Strictly follows the `~/.penguin/data/<project>/agents/<agent>/...` structure.
+ * Strictly follows the `~/.penguin/data/projects/<project>/agents/<agent>/...` structure: the
+ * data root's top level holds the server's own files and folders (`web.db`, `server.lock`,
+ * `bin/`, `plugins/`, `app/`, `run/`, …), and every Project is a folder of `projects/`
+ * (PRFC-0034), so no Project id shares a name with them.
  * This module only provides constants and pure path functions; it never creates directories or reads/writes files.
  * Docs: /docs/sessions-and-traces § "Data layout".
  */
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
+import { installedWindowsDataLocation } from "./windows-data-location.js";
 
 /** Default Project id used when none is specified. */
 export const DEFAULT_PROJECT_ID = "default_project";
@@ -22,11 +26,33 @@ export const DEFAULT_AGENT_ID = "default_agent";
  * `data/` subdir kept separate from the installer's binaries under `~/.penguin`).
  */
 export function resolveRoot(): string {
-  return process.env.PENGUIN_HOME ?? path.join(os.homedir(), ".penguin", "data");
+  if (process.env.PENGUIN_HOME !== undefined) return process.env.PENGUIN_HOME;
+  const base = installedWindowsDataLocation();
+  return base ? path.join(base, "data") : path.join(os.homedir(), ".penguin", "data");
 }
 
-/** `<root>/<projectId>`. */
+/** The name of the data root's folder that holds the Projects, and the one id no new Project takes. */
+export const PROJECTS_DIR_NAME = "projects";
+
+/**
+ * `<root>/projects`: the folder holding every Project's folder, one per id. The single definition
+ * point of where Projects sit, so whatever lists or measures them follows wherever they move.
+ */
+export function projectsDir(root: string): string {
+  return path.join(root, PROJECTS_DIR_NAME);
+}
+
+/** `<root>/projects/<projectId>`. */
 export function projectDir(root: string, projectId: string): string {
+  return path.join(projectsDir(root), projectId);
+}
+
+/**
+ * `<root>/<projectId>`: where a Project's folder was before the `projects/` level (PRFC-0034).
+ * Only the layout migration reads it, and the link it leaves there (state/layout-migration/);
+ * both go at 1.0.
+ */
+export function legacyProjectDir(root: string, projectId: string): string {
   return path.join(root, projectId);
 }
 
@@ -66,6 +92,14 @@ export function scratchpadDir(root: string, projectId: string, agentId: string):
 /** `<agentDir>/workspaces`. */
 export function workspacesDir(root: string, projectId: string, agentId: string): string {
   return path.join(agentDir(root, projectId, agentId), "workspaces");
+}
+
+/**
+ * `<agentDir>/shared_env`, the Agent's reusable tool environments, one folder per environment.
+ * The system prompt tells the model to keep them here; no code creates the folder.
+ */
+export function sharedEnvDir(root: string, projectId: string, agentId: string): string {
+  return path.join(agentDir(root, projectId, agentId), "shared_env");
 }
 
 /**
@@ -211,11 +245,11 @@ export function agentRunDir(root: string, projectId: string, agentId: string): s
 }
 
 /**
- * What a new Project id may not be: the data root's own folders that sit beside the Projects and
- * that a Project's folder would share a name with (`app/`, `run/`). A Project already called so
- * keeps opening, its folder shared with them, until Projects move under `<root>/projects/`.
+ * What a new Project id may not be: `projects`. Its folder is `<root>/projects/projects/`, but an
+ * older build run on the same data root after a downgrade takes `<root>/projects` for that
+ * Project's folder and writes its config and Agents into the folder holding every Project.
  */
-export const ROOT_FOLDER_NAMES: readonly string[] = ["app", "run"];
+export const RESERVED_PROJECT_IDS: readonly string[] = [PROJECTS_DIR_NAME];
 
 /**
  * `<root>/app`: the server level of a workbench's folders — what every copy of an app installed
@@ -267,17 +301,6 @@ export function workbenchStateDir(
 /** `<agentStateDir>/schedule`, the scheduled-task directory (doesn't exist when unconfigured). */
 export function scheduleDir(root: string, projectId: string, agentId: string): string {
   return path.join(agentStateDir(root, projectId, agentId), "schedule");
-}
-
-/**
- * `<projectDir>/benchmarks`, the Project's capability-evaluation question banks and scores, a
- * sibling of `agents/` (doesn't exist when unconfigured). A Benchmark is a peer of an Agent, not
- * something an Agent owns: one Benchmark can evaluate several Agents, and the Agent under test is
- * recorded on each scoreboard evaluation. Benchmarks written under an Agent directory by an
- * earlier version are not read from here.
- */
-export function benchmarksDir(root: string, projectId: string): string {
-  return path.join(projectDir(root, projectId), "benchmarks");
 }
 
 /** `<agentDir>/snapshots`, Agent State version snapshots (doesn't exist when unconfigured). */

@@ -8,7 +8,7 @@
  * is in right after it was opened, so the routes, the bridge and the manager can drive it.
  */
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { RuntimeSession } from "../../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import type { TestDeps } from "../helpers.js";
 
 export function fakeSession(

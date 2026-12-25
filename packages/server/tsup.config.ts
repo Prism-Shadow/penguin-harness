@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { probeSitesDefine } from "../../scripts/probe-sites.mjs";
+import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
@@ -25,7 +26,11 @@ export default defineConfig({
   entry: {
     index: "src/index.ts",
     "api/types": "src/api/types.ts",
+    "ticket-id": "src/organization/ticket-id.ts",
     lock: "src/lock.ts",
+    // "./start-progress": the start-progress line format the desktop app reads while it waits
+    // for the port announcement — side-effect free, like the lock.
+    "start-progress": "src/start-progress.ts",
     // "./machine-status": what `penguin server status` prints. A CONTROLLER runs that command
     // over ssh to ask a machine what it is, so the reader has to be importable without a
     // server — see src/machine-status.ts.
@@ -90,6 +95,7 @@ export default defineConfig({
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.
     "@prismshadow/penguin-library-db",
+    "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",
     "@prismshadow/penguin-library-observability",
@@ -98,11 +104,19 @@ export default defineConfig({
     "@prismshadow/penguin-library-session",
     "@prismshadow/penguin-library-messaging",
     "@prismshadow/penguin-library-organization",
+    "@prismshadow/penguin-library-platform",
+    "@prismshadow/penguin-library-plugin",
+    "@prismshadow/penguin-library-agent",
     "@prismshadow/penguin-library-agent-api",
     "@prismshadow/penguin-library-http",
     "@prismshadow/penguin-library-machine",
     "@prismshadow/penguin-library-model",
+    "@prismshadow/penguin-library-sandbox",
+    "@prismshadow/penguin-library-terminal",
     "@prismshadow/penguin-library-workbench",
+    // The CLI face: the `cli` subpath re-exports it, and the `lock` entry its lock reader.
+    "@prismshadow/penguin-library-cli",
+    "@prismshadow/penguin-library-workspace",
 
     "@prismshadow/penguin-hmr",
     "@prismshadow/penguin-theme-pack",
@@ -125,5 +139,6 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
+    if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

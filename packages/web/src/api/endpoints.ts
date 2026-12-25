@@ -1,9 +1,5 @@
+import type { SessionMemoryScope } from "@prismshadow/penguin-library-agent/types";
 import type {
-  ActionRunAnswer,
-  ActionRunResponse,
-  ActionRunsResponse,
-  ActionsResponse,
-  TelemetryResponse,
   AdminPasswordResetRequest,
   AdminUserCreateRequest,
   AdminUserCreateResponse,
@@ -33,6 +29,7 @@ import type {
   AppCenterLayout,
   AppCenterLayoutResponse,
   AppCenterResponse,
+  AppCenterShortcut,
   BackgroundImagePutResponse,
   BackgroundImageRequest,
   BackgroundImageResponse,
@@ -41,13 +38,6 @@ import type {
   ApprovalDecisionRequest,
   AuthLoginRequest,
   AuthResponse,
-  BenchmarkArchiveImportRequest,
-  BenchmarkArchiveImportResponse,
-  BenchmarkCasesResponse,
-  BenchmarkCreateRequest,
-  BenchmarkCreateResponse,
-  BenchmarksResponse,
-  CaseMaterial,
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
@@ -60,6 +50,10 @@ import type {
   DirListResponse,
   EndpointModelListRequest,
   EndpointModelListResponse,
+  DiscordBindingPutRequest,
+  DiscordBindingResponse,
+  DiscordTestRequest,
+  DiscordTestResponse,
   FeishuBindingPutRequest,
   FeishuBindingResponse,
   FeishuTestRequest,
@@ -70,8 +64,6 @@ import type {
   FilesStatResponse,
   FilesWriteRequest,
   GoalResponse,
-  HarnessStatusRequest,
-  HarnessStatusResponse,
   InstallResponse,
   MachinesResponse,
   McpServerTestResponse,
@@ -100,10 +92,10 @@ import type {
   ModelProtocolDetectRequest,
   ModelProtocolDetectResponse,
   MachinesUseResponse,
-  PortForwardCreateRequest,
-  PortForwardInfo,
-  PortForwardsResponse,
-  MachineDefinitionResponse,
+  SshHostRequest,
+  SshHostResponse,
+  SshHostsResponse,
+  ModelRefDto,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncRequest,
@@ -114,6 +106,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   OrganizationCreateRequest,
   OrganizationDeleteResponse,
   OrganizationDetail,
@@ -153,28 +147,18 @@ import type {
   OrgTicketStartRequest,
   OrgTicketStartResponse,
   OrgTicketUpdateRequest,
-  ProposalCommentEditRequest,
-  ProposalCommentRequest,
-  ProposalCreateRequest,
-  ProposalDetail,
-  ProposalRevision,
-  ProposalFileResponse,
-  ProposalFeedbackRequest,
-  ProposalGraphResponse,
-  ProposalImplChanges,
-  ProposalImplementRequest,
-  ProposalItem,
-  ProposalMaterialRequest,
-  ProposalPublishRequest,
-  ProposalReadRequest,
-  ProposalRejectRequest,
-  ProposalResolveRequest,
-  ProposalsResponse,
   PasswordChangeRequest,
   PluginFilesResponse,
   PluginInstallRequest,
+  PluginModuleAskRequest,
+  PluginModuleAskResponse,
+  PluginHoldersResponse,
+  PluginServerUninstallResponse,
+  PluginModuleDecideRequest,
+  PluginModuleRequestsResponse,
   PluginLibraryResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PrefsResponse,
   ProjectCreateRequest,
   ProjectCreateResponse,
@@ -182,6 +166,7 @@ import type {
   ProjectsResponse,
   ProjectUpdateRequest,
   ProjectUpdateResponse,
+  ProjectDeleteResponse,
   QQBindingPutRequest,
   QQBindingResponse,
   QQScanPollResponse,
@@ -214,18 +199,18 @@ import type {
   SessionCreateResponse,
   SessionForkRequest,
   SessionForkResponse,
+  SessionDeleteResponse,
   SessionPatchRequest,
   SessionProcessesResponse,
   SessionResponse,
-  PluginIndexEntry,
+  PluginIndexResponse,
+  PluginMarketResponse,
   PluginConfigResponse,
   PluginConfigActionResponse,
   PluginConfigUpdateRequest,
   LanguageIndexResponse,
-  PluginContentsResponse,
   PluginReadmeResponse,
   SessionsResponse,
-  SessionsOverviewResponse,
   SessionSwitchModelRequest,
   SessionBatchPageRequest,
   SessionsArchiveRequest,
@@ -234,10 +219,6 @@ import type {
   SessionsBatchResponse,
   SessionTracesResponse,
   SkillArchiveInstallRequest,
-  DiscordBindingPutRequest,
-  DiscordBindingResponse,
-  DiscordTestRequest,
-  DiscordTestResponse,
   SteerRequest,
   SubagentMessageResponse,
   TaskCreateRequest,
@@ -270,11 +251,13 @@ import type {
   UsageGranularity,
   UsageGroupBy,
   UsageModelTotals,
+  UsageSessionResponse,
   UsageResponse,
   VaultResponse,
   VaultUpdateRequest,
   InstalledPluginsResponse,
   PluginArchiveImportRequest,
+  PluginInstallCancelResponse,
   VersionHistoryDiffResponse,
   VersionHistoryResponse,
   WorkbenchAppCenterRequest,
@@ -288,10 +271,6 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
   WorkbenchVersion,
-  AgentPackageResponse,
-  AgentPackagePublishResponse,
-  AgentPackagePreviewResponse,
-  AgentPackageSourceKind,
   VersionRollbackResponse,
   VersionResponse,
   WeChatBindingPutRequest,
@@ -302,31 +281,25 @@ import type {
   WorkspaceFilesResponse,
   WorkspaceSearchResponse,
   ContributionsResponse,
-  BuiltinBrowserHistoryResponse,
-  BuiltinBrowserImportRequest,
-  BuiltinBrowserImportResult,
-  BuiltinBrowserImportSourcesResponse,
-  BuiltinBrowserSettings,
-  BuiltinBrowserStatus,
-  BuiltinBrowserTab,
-  BrowserBackend,
-  BrowserBackendResponse,
-  HostedBrowserInputRequest,
-  BrowserExtensionPairingResponse,
-  BrowserExtensionsResponse,
-  DesktopBrowserCommand,
-  WorkspacePullRequestResponse,
   HookItem,
   SkillMetadataItem,
 } from "@prismshadow/penguin-server/api";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
-import type { RunRequest } from "@prismshadow/amsp";
 import { iconsOn } from "./machine-icons";
 import { ApiError, apiFetch, apiFetchStream, apiFetchWithMeta, apiUpload } from "./client";
-import { rememberSessionsIn, rememberOrgMachine } from "../lib/org-machines";
 import { machineForSession, rememberSessionMachine } from "../lib/session-machines";
 import { apiUrl } from "../lib/server-context";
+import { randomHex } from "../lib/random-id";
 import { activityCursorParam, type ActivityKey } from "../lib/session-grouping";
+import type {
+  SpokenReply,
+  ToolBindingUpdate,
+  ToolBindingsResponse,
+  ToolRun,
+  ToolRunRequest,
+  VoicePolishSettings,
+  VoicePolishUpdate,
+} from "./tool-types";
 
 // Auth & user -----------------------------------------------------------------
 
@@ -343,9 +316,6 @@ export const getInstall = () => apiFetch<InstallResponse>("/api/install");
 
 export const getMe = () => apiFetch<MeResponse>("/api/me");
 
-/** Where the signed-in account's avatar is served from; `rev` (its `avatarRev`) makes the URL the image's own, so it is cached for good. */
-export const meAvatarUrl = (rev: string): string => `/api/me/avatar?rev=${encodeURIComponent(rev)}`;
-
 export const changePassword = (body: PasswordChangeRequest) =>
   apiFetch<void>("/api/me/password", { method: "PUT", body });
 
@@ -361,20 +331,6 @@ export const getPrefs = () => apiFetch<PrefsResponse>("/api/me/prefs");
 
 export const putPrefs = (prefs: UiPrefs) =>
   apiFetch<PrefsResponse>("/api/me/prefs", { method: "PUT", body: prefs });
-
-// Harness status bar (admin only) ---------------------------------------------------------
-
-/**
- * The status bar's single poll: the Session ids this browser has opened ride the body, and
- * the answer carries those rows (wherever in the harness they live) plus the harness-wide
- * active count and every answering machine's load. 403 for a non-admin — the bar hides
- * itself when it sees that.
- */
-export const getHarnessStatus = (open: readonly string[]) =>
-  apiFetch<HarnessStatusResponse>("/api/harness-status", {
-    method: "POST",
-    body: { open: [...open] } satisfies HarnessStatusRequest,
-  });
 
 /** Every unsent draft the account keeps (lib/account-sync caches them in the browser). */
 export const getDrafts = () => apiFetch<DraftsResponse>("/api/me/drafts");
@@ -434,6 +390,25 @@ export const adminRunPluginConfigAction = (
     server,
   });
 
+/**
+ * Every request to run a library plugin's server module on a server, and the administrator's
+ * decisions, with each module's state there (admin). `server` names the machine through this
+ * server's tunnel; null is this server. Requests are per server: nothing is merged across.
+ */
+export const adminGetPluginModuleRequests = (server: string | null) =>
+  apiFetch<PluginModuleRequestsResponse>("/api/admin/plugin-modules", { server });
+
+/**
+ * Enables one package's server module, or declines it — which stops an enabled one on that
+ * server (admin). Answers the list. 404 `unknown_request`, 409 `project_gone`.
+ */
+export const adminDecidePluginModule = (body: PluginModuleDecideRequest, server: string | null) =>
+  apiFetch<PluginModuleRequestsResponse>("/api/admin/plugin-modules/decide", {
+    method: "POST",
+    body,
+    server,
+  });
+
 /** Omitted fields keep their current value; applies immediately (no restart). */
 export const adminPutSettings = (body: ServerSettingsUpdateRequest) =>
   apiFetch<ServerSettingsResponse>("/api/admin/settings", { method: "PUT", body });
@@ -468,8 +443,14 @@ export const updateProject = (projectId: string, body: ProjectUpdateRequest) =>
     body,
   });
 
+/**
+ * Deletes a Project. A 204 (read as undefined) left nothing behind; a 200 names the files of its
+ * folder the server was not allowed to remove — the Project is deleted either way.
+ */
 export const deleteProject = (projectId: string) =>
-  apiFetch<void>(`/api/projects/${encodeURIComponent(projectId)}`, { method: "DELETE" });
+  apiFetch<ProjectDeleteResponse | undefined>(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+  });
 
 export const listMembers = (projectId: string) =>
   apiFetch<MembersResponse>(`/api/projects/${encodeURIComponent(projectId)}/members`);
@@ -559,6 +540,94 @@ export const putDefaultModel = (projectId: string, body: DefaultModelUpdateReque
     body,
   });
 
+// Model tools: the platform's bindings and the multimodal tools plugin's routes ----------------
+
+const toolBindingsPath = (projectId: string) =>
+  `/api/projects/${encodeURIComponent(projectId)}/models/tool-bindings`;
+const multimodalPath = (projectId: string, rest: string) =>
+  `/api/projects/${encodeURIComponent(projectId)}/multimodal-tools${rest}`;
+
+/** A JSON answer read through the abortable fetch path. */
+async function abortableJson<T>(
+  path: string,
+  options: { method?: "GET" | "POST"; body?: unknown; server: string | null; signal?: AbortSignal },
+): Promise<T> {
+  return (await (await apiFetchStream(path, options)).json()) as T;
+}
+
+/**
+ * Every tool-model binding the Project's enabled plugins declare, each with its model and the
+ * configured models it accepts (any member). `server` names the machine whose copy is read.
+ */
+export const getToolBindings = (projectId: string, server: string | null, signal?: AbortSignal) =>
+  abortableJson<ToolBindingsResponse>(toolBindingsPath(projectId), {
+    server,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+
+/** Binds one key, or with `model: null` unbinds it (owner); answers the whole list. */
+export const patchToolBinding = (projectId: string, body: ToolBindingUpdate) =>
+  apiFetch<ToolBindingsResponse>(toolBindingsPath(projectId), { method: "PATCH", body });
+
+/** Transcribes a recording with the Project's speech-recognition model (any member). */
+export const transcribeRecording = (
+  projectId: string,
+  server: string | null,
+  body: ToolRunRequest,
+  signal?: AbortSignal,
+) =>
+  abortableJson<ToolRun>(multimodalPath(projectId, "/s2t/run"), {
+    method: "POST",
+    body,
+    server,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+
+/** Transcript editing in the Project: the switch, the instructions and the model it runs on. */
+export const getVoicePolish = (projectId: string, server: string | null, signal?: AbortSignal) =>
+  abortableJson<VoicePolishSettings>(multimodalPath(projectId, "/voice-polish/settings"), {
+    server,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+
+/** Changes what the update names (owner); answers the settings as stored. */
+export const patchVoicePolish = (projectId: string, body: VoicePolishUpdate) =>
+  apiFetch<VoicePolishSettings>(multimodalPath(projectId, "/voice-polish/settings"), {
+    method: "PATCH",
+    body,
+  });
+
+/** Edits one dictated transcript with the Project's text-generation model. */
+export const polishTranscript = (
+  projectId: string,
+  server: string | null,
+  body: { text: string; sessionId?: string },
+  signal?: AbortSignal,
+) =>
+  abortableJson<{ text: string; model: ModelRefDto }>(multimodalPath(projectId, "/voice-polish"), {
+    method: "POST",
+    body,
+    server,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+
+/**
+ * A reply's audio in its Session: the stored one when this reply was read with this voice model
+ * before, else spoken now. Answers where to play it.
+ */
+export const readReplyAloud = (
+  projectId: string,
+  server: string | null,
+  body: { text: string; sessionId: string },
+  signal?: AbortSignal,
+) =>
+  abortableJson<SpokenReply>(multimodalPath(projectId, "/read-aloud"), {
+    method: "POST",
+    body,
+    server,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+
 /**
  * A group's account balance, read by the server with the group's stored key (the key never
  * comes back). `force` skips the server's 60 s cache — the page's refresh click.
@@ -593,6 +662,13 @@ export const listEndpointModels = (projectId: string, body: EndpointModelListReq
 export const detectVision = (projectId: string, body: ModelVisionDetectRequest) =>
   apiFetch<ModelVisionDetectResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/models/detect-vision`,
+    { method: "POST", body },
+  );
+
+/** Manual audio probe. Sends a short WAV in one billed completion on the draft credential. */
+export const detectAudio = (projectId: string, body: ModelAudioDetectRequest) =>
+  apiFetch<ModelAudioDetectResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/models/detect-audio`,
     { method: "POST", body },
   );
 
@@ -738,6 +814,21 @@ const memoryBase = (projectId: string, agentId: string) =>
 
 const memoryFilesBase = (projectId: string, agentId: string, scopeKey: string) =>
   `${memoryBase(projectId, agentId)}/scopes/${encodeURIComponent(scopeKey)}/files`;
+
+export function getSessionMemory(
+  projectId: string,
+  agentId: string,
+  sessionId: string,
+  machineId: string | null,
+  changed: Set<string>,
+) {
+  const query = new URLSearchParams();
+  for (const key of changed) query.append("scope", key);
+  return apiFetch<SessionMemoryScope[]>(
+    `${memoryBase(projectId, agentId)}/sessions/${encodeURIComponent(sessionId)}${query.size ? `?${query}` : ""}`,
+    { server: machineId },
+  );
+}
 
 export const getMemoryOverview = (projectId: string, agentId: string, machineId: string | null) =>
   apiFetch<MemoryOverviewResponse>(memoryBase(projectId, agentId), { server: machineId });
@@ -943,6 +1034,7 @@ export const deleteAgentApiKey = (
 
 /** Paging and filters of {@link listSessions}. */
 export interface ListSessionsOptions {
+  search?: string;
   /** Rows to skip, in creation order. Exclusive with `before`. */
   offset?: number;
   limit: number;
@@ -956,12 +1048,6 @@ export interface ListSessionsOptions {
   withCounts?: boolean;
   /** The user's own rows only: an organization's desk, ticket and sub-sessions leave the page and the totals together (the development list's contract). */
   excludeOrg?: boolean;
-  /**
-   * Only the rows whose id starts this — the command palette's session completion asks with the
-   * prefix its user typed. The server requires the `session-` head and caps the length; paging
-   * applies within the filter.
-   */
-  sessionIdPrefix?: string;
 }
 
 /**
@@ -985,28 +1071,21 @@ export const listSessions = (
    * servers are worth asking. null means this server.
    */
   machineId: string | null,
-  /**
-   * The call's own knobs: the `signal` aborts its HTTP path (the socket path is bounded by
-   * its own answer timeout — see api/client.ts). The command palette's completion caps every
-   * source's query with it, so an unreachable machine — or this server under a heavy index —
-   * cannot hold the wait.
-   */
-  call?: { signal?: AbortSignal },
 ) => {
   const qs = opts
     ? `?limit=${opts.limit}` +
+      (opts.search ? `&search=${encodeURIComponent(opts.search)}` : "") +
       (opts.offset !== undefined ? `&offset=${opts.offset}` : "") +
       (opts.order ? `&order=${opts.order}` : "") +
       (opts.before ? `&before=${encodeURIComponent(activityCursorParam(opts.before))}` : "") +
       (opts.category ? `&category=${opts.category}` : "") +
       (opts.workspaceGroup ? `&workspaceGroup=${encodeURIComponent(opts.workspaceGroup)}` : "") +
       (opts.withCounts ? "&counts=1" : "") +
-      (opts.excludeOrg ? "&excludeOrg=1" : "") +
-      (opts.sessionIdPrefix ? `&sessionIdPrefix=${encodeURIComponent(opts.sessionIdPrefix)}` : "")
+      (opts.excludeOrg ? "&excludeOrg=1" : "")
     : "";
   return apiFetch<SessionsResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/sessions${qs}`,
-    { server: machineId, ...(call?.signal !== undefined ? { signal: call.signal } : {}) },
+    { server: machineId },
   );
 };
 
@@ -1031,18 +1110,6 @@ export const batchSessions = (
     body: { requests } satisfies SessionsBatchRequest,
     server: machineId,
   });
-
-/**
- * The dashboard's read: every non-archived Session of the Project over every Agent, as
- * per-Session facts (status, last activity, origin) the page counts from against this
- * browser's seen markers. Asked of one server at a time, like the list — this one with no
- * machine, or a machine by its id.
- */
-export const getSessionsOverview = (projectId: string, machineId?: string | null) =>
-  apiFetch<SessionsOverviewResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/sessions/overview`,
-    { server: machineId ?? null },
-  );
 
 /**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
@@ -1153,14 +1220,26 @@ export const getSession = (sessionId: string, machineId?: string | null) =>
     machineId === undefined ? {} : { server: machineId },
   );
 
-export const patchSession = (sessionId: string, body: SessionPatchRequest) =>
+export const patchSession = (
+  sessionId: string,
+  body: SessionPatchRequest,
+  machineId?: string | null,
+) =>
   apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
     method: "PATCH",
     body,
+    ...(machineId !== undefined && { server: machineId }),
   });
 
+/**
+ * Deletes a Session and its subagent children. A 204 (read as undefined) left nothing behind; a
+ * 200 names the scratchpad and Trace files the server was not allowed to remove — the Session is
+ * deleted either way.
+ */
 export const deleteSession = (sessionId: string) =>
-  apiFetch<void>(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+  apiFetch<SessionDeleteResponse | undefined>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
 
 // The archive page (Settings › Archived chats) -------------------------------------------
 
@@ -1235,19 +1314,19 @@ export const putTelegramBinding = (sessionId: string, body: TelegramBindingPutRe
     { method: "PUT", body },
   );
 
-/** Saves the QQ App ID / App Secret pair only — the same save/enable split as the Feishu PUT. */
-export const putQQBinding = (sessionId: string, body: QQBindingPutRequest) =>
-  apiFetch<QQBindingResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/qq`, {
-    method: "PUT",
-    body,
-  });
-
 /** Saves the Discord bot token only — the same save/enable split as the Telegram PUT. */
 export const putDiscordBinding = (sessionId: string, body: DiscordBindingPutRequest) =>
   apiFetch<DiscordBindingResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messaging/discord`,
     { method: "PUT", body },
   );
+
+/** Saves the QQ App ID / App Secret pair only — the same save/enable split as the Feishu PUT. */
+export const putQQBinding = (sessionId: string, body: QQBindingPutRequest) =>
+  apiFetch<QQBindingResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/qq`, {
+    method: "PUT",
+    body,
+  });
 
 /**
  * Saves the WeChat delivery preferences. No credential rides along: this channel's token
@@ -1265,16 +1344,10 @@ export const setMessagingBindingState = (
   channel: MessagingChannel,
   enabled: boolean,
 ) =>
-  apiFetch<
-    | FeishuBindingResponse
-    | TelegramBindingResponse
-    | QQBindingResponse
-    | WeChatBindingResponse
-    | DiscordBindingResponse
-  >(`/api/sessions/${encodeURIComponent(sessionId)}/messaging/${channel}/state`, {
-    method: "POST",
-    body: { enabled },
-  });
+  apiFetch<FeishuBindingResponse | TelegramBindingResponse | QQBindingResponse | DiscordBindingResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/${channel}/state`,
+    { method: "POST", body: { enabled } },
+  );
 
 /** Feishu credential probe with the form's draft values; omitted fields fall back to the stored binding. */
 export const testFeishuBinding = (sessionId: string, body: FeishuTestRequest) =>
@@ -1283,17 +1356,17 @@ export const testFeishuBinding = (sessionId: string, body: FeishuTestRequest) =>
     { method: "POST", body },
   );
 
-/** Discord credential probe (`GET /users/@me`); success additionally names the bot's @username. */
-export const testDiscordBinding = (sessionId: string, body: DiscordTestRequest) =>
-  apiFetch<DiscordTestResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/discord/test`,
-    { method: "POST", body },
-  );
-
 /** Telegram credential probe (`getMe`); success additionally names the bot's @username. */
 export const testTelegramBinding = (sessionId: string, body: TelegramTestRequest) =>
   apiFetch<TelegramTestResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messaging/telegram/test`,
+    { method: "POST", body },
+  );
+
+/** Discord credential probe (`GET /users/@me`); success additionally names the bot's @username. */
+export const testDiscordBinding = (sessionId: string, body: DiscordTestRequest) =>
+  apiFetch<DiscordTestResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/messaging/discord/test`,
     { method: "POST", body },
   );
 
@@ -1373,7 +1446,7 @@ export const testQQBinding = (sessionId: string, body: QQTestRequest) =>
     body,
   });
 
-/** Short fixed text to the binding's last known chat (409 `<channel>_no_chat` before one exists; on QQ the send can still fail with 502 when no recent QQ message can be replied to, and on WeChat it answers 409 `wechat_needs_recent_message` when the platform will not take a bot message until the user messages the bot again). */
+/** Short fixed text to the binding's last known chat (409 `feishu_no_chat` / `telegram_no_chat` / `qq_no_chat` / `wechat_no_chat` before one exists; on QQ the send can still fail with 502 when no recent QQ message can be replied to, and on WeChat it answers 409 `wechat_needs_recent_message` when the platform will not take a bot message until the user messages the bot again). */
 export const sendMessagingTestMessage = (sessionId: string, channel: MessagingChannel) =>
   apiFetch<MessagingTestMessageResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messaging/${channel}/test-message`,
@@ -1503,6 +1576,28 @@ export const postSteer = (sessionId: string, body: SteerRequest) =>
     method: "POST",
     body,
   });
+
+export interface ChildSessionEntry {
+  sessionId: string;
+  agentId: string | null;
+  spawnedAt: string;
+  turnKey: string;
+  title: string | null;
+  /** The exact `subagent_id` the parent's model was handed for this child; absent when it was never handed one (or from a server that predates it). */
+  subagentId?: string;
+  /** The child's last Task is open in its own Trace (amsp taskRunState); absent from a server that predates it, read as not running. */
+  running?: boolean;
+  /** When the child's last Task began. */
+  taskBeganAt?: string;
+  /** When the child's last Task closed; absent while it is open. */
+  lastTaskEnd?: string;
+}
+
+export const getChildSessions = (sessionId: string, before?: string, machineId?: string | null) =>
+  apiFetch<{ items: ChildSessionEntry[]; nextCursor: string | null }>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/subagents`,
+    { query: { before, limit: 32 }, ...(machineId !== undefined && { server: machineId }) },
+  );
 
 /** Panel message to one subagent child (#272) — a user input on the child, whatever its state: steered mid-run, started on an idle child, resumed when the released session was revived (the child runs at its own Session's thinking level; pin it with patchSession). 404 subagent_gone when nothing can be revived, 409 subagent_busy when the child cannot take it right now. */
 export const messageSubagent = (sessionId: string, childSessionId: string, text: string) =>
@@ -1654,18 +1749,6 @@ const viewerUtcOffsetMinutes = (): string => String(-new Date().getTimezoneOffse
  * whole aggregate. Takes the dashboard's date/agent filter (and its trailing window, when one
  * is on) only — the model filter never applied to errors.
  */
-/**
- * The telemetry buffer (PRFC-0008), admin only: `probes` summarizes per probe, `sessions` per
- * Session; `session` narrows either to one Session. Whole-server, not per Project.
- */
-export const getTelemetry = (params: { view: "probes" | "sessions"; session?: string }) =>
-  apiFetch<TelemetryResponse>("/api/telemetry", {
-    query: { view: params.view, session: params.session },
-  });
-
-/** Empties the telemetry buffer (PRFC-0008), admin only; the switch stays where it is. */
-export const clearTelemetry = () => apiFetch<{ ok: true }>("/api/telemetry", { method: "DELETE" });
-
 export const getUsageErrors = (
   projectId: string,
   params: {
@@ -1727,6 +1810,26 @@ export const clearUsageErrors = (
 export const getUsageModelTotals = (projectId: string) =>
   apiFetch<UsageModelTotals>(`/api/projects/${encodeURIComponent(projectId)}/usage/model-totals`);
 
+/**
+ * One Session's lifetime usage row, priced by the server per tier (null before its first
+ * request): the chat header's cost and its details popover. `server` is the server that records
+ * the Session's usage — omitted or null for this one, a machine's id for a Session on it.
+ */
+export const getSessionUsage = (
+  projectId: string,
+  sessionId: string,
+  server: string | null = null,
+) =>
+  apiFetch<UsageSessionResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/usage/sessions/${encodeURIComponent(sessionId)}`,
+    { server },
+  );
+
+/**
+ * Usage rows of the Project, priced by the server per tier. `server` is the server whose records
+ * to read: omitted or null for this one, a machine's id for that machine's — a Session on a
+ * machine records its usage there, so its row is the machine's to answer.
+ */
 export const getUsage = (
   projectId: string,
   params: {
@@ -1743,8 +1846,10 @@ export const getUsage = (
     provider?: string;
     modelId?: string;
   },
+  server: string | null = null,
 ) =>
   apiFetch<UsageResponse>(`/api/projects/${encodeURIComponent(projectId)}/usage`, {
+    server,
     query: {
       from: params.from,
       to: params.to,
@@ -1779,12 +1884,15 @@ export const getAgentDeletion = (projectId: string, deletionId: string, machineI
     { server: machineId },
   );
 
-/** The open pull request this Session's Workspace is on, or `{ pullRequest: null }`. */
-export const getWorkspacePullRequest = (sessionId: string) =>
-  apiFetch<WorkspacePullRequestResponse>(`/api/sessions/${sessionId}/pull-request`);
-
-export const listWorkspaceFiles = (sessionId: string, path: string) =>
-  apiFetch<WorkspaceFilesResponse>(`/api/sessions/${sessionId}/files`, { query: { path } });
+export const listWorkspaceFiles = (
+  sessionId: string,
+  path: string,
+  machineId: string | null = machineForSession(sessionId),
+) =>
+  apiFetch<WorkspaceFilesResponse>(`/api/sessions/${sessionId}/files`, {
+    server: machineId,
+    query: { path },
+  });
 
 /** File content URL (inline preview / download=1 triggers download; usable directly in <a>/<img>/fetch). */
 /**
@@ -1798,10 +1906,15 @@ export const listWorkspaceFiles = (sessionId: string, path: string) =>
  * resulting failure as "preview not supported for this type", since a file it cannot read
  * is indistinguishable from one it cannot render.
  */
-export const workspaceFileUrl = (sessionId: string, path: string, download = false): string =>
+export const workspaceFileUrl = (
+  sessionId: string,
+  path: string,
+  download = false,
+  machineId: string | null = machineForSession(sessionId),
+): string =>
   apiUrl(
     `/api/sessions/${sessionId}/files/content?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`,
-    machineForSession(sessionId),
+    machineId,
   );
 
 /**
@@ -1817,8 +1930,17 @@ export const workspaceFileUrl = (sessionId: string, path: string, download = fal
  * Falls back server-side to the sandboxed same-origin preview when the deployment has no
  * usable preview origin; `previewIsolated` from /api/me says so in advance.
  */
-export const workspaceFilePreviewUrl = (sessionId: string, path: string): string =>
-  `/api/sessions/${sessionId}/files/preview-redirect?path=${encodeURIComponent(path)}`;
+export const workspaceFilePreviewUrl = (
+  sessionId: string,
+  path: string,
+  machineId: string | null = machineForSession(sessionId),
+): string =>
+  machineId === null
+    ? `/api/sessions/${sessionId}/files/preview-redirect?path=${encodeURIComponent(path)}`
+    : apiUrl(
+        `/api/sessions/${sessionId}/files/content?path=${encodeURIComponent(path)}&preview=1`,
+        machineId,
+      );
 
 /**
  * Opens the file's directory in the machine's own file manager, selecting the file where the
@@ -1826,8 +1948,16 @@ export const workspaceFilePreviewUrl = (sessionId: string, path: string): string
  * was not spawned by a shell and 403 `desktop_shell_only` for a browser session beside one,
  * since it cannot tell that browser from a remote one (see lib/account-menu.ts).
  */
-export const revealWorkspaceFile = (sessionId: string, path: string) =>
-  apiFetch<void>(`/api/sessions/${sessionId}/files/reveal`, { method: "POST", query: { path } });
+export const revealWorkspaceFile = (
+  sessionId: string,
+  path: string,
+  machineId: string | null = machineForSession(sessionId),
+) =>
+  apiFetch<void>(`/api/sessions/${sessionId}/files/reveal`, {
+    server: machineId,
+    method: "POST",
+    query: { path },
+  });
 
 /**
  * Writes a Workspace file whole. `ifVersion` is the marker a previous read returned in its
@@ -1843,8 +1973,10 @@ export const uploadWorkspaceFile = (
   path: string,
   dataBase64: string,
   ifVersion?: string,
+  machineId: string | null = machineForSession(sessionId),
 ): Promise<string | null> =>
   apiFetchWithMeta<void>(`/api/sessions/${sessionId}/files/content`, {
+    server: machineId,
     method: "PUT",
     body: { dataBase64, ifVersion } satisfies FilesWriteRequest,
     query: { path },
@@ -1854,8 +1986,16 @@ export const uploadWorkspaceFile = (
  * Creates one empty text file or one folder. Missing parent directories are made; anything
  * already at the path is refused with 409 `target_exists` and nothing is written.
  */
-export const createWorkspaceEntry = (sessionId: string, body: FilesCreateRequest) =>
-  apiFetch<void>(`/api/sessions/${sessionId}/files/create`, { method: "POST", body });
+export const createWorkspaceEntry = (
+  sessionId: string,
+  body: FilesCreateRequest,
+  machineId: string | null = machineForSession(sessionId),
+) =>
+  apiFetch<void>(`/api/sessions/${sessionId}/files/create`, {
+    server: machineId,
+    method: "POST",
+    body,
+  });
 
 /**
  * Moves or renames a Workspace file or folder. `ifVersion` (see {@link uploadWorkspaceFile})
@@ -1865,16 +2005,30 @@ export const createWorkspaceEntry = (sessionId: string, body: FilesCreateRequest
  * an overwrite, and a folder cannot move into itself. `to`'s parent directory is created when it
  * is missing.
  */
-export const moveWorkspaceFile = (sessionId: string, body: FilesMoveRequest) =>
-  apiFetch<void>(`/api/sessions/${sessionId}/files/move`, { method: "POST", body });
+export const moveWorkspaceFile = (
+  sessionId: string,
+  body: FilesMoveRequest,
+  machineId: string | null = machineForSession(sessionId),
+) =>
+  apiFetch<void>(`/api/sessions/${sessionId}/files/move`, {
+    server: machineId,
+    method: "POST",
+    body,
+  });
 
 /**
  * Deletes a Workspace file. `ifVersion` is the same marker a write carries: with it, a file
  * the Agent rewrote since the panel read it is refused with 409 `file_changed` instead of
  * being removed. Files only — a directory is a 400.
  */
-export const deleteWorkspaceFile = (sessionId: string, path: string, ifVersion?: string) =>
+export const deleteWorkspaceFile = (
+  sessionId: string,
+  path: string,
+  ifVersion?: string,
+  machineId: string | null = machineForSession(sessionId),
+) =>
   apiFetch<void>(`/api/sessions/${sessionId}/files/content`, {
+    server: machineId,
     method: "DELETE",
     query: { path, ifVersion },
   });
@@ -1885,8 +2039,15 @@ export const deleteWorkspaceFile = (sessionId: string, path: string, ifVersion?:
  * hits are then the most relevant ones rather than all of them. An empty query is a 400 — the
  * caller decides what an empty search box shows, and it is never "every file".
  */
-export const searchWorkspaceFiles = (sessionId: string, q: string) =>
-  apiFetch<WorkspaceSearchResponse>(`/api/sessions/${sessionId}/files/search`, { query: { q } });
+export const searchWorkspaceFiles = (
+  sessionId: string,
+  q: string,
+  machineId: string | null = machineForSession(sessionId),
+) =>
+  apiFetch<WorkspaceSearchResponse>(`/api/sessions/${sessionId}/files/search`, {
+    server: machineId,
+    query: { q },
+  });
 
 // Workspace files by directory ----------------------------------------------------------------
 
@@ -2079,39 +2240,102 @@ export const getAgentPlugins = (projectId: string, agentId: string, machineId: s
     { server: machineId },
   ).then((r) => installedOn(r, machineId));
 
-/** With `machineId`, installs from THAT machine's library onto its Agent. */
+/**
+ * With `machineId`, installs from THAT machine's library onto its Agent. A plugin that also ships
+ * server modules brings them along on that server (`moduleActions` says how), unless
+ * `skipModules` — what a machine's Agent is sent, since the hub keeps that machine's plugin list.
+ */
 export const installAgentPlugins = (
   projectId: string,
   agentId: string,
   names: string[],
   machineId: string | null,
+  { skipModules = false }: { skipModules?: boolean } = {},
 ) =>
   apiFetch<AgentPluginsInstallResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/plugins`,
-    { method: "POST", body: { names } satisfies PluginInstallRequest, server: machineId },
+    {
+      method: "POST",
+      body: (skipModules ? { names, skipModules } : { names }) satisfies PluginInstallRequest,
+      server: machineId,
+    },
   ).then((r) => installedOn(r, machineId));
 
 /**
+ * A library plugin's server module, asked for by hand (any member): the server enables it, or
+ * asks the administrator to, by the rule an install applies. 404 `unknown_plugin`, 400
+ * `no_server_module`.
+ */
+export const askPluginModule = (projectId: string, plugin: string) =>
+  apiFetch<PluginModuleAskResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/plugins/modules`,
+    { method: "POST", body: { plugin } satisfies PluginModuleAskRequest },
+  );
+
+/**
+ * A member's 「安装到 Agent」 of a plugin that is not on the server yet: a request for the
+ * administrator, who installs it on the server. 409 `plugin_on_server` when it is there already.
+ */
+export const askPluginPackage = (projectId: string, pkg: string, agentId: string | null) =>
+  apiFetch<PluginModuleAskResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/plugins/modules`,
+    {
+      method: "POST",
+      body: (agentId !== null
+        ? { package: pkg, agentId }
+        : { package: pkg }) satisfies PluginModuleAskRequest,
+    },
+  );
+
+/**
  * Uninstalls a whole plugin from the Agent on its server, in one request (Project owner): its
- * workbenches, its MCP server entries, its hook package and its Skills. The answer lists what was
- * removed, and `failed` what could not be (the rest is removed regardless). 404
- * `plugin_not_installed` when the Agent carries nothing of it; any other 404 is a server older
- * than the route.
+ * workbenches, its MCP server entries, its hook package and its Skills. The workbenches' data
+ * folders stay (`keptData`) unless `deleteData`. The answer lists what was removed, and `failed`
+ * what could not be (the rest is removed regardless). 404 `plugin_not_installed` when the Agent
+ * carries nothing of it; any other 404 is a server older than the route.
  */
 export const uninstallAgentPlugin = (
   projectId: string,
   agentId: string,
   name: string,
   machineId: string | null,
+  deleteData = false,
 ) =>
   apiFetch<PluginUninstallResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
       `/plugins/${encodeURIComponent(name)}`,
-    { method: "DELETE", server: machineId },
+    { method: "DELETE", server: machineId, query: { deleteData: deleteData ? "1" : undefined } },
   );
 
-/** Plugin index (available to any logged-in user): the merged index of every configured registry. */
-export const getPluginIndex = () => apiFetch<PluginIndexEntry[]>("/api/plugins/registry");
+/**
+ * The data folders the plugin's workbenches keep on the Agent, measured, for the uninstall
+ * confirm (Project members). A 404 `not_found` is a server older than the rule that an uninstall
+ * keeps them: its uninstall deletes them.
+ */
+export const getAgentPluginData = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  machineId: string | null,
+) =>
+  apiFetch<PluginDataResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
+      `/plugins/${encodeURIComponent(name)}/data`,
+    { server: machineId },
+  );
+
+/**
+ * Plugin index (available to any logged-in user): the merged index of every configured registry;
+ * with `machineId`, THAT machine's (its own sources), its icons re-rooted onto it.
+ */
+export const getPluginIndex = (machineId: string | null = null) =>
+  apiFetch<PluginIndexResponse>("/api/plugins/registry", { server: machineId }).then((r) => ({
+    ...r,
+    plugins: iconsOn(r.plugins, machineId),
+  }));
+
+/** The market's curation (any logged-in user): the selected plugins, which may lead, and the art. */
+export const getPluginMarket = () => apiFetch<PluginMarketResponse>("/api/plugins/market");
 
 /** Languages plugins contributed; the grammars themselves are fetched by the highlighter. */
 export const getLanguages = () => apiFetch<LanguageIndexResponse>("/api/languages");
@@ -2150,15 +2374,11 @@ export const themePackFileUrl = (id: string, file: string, v: string): string =>
     .map(encodeURIComponent)
     .join("/")}?v=${encodeURIComponent(v)}`;
 
-/** An index entry's README.md, read from the package on this server; `readme` is null when the package is not here or has none. */
-export const getPluginReadme = (name: string) =>
-  apiFetch<PluginReadmeResponse>(`/api/plugins/registry/readme?name=${encodeURIComponent(name)}`);
-
-/** Every content the index lists under one name, for its detail page. */
-export const getPluginContents = (name: string) =>
-  apiFetch<PluginContentsResponse>(
-    `/api/plugins/registry/contents?name=${encodeURIComponent(name)}`,
-  );
+/** An index entry's README.md, read from the package on this server (or on `machineId`); `readme` is null when the package is not there or has none. */
+export const getPluginReadme = (name: string, machineId: string | null = null) =>
+  apiFetch<PluginReadmeResponse>(`/api/plugins/registry/readme?name=${encodeURIComponent(name)}`, {
+    server: machineId,
+  });
 
 export const getAgentSkills = (projectId: string, agentId: string, machineId: string | null) =>
   apiFetch<AgentSkillsResponse>(
@@ -2269,114 +2489,6 @@ export const removeAgentSkill = (
     { method: "DELETE", server: machineId },
   );
 
-// Benchmarks (scores, manual creation and deletion) -------------------------------------------
-// Benchmarks sit at the Project level, beside agents rather than under one: a Benchmark can
-// evaluate many agents, so no agent id travels in these paths.
-
-/**
- * A Project's Benchmarks as ONE server holds them. A `benchmarks/` directory is written on
- * whichever machine created or evaluated the Benchmark, so the Evaluation Center asks this
- * server and each machine it holds, then merges the answers (lib/benchmark-merge.ts). The path
- * is not Session-scoped, so nothing about it can be routed from an id — the machine is passed.
- */
-export const listBenchmarks = (projectId: string, machineId: string | null) =>
-  apiFetch<BenchmarksResponse>(`/api/projects/${encodeURIComponent(projectId)}/benchmarks`, {
-    server: machineId,
-  });
-
-export const listBenchmarkCases = (
-  projectId: string,
-  benchmarkId: string,
-  machineId: string | null,
-) =>
-  apiFetch<BenchmarkCasesResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}` +
-      `/cases`,
-    { server: machineId },
-  );
-
-/** Creates a Benchmark by hand (owner only); the server writes the on-disk layout. 409 `benchmark_exists` on a taken id. */
-export const createBenchmark = (projectId: string, body: BenchmarkCreateRequest) =>
-  apiFetch<BenchmarkCreateResponse>(`/api/projects/${encodeURIComponent(projectId)}/benchmarks`, {
-    method: "POST",
-    body,
-  });
-
-/** Removes a Benchmark directory whole — cases, config and scoreboard (owner only; 204). */
-export const deleteBenchmark = (projectId: string, benchmarkId: string) =>
-  apiFetch<void>(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}`,
-    { method: "DELETE" },
-  );
-
-/** Imports a Benchmark package from a zip (base64; any member); 409 `benchmark_exists` on a taken id unless overwrite; 201 returns the Benchmark as listed. */
-export const importBenchmarkArchive = (projectId: string, body: BenchmarkArchiveImportRequest) =>
-  apiFetch<BenchmarkArchiveImportResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/archive`,
-    { method: "POST", body },
-  );
-
-/**
- * Download URL of a published Benchmark's package (a zip; the server names it `<id>-v<version>.zip`
- * in Content-Disposition), from the machine holding the copy — null for this server. The export
- * round-trips through importBenchmarkArchive.
- */
-export const benchmarkArchiveUrl = (
-  projectId: string,
-  benchmarkId: string,
-  machineId: string | null,
-): string =>
-  apiUrl(
-    `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}/archive`,
-    machineId,
-  );
-
-const benchmarkCaseFilesPath = (
-  projectId: string,
-  benchmarkId: string,
-  caseId: string,
-  material: CaseMaterial,
-) =>
-  `/api/projects/${encodeURIComponent(projectId)}/benchmarks/${encodeURIComponent(benchmarkId)}` +
-  `/cases/${encodeURIComponent(caseId)}` +
-  `${material === "rubric" ? "/rubric" : ""}/files`;
-
-export const listBenchmarkCaseFiles = (
-  projectId: string,
-  benchmarkId: string,
-  caseId: string,
-  path: string,
-  material: CaseMaterial,
-  machineId: string | null,
-) =>
-  apiFetch<WorkspaceFilesResponse>(
-    benchmarkCaseFilesPath(projectId, benchmarkId, caseId, material),
-    { query: { path }, server: machineId },
-  );
-
-export const benchmarkCaseFileUrl = (
-  projectId: string,
-  benchmarkId: string,
-  caseId: string,
-  path: string,
-  material: CaseMaterial,
-  options: { download?: boolean; preview?: boolean; machineId: string | null },
-): string => {
-  const base = `${benchmarkCaseFilesPath(
-    projectId,
-    benchmarkId,
-    caseId,
-    material,
-  )}/content?path=${encodeURIComponent(path)}`;
-  return (
-    // A browser-followed URL (an <img> src, a download link), so the proxy prefix has to be
-    // IN it — there is no request here for a routing rule to act on.
-    apiUrl(base, options.machineId) +
-    (options.download ? "&download=1" : "") +
-    (options.preview && !options.download ? "&preview=1" : "")
-  );
-};
-
 // An Agent's own avatar (agent_state/avatar.<ext>) ---------------------------------------------
 
 const agentAvatarPath = (projectId: string, agentId: string) =>
@@ -2468,7 +2580,7 @@ export const probeMachines = (projectId: string) =>
  */
 /**
  * Brings machines into use — install or update if needed, start, connect, sync — as one
- * queued batch (202). `refused` names the ones that could be turned down without reaching them.
+ * queued batch (202). `refused` names the ones that could be turned down without any ssh.
  * `replaceProgram` answers a job that came back asking for it.
  */
 export const useMachines = (projectId: string, machineIds: string[], replaceProgram = false) =>
@@ -2479,44 +2591,44 @@ export const useMachines = (projectId: string, machineIds: string[], replaceProg
       : { machines: machineIds },
   });
 
-const definitionsPath = (projectId: string, kind: string) =>
-  `/api/projects/${encodeURIComponent(projectId)}/machines/kinds/${encodeURIComponent(kind)}/definitions`;
-
-/** Defines a machine of a kind by hand (an ssh Host block, a container); answers the list, which now names it (201). */
-export const defineMachine = (
-  projectId: string,
-  kind: string,
-  name: string,
-  values: Record<string, unknown>,
-) =>
-  apiFetch<MachinesResponse>(definitionsPath(projectId, kind), {
+/**
+ * Puts machines in this Project's list without installing anything there; each gets a card whose
+ * one thing to do is enabling it. `refused` names the ones turned down (not in the ssh config, or
+ * this server's own machine).
+ */
+export const addMachines = (projectId: string, machineIds: string[]) =>
+  apiFetch<MachinesUseResponse>(`/api/projects/${encodeURIComponent(projectId)}/machines/add`, {
     method: "POST",
-    body: { name, values },
+    body: { machines: machineIds },
   });
 
-/** A definition read back, and whether it may be rewritten (a hand-written ssh block may not). */
-export const getMachineDefinition = (projectId: string, kind: string, name: string) =>
-  apiFetch<MachineDefinitionResponse>(
-    `${definitionsPath(projectId, kind)}/${encodeURIComponent(name)}`,
+/** Every host in this server's ssh config with what its own block says: the add dialog's rows. */
+export const getSshHosts = (projectId: string) =>
+  apiFetch<SshHostsResponse>(`/api/projects/${encodeURIComponent(projectId)}/machines/ssh-hosts`);
+
+/** Appends a host block to this server's ~/.ssh/config; answers the machines list, which now names it (201). */
+export const addSshHost = (projectId: string, host: SshHostRequest) =>
+  apiFetch<MachinesResponse>(`/api/projects/${encodeURIComponent(projectId)}/machines/ssh-hosts`, {
+    method: "POST",
+    body: host,
+  });
+
+/** A host's ssh block read back, and whether this app wrote it (only then may it be rewritten). */
+export const getSshHost = (projectId: string, alias: string) =>
+  apiFetch<SshHostResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/machines/ssh-hosts/${encodeURIComponent(alias)}`,
   );
 
-/** Rewrites a definition; the name stays. Answers the machines list. */
-export const updateMachineDefinition = (
+/** Rewrites a block this app wrote; answers the machines list. */
+export const updateSshHost = (
   projectId: string,
-  kind: string,
-  name: string,
-  values: Record<string, unknown>,
+  alias: string,
+  host: Omit<SshHostRequest, "alias">,
 ) =>
-  apiFetch<MachinesResponse>(`${definitionsPath(projectId, kind)}/${encodeURIComponent(name)}`, {
-    method: "PUT",
-    body: { values },
-  });
-
-/** Forgets a definition the server keeps (a container's); nothing over there is removed. */
-export const forgetMachineDefinition = (projectId: string, kind: string, name: string) =>
-  apiFetch<MachinesResponse>(`${definitionsPath(projectId, kind)}/${encodeURIComponent(name)}`, {
-    method: "DELETE",
-  });
+  apiFetch<MachinesResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/machines/ssh-hosts/${encodeURIComponent(alias)}`,
+    { method: "PUT", body: host },
+  );
 
 /**
  * Deletes machines from this Project: connections dropped, Project membership released. The
@@ -2527,24 +2639,6 @@ export const stopUsingMachines = (projectId: string, machineIds: string[]) =>
     method: "POST",
     body: { machines: machineIds },
   });
-
-// Port forwarding (admin only) ---------------------------------------------------------
-//
-// Always THIS server's: a forward is a listener on the server the browser is talking to,
-// reaching into a machine — never a request for that machine's own server to answer.
-
-/** A Workspace's forwards (`workspace` given) or every forward of a machine, with what is known of each. */
-export const listPortForwards = (machineId: string, workspace?: string) =>
-  apiFetch<PortForwardsResponse>(
-    `/api/port-forwards?machine=${encodeURIComponent(machineId)}` +
-      (workspace === undefined ? "" : `&workspace=${encodeURIComponent(workspace)}`),
-  );
-
-export const createPortForward = (forward: PortForwardCreateRequest) =>
-  apiFetch<PortForwardInfo>("/api/port-forwards", { method: "POST", body: forward });
-
-export const deletePortForward = (id: string) =>
-  apiFetch<void>(`/api/port-forwards/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 export const installOnMachine = (projectId: string, machineId: string, replaceProgram = false) =>
   apiFetch<MachinesResponse>(
@@ -2562,17 +2656,27 @@ export const connectMachine = (projectId: string, machineId: string) =>
     { method: "POST", body: {} },
   );
 
+/**
+ * Retry while the server brings a machine back: its next attempt now, or a new streak after the
+ * automatic attempts stopped (200, the list — not a job).
+ */
+export const reconnectMachine = (projectId: string, machineId: string) =>
+  apiFetch<MachinesResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/machines/${encodeURIComponent(machineId)}/reconnect`,
+    { method: "POST", body: {} },
+  );
+
+/** Stop retrying: the server stops bringing that machine back until a Retry (200, the list). */
+export const stopReconnectingMachine = (projectId: string, machineId: string) =>
+  apiFetch<MachinesResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/machines/${encodeURIComponent(machineId)}/stop-reconnecting`,
+    { method: "POST", body: {} },
+  );
+
 /** Restarts that machine's server so what runs there matches what is on its disk (202, a job). */
 export const restartMachine = (projectId: string, machineId: string) =>
   apiFetch<MachinesResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/machines/${encodeURIComponent(machineId)}/restart`,
-    { method: "POST", body: {} },
-  );
-
-/** Drops the tunnel; the remote server keeps running. */
-export const disconnectMachine = (projectId: string, machineId: string) =>
-  apiFetch<MachinesResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/machines/${encodeURIComponent(machineId)}/disconnect`,
     { method: "POST", body: {} },
   );
 
@@ -2643,30 +2747,6 @@ export const startUpdateJob = () =>
 export const restartServer = () =>
   apiFetch<RestartResponse>("/api/version/restart", { method: "POST", body: {} });
 
-/** Drops a machine from this Project. The install stays — another Project may be using it. */
-export const releaseMachine = (projectId: string, machineId: string) =>
-  apiFetch<MachinesResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/machines/${encodeURIComponent(machineId)}/release`,
-    { method: "POST", body: {} },
-  );
-
-/**
- * Retry while the server brings a machine back: its next attempt now, or a new streak after the
- * automatic attempts stopped (200, the list — not a job).
- */
-export const reconnectMachine = (projectId: string, machineId: string) =>
-  apiFetch<MachinesResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/machines/${encodeURIComponent(machineId)}/reconnect`,
-    { method: "POST", body: {} },
-  );
-
-/** Stop retrying: the server stops bringing that machine back until a Retry (200, the list). */
-export const stopReconnectingMachine = (projectId: string, machineId: string) =>
-  apiFetch<MachinesResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/machines/${encodeURIComponent(machineId)}/stop-reconnecting`,
-    { method: "POST", body: {} },
-  );
-
 // Desktop client update (desktop-shell sessions only) ----------------------------------
 
 export const getDesktopUpdate = () => apiFetch<DesktopUpdateStatusResponse>("/api/desktop/update");
@@ -2697,45 +2777,21 @@ const orgBase = (projectId: string, orgId?: string) =>
     orgId === undefined ? "" : `/${encodeURIComponent(orgId)}`
   }`;
 
-/**
- * The Project's organizations, from this server. One whose shared workspace is on a machine
- * RUNS there and says so (`machineId`); that is remembered (lib/org-machines.ts), which is what
- * routes every organization-scoped call below without any of them naming a machine. Passing
- * `machineId` asks that machine directly instead (the status bar's company field, when the
- * Session it is on lives there; the org pages themselves stay on this server).
- */
-export const listOrganizations = (projectId: string, machineId?: string | null) =>
-  apiFetch<OrganizationsResponse>(orgBase(projectId), { server: machineId ?? null });
+export const listOrganizations = (projectId: string) =>
+  apiFetch<OrganizationsResponse>(orgBase(projectId));
+
+export const createOrganization = (projectId: string, body: OrganizationCreateRequest) =>
+  apiFetch<OrganizationDetail>(orgBase(projectId), { method: "POST", body });
 
 /**
- * Creates the organization in this Project. With `workspaceMachine` it is created ON that
- * machine — its Agents and Sessions are there — and mirrored here; where it runs (and so where
- * its CEO desk Session is, which is what opens next) is remembered before the caller navigates.
+ * A semantic id for a display name — a Project's, an Agent's, an organization's or a channel's,
+ * by `kind` — from the default model of the Project in the path, with an ASCII fallback and a
+ * dated placeholder behind it.
  */
-export const createOrganization = async (projectId: string, body: OrganizationCreateRequest) => {
-  const detail = await apiFetch<OrganizationDetail>(orgBase(projectId), { method: "POST", body });
-  rememberOrgMachine(projectId, detail.orgId, detail.machineId ?? null);
-  // This answer came from here, not through the machine, so the Sessions it names (the CEO
-  // desk) are recorded by hand — the client only does it for answers a machine gave.
-  rememberSessionsIn(detail, detail.machineId ?? null);
-  return detail;
-};
-
-/**
- * A semantic id for a display name — a Project's, an Agent's, a Benchmark's, an organization's or
- * a channel's, by `kind` — from the default model of the Project in the path, with an ASCII
- * fallback and a dated placeholder behind it. `machineId` asks the server the thing will live on
- * (an organization's machine); null is this one.
- */
-export const suggestSemanticId = (
-  projectId: string,
-  body: SemanticIdSuggestRequest,
-  machineId: string | null = null,
-) =>
+export const suggestSemanticId = (projectId: string, body: SemanticIdSuggestRequest) =>
   apiFetch<SemanticIdSuggestResponse>(`/api/projects/${encodeURIComponent(projectId)}/suggest-id`, {
     method: "POST",
     body,
-    server: machineId,
   });
 
 export const getOrganization = (projectId: string, orgId: string) =>
@@ -2769,96 +2825,6 @@ export const deleteOrganization = (
 
 export const getOrgChart = (projectId: string, orgId: string) =>
   apiFetch<OrgChartResponse>(`${orgBase(projectId, orgId)}/chart`);
-
-/**
- * An organization's roadmaps, from the company-roadmaps plugin's own route (present only while
- * that plugin is, which is when the roadmaps page is contributed). The shape is the plugin's;
- * only the fields the sidebar and the channel page read are typed (features/company/roadmaps.ts).
- */
-export const listOrgRoadmaps = (
-  projectId: string,
-  orgId: string,
-  filter: { channel?: string; status?: string; items?: boolean } = {},
-) => {
-  const q = new URLSearchParams();
-  if (filter.channel !== undefined) q.set("channel", filter.channel);
-  if (filter.status !== undefined) q.set("status", filter.status);
-  // A list read for its rows asks for no items: the sidebar and a room's column never look at
-  // them, and an organization's every brief in one answer is what a hub kept re-reading.
-  if (filter.items === false) q.set("items", "0");
-  const qs = q.toString();
-  return apiFetch<{ roadmaps: OrgRoadmapItem[] }>(
-    `${orgBase(projectId, orgId)}/roadmaps${qs === "" ? "" : `?${qs}`}`,
-  );
-};
-
-/** What the web app reads of one roadmap (the plugin answers more). */
-export interface OrgRoadmapItem {
-  number: number;
-  name: string;
-  status: string;
-  channelId: string | null;
-  createdAt: string;
-  events?: ReadonlyArray<{ at: string }>;
-}
-
-/** One item of a roadmap's draft: a proposal it delegates, or a roadmap it derives. */
-export type OrgRoadmapDraftItem =
-  | {
-      key: string;
-      kind: "proposal";
-      title: string;
-      brief: string;
-      owner: string;
-      /** An existing proposal the roadmap took in as it is (adopted). */
-      proposal?: number;
-    }
-  | { key: string; kind: "roadmap"; title: string; brief: string; employees: string[] };
-
-/** Who gave one of a proposal item's approvals, and when. */
-export interface OrgRoadmapApproval {
-  by: string;
-  at: string;
-}
-
-/** What an establishment did with one item (the plugin's delegation record, as far as the room's column reads it). */
-export interface OrgRoadmapDelegation {
-  key: string;
-  owner: string;
-  /** The derived roadmap's number (a roadmap item). */
-  child: number | null;
-  /** The proposal linked back (a proposal item). */
-  proposal?: number;
-  /** A brief waits for its two approvals; absent on lines written before that gate, which read as delegated. */
-  stage?: "brief" | "delegated";
-  /** The approvals given, by role (`moderator` and `member` unless the organization binds other roles). */
-  approvals?: Record<string, OrgRoadmapApproval>;
-}
-
-/** One roadmap as the room's column reads it: the list row plus its moderator, body and items. */
-export interface OrgRoadmapDetail extends OrgRoadmapItem {
-  moderator: string | null;
-  body: string;
-  items: OrgRoadmapDraftItem[];
-  delegations: Record<string, OrgRoadmapDelegation>;
-}
-
-export const getOrgRoadmap = (projectId: string, orgId: string, number: number) =>
-  apiFetch<OrgRoadmapDetail>(`${orgBase(projectId, orgId)}/roadmaps/${number}`);
-
-/** An approval of one proposal item's brief, in the role the server finds for the caller (the `roadmap.item.approve` Action). */
-export const approveOrgRoadmapItem = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  key: string,
-) =>
-  actionResult<{ roadmap: OrgRoadmapDetail; hints: string[] }>(
-    projectId,
-    orgId,
-    "roadmap.item.approve",
-    `item:${number}/${key}`,
-  );
 
 export const hireOrgEmployee = (projectId: string, orgId: string, body: OrgHireRequest) =>
   apiFetch<OrgEmployeeItem>(`${orgBase(projectId, orgId)}/employees`, { method: "POST", body });
@@ -2925,6 +2891,18 @@ export const putOrgHandbook = (projectId: string, orgId: string, content: string
 /** A handbook file's URL: the path is relative to `handbook/`, so each segment is encoded and the `/` between them kept. */
 const handbookFileUrl = (projectId: string, orgId: string, path: string) =>
   `${orgBase(projectId, orgId)}/handbook/files/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+/**
+ * A file cited in the organization's messages, by the path as written: the server serves it only
+ * from the organization's handbook and workspaces. An `<img>`, a PDF frame and a fetch can use it.
+ */
+export const orgCitedFileUrl = (
+  projectId: string,
+  orgId: string,
+  path: string,
+  download = false,
+): string =>
+  `${orgBase(projectId, orgId)}/file?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
 
 export const listOrgHandbookFiles = (projectId: string, orgId: string) =>
   apiFetch<OrgHandbookFilesResponse>(`${orgBase(projectId, orgId)}/handbook/files`);
@@ -3159,7 +3137,7 @@ export const openPrivacySettings = (pane: DesktopPrivacyPane) =>
 export const openDesktopWindow = () =>
   apiFetch<void>("/api/desktop/window", { method: "POST", body: {}, server: null });
 
-// ---- Workbenches (an Agent's own extension packages, served as tabs beside the chat) ----
+// ---- Workbenches (an Agent's own extension packages, opened as its apps) ----
 const workbenchesBase = (projectId: string, agentId: string) =>
   `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/workbenches`;
 /**
@@ -3172,16 +3150,40 @@ export const getWorkbenches = (projectId: string, agentId: string, machineId: st
     server: machineId,
   }).then((r) => ({ ...r, workbenches: iconsOn(r.workbenches, machineId) }));
 /**
- * The rows of the Agent's sidebar list: a shortcut for each workbench that runs, has a tab and is
- * not hidden from the sidebar, read from the files without compiling anything. Null from a server
- * older than the setting, which ignores `view` and answers the full list: everything it lists
- * is shown there.
+ * One workbench in the list's shape, loading that one alone: a page opened on its own (the App
+ * Center's window, the full page) waits for its own compile, not for every workbench of the
+ * Agent. A server older than `id` ignores it and answers the full list, so callers still pick
+ * the workbench out by id.
  */
-export const getSidebarApps = (projectId: string, agentId: string, machineId: string | null) =>
+export const getWorkbench = (
+  projectId: string,
+  agentId: string,
+  workbenchId: string,
+  machineId: string | null,
+) =>
+  apiFetch<WorkbenchesResponse>(
+    `${workbenchesBase(projectId, agentId)}?${new URLSearchParams({ id: workbenchId })}`,
+    { server: machineId },
+  ).then((r) => ({ ...r, workbenches: iconsOn(r.workbenches, machineId) }));
+/**
+ * The rows of the Agent's sidebar list: a shortcut for each workbench that runs, has a tab and is
+ * not hidden from the sidebar, read from the files without compiling anything. A server older
+ * than the setting ignores `view` and answers the full list (`workbenches`): everything it lists
+ * that runs and has a page is shown there.
+ */
+export const getSidebarApps = (
+  projectId: string,
+  agentId: string,
+  machineId: string | null,
+): Promise<{ apps: AppCenterShortcut[] } | { workbenches: WorkbenchesResponse }> =>
   apiFetch<WorkbenchSidebarResponse | WorkbenchesResponse>(
     `${workbenchesBase(projectId, agentId)}?view=sidebar`,
     { server: machineId },
-  ).then((r) => ("apps" in r ? iconsOn(r.apps, machineId) : null));
+  ).then((r) =>
+    "apps" in r
+      ? { apps: iconsOn(r.apps, machineId) }
+      : { workbenches: { ...r, workbenches: iconsOn(r.workbenches, machineId) } },
+  );
 /** The Agent-wide switch (Project owner): off, none of the Agent's workbenches runs. */
 export const setWorkbenchesEnabled = (
   projectId: string,
@@ -3273,41 +3275,8 @@ export const removeWorkbench = (
     method: "DELETE",
     server: machineId,
   });
-// ---- Agent packages (an Agent's definition to a gist and back) ----
-export const getAgentPackage = (projectId: string, agentId: string) =>
-  apiFetch<AgentPackageResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/package`,
-  );
-/** Owner only; `gistId` updates that gist instead of creating one. */
-export const publishAgentPackage = (
-  projectId: string,
-  agentId: string,
-  body: { gistId?: string; public: boolean },
-) =>
-  apiFetch<AgentPackagePublishResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/package/publish`,
-    { method: "POST", body },
-  );
 /**
- * Reads and validates a source as a package; writes nothing. A source is a gist link or id,
- * `npm:<name>[@version]`, a GitHub repository or release URL, `github:o/r[#ref]`, a git URL,
- * or an http(s) URL of a tarball; `kind` forces one reading.
- */
-export const previewAgentPackage = (source: string, kind?: AgentPackageSourceKind) =>
-  apiFetch<AgentPackagePreviewResponse>("/api/agent-packages/preview", {
-    method: "POST",
-    body: { source, ...(kind === undefined ? {} : { kind }) },
-  });
-/** Owner only: installs the source as a new Agent of the Project. */
-export const installAgentPackage = (body: {
-  source: string;
-  kind?: AgentPackageSourceKind;
-  projectId: string;
-  agentId: string;
-}) => apiFetch<{ agentId: string }>("/api/agent-packages/install", { method: "POST", body });
-
-/**
- * The sidebar setting (any member): `false` writes the installation's `.hidden-from-sidebar`
+ * The legacy installation setting (any member): `false` writes its `.hidden-from-sidebar`
  * marker, `true` removes it. Nothing reloads and no version is recorded.
  */
 export const setWorkbenchSidebar = (
@@ -3339,10 +3308,13 @@ export const setWorkbenchAppCenter = (
  * it is THAT machine's list, read through this server's proxy, its icons re-rooted onto it; the
  * arrangement that counts is always this server's.
  */
-export const getAppCenter = (projectId: string, machineId: string | null = null) =>
-  apiFetch<AppCenterResponse>(`/api/projects/${encodeURIComponent(projectId)}/app-center`, {
-    server: machineId,
-  }).then((r) => ({ ...r, shortcuts: iconsOn(r.shortcuts, machineId) }));
+export const getAppCenter = (projectId: string, machineId: string | null = null, hidden = false) =>
+  apiFetch<AppCenterResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/app-center${hidden ? "/hidden" : ""}`,
+    {
+      server: machineId,
+    },
+  ).then((r) => ({ ...r, shortcuts: iconsOn(r.shortcuts, machineId) }));
 /** Stores the viewer's arrangement of the Project's App Center; null restores the server's order. */
 export const putAppCenterLayout = (projectId: string, layout: AppCenterLayout | null) =>
   apiFetch<AppCenterLayoutResponse>(
@@ -3375,43 +3347,145 @@ export const putInstalledPlugins = (projectId: string, plugins: readonly string[
  * own table. The machines that will run it install it — this server npm-installs it into its
  * data root unless the build ships it, and only when it runs it itself — then the App is
  * re-assembled. Slow for a cold registry fetch.
+ *
+ * `server` is the server that installs: null for this one, or a machine's id to send the request
+ * through that machine's tunnel, so the package lands in that machine's own library. A link is
+ * installed only by the server it is sent to, which is why the import dialog sends it there
+ * rather than naming the machine in `machineId`.
  */
 export const installPlugin = (
   projectId: string,
   specifier: string,
   machineId: string | null = null,
+  server: string | null = null,
 ) =>
   apiFetch<InstalledPluginsResponse>(pluginsPath(projectId), {
     method: "POST",
     body: machineId === null ? { specifier } : { specifier, machineId },
+    ...(server !== null ? { server } : {}),
   });
 
 /** How a channel install reports its download as it arrives: bytes so far, the total when known. */
 export type InstallProgressListener = (received: number, total: number | null) => void;
 
 /**
+ * A step of a server install as its stream reports it: the registry asked about a name before it
+ * installs, a source being tried, or the App re-assembling.
+ */
+export type InstallStage =
+  | { stage: "checking" }
+  | { stage: "installing"; source: "registry" | "link" | "channel" | "offline" }
+  | { stage: "loading" };
+
+/**
  * The same install as {@link installPlugin}, read as it arrives: the server answers a
- * `text/event-stream` whose `download` events carry the channel's bytes on their way in, `npm`
- * fires once the bytes are in and npm takes over, and `result` carries the finished list. An
- * `error` event carries the status the JSON answer would have had, and is raised as an
- * {@link ApiError} — a stream that ends with no `result` is a lost connection.
+ * `text/event-stream` that opens with `npm`, says the registry check, each source it tries and the
+ * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, says
+ * what it does in the server's own words as `log` events (one `{ line }` each), and ends with
+ * `result`, the finished list (a `ping` keeps a long install's stream alive). An `error` event
+ * carries the status the JSON answer would have had, and is raised as an {@link ApiError} — a
+ * stream that ends with no `result` is a lost connection.
  */
 export const installPluginStream = async (
   projectId: string,
   specifier: string,
   machineId: string | null,
   onProgress: InstallProgressListener,
+  onStage?: (stage: InstallStage) => void,
+  onLog?: (line: string) => void,
+  cancel?: {
+    /** The run's id, minted here, so {@link cancelPluginInstall} can name it. */
+    run: string;
+    /** The server can (still) cancel it, or no longer can: past its commit point. */
+    onRun?: (run: InstallRunState) => void;
+    /**
+     * Aborting it asks the server to cancel the run — again while the server has not registered
+     * it yet — and the stream then ends as the server says: 409 `install_cancelled` once rolled
+     * back, or the install's result when it was past its commit point.
+     */
+    signal?: AbortSignal;
+  },
+): Promise<InstalledPluginsResponse> => {
+  const settled = cancelOnAbort(cancel?.signal, () => cancelPluginInstall(projectId, cancel!.run));
+  try {
+    return await readInstallStream(
+      projectId,
+      specifier,
+      machineId,
+      onProgress,
+      onStage,
+      onLog,
+      cancel,
+    );
+  } finally {
+    settled();
+  }
+};
+
+/** How often a cancel that found no run yet (the server has not registered it) is asked again. */
+const CANCEL_RETRY_MS = 500;
+
+/**
+ * Asks `cancel` once `signal` aborts, again on 404 `install_not_found` until the install has
+ * settled — what the returned function says, and stops listening.
+ */
+function cancelOnAbort(signal: AbortSignal | undefined, cancel: () => Promise<unknown>) {
+  if (signal === undefined) return () => {};
+  let settled = false;
+  const ask = async () => {
+    while (!settled) {
+      try {
+        await cancel();
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError && e.code === "install_not_found")) return;
+        await new Promise((resolve) => setTimeout(resolve, CANCEL_RETRY_MS));
+      }
+    }
+  };
+  const onAbort = () => void ask();
+  if (signal.aborted) onAbort();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  return () => {
+    settled = true;
+    signal.removeEventListener("abort", onAbort);
+  };
+}
+
+const readInstallStream = async (
+  projectId: string,
+  specifier: string,
+  machineId: string | null,
+  onProgress: InstallProgressListener,
+  onStage: ((stage: InstallStage) => void) | undefined,
+  onLog: ((line: string) => void) | undefined,
+  cancel: { run: string; onRun?: (run: InstallRunState) => void } | undefined,
 ): Promise<InstalledPluginsResponse> => {
   const response = await apiFetchStream(pluginsPath(projectId), {
     method: "POST",
-    body: machineId === null ? { specifier } : { specifier, machineId },
+    body: {
+      specifier,
+      ...(machineId === null ? {} : { machineId }),
+      ...(cancel !== undefined ? { run: cancel.run } : {}),
+    },
     headers: { accept: "text/event-stream" },
   });
   for await (const { event, data } of sseEvents(response)) {
     if (event === "result") return JSON.parse(data) as InstalledPluginsResponse;
-    if (event === "download") {
+    if (event === "run") {
+      // A server older than cancelling never says it: the page offers no cancel for its part.
+      const said = JSON.parse(data) as Partial<InstallRunState>;
+      if (typeof said.id === "string" && typeof said.cancellable === "boolean") {
+        cancel?.onRun?.({ id: said.id, cancellable: said.cancellable });
+      }
+    } else if (event === "download") {
       const progress = JSON.parse(data) as { received: number; total: number | null };
       onProgress(progress.received, progress.total);
+    } else if (event === "stage") {
+      onStage?.(JSON.parse(data) as InstallStage);
+    } else if (event === "log") {
+      const said = JSON.parse(data) as { line?: unknown };
+      if (typeof said.line === "string") onLog?.(said.line);
     } else if (event === "error") {
       const failure = JSON.parse(data) as { status: number; code: string; message: string };
       throw new ApiError(failure.status, failure.code, failure.message);
@@ -3421,6 +3495,31 @@ export const installPluginStream = async (
   }
   throw new ApiError(0, "network_error", "the stream ended with no result.");
 };
+
+/** An install run as its stream says it (05 「中途取消」): whether it can still be cancelled. */
+export interface InstallRunState {
+  id: string;
+  cancellable: boolean;
+}
+
+/** A fresh id for an install run, for {@link installPluginStream} and {@link cancelPluginInstall}. */
+export const newInstallRun = (): string => randomHex(32);
+
+/**
+ * Cancels an install run (admin; 05 「中途取消」): 202 while it can still stop — it is rolled back,
+ * and its own answer then fails with 409 `install_cancelled` — 409 `install_committing` past its
+ * commit point, 404 `install_not_found` when none is under way. `server` is the server the
+ * install was sent to: null for this one.
+ */
+export const cancelPluginInstall = (projectId: string, run: string, server: string | null = null) =>
+  apiFetch<PluginInstallCancelResponse>(
+    `${pluginsPath(projectId)}/runs/${encodeURIComponent(run)}`,
+    { method: "DELETE", server },
+  );
+
+/** Whether an install's failure is its cancellation: rolled back, not failed. */
+export const isInstallCancelled = (err: unknown): boolean =>
+  err instanceof ApiError && err.code === "install_cancelled";
 
 /**
  * Reads a `text/event-stream` answer one event at a time: a blank line ends an event, whose
@@ -3442,8 +3541,8 @@ async function* sseEvents(response: Response): AsyncGenerator<{ event: string; d
         return;
       }
       buffer += decoder.decode(value, { stream: true });
-      let cut = buffer.indexOf("\n\n");
-      while (cut !== -1) {
+      // The next event's end is looked for again after each one is taken: the buffer has moved.
+      for (let cut = buffer.indexOf("\n\n"); cut !== -1; cut = buffer.indexOf("\n\n")) {
         const lines = buffer.slice(0, cut).split("\n");
         buffer = buffer.slice(cut + 2);
         const event = lines
@@ -3464,6 +3563,28 @@ async function* sseEvents(response: Response): AsyncGenerator<{ event: string; d
 }
 
 /**
+ * Who would lose a plugin if it were uninstalled from the server (admin): every Agent of every
+ * Project there that carries it, and whether the uninstall can run (`shipped`, `shared`).
+ * `server` names a machine through this server's tunnel; null is this server.
+ */
+export const getPluginHolders = (pkg: string, server: string | null) =>
+  apiFetch<PluginHoldersResponse>(`/api/admin/plugins/holders?package=${encodeURIComponent(pkg)}`, {
+    server,
+  });
+
+/**
+ * Uninstalls a plugin from the server (admin): from every Agent there first — their copies, local
+ * edits included; the workbenches' data stays unless `deleteData` — then from the server itself.
+ * 409 `plugin_shipped`, `plugin_shared` or `module_failed`, 404 `plugin_not_installed`.
+ */
+export const uninstallPluginFromServer = (pkg: string, server: string | null, deleteData = false) =>
+  apiFetch<PluginServerUninstallResponse>("/api/admin/plugins", {
+    method: "DELETE",
+    server,
+    query: { package: pkg, deleteData: deleteData ? "1" : undefined },
+  });
+
+/**
  * Admin only: drops it from every table of this Project, or with `machineId` from that
  * machine's own table; the package leaves this server's disk once nothing asks it to run here.
  */
@@ -3480,15 +3601,21 @@ export const uninstallPlugin = (
   );
 
 /**
- * Admin only: installs a plugin package from an uploaded zip on this server — 409
+ * Admin only: installs a plugin package from an uploaded zip, or a `.tgz` as npm packs it — 409
  * plugin_exists while another version is installed, unless `overwrite`. A package of server
- * modules is listed for this machine and applied; a package of Skills or hooks joins the
- * library. `installed` says which.
+ * modules is listed for the installing machine and applied; a package of Skills or hooks joins
+ * the library. `installed` says which. `server` is the server that installs it: null for this
+ * one, or a machine's id to upload through that machine's tunnel into its own library.
  */
-export const importPluginArchive = (projectId: string, body: PluginArchiveImportRequest) =>
+export const importPluginArchive = (
+  projectId: string,
+  body: PluginArchiveImportRequest,
+  server: string | null = null,
+) =>
   apiFetch<InstalledPluginsResponse>(`${pluginsPath(projectId)}/archive`, {
     method: "POST",
     body,
+    ...(server !== null ? { server } : {}),
   });
 
 /** Zip download URL of a library plugin's package (any member; the server names the file, `<name>-v<version>.zip`). */
@@ -3499,459 +3626,5 @@ export const libraryPluginArchiveUrl = (plugin: string): string =>
 export const registryPluginArchiveUrl = (name: string): string =>
   `/api/plugins/registry/archive?name=${encodeURIComponent(name)}`;
 
-// ---- The agent browser: the desktop's built-in browser, or the user's own Chrome ----
-/**
- * The agent browser of one server. The calls the Browser panel makes take the server it belongs
- * to — null for this one, a machine id for the machine a conversation's Workspace lives on,
- * whose own Chrome its agents drive. The rest are always this server's: the built-in browser's
- * pages live in the desktop shell this server was spawned by, with its import, history, data
- * and settings, and a user's Chrome is paired to this server.
- */
-const builtinBrowserPath = (rest: string) => `/api/builtin-browser${rest}`;
-
-/** What the storage-clearing route takes (WebApp's own clear-data command). */
-export type BuiltinBrowserStorage = Extract<
-  DesktopBrowserCommand,
-  { op: "clear-data" }
->["storages"][number];
-
-/**
- * The caller's backend — whether it can be driven now, its tabs — and every backend the server
- * offers them (`backends`).
- */
-export const getBuiltinBrowserStatus = (server: string | null = null) =>
-  apiFetch<BuiltinBrowserStatus>(builtinBrowserPath("/status"), { server });
-/** The caller's backend and the ones they may choose (both only on the desktop, for an admin). */
-export const getBrowserBackend = () =>
-  apiFetch<BrowserBackendResponse>(builtinBrowserPath("/backend"), { server: null });
-/** Chooses the backend; 409 `action_in_flight` while an agent acts in the one being left. */
-export const putBrowserBackend = (backend: BrowserBackend, server: string | null = null) =>
-  apiFetch<BrowserBackendResponse>(builtinBrowserPath("/backend"), {
-    method: "PUT",
-    body: { backend },
-    server,
-  });
-/** A one-time pairing code for the signed-in user (ten minutes, one use; a new one replaces it). */
-export const createBrowserPairingCode = () =>
-  apiFetch<BrowserExtensionPairingResponse>(builtinBrowserPath("/extension/pairings"), {
-    method: "POST",
-    server: null,
-  });
-/** The Chromes paired to the caller's account, the connected one, and the admin's switch. */
-export const getBrowserExtensions = () =>
-  apiFetch<BrowserExtensionsResponse>(builtinBrowserPath("/extension"), { server: null });
-/** Forgets a paired Chrome; its connection closes and it must be paired again. */
-export const revokeBrowserExtension = (extensionId: string) =>
-  apiFetch<void>(builtinBrowserPath(`/extension/${encodeURIComponent(extensionId)}`), {
-    method: "DELETE",
-    server: null,
-  });
-/**
- * A new tab, at `url` or else at the homepage (blank without one). The server asks this window
- * (over the user channel) to create the page, and answers once the page is claimed — so this
- * resolves after the tab exists.
- */
-export const openBuiltinBrowserTab = (
-  body: { url?: string; activate?: boolean; sessionId?: string; projectId?: string },
-  server: string | null = null,
-) =>
-  apiFetch<{ tab: BuiltinBrowserTab }>(builtinBrowserPath("/tabs"), {
-    method: "POST",
-    body,
-    server,
-  });
-/** Transfers the built-in pages when a conversation receives a new id. */
-export const adoptBuiltinBrowserSession = (fromSessionId: string, sessionId: string) =>
-  apiFetch<void>(builtinBrowserPath("/tabs/session"), {
-    method: "POST",
-    body: { fromSessionId, sessionId },
-    server: null,
-  });
-/** Ties a page this window created to the open request it answers; 409 when another window was first. */
-export const claimBuiltinBrowserTab = (requestId: string, tabId: number) =>
-  apiFetch<void>(builtinBrowserPath("/tabs/claim"), {
-    method: "POST",
-    body: { requestId, tabId },
-    server: null,
-  });
-/** The user brought a tab to the front: it is also the one an agent's next command acts on. */
-export const activateBuiltinBrowserTab = (tabId: number, server: string | null = null) =>
-  apiFetch<{ tab: BuiltinBrowserTab }>(builtinBrowserPath(`/tabs/${tabId}/activate`), {
-    method: "POST",
-    server,
-  });
-/** The tab this window shows on screen, or none: the server leaves that one unthrottled. */
-export const setBuiltinBrowserOnScreen = (tabId: number | null) =>
-  apiFetch<void>(builtinBrowserPath("/tabs/on-screen"), {
-    method: "POST",
-    body: { tabId },
-    server: null,
-  });
-export const closeBuiltinBrowserTab = (tabId: number, server: string | null = null) =>
-  apiFetch<void>(builtinBrowserPath(`/tabs/${tabId}`), { method: "DELETE", server });
-/**
- * Loads `url` in a tab through the server, and answers once it loaded: the address bar of a tab
- * this window does not host (one in the user's Chrome, or in a server's own).
- */
-export const navigateBuiltinBrowserTab = (
-  tabId: number,
-  url: string,
-  server: string | null = null,
-) =>
-  apiFetch<{ tab: BuiltinBrowserTab }>(builtinBrowserPath(`/tabs/${tabId}/navigate`), {
-    method: "POST",
-    body: { url },
-    server,
-  });
-/**
- * What the viewer did in a hosted tab's picture (mouse, wheel, keys, text, the toolbar's
- * history buttons), in order, and optionally the size of the panel showing it.
- */
-export const sendHostedBrowserInput = (
-  tabId: number,
-  body: HostedBrowserInputRequest,
-  server: string | null,
-) => apiFetch<void>(builtinBrowserPath(`/tabs/${tabId}/input`), { method: "POST", body, server });
-/** The system browsers' profiles on this computer that can be imported from. */
-export const getBuiltinBrowserImportSources = () =>
-  apiFetch<BuiltinBrowserImportSourcesResponse>(builtinBrowserPath("/import/sources"), {
-    server: null,
-  });
-export const importIntoBuiltinBrowser = (body: BuiltinBrowserImportRequest) =>
-  apiFetch<BuiltinBrowserImportResult>(builtinBrowserPath("/import"), {
-    method: "POST",
-    body,
-    server: null,
-  });
-/** The browser's settings — its homepage. The server's own file: no desktop shell needed. */
-export const getBuiltinBrowserSettings = () =>
-  apiFetch<BuiltinBrowserSettings>(builtinBrowserPath("/settings"), { server: null });
-/** Replaces them; answers them as stored (a bare host given its scheme). */
-export const putBuiltinBrowserSettings = (settings: BuiltinBrowserSettings) =>
-  apiFetch<BuiltinBrowserSettings>(builtinBrowserPath("/settings"), {
-    method: "PUT",
-    body: settings,
-    server: null,
-  });
-/** History matching `q` (address and title), most visited first. */
-export const searchBuiltinBrowserHistory = (q: string, limit: number) =>
-  apiFetch<BuiltinBrowserHistoryResponse>(builtinBrowserPath("/history"), {
-    query: { q, limit },
-    server: null,
-  });
-export const clearBuiltinBrowserHistory = () =>
-  apiFetch<void>(builtinBrowserPath("/history"), { method: "DELETE", server: null });
-export const clearBuiltinBrowserData = (
-  storages: BuiltinBrowserStorage[],
-  scope: { sessionId?: string; projectId?: string } = {},
-) =>
-  apiFetch<void>(builtinBrowserPath("/clear-data"), {
-    method: "POST",
-    body: { storages, ...scope },
-    server: null,
-  });
-
-// —— Plugin contributions ——
-
-/** What the server's modules and plugins contribute to the App; this server's, never a machine's. */
-export const getContributions = () =>
-  apiFetch<ContributionsResponse>("/api/contributions", { server: null });
-
-// ---------------------------------------------------------------------------
-// Company proposals (the company-proposals plugin: routes/proposals under one organization).
-// None of these exist without the plugin — the page that calls them is mounted only while the
-// contributions carry it — and, like every organization-scoped call, they reach the machine
-// the organization runs on.
-// ---------------------------------------------------------------------------
-
-const proposalsBase = (projectId: string, orgId: string) =>
-  `${orgBase(projectId, orgId)}/proposals`;
-
-const proposalBase = (projectId: string, orgId: string, number: number) =>
-  `${proposalsBase(projectId, orgId)}/${number}`;
-
-// ---------------------------------------------------------------------------
-// Actions (company-proposals' Action registry): every write to the organization's proposals and
-// roadmaps is an Action run, `POST …/actions/<key>/runs`, recorded as an ActionRun.
-// ---------------------------------------------------------------------------
-
-const actionsBase = (projectId: string, orgId: string) => `${orgBase(projectId, orgId)}/actions`;
-
-/**
- * Runs the Action `key` on `subject` (`proposal:12`, `comment:12/<id>`, `item:3/<key>`, …). The
- * answer carries the run and its result; a run that started a process answers at once (202)
- * with `result: null`, to be followed with `getOrgActionRun`.
- */
-export const runOrgAction = (
-  projectId: string,
-  orgId: string,
-  key: string,
-  subject: string,
-  params: Record<string, unknown> = {},
-) =>
-  apiFetch<ActionRunAnswer>(`${actionsBase(projectId, orgId)}/${encodeURIComponent(key)}/runs`, {
-    method: "POST",
-    body: { subject, params, via: "web" },
-  });
-
-/** Runs an Action and answers its result, typed as the write it replaces answered. */
-const actionResult = async <T>(
-  projectId: string,
-  orgId: string,
-  key: string,
-  subject: string,
-  params: Record<string, unknown> = {},
-): Promise<T> => (await runOrgAction(projectId, orgId, key, subject, params)).result as T;
-
-/** The Actions bound in the organization; with a subject, those acting on it and whether the caller may run each now. */
-export const listOrgActions = (projectId: string, orgId: string, subject?: string) =>
-  apiFetch<ActionsResponse>(
-    `${actionsBase(projectId, orgId)}${subject === undefined ? "" : `?subject=${encodeURIComponent(subject)}`}`,
-  );
-
-/** What the Activity is narrowed by; `before` is the previous page's `next`. */
-export interface ActionRunsFilter {
-  subject?: string;
-  by?: string;
-  key?: string;
-  before?: string;
-  limit?: number;
-}
-
-/** One page of the Activity, newest first. */
-export const listOrgActionRuns = (
-  projectId: string,
-  orgId: string,
-  filter: ActionRunsFilter = {},
-) => {
-  const q = new URLSearchParams();
-  if (filter.subject) q.set("subject", filter.subject);
-  if (filter.by) q.set("by", filter.by);
-  if (filter.key) q.set("key", filter.key);
-  if (filter.before) q.set("before", filter.before);
-  if (filter.limit !== undefined) q.set("limit", String(filter.limit));
-  const qs = q.toString();
-  return apiFetch<ActionRunsResponse>(
-    `${actionsBase(projectId, orgId)}/runs${qs === "" ? "" : `?${qs}`}`,
-  );
-};
-
-/** One run, and its process output from `from`. */
-export const getOrgActionRun = (projectId: string, orgId: string, id: string, from: number) =>
-  apiFetch<ActionRunResponse>(
-    `${actionsBase(projectId, orgId)}/runs/${encodeURIComponent(id)}?from=${from}`,
-  );
-
-const proposalSubject = (number: number) => `proposal:${number}`;
-const commentSubject = (number: number, id: string) => `comment:${number}/${id}`;
-
-export const listOrgProposals = (projectId: string, orgId: string) =>
-  apiFetch<ProposalsResponse>(proposalsBase(projectId, orgId));
-
-/** The PR graph as the server stores it; `refresh` waits for the server to read the repository again first. */
-export const getOrgProposalGraph = (
-  projectId: string,
-  orgId: string,
-  opts: { refresh?: boolean } = {},
-) =>
-  apiFetch<ProposalGraphResponse>(
-    `${proposalsBase(projectId, orgId)}/graph${opts.refresh === true ? "?refresh=1" : ""}`,
-  );
-
-export const createOrgProposal = (projectId: string, orgId: string, body: ProposalCreateRequest) =>
-  actionResult<ProposalItem>(projectId, orgId, "proposal.create", "organization", {
-    ...(body.author !== undefined ? { author: body.author } : {}),
-    brief: body.brief,
-    ...(body.title !== undefined ? { title: body.title } : {}),
-  });
-
-export const getOrgProposal = (projectId: string, orgId: string, number: number) =>
-  apiFetch<ProposalDetail>(proposalBase(projectId, orgId, number));
-
-/** The impl branch's diff file by file with hunks; `ignoreWhitespace` is git's `-w`. */
-export const getOrgProposalImplChanges = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  ignoreWhitespace: boolean,
-) =>
-  apiFetch<ProposalImplChanges>(
-    `${proposalBase(projectId, orgId, number)}/impl/changes${ignoreWhitespace ? "?w=1" : ""}`,
-  );
-
-/** One revision as it was published — what the page diffs the head against after an approval. */
-export const getOrgProposalRevision = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  revision: number,
-) => apiFetch<ProposalRevision>(`${proposalBase(projectId, orgId, number)}/revisions/${revision}`);
-
-/** One file under the proposal's base, read-only (`path` relative to it). */
-export const getOrgProposalFile = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  path: string,
-) =>
-  apiFetch<ProposalFileResponse>(
-    `${proposalBase(projectId, orgId, number)}/file?path=${encodeURIComponent(path)}`,
-  );
-
-export const publishOrgProposal = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  body: ProposalPublishRequest,
-) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.publish", proposalSubject(number), {
-    markdown: body.markdown,
-  });
-
-export const readyOrgProposal = (projectId: string, orgId: string, number: number) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.ready", proposalSubject(number));
-
-export const approveOrgProposal = (projectId: string, orgId: string, number: number) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.approve", proposalSubject(number));
-
-export const rejectOrgProposal = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  body: ProposalRejectRequest,
-) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.reject", proposalSubject(number), {
-    reason: body.reason,
-  });
-
-export const mergedOrgProposal = (projectId: string, orgId: string, number: number) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.merged", proposalSubject(number));
-
-export const implementOrgProposal = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  body: ProposalImplementRequest,
-) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.implement", proposalSubject(number), {
-    ...(body.agentId !== undefined ? { agent: body.agentId } : {}),
-    ...(body.message !== undefined ? { message: body.message } : {}),
-    ...(body.workspace !== undefined ? { workspace: body.workspace } : {}),
-  });
-
-/** A discussion with the owner (the implementer, else the author): the answer names its session. */
-export const discussOrgProposal = (projectId: string, orgId: string, number: number) =>
-  actionResult<ProposalDetail & { sessionId: string }>(
-    projectId,
-    orgId,
-    "proposal.discuss",
-    proposalSubject(number),
-  );
-
-export const addOrgProposalMaterial = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  body: ProposalMaterialRequest,
-) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.material", proposalSubject(number), {
-    kind: body.kind,
-    url: body.url,
-    ...(body.label !== undefined ? { label: body.label } : {}),
-  });
-
-export const sendOrgProposalFeedback = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  body: ProposalFeedbackRequest,
-) =>
-  actionResult<ProposalDetail>(projectId, orgId, "proposal.feedback", proposalSubject(number), {
-    text: body.text,
-    ...(body.runtime !== undefined ? { runtime: body.runtime } : {}),
-  });
-
-/**
- * A comment on a passage of a section, or on a target (a scope or test entry, a changed file,
- * changed lines); pending (the commenter's own) until `requestOrgProposalChanges` batches it.
- */
-export const commentOrgProposal = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  body: ProposalCommentRequest,
-) =>
-  actionResult<ProposalDetail>(
-    projectId,
-    orgId,
-    "proposal.comment",
-    proposalSubject(number),
-    "target" in body
-      ? { target: body.target, text: body.text }
-      : {
-          sectionId: body.sectionId,
-          start: body.start,
-          end: body.end,
-          quote: body.quote,
-          text: body.text,
-        },
-  );
-
-/** Every pending comment of the caller becomes one batch, and the author is told. */
-export const requestOrgProposalChanges = (projectId: string, orgId: string, number: number) =>
-  actionResult<ProposalDetail>(
-    projectId,
-    orgId,
-    "proposal.requestChanges",
-    proposalSubject(number),
-  );
-
-export const editOrgProposalComment = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  commentId: string,
-  body: ProposalCommentEditRequest,
-) =>
-  actionResult<ProposalDetail>(
-    projectId,
-    orgId,
-    "proposal.comment.edit",
-    commentSubject(number, commentId),
-    { text: body.text },
-  );
-
-export const deleteOrgProposalComment = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  commentId: string,
-) =>
-  actionResult<ProposalDetail>(
-    projectId,
-    orgId,
-    "proposal.comment.withdraw",
-    commentSubject(number, commentId),
-  );
-
-export const resolveOrgProposalComment = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  commentId: string,
-  body: ProposalResolveRequest,
-) =>
-  actionResult<ProposalDetail>(
-    projectId,
-    orgId,
-    "proposal.resolve",
-    commentSubject(number, commentId),
-    body.text !== undefined ? { text: body.text } : {},
-  );
-
-export const readOrgProposal = (
-  projectId: string,
-  orgId: string,
-  number: number,
-  body: ProposalReadRequest,
-) => apiFetch<void>(`${proposalBase(projectId, orgId, number)}/read`, { method: "POST", body });
+/** The existing server contributions route, read by the single frame provider. */
+export const getContributions = () => apiFetch<ContributionsResponse>("/api/contributions");

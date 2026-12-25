@@ -22,14 +22,13 @@ For how the levels work together, see [Architecture](/architecture). For how Req
 
 ## Data layout
 
-The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by default. The layout is defined in one place, `packages/core/src/state/paths.ts`:
+The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by default. Its top level holds the server's own files and folders (`web.db`, `server.lock`, `bin/`, `logs/`, `plugins/`, `machines/`, `app/`, `run/`, …); every Project is a folder of `projects/`. The layout is defined in one place, `packages/core/src/state/paths.ts`:
 
 ```text
-<root>/<project>/
+<root>/projects/<project>/
 ├── .project_config.toml          # Project-level models & credentials (hidden file, 0600)
-├── benchmarks/                   # capability Benchmark cases and scores, one directory per
-│                                 # Benchmark — a peer of the Agents, evaluating any of them
 └── agents/
+    ├── system_agent/             # the system Agent, host of the App Center's system apps
     └── <agent>/
         ├── agent_state/              # system_config.yaml, AGENTS.md, .vault.toml,
         │                             # tools/, skills/, hooks/, schedule/
@@ -38,9 +37,11 @@ The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by d
         │   └── workbenches/          # one folder per workbench: source, ui/, state.json
         ├── agent_state.git/          # bare git repository the server writes: workbench versions
         ├── app/                      # workbench folders beside the Agent State: data/<workbench>/
-        │                             # (exported with the workbench's data) and cache/<workbench>/
+        │                             # (exported with the workbench's data) and cache/<workbench>/;
+        │                             # data/benchmark/ holds the Self-Evolution Workbench's
+        │                             # Benchmarks, one directory per Benchmark
         ├── traces/
-        │   └── <yyyy-mm-dd>/<sessionId>_<index3>.jsonl
+        │   └── <yyyy-mm-dd>/<sessionId>_<index>.jsonl  # 001..999, 1000, ...
         ├── scratchpad/               # temp files, one subdirectory per Session id (e.g. pasted images)
         ├── shared_env/               # shared interpreter/tool environments (virtualenvs, pipx,
         │                             # caches) the Agent creates on demand — a system prompt
@@ -52,6 +53,8 @@ The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by d
 ```
 
 Workbench runtime files — Unix sockets, pipes, locks — sit apart at `<root>/run/<project>/<agent>/<workbench>/`, each level a 10-character hash of its id, so that a socket path stays under the 103 bytes a Unix socket path holds. They are never exported and go with their workbench, agent or Project. A workbench installed from a plugin may also keep files shared by every copy of that app: on this server at `<root>/app/{data,cache}/<plugin>/<workbench>/` (its state under `<root>/run/server/`), and for this OS user on this computer at `~/.penguin/machine/` (or `PENGUIN_MACHINE_HOME`). Neither is exported or removed with a workbench.
+
+A data root from before November 2026 kept its Projects at the top level (`<root>/<project>/`) and its Benchmarks in `<project>/benchmarks/`. The first start of a newer version moves them, before it serves anything, and leaves a link at each old place, so a path recorded before the move — in a Trace, or in an open conversation — still reaches the same files. The links stay until 1.0. The Benchmarks, which that move put in the system Agent's `app/data/benchmark/`, now belong to the default agent's Self-Evolution Workbench: the first start of a release that has it moves them into `agents/default_agent/app/data/benchmark/` and leaves a link there too (see [After an upgrade](/self-evolution-workbench#after-an-upgrade)). A Project named `projects` stops the move: the server does not start, and its message says how to rename that Project with the previous version.
 
 For the fields of each config file, see the [Configuration Reference](/configuration).
 
@@ -68,7 +71,7 @@ A Trace is an append-only JSON Lines file. Each line is one AMSP record; see [AM
 - `task_begin` and `task_end` come in pairs and delimit one Task: one prompt's run plus the `hook` records of its stop hooks; each goal round is a Task of its own, while a manual compaction and a model switch are none. The Session writes them itself:
   - `task_begin` comes before everything the Task writes, its input included, so a Task opens with it. The Session's first file still starts with `session_meta`.
   - Task records never open a file. When a Task ends on a completed compaction, its `task_end`, and the next Task's `task_begin`, are appended behind the `compaction_end` in the old file; the next context's first message opens the new one. A Task with a compaction in its middle therefore ends in a later file than it began.
-  - A `task_begin` with no `task_end` before the next `task_begin` or the end of the Trace is a Task that never reached its end: the process exited or the run failed. While the Session runs, the last one is the Task in progress.
+  - A `task_begin` with no `task_end` before the next `task_begin` or the end of the Trace is a Task that never reached its end: the process exited (a Task that fails inside a running process still closes, with an `abort` and `task_end`). While the Session runs, the last one is the Task in progress.
   - Traces written before these records have none. Readers derive the boundaries for them from the user's prompts, as before, and Traces are never rewritten.
 - The main Session's `session_meta` is also streamed, once, when it is written, and never sent again. That happens at three moments:
   - a new Session's first message writes it at the head of the first file, before that Task's `task_begin`;
