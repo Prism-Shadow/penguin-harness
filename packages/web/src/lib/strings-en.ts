@@ -1639,8 +1639,8 @@ export const en: Strings = {
     repairAgentsFailed: (reason: string) =>
       `Couldn’t read the Agents to hand the repair to: ${reason}`,
     history: "History",
-    /** The full-page route while it is still finding out which page it should show. */
-    loadingPage: "Opening the page…",
+    /** An app that has been opening for a few seconds: only a first opening, which compiles it, takes so long. */
+    preparingPage: "Getting the app ready. The first opening takes a little longer…",
     noHistory: "No versions recorded yet.",
     current: "current",
     restore: "Restore",
@@ -2682,24 +2682,21 @@ export const en: Strings = {
     notFoundTitle: "Agent not found",
     openFailedTitle: "Couldn’t open this Agent",
     tabOverview: "Overview",
-    tabPrompt: "System Prompt",
+    tabPrompt: "Instructions",
     tabMemory: "Memory",
     tabRuntime: "Runtime",
     tabTools: "Tools",
     tabPlugins: "Plugins",
-    tabVault: "Vault",
+    tabVault: "Keys",
     tabSchedules: "Schedules",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
     scheduleRowActions: (name: string): string => `More actions for ${name}`,
     scheduleLastFired: (when: string): string => `Last fired ${when}`,
     tabApi: "API",
-    stateDir: "State path",
-    copyStateDir: "Copy State path",
     agentsMd: "AGENTS.md",
     systemPrompt: "System prompt",
     placeholdersTitle: "Available placeholders (click to insert)",
-    insertPlaceholder: "Insert at the system prompt cursor",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} etc.) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
@@ -2784,10 +2781,7 @@ export const en: Strings = {
       `After deleting ${name}, this Agent can no longer use it. New conversations apply the change immediately; existing conversations apply it when their context is next rebuilt. Other unsaved settings are not submitted.`,
     toolPermission: "Permission",
     permissionReadLabel: "Read-only",
-    permissionReadDescription: "Only reads. Auto-approved when the approval mode is read-only.",
     permissionReadWriteLabel: "Read & write",
-    permissionReadWriteDescription:
-      "Can modify things. Needs manual confirmation when the approval mode is read-only.",
     toolTimeout: "Timeout (ms)",
     toolMaxOutput: "Max output (chars)",
     toolDefaultValue: (value: number): string => `Default ${value}`,
@@ -2796,8 +2790,7 @@ export const en: Strings = {
     callDescriptionHint:
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
-    mcpDesc:
-      "Connect external MCP Servers: their tools join this Agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+    mcpDesc: "Their tools join this Agent's as mcp__<name>__<tool>.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2880,6 +2873,89 @@ export const en: Strings = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
+    /** The Agent's own page: a row a part, each with how it stands. */
+    home: {
+      edit: "Edit profile",
+      updateTitle: "New default configuration",
+      updateHint: (from: string | null, to: string): string =>
+        `From ${from ?? "a very early version"} to ${to}. What you changed stays as it is.`,
+      update: "Update",
+      updated: "Default configuration updated",
+      keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0
+          ? "AGENTS.md is empty"
+          : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
+        [
+          !p ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
+          s > 0 ? `${s} ${s === 1 ? "Skill" : "Skills"}` : "",
+          h > 0 ? `${h} ${h === 1 ? "hook package" : "hook packages"}` : "",
+          w > 0 ? `${w} ${w === 1 ? "workbench" : "workbenches"}` : "",
+          u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") || (p === undefined ? "" : "None"),
+      appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
+      /** The two rows in a card too narrow for the whole of it. */
+      pluginsShort: (p: number, u: number): string =>
+        `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "No turn limit" : `Up to ${turns} turns`,
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `Thinking level ${thinking}` : "",
+          turns === undefined || turns < 0 ? "no turn limit" : `up to ${turns} turns a task`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      off: "Off",
+      keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      schedulesHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      on: "On",
+      allConversations: "All conversations",
+      moreConversations: "Show more",
+      conversations: "Conversations",
+      noConversations: "No conversations yet",
+      cost: "Cost",
+      costHint: (days: number, n: number): string => `${n} requests in the last ${days} days`,
+      advancedHolds: "Author, export, restore",
+      authorHint: "The Agent list can group by author",
+      exportTitle: (v: number): string => `Export this Agent (version ${v})`,
+      exportHint: "One zip that can be imported elsewhere",
+      replaceTitle: "Replace from a file",
+      replaceHint: "Conversations, keys and API keys stay; a backup is made first",
+      replace: "Choose file…",
+      folder: "Folder",
+      copyFolder: "Copy path",
+      copyId: "Copy id",
+      toolsFootnote:
+        "With the approval mode “Read-only”, a read-only tool runs at once and a read-write one asks first.",
+      builtinTools: "Built-in tools",
+      noTools: "No built-in tools",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "No time limit" : `Up to ${ms / 1000} s`,
+          max === undefined ? "" : max < 0 ? "any output" : `up to ${max} characters of output`,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined,
+      toolEdit: "Limits and description…",
+      task: "Each task",
+      agentsMdLabel: "How this Agent should work",
+      systemPromptLabel:
+        "The template the model gets; placeholders are filled when a conversation starts",
+      systemPromptHolds: "The template and its placeholders",
+      placeholders: "Placeholders",
+      reset: "Restore the default configuration",
+      resetHint:
+        "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
+      resetAction: "Restore…",
+    },
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
     newAgent: "New Agent",
@@ -2921,8 +2997,6 @@ export const en: Strings = {
       `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"} removed`,
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
-    stateTitle: "Agent State",
-    stateVersion: "Agent State version",
     transferDesc:
       "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
@@ -2990,21 +3064,15 @@ export const en: Strings = {
     resetConfigConfirmBody:
       "This overwrites the Agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
     resetConfigDone: "Configuration restored to the current defaults",
-    kernelTitle: "Kernel",
-    kernelLegacy: "predates kernel versioning",
     kernelOutdatedHint: "New default configuration",
-    kernelUpToDate: "Up to date",
-    kernelUpdateTitle: "Update kernel",
-    kernelCurrent: "current",
-    kernelLatest: "latest",
-    kernelUpdateAction: "Update kernel",
+    kernelUpdateTitle: "Update the default configuration",
+    kernelUpdateAction: "Update",
     kernelUpdateConfirmBody:
-      "Settings tabs you have not customized will be updated to the current built-in defaults; a tab you have edited stays unchanged in full and is listed in the result. Name, description, author, the State version and MCP servers are unaffected. Continue?",
+      "The parts you haven’t changed move to the current defaults. The parts you changed stay as they are and are listed in the result. Name, description, author, version and MCP servers are not affected.",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `Kernel updated to ${version}; ${advanced} tab(s) now follow the new defaults`
-        : `Kernel updated to ${version}; every tab was already current or kept as customized`,
-    kernelUpdateKeptIntro: "Kept whole because customized:",
+        ? `Default configuration updated to ${version}; ${advanced} part(s) changed`
+        : `Default configuration updated to ${version}; every part was current or kept as you changed it`,
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
@@ -4764,7 +4832,7 @@ export const en: Strings = {
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
       `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
-    mcpSetUpWhere: "set it in the Vault tab",
+    mcpSetUpWhere: "set it under Keys",
     mcpSetUpByOwner: "the Project owner sets it",
     mcpSignIn: "Sign-in (OAuth) required — not available in this version",
     mcpRunsCommand: (command: string): string =>
@@ -5563,16 +5631,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerQueued: "Queued",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "Queued steering",
-    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",
-    steerModeSteerHint: "Steer now: delivered to the running agent with the next turn",
+    steerModeSteerHint: "Goes into the run with the agent’s next turn.",
     steerModeFollowUp: "Queue",
-    steerModeFollowUpHint:
-      "Queue a follow-up: sent automatically as a new message when this run finishes",
+    steerModeFollowUpHint: "Waits, and is sent when the run ends.",
     steerModeInterrupt: "Interrupt",
-    steerModeInterruptHint:
-      "Interrupt this run: stop it and send the message right after the turn it cut",
+    steerModeInterruptHint: "Stops the run and is sent right away.",
     uploadOriginal: "Upload original images",
     uploadOriginalInfo:
       "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
@@ -5813,13 +5879,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "This image could not be loaded",
     toolImageAlt: "Image from tool output",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "No vision: sent as a file",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
       "This model does not support audio input. The Agent will receive the audio as a file.",
     recordAudio: "Record audio",
-    uploadFileAudioDesc: "The model hears WAV and MP3",
-    recordAudioUnsupported: "The current model does not support audio",
+    recordAudioUnsupported: "Not with this model",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "Hears WAV, MP3",
     recordingFull: "The recording stopped at ten minutes and is attached.",
     recordingSilent: "The microphone picked up no sound.",
     cancelRecording: "Cancel recording",
@@ -7537,6 +7606,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionList: {
       desks: "Desks",
       deskOf: (name: string): string => `${name}'s desk`,
+      deskTickets: (name: string): string => `${name}'s open tickets`,
+      moreTickets: (n: number): string => `${n} more on the board`,
       running: "Running",
       noEmployees: "This organization has no employees yet",
       untitledSession: "Untitled session",
@@ -7547,54 +7618,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agentMissing: "Agent deleted; its desk cannot be opened",
     },
     overview: {
-      title: "Overview",
-      employees: "Employees",
-      onDesk: "On desk",
-      running: "Running",
-      paused: "Budget paused",
-      board: "Board",
-      blocked: "Blocked",
+      employeesCount: (n: number, running = 0): string =>
+        `${n} ${n === 1 ? "employee" : "employees"}${running === 0 ? "" : `, ${running} running`}`,
+      ticketsCount: (n: number): string =>
+        n === 0 ? "No open tickets" : `${n} open ${n === 1 ? "ticket" : "tickets"}`,
+      todayCount: (n: number): string =>
+        n === 0 ? "Nothing scheduled today" : `${n} scheduled today`,
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined
+          ? `${cost} spent this period`
+          : `${cost} of ${budget} spent this period`,
+      finished: "Finished this period",
       today: "Today's calendar",
-      todayEmpty: "Nothing scheduled today",
-      spend: "This period's spend",
-      reviewTickets: "Tickets in review",
-      alerts: "Alerts",
-      alertsEmpty: "No budget alerts this period",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep:
-        "The organization is brand new: open the CEO's desk session to confirm the mission, hire employees and set up the calendar.",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `Created by ${user}`,
-      employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
-      period: (period: string): string => `Period ${period}`,
       openCeoDesk: "Open the CEO's desk",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "Mission",
-      expand: "Expand",
-      collapse: "Collapse",
-      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
-      employeesLine: (onDesk: number, running: number): string =>
-        `${onDesk} on desk, ${running} running`,
-      pausedCount: (n: number): string => `${n} budget paused`,
-      blockedCount: (n: number): string => `${n} blocked`,
-      reviewCount: (n: number): string => (n === 0 ? "Nothing in review" : `${n} in review`),
-      failedCount: (n: number): string => `${n} not on time`,
-      upcomingCount: (n: number): string => `${n} upcoming`,
-      /** The KPI strip. */
-      openTickets: "Open tickets",
-      boardTotal: (n: number): string => `${n} in total`,
-      todayCount: (n: number): string => `${n} event${n === 1 ? "" : "s"}`,
       upcoming: "Upcoming",
-      failed: "Not on time",
-      budgetLeft: (amount: string): string => `${amount} left`,
-      overBudget: (amount: string): string => `${amount} over`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "Open the org chart",
-      openBoard: "Open the ticket board",
-      openCalendar: "Open the calendar",
-      openFinance: "Open finance",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `Open the "${column}" tickets`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "First steps",
       firstStepsInfo:
@@ -7608,19 +7645,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
       stepScheduleTitle: "Schedule the work",
       stepScheduleBody:
         "On the calendar, give employees their rounds: when one is due, its prompt goes to the employee's desk session.",
-      stepDone: "Done",
       goToChart: "Open the org chart",
       goToCalendar: "Open the calendar",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "Inbox",
-      inboxInfo: "Mentions of you or everyone, blocked tickets, and tickets done this period.",
-      inboxEmpty: "Nothing in the inbox.",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "All", mention: "@me", blocked: "Blocked", done: "Done" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "Needs you",
+      inboxInfo: "Mentions of you or everyone, and blocked tickets.",
+      inboxEmpty: "Nothing needs you right now",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@me", blocked: "Blocked", done: "Done" },
+      inboxCategories: { mention: "@me", blocked: "Blocked" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `${n} more — open the calendar`,
+      opens: (page: string): string => `Open ${page}`,
     },
     calendarOutcomes: {
       fired: "Ran",
@@ -7957,7 +7992,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       thisPeriod: "This period",
       prevPeriod: "Previous period",
       total: "Total",
-      unpriced: "* Some usage ran on a model without pricing; the cost is a lower bound",
+      unpriced: "Some models have no price, so the real spend is higher.",
       budget: "Budget",
       editBudget: "Edit budget",
       budgetPlaceholder: "Unbounded",
@@ -7965,8 +8000,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       budgetSaved: "Budget updated",
       own: "Own spend",
       cumulative: "Cumulative",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "Cumulative spend / budget",
       ratio: "Ratio",
       warned: "Warned",
       paused: "Budget paused",
@@ -7974,30 +8007,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticketsTable: "Ticket spend",
       ticketsInfo:
         "Each ticket's contributing-session cost; the total cost adds up along parent tickets. A session attached to several tickets is shared between them.",
-      ticketsEmpty: "No ticket spend this period",
       rolledUp: "Total cost",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "Show child tickets",
       collapseChildren: "Hide child tickets",
       childCount: (n: number): string => `${n} child ticket${n === 1 ? "" : "s"}`,
       trend: "Trend",
-      alerts: "Alerts and pauses",
-      alertsEmpty: "No alerts this period",
-      alertWarned: (name: string, at: string): string =>
-        `${name} reached the warning ratio of its budget at ${at}`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} reached its budget at ${at}; automatic triggers paused`,
       alertsHint:
         "To lift a pause, raise the employee's budget or clear it; the next check resumes it automatically.",
-      /** The KPI row under the title. */
+      /** The page's one figure. */
       kpiTotal: "Total spend",
-      orgBudget: "Organization budget (CEO)",
-      kpiEmployees: "Employees",
-      budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
-      kpiAlerts: "Alerts and pauses",
-      alertsSummary: (warned: number, paused: number): string =>
-        `${warned} warned · ${paused} paused`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `Budget ${budget}` : `Budget ${budget} · ${used} used`,
+      thresholds: (warn: string, pause: string): string =>
+        `An employee and everyone under them are warned at ${warn} of their budget; at ${pause} their automatic runs pause.`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo:
         "The employee's own spend plus every subordinate's; budget and ratio use this measure.",
@@ -8011,14 +8034,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The trend section. */
       trendInfo:
         "The daily cost of every session in the organization, by the organization's timezone; only days with spend are drawn.",
-      trendEmpty: "No spend recorded this period yet",
-      /** The alert list. */
-      alertsInfo:
-        "Every check compares cumulative spend with the budget: reaching the organization's warning ratio records a warning, reaching its pause ratio pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
-      pausedGroup: "Automatic triggers paused",
-      warnedGroup: "Warned",
-      warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
-      pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
+      listOf: (names: readonly string[]): string => new Intl.ListFormat("en").format(names),
+      withReports: "with everyone below",
+      warnedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "is" : "are"} close to their budget`,
+      pausedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "has" : "have"} used up their budget; automatic runs are paused`,
       /** A refetch failed while the last good data is still on screen. */
     },
     channels: {

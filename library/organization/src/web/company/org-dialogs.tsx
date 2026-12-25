@@ -150,6 +150,7 @@ import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 
 import {
   EMPTY_ORG_DRAFT,
+  draftBudget,
   clearOrgDraft,
   hasContent,
   loadOrgDraft,
@@ -447,13 +448,7 @@ function ModelField({
         <span className="flex flex-wrap items-baseline gap-x-2">
           {stale && <span className="text-xs text-muted-foreground">{S.company.modelStale}</span>}
           {/* The way back to the Project default, as the action that carries it out. */}
-          <Button
-            variant="link"
-            size="xs"
-            disabled={disabled}
-            onClick={() => onChange(null)}
-            className="h-auto px-0 text-xs text-muted-foreground hover:text-foreground"
-          >
+          <Button variant="link" size="xs" disabled={disabled} onClick={() => onChange(null)}>
             {S.company.modelClear}
           </Button>
         </span>
@@ -539,7 +534,9 @@ export function CreateOrganizationDialog({
   const { projects, currentProject, reloadAgents } = useProject();
   const { user } = useAuth();
   const { organizations } = useCompany();
-  const { currency } = useTheme();
+  const { currency: shownCurrency } = useTheme();
+  /** The form counts in the currency it was opened with: a number never changes its money. */
+  const [currency, setCurrency] = useState(shownCurrency);
   const [projectId, setProjectId] = useState("");
   const [orgId, setOrgId] = useState("");
   const [name, setName] = useState("");
@@ -576,8 +573,9 @@ export function CreateOrganizationDialog({
     setMission(draft.mission);
     setModelRef(draft.model);
     setWorkspace(draft.workspace);
+    setCurrency(shownCurrency);
     setCeoBudget(
-      draft.ceoBudget === "" ? fromStoredUsd(DEFAULT_CEO_BUDGET_USD, currency) : draft.ceoBudget,
+      draftBudget(draft, shownCurrency) ?? fromStoredUsd(DEFAULT_CEO_BUDGET_USD, shownCurrency),
     );
     setNameError(undefined);
     setIdError(undefined);
@@ -613,8 +611,16 @@ export function CreateOrganizationDialog({
   // Every edit is written straight through: the draft exists for the close nobody meant.
   useEffect(() => {
     if (!open || draftKey === null) return;
-    saveOrgDraft(draftKey, { orgId, name, mission, workspace, model: modelRef, ceoBudget });
-  }, [open, draftKey, orgId, name, mission, workspace, modelRef, ceoBudget]);
+    saveOrgDraft(draftKey, {
+      orgId,
+      name,
+      mission,
+      workspace,
+      model: modelRef,
+      ceoBudget,
+      currency,
+    });
+  }, [open, draftKey, orgId, name, mission, workspace, modelRef, ceoBudget, currency]);
 
   /** Whether there is anything in the form a "clear draft" would remove. */
   const draftContent = hasContent({
@@ -624,6 +630,7 @@ export function CreateOrganizationDialog({
     workspace,
     model: modelRef,
     ceoBudget,
+    currency,
   });
 
   const dropDraft = () => {

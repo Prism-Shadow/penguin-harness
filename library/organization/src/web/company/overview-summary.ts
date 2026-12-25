@@ -350,31 +350,6 @@ export function inboxRows(input: InboxInput): InboxRow[] {
     .map((entry) => entry.row);
 }
 
-/** The inbox's filter chips, in rendered order: everything, then one per category. */
-export type InboxFilter = "all" | InboxCategory;
-export const INBOX_FILTERS: readonly InboxFilter[] = ["all", "mention", "blocked", "done"];
-
-/** Whether a chip admits a row: its own category, and "all" everything. */
-export function inboxMatches(row: InboxRow, filter: InboxFilter): boolean {
-  return filter === "all" || row.category === filter;
-}
-
-/** How many rows each chip would show. */
-export function inboxCounts(rows: readonly InboxRow[]): Record<InboxFilter, number> {
-  const counts: Record<InboxFilter, number> = {
-    all: rows.length,
-    mention: 0,
-    blocked: 0,
-    done: 0,
-  };
-  for (const row of rows) {
-    for (const filter of INBOX_FILTERS) {
-      if (filter !== "all" && inboxMatches(row, filter)) counts[filter] += 1;
-    }
-  }
-  return counts;
-}
-
 /** The three steps a new organization walks: talk to the CEO, hire, schedule. */
 export type FirstStep = "ceo" | "hire" | "schedule";
 export const FIRST_STEPS: readonly FirstStep[] = ["ceo", "hire", "schedule"];

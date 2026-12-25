@@ -42,7 +42,7 @@ import {
 import { PageIconMark } from "./settings-kit";
 import { pageTitle } from "./page-title";
 import { useSettingsModel } from "./settings-model";
-import { settingsReturnPath } from "./settings-runtime";
+import { leaveSettings } from "./settings-runtime";
 import { useSettingsSearchField } from "./settings-search-field";
 
 /** The category on screen, or null (`/settings` alone, or not Settings). */
@@ -71,7 +71,7 @@ export function AccountPicture({
 /** Leaves Settings for the address it was opened from (Esc does the same). */
 export function useLeaveSettings(): () => void {
   const navigate = useNavigate();
-  return () => void navigate(settingsReturnPath());
+  return () => leaveSettings(navigate);
 }
 
 /** The categories as the column lists them: the groups, each under its heading. */

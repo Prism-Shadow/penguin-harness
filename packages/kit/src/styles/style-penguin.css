@@ -1786,6 +1786,10 @@
     @apply size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover;
   }
 
+  .pk-item-next {
+    @apply ms-auto flex max-w-1/2 items-center gap-1 text-end text-sm text-muted-foreground tabular-nums [&>svg]:size-4 [&>svg]:shrink-0;
+  }
+
   .pk-item-content {
     @apply gap-1 group-data-[size=xs]/item:gap-0;
   }
@@ -1902,6 +1906,10 @@
     font-size: var(--text-xs);
     text-wrap: balance;
     overflow-wrap: break-word;
+  }
+
+  .pk-inset-group-content .pk-item-next {
+    margin-inline-end: calc(var(--spacing) * -0.5);
   }
 
   .pk-inset-group-content .pk-item-actions {
@@ -2991,7 +2999,7 @@
   }
 
   .pk-toggle-variant-outline {
-    @apply border-input hover:bg-muted border bg-transparent;
+    @apply border-input hover:bg-muted aria-pressed:bg-sidebar-accent border bg-transparent aria-pressed:border-transparent;
   }
 
   .pk-toggle-size-default {
@@ -3118,8 +3126,9 @@
   }
 
   /* MARK: Bubble */
+  /* Four fifths of the line, and on a phone, where that is too little for a file's name, 18rem. */
   .pk-bubble {
-    @apply gap-1 data-[align=end]:self-end max-w-[80%] data-[variant=ghost]:max-w-full group-data-[align=end]/message:self-end;
+    @apply gap-1 data-[align=end]:self-end max-w-[max(80%,min(100%,18rem))] data-[variant=ghost]:max-w-full group-data-[align=end]/message:self-end;
   }
 
   .pk-bubble-content {
@@ -5903,8 +5912,17 @@
     align-items: center;
   }
 
+  /* Without an icon the title stands over the cards' own text. */
+  .pk-settings-hero:not(:has(> .pk-settings-hero-media)) {
+    column-gap: calc(var(--spacing) * 4);
+  }
+
   .pk-settings-hero > :not(.pk-settings-hero-media) {
     grid-column: 2;
+  }
+
+  .pk-settings-hero-actions {
+    @apply mt-3 flex flex-wrap gap-2;
   }
 
   /* MARK: Section */

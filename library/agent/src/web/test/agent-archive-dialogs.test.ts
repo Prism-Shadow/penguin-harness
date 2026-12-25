@@ -233,8 +233,8 @@ describe("the Agent export and import dialogs", () => {
   it("replaces this agent's State from a file on the settings page, only once confirmed", async () => {
     const server = agentServer();
     await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}` });
-    await waitFor(() => hasButton(en.agent.replaceOpen));
-    await click(button(en.agent.replaceOpen));
+    await waitFor(() => hasButton(en.agent.home.replace));
+    await click(button(en.agent.home.replace));
     // Only the file: no migration, no id.
     expect(hasButton(en.skills.importOpenChat)).toBe(false);
     expect(topDialog().querySelectorAll('input:not([type="file"])')).toHaveLength(0);
