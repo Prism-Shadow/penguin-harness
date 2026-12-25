@@ -335,7 +335,7 @@ function Sidebar(
         data-side={side}
         data-folded={folded}
         className={cn(
-          "pk-sidebar-container fixed top-(--sidebar-top,0px) bottom-0 z-10 hidden h-svh w-(--sidebar-width) data-folded:w-(--sidebar-width-icon) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
+          "pk-sidebar-container top-(--sidebar-top,0px) bottom-0 hidden w-(--sidebar-width) data-folded:w-(--sidebar-width-icon) data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -706,7 +706,7 @@ function SidebarMenuItem(allProps: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "pk-sidebar-menu-button peer/menu-button group/menu-button flex w-full items-center overflow-hidden outline-hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  "pk-sidebar-menu-button peer/menu-button group/menu-button flex items-center overflow-hidden outline-hidden disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {
@@ -1200,7 +1200,7 @@ function SidebarResizeHandle({
       data-slot="sidebar-resize-handle"
       data-sidebar="resize-handle"
       className={cn(
-        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1",
+        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1",
         state === "collapsed" && "hidden",
         className
       )}

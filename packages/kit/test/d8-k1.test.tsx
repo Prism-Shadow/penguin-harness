@@ -68,8 +68,17 @@ describe("work-group head focus ring (d8 K1-04)", () => {
 
   it("draws a stuck head's ring as an inset outline over its border-image fill", () => {
     const r = rule(".pk-trace-collapsible-trigger")
-    for (const c of ["data-stuck:focus-visible:ring-0", "data-stuck:focus-visible:outline-solid!", "data-stuck:focus-visible:-outline-offset-2", "data-stuck:focus-visible:outline-ring"]) {
+    for (const c of ["data-stuck:focus-visible:ring-0", "data-stuck:focus-visible:outline-solid", "data-stuck:focus-visible:-outline-offset-2", "data-stuck:focus-visible:outline-ring"]) {
       expect(r).toContain(c)
     }
+  })
+})
+
+describe("what stands at the end of a sidebar's row", () => {
+  it("goes by the row's 40px under a finger, also inside a SidebarOpenOnly", () => {
+    // The rule for a SidebarOpenOnly is the stronger one: under a finger it would put the 40px action 3px too low.
+    expect(css).toMatch(/@media not \(pointer: coarse\) \{\n\s*\[data-icon-cell\] ~ \[data-only="open"\] > :is\(\.pk-sidebar-menu-action, \.pk-sidebar-menu-badge\) \{/)
+    expect(rule(".pk-sidebar-menu-action")).toContain("pointer-coarse:top-0")
+    expect(rule(".pk-sidebar-menu-badge")).toContain("pointer-coarse:top-2.5")
   })
 })

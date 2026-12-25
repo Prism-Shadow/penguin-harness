@@ -226,7 +226,7 @@ function DialogFooter(
       ref={composedRef}
       data-slot="dialog-footer"
       className={cn(
-        "pk-dialog-footer flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:data-stacked:flex-col-reverse sm:data-stacked:flex-nowrap sm:data-stacked:items-stretch! sm:data-stacked:*:mx-0!",
+        "pk-dialog-footer flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:data-stacked:flex-col-reverse sm:data-stacked:flex-nowrap sm:data-stacked:items-stretch sm:data-stacked:*:mx-0",
         className
       )}
       {...props}

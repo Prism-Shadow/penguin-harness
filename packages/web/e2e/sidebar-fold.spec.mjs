@@ -1009,7 +1009,9 @@ test("a folded channel shows that messages wait beside its icon, which stays who
   const gaps = await row.evaluate((el) => {
     const gap = () => {
       const icon = el.querySelector('[data-slot="sidebar-menu-icon"]');
-      const dot = icon.querySelector("[data-corner-dot]").getBoundingClientRect();
+      const dot = [...icon.querySelectorAll("[data-slot=corner-dot]")]
+        .at(-1)
+        .getBoundingClientRect();
       return icon.querySelector("svg").getBoundingClientRect().top - dot.top;
     };
     const usual = gap();

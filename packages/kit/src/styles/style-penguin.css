@@ -627,6 +627,7 @@
 
   /* MARK: Badge */
   .pk-badge {
+    /* ui-allow hand-forced: a spinner or an icon brings a size of its own; in a badge it is 12px */
     @apply h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3!;
   }
 
@@ -677,7 +678,7 @@
   .pk-breadcrumb-item {
     /* An icon button around the ellipsis (a menu trigger) keeps the trail's rhythm: its padding
        beyond the 20px ellipsis is cancelled. */
-    @apply gap-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:-mx-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:max-w-none!;
+    @apply gap-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:-mx-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:max-w-none;
   }
 
   .pk-breadcrumb-link {
@@ -703,7 +704,7 @@
  /* A label never overflows or truncates: a button stops at its container's width and its label
      wraps there, so the button grows taller (sizes set a minimum height, not a height). */
   .pk-button {
-    @apply text-center text-pretty wrap-break-word focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
+    @apply max-w-full shrink-0 justify-center text-center text-pretty wrap-break-word focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
 
     /* The keyboard focus ring (a box-shadow) appears at once: it is not in the list while the
        button is focus-visible. A keyboard press never scales, so the press lane goes too. */
@@ -851,11 +852,11 @@
   }
 
   .pk-button-group-orientation-horizontal {
-    @apply [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-lg!;
+    @apply [&>[data-slot]:not(:has(~[data-slot]))]:rounded-r-lg;
   }
 
   .pk-button-group-orientation-vertical {
-    @apply [&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-lg!;
+    @apply [&>[data-slot]:not(:has(~[data-slot]))]:rounded-b-lg;
   }
 
   .pk-button-group-text {
@@ -1060,7 +1061,7 @@
     @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground max-h-72 min-w-36 overflow-hidden rounded-lg;
 
     & > [data-slot="input-group"] {
-      @apply h-9 rounded-none! border-0! border-b! border-border! bg-transparent! shadow-none! ring-0! ring-offset-0!;
+      @apply h-9 border-b border-border;
     }
   }
 
@@ -1124,23 +1125,19 @@
 
   /* MARK: Command */
   .pk-command {
-    @apply bg-popover text-popover-foreground p-1;
-  }
-
-  .pk-command:not(.pk-command-variant-plain) {
-    @apply rounded-xl!;
+    @apply bg-popover text-popover-foreground rounded-xl p-1;
   }
 
   /* Inside a panel that has its own surface: no ground, corner or padding, as tall as what it holds. */
   .pk-command-variant-plain {
-    @apply h-auto bg-transparent p-0;
+    @apply h-auto rounded-none bg-transparent p-0;
   }
 
   /* The command palette (and the model selector dialog) is opened many times a day: it and its
      scrim only fade, on effects.fast both ways, with no scale or travel. The list highlight under
      the arrow keys stays instant. */
-  .pk-command-dialog {
-    @apply rounded-xl!;
+  .pk-dialog-content.pk-command-dialog {
+    @apply rounded-xl;
   }
 
   [data-slot=dialog-content].pk-command-dialog,
@@ -1168,14 +1165,14 @@
     @apply border-border border-b p-0;
   }
 
-  .pk-dialog-content[data-variant=search] .pk-command-input-group {
-    @apply h-12! rounded-none! border-0! bg-transparent! ring-0! *:data-[slot=input-group-addon]:pl-4!;
-  }
-
   /* The palette's search field is a quiet well, not a bordered control: the control-edge token
      would make it read as a disabled field. */
   .pk-command-input-group {
-    @apply bg-input-fill/30! border-input-fill/30! ring-0 ring-inset has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-ring h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
+    @apply bg-input-fill/30 border border-input-fill/30 ring-inset has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-ring rounded-lg;
+  }
+
+  .pk-dialog-content[data-variant=search] .pk-command-input-group {
+    @apply h-12 rounded-none border-0 bg-transparent ring-0 has-[[data-slot=command-input]:focus-visible]:ring-0 *:data-[slot=input-group-addon]:pl-4;
   }
 
   .pk-command-input-icon {
@@ -1203,7 +1200,7 @@
   }
 
   .pk-command-item {
-    @apply wrap-anywhere data-selected:bg-accent data-selected:text-foreground data-selected:*:[svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere data-selected:bg-accent data-selected:text-foreground data-selected:*:[svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-command-shortcut {
@@ -2290,7 +2287,7 @@
 
 
   .pk-menubar-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-checkbox-item {
@@ -2443,12 +2440,12 @@
     @apply size-8 items-center justify-center [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-pagination-previous {
-    @apply pl-1.5!;
+  .pk-pagination-previous.pk-button {
+    @apply pl-1.5;
   }
 
-  .pk-pagination-next {
-    @apply pr-1.5!;
+  .pk-pagination-next.pk-button {
+    @apply pr-1.5;
   }
 
   .pk-pagination-link[data-disabled] {
@@ -2469,7 +2466,7 @@
 
   /* MARK: Popover */
   .pk-popover-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-16;
+    @apply w-72 ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-16;
   }
 
   /* A popup in a PopupAnchorProvider's footprint (a composer toolbar's popups on a phone) is as
@@ -2701,7 +2698,7 @@
      default size is a form field and reads as an Input does: 14px regular, 16px under md (the
      Input's size there, which keeps iOS from zooming on focus), so a form row has one type size. */
    .pk-select-trigger {
-    @apply border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent pr-2 pl-2.5 text-sm select-none data-[size=default]:text-base data-[size=default]:md:text-sm data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-13 data-[size=sm]:font-medium [&_svg:not([class*='size-'])]:size-4;
+    @apply w-fit justify-between border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent pr-2 pl-2.5 text-sm select-none data-[size=default]:text-base data-[size=default]:md:text-sm data-[size=sm]:rounded-[min(var(--radius-md),10px)] data-[size=sm]:text-13 data-[size=sm]:font-medium [&_svg:not([class*='size-'])]:size-4;
     padding-block: var(--bar-inset, calc(var(--spacing) * 2));
 
     &[data-size="default"] {
@@ -2868,7 +2865,7 @@
   }
 
   .pk-sidebar-container {
-    @apply transition-[translate,width] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
+    @apply fixed z-10 h-svh transition-[translate,width] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
   }
 
   .pk-sidebar-inner {
@@ -2974,7 +2971,7 @@
     /* One fill, three strengths: the current row is --sidebar-accent, darker than the ground in light
        and lighter in dark, pressed 75% of it and hover half. See-through, so they read on every pack
        and on the window material (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    @apply relative w-full ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/50 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/75 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 pointer-coarse:group-data-[has-action]/menu-item:pr-10 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
@@ -3007,7 +3004,16 @@
   }
 
   .pk-sidebar-menu-button-size-lg {
-    @apply h-12 sidebar-icon:p-0!;
+    @apply h-12;
+  }
+
+  /* In a column of icons each row is one square, whatever its size or what stands at its end. */
+  .pk-sidebar-menu-button[data-size] {
+    @apply sidebar-icon:size-8 sidebar-icon:p-2;
+  }
+
+  .pk-sidebar-menu-button[data-size=lg] {
+    @apply sidebar-icon:p-0;
   }
 
   /* What a list keeps pinned over its top: a row that the keyboard goes up to scrolls clear of it. */
@@ -3016,14 +3022,29 @@
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-0! pointer-coarse:right-0 pointer-coarse:w-10 pointer-coarse:peer-data-[size=lg]/menu-button:top-1! focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:w-10 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
      --sidebar-menu-badge-width, and the menu button reserves that plus the badge's end inset and a
      unit of air (never less than the 8 units a two-digit badge needs), so the title truncates first. */
   .pk-sidebar-menu-badge {
-    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-2.5!;
+    @apply whitespace-nowrap tabular-nums text-sidebar-foreground peer-hover/menu-button:text-sidebar-accent-foreground peer-data-active/menu-button:text-sidebar-accent-foreground pointer-events-none absolute right-1 flex h-5 min-w-5 rounded-md px-1 text-xs font-medium peer-data-[size=default]/menu-button:top-1.5 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 pointer-coarse:top-2.5;
+  }
+
+  /* Under a finger every row is 40px, a large one 48px, and what stands at its end goes by that. */
+  @media (pointer: coarse) {
+    .pk-sidebar-menu-button ~ .pk-sidebar-menu-action {
+      @apply top-0;
+    }
+
+    .pk-sidebar-menu-button[data-size=lg] ~ .pk-sidebar-menu-action {
+      @apply top-1;
+    }
+
+    .pk-sidebar-menu-button ~ .pk-sidebar-menu-badge {
+      @apply top-2.5;
+    }
   }
 
   .pk-sidebar-menu-skeleton {
@@ -3444,12 +3465,18 @@
   }
 
   .pk-tooltip-arrow-logical {
+    /* ui-allow hand-forced: Base UI writes the arrow's top on the element */
     @apply data-[side=inline-end]:top-1/2! data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2! data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2;
   }
 
   /* MARK: Input Group */
   .pk-input-group {
-    @apply border-input dark:bg-input-fill/30 data-[control-invalid]:ring-destructive/30 data-[control-invalid]:ring-offset-destructive data-[control-invalid]:border-destructive data-[control-disabled]:bg-input-fill/25 dark:data-[control-disabled]:bg-input-fill/40 data-[control-disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 rounded-lg border in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 data-[has-block-end]:h-auto data-[has-block-end]:flex-col data-[has-block-start]:h-auto data-[has-block-start]:flex-col data-[has-block-end]:[&>input]:pt-3 data-[has-block-start]:[&>input]:pb-3 data-[has-inline-end]:[&>input]:pr-1.5 data-[has-inline-start]:[&>input]:pl-1.5 data-[control-focus-visible]:border-ring data-[control-focus-visible]:ring-3 data-[control-focus-visible]:ring-ring/30 data-[control-focus-visible]:ring-offset-1 data-[control-focus-visible]:ring-offset-ring;
+    @apply data-[has-block-end]:h-auto data-[has-block-end]:flex-col data-[has-block-start]:h-auto data-[has-block-start]:flex-col data-[has-block-end]:[&>input]:pt-3 data-[has-block-start]:[&>input]:pb-3 data-[has-inline-end]:[&>input]:pr-1.5 data-[has-inline-start]:[&>input]:pl-1.5;
+
+    /* Its edge and fill: not on a popup's search field, which draws its own. */
+    &:where(:not(.pk-combobox-content > *, .pk-command-input-group)) {
+      @apply border-input dark:bg-input-fill/30 data-[control-invalid]:ring-destructive/30 data-[control-invalid]:ring-offset-destructive data-[control-invalid]:border-destructive data-[control-disabled]:bg-input-fill/25 dark:data-[control-disabled]:bg-input-fill/40 data-[control-disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 rounded-lg border data-[control-focus-visible]:border-ring data-[control-focus-visible]:ring-3 data-[control-focus-visible]:ring-ring/30 data-[control-focus-visible]:ring-offset-1 data-[control-focus-visible]:ring-offset-ring;
+    }
     height: var(--bar-field, calc(var(--spacing) * 8));
   }
 
@@ -3639,6 +3666,7 @@
   }
 
   .pk-attachment-media {
+    /* ui-allow hand-forced: a spinner brings a size of its own; here it is as large as the file's icon */
     @apply bg-muted text-foreground w-10 rounded-lg group-data-[size=sm]/attachment:w-8 group-data-[size=xs]/attachment:w-7 group-data-[size=xs]/attachment:rounded-md [&_svg:not([class*='size-'])]:size-4 group-data-[size=xs]/attachment:[&_svg:not([class*='size-'])]:size-3.5 group-data-[orientation=vertical]/attachment:w-full group-data-[orientation=vertical]/attachment:[&_svg:not([class*='size-'])]:size-6 group-data-[orientation=vertical]/attachment:*:data-[slot=spinner]:size-6!;
   }
 
@@ -3800,7 +3828,7 @@
   .pk-trace-collapsible-trigger {
     padding-block: max(0px, (24px - 1lh) / 2);
     margin-block: min(0px, (1lh - 24px) / 2);
-    @apply relative gap-2 rounded-md text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid! data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
+    @apply relative items-center gap-2 rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--trace-sticky-background,var(--background))] focus-visible:ring-ring data-stuck:focus-visible:ring-0 data-stuck:focus-visible:ring-offset-0 data-stuck:focus-visible:outline-2 data-stuck:focus-visible:outline-solid data-stuck:focus-visible:-outline-offset-2 data-stuck:focus-visible:outline-ring;
   }
 
   /* A row with nothing to open has no chevron. Where a sibling row does open (in a Trace, a
@@ -4618,7 +4646,7 @@
      the pill keeps its edge and caret, instead of being cut by the scrolling tools row. A composer
      with more to say than a toolbar holds says it in the row under it (PromptInputDetails). */
   .pk-prompt-input-footer .pk-model-selector-trigger {
-    @apply shrink!;
+    @apply shrink;
   }
 
   .pk-prompt-input-footer .pk-context-trigger {
@@ -5025,11 +5053,11 @@
 
   /* MARK: Model Selector */
   .pk-model-selector-trigger {
-    @apply max-w-48 gap-1.5 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground;
+    @apply gap-1.5 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground;
   }
 
   .pk-model-selector-caret {
-    @apply size-3.5! shrink-0 opacity-70;
+    @apply shrink-0 opacity-70;
   }
 
   /* variant="outline" (or "field") is the form field: the SelectTrigger's recipe beside it, its
@@ -5038,14 +5066,14 @@
      the Select's chevron: size-4, muted, full opacity, at the far end. The ghost pill (the composer's
      model button) keeps the muted name and the small caret. */
   .pk-model-selector-trigger:is([data-variant="outline"], [data-variant="field"]) {
-    @apply max-w-none justify-start pr-2 pl-2.5 font-normal text-foreground bg-transparent hover:bg-transparent aria-expanded:bg-transparent dark:bg-input-fill/30 dark:hover:bg-input-fill/50 dark:aria-expanded:bg-input-fill/30;
+    @apply pr-2 pl-2.5 font-normal text-foreground bg-transparent hover:bg-transparent aria-expanded:bg-transparent dark:bg-input-fill/30 dark:hover:bg-input-fill/50 dark:aria-expanded:bg-input-fill/30;
 
     &:not([data-size="sm"], [data-size="xs"]) {
       @apply text-base/5 md:text-sm;
     }
 
     & > .pk-model-selector-caret {
-      @apply ms-auto size-4! text-muted-foreground opacity-100;
+      @apply ms-auto text-muted-foreground opacity-100;
     }
   }
 
@@ -5415,7 +5443,7 @@
   /* Chips and actions inside a conversation are 14px/500 pills, padded 0 12px (AI Elements'
      suggestion, approve and replay buttons); see DESIGN.md Shape. */
   .pk-suggestion {
-    @apply max-w-80 whitespace-nowrap;
+    @apply whitespace-nowrap;
   }
 
   /* A questionnaire's whole action row is pills (Previous, Skip, Next, Submit), except inside a
@@ -5623,7 +5651,7 @@
   }
 
   .pk-compaction-trigger:has(.pk-compaction-text), .pk-compaction-trigger .pk-trace-line:has(> .pk-compaction-text) {
-    @apply items-start!;
+    @apply items-start;
   }
 
   .pk-compaction-content {
@@ -5967,7 +5995,7 @@
      a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its
      other three. The resize handle keeps its own layer, so it still straddles the seam on top. */
   .pk-app-shell-body [data-slot="sidebar-container"] {
-    @apply absolute! h-auto! z-auto!;
+    @apply absolute z-auto h-auto;
   }
 
   .pk-app-shell-body > [data-slot="sidebar-inset"] {
@@ -6014,7 +6042,7 @@
      a sidebar takes), radius xl, shadow-sheet and the soft edge. Below md the column fills the
      screen and the chrome does not show. (The shell's own fill, the sidebar's, is the chrome.) */
   .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body [data-slot="sidebar-container"] {
-    @apply border-0!;
+    --sidebar-line: 0px;
   }
 
   .pk-app-shell[data-variant="sheet"] > .pk-app-shell-body > [data-slot="sidebar-inset"] {
@@ -6247,9 +6275,11 @@
   }
 
   /* What stands at a row's end beside it, an action or a count, in a `SidebarOpenOnly`: on the row's
-     line. */
-  [data-icon-cell] ~ [data-only="open"] > :is(.pk-sidebar-menu-action, .pk-sidebar-menu-badge) {
-    top: calc(var(--spacing) * 0.75);
+     line. Under a finger the row is taller, and what they say for that themselves is right. */
+  @media not (pointer: coarse) {
+    [data-icon-cell] ~ [data-only="open"] > :is(.pk-sidebar-menu-action, .pk-sidebar-menu-badge) {
+      top: calc(var(--spacing) * 0.75);
+    }
   }
 
   /* A row without an icon there starts its text where the others' labels do. */
@@ -6545,15 +6575,15 @@
   }
 
   /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
-     its name, and with the icon, text and gap of the sm buttons beside it. A row's width and side, and
-     a spinner's size, are utilities of the control's own, hence the "!". */
+     its name, and with the icon, text and gap of the sm buttons beside it. */
   .pk-page-header-menu {
-    @apply w-auto! min-w-48 gap-0.5 p-1;
+    @apply w-auto min-w-48 gap-0.5 p-1;
 
     > :is(.pk-button, .pk-select-trigger), > div > .pk-button:only-child {
-      @apply w-full! justify-start! border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
+      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
 
       &[class*="size-icon"] {
+        /* ui-allow hand-forced: a spinner brings a size of its own; here it is as large as the icons */
         @apply gap-1 text-13 [&_svg]:size-3.5!;
 
         &::after {
@@ -6583,6 +6613,7 @@
         @apply -me-1 self-center;
 
         > * {
+          /* ui-allow hand-forced: the mark is the page's own and comes in any size */
           @apply size-(--mark)!;
         }
       }
@@ -7103,7 +7134,7 @@
   }
 
   .pk-tree-item-indicator {
-    @apply text-muted-foreground size-4 [&_svg]:size-3.5! [&_svg]:motion-chevron rtl:[&_svg]:-scale-x-100;
+    @apply text-muted-foreground size-4 [&_svg]:motion-chevron rtl:[&_svg]:-scale-x-100;
   }
 
   .pk-tree-item[aria-expanded='true'] > .pk-tree-item-label > .pk-tree-item-indicator svg {

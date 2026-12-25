@@ -49,12 +49,11 @@ function budget(label, actual, limit) {
 // 900 bytes of the room moved from JavaScript to styles for kit/kit-insides and 200 for the fade a
 // reply arrives with (12-25); the sum is the same.
 // 100 more of styles for the dock on a window's top row (12-25), whose rules left the app's own sheet.
-// Then 586 of JavaScript over the limit for lists that are put in order by dragging (12-25): 279,470 in
-// use, and 30 because the count differs by some bytes from machine to machine. It goes down again.
+// 3,000 of JavaScript down (12-25): the emoji table keeps rules in place of each toned emoji.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  279_500,
+  276_500,
 );
 budget("Kit CSS (gzip)", size(css), 78_682);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the

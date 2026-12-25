@@ -559,7 +559,7 @@ function TraceCollapsibleTrigger({
   const inRow = React.useContext(TraceHeadRowContext)
   const head = useTraceStickyHead()
   const classes = cn(
-    "pk-trace-collapsible-trigger group/trace-collapsible-trigger flex w-full min-w-0 items-center text-left text-muted-foreground transition-colors outline-none",
+    "pk-trace-collapsible-trigger group/trace-collapsible-trigger flex w-full min-w-0 text-left text-muted-foreground transition-colors",
     disclosing && "pointed:text-foreground",
     matched && "bg-accent text-accent-foreground",
     className

@@ -12,8 +12,6 @@
 @source inline("*:data-[slot=field-label]:flex-auto");
 @source inline("*:data-[slot=select-value]:min-w-0");
 @source inline("*:data-[slot=select-value]:truncate");
-@source inline("*:data-slot:rounded-b-none");
-@source inline("*:data-slot:rounded-r-none");
 @source inline("*:first:flex-1");
 @source inline("*:first:min-w-40");
 @source inline("*:flex-1");
@@ -87,6 +85,8 @@
 @source inline("[&>[data-has-trace-line]]:w-full");
 @source inline("[&>[data-slot=avatar]:not([data-size=lg])_[data-slot=avatar-fallback]]:text-xs");
 @source inline("[&>[data-slot=select-trigger]:not([class*='w-'])]:w-fit");
+@source inline("[&>[data-slot]:has(~[data-slot])]:rounded-b-none");
+@source inline("[&>[data-slot]:has(~[data-slot])]:rounded-r-none");
 @source inline("[&>[data-slot]:not(:first-child)]:border-l-0");
 @source inline("[&>[data-slot]:not(:first-child)]:border-t-0");
 @source inline("[&>[data-slot]:not(:first-child)]:rounded-l-none");
@@ -742,7 +742,6 @@
 @source inline("min-w-(--cell-size)");
 @source inline("min-w-(--timeline-width,0px)");
 @source inline("min-w-0");
-@source inline("min-w-0!");
 @source inline("min-w-0.5");
 @source inline("min-w-16");
 @source inline("min-w-20");
@@ -924,6 +923,7 @@
 @source inline("size-1.5");
 @source inline("size-16");
 @source inline("size-2.5");
+@source inline("size-3.5");
 @source inline("size-4");
 @source inline("size-40");
 @source inline("size-5");
@@ -933,10 +933,10 @@
 @source inline("size-auto");
 @source inline("size-full");
 @source inline("sm:block");
-@source inline("sm:data-stacked:*:mx-0!");
+@source inline("sm:data-stacked:*:mx-0");
 @source inline("sm:data-stacked:flex-col-reverse");
 @source inline("sm:data-stacked:flex-nowrap");
-@source inline("sm:data-stacked:items-stretch!");
+@source inline("sm:data-stacked:items-stretch");
 @source inline("sm:flex");
 @source inline("sm:flex-nowrap");
 @source inline("sm:flex-row");
@@ -1034,7 +1034,6 @@
 @source inline("w-6.5");
 @source inline("w-60");
 @source inline("w-64");
-@source inline("w-72");
 @source inline("w-8");
 @source inline("w-80");
 @source inline("w-[calc(100%+--spacing(3))]");

@@ -1,8 +1,9 @@
 /**
  * A declaration file without what says nothing to a reader: the names a component takes out of its
  * props (`{ className, ...props }: Props` is written `props: Props`, the names stand in the type), a
- * type's default arguments, three of each four spaces of indentation, and the list of exports at the end
- * where `export` can stand at the declaration. The types are the same.
+ * type's default arguments, three of each four spaces of indentation, the two lines of a comment that
+ * hold only its signs, and the list of exports at the end where `export` can stand at the declaration.
+ * The types and the words are the same.
  *
  * Used for the one file an Agent reads while it writes a page (build-workbench.mjs), and for those
  * that our own packages are checked against (packages/web/scripts/gen-kit-types.mjs).
@@ -80,5 +81,7 @@ export function leanTypes(ts, text) {
     out = out.slice(0, start) + name + out.slice(end);
   return out
     .replace(DEFAULT_ELEMENT, "ReactElement")
+    .replace(/\/\*\*\n\s*\* (?=\S)/g, "/** ")
+    .replace(/(?<=\S)\n\s*\*\//g, " */")
     .replace(/^(?: {4})+/gm, (spaces) => "\t".repeat(spaces.length / 4));
 }

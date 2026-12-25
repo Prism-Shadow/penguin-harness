@@ -226,7 +226,7 @@ function PopoverContent({
           initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
           {...focus}
           className={cn(
-            "pk-popover-content z-50 w-72 max-w-(--available-width) origin-(--transform-origin) outline-hidden",
+            "pk-popover-content z-50 max-w-(--available-width) origin-(--transform-origin) outline-hidden",
             className
           )}
           {...fallbackName}
