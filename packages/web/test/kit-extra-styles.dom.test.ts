@@ -375,12 +375,14 @@ describe("kit-extra-styles lazy loader", () => {
       expect(mainHref).toBeDefined();
       const mainCss = fs.readFileSync(path.join(distDir, mainHref!.replace(/^\//, "")), "utf8");
 
+      // Two that no screen draws. A row of a context menu is no example: it shares rules with the
+      // dropdown's, which the app draws, and a shared rule stands in the main sheet.
       expect(kitExtraCss).toMatch(/\.pk-suggestion(?![A-Za-z0-9_-])/);
-      expect(kitExtraCss).toMatch(/\.pk-context-menu-checkbox-item(?![A-Za-z0-9_-])/);
+      expect(kitExtraCss).toMatch(/\.pk-menubar-item(?![A-Za-z0-9_-])/);
       expect(kitExtraCss).toContain("@keyframes pk-loading-dot");
       expect(kitExtraCss).not.toContain("@layer utilities");
       expect(mainCss).not.toMatch(/\.pk-suggestion(?![A-Za-z0-9_-])/);
-      expect(mainCss).not.toMatch(/\.pk-context-menu-checkbox-item(?![A-Za-z0-9_-])/);
+      expect(mainCss).not.toMatch(/\.pk-menubar-item(?![A-Za-z0-9_-])/);
       expect(mainCss).not.toContain("@keyframes pk-loading-dot");
 
       const report = verifyKitExtraCascade(mainCss, kitExtraCss);
