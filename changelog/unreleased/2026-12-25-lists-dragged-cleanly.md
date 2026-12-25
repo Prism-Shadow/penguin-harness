@@ -6,7 +6,7 @@
 
 [中文版](2026-12-25-lists-dragged-cleanly.zh.md)
 
-When you drag a conversation, a folder or an open app in the sidebar, only that row is in your hand now. The other rows move aside to show where it will land, in place of the thin line. Press Esc to put it back.
+When you drag a conversation, a folder or an open app in the sidebar, or a provider in the model library, only that row is in your hand now. The other rows move aside to show where it will land, in place of the thin line. Press Esc to put it back.
 
 You can now drop an open app at the end of its list, too.
 
