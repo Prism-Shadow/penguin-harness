@@ -9,7 +9,8 @@
  *
  * Each render takes an id of its own — Mermaid builds the SVG in a scratch element under that id
  * and scopes the diagram's stylesheet to it, so two diagrams, or one drawn twice, never share
- * one. A diagram that fails to draw falls back to its source with a notice naming the error, the
+ * one. That element stands in a hidden box outside the page's flow, so laying a diagram out never
+ * makes the page longer. A diagram that fails to draw falls back to its source with a notice naming the error, the
  * way an invalid block does. A drawn diagram keeps a toggle that shows its source under it.
  *
  * The drawing sits in the blocks' box — the md radius, the surface fill, a padding wider than the
@@ -50,6 +51,20 @@ function loadMermaid(): Promise<Mermaid> {
   return loading;
 }
 
+/**
+ * Where Mermaid lays a diagram out before its SVG is read. Left to itself it uses the end of the
+ * body, where the diagram makes the page longer than the window until it is drawn. This box covers
+ * the window, as wide as the page, and is neither in the flow nor seen.
+ */
+function layoutBox(): HTMLElement {
+  const box = document.createElement("div");
+  box.setAttribute("aria-hidden", "true");
+  box.style.cssText =
+    "position:fixed;inset:0;overflow:hidden;visibility:hidden;pointer-events:none";
+  document.body.append(box);
+  return box;
+}
+
 let renders = 0;
 
 /** The diagram's SVG markup; rejects with Mermaid's own error when the source does not draw. */
@@ -57,15 +72,13 @@ async function renderMermaid(source: string): Promise<string> {
   const mermaid = await loadMermaid();
   renders += 1;
   const id = `a2ui-mermaid-${renders}`;
+  const box = layoutBox();
   try {
-    const { svg } = await mermaid.render(id, source);
+    const { svg } = await mermaid.render(id, source, box);
     return svg;
   } finally {
-    // A failed render can leave its scratch element behind under the page's body.
-    if (typeof document !== "undefined") {
-      document.getElementById(id)?.remove();
-      document.getElementById(`d${id}`)?.remove();
-    }
+    // With whatever a failed render left in it.
+    box.remove();
   }
 }
 
