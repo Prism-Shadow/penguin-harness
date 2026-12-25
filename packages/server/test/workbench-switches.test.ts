@@ -59,8 +59,8 @@ import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
 
 const PROJECT = "owner_s-switches";
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
 const TAB = {
   id: "demo.board",
   key: "board",

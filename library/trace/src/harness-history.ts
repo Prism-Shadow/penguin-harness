@@ -38,7 +38,7 @@ import type {
 /** How many versions the history remembers; the newest are kept. */
 export const HISTORY_KEEP = 100;
 
-@Interface("@prismshadow/penguin-server#HarnessHistoryIface")
+@Interface()
 export abstract class HarnessHistoryIface {
   /** The recorded versions, newest first, with the runtime's current commit and the last rollback that failed. */
   abstract list(): Promise<HarnessHistory>;
@@ -125,7 +125,6 @@ const BUILD_FILE = "build.gz";
 
 @Component({
   name: "HarnessHistoryStoreImpl",
-  key: "@prismshadow/penguin-server#HarnessHistoryStore",
 })
 export class HarnessHistoryStore implements HarnessHistoryIface {
   @Use() private readonly paths!: TracePaths;

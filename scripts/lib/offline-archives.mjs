@@ -10,7 +10,7 @@
  *
  * An archive is not an install: the server lists, loads and preinstalls nothing from it; the
  * market installs from it only when the registry cannot serve the name
- * (packages/server/src/plugin/offline-archives.ts).
+ * (library/plugin/src/offline-archives.ts).
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";

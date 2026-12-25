@@ -238,8 +238,10 @@ jobs:
               echo "warning: $MSG (continuing: manual dispatch)" >&2
             fi
           fi
-          grep -q 'export const VERSION = "' packages/core/src/index.ts
-          sed -i "s/export const VERSION = \"[^\"]*\"/export const VERSION = \"$V\"/" packages/core/src/index.ts
+          VERSION_FILE=packages/core/src/internal/version.ts
+          if [ ! -f "$VERSION_FILE" ] || ! grep -q 'export const VERSION = "' "$VERSION_FILE"; then VERSION_FILE=packages/core/src/index.ts; fi
+          grep -q 'export const VERSION = "' "$VERSION_FILE"
+          sed -i "s/export const VERSION = \"[^\"]*\"/export const VERSION = \"$V\"/" "$VERSION_FILE"
           SH_MARKER='EMBEDDED_RELEASE_VERSION="__PENGUIN_RELEASE_VERSION__"'
           PS_MARKER='$EmbeddedReleaseVersion = "__PENGUIN_RELEASE_VERSION__"'
           if grep -Fq "$SH_MARKER" install.sh; then SH_HAS_MARKER=1; else SH_HAS_MARKER=0; fi
@@ -263,20 +265,20 @@ jobs:
           esac
           D="$(date -u +%Y-%m-%d)"
           # BRE: the unescaped | in these patterns is literal (grep/sed default to POSIX BRE, where | is not alternation).
-          grep -q 'export const BUILD_DATE: string | null = ' packages/core/src/index.ts
-          sed -i "s/export const BUILD_DATE: string | null = [^;]*/export const BUILD_DATE: string | null = \"$D\"/" packages/core/src/index.ts
+          grep -q 'export const BUILD_DATE: string | null = ' "$VERSION_FILE"
+          sed -i "s/export const BUILD_DATE: string | null = [^;]*/export const BUILD_DATE: string | null = \"$D\"/" "$VERSION_FILE"
           # The commit is what separates two builds of the same version, which BUILD_DATE cannot:
           # a release and a same-day rebuild share a date. On manual dispatch GITHUB_SHA
           # belongs to the dispatch branch, so read the actual checkout. The env fallback
           # keeps fixture replays without a Git checkout working.
           SOURCE_SHA="$(git rev-parse HEAD 2>/dev/null || printf '%s' "${GITHUB_SHA:-}")"
-          if ! grep -q 'export const BUILD_COMMIT: string | null = ' packages/core/src/index.ts; then
+          if ! grep -q 'export const BUILD_COMMIT: string | null = ' "$VERSION_FILE"; then
             echo "Legacy tag without a BUILD_COMMIT constant; leaving the commit unstamped."
           elif [ -z "$SOURCE_SHA" ]; then
             echo "GITHUB_SHA is unset; leaving the commit unstamped."
           else
-            sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$SOURCE_SHA\"/" packages/core/src/index.ts
-            grep -Fq "export const BUILD_COMMIT: string | null = \"$SOURCE_SHA\"" packages/core/src/index.ts
+            sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$SOURCE_SHA\"/" "$VERSION_FILE"
+            grep -Fq "export const BUILD_COMMIT: string | null = \"$SOURCE_SHA\"" "$VERSION_FILE"
           fi
 
       # The root `build` script of the checkout: on current tags the whole workspace through

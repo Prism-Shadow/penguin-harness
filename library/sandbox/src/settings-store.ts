@@ -24,7 +24,6 @@ export const SANDBOX_GROUP = "sandbox";
 @Component({
   // The manifest key the group's declaration has always carried, pinned across the package
   // move (an unpinned component's key is derived from its package's name).
-  key: "@prismshadow/penguin-server#SandboxSettings",
   contributes: {
     "PluginConfigProvider.groups": [
       {

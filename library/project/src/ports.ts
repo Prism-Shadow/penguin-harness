@@ -85,3 +85,13 @@ export abstract class IdSuggestOrgService {
 export abstract class ProjectMachines {
   abstract syncConfigEverywhere(projectId: string): Promise<void>;
 }
+
+/**
+ * Company-mode caches for a Project, as Project destruction reaches them: the organization
+ * domain sits above this package in the DAG, so ProjectService takes the shape and the
+ * server's `OrgCache` satisfies it structurally (the assembly binds it).
+ */
+@Interface()
+export abstract class ProjectOrgCache {
+  abstract deleteProject(projectId: string): void;
+}

@@ -20,7 +20,7 @@ import type {
   PluginHmr,
   PluginLog,
   PluginProcessConfig,
-  PluginReassembly,
+  ReassemblyChange,
 } from "./ports.js";
 import { PluginModulesService } from "./plugin-modules.js";
 
@@ -30,7 +30,7 @@ export * from "./plugin-modules.js";
 export interface PluginModulesServiceDeps {
   config: PluginProcessConfig;
   hmr: PluginHmr;
-  reassembly: PluginReassembly;
+  apply: (change: ReassemblyChange) => Promise<boolean>;
   projectConfig: ProjectConfigStore;
   db: Db;
   library: PluginLibrary;
@@ -46,10 +46,11 @@ export interface PluginModulesServiceDeps {
   clock: PluginClock;
 }
 
-/** Builds the service: its capabilities written onto a fresh instance, then its setup. */
+/** Builds the service: keeps `apply` private on the instance, writes the remaining ports, then runs setup. */
 export function assemblePluginModulesService(deps: PluginModulesServiceDeps): PluginModulesService {
-  const service: PluginModulesService = new PluginModulesService();
-  Object.assign(service, deps);
+  const { apply, ...ports } = deps;
+  const service: PluginModulesService = new PluginModulesService(apply);
+  Object.assign(service, ports);
   service.setup();
   return service;
 }

@@ -32,7 +32,7 @@ import {
   DEFAULT_SERVER_PORT,
   SERVER_RESTART_EXIT_CODE,
   resolveRoot,
-} from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/runtime-env";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import { browserCommand } from "@prismshadow/penguin-cli-runtime/browser-command";
 import type { Command } from "commander";

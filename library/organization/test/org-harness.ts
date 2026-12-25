@@ -11,6 +11,7 @@ import { saveProjectConfig } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
@@ -26,7 +27,7 @@ import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
+import type { CompanyServerEvent } from "../src/organization.js";
 
 export interface StartedTask {
   sessionId: string;
@@ -56,7 +57,7 @@ export interface OrgHarness {
   briefs: Map<string, string>;
   /** Cost per session the fake pricing reports. */
   costs: Map<string, number>;
-  events: ServerEvent[];
+  events: CompanyServerEvent[];
   errors: ErrorRecordArgs[];
   /** The admin master switch. */
   flags: { companyMode: boolean };
@@ -108,6 +109,9 @@ export async function makeOrgHarness(opts: {
     models: [{ provider: "custom", model_id: "m-bench" }],
   });
   const db = openDatabase(":memory:");
+  db.exec(SCOPE_SCHEMA_SQL);
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  scopeNodes.setup();
   wire(UsersRepo, { db }).insert({
     userId: owner,
     passwordHash: "x",
@@ -117,7 +121,7 @@ export async function makeOrgHarness(opts: {
     avatar: null,
     createdAt: "2026-08-01T00:00:00Z",
   });
-  const projects = wire(ProjectsRepo, { db });
+  const projects = wire(ProjectsRepo, { db, scopeNodes });
   projects.insert({ projectId, ownerUserId: owner, createdAt: "2026-08-01T00:00:00Z" });
   const sessions = wire(SessionsRepo, { db });
   const cache = wire(OrgCacheRepo, { db });
@@ -129,7 +133,7 @@ export async function makeOrgHarness(opts: {
   const agentsCreated: OrgHarness["agentsCreated"] = [];
   const briefs = new Map<string, string>();
   const costs = new Map<string, number>();
-  const events: ServerEvent[] = [];
+  const events: CompanyServerEvent[] = [];
   const errors: ErrorRecordArgs[] = [];
   const flags = { companyMode: true };
   const existingAgents = new Set<string>();

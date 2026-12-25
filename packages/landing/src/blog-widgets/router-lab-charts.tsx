@@ -1,5 +1,5 @@
-import { Fragment, useState } from "react";
 import { S, zh } from "../lib/strings";
+import limits from "./router-lab-limits.json";
 
 // Prices are CNY for the same 300 first attempts. Round only for display.
 const percent = (correct: number) => `${(correct / 3).toFixed(1)}%`;
@@ -10,9 +10,11 @@ const card =
 // router-lab/results/metrics/s-lora16.test.json, policies
 export function RouterLabTestCost() {
   const isZh = S === zh;
+  const correctX = isZh ? 96 : 122;
+  const correctWidth = 212 - correctX;
   const policies = [
     { name: "hy4", correct: 217, cost: 14.757425 },
-    { name: isZh ? "LoRA 分流" : "LoRA router", correct: 212, cost: 12.196948 },
+    { name: isZh ? "模型分流" : "Model routing", correct: 212, cost: 12.196948 },
     { name: "hy4-flash", correct: 182, cost: 0.042753 },
   ];
   return (
@@ -21,7 +23,7 @@ export function RouterLabTestCost() {
         <text className="fig-label" x="2" y="14">
           {isZh ? "答题策略" : "Policy"}
         </text>
-        <text className="fig-label" x="96" y="14">
+        <text className="fig-label" x={correctX} y="14">
           {isZh ? "答对题数 / 300" : "Correct / 300"}
         </text>
         <text className="fig-label" x="238" y="14">
@@ -42,7 +44,7 @@ export function RouterLabTestCost() {
             <text className={i === 1 ? "fig-title" : "fig-label"} x="4" y="29">
               {name}
             </text>
-            <text className="fig-num" x="96" y="20">
+            <text className="fig-num" x={correctX} y="20">
               {correct} ({percent(correct)})
             </text>
             <text className="fig-num" x="238" y="20">
@@ -50,9 +52,9 @@ export function RouterLabTestCost() {
             </text>
             <rect
               className="fill-gray-200 dark:fill-gray-700"
-              x="96"
+              x={correctX}
               y="29"
-              width="116"
+              width={correctWidth}
               height="8"
               rx="2"
             />
@@ -66,9 +68,9 @@ export function RouterLabTestCost() {
             />
             <rect
               className="fig-s1"
-              x="96"
+              x={correctX}
               y="29"
-              width={(116 * correct) / 300}
+              width={(correctWidth * correct) / 300}
               height="8"
               rx="2"
             />
@@ -92,122 +94,6 @@ export function RouterLabTestCost() {
           </li>
         ))}
       </ol>
-    </div>
-  );
-}
-
-// router-lab/results/sweep.json, joined to results/metrics/<run>.test.json by run name.
-const trials = [
-  { id: "s-lora16", correct: 212, cost: 12.2, auc: 0.688 },
-  { id: "base-1", correct: 216, cost: 11.8, auc: 0.683 },
-  { id: "b1-l64-lr5e5-e5", correct: 212, cost: 11.67, auc: 0.741 },
-  { id: "b1-l64-lr5e5", correct: 215, cost: 13.25, auc: 0.736 },
-  { id: "b1-l64-lr5e5-bal", correct: 210, cost: 9.46, auc: 0.736 },
-  { id: "b1-l64-lr5e5-e2", correct: 214, cost: 11.43, auc: 0.708 },
-  { id: "b1-lora64", correct: 210, cost: 12.4, auc: 0.703 },
-  { id: "t-bin1", correct: 209, cost: 11.47, auc: 0.698 },
-  { id: "b1-l64-lr5e5-e5-bal", correct: 211, cost: 11.8, auc: 0.697 },
-  { id: "bal-1", correct: 213, cost: 11.85, auc: 0.677 },
-  { id: "t-count", correct: 214, cost: 12.97, auc: 0.655 },
-  { id: "b1-lora16", correct: 217, cost: 14.16, auc: 0.653 },
-  { id: "b1-l64-lr2e4", correct: 214, cost: 13.7, auc: 0.632 },
-  { id: "t-bin2", correct: 218, cost: 14.24, auc: 0.599 },
-] as const;
-
-const x = (cost: number) => 34 + (cost - 9) * 52;
-const y = (count: number) => 203 - (count - 208) * 17;
-
-export function RouterLabTradeoffs() {
-  const isZh = S === zh;
-  const [trial, setTrial] = useState<(typeof trials)[number]>(trials[0]);
-  return (
-    <div className={card}>
-      <label className="flex items-center justify-between gap-2 font-medium">
-        {isZh ? "训练配置" : "Training run"}
-        <select
-          value={trial.id}
-          onChange={(event) => setTrial(trials[event.target.selectedIndex] ?? trials[0])}
-          className="min-w-0 rounded-md border border-gray-300 bg-white px-2 py-1.5 font-mono text-xs dark:border-gray-700 dark:bg-gray-900"
-        >
-          {trials.map((r) => (
-            <option key={r.id}>{r.id}</option>
-          ))}
-        </select>
-      </label>
-      <div
-        className="my-4 flex justify-between text-xs text-gray-600 sm:text-sm dark:text-gray-400"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        <div>
-          {isZh ? "测试准确率" : "Test accuracy"}
-          <div className="font-semibold text-gray-900 dark:text-gray-100">
-            {percent(trial.correct)} ({trial.correct}/300)
-          </div>
-        </div>
-        <div>
-          {isZh ? "答题费" : "Cost"}
-          <div className="font-semibold text-brand-700 dark:text-brand-300">
-            {isZh ? `${trial.cost.toFixed(2)} 元` : `CNY ${trial.cost.toFixed(2)}`}
-          </div>
-        </div>
-        <div>
-          {isZh ? "验证 AUC" : "Val. AUC"}
-          <div className="font-semibold text-gray-900 dark:text-gray-100">
-            {trial.auc.toFixed(3)}
-          </div>
-        </div>
-      </div>
-      <svg
-        {...chart}
-        viewBox="0 0 360 245"
-        role="img"
-        aria-label={
-          isZh
-            ? "14 组训练配置的测试费用和答对题数，可用上方菜单逐一查看"
-            : "Test cost and correct answers for 14 runs. Use the menu above to inspect each run."
-        }
-      >
-        <text className="fig-label" x="2" y="13">
-          {isZh ? "答对题数" : "Correct answers"}
-        </text>
-        <text className="fig-label" x="350" y="241" textAnchor="end">
-          {isZh ? "答题费（元）" : "Cost (CNY)"}
-        </text>
-        {[208, 210, 212, 214, 216, 218].map((n) => (
-          <Fragment key={n}>
-            <text className="fig-tick" x="27" y={y(n) + 4} textAnchor="end">
-              {n}
-            </text>
-            <path className="fig-link" d={`M34 ${y(n)}H346`} />
-          </Fragment>
-        ))}
-        {[9, 10, 11, 12, 13, 14, 15].map((n) => (
-          <text className="fig-tick" key={n} x={x(n)} y="221" textAnchor="middle">
-            {n}
-          </text>
-        ))}
-        <path className="fig-axis" d="M34 25V203H346" />
-        <path
-          className="fill-none stroke-brand-500"
-          d={`M34 ${y(trial.correct)}H${x(trial.cost)}V203`}
-          strokeDasharray="5 3"
-        />
-        {trials.map((r) => (
-          <g
-            key={r.id}
-            transform={`translate(${x(r.cost)} ${y(r.correct)})`}
-            className="cursor-pointer"
-            onClick={() => setTrial(r)}
-          >
-            <title>
-              {r.id}, {r.correct}/300, CNY {r.cost.toFixed(2)}
-            </title>
-            <circle r="8" className="fill-transparent" />
-            <circle r={r === trial ? 6 : 4.5} className={r === trial ? "fig-s1" : "fig-s2"} />
-          </g>
-        ))}
-      </svg>
     </div>
   );
 }
@@ -285,6 +171,81 @@ export function RouterLabSourceSavings() {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+export function RouterLabLimits() {
+  const isZh = S === zh;
+  const { baseline, highestPass, lowestCost, samePass } = limits;
+  const rows = [
+    { title: isZh ? "通过率最高" : "Highest pass rate", ...highestPass },
+    { title: isZh ? "答题费用最低" : "Lowest cost", ...lowestCost },
+    {
+      title: isZh ? "通过率不变，答题费用最低" : "Lowest cost at hy4’s pass rate",
+      ...samePass,
+    },
+  ];
+  const money = (cost: number) => (isZh ? `${cost.toFixed(2)} 元` : `CNY ${cost.toFixed(2)}`);
+  return (
+    <div className={card}>
+      <div className="font-semibold sm:text-base">
+        {isZh ? "三种分流目标下的理论最优结果" : "Theoretical limits for three routing objectives"}
+      </div>
+      <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-gray-600 sm:text-sm dark:text-gray-400">
+        <span>{isZh ? "全部使用 hy4（基准）" : "hy4 only (baseline)"}</span>
+        <span>
+          {percent(baseline.correct)} <span className="ml-3">{money(baseline.cost)}</span>
+        </span>
+      </div>
+      {rows.map(({ title, hy4, correct, cost }) => {
+        const flash = baseline.hy4 - hy4;
+        const saved = (100 * (1 - cost / baseline.cost)).toFixed(1) + "%";
+        return (
+          <div key={title} className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+            <div className="font-semibold">{title}</div>
+            <div
+              aria-hidden="true"
+              className="mt-3 flex h-2.5 overflow-hidden rounded-sm bg-gray-300 dark:bg-gray-600"
+            >
+              <div
+                className="bg-brand-500 dark:bg-brand-400"
+                style={{ width: `${(flash / baseline.hy4) * 100}%` }}
+              />
+            </div>
+            <div className="mt-1.5 flex justify-between text-xs font-medium sm:text-sm">
+              <span className="text-brand-700 dark:text-brand-300">
+                hy4-flash {flash}
+                {isZh && " 道"}
+              </span>
+              <span className="text-gray-600 dark:text-gray-400">
+                hy4 {hy4}
+                {isZh && " 道"}
+              </span>
+            </div>
+            <dl className="mt-3 grid grid-cols-3 gap-1 text-xs text-gray-600 dark:text-gray-400">
+              <div>
+                <dt>{isZh ? "通过率" : "Pass rate"}</dt>
+                <dd className="mt-0.5 text-base font-semibold text-gray-900 sm:text-lg dark:text-gray-100">
+                  {percent(correct)}
+                </dd>
+              </div>
+              <div className="text-center">
+                <dt>{isZh ? "答题费用" : "Answer cost"}</dt>
+                <dd className="mt-0.5 text-base font-semibold text-gray-900 sm:text-lg dark:text-gray-100">
+                  {money(cost)}
+                </dd>
+              </div>
+              <div className="text-right">
+                <dt>{isZh ? "节省率" : "Savings"}</dt>
+                <dd className="mt-0.5 text-base font-semibold text-teal-700 sm:text-lg dark:text-teal-400">
+                  {saved}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        );
+      })}
     </div>
   );
 }

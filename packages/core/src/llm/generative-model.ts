@@ -82,7 +82,7 @@ import type {
   ToolDefinition,
 } from "../interfaces/index.js";
 import { markInterruptedToolCall } from "../interfaces/llm.js";
-import { userAgent } from "../index.js";
+import { userAgent } from "../internal/version.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
 import type { AutoLLMClientOptions } from "./model-client.js";

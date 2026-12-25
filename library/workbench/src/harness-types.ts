@@ -78,8 +78,8 @@ running harness's types afresh.
 ## Files
 
 - \`package.json\` — \`"type": "module"\`, and the manifest under \`penguin.modules\`: a module named
-  \`Workbench\` that requires \`host\` (\`@prismshadow/penguin-server#WorkbenchHost\`, from \`Host\`),
-  provides \`main\` (\`@prismshadow/penguin-server#WorkbenchMain\`) and contributes its tabs.
+  \`Workbench\` that requires \`host\` (\`penguin#WorkbenchHost\`, from \`Host\`),
+  provides \`main\` (\`penguin#WorkbenchMain\`) and contributes its tabs.
 - \`index.ts\` — TypeScript, never JavaScript. \`export default { modules: { Workbench: { create(ctx) {
   … } } } } satisfies WorkbenchPackage\`, types imported from \`@prismshadow/penguin-server/plugin\`
   (it resolves to \`.harness/plugin.d.ts\`; nothing to install).

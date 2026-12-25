@@ -20,6 +20,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hmr } from "../hmr/capabilities.js";
 import type { Machines } from "../machines/service.js";
 import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
+import type { ToolBindingsChangedEvent } from "@prismshadow/penguin-library-model";
 import { toolModelBindingRoutes } from "@prismshadow/penguin-library-model/tool-model-bindings-routes";
 import {
   ToolModelBindings,
@@ -105,7 +106,7 @@ export class ToolModelBindingsProvider {
       this.projectEvents.notifyProjectUsers(projectId, {
         type: "tool_bindings_changed",
         projectId,
-      });
+      } satisfies ToolBindingsChangedEvent);
     };
     this.projectConfig.setConnectToolBindings({ declared, changed });
     this.routes = toolModelBindingRoutes({

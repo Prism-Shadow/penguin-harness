@@ -19,7 +19,6 @@ import { createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { attachUpgradeSeam, platformUpgradeDeps } from "../src/hmr/upgrade-seam.js";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import { apiSocketPath } from "../src/api/types.js";
 import { serveApiSocket } from "../src/socket/serve.js";
 
@@ -91,11 +90,10 @@ async function rawUpgrade(target: string): Promise<string> {
 describe("an upgrade the runtime cannot handle", () => {
   it("is refused with a 500 when its auth cannot be resolved, and the next handshake is served", async () => {
     expect(await handshake()).toBe("open");
-    const reassembly = t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly");
     // What a swap does first: the running tree is disposed before its successor is built.
     (await t.deps.hmr.ensure()).api.business()!.dispose();
     expect(await handshake()).toBe(500);
-    expect(await reassembly.reassemble()).toBe(true);
+    expect(await t.reload()).toBe(true);
     expect(await handshake()).toBe("open");
   });
 

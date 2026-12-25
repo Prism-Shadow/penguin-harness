@@ -20,7 +20,6 @@ export {
   PluginHmr,
   PluginLog,
   PluginProcessConfig,
-  PluginReassembly,
   PluginUninstallWorkbenches,
 } from "@prismshadow/penguin-library-http/plugin-ports";
 export type {

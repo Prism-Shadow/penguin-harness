@@ -2,7 +2,7 @@
  * What the open conversation reads off its Agent: the installed Skills (the composer's skill
  * dropdown), and the configured thinking level and compaction threshold, re-read on focus.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
@@ -12,6 +12,7 @@ import {
   humanizeTokens,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
+import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 
 /**
  * The machine the selected Session's Agent lives on (null: this server). A Session on a
@@ -65,28 +66,28 @@ export function useAgentConfig(
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
   // same Agent. (`models` has no such refresh — a model entry is not edited mid-conversation the
-  // way a threshold is, and it already listens for its own change event.)
-  const [agentConfigTick, setAgentConfigTick] = useState(0);
-  useEffect(() => {
-    const onFocus = () => setAgentConfigTick((n) => n + 1);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, []);
+  // way a threshold is, and it already listens for its own change event.) The listener starts the
+  // read itself rather than bumping state: see agent-config-refresh.ts for what that saves.
+  const agentConfigRefresher = useRef<AgentConfigRefresher | null>(null);
   useEffect(() => {
     if (!projectId || !selectedAgentId) return;
-    let cancelled = false;
-    api
-      .getAgentConfig(projectId, selectedAgentId, selectedAgentMachine)
-      .then((res) => {
-        if (cancelled) return;
+    const refresher = createAgentConfigRefresher(
+      () => api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
+      (res) => {
         setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
         setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
-      })
-      .catch(() => undefined);
+      },
+    );
+    agentConfigRefresher.current = refresher;
+    refresher.refresh();
+    const onFocus = () => refresher.refresh();
+    window.addEventListener("focus", onFocus);
     return () => {
-      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+      refresher.dispose();
+      if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
     };
-  }, [projectId, selectedAgentId, selectedAgentMachine, agentConfigTick]);
+  }, [projectId, selectedAgentId, selectedAgentMachine]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
@@ -111,7 +112,7 @@ export function useAgentConfig(
         throw e;
       }
       setCompactionLimit(configuredCompactionLimit(maxContextLength));
-      setAgentConfigTick((n) => n + 1);
+      agentConfigRefresher.current?.refresh(true);
       toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
     },
     [projectId, selectedAgentId, selectedAgentMachine],

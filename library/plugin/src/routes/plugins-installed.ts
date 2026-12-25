@@ -47,7 +47,7 @@
  * and what it contributes is visible to all of them. A row here is therefore "this Project
  * asked for it" joined with "the process has it", which are two different facts.
  *
- * APPLYING. A write asks the App to re-assemble itself (the platform's own `Reassembly`,
+ * APPLYING. A write asks the App to re-assemble itself (the host callback in
  * hmr/platform.ts): the new create() reads the closure and imports what it names — no
  * process restart, ptys and connections delivered across it exactly as a push delivers
  * them, and the Agent state with them (PRFC-0015): the bundle is the same, so its shape is

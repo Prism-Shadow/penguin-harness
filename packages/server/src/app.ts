@@ -13,12 +13,13 @@
  * version rather than with this build. Swap semantics for anything the platform holds that
  * is not parked is a HARD STOP: approvals deny, runs abort, the scheduler dies with its App.
  */
-import type { ServerEvent, Access } from "@prismshadow/penguin-library-project";
+import type { Access } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import type { HttpBindings } from "@hono/node-server";
@@ -60,9 +61,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
-import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import {
@@ -99,7 +98,6 @@ import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
-import { installRoutes } from "@prismshadow/penguin-library-setting/install-routes";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
@@ -126,8 +124,14 @@ import { UpdateCheckService } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
-import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
-import { packagedPlatform } from "./hmr/platform.js";
+import type { AppPluginsRoot, PlatformApi, ServerHmrHost } from "./hmr/platform.js";
+import {
+  APP_PLUGINS_DIR,
+  APP_PLUGINS_DIR_RESOURCE_ID,
+  packagedPlatform,
+  readAppPluginNames,
+} from "./hmr/platform.js";
+import { serverPackageDir } from "./plugin/library-host.js";
 import { platformHttpSeam } from "./hmr/http-seam.js";
 import {
   createPreviewTokenSigner,
@@ -145,7 +149,6 @@ import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/project
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { adminUsersRoutes } from "./http/routes/admin.js";
-import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-settings-routes";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
@@ -170,7 +173,6 @@ import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/age
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";
@@ -234,7 +236,7 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * `plugins` is what index.ts's loadPlugins shim imported — handed in rather than registered
  * by the caller because the platform boots inside this function, and everything it claims has
  * to be in the registry first. The platform builds its own host from the Projects' closure
- * either way (plugin/loader.ts); this only lets it reuse objects already imported, and lets a
+ * either way (loadPluginHost); this only lets it reuse objects already imported, and lets a
  * platform older than that move find a host at all.
  *
  * `testPlugins` is the other half of that: entries a TEST stands up in process, which no
@@ -242,6 +244,22 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
  * production path stays "what the Projects ask for, imported", with no way for a fake to
  * enter it.
  */
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+/** Installed `app-plugins/` directory owned by this host (`dist/` when packaged, checkout staging in `src/`). */
+function defaultAppPluginsDir(): string {
+  const serverDir = serverPackageDir();
+  if (serverDir !== null) {
+    const rel = path.relative(path.resolve(serverDir), path.resolve(APP_DIR));
+    const packaged = rel === "dist" || rel.startsWith(`dist${path.sep}`);
+    if (packaged) return path.join(serverDir, "dist", APP_PLUGINS_DIR);
+    const devDir = path.join(serverDir, "plugins", APP_PLUGINS_DIR);
+    return fs.existsSync(devDir) ? devDir : path.join(serverDir, "dist", APP_PLUGINS_DIR);
+  }
+  const sibling = path.join(APP_DIR, APP_PLUGINS_DIR);
+  return fs.existsSync(sibling) ? sibling : path.join(APP_DIR, "..", "plugins", APP_PLUGINS_DIR);
+}
+
 export async function bootAppDeps(
   config: ServerConfig,
   replacements: Replacements = [],
@@ -249,156 +267,215 @@ export async function bootAppDeps(
   testPlugins?: PluginHost,
   host?: ServerHmrHost,
   control?: Hmr<PlatformApi>,
+  appPluginsDir?: string,
 ): Promise<ServerBoot> {
   const db = openDatabase(config.dbPath);
+  const ownedHmr = host === undefined;
+  let hmr: ServerHmrHost | undefined = host;
+  let channels: ChannelHub | undefined;
+  const unregisters: Array<() => void> = [];
+  let pluginsCommitted = false;
 
-  const usersRepo = wire(UsersRepo, { db: db });
+  try {
+    const usersRepo = wire(UsersRepo, { db: db });
 
-  // Hoisted above the services so its registry can be populated before anything boots
-  // against it. index.ts builds both and hands them in (hmrMain owns them there); a test
-  // that boots without an entry gets the same pair here.
-  const hmr = host ?? new HmrHost<PlatformApi>(config.root, packagedPlatform);
-  // The default replace does what index.ts's does: point the boot at the new generation's
-  // instance, so what createApp resolves from `boot.tree` is the current generation's.
-  let booted: ServerBoot | null = null;
-  const ctl =
-    control ??
-    hmrControl(hmr, (instance) => {
-      if (booted !== null) booted.instance = instance;
+    // Hoisted above the services so its registry can be populated before anything boots
+    // against it. index.ts builds both and hands them in (hmrMain owns them there); a test
+    // that boots without an entry gets the same pair here.
+    const activeHmr = (hmr ??= new HmrHost<PlatformApi>(config.root, packagedPlatform));
+    // The default replace does what index.ts's does: point the boot at the new generation's
+    // instance, so what createApp resolves from `boot.tree` is the current generation's.
+    let booted: ServerBoot | null = null;
+    const ctl =
+      control ??
+      hmrControl(activeHmr, (instance) => {
+        if (booted !== null) booted.instance = instance;
+      });
+
+    // Channel idle reclamation must skip active Sessions, but "is this session busy" is a
+    // business question: the App installs the answer itself via setActivityProbe at every
+    // create (see hmr/platform.ts) — ordinary use of the claimed capability, re-installed
+    // by each generation. Until the first App boots, nothing is active.
+    const activeChannels = (channels = new ChannelHub());
+
+    // Authentication itself is business behaviour and is built per App (buildAppDeps), so a
+    // change to it ships by push. Only the values that must survive a push live out here.
+    const authState = newAuthRuntimeState();
+
+    // Local API token: minted per boot, persisted at <root>/api-token (0600) and published on
+    // the runtime auth state, so authMiddleware accepts it as the admin for this process's
+    // whole life — across hot swaps too, since the App that verifies it is rebuilt but the
+    // file on disk is not rewritten. Local filesystem access to the data root is admin
+    // authority (the reset-admin-password rule); see auth/api-token.ts.
+    const apiToken = mintApiToken();
+    storeApiToken(config.root, apiToken);
+    authState.apiToken = apiToken;
+
+    // Install identity: minted here so a root gets its name the first time it is used rather
+    // than on the first browser request, which keeps `<root>/install-id` alongside the other
+    // files a boot creates and makes the id observable to the CLI and to tests. The return
+    // value is deliberately unused — GET /api/install re-reads the file per request (see
+    // http/routes/install.ts); this call exists for the minting side effect. Nothing fails
+    // when it cannot be persisted: the browser then simply never sweeps.
+    ensureInstallId(config.root);
+
+    // The `penguin` an Agent's commands resolve: this harness's own CLI, written into the
+    // data root for every Session to put at the front of PATH (see services/cli-shim.ts).
+    // Here rather than per App, for the same reason the two above are: it is a fact about
+    // this PROCESS's installation, and a hot-pushed platform — compiled somewhere else
+    // entirely — has no way to work out where the CLI it should point at lives.
+    // Pre-boot, so the Log mechanism is not up yet: a ConsoleLog replacement (the double a
+    // test hands the tree) is honoured here too, and the process's own console otherwise.
+    const logDouble = replacements.find(([cls]) => cls === ConsoleLog)?.[1] as Log | undefined;
+    const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).line(line);
+    // Which entry `penguin` is, answered once by the shared procedure rather than privately
+    // here: this server's own entry — the record decides only whether a pushed bundle rides
+    // with it. Asked pre-boot for the same reason the shim is written pre-boot — it describes
+    // this installation, not a state a push can change under a running App.
+    const ownCli = {
+      entry: config.cliEntry ?? null,
+      execArgs: config.cliLaunch?.execArgs ?? [],
+      unavailable: config.cliLaunch?.unavailable ?? null,
+    };
+    const resolvedCli =
+      ownCli.entry === null
+        ? null
+        : await resolveCli({ callerEntry: ownCli.entry, root: config.root });
+    const shimDecision = shimFromResolution(ownCli, resolvedCli);
+    const shim = ensureCliShim(config.root, shimDecision.entry, {
+      execArgs: shimDecision.execArgs,
+      unavailable: shimDecision.unavailable,
+      dbPath: config.dbPath,
     });
+    if (shim.kind === "written") {
+      // The whole command the shim runs, loader included, and the answer it ran under.
+      const command = [...shim.execArgs, shim.entry].join(" ");
+      shimLog(
+        `Agent CLI: ${path.join(shim.dir, "penguin")} -> ${command} (${shimDecision.answerName})`,
+      );
+    } else if (shim.kind === "stub") {
+      shimLog(
+        `Agent CLI: this checkout's CLI cannot run, so ${path.join(shim.dir, "penguin")} says why ` +
+          `instead of running another installation's: ${shim.detail}`,
+      );
+    } else if (shim.kind === "absent") {
+      shimLog(
+        "Agent CLI: no CLI entry found; commands an Agent runs resolve `penguin` on their own PATH.",
+      );
+    } else {
+      console.warn(`[server] could not write the penguin CLI shim: ${shim.detail}`);
+    }
 
-  // Channel idle reclamation must skip active Sessions, but "is this session busy" is a
-  // business question: the App installs the answer itself via setActivityProbe at every
-  // create (see hmr/platform.ts) — ordinary use of the claimed capability, re-installed
-  // by each generation. Until the first App boots, nothing is active.
-  const channels = new ChannelHub();
-
-  // Authentication itself is business behaviour and is built per App (buildAppDeps), so a
-  // change to it ships by push. Only the values that must survive a push live out here.
-  const authState = newAuthRuntimeState();
-
-  // Local API token: minted per boot, persisted at <root>/api-token (0600) and published on
-  // the runtime auth state, so authMiddleware accepts it as the admin for this process's
-  // whole life — across hot swaps too, since the App that verifies it is rebuilt but the
-  // file on disk is not rewritten. Local filesystem access to the data root is admin
-  // authority (the reset-admin-password rule); see auth/api-token.ts.
-  const apiToken = mintApiToken();
-  storeApiToken(config.root, apiToken);
-  authState.apiToken = apiToken;
-
-  // Install identity: minted here so a root gets its name the first time it is used rather
-  // than on the first browser request, which keeps `<root>/install-id` alongside the other
-  // files a boot creates and makes the id observable to the CLI and to tests. The return
-  // value is deliberately unused — GET /api/install re-reads the file per request (see
-  // http/routes/install.ts); this call exists for the minting side effect. Nothing fails
-  // when it cannot be persisted: the browser then simply never sweeps.
-  ensureInstallId(config.root);
-
-  // The `penguin` an Agent's commands resolve: this harness's own CLI, written into the
-  // data root for every Session to put at the front of PATH (see services/cli-shim.ts).
-  // Here rather than per App, for the same reason the two above are: it is a fact about
-  // this PROCESS's installation, and a hot-pushed platform — compiled somewhere else
-  // entirely — has no way to work out where the CLI it should point at lives.
-  // Pre-boot, so the Log mechanism is not up yet: a ConsoleLog replacement (the double a
-  // test hands the tree) is honoured here too, and the process's own console otherwise.
-  const logDouble = replacements.find(([cls]) => cls === ConsoleLog)?.[1] as Log | undefined;
-  const shimLog = (line: string): void => (logDouble ?? new ConsoleLog()).line(line);
-  // Which entry `penguin` is, answered once by the shared procedure rather than privately
-  // here: this server's own entry — the record decides only whether a pushed bundle rides
-  // with it. Asked pre-boot for the same reason the shim is written pre-boot — it describes
-  // this installation, not a state a push can change under a running App.
-  const ownCli = {
-    entry: config.cliEntry ?? null,
-    execArgs: config.cliLaunch?.execArgs ?? [],
-    unavailable: config.cliLaunch?.unavailable ?? null,
-  };
-  const resolvedCli =
-    ownCli.entry === null
-      ? null
-      : await resolveCli({ callerEntry: ownCli.entry, root: config.root });
-  const shimDecision = shimFromResolution(ownCli, resolvedCli);
-  const shim = ensureCliShim(config.root, shimDecision.entry, {
-    execArgs: shimDecision.execArgs,
-    unavailable: shimDecision.unavailable,
-    dbPath: config.dbPath,
-  });
-  if (shim.kind === "written") {
-    // The whole command the shim runs, loader included, and the answer it ran under.
-    const command = [...shim.execArgs, shim.entry].join(" ");
-    shimLog(
-      `Agent CLI: ${path.join(shim.dir, "penguin")} -> ${command} (${shimDecision.answerName})`,
+    // What buildAppDeps claims (see hmr/capabilities.ts) — every entry must be in place before
+    // ensure() below performs the first boot. The interface descriptor leads: it is what a
+    // bundle's handshake reads before trusting any of the rest.
+    unregisters.push(activeHmr.resources.register(HMR_INTERFACES_RESOURCE_ID, HMR_INTERFACES));
+    unregisters.push(activeHmr.resources.register(HMR_CONFIG_RESOURCE_ID, config));
+    unregisters.push(activeHmr.resources.register(HMR_DB_RESOURCE_ID, db));
+    unregisters.push(activeHmr.resources.register(HMR_AUTH_STATE_RESOURCE_ID, authState));
+    unregisters.push(activeHmr.resources.register(HMR_CHANNELS_RESOURCE_ID, activeChannels));
+    unregisters.push(activeHmr.resources.register(HMR_PROXY_RESOURCE_ID, applyProxySettings));
+    unregisters.push(activeHmr.resources.register(HMR_HOST_RESOURCE_ID, activeHmr));
+    unregisters.push(activeHmr.resources.register(HMR_CONTROL_RESOURCE_ID, ctl));
+    unregisters.push(activeHmr.resources.register(HMR_OVERRIDES_RESOURCE_ID, replacements));
+    // Every server has the desktop service and its link, whoever started it: a desktop shell
+    // links to it like any client (desktop-link.ts). The older slot stays published as null so a
+    // platform pushed before the link runs as a plain server (see HMR_DESKTOP_RESOURCE_ID).
+    const desktop = new DesktopService();
+    unregisters.push(activeHmr.resources.register(HMR_DESKTOP_LINK_RESOURCE_ID, desktop));
+    unregisters.push(activeHmr.resources.register(HMR_DESKTOP_RESOURCE_ID, null));
+    const shellFrames = newShellFrames();
+    unregisters.push(activeHmr.resources.register(HMR_SHELL_FRAMES_RESOURCE_ID, shellFrames));
+    const desktopLink = new DesktopLink(
+      desktop,
+      (line) => console.log(line),
+      () => {
+        shellFrames.hostCommands = null;
+      },
     );
-  } else if (shim.kind === "stub") {
-    shimLog(
-      `Agent CLI: this checkout's CLI cannot run, so ${path.join(shim.dir, "penguin")} says why ` +
-        `instead of running another installation's: ${shim.detail}`,
-    );
-  } else if (shim.kind === "absent") {
-    shimLog(
-      "Agent CLI: no CLI entry found; commands an Agent runs resolve `penguin` on their own PATH.",
-    );
-  } else {
-    console.warn(`[server] could not write the penguin CLI shim: ${shim.detail}`);
-  }
+    // The shell relay rides the link: wired once, here, whoever started this server; a shell
+    // linking or leaving later is the link's business.
+    wireShellUpdatePort(desktop, desktopLink, shellFrames);
+    publishDesktopLink(desktopLink);
+    // The registry sweep only STARTS plugin disposal (its disposers are sync) — the
+    // fallback for exit paths that skip the graceful shutdown. The graceful path awaits
+    // host.dispose() itself, bounded (index.ts); dispose is idempotent, so both may fire.
+    // Guarded by `pluginsCommitted` so a failed boot never disposes a borrowed PluginHost.
+    if (plugins !== undefined) {
+      unregisters.push(
+        activeHmr.resources.register(PLUGINS_RESOURCE_ID, plugins, () => {
+          if (pluginsCommitted) void plugins.dispose();
+        }),
+      );
+    }
+    if (testPlugins !== undefined) {
+      unregisters.push(activeHmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins));
+    }
+    const hostAppPluginsDir = defaultAppPluginsDir();
+    const appPlugins: AppPluginsRoot = {
+      dir: appPluginsDir ?? hostAppPluginsDir,
+      required: readAppPluginNames(hostAppPluginsDir),
+    };
+    unregisters.push(activeHmr.resources.register(APP_PLUGINS_DIR_RESOURCE_ID, appPlugins));
 
-  // What buildAppDeps claims (see hmr/capabilities.ts) — every entry must be in place before
-  // ensure() below performs the first boot. The interface descriptor leads: it is what a
-  // bundle's handshake reads before trusting any of the rest.
-  hmr.resources.register(HMR_INTERFACES_RESOURCE_ID, HMR_INTERFACES);
-  hmr.resources.register(HMR_CONFIG_RESOURCE_ID, config);
-  hmr.resources.register(HMR_DB_RESOURCE_ID, db);
-  hmr.resources.register(HMR_AUTH_STATE_RESOURCE_ID, authState);
-  hmr.resources.register(HMR_CHANNELS_RESOURCE_ID, channels);
-  hmr.resources.register(HMR_PROXY_RESOURCE_ID, applyProxySettings);
-  hmr.resources.register(HMR_HOST_RESOURCE_ID, hmr);
-  hmr.resources.register(HMR_CONTROL_RESOURCE_ID, ctl);
-  hmr.resources.register(HMR_OVERRIDES_RESOURCE_ID, replacements);
-  // Every server has the desktop service and its link, whoever started it: a desktop shell
-  // links to it like any client (desktop-link.ts). The older slot stays published as null so a
-  // platform pushed before the link runs as a plain server (see HMR_DESKTOP_RESOURCE_ID).
-  const desktop = new DesktopService();
-  hmr.resources.register(HMR_DESKTOP_LINK_RESOURCE_ID, desktop);
-  hmr.resources.register(HMR_DESKTOP_RESOURCE_ID, null);
-  const shellFrames = newShellFrames();
-  hmr.resources.register(HMR_SHELL_FRAMES_RESOURCE_ID, shellFrames);
-  const desktopLink = new DesktopLink(
-    desktop,
-    (line) => console.log(line),
-    () => {
-      shellFrames.hostCommands = null;
-    },
-  );
-  // The shell relay rides the link: wired once, here, whoever started this server; a shell
-  // linking or leaving later is the link's business.
-  wireShellUpdatePort(desktop, desktopLink, shellFrames);
-  publishDesktopLink(desktopLink);
-  // The registry sweep only STARTS plugin disposal (its disposers are sync) — the
-  // fallback for exit paths that skip the graceful shutdown. The graceful path awaits
-  // host.dispose() itself, bounded (index.ts); dispose is idempotent, so both may fire.
-  if (plugins !== undefined) {
-    hmr.resources.register(PLUGINS_RESOURCE_ID, plugins, () => void plugins.dispose());
+    // Boot the platform now rather than on the first request: the business surface —
+    // services, routes, the scheduler — is assembled inside its create(). The check reads
+    // the in-process api member, not a registry entry: the instance IS the current App.
+    const instance = await activeHmr.ensure();
+    const tree = instance.api.business();
+    if (tree === null) {
+      throw new Error("the packaged platform built no business surface");
+    }
+    // Callers that outlive swaps (index.ts, the runtime app) may only touch the swap-stable
+    // members: the runtime singletons published above, and `tree` — which follows the
+    // instance of the moment, so a re-assembly (a plugin change, no push) is never missed.
+    // Per-request business dispatch rides the seam.
+    booted = liveTree(
+      {
+        config,
+        db,
+        channels: activeChannels,
+        hmr: activeHmr,
+        control: ctl,
+        desktop,
+        desktopLink,
+        instance,
+        shellFrames,
+      },
+      tree,
+    );
+    pluginsCommitted = true;
+    return booted;
+  } catch (err) {
+    if (ownedHmr && hmr !== undefined) {
+      try {
+        hmr.dispose();
+      } catch {
+        // Preserve the original boot error while tearing down locally owned HMR state.
+      }
+    } else {
+      for (const unregister of unregisters.reverse()) {
+        try {
+          unregister();
+        } catch {
+          // Best-effort removal of registrations placed on a borrowed host.
+        }
+      }
+    }
+    if (channels !== undefined) {
+      try {
+        channels.dispose();
+      } catch {
+        // Preserve the original boot error while tearing down locally owned channels.
+      }
+    }
+    try {
+      db.close();
+    } catch {
+      // Preserve the original boot error while closing the locally opened database.
+    }
+    throw err;
   }
-  if (testPlugins !== undefined) {
-    hmr.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, testPlugins);
-  }
-
-  // Boot the platform now rather than on the first request: the business surface —
-  // services, routes, the scheduler — is assembled inside its create(). The check reads
-  // the in-process api member, not a registry entry: the instance IS the current App.
-  const instance = await hmr.ensure();
-  const tree = instance.api.business();
-  if (tree === null) {
-    throw new Error("the packaged platform built no business surface");
-  }
-  // Callers that outlive swaps (index.ts, the runtime app) may only touch the swap-stable
-  // members: the runtime singletons published above, and `tree` — which follows the
-  // instance of the moment, so a re-assembly (a plugin change, no push) is never missed.
-  // Per-request business dispatch rides the seam.
-  booted = liveTree(
-    { config, db, channels, hmr, control: ctl, desktop, desktopLink, instance, shellFrames },
-    tree,
-  );
-  return booted;
 }
 
 /**

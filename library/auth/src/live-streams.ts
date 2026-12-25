@@ -32,7 +32,7 @@ interface TrackedStream {
   end: () => void;
 }
 
-@Component({ key: "@prismshadow/penguin-server#LiveStreamRegistry" })
+@Component()
 export class LiveStreamRegistry implements LiveStreams {
   private readonly byUser = new Map<string, Set<TrackedStream>>();
 

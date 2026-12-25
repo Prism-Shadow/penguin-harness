@@ -49,18 +49,8 @@ export interface HookItem {
   icon?: IconRef;
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
+export type { IconRef };
 
 /**
  * How many times each plugin is installed, for the market's 热门 / 飙升 (popular / rising) panel:

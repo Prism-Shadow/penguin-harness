@@ -25,11 +25,7 @@
  * so an unchanged tree ticks with zero readdir/readFile — manual edits are still
  * picked up next tick because every edit variant moves an mtime the gate stats.
  */
-import type {
-  ScheduleServerEvent,
-  ProjectConfigStore,
-  Projects,
-} from "@prismshadow/penguin-library-project";
+import type { ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { agentsDir, buildScheduledMessage, userText } from "@prismshadow/penguin-core";
@@ -50,7 +46,10 @@ import {
   scheduleStatus,
   isSettledStatus,
 } from "@prismshadow/penguin-library-session/schedules-status";
-import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import type {
+  ScheduleNotification,
+  ScheduleStatus,
+} from "@prismshadow/penguin-library-session/schedules";
 import { Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
@@ -193,7 +192,7 @@ export class Scheduler implements Scheduling {
   }
 
   /** Fire and send are notified over the user-level event stream. */
-  private notify(userId: string, event: ScheduleServerEvent): void {
+  private notify(userId: string, event: ScheduleNotification): void {
     this.channels.get(userChannelKey(userId)).publish(event, "server_event");
   }
 
@@ -625,7 +624,7 @@ export class Scheduler implements Scheduling {
   }
 
   /** Notify the creator, else the Project's owner (a schedule with no creator); silent if neither. */
-  private notifyFor(state: ScheduleStateRow, event: ScheduleServerEvent): void {
+  private notifyFor(state: ScheduleStateRow, event: ScheduleNotification): void {
     const userId = state.creatorUserId ?? this.projects.findById(state.projectId)?.ownerUserId;
     if (userId) this.notify(userId, event);
   }

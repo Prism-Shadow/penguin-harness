@@ -189,6 +189,7 @@ for (const app of dirs) {
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
+    "dist/second-window-preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
     "dist/install-image.gz",
     "web-dist/index.html",
@@ -204,6 +205,7 @@ for (const app of dirs) {
     "dist/node_modules/@vscode/ripgrep/package.json",
     "dist/node_modules/@vscode/ripgrep/LICENSE",
     "dist/node_modules/@vscode/ripgrep/LICENSE-RIPGREP-MIT",
+    "node_modules/fs-native-extensions/package.json",
   ]) {
     const file = path.join(app, ...rel.split("/"));
     if (!fs.existsSync(file)) {
@@ -296,6 +298,10 @@ for (const app of dirs) {
           );
         }
       }
+    }
+    const lockBindingRel = `node_modules/fs-native-extensions/prebuilds/${targetName}/fs-native-extensions.node`;
+    if (!fs.existsSync(path.join(app, ...lockBindingRel.split("/")))) {
+      problems.push(`${app}: ${lockBindingRel} is missing from the packed app.`);
     }
     verifiedTargets.add(targetName);
   }

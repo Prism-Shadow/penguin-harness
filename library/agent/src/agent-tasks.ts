@@ -42,6 +42,7 @@ import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type { Access, ProjectEvents } from "@prismshadow/penguin-library-project";
 import type {
   ApprovalMode,
+  SessionTitleEvent,
   SessionDrivers,
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
@@ -128,7 +129,7 @@ function checked(task: AgentTaskStart): AgentTaskStart {
   return out;
 }
 
-@Component({ name: "HostAgentTasksImpl", key: "@prismshadow/penguin-server#HostAgentTasks" })
+@Component({ name: "HostAgentTasksImpl" })
 export class HostAgentTasks {
   @Use() private readonly access!: Access;
   @Use() private readonly agentConfig!: AgentConfig;
@@ -160,7 +161,7 @@ export class HostAgentTasks {
         type: "session_title",
         sessionId: session.sessionId,
         title: task.title,
-      });
+      } satisfies SessionTitleEvent);
     }
     const text = buildSkillsMessage(task.skills ?? [], task.prompt);
     this.drivers.note(session.sessionId, task.userId);

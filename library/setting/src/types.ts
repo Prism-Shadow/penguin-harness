@@ -161,6 +161,23 @@ export const DESKTOP_LINK_PATH = "/api/desktop/link";
 export const DESKTOP_LINK_REPLACED = 4001;
 
 /**
+ * GET /api/desktop/work (admin desktop-shell sessions only): what stopping this server would cut
+ * off right now. The shell asks before it quits, and quits without a word when it is all zero.
+ */
+export interface DesktopWorkResponse {
+  /** Conversations answering, compacting, or with a subagent still working. */
+  chats: number;
+  /** Messages waiting for a run to end before they are sent. */
+  messages: number;
+  /** Commands conversations left running in the background. */
+  commands: number;
+  /** Terminals with a program running, in the background and stopped ones too. */
+  terminals: number;
+  /** The names of those programs, one for each. */
+  programs: string[];
+}
+
+/**
  * The desktop shell's updater snapshot, pushed over the desktop link and served at
  * GET /api/desktop/update. `state` is the
  * discriminator; the optional fields belong to the states named on them.

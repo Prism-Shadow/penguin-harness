@@ -74,6 +74,7 @@
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.js"
     },
+    "./ifaces.json": "./dist/ifaces.json",
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"
@@ -90,7 +91,7 @@
     "typecheck": "pnpm gen:ifaces && tsc --noEmit -p tsconfig.json",
     "gen:ifaces": "node ../../scripts/gen-ifaces.mjs --project tsconfig.ifaces.json --project ../../tsconfig.ifaces.json --sources src --sources test --sources ../../library --exclude \"../../library/*/src/web/**\" --exclude \"../../plugins/*/src/web/**\" --out src/ifaces.json",
     "test": "pnpm gen:ifaces && vitest run --passWithNoTests",
-    "build": "pnpm gen:ifaces && node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=4096 -- tsup && node ../../scripts/stage-release-library.mjs"
+    "build": "pnpm gen:ifaces && node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=4096 -- tsup && tsx ../../scripts/stamp-plugin-dts.ts && node ../../scripts/stage-release-library.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -122,6 +123,7 @@
     "css-tree": "^3.2.1",
     "dotenv": "^17.0.0",
     "fflate": "^0.8.3",
+    "fs-native-extensions": "1.6.0",
     "hono": "4.13.24",
     "mdast-util-gfm-footnote": "^2.1.0",
     "mdast-util-gfm-strikethrough": "^2.0.0",
@@ -171,6 +173,7 @@
     "@prismshadow/penguin-library-plugin": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-sandbox": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-terminal": "workspace:*",

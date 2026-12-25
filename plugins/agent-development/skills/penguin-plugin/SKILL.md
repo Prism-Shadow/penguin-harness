@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.18.3
+version: 2026.12.22.1
 ---
 
 # Penguin Plugins
@@ -242,8 +242,8 @@ The root manifest is named `Workbench`; it requires the host, provides the handl
     "modules": [
       {
         "name": "Workbench",
-        "requires": { "host": { "iface": "@prismshadow/penguin-server#WorkbenchHost", "from": "Host" } },
-        "provides": { "main": "@prismshadow/penguin-server#WorkbenchMain" },
+        "requires": { "host": { "iface": "penguin#WorkbenchHost", "from": "Host" } },
+        "provides": { "main": "penguin#WorkbenchMain" },
         "contributes": {
           "WebModule.sessionTabs": [
             { "id": "demo.main", "key": "main", "title": "Demo", "titleZh": "演示", "renderer": { "iframe": { "src": "ui/index.html" } } }

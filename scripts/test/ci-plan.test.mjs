@@ -1340,6 +1340,10 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(script.installer, true);
     assert.equal(script.full, false);
     assert.deepEqual(new Set(script.packages), names("landing"));
+    git("reset", "--hard", "--quiet", base);
+    const version = changed("packages/core/src/internal/version.ts");
+    assert.equal(version.packaging, true);
+    assert.equal(version.installer, true);
   });
 
   it("a server edit runs the browser smoke without the installer jobs", () => {

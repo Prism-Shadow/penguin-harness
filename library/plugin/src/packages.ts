@@ -54,7 +54,7 @@ const machine: PluginPackagesIo = {
   fetch: () => globalThis.fetch,
 };
 
-@Component({ key: "@prismshadow/penguin-server#NpmPluginPackages" })
+@Component()
 export class NpmPluginPackages implements PluginPackages {
   constructor(private readonly io: PluginPackagesIo = machine) {}
 
