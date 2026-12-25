@@ -55,9 +55,6 @@ const IN_WHOLE: Form = {
 /** Null for one that was not drawn. One out of the window is left out. */
 export type Forms = ReadonlyMap<HTMLElement, Form | null>;
 
-/** Where things stood, and what was past the window's edge. */
-type Places = Map<HTMLElement, Place> & { away: ReadonlyMap<HTMLElement, Place> };
-
 const drawn = (el: Element) => el.getClientRects().length > 0;
 
 /**
@@ -66,7 +63,8 @@ const drawn = (el: Element) => el.getClientRects().length > 0;
  */
 function formOf(
   box: HTMLElement,
-  before: Places,
+  forms: Forms,
+  before: ReadonlyMap<HTMLElement, Place>,
   /** How far the page has gone: the copy goes with it. */
   along: number,
 ) {
@@ -79,17 +77,19 @@ function formOf(
   if (shown.length === 0) return null;
   const [first, last] = [before.get(shown[0]!)!, before.get(shown.at(-1)!)!];
   const place = { ...at, y: first.y, height: last.y + last.height - first.y, text: null };
-  // Only what was seen: every element of the copy costs the first frame its style.
+  // Only the rows on screen, and of them only what was drawn: every element of the copy costs the
+  // first frame its style.
   const cloneOf = (node: Element): Element => {
     const copy = node.cloneNode(false) as Element;
-    for (const child of node.childNodes)
+    for (const child of node.childNodes) {
       if (!(child instanceof HTMLElement)) copy.append(child.cloneNode(true));
       else if (before.has(child)) copy.append(cloneOf(child));
-      // Past the window's edge, in a row that is half in it: it gives the row its height.
-      else if (before.away.has(child) && child.closest("tr") !== child && child.closest("tr"))
-        copy.append(child.cloneNode(true));
+      else if (child.parentElement!.closest("tr") === null) continue;
+      // Past the window's edge in a row that is half in it, or a word for a screen reader.
+      else if (forms.get(child) !== null) copy.append(child.cloneNode(true));
       // Empty: which cell is a row's last one tells its padding.
       else if (child.matches("td, th")) copy.append(child.cloneNode(false));
+    }
     return copy;
   };
   const copy = copyOf(
@@ -151,7 +151,7 @@ export function readForms(pages: HTMLElement[], places: ReadonlyMap<HTMLElement,
  */
 export function reform(
   root: HTMLElement,
-  before: Places,
+  before: Map<HTMLElement, Place>,
   placeOf: (el: HTMLElement) => Place,
   forms: Forms,
   seen: ReadonlyMap<HTMLElement, Seen>,
@@ -167,7 +167,7 @@ export function reform(
   );
   for (const box of boxes) {
     const shown = seen.get(box) ?? WHOLE;
-    const form = formOf(box, before, placeOf(root).x - origin.x);
+    const form = formOf(box, forms, before, placeOf(root).x - origin.x);
     if (form === null) continue;
     whole.push([box, form.copy]);
     // It comes in at the height where it ends up, and is carried along the edge as one: scrolled
