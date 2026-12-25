@@ -252,7 +252,7 @@ function ItemTitle({
           render && "pk-item-link text-start outline-none after:absolute after:inset-0 after:content-['']",
           className
         ),
-        children: truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
+        children: truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 wrap-anywhere text-start" : undefined, {
           titled: props.title == null,
           lines: lines === 2,
         }),
