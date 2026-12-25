@@ -26,9 +26,11 @@ import { AppIcon } from "@prismshadow/penguin-kit"
 
 ## An app we don’t draw
 
-A third party’s app wears its own full-colour `image` when it has one. A monochrome `mark` (a Lucide icon from its manifest) is drawn white on the `hue` tile.
+A third party’s app wears its own full-colour `image` when it has one. A monochrome `mark` (a Lucide icon from its manifest, or the URL of an SVG) is drawn white on the `hue` tile.
 
 With neither, it wears the default app icon, a puzzle piece, never a letter of its name.
+
+A picture comes over the network. Until it is here, what would stand without it stands in its place, at the same size, so the place is never empty and nothing moves. A request that failed is made once more after two seconds, and again whenever the connection is back.
 
 <ComponentPreview name="app-icon-fallbacks" />
 
@@ -38,7 +40,7 @@ With neither, it wears the default app icon, a puzzle piece, never a letter of i
 
 <ComponentPreview name="app-icon-sizes" />
 
-The drawings are SVG files loaded when an icon is first drawn, so they never weigh on the kit’s script. Which app and plugin ids have one: [App icons](/design/app-icons).
+The drawings are SVG files loaded when an icon is first drawn, so they never weigh on the kit’s script. A host that lists many of them may write `data:` URLs into `APP_ICON_FILES` before the list is drawn, and every drawing stands in the same frame as its words. Which app and plugin ids have one: [App icons](/design/app-icons).
 
 ## API Reference
 
@@ -49,7 +51,7 @@ The drawings are SVG files loaded when an icon is first drawn, so they never wei
 | `app`       | `string`                                                                           | -        |
 | `plugin`    | `string`                                                                           | -        |
 | `image`     | `string`                                                                           | -        |
-| `mark`      | `ComponentType<SVGProps>`                                                          | -        |
+| `mark`      | `ComponentType<SVGProps> \| string`                                                | -        |
 | `hue`       | `"blue" \| "sky" \| "green" \| "teal" \| "orange" \| "red" \| "purple" \| "graphite"` | `"blue"` |
 | `size`      | `number`                                                                           | `48`     |
 | `className` | `string`                                                                           | -        |
