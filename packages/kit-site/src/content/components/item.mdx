@@ -139,6 +139,12 @@ Use the `render` prop to render the item as a link, or as a `<button>` when it o
 </Item>
 ```
 
+## Button
+
+Use `ItemButton` for a row that opens what it names, over the page or beside it. In a list, put the rows into a [`GlideHighlight`](/docs/components/glide-highlight) for the hover fill.
+
+<ComponentPreview name="item-button" />
+
 ## Dropdown
 
 <ComponentPreview name="item-dropdown" />
@@ -155,6 +161,18 @@ The main component for displaying content with media, title, description, and ac
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
+
+### ItemButton
+
+An `Item` that is one button as a whole. It takes `variant` and `size` from `Item` and all props of a `button`. For a row that leads to a page, render an `Item` as a link.
+
+```tsx
+<ItemButton onClick={open}>
+  <ItemContent>
+    <ItemTitle>Fix the sign-in page</ItemTitle>
+  </ItemContent>
+</ItemButton>
+```
 
 ### ItemGroup
 

@@ -511,7 +511,7 @@ export function OrgSessionGroups({
     <>
       <FoldGroup
         label={S.company.sessionList.desks}
-        count={desks.length}
+        {...(company.orgChart !== null || desks.length > 0 ? { count: desks.length } : {})}
         open={desksOpen}
         onOpenChange={setDesksOpen}
       >
