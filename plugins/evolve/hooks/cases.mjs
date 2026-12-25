@@ -2,7 +2,7 @@
 // of the same kind and each a step harder than the one before: one is where a lesson is tried out,
 // and where nothing is left to gain on the user's task, they are what the Agent is improved on.
 // Every task has its standard, its key conclusion or trials settled and frozen by hash before
-// anybody attempts it (for the user's own: before anybody opens a result).
+// anybody opens a result of it.
 import path from "node:path";
 import { agreeBrief, caseBrief, keyBrief, solveBrief, trialsBrief } from "./briefs.mjs";
 import { readJson, visiblePath, writeJson } from "./files.mjs";
@@ -10,7 +10,7 @@ import { holdStandard, solveSpec } from "./jobs.mjs";
 import { differ, hideKey, withKey } from "./key.mjs";
 import { FOUND } from "./open.mjs";
 import { withTop } from "./score.mjs";
-import { hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
+import { frozenWork, hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
 import { LEAST_SEALED } from "./tally.mjs";
 import {
   agrees,
@@ -24,6 +24,7 @@ import {
   withTrials,
 } from "./trials.mjs";
 import { balanced, distinct } from "./variety.mjs";
+import { roomOf } from "./wishes.mjs";
 
 /** The user's task as the first case of a run. */
 export const ownCase = (run) => ({
@@ -110,8 +111,7 @@ export function freeze(run, name, value) {
   (run.frozen ??= {})[name] = hashOf(file);
 }
 
-/** The trials a lesson was tried on, to keep for a later run; and those of an earlier one, frozen for this. */
-export const frozenTrials = (run, c) => readJson(trialsFile(runDir(run), `${c.at}trials`));
+/** The trials a lesson was tried on in an earlier run, frozen for this one. */
 export const thawTrials = (run, at, set) => set && freeze(run, `${at}trials`, set);
 
 /** Whether everything that was frozen is as it was. */
@@ -119,6 +119,16 @@ export const untouched = (run) =>
   Object.entries(run.frozen ?? {}).every(
     ([name, hash]) => hashOf(trialsFile(runDir(run), name)) === hash,
   );
+
+// ---------------------------------------------------------------- what the user asked of the form
+
+/** Takes the wishes down with the standard, before anybody has seen an answer. */
+export const freezeWishes = (run, wishes) => wishes.length > 0 && freeze(run, "wishes", { wishes });
+/** They are about the user's own task; another one of the kind has words of its own. */
+export const wishesFor = (run, c) =>
+  c === run.cases[0] ? (readJson(trialsFile(runDir(run), "wishes"))?.wishes ?? []) : [];
+/** What of them a script can count, measured on the first result of the case. */
+export const wishRoom = (run, c) => roomOf(wishesFor(run, c), frozenWork(run, c.base));
 
 // ---------------------------------------------------------------- the key conclusion
 
@@ -365,14 +375,25 @@ export const isMeasured = (c) => c.standard.some((k) => k.trials);
  */
 export function measureOf(c, confirming = false) {
   if (!isMeasured(c)) return { criteria: c.standard };
-  if (!confirming) return { criteria: c.standard, trials: `${c.sets_at ?? c.at}trials` };
-  const plain = c.standard.map(({ trials, ...k }) => k);
-  return { criteria: withTrials(plain, c.held.trials), trials: `${c.at}${c.held.set}` };
+  if (!confirming) return { criteria: c.standard, trials: trialSet(c) };
+  const set = `${c.at}${c.held.set}`;
+  return { criteria: asTried(c, set, c.held.trials).standard, trials: set };
 }
+/** The name of the set a case is scored by; one that is done again has the set it had. */
+export const trialSet = (c) => c.set ?? `${c.sets_at ?? c.at}trials`;
+/** A case scored by another set of trials. */
+export const asTried = (c, set, trials) => ({
+  ...c,
+  set,
+  standard: withTrials(
+    c.standard.map(({ trials: _, ...k }) => k),
+    trials,
+  ),
+});
 
 export const textOf = (c) => `${c.task.request}\n${c.task.context ?? ""}`;
 /** The key conclusions nobody but the judges may read out. */
 export const secretsOf = (c) => (c.key?.conclusions ?? []).map((k) => k.value ?? "").join("\n");
 /** The trials the rounds of a case are chosen by. */
-export const setOf = (run, c) => trialsNamed(run, `${c.sets_at ?? c.at}trials`);
+export const setOf = (run, c) => trialsNamed(run, trialSet(c));
 export const trialsNamed = (run, name) => readJson(trialsFile(runDir(run), name))?.trials ?? [];

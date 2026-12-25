@@ -9,6 +9,7 @@ import path from "node:path";
 import { hashTree, readJson, writeJson } from "./files.mjs";
 import { packed } from "./lines.mjs";
 import { asRuled, runTrials, trialsFile, valued } from "./trials.mjs";
+import { keepsCount } from "./wishes.mjs";
 
 /** The trials that fail with his files, written anew by every check. */
 export const FAILING = "failing.json";
@@ -90,6 +91,7 @@ export async function tryOpen(dir, runDir, job) {
     !trials.some((t) => lost(now)(t) && !lost(best)(t)) &&
     counted >= counted_before &&
     !packed(files.now, files.best) &&
+    keepsCount(dir, job.room) &&
     right >= (kept.good ?? start)
   ) {
     kept.good = right;
@@ -205,6 +207,7 @@ export function openRun(dir, runDir, job, { ended = false } = {}) {
   return {
     errors: ended && further ? [] : errors,
     counts,
+    passed: among(trials, now).map((t) => t.id),
     objections,
     ...(hidden.length > 0
       ? { guard: { of: hidden.length, from: counted_before, now: counted } }

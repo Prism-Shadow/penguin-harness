@@ -54,7 +54,7 @@ describe("a sentence both judges of a better answer hold for false", () => {
     const chat = stage.session();
     const report = chat.evolve(TASK, { ...FALSE, mendsBadly: true, rounds: [16, null] });
     expect(prop(report, "outcome")).toBe("rolled_back");
-    expect(prop(report, "best")).toBe("First");
+    expect(prop(report, "best")).toBe("First try");
     expect(prop(report, "rejected")[0].reason).toMatch(/found to be wrong/);
     expect(chat.said.join("\n")).not.toMatch(/the shop pays|the parcel is free/);
     expect(chat.said.join("\n")).not.toContain("quality 16");
@@ -110,7 +110,7 @@ describe("a sentence both judges of a better answer hold for false", () => {
       concludes: (kind) => (kind === "work" ? first : "60"),
       rounds: [12, null],
     });
-    expect(prop(report, "best")).toBe("First");
+    expect(prop(report, "best")).toBe("First try");
     expect(report).toMatch(/^The first result .* stands\. Both judges found this statement/m);
     expect(report).toContain('to be wrong: "False: the shop pays the parcel."');
   });
@@ -129,7 +129,7 @@ describe("a first result the user keeps", () => {
   it("is said to hold a doubted sentence where one of two judges marked it, not a wrong one", () => {
     const chat = stage.session();
     const report = chat.evolve(TASK, keeps("Disputed: the shop pays the parcel"));
-    expect(prop(report, "best")).toBe("First");
+    expect(prop(report, "best")).toBe("First try");
     expect(report).toMatch(
       /^One of two reviewers doubted this statement in the first result: "Disputed: the shop pays the parcel\."\.$/m,
     );
@@ -142,8 +142,8 @@ describe("a first result the user keeps", () => {
       .session()
       .evolve("顾客退回三件商品，应退多少？", keeps("Disputed: 店家付运费。\nFalse: 店家付税"));
     expect(prop(report, "best")).toBe("初版");
-    expect(report).toMatch(/两名评委都认为第一版里这句话是错的：“False: 店家付税\.”。$/m);
-    expect(report).toMatch(/^两名评委中有一名对第一版里的这句话存疑：“Disputed: 店家付运费。”。$/m);
+    expect(report).toMatch(/两名评委都认为初版里这句话是错的：“False: 店家付税\.”。$/m);
+    expect(report).toMatch(/^两名评委中有一名对初版里的这句话存疑：“Disputed: 店家付运费。”。$/m);
   });
 
   it("is still said to be wrong in what an earlier pair of judges found and a later one missed", () => {

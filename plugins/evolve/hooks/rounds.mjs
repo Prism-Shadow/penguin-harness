@@ -5,9 +5,10 @@
 // can be run gets better in another way (programs.mjs).
 import path from "node:path";
 import { METHODS, optimizeBrief, reviewBrief, settleBrief } from "./briefs.mjs";
-import { isMeasured, measureOf, textOf } from "./cases.mjs";
+import { isMeasured, measureOf, textOf, wishesFor, wishRoom } from "./cases.mjs";
 import {
   asGoodAsRefuted,
+  brokenWishes,
   confirm,
   moreConfirmations,
   settleForLess,
@@ -33,18 +34,18 @@ const TOLD = 4;
 /**
  * Why a result lost points, as the user is told: `{ cause }`, and for one that was run only what
  * tests show, with their number. Two reviewers often name the same one, so of those whose tests
- * another already accounts for the shorter list is left out.
+ * another already accounts for the shorter list is left out. `behind` has the tests of each.
  */
 function told(sheets, failed) {
   if (!sheets.some((r) => r.tests))
-    return [...new Set(sheets.flatMap((r) => r.causes))].map((cause) => ({ cause }));
+    return { told: [...new Set(sheets.flatMap((r) => r.causes))].map((cause) => ({ cause })) };
   let rows = sheets.flatMap((r) =>
     r.causes.map((cause, i) => ({
       cause,
       trials: new Set((r.tests?.[i] ?? []).filter((id) => failed.has(id))),
     })),
   );
-  const list = [];
+  const [list, behind] = [[], []];
   const seen = new Set();
   const fresh = (row) => [...row.trials].filter((id) => !seen.has(id)).length;
   while (list.length < TOLD) {
@@ -52,9 +53,10 @@ function told(sheets, failed) {
     if (rows.length === 0) break;
     const next = rows.reduce((a, b) => (fresh(b) > fresh(a) ? b : a));
     list.push({ cause: next.cause, tests: next.trials.size });
+    behind.push([...next.trials]);
     next.trials.forEach((id) => seen.add(id));
   }
-  return list;
+  return { told: list, behind };
 }
 
 /**
@@ -117,7 +119,7 @@ export function review(run, c) {
   c.first = {
     score: mean(sheets.map((s) => score(criteria, s, unsure))),
     causes: [...new Set(named.flatMap((r) => r.causes))],
-    told: told(named, new Set(ids.filter((id) => facts[id] === false))),
+    ...told(named, new Set(ids.filter((id) => facts[id] === false))),
     ...missing(run, c, criteria, sheets, (id) => [a.why[id], b.why[id]], [a, b]),
   };
   c.open = names(criteria, unsure);
@@ -177,11 +179,12 @@ function wantRound(run, c, round) {
   const method = METHODS.find((m) => m.id === round.method);
   const helped = c.rounds.filter((r) => r.helped);
   const first_length = lengthOf(answerOf(run, c.base));
+  const room = wishRoom(run, c);
   return want(
     run,
     round.step,
     "optimize",
-    { first_length, task_text: textOf(c) },
+    { first_length, task_text: textOf(c), room },
     (dir, check, real) => {
       const best = frozenWork(run, round.from);
       copyWork(best, path.join(real, "best"));
@@ -201,6 +204,7 @@ function wantRound(run, c, round) {
         tried: [...new Set(tried)],
         notes: helped.length > 0,
         length: { first: first_length, most: roomFor(first_length) },
+        wishes: { asked: wishesFor(run, c), room },
         ...taskOf(run, c),
       });
     },
@@ -234,6 +238,7 @@ export function faultsOf(c, best) {
     ...(best.steps === false
       ? { steps: "The reader cannot follow line by line how the main figure comes about." }
       : {}),
+    ...(brokenWishes(c).length > 0 ? { asked_for_and_kept_less_well: brokenWishes(c) } : {}),
     causes,
   };
 }

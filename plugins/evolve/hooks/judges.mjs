@@ -2,12 +2,13 @@
 // scores, and what of it an optimiser may read.
 import path from "node:path";
 import { judgeBrief } from "./briefs.mjs";
-import { measureOf, secretsOf, setOf, textOf } from "./cases.mjs";
+import { measureOf, secretsOf, setOf, textOf, wishesFor } from "./cases.mjs";
 import { hashTree, lengthOf, readText, sha256, visiblePath } from "./files.mjs";
 import { copyWork, holdAnswers, keyPages, liveData, pagesOf } from "./jobs.mjs";
 import { checkList, score } from "./score.mjs";
 import { doneJob, frozenWork, LETTERS, need, neutral, resultOf, shuffled } from "./steps.mjs";
 import { leaked, tells } from "./trials.mjs";
+import { graded } from "./wishes.mjs";
 
 export const answerOf = (run, step) => readText(path.join(frozenWork(run, step), "answer.md"));
 
@@ -70,7 +71,9 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
   const order = ((run.orders ??= {})[prefix] ??= shuffled(steps));
   const jobs = Array.from({ length: count }, (_, i) => `${prefix}-${i + 1}`);
   const placed = (i) => (i % 2 === 0 ? order : [...order].reverse());
-  const spec = { criteria, trials, ranking, causes, task_text: textOf(c) };
+  // Only who confirms a gain says whether what the user asked of the form is still kept.
+  const wishes = confirming ? graded(wishesFor(run, c)) : [];
+  const spec = { criteria, trials, ranking, causes, wishes, task_text: textOf(c) };
   jobs.forEach((step, i) => {
     const labels = placed(i).map((_, k) => LETTERS[k]);
     const never_opened = Object.fromEntries(
@@ -96,6 +99,7 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
         data: reviews.flatMap((j) => liveData(j.dir)),
         ranking,
         causes,
+        wishes,
         ...taskOf(run, c),
       });
     });
@@ -124,6 +128,11 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
     /** The passages of a result this judge could not hold against anything, or found wrong. */
     doubted: (step) => s.unsupported?.[s.at(step)] ?? [],
     unsure: s.open,
+    /** How well a result keeps a wish: `{ grade, why }`. */
+    wish: (id, step) => ({
+      grade: s.wishes.grades[id][s.at(step)],
+      why: s.wishes.whys[id][s.at(step)],
+    }),
     ...(ranking
       ? { ranking: s.ranking.map((l) => placed(sheets.indexOf(s))[LETTERS.indexOf(l)]) }
       : {}),

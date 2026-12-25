@@ -1,9 +1,11 @@
 // From a confirmed gain to a new version: what worked becomes a lesson, and the lesson has to do
-// no harm on another task of the kind, where fresh subagents work twice with it and twice without.
+// help on another task of the kind, where fresh subagents work four times with it and four times
+// without. Before that somebody who has nothing but the lesson and that task says whether he can
+// follow it.
 import path from "node:path";
 import fs from "node:fs";
 import { isOwnSkill, lastRunOfSkill, stateDir } from "./agent-state.mjs";
-import { lessonBrief, workBrief } from "./briefs.mjs";
+import { lessonBrief, readerBrief, workBrief } from "./briefs.mjs";
 import { isMeasured, textOf, thawTrials } from "./cases.mjs";
 import { lengthOf, readText, visiblePath, writeJson, writeText } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
@@ -11,8 +13,9 @@ import { skillFile } from "./lesson.mjs";
 import { answerOf, judge } from "./judges.mjs";
 import { hasProgram } from "./lines.mjs";
 import { workOf } from "./mend.mjs";
-import { harmless } from "./score.mjs";
-import { doneJob, frozenWork, need, resultOf, wantTask } from "./steps.mjs";
+import { helpful } from "./score.mjs";
+import { sound } from "./sound.mjs";
+import { doneJob, frozenWork, need, pending, resultOf, want, wantTask } from "./steps.mjs";
 
 export const skillPath = (run, name) =>
   path.join(stateDir(run.agent_dir), "skills", name, "SKILL.md");
@@ -26,7 +29,8 @@ export function wantWork(run, step, task, lesson) {
     if (lesson?.kind === "skill")
       writeText(path.join(real, "skill", "SKILL.md"), candidateFile(run, lesson));
     else if (lesson) writeText(path.join(real, "instruction.md"), `${lesson.text}\n`);
-    const closed = run.best && run.best !== "base" ? (run.delivered?.files ?? []) : [];
+    const first = run.first && !run.first.taken ? run.first.files : [];
+    const closed = [...new Set([...first, ...(run.delivered?.files ?? [])])];
     return workBrief({ dir, workspace: visiblePath(run.workspace), task, lesson, closed });
   });
 }
@@ -78,12 +82,14 @@ export function lessonOf(run, c) {
       writeJson(path.join(real, "rounds", "corrected.json"), resultOf(run, gain.mended));
     for (const name of own)
       writeText(path.join(real, "own", name, "SKILL.md"), skillText(run, name));
-    const { longer } = run;
-    if (longer) writeText(path.join(real, "text-before.md"), `${longer.text}\n`);
+    const { longer, unclear } = run;
+    const before = (longer ?? unclear)?.text;
+    if (before) writeText(path.join(real, "text-before.md"), `${before}\n`);
     return lessonBrief({
       dir,
       check,
       longer,
+      unclear: unclear?.steps,
       program: made,
       known: c.first.causes.length,
       length: {
@@ -113,17 +119,36 @@ export function trialCase(run, lesson, next, c) {
   return next?.none ? { ...c, at: `${c.at}again-`, sets_at: c.at, retest: true } : next;
 }
 
-/** Has a lesson tried twice at a case, beside the two tries without it; returns the steps. */
+/**
+ * What a fresh reader, who has only a lesson and the task it will be tried on, cannot carry out of
+ * it: `[{ step, why }]`. Null while he reads; empty when nobody came back with an answer.
+ */
+export function unclearIn(run, lesson, c) {
+  const step = `${c.at}read-1`;
+  const { text } = lesson;
+  want(run, step, "read", { text, task_text: textOf(c) }, (dir, check) =>
+    readerBrief({ dir, check, task: c.task, text, lang: run.language }),
+  );
+  return pending(run, step) ? null : (resultOf(run, step)?.cannot ?? []);
+}
+
+/** How often a task is done with a lesson, and how often without it. */
+export const TRIES = 4;
+/** One judge reads so many of either kind: all of them at once are too many to read closely. */
+const FOR_ONE = 2;
+const tries = (c, name) => Array.from({ length: TRIES }, (_, i) => `${c.at}${name}-${i + 1}`);
+
+/** Has a lesson tried at a case, beside the tries without it; returns the steps. */
 export function withLesson(run, lesson, c) {
-  const steps = [1, 2].map((n) => `${c.at}with-${n}`);
+  const steps = tries(c, "with");
   for (const step of steps) wantWork(run, step, c.task, lesson);
   return steps;
 }
 
 /**
- * How long the answers of the two tries are with a lesson and without it, and whether that is more
+ * How long the answers of the tries are with a lesson and without it, and whether that is more
  * than an improved answer may grow: a lesson that only makes answers longer teaches padding. Null
- * until all four are there.
+ * until all are there.
  */
 export function lengthsOf(run, lesson, c) {
   const of = (steps) =>
@@ -133,34 +158,48 @@ export function lengthsOf(run, lesson, c) {
   return from === false || to === false ? null : { from, to, over: to > roomFor(from) };
 }
 
-/** Tries a lesson out; null until it is known, else `{ harmless, from, to, name, kind }`. */
+/** Tries a lesson out; null until it is known, else `{ helps, from, to, name, kind }`. */
 export function tryOut(run, lesson, c) {
   const without = withoutLesson(run, c);
   const with_ = withLesson(run, lesson, c);
-  const steps = [...without, ...with_];
-  if (!steps.every((s) => doneJob(run, s))) return null;
-  // Where a script counts most of the points, a second reader adds little.
-  const count = isMeasured(c) ? 1 : 2;
-  const sheets = judge(run, c, `${c.at}try`, steps, { count, lesson });
-  if (!sheets) return null;
-  const of = (list) => (s) => list.map((step) => s.scores[step]);
+  if (![...without, ...with_].every((s) => doneJob(run, s))) return null;
+  const measured = sound(run, c, without);
+  if (!measured) return null;
   const { over, ...length } = lengthsOf(run, lesson, c);
-  const judges = sheets.map((s) => ({ without: of(without)(s), with: of(with_)(s) }));
-  return {
-    ...harmless(judges),
-    // It was sent back once for that and did not get better.
-    ...(over ? { harmless: false, longer: true } : {}),
+  const about = {
     length,
     kind: c.retest ? "retest" : "sibling",
     ...(c.title && !c.retest ? { name: c.title } : {}),
     ...(c.kept_from ? { kept_from: c.kept_from } : {}),
+  };
+  if (measured.few) return { helps: false, few: true, ...about };
+  // Where a script counts most of the points, a second reader adds little.
+  const count = isMeasured(c) ? 1 : 2;
+  const groups = Array.from({ length: TRIES / FOR_ONE }, (_, i) =>
+    [without, with_].map((steps) => steps.slice(i * FOR_ONE, (i + 1) * FOR_ONE)),
+  );
+  const sheets = groups.map((group, i) =>
+    judge(run, measured, `${c.at}try-${i + 1}`, group.flat(), { count, lesson }),
+  );
+  if (!sheets.every(Boolean)) return null;
+  const judges = groups.flatMap(([a, b], i) =>
+    sheets[i].map(({ scores }) => ({
+      without: a.map((step) => scores[step]),
+      with: b.map((step) => scores[step]),
+    })),
+  );
+  return {
+    ...helpful(judges),
+    // It was sent back once for that and did not get better.
+    ...(over ? { helps: false, longer: true } : {}),
+    ...about,
     judges,
   };
 }
 
-/** The current version's two tries at a case; they need no lesson, so they start as soon as it is frozen. */
+/** The current version's tries at a case; they need nothing but its words, so they start as soon as it is written. */
 export function withoutLesson(run, c) {
-  const steps = [1, 2].map((n) => `${c.at}without-${n}`);
+  const steps = tries(c, "without");
   for (const step of steps) wantWork(run, step, c.task);
   return steps;
 }

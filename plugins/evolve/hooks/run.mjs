@@ -9,10 +9,11 @@
 //   round-N, score-N  an optimiser works on the best result so far; a judge says whether it helped
 //   confirm-N         two fresh judges confirm the gain, blind; without one the rounds go on
 //   lesson            meanwhile what worked is written down, and thrown away if there is no gain
+//   read              somebody with nothing but the lesson and the next case says what he cannot follow
 //   (handover)        the user gets the better result as soon as its gain is confirmed
-//   with/without, try the next case, twice with the lesson and twice without, judged blind
+//   with/without, try the next case, four times with the lesson and four times without, judged blind
 //
-// Nothing is written into the Agent before the gain is confirmed and the lesson has done no harm.
+// Nothing is written into the Agent before the gain is confirmed and the lesson has helped there.
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -28,15 +29,24 @@ import {
   writeRecord,
 } from "./agent-state.mjs";
 import { limitFor, roundFits, spentTokens, usage } from "./budget.mjs";
-import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from "./cases.mjs";
+import {
+  caseOf,
+  freezeWishes,
+  guarded,
+  isMeasured,
+  ownCase,
+  trialSet,
+  trialsNamed,
+  untouched,
+} from "./cases.mjs";
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
-import { inVain } from "./confirm.mjs";
+import { breaksWish, inVain } from "./confirm.mjs";
 import { saysWrong, workOf } from "./mend.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { doubted, sentencesWith, wordsIn } from "./shown.mjs";
-import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
+import { evolutionOf, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
   clearTasks,
@@ -49,6 +59,7 @@ import {
   RunError,
   setAside,
 } from "./steps.mjs";
+import { sound } from "./sound.mjs";
 import { lastWrite, readSession, saidIn, userTexts } from "./trace.mjs";
 import {
   candidateFile,
@@ -57,10 +68,12 @@ import {
   skillPath,
   trialCase,
   tryOut,
+  unclearIn,
   wantWork,
   withLesson,
   withoutLesson,
 } from "./upgrade.mjs";
+import { readWishes } from "./wishes.mjs";
 
 export { RunError };
 
@@ -139,7 +152,10 @@ export function beginRun(run, setup) {
   // Before a second message there is nothing the conversation could add; what a model puts here
   // all the same is its own idea of the answer, and every worker would start from it.
   const context = said.length > 1 ? String(setup.context ?? "").trim() : "";
-  const { criteria, errors = [] } = readCriteria(setup.criteria, [run.request, ...said].join("\n"));
+  const all = [run.request, ...said].join("\n");
+  const { criteria, errors = [] } = readCriteria(setup.criteria, all);
+  const { wishes, errors: unsaid } = readWishes(setup.wishes, all);
+  errors.push(...unsaid);
   const known = figures([...said, saidIn(session)].join("\n"));
   const guessed = [...figures(context)].filter((f) => !known.has(f));
   if (guessed.length > 0) {
@@ -155,7 +171,7 @@ export function beginRun(run, setup) {
     run.reason = blocked;
     saveRun(run);
     throw new RunError(
-      `self-evolution cannot run here: ${blocked}. Tell the user so in one sentence, before anything else (a sandbox set to "Workspace" is the usual cause), then do the task yourself the normal way.`,
+      `RSI Loop cannot run here: ${blocked}. Tell the user so in one sentence, before anything else (a sandbox set to "Workspace" is the usual cause), then do the task yourself the normal way.`,
     );
   }
   const holder = takeAgent(
@@ -185,6 +201,7 @@ export function beginRun(run, setup) {
   run.rubric = { criteria: standard, hash: sha256(JSON.stringify(standard)) };
   run.jobs = [];
   run.cases = [ownCase(run)];
+  freezeWishes(run, wishes);
   run.limit = limitFor(standard);
   saveRun(run);
 }
@@ -317,13 +334,11 @@ function step(run) {
   const settled = caseOf(run, 0);
   // Nobody waits for these either until somebody improves the result.
   if (settled && isMeasured(own)) guarded(run, own);
-  const second = caseOf(run, 1);
-  if (second?.standard && !runs) withoutLesson(run, second);
+  // What the task a lesson is tried on needs is its words, and how it comes out with the present version.
+  caseOf(run, 1);
+  if (run.cases[1]?.task) withoutLesson(run, run.cases[1]);
   if (!doneJob(run, own.base)) return;
-  // A copy for the user to open; the frozen one has to stay as it is.
-  const files = path.join(frozenWork(run, own.base), "files");
-  if (fs.existsSync(files) && !fs.existsSync(firstFiles(run)))
-    fs.cpSync(files, firstFiles(run), { recursive: true });
+  if (ending) run.first ??= handFirst(run, own.base);
   if (!settled) return;
 
   let c;
@@ -336,7 +351,10 @@ function step(run) {
     if (inVain(c) > (c.thrown ?? 0)) throwAway(run, c, (c.thrown = inVain(c)));
     if (c.mending && !c.unlearned) throwAway(run, c, `mend${c.clearing.n}`);
     c.unlearned = c.mending;
-    if (c.asking) ahead(run, c);
+    if (c.asking) {
+      run.phase = "confirm";
+      ahead(run, c);
+    }
     if (!over) return;
   } while (c.full);
   if (!c.gain) return finish(run, "rolled_back");
@@ -357,8 +375,8 @@ function climb(run) {
     if (!doneJob(run, c.base) || !review(run, c)) return null;
     if (FULL - c.first.score.total > LITTLE && !c.full) {
       // The task its lesson will be tried on is written and measured in the meantime.
-      const next = caseOf(run, k + 1);
-      if (next?.standard && !isMeasured(c)) withoutLesson(run, next);
+      caseOf(run, k + 1);
+      if (run.cases[k + 1]?.task) withoutLesson(run, run.cases[k + 1]);
       return c;
     }
   }
@@ -378,21 +396,35 @@ function learn(run, c) {
   return lesson;
 }
 
-/** Has a lesson tried on another task; returns that one once it is known. */
-function tryLesson(run, lesson, c) {
-  const other = (run.tried_on ??= trialCase(run, lesson, caseOf(run, run.at + 1), c) ?? undefined);
-  if (other) withLesson(run, lesson, other);
-  return other;
+/** The task a lesson is tried on, once it is known. */
+const triedOn = (run, lesson, c) =>
+  (run.tried_on ??= trialCase(run, lesson, caseOf(run, run.at + 1), c) ?? undefined);
+
+/**
+ * Whether a lesson can be followed by somebody who has only that and the task; false while he reads
+ * it, and when it went back to its author, which happens once.
+ */
+function followed(run, c, lesson, other) {
+  if (run.read) return true;
+  const steps = unclearIn(run, lesson, other);
+  if (!steps) return false;
+  run.read = { cannot: steps.length };
+  if (steps.length === 0) return true;
+  run.unclear = { steps, text: lesson.text };
+  writeAnew(run, c, "read");
+  return false;
 }
 
 /**
- * Both while the gain is still being confirmed, so that nobody waits for them afterwards. Four
- * programs are a high price for a gain that may be refused, so those tries wait.
+ * The lesson and a reader for it while the gain is still being confirmed, so that nobody waits for
+ * them afterwards; the tries as well, but for programs: four of those are a high price for a gain
+ * that may be refused.
  */
 function ahead(run, c) {
   try {
     const lesson = learn(run, c);
-    if (lesson && !isMeasured(c)) tryLesson(run, lesson, c);
+    const other = lesson && triedOn(run, lesson, c);
+    if (other && followed(run, c, lesson, other) && !isMeasured(c)) withLesson(run, lesson, other);
   } catch (err) {
     // Without a gain it is not missed; with one, `upgrade` meets the same error again.
     if (!(err instanceof RunError)) throw err;
@@ -401,22 +433,29 @@ function ahead(run, c) {
 
 /** What a lesson has led to so far, itself included. */
 const ofLesson = (c) => (step) =>
-  step === `${c.at}lesson` || /(^|-)with-\d$/.test(step) || step.startsWith("kept-");
+  step === `${c.at}lesson` || /(^|-)(with|read)-\d$/.test(step) || step.startsWith("kept-");
 
 /** Has a lesson that only made the answers longer written once more, before anybody judges them. */
 function shorten(run, c, lesson, { from, to }) {
   run.longer = { from, to, text: lesson.text };
-  letGo(run, setAside(run, ofLesson(c), "long"));
+  writeAnew(run, c, "long");
+}
+/** Puts a lesson aside, under a `mark`, and has another text written. */
+function writeAnew(run, c, mark) {
+  setAsideLesson(run, c, mark);
+  learn(run, c);
+}
+function setAsideLesson(run, c, mark) {
+  letGo(run, setAside(run, ofLesson(c), mark));
   delete run.lesson;
   delete run.tried_on;
-  learn(run, c);
 }
 
 /** The gain did not count, or something in it was wrong: what was learned from it counts for nothing. */
 function throwAway(run, c, mark) {
-  letGo(run, setAside(run, ofLesson(c), mark));
-  delete run.lesson;
-  delete run.tried_on;
+  setAsideLesson(run, c, mark);
+  delete run.read;
+  delete run.unclear;
 }
 
 /** What the author says is better, without what a judge doubted in the place it rests on. */
@@ -431,12 +470,12 @@ function borneOut(run, c, better) {
   );
 }
 
-/** From a confirmed gain to the new version, if the lesson does no harm on another task. */
+/** From a confirmed gain to the new version, if the lesson helps on another task. */
 function upgrade(run, c) {
   run.phase = "lesson";
   const lesson = learn(run, c);
   // The user has read these; a second text about the same result changes nothing about them.
-  if (lesson && !run.longer) {
+  if (lesson && !run.better) {
     run.better = borneOut(run, c, lesson.better ?? []);
     if (lesson.causes) c.causes = lesson.causes;
   }
@@ -450,15 +489,18 @@ function upgrade(run, c) {
   }
   if (!lesson) return;
   run.phase = "try";
-  const other = tryLesson(run, lesson, c);
-  if (!other) return;
+  const other = triedOn(run, lesson, c);
+  if (!other || !followed(run, c, lesson, other)) return;
+  withLesson(run, lesson, other);
   const length = lengthsOf(run, lesson, other);
   if (!length) return;
   if (length.over && !run.longer) return shorten(run, c, lesson, length);
   run.check ??= tryOut(run, lesson, other) ?? undefined;
   if (!run.check) return;
-  if (!run.check.harmless) return finish(run, "rolled_back");
+  if (!run.check.helps) return finish(run, "rolled_back");
   const { base, ...shown } = run.lesson;
+  // Whoever tries a later lesson on this task has the trials that counted here.
+  const kept = sound(run, other, withoutLesson(run, other));
   run.adopted = { lesson: shown };
   finish(run, "improved", (record) =>
     accept(run.agent_dir, {
@@ -475,9 +517,9 @@ function upgrade(run, c) {
           : {
               title: other.title,
               task: other.task,
-              standard: other.standard,
+              standard: kept.standard,
               ...(other.key ? { key: other.key } : {}),
-              ...(isMeasured(other) ? { trials: frozenTrials(run, other) } : {}),
+              ...(isMeasured(kept) ? { trials: { trials: trialsNamed(run, trialSet(kept)) } } : {}),
             },
       },
     }),
@@ -589,7 +631,7 @@ export function breakOff(run, err) {
  * The result the user gets for his task: the one with the confirmed gain. Without one it is what
  * the judges who looked into the gain gave the most points on average, else the first result. A
  * program that was not shown to be better does not take the first one's place, and neither does an
- * answer in which something was found wrong.
+ * answer in which something was found wrong or that keeps a wish of the user's less well.
  */
 function bestOf(c) {
   if (c.gain) return workOf(c.gain);
@@ -597,7 +639,10 @@ function bestOf(c) {
   const scores = c.confirmed?.scores ?? {};
   return Object.keys(scores).reduce(
     (best, step) =>
-      scores[step].key !== false && scores[step].total > scores[best].total && !saysWrong(c, step)
+      scores[step].key !== false &&
+      scores[step].total > scores[best].total &&
+      !saysWrong(c, step) &&
+      !breaksWish(c, step)
         ? step
         : best,
     c.base,
@@ -609,7 +654,8 @@ const bestSoFar = (c) =>
   c.best &&
   c.best.step !== c.base &&
   !c.refuted?.includes(c.best.step) &&
-  !saysWrong(c, c.best.step)
+  !saysWrong(c, c.best.step) &&
+  !breaksWish(c, c.best.step)
     ? c.best.step
     : bestOf(c);
 
@@ -625,8 +671,11 @@ function deliver(run) {
     const content = fs.readFileSync(path.join(from, rel));
     try {
       const stat = fs.existsSync(target) ? fs.statSync(target) : null;
-      if (stat && fs.readFileSync(target).equals(content)) continue;
       const mine = stat && ours[rel] === hashOf(target);
+      if (stat && fs.readFileSync(target).equals(content)) {
+        if (mine) written.push(rel);
+        continue;
+      }
       if (stat && !mine && stat.mtimeMs > Date.parse(run.started_at)) {
         left.push(rel);
         continue;
@@ -639,7 +688,41 @@ function deliver(run) {
       left.push(rel);
     }
   }
+  // What came with the first result only, and what nobody has touched since, is no part of this one.
+  for (const rel of Object.keys(ours).filter(
+    (file) => !written.includes(file) && !left.includes(file),
+  )) {
+    const target = path.join(run.workspace, rel);
+    if (hashOf(target) === ours[rel]) fs.rmSync(target);
+    delete ours[rel];
+  }
   return { answer: path.join(frozenDir(run, run.best), "answer.md"), files: written, left };
+}
+
+/**
+ * Puts the files of the first result into the Workspace while it is still being looked at, unless
+ * one of their names is there already: then the user's own stays, and they come with the final
+ * result. `{ files }`, with `taken` in that case.
+ */
+function handFirst(run, step) {
+  const from = path.join(frozenWork(run, step), "files");
+  const files = listFiles(from);
+  const ours = (run.wrote ??= {});
+  const there = files.filter((rel) => fs.existsSync(path.join(run.workspace, rel)));
+  // One that is as he left it was only read for the task.
+  const same = (rel) => hashOf(path.join(from, rel)) === hashOf(path.join(run.workspace, rel));
+  if (!there.every(same)) return { files, taken: true };
+  try {
+    for (const rel of files.filter((file) => !there.includes(file))) {
+      const target = path.join(run.workspace, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(path.join(from, rel), target);
+      ours[rel] = hashOf(target);
+    }
+    return { files };
+  } catch {
+    return { files, taken: true };
+  }
 }
 
 /**

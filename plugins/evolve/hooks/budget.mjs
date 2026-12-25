@@ -2,12 +2,13 @@
 // start: a further round begins only while there is room for it, for having its gain confirmed,
 // and for all that a gain brings after it. So whatever a run finds it can also finish.
 import { isMeasured } from "./cases.mjs";
+import { TRIES } from "./upgrade.mjs";
 import { addTokens, modelOf, readSession, tokensOf } from "./trace.mjs";
 
 /** Real time and the new Tokens of the subagents, whichever is reached first. */
 const MINUTES = 60;
-/** A program is made four times before the first round and four times to try the lesson. */
-const TOKENS = { program: 3_400_000, other: 2_000_000 };
+/** A program is made four times before the first round and eight times to try the lesson. */
+const TOKENS = { program: 4_000_000, other: 2_400_000 };
 export const limitFor = (criteria) => ({
   minutes: MINUTES,
   tokens: criteria.some((k) => k.run) ? TOKENS.program : TOKENS.other,
@@ -22,12 +23,14 @@ const USUAL = {
     lesson: [2, 25],
     trials: [3, 33],
     solve: [2, 13],
+    read: [1, 10],
   },
   other: {
     optimize: [5, 90],
     judge: [2, 80],
     work: [5, 55],
     lesson: [2, 20],
+    read: [1, 10],
     mend: [3, 50],
     look: [2, 40],
   },
@@ -37,20 +40,24 @@ const ROUND = {
   program: { optimize: 1, judge: 2, trials: 4, solve: 4 },
   other: { optimize: 1, judge: 3 },
 };
-/** What a gain brings: the lesson and its trial. Of anything else the two tries without it are there by then. */
+/** What a gain brings: the lesson, whoever reads it, and its trial. The tries without it may be there by then. */
 const UPGRADE = {
-  program: { lesson: 1, work: 4, judge: 1 },
-  other: { lesson: 1, work: 2, judge: 2 },
+  program: { lesson: 1, read: 1, work: 4, solve: 1, judge: 2 },
+  other: { lesson: 1, read: 1, work: 4, judge: 4 },
+};
+const triesLeft = (run, c) => {
+  const next = `case-${run.cases.indexOf(c) + 1}-without-`;
+  return { work: TRIES - run.jobs.filter((j) => j.done_at && j.step.startsWith(next)).length };
 };
 /** The longest way through both, one job after the other; the lesson is written beside the judges. */
 const IN_TURN = {
-  program: ["optimize", "judge", "work", "judge"],
+  program: ["optimize", "judge", "work", "solve", "judge"],
   other: ["optimize", "judge", "judge", "work", "judge"],
 };
 
 /** A place that is wrong is corrected and looked at again, and what is learned is learned anew. */
 const MEND = { mend: 1, look: 1, ...UPGRADE.other };
-const MEND_IN_TURN = ["mend", "look", "lesson", "work", "judge"];
+const MEND_IN_TURN = ["mend", "look", "lesson", "read", "work", "judge"];
 
 const sessionsOf = (run) => [...new Set(run.jobs.map((j) => j.session).filter(Boolean))];
 
@@ -121,7 +128,7 @@ const needed = (run, usual, jobs, inTurn) => ({
 /** What has to be left before another round on a case begins, `{ minutes, tokens }`. */
 export function neededFor(run, c) {
   const of = isMeasured(c) ? "program" : "other";
-  return needed(run, USUAL[of], [ROUND[of], UPGRADE[of]], IN_TURN[of]);
+  return needed(run, USUAL[of], [ROUND[of], UPGRADE[of], triesLeft(run, c)], IN_TURN[of]);
 }
 
 /** Whether another round on a case still fits, with everything a gain would bring after it. */

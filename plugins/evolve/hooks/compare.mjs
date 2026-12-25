@@ -92,11 +92,9 @@ export function apart(inputs, printed, chosen, first) {
   };
 }
 
-/** The version that passes the most; the first of them where several do. */
-export const bestOf = (passed) =>
-  Object.keys(passed).reduce((best, one) =>
-    passed[one].length > passed[best].length ? one : best,
-  );
+/** The version that passes the most, among those that are `fit` to go on from; the first of them where several do. */
+export const bestOf = (passed, fit = Object.keys(passed)) =>
+  fit.reduce((best, one) => (passed[one].length > passed[best].length ? one : best));
 
 // ---------------------------------------------------------------- the sheet of who works them out
 
