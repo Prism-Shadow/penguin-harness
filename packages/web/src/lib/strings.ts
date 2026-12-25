@@ -7017,7 +7017,7 @@ export const zh = {
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "扫码连接",
     /** The same control once a binding exists: scanning again replaces the stored credential and
-     *  turns the bot on. */
+     *  turns the bot on, unless another channel holds the connection. */
     scanRescan: "重新扫码连接",
     scanStarting: "生成二维码…",
     scanQrLabel: "微信机器人授权二维码",

@@ -6628,7 +6628,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Scan-to-connect: the button, and the states it moves through. */
     scanStart: "Connect by scanning",
     /** The same control once a binding exists: scanning again replaces the stored credential and
-     *  turns the bot on. */
+     *  turns the bot on, unless another channel holds the connection. */
     scanRescan: "Scan again to connect",
     scanStarting: "Generating the code…",
     scanQrLabel: "WeChat bot authorization QR code",
