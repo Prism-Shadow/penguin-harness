@@ -30,9 +30,8 @@
  * addresses other than loopback (`<ip>`) — and, for a text that names the person's machines (ssh's
  * words, an MCP server's error), host names and `user@host` too.
  *
- * What no shape can tell: a short secret, or one made of plain words, with no name before it; every
- * word after the first of a password without quotes; the rest of a key that was broken over
- * several lines. The person reads the text before it is sent, and the dialog asks them to.
+ * What no shape can tell stays: a short secret, or one made of plain words, with nothing beside it
+ * that says so. The person reads the text before it is sent, and the dialog asks them to.
  *
  * A text can be a megabyte on one line. Every pattern here therefore starts at most once per run
  * of characters or has a bound, so the time grows with the length alone.
@@ -90,7 +89,7 @@ function readName(name: string): Strength | null {
 
 /* Values ------------------------------------------------------------------------------------ */
 
-const isSpace = (code: number) => code === 32 || (code >= 9 && code <= 13);
+const isSpace = (code: number) => code === 32 || code === 160 || (code >= 9 && code <= 13);
 const isQuote = (code: number) => code === 34 || code === 39 || code === 96;
 /** Letters, digits, `_`, `-`, `.` and `$`: what an identifier, a header or a flag is made of. */
 const isNamePart = (code: number) =>
@@ -171,7 +170,8 @@ function bareSpan(text: string, start: number): Span {
 }
 
 /** To the line's end, or to the quote that ends the string it is in; a part's own quotes are in it. */
-const TO_LINE_END = /(?:=\\{0,8}"[^"\r\n]{0,4000}"|[^\r\n"'`\\]|\\(?![nr"'`\\]))+/y;
+const TO_LINE_END =
+  /(?:(?<=[\s,;:][\w.-]{1,64}\s{0,2})=\s{0,2}(?:\\{0,8}"[^"\r\n]{0,4000}"|'[^'\r\n]{0,4000}')|[^\r\n"'`\\]|\\(?![nr"'`\\]))+/y;
 const SCHEME = /(?:Bearer|Basic|Token|ApiKey|Negotiate|NTLM|Key)\s{1,8}/iy;
 /** Schemes whose credential is a list of parts. */
 const LISTED_SCHEME = /(?:Digest|AWS4-HMAC-SHA256|OAuth|Signature|Hawk)\s/iy;
@@ -328,14 +328,15 @@ function redactAfter(text: string, pattern: RegExp, skip?: (hit: RegExpExecArray
   return out + text.slice(done);
 }
 
+/** `['key', 'value1']`: columns, not a header. */
+const isKeyAlone = (hit: RegExpExecArray) => /^keys?$/i.test(hit[1]!);
+const isWeak = (hit: RegExpExecArray) => readName(hit[1]!) === "weak";
+
 function redactFlags(text: string): string {
   return redactAfter(text, FLAG, (hit) => {
     const from = hit.index + hit[0].length;
     // `-key x` with one dash is a word of prose; `-token x` too.
-    return (
-      (!hit[0].startsWith("--") && readName(hit[1]!) === "weak") ||
-      SAYS.test(text.slice(from, from + 16))
-    );
+    return (!hit[0].startsWith("--") && isWeak(hit)) || SAYS.test(text.slice(from, from + 16));
   }).replace(USER_FLAG, (whole, flag: string, gap: string, pair: string) =>
     /^\d+:\d+$/.test(pair) || pair.startsWith(REDACTED) ? whole : `${flag}${gap}${REDACTED}`,
   );
@@ -358,6 +359,8 @@ const ELEMENT = /<([\w.:-]{1,64})>([^<]{1,4000})(?=<\/)/g;
 /** "the token abc123def456 was refused", "Invalid API-key provided: …": said, not assigned. */
 const SPOKEN =
   /\b((?:api[ _-]?key|token|password|secret|credential)s?\s{1,3}(?:(?:is|was|of|value|provided|given|supplied|used|sent)(?::\s{0,3}|\s{1,3}))?["'`(]?)([\w*-]{8,}(?:(?:\.{3}|…)\w+)?)/gi;
+/** `limit_exceeded_2`: small words, a name in the code. */
+const SMALL_WORDS = /^(?:[a-z]+\d{0,2}[a-z]?|\d{1,4})(?:_(?:[a-z]+\d{0,2}[a-z]?|\d{1,4})){1,8}$/;
 /** "The key … is not valid". The word is also a table's or a list's, so only what mixes both. */
 const SPOKEN_KEY = /(\b[a-z]{1,20} key\s{1,3}["'`(]?)([A-Za-z0-9_]{10,})(?![\w-])/gi;
 
@@ -506,9 +509,12 @@ function redactUrlCredentials(text: string): string {
     const path = rest.search(/[/?#]/);
     const authority = path === -1 ? rest : rest.slice(0, path);
     let end = authority.lastIndexOf("@");
-    // A slash in the password: the host then follows a later `@`.
-    if (path !== -1 && authority.includes(":") && !HOST_AND_PORT.test(authority))
+    // A slash, `?` or `#` in the password: the host then follows a later `@`. One in the query
+    // (`?mail=a@b.c`) counts only when none stands before it.
+    if (path !== -1 && authority.includes(":") && !HOST_AND_PORT.test(authority)) {
       end = rest.split(/[?#]/, 1)[0]!.lastIndexOf("@");
+      if (end === -1) end = rest.lastIndexOf("@");
+    }
     if (end > 0) {
       out += text.slice(done, start) + REDACTED;
       done = start + end;
@@ -542,7 +548,7 @@ const COLOURS = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]{0,20}m`, "g");
 export function redactSecrets(text: string, keep: readonly string[] = []): string {
   return keeping(text.replace(COLOURS, ""), keep, (held) => {
     const paired = redactAfter(redactUrlCredentials(redactPrivateKeys(held)), NAME_AND_VALUE);
-    const named = redactFlags(redactAfter(redactNamed(paired), LISTED_HEADER))
+    const named = redactFlags(redactAfter(redactNamed(paired), LISTED_HEADER, isKeyAlone))
       .replace(ENCODED, (whole, name: string, sep: string) =>
         readName(name) === null ? whole : `${name}${sep}${REDACTED}`,
       )
@@ -557,13 +563,16 @@ export function redactSecrets(text: string, keep: readonly string[] = []): strin
         /^[A-Za-z][a-z]{0,19}[.,]?$/.test(value) ? whole : `${scheme}${gap}${REDACTED}`,
       )
       .replace(SPOKEN, (whole, said: string, value: string) =>
-        /\d/.test(value) && (/[A-Za-z]/.test(value) || /^password/i.test(said))
+        /\d/.test(value) &&
+        (/[A-Za-z]/.test(value) || /^password/i.test(said)) &&
+        (said.includes(":") || !SMALL_WORDS.test(value))
           ? `${said}${REDACTED}`
           : whole,
       )
       .replace(SPOKEN_KEY, (whole, said: string, value: string) =>
         /\d/.test(value) &&
         /[A-Za-z]/.test(value) &&
+        !SMALL_WORDS.test(value) &&
         !HARMLESS_BEFORE.test(said.split(" ", 1)[0]!.toLowerCase())
           ? `${said}${REDACTED}`
           : whole,
@@ -603,7 +612,7 @@ const SHARED_ACCOUNT = /^(?:Shared|Public|Default|linuxbrew|[*$%{].*)$/;
 const REQUEST = /\b(?:GET|POST|PUT|PATCH|DELETE|HEAD) $/;
 /** `USER=…`, `~…/app`, and a path whose slashes became dashes (`-Users-…-app`). */
 const ACCOUNT_ELSEWHERE =
-  /\b((?:USER|LOGNAME|USERNAME)=)[\w.-]{1,64}|(?<![\w~/.-])(~)[A-Za-z_][\w.-]{0,63}(?=\/)|(?<![A-Za-z0-9])(-Users-)\w{1,64}(?=-)/g;
+  /\b((?:USER|LOGNAME|USERNAME)(?:=|["']:\s{0,3}["']))[\w.-]{1,64}|(?<![\w~/.-])(~)[A-Za-z_][\w.-]{0,63}(?=\/)|(?<![A-Za-z0-9-])(-(?:Users|home)-)\w{1,64}(?=-)/g;
 
 /** How much of the account's name follows its first word. */
 function restOfAccount(text: string, path: number, at: number, first: string): number {
