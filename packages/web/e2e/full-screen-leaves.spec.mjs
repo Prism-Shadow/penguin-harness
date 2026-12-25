@@ -204,6 +204,22 @@ test("with the caret in the message box, an app beside the conversation goes ful
   }
 });
 
+test("with the caret in a field of the app, it has the keyboard in its panel again", async ({
+  page,
+}) => {
+  const sessionId = await conversation(page);
+  const id = "app:system_agent/models";
+  await page.goto(`/models?beside=${sessionId}`);
+  await expect(slot(page, id)).toHaveAttribute("data-pane", "right");
+  await fullScreen(page, "system_agent/models");
+  const field = slot(page, id).getByPlaceholder("ID, name, provider");
+  await field.click();
+  await expect(field).toBeFocused();
+  await ball(page).click();
+  await expect(slot(page, id)).toHaveAttribute("data-pane", "right");
+  await expectKeyboardIn(page, id);
+});
+
 test("left through the command palette, the app has the keyboard", async ({ page }) => {
   await page.goto("/models");
   await expect(row(page, "system_agent/models")).toBeVisible();
