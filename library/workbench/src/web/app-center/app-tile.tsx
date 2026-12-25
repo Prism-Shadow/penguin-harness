@@ -63,7 +63,6 @@ import { TriangleAlertIcon } from "lucide-react";
 import {
   addressIsAhead,
   S,
-  useImageMark,
   usePageArrival,
   useSystemApps,
 } from "@prismshadow/penguin-web/internal";
@@ -120,15 +119,14 @@ export function TileIcon({
 }) {
   const systemApps = useSystemApps();
   const app = appIdOf(shortcut);
-  const image = useImageMark(shortcut.icon?.tint ? shortcut.icon.url : undefined);
   const system =
     shortcut.system === undefined
       ? null
       : systemGlyphOf(systemApps.find((entry) => entry.key === shortcut.workbenchId)?.icon);
-  // A third party's mark: its manifest's Lucide icon, else its monochrome SVG, else (a system
-  // page a server module contributes) its registry glyph.
+  // A third party's mark: its manifest's Lucide icon, else the registry glyph of a system page a
+  // server module contributes, else its monochrome SVG.
   const lucide = useLucideMark(shortcut.lucide?.name);
-  const mark = lucide ?? image ?? system ?? undefined;
+  const mark = lucide ?? system ?? (shortcut.icon?.tint ? shortcut.icon.url : undefined);
   const hue =
     shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
   // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a

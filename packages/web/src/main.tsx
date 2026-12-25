@@ -26,6 +26,7 @@ import { bootFailedRoot } from "./rescue/rescue-panel";
 import { adoptSafeModeParam } from "./rescue/safe-mode";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
+import { fetchDrawingsEarly } from "./lib/drawings-early";
 import { bootInstallScope, watchInstallScope } from "./lib/install-scope";
 import { installSelectionCopy } from "./lib/selection-copy";
 import { bootWeb } from "./web-root";
@@ -46,6 +47,8 @@ holdCommandsBehindLayers();
 // Copying selected text writes plain text alone, from every surface at once — never the
 // browser's HTML with the theme's colours inlined (lib/selection-copy.ts).
 installSelectionCopy(document);
+
+fetchDrawingsEarly();
 
 const container = document.getElementById("root");
 if (!container) throw new Error("#root mount point not found");
