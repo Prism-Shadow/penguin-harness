@@ -255,7 +255,7 @@ jobs:
       # where, is packages/web/e2e/owner-sees.mjs; the run's summary says what broke in its words.
       # The whole of packages/web/e2e runs on main's nightly only.
       # The limit is for a spec that hangs: one ran into its own 15 minutes, then its repeat did, and the
-      # job took 55. The specs that had no turn then are named as not run, and the job is red.
+      # job took 55. The job is red then, and its summary names the test that hung and those without a turn.
       - name: Look at the app as a person does
         if: env.SPECS != ''
         env:
