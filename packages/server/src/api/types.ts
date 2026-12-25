@@ -1302,3 +1302,4 @@ export interface BrowserErrorsResponse {
 }
 
 export const BROWSER_ERRORS_MAX_BATCH = 20;
+export { compareVersions, pickIndexEntry, satisfies } from "./plugin-pick.js";
