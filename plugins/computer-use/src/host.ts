@@ -42,7 +42,9 @@ export abstract class ComputerUseMachineId {
 
 @Interface()
 export abstract class ComputerUseSessionLookup {
-  abstract findById(sessionId: string): { projectId: string; agentId?: string } | null;
+  abstract findById(
+    sessionId: string,
+  ): { sessionId: string; projectId: string; agentId: string } | null;
 }
 
 @Interface()

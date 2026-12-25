@@ -281,8 +281,9 @@ export async function runComputer(
           id === caller.sessionId &&
           caller.projectId !== undefined
             ? {
+                sessionId: id,
                 projectId: caller.projectId,
-                ...(caller.agentId ? { agentId: caller.agentId } : {}),
+                agentId: caller.agentId ?? "default_agent",
               }
             : null,
       },
