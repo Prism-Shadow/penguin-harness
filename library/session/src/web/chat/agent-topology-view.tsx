@@ -568,7 +568,7 @@ export function AgentTopologyView({
                           the tooltip. Nodes without one (the root, a standalone child, an omitted
                           description) drop the line and the single row centers itself in the box instead. */}
                             {node.description !== null && (
-                              <span className="w-full truncate ps-6 text-xs leading-tight text-muted-foreground">
+                              <span className="w-full truncate ps-5.5 text-xs leading-tight text-muted-foreground">
                                 {node.description}
                               </span>
                             )}

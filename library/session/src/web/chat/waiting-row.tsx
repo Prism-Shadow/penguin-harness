@@ -12,7 +12,7 @@
  */
 import { Component, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
-import { TraceLine, TraceMeta, TraceTitle } from "@prismshadow/penguin-kit";
+import { TraceLine, TraceMeta, TraceTitle, Typography } from "@prismshadow/penguin-kit";
 import { S, useServerReach } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
@@ -162,8 +162,8 @@ export function WaitingRow({ awaited }: { awaited: Awaited }) {
       role="status"
       className={`@container mt-2${reached ? "" : " invisible"}`}
     >
-      <div className="mb-24 flex min-h-6.5 min-w-0 items-start text-sm @xl:mb-10">
-        <div className="flex min-w-0 flex-1 animate-in fade-in-0" style={WORDS_LATER}>
+      <Typography className="mb-24 flex min-h-lh items-start @xl:mb-10">
+        <div className="flex min-w-0 flex-1 animate-in text-sm fade-in-0" style={WORDS_LATER}>
           <TraceLine status="running">
             <RunMark state="running" />
             <TraceTitle>{S.chat.awaitingAnswer}</TraceTitle>
@@ -175,7 +175,7 @@ export function WaitingRow({ awaited }: { awaited: Awaited }) {
             )}
           </TraceLine>
         </div>
-      </div>
+      </Typography>
     </div>
   );
 }

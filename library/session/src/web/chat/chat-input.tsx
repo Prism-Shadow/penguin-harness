@@ -694,7 +694,7 @@ function SkillPicker({
         align="start"
         collisionAvoidance={{ align: "shift" }}
         aria-label={S.chat.skillsSelect}
-        className="w-104 p-1.5"
+        className="w-92 p-1.5"
       >
         <SkillPickList
           skills={skills}
