@@ -460,18 +460,6 @@ describe("other user-channel events keep their behaviour", () => {
     const store = storeWith(session("a"));
     const before = store.getState().sessions;
     applyUserEvent(store, [], { type: "hello" }, neverReload);
-    applyUserEvent(
-      store,
-      [],
-      {
-        type: "schedule_queued",
-        projectId: "proj",
-        agentId: "default_agent",
-        name: "n",
-        sessionId: "a",
-      },
-      neverReload,
-    );
     expect(store.getState().sessions).toBe(before);
   });
 
@@ -484,27 +472,6 @@ describe("other user-channel events keep their behaviour", () => {
       },
     });
     applyUserEvent(store, [], { type: "resync_required" }, neverReload);
-    expect(reloads).toBe(1);
-  });
-
-  it("schedule_fired still refetches, and still only for the current Project", () => {
-    const store = storeWith(session("a"));
-    let reloads = 0;
-    store.setState({
-      reload: async () => {
-        reloads += 1;
-      },
-    });
-    const fired = (projectId: string): ServerEvent => ({
-      type: "schedule_fired",
-      projectId,
-      agentId: "default_agent",
-      name: "nightly",
-      sessionId: "a",
-    });
-    applyUserEvent(store, [], fired("another-project"), neverReload);
-    expect(reloads).toBe(0);
-    applyUserEvent(store, [], fired("proj"), neverReload);
     expect(reloads).toBe(1);
   });
 });

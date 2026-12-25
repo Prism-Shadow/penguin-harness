@@ -321,7 +321,6 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
         state: "off",
       }),
     ]);
-    expect(adminEvents).toContainEqual({ type: "plugin_modules_changed" });
   });
 
   it("a member's install of a non-built-in hybrid plugin whose module runs changes nothing", async () => {

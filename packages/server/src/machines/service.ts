@@ -38,13 +38,12 @@ import {
 import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine/checkout-image";
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
-import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
+import type { Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { StartupHooks } from "../runtime/startup-hooks.js";
 import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 
 /**
  * Acyclic leaf module exposing this server's persisted machine identity (`PluginMachineId`)
@@ -88,8 +87,6 @@ export class MachinesModule {
   @Use() private readonly db!: Db;
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly access!: Access;
-  @Use() private readonly channels!: Channels;
-  @Use() private readonly users!: Users;
   @Use() private readonly resourceGroups!: ResourceGroups;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
@@ -117,37 +114,24 @@ export class MachinesModule {
     // asked of this module's own file, which a packaged program or a pushed platform keeps
     // outside any checkout.
     const checkout = findCheckout(path.dirname(fileURLToPath(import.meta.url)));
-    // The machines page and the proxy are admins' alone, so their events are too: told to every
-    // admin with GET /api/events open (`peek`, never `get` — a channel opened here would be one
-    // nobody listens on). Never throws: it runs in timers and ssh events as well as requests.
-    const users = this.users;
-    const channels = this.channels;
-    const toAdmins = (event: ServerEvent) => {
+    let service: MachinesService | null = null;
+    let eventsHub: MachineEventHub | null = null;
+    const announceChanged = () => {
       try {
-        for (const user of users.list()) {
-          if (user.isAdmin)
-            channels.peek(userChannelKey(user.userId))?.publish(event, "server_event");
-        }
+        eventsHub?.aggregate.announceHubEvent(JSON.stringify({ type: "machines_changed" }));
       } catch {
         // Best effort: a page reads the list again on its next change or visit.
       }
     };
-    // The generation's one socket cache and the event hub over it (PRFC-0011): the proxy's
-    // streams and the machines' aggregate event stream share both, so the hub holds ONE
-    // subscription per machine however many tabs read it.
-    // A machine whose server answers HTTP and never the socket's handshake reads as needing a
-    // restart on the Machines page: that reading arrives with the list, so its start and its end
-    // are told like any other change to it. A dial that finds no socket also asks the service —
-    // built next, so the reader is a closure — for one settle.
-    let service: MachinesService | null = null;
     const sockets = new MachineSockets((line) => console.log(line), {
-      announce: () => toAdmins({ type: "machines_changed" }),
+      announce: announceChanged,
       settle: (machineId) => service?.settleForStream(machineId) ?? null,
       // A socket is alive while its machine's link is: any byte on any connection to it.
       heardAt: (machineId) => service?.links.heardAt(machineId) ?? null,
       rateOf: (machineId) => service?.links.rate(machineId) ?? 0,
     });
     const events = new MachineEventHub(sockets, (line) => console.log(line));
+    eventsHub = events;
     // The copy of the machines' Trace lines a remote conversation's history is read from
     // (trace-cache.ts): a cache under this data root, kept across generations and restarts.
     // One per directory for the whole process: generations share it (traceCacheAt).
@@ -166,7 +150,7 @@ export class MachinesModule {
         readBuild: readPushedBuild,
         writeBuild: writePushedBuild,
         socketFact: (machineId) => sockets.fact(machineId),
-        announce: () => toAdmins({ type: "machines_changed" }),
+        announce: announceChanged,
         historyCache,
         answers,
       },

@@ -38,7 +38,7 @@
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
 import * as api from "@prismshadow/penguin-web/internal";
-import { failureNode, type UserEventHandler } from "@prismshadow/penguin-web/internal";
+import { failureNode } from "@prismshadow/penguin-web/internal";
 
 interface Entry {
   projectId: string;
@@ -190,20 +190,6 @@ export function noteScheduleEvent(projectId: string, machineId: string | null = 
   if (entry === undefined || entry.readers === 0) return;
   void refreshSchedules(projectId, machineId);
 }
-
-/**
- * The schedules' handler on the user event stream (`SessionsModule.userEvents`). Either schedule
- * event moves a task's state — nextFireAt, lastFiredAt, the queued flag, or a one-off going
- * done — so the conversation's schedule list is stale from here; `noteScheduleEvent` decides
- * whether the Project on that server is on screen.
- */
-export const scheduleUserEvents: UserEventHandler = {
-  event: (ev, source) => {
-    if (ev.type === "schedule_fired" || ev.type === "schedule_queued") {
-      noteScheduleEvent(ev.projectId, source);
-    }
-  },
-};
 
 /** Regaining focus re-reads every list a mounted reader is showing, and no other. */
 const onFocus = (): void => {

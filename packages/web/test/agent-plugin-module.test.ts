@@ -128,7 +128,7 @@ describe("an Agent plugin's server module", () => {
     });
     await waitFor(() => rowText().includes(words.mark.awaiting));
     server.setModules([status({ state: "running", listed: true })]);
-    await run(() => publishUserEvent({ type: "plugin_modules_changed" }));
+    await run(() => publishUserEvent({ type: "contributions_changed" }));
     await waitFor(() => !rowText().includes(words.mark.awaiting));
   });
 });

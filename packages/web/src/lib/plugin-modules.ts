@@ -29,8 +29,8 @@ const keyOf = (server: string | null): string => `plugin-modules\u0000${server ?
  * relayed, undefined for any other event.
  */
 export function moduleEventServer(event: ServerEvent): string | null | undefined {
-  if (event.type === "plugin_modules_changed") return null;
-  if (event.type === "machine_event" && event.event.type === "plugin_modules_changed") {
+  if (event.type === "contributions_changed") return null;
+  if (event.type === "machine_event" && event.event.type === "contributions_changed") {
     return event.machineId;
   }
   return undefined;

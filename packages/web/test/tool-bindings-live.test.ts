@@ -10,7 +10,6 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
-import type { ServerEvent } from "@prismshadow/penguin-server/api";
 
 vi.mock("../src/api/endpoints", () => ({
   getToolBindings: vi.fn(),
@@ -18,7 +17,6 @@ vi.mock("../src/api/endpoints", () => ({
 }));
 import * as api from "../src/api/endpoints";
 import type { ToolBinding } from "../src/api/tool-types";
-import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { notifyPluginsChanged } from "../src/lib/project-change-events";
 import { boundToolModel, useToolBindings } from "../src/state/use-tool-bindings";
 import { mount, unmountAll } from "./helpers/dom";
@@ -51,11 +49,6 @@ async function settle() {
   });
 }
 
-async function event(ev: ServerEvent) {
-  await act(async () => publishUserEvent(ev));
-  await settle();
-}
-
 afterEach(async () => {
   await unmountAll();
   reads.mockReset();
@@ -64,31 +57,6 @@ afterEach(async () => {
 });
 
 describe("a view of the tool bindings", () => {
-  it("reads them again when the server says this Project's bindings changed, from anywhere", async () => {
-    reads.mockResolvedValue({ bindings: [s2t(ASR)] });
-    const { container } = await mount(h(Probe, { projectId: "p1" }));
-    await settle();
-    expect(text(container)).toBe("deepseek-asr");
-    expect(reads).toHaveBeenCalledTimes(1);
-
-    reads.mockResolvedValue({ bindings: [s2t(OTHER_ASR)] });
-    await event({ type: "tool_bindings_changed", projectId: "p2" });
-    expect(reads).toHaveBeenCalledTimes(1);
-    expect(text(container)).toBe("deepseek-asr");
-
-    await event({ type: "tool_bindings_changed", projectId: "p1" });
-    expect(reads).toHaveBeenCalledTimes(2);
-    expect(text(container)).toBe("gpt-transcribe");
-
-    reads.mockResolvedValue({ bindings: [s2t()] });
-    await event({
-      type: "machine_event",
-      machineId: "m1",
-      event: { type: "tool_bindings_changed", projectId: "p1" },
-    });
-    expect(text(container)).toBe("none");
-  });
-
   it("reads them again when a plugin is turned on in this window", async () => {
     reads.mockResolvedValue({ bindings: [] });
     const { container } = await mount(h(Probe, { projectId: "p1" }));

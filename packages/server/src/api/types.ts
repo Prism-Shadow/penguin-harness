@@ -14,7 +14,6 @@
  * public route/SSE reference for this contract — keep it in sync when changing DTOs.
  */
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
 import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
 
 // The machines domain's vocabulary moved to the machines package
@@ -178,7 +177,6 @@ import type {
   ModelThinkingDto,
   CredentialInfo,
   CredentialsUpdatedEvent,
-  ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model";
 import type {
   ContextToolShare,
@@ -628,18 +626,13 @@ type HostServerEvent =
    */
   | { type: "contributions_changed" };
 
-// Keep the historical public alias, including workbench notifications.
-type ScheduleServerEvent = ScheduleNotification | WorkbenchServerEvent;
-
 // Only the API boundary knows every domain carried by the stream.
 type ServerEvent =
   | StreamControlEvent
   | HostServerEvent
   | SessionServerEvent
-  | ScheduleServerEvent
+  | WorkbenchServerEvent
   | CredentialsUpdatedEvent
-  | ToolBindingsChangedEvent
-  | PluginModulesChangedEvent
   | CompanyServerEvent
   | MachineServerEvent;
 type MachineServerEvent = MachinesChangedEvent | MachineRelayEvent<ServerEvent>;
@@ -752,7 +745,6 @@ export type {
   AgentApiSettings,
   AgentApiUpdateRequest,
   ModelRefDto,
-  ScheduleServerEvent,
   ServerEvent,
   CommandPolicyDto,
   GoalServerEvent,

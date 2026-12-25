@@ -1802,15 +1802,7 @@ export function applyUserEvent(
         },
       }),
     );
-    return;
   }
-  // A scheduled task firing may have created a new Session (new-session mode); reload the
-  // list so it appears immediately. schedule_queued doesn't change the list (the target Session
-  // already exists), so it goes no further, as does every other Session-scoped event.
-  if (ev.type !== "schedule_fired") return;
-  // The event carries projectId: a trigger from another Project is unrelated to the current
-  // list, wherever it fired (see session_created).
-  if (ev.projectId === store.getState().projectId) void store.getState().reload();
 }
 
 /** The list's rows, pages and totals — everything in the store that is read for one Project. */

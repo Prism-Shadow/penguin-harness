@@ -46,14 +46,10 @@ import {
   scheduleStatus,
   isSettledStatus,
 } from "@prismshadow/penguin-library-session/schedules-status";
-import type {
-  ScheduleNotification,
-  ScheduleStatus,
-} from "@prismshadow/penguin-library-session/schedules";
+import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
 import { Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
-import type { Channels, Clock, Paths } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type {
   Schedules,
   Scheduling,
@@ -179,7 +175,6 @@ export class Scheduler implements Scheduling {
   /** Project-config source for model-ref validation (mtime-cached reads). */
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly errors!: Errors;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly clock!: Clock;
   /** The App's startup slot: the first reconcile pass is registered there (see setup). */
   @Use() private readonly startupHooks!: StartupHooks;
@@ -206,11 +201,6 @@ export class Scheduler implements Scheduling {
     );
     // Only active while this App is; the successor's start() reconciles missed fires.
     effect(() => this.stop());
-  }
-
-  /** Fire and send are notified over the user-level event stream. */
-  private notify(userId: string, event: ScheduleNotification): void {
-    this.channels.get(userChannelKey(userId)).publish(event, "server_event");
   }
 
   /**
@@ -534,13 +524,6 @@ export class Scheduler implements Scheduling {
         // Queue when busy: at most one per task; new slots during the wait are consumed but don't stack.
         if (!this.pending.has(key)) {
           this.pending.set(key, { projectId, agentId, name: def.name, sessionId: def.sessionId });
-          this.notifyFor(state, {
-            type: "schedule_queued",
-            projectId,
-            agentId,
-            name: def.name,
-            sessionId: def.sessionId,
-          });
         }
         return;
       }
@@ -606,13 +589,6 @@ export class Scheduler implements Scheduling {
     // after end_at): archive it before the event, or the refetch the event triggers would still
     // list it as done.
     await this.archiveIfSettled(projectId, agentId, def);
-    this.notifyFor(state, {
-      type: "schedule_fired",
-      projectId,
-      agentId,
-      name: def.name,
-      sessionId,
-    });
   }
 
   /** Drain the queue: send once the target Session is idle; drop if the task is disabled/deleted/invalid. */
@@ -638,11 +614,5 @@ export class Scheduler implements Scheduling {
       this.pending.delete(key);
       await this.send(fire.projectId, fire.agentId, file.parsed.def, state, fire.sessionId);
     }
-  }
-
-  /** Notify the creator, else the Project's owner (a schedule with no creator); silent if neither. */
-  private notifyFor(state: ScheduleStateRow, event: ScheduleNotification): void {
-    const userId = state.creatorUserId ?? this.projects.findById(state.projectId)?.ownerUserId;
-    if (userId) this.notify(userId, event);
   }
 }

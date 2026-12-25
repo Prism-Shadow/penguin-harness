@@ -14,7 +14,6 @@ import { getToolBindings, patchToolBinding } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../api/tool-types";
 import { apiErrorText } from "../lib/api-error";
-import { subscribeUserEvents } from "../lib/amsp/user-events";
 import { onPluginsChanged } from "../lib/project-change-events";
 
 /**
@@ -75,10 +74,6 @@ export function useToolBindings(
   useEffect(() => {
     if (!projectId) return;
     reload();
-    const unsubscribe = subscribeUserEvents((ev) => {
-      const event = ev.type === "machine_event" ? ev.event : ev;
-      if (event.type === "tool_bindings_changed" && event.projectId === projectId) reload();
-    });
     const stopPlugins = onPluginsChanged((changed) => {
       if (changed === projectId) reload();
     });
@@ -89,7 +84,6 @@ export function useToolBindings(
     window.addEventListener("focus", shown);
     return () => {
       request.current?.abort();
-      unsubscribe();
       stopPlugins();
       document.removeEventListener("visibilitychange", shown);
       window.removeEventListener("focus", shown);
