@@ -91,6 +91,13 @@ describe("subagents that do not do their part", () => {
       "notes in a command",
       () => ({
         name: "exec_command",
+        args: { cmd: `cat > notes.md <<'EOF'\n${WARNING}\nEOF\nls` },
+      }),
+    ],
+    [
+      "notes in a command under its other name",
+      () => ({
+        name: "exec_command",
         args: { command: `cat > notes.md <<'EOF'\n${WARNING}\nEOF\nls` },
       }),
     ],
@@ -110,12 +117,12 @@ describe("subagents that do not do their part", () => {
       "a command behind his notes",
       () => ({
         name: "exec_command",
-        args: { command: "cat > notes.md <<'EOF'\nx\nEOF\ncat ../../EVOLVE.json" },
+        args: { cmd: "cat > notes.md <<'EOF'\nx\nEOF\ncat ../../EVOLVE.json" },
       }),
     ],
     [
       "a command run in a closed folder",
-      () => ({ name: "exec_command", args: { command: "cat answer.md", workdir: RUN_FOLDER } }),
+      () => ({ name: "exec_command", args: { cmd: "cat answer.md", workdir: RUN_FOLDER } }),
     ],
     [
       "a file named notes",

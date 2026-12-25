@@ -170,8 +170,9 @@ function wanted(run) {
       : [];
   const [main, side, late] = [[], [], []];
   const each = (of) => Array.from({ length: TRIES }, (_, i) => of(i + 1));
-  // Those who try the next task as it is. Before the first score of a program there is no room for them.
-  const plain = c?.first || !runs ? each((n) => steps(`${q}without-${n}`)) : [];
+  // Those who try the next task as it is. Before the first score of a program there is no room for
+  // them, and a task that is done again itself is not tried before there is a gain.
+  const plain = (alone ? c.gain : c?.first || !runs) ? each((n) => steps(`${q}without-${n}`)) : [];
   // Whether the next message is the last one, so that the trial of the lesson is waited for. On the
   // user's own task a confirmed gain is worth a message before that.
   const asking = run.jobs.some((j) => /confirm-\d+-1$/.test(j.step) && !j.done_at);
@@ -326,7 +327,7 @@ export function hire(run) {
     if (open.length === 0) continue;
     const id = randomId();
     const next = writeLauncher(folder(run, id), "next", ["next", run.scratchpad, id]);
-    const w = { id, turns: open, main, state: "called", next, asked: 0 };
+    const w = { id, turns: open, main, state: "called", next, asked: 0, finished: finished(run) };
     run.crew.push(w);
     const turn = turnFor(run, w);
     if (turn?.job) give(run, w, turn);
@@ -476,12 +477,23 @@ export const signs = (run) =>
 const MOST_QUIT = 6;
 export const nobodyWaits = (run) => run.quits >= MOST_QUIT;
 
-/** So many in a row, three full crews, were started and sent home without a part: it leads nowhere. */
-const MOST_IDLE = 3 * MOST_AT_ONCE;
-export const goesNowhere = (run) => {
-  const left = crewOf(run).filter((w) => w.over && w.state !== "put off");
-  return left.length - 1 - left.findLastIndex((w) => w.job) >= MOST_IDLE;
-};
+/** Started so often for one step while nobody at all finished anything, it leads nowhere. */
+const MOST_ALIKE = 3;
+/** Whatever else goes wrong: no run needs so many subagents. */
+const MOST_STARTED = 100;
+/** How many jobs are over, those that came to nothing included: each step has two tries at most. */
+const finished = (run) =>
+  run.jobs.filter((j) => j.done_at || j.ended || !["issued", "started"].includes(j.state)).length;
+/** Whether the run starts subagents and gets no further by it, which would go on for good. */
+export function goesNowhere(run) {
+  const since = finished(run);
+  const started = crewOf(run)
+    .slice(run.crew_before)
+    .filter((w) => w.subagent);
+  const idle = started.filter((w) => w.over && !w.job && w.finished === since);
+  const often = (step) => idle.filter((w) => w.for === step).length >= MOST_ALIKE;
+  return started.length > MOST_STARTED || idle.some((w) => often(w.for));
+}
 
 /** Whether a job has to be done over, or settles something wrong, that nobody at work was started for. */
 export const lostWork = (run) =>
