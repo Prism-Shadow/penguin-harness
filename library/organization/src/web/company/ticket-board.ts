@@ -1,6 +1,6 @@
 /**
  * The ticket board's shaping (pure, unit tested): the five columns in lifecycle order, how
- * cards sort inside one, the blocked-only filter and the search box, which moves need a
+ * cards sort inside one, what asks for a hand and the search box, which moves need a
  * reason, the per-column counts the overview shows, the shape an id slug must take, and the
  * two facts a card reads off a ticket's own fields — whether its due date has passed and the
  * day its id was minted.

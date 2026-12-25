@@ -1,34 +1,17 @@
 /**
- * A ticket's detail, as the sheet every company surface opens beside itself — the board, the
- * finance ledger, the overview's inbox and a channel's ticket reference all put the same panel
- * on screen with the page still in view, instead of carrying the reader to another page
- * (Surfaces: a sheet edits one row with the list beside it). The shell state says which
- * ticket is open (company-state.tsx) and `TicketDialogHost`, mounted once by the organization
- * layout, is what renders it.
+ * A ticket's detail, as the sheet every company surface opens beside itself: the board, the finance
+ * ledger, the overview's inbox and a channel's ticket reference put the same panel on screen with
+ * the page still in view. The shell state says which ticket is open (company-state.tsx), and
+ * `TicketDialogHost`, mounted once by the organization layout, renders it.
  *
- * The header names the ticket, its status, priority and blocked badges, and its facts line (the
- * id with a copy button, this ticket's cost and the total); it carries the back control while a
- * parent or a child has been followed from inside the sheet. The body holds, in reading order,
- * the blocked callout saying why and on whom it waits, the header fields (the one owner,
- * parent, notify, due, created), the goal, the acceptance criteria, the progress prose with its
- * one-line append, the result, and under them three folds closed on every visit: the child
- * tickets with the total cost, the ticket's own sessions, and the operation history as a
- * timeline, newest first. Each editable section edits in place with its own save / cancel; so
- * does marking the ticket blocked (a reason and on whom it waits), opened from the footer,
- * which also holds unblock and the move. A section's
- * Save writes at once and is live only while the section differs from the ticket and its title
- * is not empty; leaving a section with unsaved edits — its Cancel, the dialog's close, a parent
- * or child followed, Back, a session opened — asks first. The move and the unblock still
- * confirm: they are actions on the ticket, not a form's Save.
- *
- * The parent, a child and a ticket session are each opened by clicking their title — a text
- * button that underlines on hover and names its destination in its tooltip — while the rest of
- * their row stays inert, so the controls and marks beside a title are never a click target.
- * A parent or a child swaps the dialog's own ticket. Only a session leaves the page, since a
- * conversation has no in-place form: it opens as the full conversation page and joins the
- * company sidebar's Temporary group (temp-session.ts).
- * A session's live status is not drawn: a ticket reports its own work, not what a session is
- * doing this second.
+ * - The head has the title, the column (changed there), the priority, the id with a copy button and
+ *   the way back while a parent or a child was followed from inside the sheet.
+ * - The body says first what holds the ticket up and on whom it waits, then its fields and texts,
+ *   its progress, and, folded, its children, sessions and history. What is empty is left out.
+ * - One Edit opens all fields and texts as one form. Save sends what was changed in the form and
+ *   nothing else, so what an employee wrote meanwhile stays. Leaving with unsaved edits asks first:
+ *   Cancel, the sheet's close, a parent or child followed.
+ * - Marking it blocked takes the form's place in the same way; unblocking is confirmed.
  */
 import {
   DialogPresence,
@@ -323,12 +306,12 @@ function TicketDialog({
     tried && editing === "block" && blockDraft.reason.trim() === ""
       ? S.company.tickets.blockReasonMissing
       : undefined;
-  // The sheet's own scope: its close, a section's Cancel and a swap of the ticket ask about the
-  // open section, and nothing on the page beneath.
+  // The sheet's own scope: its close, the form's Cancel and a swap of the ticket ask about the
+  // open form, and nothing on the page beneath.
   const scope = `ticket-dialog:${projectId}/${orgId}`;
   useUnsavedChanges(dirty, { scope, discard: () => setEditing(null) });
   const requestClose = useGuardedClose(onClose, scope, { locked: busy });
-  /** A step that would drop the open section's edits: asks first while there are any. */
+  /** A step that would drop the open form's edits: asks first while there are any. */
   const leaveForm = (go: () => void) => void guardLeave(go, scope);
 
   const load = useCallback(async () => {
@@ -399,7 +382,7 @@ function TicketDialog({
     setEditing("ticket");
   };
 
-  /** Writes what the open section changed; the section closes once it landed. */
+  /** Writes what the form changed; it closes once that landed. */
   const save = () => {
     if (detail === null || !dirty) return;
     if (titleEmpty) {
@@ -506,7 +489,7 @@ function TicketDialog({
     onClose();
     navigate(chatPath(session.sessionId));
   };
-  /** Swaps the sheet's ticket for another, asking first while a section holds edits. */
+  /** Swaps the sheet's ticket for another, asking first while the form holds edits. */
   const openTicket = (ticketId: string) => leaveForm(() => onOpenTicket(ticketId));
 
   /** One field of the summary list. */
@@ -733,7 +716,7 @@ function TicketDialog({
                 </Alert>
               )}
 
-              {/* Marking it blocked: one more section editing in place, opened from the
+              {/* Marking it blocked: a section that edits in place, opened from the
                   footer, with its own cancel and verb. */}
               {editing === "block" &&
                 section(

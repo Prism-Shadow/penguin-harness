@@ -1,28 +1,19 @@
 /**
- * The ticket board: five columns in lifecycle order (shaping in ticket-board.ts), each headed by
- * its status badge and count, an outlined item per ticket — its title, then its priority, due
- * date (destructive once passed), the blocked and invalid marks, the parent it hangs from and
- * its owner — a search box and a "Blocked only" toggle, moving a ticket between columns by
- * dragging it, which confirms the move (a move into rejected asks for a one-line reason) before
- * posting it, the create form, and the tickets and files the server could not accept.
- * A ticket's item is one button, the board's one whole-area click target, holding no control
- * of its own. A click anywhere on it (Enter and Space too) opens the detail sheet beside the
- * board (the shell's one host renders it). Dragging it moves it: a mouse or pen press that
- * travels a few pixels lifts it, the ghost follows the pointer and, released over another
- * column, asks to move there. A finger has to hold still for a moment before it lifts, so a
- * finger that moves scrolls the page as usual (ticket-press.ts, ticket-drag.ts). The sheet's
- * move control is the way to move a ticket without dragging. The create form's Create is live
- * once a title is typed and the slug, if any, keeps its rule; closing it with anything typed
- * asks first. What an item deliberately does not carry is the session count, the cost and any
- * live session status — those are the sheet's.
- * The board is always on screen: a skeleton of it until the first fetch, the empty columns
- * as drop zones — with a one-line note above them while the organization has no tickets at
- * all, dismissible and repeated in the page's "?" — the board plus an error callout when a
- * refetch fails.
- * `?column=` / `?blocked=1` deep links arrive from the overview, and `?ticket=` is this
- * page's own: it opens the sheet on arrival and follows it while it is open, so a ticket
- * being read can be linked to and survives a reload. No other page writes it — the sheet is
- * shell state, not a route.
+ * The ticket board (`/org/:projectId/:orgId/tickets`): the kit's Board, one column for each stage.
+ *
+ * - A card is one button that opens the ticket's sheet, which the shell's one host renders. It says
+ *   its title, what holds it up, the ticket it hangs from, whose it is and by when. What needs a hand
+ *   stands first in its column.
+ * - The row above picks out the blocked, the overdue and those that wait for the reader. A choice
+ *   that shows nothing is left out.
+ * - A card moves by dragging (the kit's useDrag), from its right-click menu, or by the column in the
+ *   sheet's head. The move is drawn at once and can be undone (ticket-move.ts); only a refusal asks
+ *   for its reason first.
+ * - An organization with no tickets has one sentence and the button, and no columns.
+ *
+ * `?blocked=1` (the overview's link) and `?show=` name the choice. `?ticket=` is this page's own: it
+ * opens the sheet on arrival and follows it while it is open, so a ticket being read can be linked
+ * to and survives a reload.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
