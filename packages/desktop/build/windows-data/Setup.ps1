@@ -21,22 +21,54 @@ function Current-Location {
   return Full-Directory $value
 }
 
+function Program-Directory([string]$Path) {
+  if ($Path -match '^\\\\') {
+    if ($Path -match '^\\\\[?.]\\' -or $Path -notmatch '^\\\\[^\\/:*?"<>|\x00-\x1f]+\\[^\\/:*?"<>|\x00-\x1f]+\\.+') {
+      throw "Select an absolute drive or network share directory: $Path"
+    }
+    $rest = $Path.Substring(2)
+    if ($rest -match '[:*?"<>|\x00-\x1f]') {
+      throw "Select an absolute drive or network share directory: $Path"
+    }
+    foreach ($name in $rest.Split([char[]]'\/')) {
+      if ($name -in @('.','..') -or $name -match '[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\.)') {
+        throw "Select a directory with ordinary Windows names: $Path"
+      }
+    }
+    $full = [IO.Path]::GetFullPath($Path.Replace('/','\')).TrimEnd('\')
+    $root = [IO.Path]::GetPathRoot($full).TrimEnd('\')
+    if ($full.Equals($root,[StringComparison]::OrdinalIgnoreCase)) {
+      throw "Select a subdirectory under the network share: $Path"
+    }
+    return $full
+  }
+  return Full-Directory $Path
+}
+
 function Check-Paths([string]$Old) {
-  $program = Full-Directory $ProgramDirectory
+  $program = Program-Directory $ProgramDirectory
+  $programIsUnc = $program.StartsWith('\\')
   $script:sourceData = if ($Old) { Join-Path $Old 'data' } else { Join-Path $control 'data' }
   $script:sourceDesktop = if ($Old) { Join-Path $Old 'desktop' } else { $DefaultDesktop }
   # Do not allow an installer or its recursive uninstaller to own the pointer or a library.
-  if (Contains-Directory (Physical-Directory $program) (Physical-Directory $control)) { throw "The program directory cannot contain $control" }
-  foreach ($root in @($sourceData,$sourceDesktop,$Old,$env:PENGUIN_HOME)) {
-    if ($root -and $root -match '^[A-Za-z]:[\\/]' -and [IO.Directory]::Exists([IO.Path]::GetPathRoot($root))) {
-      Assert-Separate $program $root
+  if (!$programIsUnc) {
+    if (Contains-Directory (Physical-Directory $program) (Physical-Directory $control)) { throw "The program directory cannot contain $control" }
+    foreach ($root in @($sourceData,$sourceDesktop,$Old,$env:PENGUIN_HOME)) {
+      if ($root -and $root -match '^[A-Za-z]:[\\/]' -and [IO.Directory]::Exists([IO.Path]::GetPathRoot($root))) {
+        Assert-Separate $program $root
+      }
+    }
+  } elseif ($env:PENGUIN_HOME -and $env:PENGUIN_HOME -match '^\\\\') {
+    $homeUnc = [IO.Path]::GetFullPath($env:PENGUIN_HOME.Replace('/','\')).TrimEnd('\')
+    if ((Contains-Directory $program $homeUnc) -or (Contains-Directory $homeUnc $program)) {
+      throw "Choose separate program and data directories. These paths overlap: $program and $homeUnc"
     }
   }
   if (!$Destination) { return '' } # Silent updates and Keep current require no mounted data disk.
   $target = Full-Directory $Destination
   if ($target.Length -eq 3) { $target = Join-Path $target 'PenguinHarnessData' }
   Assert-NoRedirect $target
-  Assert-Separate $program $target
+  if (!$programIsUnc) { Assert-Separate $program $target }
   Assert-Separate $control $target
   foreach ($system in @($env:SystemRoot,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:ProgramData)) {
     if ($system -and (Contains-Directory (Physical-Directory $system) (Physical-Directory $target))) {

@@ -23,17 +23,29 @@ Var PHPathErrorText
 ; UninstallString. Check both registry views the assisted installer can remove.
 !macro PHCheckOldTarget root
   ReadRegStr $0 ${root} "${INSTALL_REGISTRY_KEY}" InstallLocation
+  Push $0
+  Call PHStripQuotes
+  Pop $0
+  StrCpy $PHOldDisplayVersion ""
   ReadRegStr $PHOldUninstaller ${root} "${UNINSTALL_REGISTRY_KEY}" UninstallString
+  ${If} $PHOldUninstaller != ""
+    ReadRegStr $PHOldDisplayVersion ${root} "${UNINSTALL_REGISTRY_KEY}" DisplayVersion
   !ifdef UNINSTALL_REGISTRY_KEY_2
-    ${If} $PHOldUninstaller == ""
-      ReadRegStr $PHOldUninstaller ${root} "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
+  ${Else}
+    ReadRegStr $PHOldUninstaller ${root} "${UNINSTALL_REGISTRY_KEY_2}" UninstallString
+    ${If} $PHOldUninstaller != ""
+      ReadRegStr $PHOldDisplayVersion ${root} "${UNINSTALL_REGISTRY_KEY_2}" DisplayVersion
     ${EndIf}
   !endif
+  ${EndIf}
   ${If} $PHOldUninstaller != ""
     StrCpy $1 $PHOldUninstaller 1
     ${If} $1 == '$\"'
       StrCpy $PHOldUninstaller $PHOldUninstaller "" 1
       ${WordFind} "$PHOldUninstaller" '$\"' "+1" $PHOldUninstaller
+    ${ElseIfNot} ${FileExists} "$PHOldUninstaller"
+      ${WordFind} "$PHOldUninstaller" " /" "+1" $PHOldUninstaller
+      ${WordFind} "$PHOldUninstaller" " --" "+1" $PHOldUninstaller
     ${EndIf}
     ${If} $0 == ""
       ${GetParent} "$PHOldUninstaller" $0
@@ -47,22 +59,9 @@ Var PHPathErrorText
     Call PHNormalizePath
     Pop $0
     Push $0
-    Call PHIsRoot
+    Call PHIsProtectedProgramDir
     Pop $1
-    ReadEnvStr $2 "USERPROFILE"
-    ${If} $0 == ""
-    ${OrIf} $1 != 0
-    ${OrIf} $0 == "$PROGRAMFILES"
-    ${OrIf} $0 == "$PROGRAMFILES64"
-    ${OrIf} $0 == "$LOCALAPPDATA"
-    ${OrIf} $0 == "$LOCALAPPDATA\Programs"
-    ${OrIf} $0 == $2
-    ${OrIf} $0 == "$APPDATA"
-    ${OrIf} $0 == "$DESKTOP"
-    ${OrIf} $0 == "$DOCUMENTS"
-    ${OrIf} $0 == "$WINDIR"
-    ${OrIf} $0 == "$SYSDIR"
-    ${OrIf} $0 == "$TEMP"
+    ${If} $1 != 0
       !insertmacro PHPathError
     ${EndIf}
     ; Inventory-based uninstallers protect personal files themselves. A legacy
@@ -75,13 +74,16 @@ Var PHPathErrorText
     ${AndIf} $0 != "$PROGRAMFILES\${APP_FILENAME}"
     ${AndIf} $0 != "$PROGRAMFILES64\${APP_FILENAME}"
       InitPluginsDir
+      Push $OUTDIR
       SetOutPath "$PLUGINSDIR"
       File /oname=check-old-program.ps1 "${BUILD_RESOURCES_DIR}\windows-legacy-program.ps1"
       File /oname=program-files.txt "${BUILD_RESOURCES_DIR}\generated\program-files.txt"
-      ReadRegStr $1 ${root} "${UNINSTALL_REGISTRY_KEY}" DisplayVersion
+      Pop $1
+      SetOutPath "$1"
+      StrCpy $1 "$PHOldDisplayVersion"
       StrCmp $1 "0.2.18" +2
       StrCpy $1 "unknown"
-      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\check-old-program.ps1" -ProgramDirectory "$0" -Inventory "$PLUGINSDIR\program-files.txt" -Uninstaller "${UNINSTALL_FILENAME}" -Version "$1"'
+      nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -InputFormat None -ExecutionPolicy Bypass -File "$PLUGINSDIR\check-old-program.ps1" -ProgramDirectory "$0" -Inventory "$PLUGINSDIR\program-files.txt" -Uninstaller "${UNINSTALL_FILENAME}" -Version "$1"'
       Pop $1
       ${If} $1 != "0"
         StrCpy $PHPathErrorText "Setup kept the old program folder at $0. Its uninstaller could remove other files. Close PenguinHarness, rename the old folder to keep it as a backup, then run Setup again and choose an empty program folder."
@@ -99,6 +101,7 @@ Var PHPathErrorText
   !include "WordFunc.nsh"
 
   Var PHOldUninstaller
+  Var PHOldDisplayVersion
   Var PHProgramEdit
   Var PHProgramPreview
   Var PHInvalidText
@@ -209,6 +212,66 @@ Var PHPathErrorText
     !ifmacrodef PHDataPageFunctions
       !insertmacro PHDataPageFunctions
     !endif
+  Function PHStripQuotes
+    Exch $0
+    Push $1
+    StrLen $1 $0
+    ${If} $1 >= 2
+      StrCpy $1 $0 1
+      ${If} $1 == '$\"'
+        StrCpy $1 $0 1 -1
+        ${If} $1 == '$\"'
+          StrCpy $0 $0 -1 1
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    Pop $1
+    Exch $0
+  FunctionEnd
+
+  Function PHIsProtectedProgramDir
+    Exch $0
+    Push $1
+    Push $2
+    ${If} $0 == ""
+      StrCpy $0 1
+      Goto done
+    ${EndIf}
+    Push $0
+    Call PHIsRoot
+    Pop $1
+    ${If} $1 != 0
+      StrCpy $0 1
+      Goto done
+    ${EndIf}
+    ReadEnvStr $1 "USERPROFILE"
+    Push $1
+    Call PHNormalizePath
+    Pop $1
+    Push "$TEMP"
+    Call PHNormalizePath
+    Pop $2
+    ${If} $0 == "$PROGRAMFILES"
+    ${OrIf} $0 == "$PROGRAMFILES64"
+    ${OrIf} $0 == "$LOCALAPPDATA"
+    ${OrIf} $0 == "$LOCALAPPDATA\Programs"
+    ${OrIf} $0 == "$1"
+    ${OrIf} $0 == "$APPDATA"
+    ${OrIf} $0 == "$DESKTOP"
+    ${OrIf} $0 == "$DOCUMENTS"
+    ${OrIf} $0 == "$WINDIR"
+    ${OrIf} $0 == "$SYSDIR"
+    ${OrIf} $0 == "$2"
+      StrCpy $0 1
+    ${Else}
+      StrCpy $0 0
+    ${EndIf}
+done:
+    Pop $2
+    Pop $1
+    Exch $0
+  FunctionEnd
+
   Function PHCheckRegisteredTargets
     Push $0
     Push $1
@@ -228,12 +291,45 @@ Var PHPathErrorText
     Push $0
     Push $1
     Push $2
+    Push $INSTDIR
+    Call PHIsProtectedProgramDir
+    Pop $0
+    ${If} $0 != 0
+      StrCpy $0 "Choose a dedicated folder for PenguinHarness instead of a system or user profile directory."
+      StrCmp $LANGUAGE ${PH_LANG_ZH_CN} 0 +2
+      StrCpy $0 "请为 PenguinHarness 选择专用文件夹，不要直接安装到系统或用户根目录。"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$0" /SD IDOK
+      Goto rejected
+    ${EndIf}
+    StrCpy $0 $INSTDIR
+    System::Call 'kernel32::GetFileAttributesW(w r0) i.r1'
+    ${If} $1 != -1
+      IntOp $2 $1 & 0x10
+      ${If} $2 == 0
+        StrCpy $0 "A file already exists at this path. Choose an empty program folder."
+        StrCmp $LANGUAGE ${PH_LANG_ZH_CN} 0 +2
+        StrCpy $0 "该路径已存在同名文件，请选择一个空的程序文件夹。"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$0" /SD IDOK
+        Goto rejected
+      ${EndIf}
+    ${EndIf}
     ReadRegStr $0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
     Push $0
+    Call PHStripQuotes
     Call PHNormalizePath
     Pop $0
     ${If} $0 == $INSTDIR
       Goto accepted
+    ${EndIf}
+    ${If} $installMode == "all"
+      ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+      Push $0
+      Call PHStripQuotes
+      Call PHNormalizePath
+      Pop $0
+      ${If} $0 == $INSTDIR
+        Goto accepted
+      ${EndIf}
     ${EndIf}
     FindFirst $1 $2 "$INSTDIR\*"
     ${DoWhile} $2 != ""
@@ -244,11 +340,7 @@ Var PHPathErrorText
         StrCmp $LANGUAGE ${PH_LANG_ZH_CN} 0 +2
         StrCpy $0 "这个文件夹已有文件，请选择一个空的程序文件夹。"
         MessageBox MB_OK|MB_ICONEXCLAMATION "$0" /SD IDOK
-        Pop $2
-        Pop $1
-        Pop $0
-        SetErrors
-        Return
+        Goto rejected
       ${EndIf}
       FindNext $1 $2
     ${Loop}
@@ -258,6 +350,12 @@ accepted:
     Pop $1
     Pop $0
     ClearErrors
+    Return
+rejected:
+    Pop $2
+    Pop $1
+    Pop $0
+    SetErrors
   FunctionEnd
 
   !macroend
