@@ -37,7 +37,7 @@ const PAGES = [
     http: true,
     says: "无法加载语音输入设置",
   },
-  { path: `${AGENT}?tab=vault`, read: /\/vault$/, says: "无法加载密钥保险柜" },
+  { path: `${AGENT}?tab=vault`, read: /\/vault$/, says: "无法加载密钥" },
   { path: `${AGENT}?tab=memory`, read: /\/default_agent\/memory(\?|$)/, says: "无法加载记忆" },
   { path: `${AGENT}?tab=schedules`, read: /default_agent\/schedules/, says: "无法加载定时任务" },
   { path: `${AGENT}?tab=api`, read: /\/default_agent\/api$/, says: "无法加载 API 设置" },
