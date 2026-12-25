@@ -176,7 +176,7 @@ export function SettingsSidebarColumn({ onNavigate }: SidebarColumnProps) {
   const search = useSettingsSearchField(onNavigate);
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
-      <SidebarHeader className="min-h-0! gap-2 md:pt-0">
+      <SidebarHeader className="min-h-0 gap-2 md:pt-0">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
