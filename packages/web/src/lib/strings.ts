@@ -3128,7 +3128,8 @@ export const zh = {
           .filter(Boolean)
           .join("、") || (p === undefined ? "" : "还没有"),
       appsHint: (n: number): string => `${n} 个系统应用`,
-      /** The two rows in a card too narrow for the whole of it. */
+      /** The three rows in a card too narrow for the whole of it. */
+      instructionsShort: (lines: number): string => (lines === 0 ? "空的" : `${lines} 行`),
       pluginsShort: (p: number, u: number): string => `${p} 个插件${u > 0 ? `，${u} 个更新` : ""}`,
       turnsShort: (turns: number | undefined): string =>
         turns === undefined || turns < 0 ? "轮数不限" : `最多 ${turns} 轮`,
