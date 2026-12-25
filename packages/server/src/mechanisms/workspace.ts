@@ -5,6 +5,7 @@
  * its server-side service.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { WorkspacePullRequest } from "../services/pull-request-service.js";
 
 export { WorkspaceFiles } from "@prismshadow/penguin-library-workspace/contract";
 
@@ -12,10 +13,4 @@ export { WorkspaceFiles } from "@prismshadow/penguin-library-workspace/contract"
 @Interface()
 export abstract class FileReveal {
   abstract reveal(filePath: string): Promise<void>;
-}
-
-/** PullRequests: the mechanism PullRequestService implements. */
-@Interface()
-export abstract class PullRequests {
-  abstract forWorkspace(workspace: string): Promise<WorkspacePullRequest | null>;
 }
