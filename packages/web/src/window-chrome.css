@@ -237,6 +237,7 @@ body {
     transition: none;
   }
 
+  /* ui-allow hand-css: how far this app's own card slides over its sidebar */
   .shell-card {
     --fold-open: var(--sidebar-width);
     --fold-hidden: var(--sidebar-width-icon);
@@ -604,6 +605,7 @@ body {
   .ui-shell {
     --rail-foot: calc(var(--spacing) * 19.5);
   }
+  /* ui-allow hand-css: the app's lists end above the account's icons in the column of icons */
   .ui-shell[data-sidebar="collapsed"] .main-lists[data-keep-rows] {
     margin-block-end: var(--rail-foot);
   }
@@ -618,6 +620,7 @@ body {
     .ui-shell .pk-sidebar-container .sidebar-foot-rail {
       display: none;
     }
+    /* ui-allow hand-css: in a low window those icons are gone, and the lists take their room */
     .ui-shell[data-sidebar="collapsed"] .main-lists[data-keep-rows] {
       margin-block-end: 0;
     }
