@@ -1688,9 +1688,9 @@ export class MessagingBridge {
         }
       }
       // The durable watermark goes LAST, and its own UPDATE is the price of that. What it
-      // marks is a message this process finished with: the follow-up a busy Session queues
-      // lives in memory only, so a watermark written first would — for a process that died
-      // in between — outlive the work it claims, and `connect`'s seeding would then make
+      // marks is a message this process finished with: until `startTask` has returned, nothing
+      // but this call holds the message, so a watermark written first would — for a process that
+      // died in between — outlive the work it claims, and `connect`'s seeding would then make
       // the channel's replay of that message a complete no-op. Written here, a throw above
       // skips it and the replay runs the message instead: at-least-once rather than a
       // silent swallow. A message delivered in several parts marks its newest one.

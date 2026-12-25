@@ -65,6 +65,7 @@ export function createMainChatView(
     onInterruptSteering,
     composerRef,
     onRecallSteering,
+    returned,
     onRecallFollowUp,
     onChangePermission,
     onCompact,
@@ -147,6 +148,7 @@ export function createMainChatView(
       pendingSteering={stream.pendingSteering}
       onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
+      returned={returned}
       onRecallSteering={onRecallSteering}
       onQueueFollowUp={onQueueFollowUp}
       onInterruptSend={onInterruptSend}

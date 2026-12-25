@@ -20,6 +20,7 @@ import type {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  PendingSteeringInfo,
 } from "@prismshadow/penguin-library-session";
 import type {
   Access,
@@ -505,13 +506,36 @@ function recallStore(
  * a second copy when the user resends), and hand the composer-shaped content back.
  */
 async function recalledResponse(recall: RecallStore): Promise<RecalledMessageResponse> {
-  const files = await readRecalledFiles(recall.files);
+  const message = await messageOf(recall);
   await removeAttachments(recall.files.map((f) => f.path));
+  return message;
+}
+
+/** Who asks, unless it is the local API token, which acts for nobody in particular. */
+const signedIn = (c: Context<AppEnv>): string | undefined =>
+  c.var.sessionVia === "token" ? undefined : c.var.user.userId;
+
+/**
+ * A Session's server event for one reader: of the messages no run delivered, a state names all, and
+ * the reader is told of their own (`own`) alone.
+ */
+function withOwnReturned(data: string, own: () => readonly PendingSteeringInfo[]): string {
+  if (!data.includes('"returnedSteering"')) return data;
+  const event = JSON.parse(data) as ServerEvent;
+  if (event.type !== "task_state" || event.returnedSteering === undefined) return data;
+  const { returnedSteering, ...state } = event;
+  const ids = new Set(own().map((message) => message.id));
+  const left = returnedSteering.filter((message) => ids.has(message.id));
+  return JSON.stringify(left.length > 0 ? { ...state, returnedSteering: left } : state);
+}
+
+/** The message as the composer sent it, its files read from the disk and left there. */
+async function messageOf(recall: RecallStore): Promise<RecalledMessageResponse> {
   return {
     text: recall.text,
     images: recall.images,
     ...(recall.audio && recall.audio.length > 0 ? { audio: recall.audio } : {}),
-    files,
+    files: await readRecalledFiles(recall.files),
   };
 }
 
@@ -1259,8 +1283,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // API's approvals resource for a signed-in reader (amsp/approvals.ts).
   app.get("/:sessionId/approvals", (c) => pendingApprovals(c, deps, resolveSession(c).sessionId));
 
-  app.get("/:sessionId/stream", (c) => {
+  app.get("/:sessionId/stream", async (c) => {
     const row = resolveSession(c);
+    // The snapshot hands messages an earlier process left queued back to the composer; the ones
+    // its last run was given are the Trace's to decide first.
+    await deps.manager.settleQueued(row.sessionId);
     const channel = deps.channels.get(row.sessionId);
     // The first event of every new subscription (including reconnects and resync
     // rebuilds) is always a snapshot of the current running state — the frontend treats
@@ -1268,7 +1295,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // caused by a stale running/idle in the list; followed by replaying all still-pending
     // approval requests.
     const pendingSteering = deps.manager.pendingSteeringOf(row.sessionId);
-    const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId);
+    const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId, signedIn(c));
     const pendingFollowUps = deps.manager.pendingFollowUpsOf(row.sessionId);
     const subagents = deps.manager.subagentsOf(row.sessionId);
     const initialEvents: ServerEvent[] = [
@@ -1300,6 +1327,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       initialEvents,
       // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
       imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
+      serverEventData: (data) =>
+        withOwnReturned(data, () => deps.manager.returnedSteeringOf(row.sessionId, signedIn(c))),
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);
@@ -1371,6 +1400,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         messages,
         objective,
         budget: goal.budget,
+        ...(driver !== null ? { sender: driver } : {}),
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
@@ -1488,7 +1518,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         row.sessionId,
         input,
         recallStore(text, images, files, written, (body.audio as string[] | undefined) ?? []),
-        c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        signedIn(c),
       );
     } catch (err) {
       // 409 (not running) or any other refusal: the files must not stay behind — the
@@ -1505,8 +1535,28 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // once it was delivered to the model (or the id is unknown) — nothing left to take back.
   app.delete("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
-    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"));
+    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"), signedIn(c));
+    // `read=1`: the caller has the content from the GET below, and is not sent it again.
+    if (c.req.query("read") === "1") {
+      await removeAttachments(recall.files.map((f) => f.path));
+      return c.body(null, 204);
+    }
     return c.json((await recalledResponse(recall)) satisfies RecalledMessageResponse);
+  });
+
+  // A message no run delivered comes back into the composer in two steps, so that one that goes
+  // away in between loses nothing: this reads it, and the DELETE above follows once the composer
+  // has it. 409 not_pending when it is not there any more, and for anybody but its sender; 409
+  // being_taken while another page (`page`, a name it gives itself) is at it.
+  app.get("/:sessionId/steer/:steerId", async (c) => {
+    const row = resolveSession(c);
+    const recall = deps.manager.returnedMessage(
+      row.sessionId,
+      pathParam(c, "steerId"),
+      signedIn(c),
+      c.req.query("page"),
+    );
+    return c.json((await messageOf(recall)) satisfies RecalledMessageResponse);
   });
 
   app.get("/:sessionId/subagents", async (c) => {
@@ -1575,6 +1625,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // a human typed this (the model's own dispatch through input_subagent stamps
       // "parent_agent" on its side).
       [userText(text)],
+      c.var.sessionVia === "token" ? undefined : c.var.user.userId,
     );
     if (outcome === "gone") {
       throw new HttpError(

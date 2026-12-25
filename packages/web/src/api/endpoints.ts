@@ -1602,6 +1602,19 @@ export const recallSteer = (sessionId: string, steerId: string) =>
     { method: "DELETE" },
   );
 
+/** What a message handed back to the composer says (an id from `returnedSteering`), left where it is for `page` to take; 409 not_pending when it is gone or another person's, being_taken while another page is at it. */
+export const readReturned = (sessionId: string, steerId: string, page: string) =>
+  apiFetch<RecalledMessageResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}?page=${encodeURIComponent(page)}`,
+  );
+
+/** The composer has that message: the server lets it go (204). */
+export const dropReturned = (sessionId: string, steerId: string) =>
+  apiFetch<void>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}?read=1`,
+    { method: "DELETE" },
+  );
+
 /** Recall a queued follow-up task back to the composer (#287): returns its original content (+ queued thinking level); 409 follow_up_started once it already auto-started. */
 export const recallFollowUp = (sessionId: string, followUpId: string) =>
   apiFetch<RecalledMessageResponse>(

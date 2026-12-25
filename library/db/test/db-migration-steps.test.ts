@@ -316,6 +316,7 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -386,6 +387,7 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -450,6 +452,7 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -517,6 +520,7 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -572,6 +576,7 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -624,6 +629,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -693,6 +699,7 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -742,6 +749,7 @@ describe("a usage table from before the modality split: 2026-12-09-usage-records
       insertUsage(db);
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
         { session_id: "s1", modalities: null },
@@ -787,6 +795,7 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -843,6 +852,7 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -895,6 +905,7 @@ describe("a database from before the project data migrations record: 2026-11-26-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -956,6 +967,7 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-queued-messages",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -981,6 +993,64 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
       const after = shape(db);
       rollbackTo(db, "2026-11-26-project-data-migrations");
       expect(hasTable(db, "model_off_peak")).toBe(false);
+      migrate(db);
+      expect(shape(db)).toBe(after);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a database from before the queues' rows, the upgrade adds their table on the swap path, a
+// message goes with its Session or its sender and follows a Session whose id changes, and down takes
+// the table away.
+describe("a database from before the queues' rows: 2026-12-22-queued-messages", () => {
+  /** A root whose line declared everything through 2026-12-09-usage-records-modalities. */
+  function openPreQueuedMessages(): DatabaseSync {
+    const db = openFresh();
+    db.exec("DROP INDEX idx_queued_messages_session; DROP TABLE queued_messages;");
+    stampThrough(db, "2026-12-09-usage-records-modalities");
+    return db;
+  }
+
+  it("adds the table while a pushed platform boots, and a Session's messages go where it goes", () => {
+    const db = openPreQueuedMessages();
+    try {
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-22-queued-messages"]);
+      db.exec("PRAGMA foreign_keys = ON");
+      const session = db.prepare(
+        "INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, created_at)" +
+          " VALUES (?, 'p1', 'a1', 'custom', 'm1', '/w', 'always-ask', '2026-12-22T00:00:00.000Z')",
+      );
+      const message = db.prepare(
+        "INSERT INTO queued_messages (id, session_id, sender, recall, sent_at) VALUES (?, ?, ?, '{}', '2026-12-22T00:00:00.000Z')",
+      );
+      db.exec(
+        "INSERT INTO users (user_id, password_hash, created_at) VALUES ('ben', 'x', '2026-12-22T00:00:00.000Z')",
+      );
+      for (const id of ["s1", "s2"]) {
+        session.run(id);
+        message.run(`message of ${id}`, id, null);
+      }
+      message.run("message of ben", "s2", "ben");
+      db.exec("DELETE FROM sessions WHERE session_id = 's1'");
+      db.exec("DELETE FROM users WHERE user_id = 'ben'");
+      db.exec("UPDATE sessions SET session_id = 's3' WHERE session_id = 's2'");
+      expect(db.prepare("SELECT id, session_id FROM queued_messages").all()).toEqual([
+        { id: "message of s2", session_id: "s3" },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down drops the table, and a second up recreates it", () => {
+    const db = openPreQueuedMessages();
+    try {
+      migrate(db);
+      const after = shape(db);
+      rollbackTo(db, "2026-12-09-usage-records-modalities");
+      expect(hasTable(db, "queued_messages")).toBe(false);
       migrate(db);
       expect(shape(db)).toBe(after);
     } finally {

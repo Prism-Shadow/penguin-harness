@@ -105,8 +105,8 @@ const WORDS: Record<TrayLocale, QuitWords> = {
         : `${n} chats are still working. They stop where they are.`,
     messages: (n) =>
       n === 1
-        ? "1 message is waiting to be sent. It will not be sent."
-        : `${n} messages are waiting to be sent. They will not be sent.`,
+        ? "1 message is waiting to be sent. It will be back in its message box."
+        : `${n} messages are waiting to be sent. They will be back in their message boxes.`,
     commands: (n) =>
       n === 1
         ? "1 command is running in the background. It will be stopped."
@@ -133,7 +133,7 @@ const WORDS: Record<TrayLocale, QuitWords> = {
     leave: { quit: "退出", update: "重启并更新" },
     stay: "取消",
     chats: (n) => `${n} 个对话仍在运行，会停在当前位置。`,
-    messages: (n) => `${n} 条消息还在等待，不会发出。`,
+    messages: (n) => `${n} 条消息还在等待发送。不会自动发出，下次打开对话时会回到输入框。`,
     commands: (n) => `${n} 个后台命令仍在运行，会被终止。`,
     terminals: (n, programs) => {
       const { names, more } = named(programs);

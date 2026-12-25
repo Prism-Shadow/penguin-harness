@@ -94,6 +94,7 @@ const PREFERENCES: Record<string, string> = {
   "penguin.files.treeWidth": "220",
   "penguin.files.editorWrap": "1",
   "penguin.notifications": "1",
+  "penguin.takesBackAs": "0123456789abcdef",
   "penguin.keybindings": '{"v":1,"linux":{"terminal.close":"Mod+Alt+KeyW"}}',
 };
 
