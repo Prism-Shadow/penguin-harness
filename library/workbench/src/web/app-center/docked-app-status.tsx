@@ -13,7 +13,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { LayoutGridIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
-import { AppOpening } from "../workbenches/app-opening";
+import { AppOpening } from "../workbenches";
 
 export function DockedAppStatus({ gone, onAppCenter }: { gone: boolean; onAppCenter: () => void }) {
   if (!gone) return <AppOpening />;

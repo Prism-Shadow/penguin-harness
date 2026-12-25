@@ -54,6 +54,14 @@ describe("the hints about a page", () => {
     expect(told(`<Card>${body}</Card>`)[0]).toMatch(new RegExp(`has: \`${part}\`[ ,]`));
   });
 
+  it("name a control with a look of its own once, and a box beside it", () => {
+    const look = 'className="rounded-md border px-3"';
+    const hints = told(`<Card>\n<button ${look}>Save</button>\n<div ${look}>Tea</div>\n</Card>`);
+    expect(hints).toHaveLength(3);
+    expect(hints[0]).toMatch(/^1\. ui\/app\.tsx:4: <button> made by hand\./);
+    expect(hints[1]).toMatch(/^2\. ui\/app\.tsx:5: <div> .*\[hand-box\]$/);
+  });
+
   it("name the part of a role once, in marks", () => {
     const line = (role: string, part: string, page: string) =>
       `1. ui/app.tsx:3: role="${role}" made by hand. Write what @prismshadow/penguin-kit has: ${part} (kit/${page}.md). [hand-role]`;

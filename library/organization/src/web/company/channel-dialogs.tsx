@@ -4,13 +4,14 @@
  * the two one-field edits its header menu opens — rename and purpose. Failures stay inside the
  * dialog: a rejected id opens the fold and lands under its field, anything else in a strip above
  * the footer, so the fields never sit disabled behind a toast that has already gone. Closing a
- * dialog with what was typed asks first, and nothing closes one while its write is in flight.
+ * dialog with what was typed asks first. An edit cannot be closed while its write is in flight; the
+ * new channel can, and a message then says how it ended.
  *
  * Plus the join prompt, which both entry points into joining raise — the channel view's
  * "you are not a member" notice and the sidebar row's own Join — so the two cannot ask
  * different questions.
  */
-import { createContext, useContext, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 import {
   DialogPresence,
   type DialogPresenceProps,
@@ -36,9 +37,6 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
-  Fold,
-  FoldContent,
-  FoldTrigger,
   Input,
   Spinner,
   Textarea,
@@ -46,14 +44,18 @@ import {
 import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
-  ApiError,
   S,
   apiErrorText,
   failureNode,
   focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 
-import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
+import {
+  SemanticIdDetails,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import { channelIdProblem, type ChannelIdProblem } from "./channel-list";
 
@@ -176,9 +178,6 @@ function FormDialog({
   );
 }
 
-/** The error codes that are about the id the user typed; every other failure is the form's. */
-const ID_ERROR_CODES = new Set(["channel_exists", "bad_request"]);
-
 /** What the id field says about what was typed, in the reader's language. */
 function idProblemText(problem: ChannelIdProblem): string {
   if (problem === "reserved") return S.company.channels.idReserved;
@@ -193,7 +192,8 @@ interface NewChannelDialogProps {
   /** Every channel id the listing holds, so a duplicate is refused before it collides. */
   taken: readonly string[];
   onClose: () => void;
-  onCreated: (channel: OrgChannelItem) => void;
+  /** `away`: the person closed the dialog before the answer came, so nobody goes to the channel. */
+  onCreated: (channel: OrgChannelItem, away: boolean) => void;
 }
 
 export function NewChannelDialog({ open, ...props }: NewChannelDialogProps) {
@@ -218,69 +218,52 @@ function NewChannelForm({
   /** What the server refused about the id; cleared by the next edit of it. */
   const [refusedId, setRefusedId] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<ReactNode>(null);
-  const [busy, setBusy] = useState(false);
-  /** The channel itself is being made. The wait for its id before that can still be given up. */
-  const [making, setMaking] = useState(false);
-  /** The press of Create that still counts: closing gives up the one that waits for its id. */
-  const press = useRef(0);
-  const guardedClose = useGuardedClose(onClose, form.scope, { locked: making });
-  const requestClose = () => {
-    if (busy && !making) {
-      press.current += 1;
-      setBusy(false);
-    }
-    guardedClose();
-  };
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
+  const askClose = useGuardedClose(onClose, form.scope);
+  const requestClose = () => run.leave(askClose, onClose);
+  const ids = useSemanticId({ typed: channelId, name, kind: "channel", taken });
   const id = channelId.trim();
+  // The id is made from the name; a typed one is checked.
   const problem = channelIdProblem(id, taken);
-  // Checked on Create (the kit's Forms pattern); after the first press, as the fields change.
+  const nameMissing = name.trim() === "" && id === "";
+  // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
   const [submitted, setSubmitted] = useState(false);
-  const nameError = submitted && name.trim() === "" ? S.company.channels.nameRequired : undefined;
   const idError = refusedId ?? (submitted && problem !== null ? idProblemText(problem) : undefined);
-  const [idShown, setIdShown] = useState(false);
 
   const submit = async () => {
     if (busy) return;
     setSubmitted(true);
-    if (name.trim() === "" || problem !== null) {
-      if (problem !== null) setIdShown(true);
+    if (problem !== null || nameMissing) {
       // The field marks itself invalid on this render; put the caret in it.
       focusFirstInvalid();
       return;
     }
-    setBusy(true);
+    const current = run.start();
     setFormError(null);
-    const mine = ++press.current;
-    let made = id;
     try {
-      if (made === "") {
-        const asked = { name: name.trim(), kind: "channel" as const, taken: [...taken] };
-        made = (await api.suggestSemanticId(projectId, asked)).id;
-        if (mine !== press.current) return;
-      }
-      setMaking(true);
-      const created = await api.createOrgChannel(projectId, orgId, {
-        channelId: made,
-        name: name.trim(),
-        ...(purpose.trim() !== "" ? { purpose: purpose.trim() } : {}),
-      });
+      const created = await ids.create(
+        (made) =>
+          api.createOrgChannel(projectId, orgId, {
+            channelId: made,
+            ...(name.trim() !== "" ? { name: name.trim() } : {}),
+            ...(purpose.trim() !== "" ? { purpose: purpose.trim() } : {}),
+          }),
+        current,
+      );
       // Saved: forget the form now, not at unmount. The sidebar opens the new channel next, and the
       // leave guard would hold that over a form with nothing left unsaved.
-      discardUnsaved(form.scope);
-      onCreated(created);
+      if (!current.left) discardUnsaved(form.scope);
+      onCreated(created, current.left);
     } catch (e) {
-      if (mine !== press.current) return;
-      if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) {
-        // The id made here is written in, so the sentence under the field speaks of something.
-        form.patch({ channelId: made });
-        setIdShown(true);
-        setRefusedId(apiErrorText(e));
-      } else setFormError(failureNode(e, { what: "a channel could not be created" }));
-    } finally {
-      if (mine === press.current) {
-        setBusy(false);
-        setMaking(false);
+      if (current.left) {
+        sayNotCreated(name.trim() || ids.value, e, "a channel could not be created");
+        return;
       }
+      if (ids.refusesTyped(e)) setRefusedId(apiErrorText(e));
+      else setFormError(failureNode(e, { what: "a channel could not be created" }));
+    } finally {
+      run.end(current);
     }
   };
 
@@ -290,7 +273,7 @@ function NewChannelForm({
       requestClose={requestClose}
       footer={
         <>
-          <Button variant="outline" onClick={requestClose} disabled={making}>
+          <Button variant="outline" onClick={requestClose}>
             {S.common.cancel}
           </Button>
           <Button disabled={busy} onClick={() => void submit()}>
@@ -301,11 +284,11 @@ function NewChannelForm({
       }
     >
       <FieldGroup className="gap-4">
+        {/* The name is all it takes: the id is made from it, and stands folded away at the end. */}
         <TextField
           label={S.company.channels.nameField}
-          required
           value={name}
-          error={nameError}
+          error={submitted && nameMissing ? S.company.channels.nameRequired : undefined}
           autoFocus
           disabled={busy}
           onChange={(next) => form.patch({ name: next })}
@@ -319,26 +302,22 @@ function NewChannelForm({
           disabled={busy}
           onChange={(next) => form.patch({ purpose: next })}
         />
-        <Fold open={idShown} onOpenChange={setIdShown}>
-          <FoldTrigger>{S.company.channels.ownId}</FoldTrigger>
-          <FoldContent className="pt-2">
-            <SemanticIdField
-              projectId={projectId}
-              kind="channel"
-              label={S.company.channels.idField}
-              hint={S.company.channels.idHint}
-              value={channelId}
-              source={name}
-              taken={taken}
-              error={idError}
-              disabled={busy}
-              onChange={(next) => {
-                form.patch({ channelId: next });
-                setRefusedId(undefined);
-              }}
-            />
-          </FoldContent>
-        </Fold>
+        <SemanticIdDetails
+          projectId={projectId}
+          kind="channel"
+          label={S.company.channels.idField}
+          hint={S.company.channels.idHint}
+          value={channelId}
+          made={ids.value}
+          source={name}
+          taken={taken}
+          error={idError}
+          disabled={busy}
+          onChange={(next) => {
+            form.patch({ channelId: next });
+            setRefusedId(undefined);
+          }}
+        />
         {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
       </FieldGroup>
     </FormDialog>

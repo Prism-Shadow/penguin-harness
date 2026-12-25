@@ -1846,7 +1846,7 @@ export function ModelsPage() {
             value={query}
             onValueChange={search}
             placeholder={S.models.searchPlaceholder}
-            aria-label={S.models.searchPlaceholder}
+            aria-label={S.models.searchLabel}
           />
           <PageHeaderSecondary>
             {/* "Add new models" appears only while new presets are actually waiting; its

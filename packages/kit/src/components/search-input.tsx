@@ -26,6 +26,7 @@ function SearchInput({
   onKeyDown,
   disabled,
   size,
+  icon = <SearchIcon aria-hidden />,
   ref,
   "aria-label": ariaLabel,
   ...props
@@ -37,6 +38,8 @@ function SearchInput({
   onClear?: () => void
   /** The InputGroup's size: `sm` is the 28px toolbar control. */
   size?: "sm" | "default"
+  /** `null` where the row around it draws the magnifier: the text starts at `--search-input-start`. */
+  icon?: React.ReactNode
 }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultValue ?? "")
@@ -66,9 +69,7 @@ function SearchInput({
       size={size}
       className={cn("pk-search-input", className)}
     >
-      <InputGroupAddon>
-        <SearchIcon aria-hidden />
-      </InputGroupAddon>
+      {icon !== null && <InputGroupAddon>{icon}</InputGroupAddon>}
       <InputGroupInput
         ref={setRef}
         type="search"
@@ -89,7 +90,10 @@ function SearchInput({
           event.stopPropagation()
           clear()
         }}
-        className="pk-search-input-input placeholder-shown:text-ellipsis [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none"
+        className={cn(
+          "pk-search-input-input placeholder-shown:text-ellipsis [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:appearance-none",
+          icon === null && "ps-(--search-input-start)"
+        )}
         {...props}
       />
       <InputGroupAddon align="inline-end" className="pk-search-input-clear-slot">

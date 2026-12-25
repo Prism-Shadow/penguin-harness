@@ -670,7 +670,7 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page: its own row is lit, and folded the App Center", async ({
+test("a system app's tile opens its page: its own row is lit, also in the folded sidebar", async ({
   page,
 }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -682,12 +682,17 @@ test("a system app's tile opens its page: its own row is lit, and folded the App
   const sidebar = page.locator('[data-slot="sidebar-container"]');
   const appCenter = sidebar.getByRole("link", { name: "App Center" });
   const app = sidebar.locator("[data-app-row]", { hasText: "Cost Center" });
-  await expect(app).toHaveAttribute("aria-current", "page");
-  await expect(appCenter).not.toHaveAttribute("data-active");
-  await expect(appCenter).not.toHaveAttribute("aria-current");
+  const lit = async () => {
+    await expect(app.locator("svg, img").first()).toBeInViewport({ ratio: 1 });
+    await expect(app).toHaveAttribute("data-active");
+    await expect(app).toHaveAttribute("aria-current", "page");
+    await expect(appCenter).not.toHaveAttribute("data-active");
+    await expect(appCenter).not.toHaveAttribute("aria-current");
+  };
+  await lit();
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  await expect(appCenter).toHaveAttribute("data-active");
-  await expect(appCenter).toHaveAttribute("aria-current", "page");
+  await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toBeVisible();
+  await lit();
 });
 
 test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({
@@ -745,9 +750,7 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
   await expect(palette).toHaveCount(0);
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
-  const names = await rows.locator("button[data-app-row] > .truncate").allTextContents();
-  expect(names.length).toBeGreaterThan(1);
-  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  await expect(rows.locator("[data-app-row]")).toHaveText(["Alpha", "Gamma"]);
 
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Recently used" }).click();

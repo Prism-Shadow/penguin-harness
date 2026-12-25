@@ -12,7 +12,7 @@ Import from `@prismshadow/penguin-kit`: `Select`, `SelectContent`, `SelectGroup`
 - **SelectScrollDownButton** `keepMounted?: boolean`
 - **SelectScrollUpButton** `keepMounted?: boolean`
 - **SelectSeparator** `orientation?: "horizontal" | "vertical"`
-- **SelectTrigger** `disabled?: boolean`, `size?: "default" | "sm"`, `variant?: "default" | "plain"`
+- **SelectTrigger** `disabled?: boolean`, `size?: "default" | "sm"`, `wrap?: boolean`, `variant?: "default" | "plain"`
 - **SelectValue** `placeholder?`
 
 ## Usage
