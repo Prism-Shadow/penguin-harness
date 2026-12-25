@@ -136,6 +136,14 @@ const LEGACY_WEB_FEATURES = ["semantic-id"] as const;
  * one of them is patched. Alias the subpath to the catalog's TypeScript source (the same file the
  * server's bundle inlines); the tsconfig `paths` mirror it.
  */
+/** The server's `./api` face is a type module the app and the library web halves read from source. */
+const serverApiAliases = [
+  {
+    find: /^@prismshadow\/penguin-server\/api$/,
+    replacement: fileURLToPath(new URL("../server/src/api/types.ts", import.meta.url)),
+  },
+];
+
 const serverModelCatalogAliases = [
   {
     find: /^@prismshadow\/penguin-server\/model-catalog$/,
@@ -171,6 +179,7 @@ export const libraryWebAliases = [
     find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
+  ...serverApiAliases,
   ...serverModelCatalogAliases,
 ];
 
