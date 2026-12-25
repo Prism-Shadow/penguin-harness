@@ -2,8 +2,9 @@
  * One person on the org chart: the kit's Item as a button, and what it opens.
  *
  * - **The face says who it is and what they are doing.** Name and title always. Who works now has
- *   the turning ring their row in the sidebar has, and the ticket they work on; a ticket in progress nobody works on at the moment
- *   has the ticket's icon. A budget stop is named, and money only from the warning ratio on.
+ *   the turning ring their row in the sidebar has, and the ticket they work on; a ticket in
+ *   progress nobody works on at the moment has the ticket's icon. A budget stop is named, and money
+ *   only from the warning ratio on.
  * - **A click opens the person**: state, tickets in progress, duties, workspace and this period's
  *   spend against the budget, with the desk as the main action and every personnel action in the
  *   menu beside it. A secondary click on the face opens the same menu at the pointer.

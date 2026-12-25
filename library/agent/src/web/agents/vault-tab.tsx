@@ -34,7 +34,6 @@ import {
   toastFailure,
   useProject,
   useAgentLocation,
-  useAgentsOn,
 } from "@prismshadow/penguin-web/internal";
 import { AiCreateModal } from "@prismshadow/penguin-web/internal-hub";
 import { SettingsRow, sentences } from "@prismshadow/penguin-library-setting/web/settings-kit";
@@ -59,7 +58,6 @@ export function VaultTab({
   const isOwner = currentProject?.role === "owner";
   /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
   const machineId = useAgentLocation();
-  const agents = useAgentsOn(machineId);
   const reloadAgents = useAgentListReload(machineId);
   // Prompt-injection controls follow the tab's existing gate: owner-only edits.
   const { applyConfig, toggleCard, alertStrip, promptSection } = usePromptInjection({
@@ -246,7 +244,6 @@ export function VaultTab({
         placeholder={S.vault.aiAddPlaceholder}
         examples={S.vault.aiAddExamples}
         tail={S.vault.aiAddTail(agentId, projectId)}
-        agents={agents}
         machineId={machineId}
       />
 

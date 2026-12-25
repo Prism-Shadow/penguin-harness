@@ -18,7 +18,7 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider, useTheme, type CurrencyPref } from "../src/state/theme";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, topDialog } from "./helpers/agent-app";
-import { click, field, run, type, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, field, run, type, unmountAll, waitFor } from "./helpers/dom";
 
 let chooseCurrency: (currency: CurrencyPref) => void;
 function Currency() {
@@ -101,15 +101,8 @@ it("hires with the money that was typed", async () => {
       onHired,
     }),
   );
-  await waitFor(() => document.body.textContent!.includes(en.company.chart.hireNew));
-  // The new-Agent half, which the dialog may already be on.
-  await click(
-    [...document.querySelectorAll('[role="radio"]')].find(
-      (option) => option.textContent?.trim() === en.company.chart.hireNew,
-    )!,
-  );
-  await type(field(en.company.chart.agentId), "writer");
-  await type(field(en.company.chart.employeeTitle), "Docs engineer");
+  await type(field(en.company.chart.employeeName), "Writer");
+  await click(button(en.semanticId.details));
   await type(field(en.company.chart.budget), "700");
   await run(() => chooseCurrency("USD"));
   await click(buttonIn(topDialog(), en.company.chart.hire));

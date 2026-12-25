@@ -740,6 +740,23 @@ describe("a plugin's MCP servers", () => {
     expect(inLocale(StdioDisclosure, { plugins: [LIBRARY] })).toBe("");
   });
 
+  it("says that no Agent has a plugin only once they have all answered", () => {
+    const section = (more: { pending?: boolean; unread?: string }) =>
+      inLocale(InstalledOnSection, {
+        rows: [],
+        isOwner: true,
+        onUpdate: () => undefined,
+        onSetUp: () => undefined,
+        onUninstall: () => undefined,
+        ...more,
+      });
+    const { empty } = en.plugins.installedOn;
+    expect(text(section({}))).toContain(empty);
+    expect(text(section({ pending: true }))).not.toContain(empty);
+    expect(text(section({ unread: "No answer" }))).not.toContain(empty);
+    expect(text(section({ unread: "No answer" }))).toContain("No answer");
+  });
+
   it("names the values an Agent's copy waits for in the detail, and offers its owner Set up and Remove from Agent", () => {
     const section = (isOwner: boolean) =>
       inLocale(InstalledOnSection, {

@@ -1191,7 +1191,6 @@ export function AppCenterPage() {
             title={S.appCenter.aiCreateTitle}
             description={S.appCenter.aiCreateDescription}
             placeholder={S.appCenter.aiCreatePlaceholder}
-            agents={agents}
             examples={aiExamples()}
             skills={APP_SKILLS}
             tail={S.appCenter.aiCreateTail}

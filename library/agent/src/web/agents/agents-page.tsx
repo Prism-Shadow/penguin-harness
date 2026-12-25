@@ -1088,7 +1088,6 @@ export function AgentsPage() {
         placeholder={S.agent.aiCreatePlaceholder}
         examples={S.agent.aiExamples}
         tail={S.agent.aiCreateTail}
-        agents={agents}
       />
 
       {/* Bulk kernel update confirmation: the per-Agent confirm's own wording, with the list
