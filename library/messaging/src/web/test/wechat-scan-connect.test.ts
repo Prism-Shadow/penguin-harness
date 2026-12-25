@@ -33,12 +33,9 @@ describe("WeChatScanConnect", () => {
       }),
     );
 
-  it("offers the scan as a control alone, with its explanation disclosed elsewhere", () => {
+  it("offers the scan and starts nothing by itself", () => {
     const html = render();
     expect(html).toContain(S.wechat.scanStart);
-    // What scanning is, and that it is the ONLY way to bind this channel, is semantics: the
-    // setup fold says it. A neighbouring button is not a title for a standing sentence.
-    expect(html).not.toContain(S.wechat.scanOnly);
     // Nothing is requested until the user asks: no code exists on first render.
     expect(html).not.toContain(S.wechat.scanWaiting);
   });

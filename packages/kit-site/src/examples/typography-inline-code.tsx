@@ -1,7 +1,5 @@
+import { InlineCode } from "@prismshadow/penguin-kit"
+
 export function TypographyInlineCode() {
-  return (
-    <code className="relative rounded bg-muted px-[0.3rem] py-[0.2rem] font-mono text-sm font-semibold">
-      penguin init
-    </code>
-  )
+  return <InlineCode>penguin init</InlineCode>
 }

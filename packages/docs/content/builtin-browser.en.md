@@ -156,7 +156,7 @@ Chrome reminds you about extensions in developer mode when it starts; the extens
 
 Either way, Chrome opens the extension's pairing page once it is installed. Both carry the same extension ID, so Chrome holds only one of them: to move from the zip to the store, remove the loaded copy in `chrome://extensions` first, then install from the store and pair it again.
 
-The extension's pages follow Chrome's language (Chinese in a Chinese Chrome, English otherwise) and your system's light or dark setting. The globe and the theme button at the top of the pairing page and the popup change either one; the choice reaches both pages at once, and a language choice also the toolbar icon's tooltip.
+The extension's pages follow Chrome's language (Chinese in a Chinese Chrome, English otherwise) and your system's light or dark setting. **Language** and **Theme** on the pairing page change either one; the choice reaches every page of the extension at once, and a language choice also the toolbar icon's tooltip.
 
 ### Pair it with the server
 
@@ -187,7 +187,7 @@ The menu's status row reads **Chrome: connected · <name>**, **Chrome: not conne
 The agent drives only these tabs:
 
 - The tabs it opens. They open in a blue tab group named **Penguin**, one per window (**Penguin · <server>** when Chrome is paired with several servers).
-- A tab you hand over: select the extension's icon on that tab, then **Add this tab**. It moves into the Penguin group.
+- A tab you hand over: select the extension's icon on that tab, then **Hand over this tab**. It moves into the Penguin group.
 - Pages those tabs open, such as a pop-up or a link opened in a new tab.
 
 It cannot see or touch your other tabs and windows, your passwords, your history or your downloads, and it cannot read or change Chrome's cookies directly. The one exception is an [import into the built-in browser](#import-through-your-chrome-extension) that you allow on the page Chrome shows. Raw DevTools commands that would reach them are refused (`cdp_refused`). Chrome's own pages (`chrome://`), the Chrome Web Store and local files cannot be driven at all. Import, clearing browsing data and the browsing history belong to the built-in browser; Chrome keeps its own.
@@ -197,9 +197,9 @@ What reaches the server is what the agent asks of a driven tab, as with the buil
 ### Take a tab back or stop the agent
 
 - While the agent works, Chrome shows a bar saying **PenguinHarness Browser started debugging this browser**. It goes away a minute after the agent's last command, and comes back with the next one. **Cancel** on that bar takes every tab back at once; the agent cannot use them again until you hand them over.
-- To take one tab back, drag it out of the Penguin group, close it, or select the extension's icon on it and choose **Release this tab**. The agent's next command on it fails with `tab_released`, and it opens a new tab instead.
+- To take one tab back, drag it out of the Penguin group, close it, or select the extension's icon on it and choose **Take this tab back**. The agent's next command on it fails with `tab_released`, and it opens a new tab instead.
 - **Take control** in the extension's popup, or on the tab's card in the Browser panel, lets you use a tab the agent holds while its input is blocked, as in [the built-in browser](#take-control). The agent waits until you select **Hand back to Agent**. While the agent holds a tab, Chrome's debugging bar stays.
-- **Pause** in the extension's popup stops every command until you select **Resume**. The tabs stay where they are.
+- **Pause all agents** in the extension's popup stops every command until you turn it off again. The tabs stay where they are.
 - **Revoke** the Chrome in **Settings › Agent access**, turn the extension off in `chrome://extensions`, or, in the desktop app, switch back to the built-in browser.
 
 ### Several servers and several Chromes

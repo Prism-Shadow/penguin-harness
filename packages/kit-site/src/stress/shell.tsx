@@ -288,7 +288,7 @@ export default function ShellStress() {
             <AppShell>
               <TitleBar platform="windows">
                 <SidebarTrigger className="max-md:hidden">
-                  <NavIcon icon={KubaiSidebarIcon} className="pk-rtl-flip" />
+                  <NavIcon icon={KubaiSidebarIcon} />
                 </SidebarTrigger>
                 <TitleBarTitle>{c.app}</TitleBarTitle>
                 <TitleBarControls>
@@ -342,7 +342,7 @@ export default function ShellStress() {
                 <SidebarInset render={<div />}>
                   <AppShellHeader>
                     <SidebarTrigger className="md:hidden">
-                      <NavIcon icon={KubaiSidebarIcon} className="pk-rtl-flip" />
+                      <NavIcon icon={KubaiSidebarIcon} />
                     </SidebarTrigger>
                     <Breadcrumb className="min-w-0">
                       <BreadcrumbList>

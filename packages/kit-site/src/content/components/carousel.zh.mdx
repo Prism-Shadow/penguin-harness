@@ -9,11 +9,11 @@ links:
   api: https://www.embla-carousel.com/api
 ---
 
-{/* en: sha256:77eff4a9d6b2 */}
+{/* en: sha256:df7390de53b4 */}
 
 <ComponentPreview
   name="carousel-demo"
-  previewClassName="h-80 sm:h-[32rem]"
+  previewClassName="h-80 sm:h-128"
 />
 
 ## 简介 \{#about\}
@@ -125,7 +125,7 @@ Carousel
 
 <ComponentPreview
   name="carousel-orientation"
-  previewClassName="h-[32rem]"
+  previewClassName="h-128"
 />
 
 ```tsx showLineNumbers /vertical | horizontal/
@@ -163,41 +163,8 @@ Carousel
 
 <ComponentPreview
   name="carousel-api"
-  previewClassName="sm:h-[32rem]"
+  previewClassName="sm:h-128"
 />
-
-```tsx showLineNumbers {1,4,22}
-import { type CarouselApi } from "@prismshadow/penguin-kit"
-
-export function Example() {
-  const [api, setApi] = React.useState<CarouselApi>()
-  const [current, setCurrent] = React.useState(0)
-  const [count, setCount] = React.useState(0)
-
-  React.useEffect(() => {
-    if (!api) {
-      return
-    }
-
-    setCount(api.scrollSnapList().length)
-    setCurrent(api.selectedScrollSnap() + 1)
-
-    api.on("select", () => {
-      setCurrent(api.selectedScrollSnap() + 1)
-    })
-  }, [api])
-
-  return (
-    <Carousel setApi={setApi}>
-      <CarouselContent>
-        <CarouselItem>...</CarouselItem>
-        <CarouselItem>...</CarouselItem>
-        <CarouselItem>...</CarouselItem>
-      </CarouselContent>
-    </Carousel>
-  )
-}
-```
 
 ## 事件 \{#events\}
 
@@ -257,7 +224,7 @@ export function Example() {
 
 <ComponentPreview
   name="carousel-plugin"
-  previewClassName="sm:h-[32rem]"
+  previewClassName="sm:h-128"
 />
 
 ## API 参考 \{#api-reference\}

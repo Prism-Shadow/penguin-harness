@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import {
+  Button,
   CodeBlock,
   CodeBlockContent,
   Confirmation,
@@ -63,14 +64,15 @@ export function ConfirmationQueueDemo() {
         <ConfirmationQueueNext />
       </div>
       {askAgain && (
-        <button
+        <Button
           ref={again}
-          type="button"
-          className="text-muted-foreground self-start text-xs underline-offset-4 hover:underline"
+          variant="link"
+          size="xs"
+          className="self-start"
           onClick={() => setStates({})}
         >
           Ask again
-        </button>
+        </Button>
       )}
     </ConfirmationQueue>
   )

@@ -1,20 +1,19 @@
 import * as React from "react"
-import {
-  FileDiffIcon,
-  FolderTreeIcon,
-  GlobeIcon,
-  NotebookPenIcon,
-  PanelRightIcon,
-  PlusIcon,
-  ScrollTextIcon,
-  SquareTerminalIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { PanelRightIcon, PlusIcon } from "lucide-react"
 
 import {
+  AppIcon,
   Button,
   ChatHeader,
   ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderTitle,
+  cn,
+  DestinationCard,
+  DestinationCardIcon,
+  DestinationCardTitle,
+  DestinationGrid,
+  DestinationItem,
   Dock,
   DockActions,
   DockClose,
@@ -23,18 +22,18 @@ import {
   DockResizeHandle,
   DockTab,
   DockTabList,
+  ScrollArea,
+  Text,
   Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
   useIsMobile,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 import { sessionChanges, sessions } from "./demo-data"
 
-// The waiting session and its changes (demo-data.ts): the same files the bento's Review card lists.
 const changes = sessionChanges(sessions.fixFlaky)
 
 export const meta = {
@@ -47,16 +46,9 @@ export const meta = {
   replaces: "PenguinHarness DockPicker and LaunchGrid",
 } as const
 
-type AppId = "terminal" | "browser" | "files" | "diff" | "logs" | "notes"
+type AppId = "terminal" | "builtin-browser" | "workspace" | "tasks" | "memory" | "trace"
 
-const apps: { id: AppId; icon: LucideIcon }[] = [
-  { id: "terminal", icon: SquareTerminalIcon },
-  { id: "browser", icon: GlobeIcon },
-  { id: "files", icon: FolderTreeIcon },
-  { id: "diff", icon: FileDiffIcon },
-  { id: "logs", icon: ScrollTextIcon },
-  { id: "notes", icon: NotebookPenIcon },
-]
+const apps: AppId[] = ["terminal", "builtin-browser", "workspace", "tasks", "memory", "trace"]
 
 const copy = {
   en: {
@@ -65,14 +57,14 @@ const copy = {
     dock: "Side panel",
     open: "Open in the panel",
     newTab: "New tab",
-    apps: { terminal: "Terminal", browser: "Browser", files: "Files", diff: "Changes", logs: "Server logs", notes: "Scratchpad" } as Record<AppId, string>,
+    apps: { terminal: "Terminal", "builtin-browser": "Browser", workspace: "Files", tasks: "Tasks", memory: "Memory", trace: "Trace" } as Record<AppId, string>,
     bodies: {
       terminal: "$ pnpm test\n✓ 128 passed\nDone in 14.2s",
-      browser: "localhost:5173 is serving the app.",
-      files: "packages/kit/src — 112 files",
-      diff: `${changes.files} files changed, ${changes.added} insertions, ${changes.removed} deletions`,
-      logs: "[09:12:03] server listening on :7400",
-      notes: "Ask about the retry budget before merging.",
+      "builtin-browser": "localhost:5173 is serving the app.",
+      workspace: `${changes.files} files changed, ${changes.added} insertions, ${changes.removed} deletions`,
+      tasks: "One task is running: pnpm test --watch",
+      memory: "Ask about the retry budget before merging.",
+      trace: "12 steps, 3 of them edits",
     } as Record<AppId, string>,
   },
   zh: {
@@ -81,59 +73,34 @@ const copy = {
     dock: "侧边面板",
     open: "在面板中打开",
     newTab: "新标签页",
-    apps: { terminal: "终端", browser: "浏览器", files: "文件", diff: "改动", logs: "服务器日志", notes: "便笺" } as Record<AppId, string>,
+    apps: { terminal: "终端", "builtin-browser": "浏览器", workspace: "文件", tasks: "任务", memory: "记忆", trace: "Trace" } as Record<AppId, string>,
     bodies: {
       terminal: "$ pnpm test\n✓ 128 passed\nDone in 14.2s",
-      browser: "localhost:5173 正在提供应用。",
-      files: "packages/kit/src — 112 个文件",
-      diff: `${changes.files} 个文件有改动，新增 ${changes.added} 行，删除 ${changes.removed} 行`,
-      logs: "[09:12:03] server listening on :7400",
-      notes: "合并之前先问一下重试预算。",
+      "builtin-browser": "localhost:5173 正在提供应用。",
+      workspace: `${changes.files} 个文件有改动，新增 ${changes.added} 行，删除 ${changes.removed} 行`,
+      tasks: "正在运行一个任务：pnpm test --watch",
+      memory: "合并之前先问一下重试预算。",
+      trace: "共 12 步，其中 3 步是编辑",
     } as Record<AppId, string>,
   },
 }
 
-/**
- * The start page: a launch tile per app. A tall dock (the side panel) stacks each icon over its
- * name; a short band (the bottom dock on a phone) sets them side by side in rows.
- */
-function StartPage({ label, names, onOpen, rows }: { label: string; names: Record<AppId, string>; onOpen: (id: AppId) => void; rows: boolean }) {
+function StartPage({ label, names, onOpen }: { label: string; names: Record<AppId, string>; onOpen: (id: AppId) => void }) {
   return (
-    <div className="flex min-h-0 flex-1 overflow-y-auto">
-      <ul
-        aria-label={label}
-        className={cn(
-          "m-auto grid w-full gap-1",
-          rows ? "grid-cols-2 p-3 sm:grid-cols-3" : "max-w-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] px-3 py-6"
-        )}
-      >
+    <ScrollArea className="min-h-0 flex-1">
+      <DestinationGrid aria-label={label} className="p-4">
         {apps.map((app) => (
-          <li key={app.id} className="min-w-0">
-            <button
-              type="button"
-              onClick={() => onOpen(app.id)}
-              className={cn(
-                "hover:bg-muted flex w-full rounded-lg transition-colors select-none",
-                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
-                rows ? "items-center gap-2.5 px-2 py-1.5 text-start" : "flex-col items-center gap-2 px-1 py-2 text-center"
-              )}
-            >
-              <span
-                className={cn(
-                  "bg-card text-foreground flex shrink-0 items-center justify-center rounded-xl border shadow-xs",
-                  rows ? "size-8 rounded-lg [&_svg]:size-4" : "size-11 [&_svg]:size-5"
-                )}
-              >
-                <app.icon />
-              </span>
-              <span className={cn("text-sm", rows ? "min-w-0 flex-1 truncate" : "line-clamp-2 w-full leading-snug wrap-break-word")}>
-                {names[app.id]}
-              </span>
-            </button>
-          </li>
+          <DestinationItem key={app}>
+            <DestinationCard onClick={() => onOpen(app)}>
+              <DestinationCardTitle>{names[app]}</DestinationCardTitle>
+              <DestinationCardIcon>
+                <AppIcon app={app} size={40} />
+              </DestinationCardIcon>
+            </DestinationCard>
+          </DestinationItem>
         ))}
-      </ul>
-    </div>
+      </DestinationGrid>
+    </ScrollArea>
   )
 }
 
@@ -159,68 +126,62 @@ export default function DockStartPage() {
   const side = isMobile ? "bottom" : "right"
 
   return (
-    <main className="flex h-svh flex-col p-3 sm:p-6">
-      <div className={cn("bg-card flex min-h-0 flex-1 overflow-hidden rounded-xl border shadow-sm", side === "bottom" ? "flex-col" : "flex-row")}>
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* ChatHeader is as tall as the dock's header (--pane-header-height), so the two rules
-              meet on one line at the seam. It sits on the card here, not on the canvas. */}
-          <ChatHeader className="bg-transparent px-3">
-            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{t.session}</h1>
-            <ChatHeaderActions>
-              <Tooltip>
-                <TooltipTrigger render={<Toggle size="sm" aria-label={t.dock} pressed={open} onPressedChange={setOpen} />}>
-                  <PanelRightIcon />
-                </TooltipTrigger>
-                <TooltipContent>{t.dock}</TooltipContent>
-              </Tooltip>
-            </ChatHeaderActions>
-          </ChatHeader>
-          <p className="text-muted-foreground flex-1 p-4 text-sm text-pretty">{t.body}</p>
-        </div>
-        <Dock
-          side={side}
-          open={open}
-          onOpenChange={setOpen}
-          value={value}
-          onValueChange={(v) => setValue(v as AppId)}
-          className={side === "right" ? "border-s" : "border-t"}
-          style={{ "--dock-size": side === "right" ? "22rem" : "15rem" } as React.CSSProperties}
-        >
-          <DockResizeHandle />
-          <DockHeader>
-            {tabs.length === 0 ? (
-              <span className="text-muted-foreground min-w-0 flex-1 truncate px-1.5 text-xs font-medium">{t.open}</span>
-            ) : null}
-            <DockTabList>
-              {tabs.map((id) => {
-                const Icon = apps.find((a) => a.id === id)!.icon
-                return (
-                  <DockTab key={id} value={id} onClose={() => close(id)}>
-                    <Icon />
-                    {t.apps[id]}
-                  </DockTab>
-                )
-              })}
-            </DockTabList>
-            <DockActions>
-              {tabs.length > 0 ? (
-                <Button variant="ghost" size="icon-xs" aria-label={t.newTab} onClick={() => setValue(null)}>
-                  <PlusIcon />
-                </Button>
-              ) : null}
-              <DockClose />
-            </DockActions>
-          </DockHeader>
-          {tabs.length === 0 || value === null ? (
-            <StartPage label={t.open} names={t.apps} onOpen={launch} rows={side === "bottom"} />
-          ) : null}
-          {tabs.map((id) => (
-            <DockContent key={id} value={id} className="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-              {t.bodies[id]}
-            </DockContent>
-          ))}
-        </Dock>
+    <main className={cn("flex h-svh overflow-hidden", side === "bottom" ? "flex-col" : "flex-row")}>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <ChatHeader>
+          <ChatHeaderContent>
+            <ChatHeaderTitle>{t.session}</ChatHeaderTitle>
+          </ChatHeaderContent>
+          <ChatHeaderActions>
+            <Tooltip>
+              <TooltipTrigger render={<Toggle size="sm" aria-label={t.dock} pressed={open} onPressedChange={setOpen} />}>
+                <PanelRightIcon />
+              </TooltipTrigger>
+              <TooltipContent>{t.dock}</TooltipContent>
+            </Tooltip>
+          </ChatHeaderActions>
+        </ChatHeader>
+        <p className="flex-1 p-4 text-sm text-pretty text-muted-foreground">{t.body}</p>
       </div>
+      <Dock
+        side={side}
+        open={open}
+        onOpenChange={setOpen}
+        value={value}
+        onValueChange={(v) => setValue(v as AppId)}
+        style={{ "--dock-size": side === "right" ? "24rem" : "20rem" } as React.CSSProperties}
+      >
+        <DockResizeHandle />
+        <DockHeader>
+          {tabs.length === 0 ? (
+            <Text variant="caption" className="flex-1 truncate px-2">
+              {t.open}
+            </Text>
+          ) : null}
+          <DockTabList>
+            {tabs.map((id) => (
+              <DockTab key={id} value={id} onClose={() => close(id)}>
+                <AppIcon app={id} size={16} />
+                {t.apps[id]}
+              </DockTab>
+            ))}
+          </DockTabList>
+          <DockActions>
+            {value !== null ? (
+              <Button variant="ghost" size="icon-xs" aria-label={t.newTab} onClick={() => setValue(null)}>
+                <PlusIcon />
+              </Button>
+            ) : null}
+            <DockClose />
+          </DockActions>
+        </DockHeader>
+        {value === null ? <StartPage label={t.open} names={t.apps} onOpen={launch} /> : null}
+        {tabs.map((id) => (
+          <DockContent key={id} value={id} className="p-4 text-sm whitespace-pre-wrap">
+            {t.bodies[id]}
+          </DockContent>
+        ))}
+      </Dock>
     </main>
   )
 }

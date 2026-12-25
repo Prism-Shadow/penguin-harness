@@ -25,7 +25,13 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
-import { Markdown, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import {
+  Markdown,
+  Mention,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 import { PATH_COMPONENTS, remarkPathCapsules } from "./path-capsule";
@@ -175,19 +181,12 @@ export function MentionChip({
     <Tooltip>
       <TooltipTrigger
         render={
-          <span
-            // The raw token, as written: what the hint shows and what a test or a script reads.
-            data-token={raw}
-            className={`rounded-sm px-1 ${
-              me
-                ? "bg-accent font-semibold text-accent-foreground ring-1 ring-border"
-                : "bg-foreground/10 font-medium text-foreground"
-            }`}
-          >
+          // The raw token, as written: what the hint shows and what a test or a script reads.
+          <Mention variant={me ? "you" : "default"} data-token={raw}>
             @{label}
             {noted && <span className="font-normal"> ({note})</span>}
             {me && <span className="sr-only"> ({S.company.channels.mentionsYou})</span>}
-          </span>
+          </Mention>
         }
       />
       <TooltipContent>{raw}</TooltipContent>
