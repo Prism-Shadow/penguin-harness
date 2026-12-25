@@ -65,8 +65,14 @@ function isWindowsPath(p: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("\\\\");
 }
 
+function stripWindowsExtendedPrefix(p: string): string {
+  if (/^\\\\\?\\UNC\\/i.test(p)) return `\\\\${p.slice(8)}`;
+  if (/^\\\\\?\\[A-Za-z]:\\/.test(p)) return p.slice(4);
+  return p;
+}
+
 function normalise(p: string, windows: boolean, caseInsensitive: boolean): string {
-  const slashed = windows ? p.replace(/\//g, "\\") : p;
+  const slashed = windows ? stripWindowsExtendedPrefix(p).replace(/\//g, "\\") : p;
   return caseInsensitive ? slashed.toLowerCase() : slashed;
 }
 
@@ -195,19 +201,48 @@ export interface ProcessListIo {
   readFile(file: string): Promise<string>;
   readlink(file: string): Promise<string>;
   /** Runs a program and resolves with its stdout; rejects when it fails. */
-  execFile(file: string, args: readonly string[]): Promise<string>;
+  execFile(
+    file: string,
+    args: readonly string[],
+    options?: { env?: NodeJS.ProcessEnv },
+  ): Promise<string>;
+}
+
+/** Absolute path to Windows PowerShell 5.1 under SystemRoot. */
+export function windowsPowerShellPath(env: NodeJS.ProcessEnv = process.env): string {
+  const systemRoot = env.SystemRoot || "C:\\Windows";
+  return path.win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+}
+
+/**
+ * Strips every case-variant of `PSModulePath` and resets it to `""` so Windows PowerShell 5.1
+ * does not inherit PowerShell 7 module paths that break `Get-CimInstance` (`CimCmdlets`).
+ */
+export function windowsPowerShellEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base };
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === "psmodulepath") delete env[key];
+  }
+  env.PSModulePath = "";
+  return env;
 }
 
 const realIo: ProcessListIo = {
   readdir: (dir) => fs.promises.readdir(dir),
   readFile: (file) => fs.promises.readFile(file, "utf8"),
   readlink: (file) => fs.promises.readlink(file),
-  execFile: (file, args) =>
+  execFile: (file, args, options) =>
     new Promise((resolve, reject) => {
       nodeExecFile(
         file,
         [...args],
-        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 15_000, windowsHide: true },
+        {
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+          timeout: 15_000,
+          windowsHide: true,
+          ...(options?.env !== undefined ? { env: options.env } : {}),
+        },
         (err, stdout) => (err ? reject(err) : resolve(stdout)),
       );
     }),
@@ -257,9 +292,11 @@ async function listLinux(io: ProcessListIo): Promise<ProcessInfo[]> {
 /**
  * PowerShell writes in the console's code page unless told otherwise, which garbles a
  * non-ASCII install path (a per-user install under a Chinese account name) so it never
- * matches; UTF-8 output keeps the paths intact.
+ * matches; UTF-8 output keeps the paths intact. `$ErrorActionPreference = 'Stop'` turns CIM
+ * errors into a non-zero exit instead of silently returning an empty list.
  */
 const WIN32_PROCESS_QUERY =
+  "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " +
   "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
   "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine | ConvertTo-Json -Compress";
 
@@ -280,12 +317,18 @@ export async function listProcesses(opts: {
       return parseDarwinPs(await io.execFile("ps", ["-axww", "-o", "pid=,ppid=,args="]));
     case "win32":
       return parseWin32Processes(
-        await io.execFile("powershell.exe", [
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          WIN32_PROCESS_QUERY,
-        ]),
+        await io.execFile(
+          windowsPowerShellPath(),
+          [
+            "-NoProfile",
+            "-NonInteractive",
+            "-InputFormat",
+            "None",
+            "-Command",
+            WIN32_PROCESS_QUERY,
+          ],
+          { env: windowsPowerShellEnv() },
+        ),
       );
     default:
       return [];
