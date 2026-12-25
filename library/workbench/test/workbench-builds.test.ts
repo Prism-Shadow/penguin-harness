@@ -254,6 +254,9 @@ export const card = <Card title="Orders" className="w-1/2 sm:w-full" />;
       compiled: false,
     });
     await expect.poll(() => has(onThread, kit), { timeout: 60_000 }).toBe(true);
+    // The thread's file lies where no package is: it brings what page classes are compiled with. A
+    // failure would be told here, and the page compiled on this thread.
+    expect(app.log).toEqual([]);
 
     // The kit's are many files, and only a page that draws with it is given them.
     const old = await withPage("plain");
