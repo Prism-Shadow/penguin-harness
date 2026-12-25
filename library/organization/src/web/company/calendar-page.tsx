@@ -195,29 +195,34 @@ function DayNumber({ ms, today, quiet = false }: { ms: number; today: boolean; q
 }
 
 /**
- * How many lines a month's day has room for, its number not counted: the height of a week over that
- * of a line, both read from the page (the window, the theme and the text size decide them), before
- * the paint. `line` holds one event and the gap under it.
+ * How many lines a month's day has room for: a week's share of the page's height over a line's, both
+ * read from the page (the window, the theme and the text size decide them), before the paint. Not
+ * the height of a drawn week: its events stretch it, and it would keep room for them that isn't
+ * there. `day` holds a day's number, then one event with the gap under it.
  */
 function useDayLines(
-  week: RefObject<HTMLElement | null>,
-  line: RefObject<HTMLElement | null>,
+  scroll: RefObject<HTMLElement | null>,
+  day: RefObject<HTMLElement | null>,
+  weeks: number,
   on: unknown,
 ) {
   const [lines, setLines] = useState(MONTH_CELL_CHIPS);
   useLayoutEffect(() => {
-    const [cell, one] = [week.current, line.current];
-    if (cell === null || one === null || typeof ResizeObserver === "undefined") return;
+    const [page, sample] = [scroll.current, day.current];
+    const line = sample?.lastElementChild;
+    if (page === null || sample === null || !(line instanceof HTMLElement)) return;
+    if (typeof ResizeObserver === "undefined") return;
     const measure = () => {
-      if (one.offsetHeight > 0)
-        setLines(Math.max(1, Math.floor(cell.offsetHeight / one.offsetHeight) - 1));
+      const one = line.offsetHeight;
+      const room = page.clientHeight / weeks - (sample.offsetHeight - one);
+      if (one > 0) setLines(Math.max(1, Math.floor(room / one)));
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(cell);
-    observer.observe(one);
+    observer.observe(page);
+    observer.observe(sample);
     return () => observer.disconnect();
-  }, [week, line, on]);
+  }, [scroll, day, weeks, on]);
   return lines;
 }
 
@@ -334,9 +339,9 @@ export function CalendarPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, loaded]);
 
-  const weekRef = useRef<HTMLDivElement>(null);
-  const lineRef = useRef<HTMLDivElement>(null);
-  const dayLines = useDayLines(weekRef, lineRef, `${view}:${loaded}:${range.startMs}`);
+  const sampleRef = useRef<HTMLDivElement>(null);
+  const weeks = monthGrid(anchor);
+  const dayLines = useDayLines(scrollRef, sampleRef, weeks.length, `${view}:${loaded}`);
 
   const openCreate = (atMs?: number) => {
     setOpened({
@@ -868,17 +873,19 @@ export function CalendarPage() {
           ))}
         </div>
         <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {/* One event and its gap, never seen: what a line of a day measures (useDayLines). */}
-          <div ref={lineRef} aria-hidden className="invisible absolute pb-1">
-            <Button size="xs" tabIndex={-1}>
-              0
-            </Button>
+          {/* A day with one event, never seen: what its lines measure (useDayLines). */}
+          <div ref={sampleRef} aria-hidden className="invisible absolute p-1">
+            <DayNumber ms={range.startMs} today={false} />
+            <div className="mt-1 pb-1">
+              <Button size="xs" tabIndex={-1}>
+                0
+              </Button>
+            </div>
           </div>
           <div className="grid min-h-full auto-rows-fr">
-            {monthGrid(anchor).map((row, r) => (
+            {weeks.map((row, r) => (
               <div
                 key={r}
-                ref={r === 0 ? weekRef : undefined}
                 data-cal-week
                 className={cn("grid min-h-20 grid-cols-7 border-b last:border-b-0", RULE)}
               >
