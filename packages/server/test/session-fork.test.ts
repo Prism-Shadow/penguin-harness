@@ -8,6 +8,9 @@
  * - Forks of one source share a persistent number sequence, whatever reply they start from; a
  *   source with no title forks under a readable numbered fallback.
  * - A fork that fails after its row was committed removes the row and the cloned files.
+ * - A fork the disk has no room for is refused with `disk_full` and leaves no files.
+ * - A fork that fails for another reason does not keep the next one from being made.
+ * - Given when the reply was written, a position that has another reply by now is refused.
  * - A user message, an intermediate assistant segment and a hidden compaction summary are not
  *   fork points; a running source is a 409 task_in_progress.
  * - A missing scratchpad forks as empty, and deleting the fork leaves the source intact.
@@ -316,9 +319,13 @@ describe("session fork", () => {
       (message) => (message.payload as { text?: string }).text === "first answer",
     );
 
-    const response = await api.post(`/api/sessions/${SID}/fork`, {
-      position: selected!.tracePosition,
-    });
+    const position = selected!.tracePosition;
+    const atMs = Date.parse(selected!.timestamp);
+    const other = await api.post(`/api/sessions/${SID}/fork`, { position, atMs: atMs - 1 });
+    expect(other.status).toBe(400);
+    expect(await other.json()).toMatchObject({ error: { code: "invalid_fork_position" } });
+
+    const response = await api.post(`/api/sessions/${SID}/fork`, { position, atMs });
     expect(response.status).toBe(201);
     const { session } = (await response.json()) as SessionForkResponse;
 
@@ -419,6 +426,40 @@ describe("session fork", () => {
     expect(response.status).toBe(201);
     const { session } = (await response.json()) as SessionForkResponse;
     expect(session.title).toBe("(1)");
+  });
+
+  it("leaves the database ready for the next fork when one fails", async () => {
+    await seedSource();
+    const { sessionsRepo } = t.deps;
+    const row = sessionsRepo.findById(SID)!;
+    expect(() => sessionsRepo.insertFork("session-unknown", row)).toThrow("not found");
+
+    const next = await api.post(`/api/sessions/${SID}/fork`, {
+      position: { fileIndex: 1, ordinal: 4 },
+    });
+    expect(next.status).toBe(201);
+  });
+
+  it("names a full disk, and leaves nothing of the fork it refused", async () => {
+    await seedSource();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { db } = t.deps;
+    // A title longer than the room left in the database's last page: the copy's row has it too.
+    db.prepare("UPDATE sessions SET title = ? WHERE session_id = ?").run("t".repeat(50_000), SID);
+    const fork = () =>
+      api.post(`/api/sessions/${SID}/fork`, { position: { fileIndex: 1, ordinal: 4 } });
+    const folder = path.join(tracesDir(t.root, projectId, "default_agent"), "2026-08-14");
+    const before = await fs.readdir(folder);
+    db.exec("PRAGMA max_page_count = 1");
+    const refused = await fork();
+    expect(refused.status).toBe(507);
+    expect(await refused.json()).toMatchObject({ error: { code: "disk_full" } });
+    expect(await fs.readdir(folder)).toEqual(before);
+
+    db.exec("PRAGMA max_page_count = 1000000");
+    const done = await fork();
+    expect(done.status).toBe(201);
+    expect(((await done.json()) as SessionForkResponse).session.title).toMatch(/ \(1\)$/);
   });
 
   it("removes the committed fork row and cloned files when response shaping fails", async () => {

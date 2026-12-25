@@ -75,6 +75,7 @@ import {
   latestSessionId as latestTraceSessionId,
   readTraceTolerant,
   resumeTrace,
+  settleTrace,
 } from "./trace/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
@@ -82,6 +83,7 @@ import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
 import type {
+  ChildTraces,
   ModelSwitchSupport,
   SessionConfig,
   SessionOpenContextOptions,
@@ -367,6 +369,8 @@ interface SessionRuntime {
   createBareLLM: () => GenerativeModel;
   /** The child-session runner the run_subagent tool uses; sessionHooks' subagent spawner shares it. */
   subagentRunner: SubagentRunner;
+  /** What the disk refuses of the children's Traces (see SessionConfig.childTraces). */
+  childTraces: ChildTraces;
 }
 
 /**
@@ -912,6 +916,11 @@ export class Agent {
   async resumeSession(opts: ResumeSessionOptions): Promise<Session> {
     const { sessionId } = opts;
     const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
+    // The history is read from the Trace, which must be whole: a subagent released while the disk
+    // refused some of it is still being saved.
+    if (!(await settleTrace(dir, sessionId))) {
+      throw new Error(`Session ${sessionId} cannot continue until the disk takes its Trace.`);
+    }
     const located = await findLatestTraceFile(dir, sessionId);
     if (!located) {
       throw new Error(
@@ -1185,6 +1194,7 @@ export class Agent {
       hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
 
       createBareLLM: rt.createBareLLM,
+      childTraces: rt.childTraces,
       compaction: context.compaction,
       // Live tier: the baseline above is what this context opened on, and this is how every
       // checkpoint after it asks the disk again.
@@ -1280,6 +1290,29 @@ export class Agent {
     // Docs: /docs/interfaces § "Subagent interfaces"
     const parentAgent = this;
     const { root, projectId, agentId: parentAgentId } = this.state;
+    /**
+     * Children whose Trace the disk refuses in part, by Session id. A child is released as soon as
+     * its answer is in, but goes on trying to be saved until it is, or this Session ends.
+     */
+    const unsavedChildren = new Map<string, Session>();
+    let childTracesListener: ((filled: boolean) => void) | null = null;
+    const childTraces: ChildTraces = {
+      unsaved() {
+        for (const child of unsavedChildren.values()) {
+          const unsaved = child.unsavedTrace();
+          if (unsaved !== null) return unsaved;
+        }
+        return null;
+      },
+      onChange(listener) {
+        childTracesListener = listener;
+      },
+      async end() {
+        const children = [...unsavedChildren.values()];
+        unsavedChildren.clear();
+        await Promise.all(children.map((child) => child.dispose()));
+      },
+    };
     const subagentRunner: SubagentRunner = {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
@@ -1387,6 +1420,11 @@ export class Agent {
     function subagentHandleFor(childSession: Session, resumed = false): SubagentHandle {
       const hop: MessageOrigin = childSession.sessionId;
       let metaSent = resumed;
+      childSession.onUnsavedTrace((filled) => {
+        if (childSession.unsavedTrace() === null) unsavedChildren.delete(hop);
+        else unsavedChildren.set(hop, childSession);
+        childTracesListener?.(filled);
+      });
       return {
         sessionId: hop,
         // One-shot upfront meta for background launches (see SubagentHandle.takeMeta):
@@ -1496,7 +1534,7 @@ export class Agent {
           return childSession.disposeSubagents(reason);
         },
         dispose() {
-          return childSession.dispose();
+          return childSession.dispose({ keepSaving: true });
         },
       };
     }
@@ -1819,6 +1857,7 @@ export class Agent {
 
       createBareLLM,
       subagentRunner,
+      childTraces,
     };
   }
 
