@@ -380,6 +380,8 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     expect(await cache("penguin-kit.css")).toBe("no-cache");
   });
 
+  // It compiles a page and then waits for a second job behind that: alone on a busy machine it took
+  // from 18 s to more than 30 s. The other cases here compile once or not at all.
   it("answers the load first, and then says what the page makes by hand", async () => {
     const byHand = await writeWorkbench(t.root, "byhand", {
       "ui/index.html": HTML,
@@ -392,16 +394,18 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
     const first = await reload(owner, "byhand");
     expect([first.error, first.pageHints]).toEqual([null, null]);
     await expect
-      .poll(async () => (await at()).pageHints, { timeout: 20_000 })
+      .poll(async () => (await at()).pageHints, { timeout: 90_000 })
       .toBeInstanceOf(Array);
     const { pageHints, hints, revision } = await at();
     expect(hints).toEqual([]);
     expect(pageHints![0]).toMatch(/^1\. ui\/app\.tsx:7: role="progressbar" made by hand\./);
     const read = async (rel: string) =>
       JSON.parse(await fs.readFile(path.join(byHand, ".build", rel), "utf8")) as unknown;
-    await expect.poll(() => read("status.json")).toMatchObject({ error: null, pageHints });
+    await expect
+      .poll(() => read("status.json"), { timeout: 10_000 })
+      .toMatchObject({ error: null, pageHints });
     expect(await read(`${revision}/ui/__hints__.json`)).toMatchObject({ hints: pageHints });
-  });
+  }, 120_000);
 
   it("refuses a prop the kit does not have, by file and line", async () => {
     const file = path.join(dir, "ui", "app.tsx");
