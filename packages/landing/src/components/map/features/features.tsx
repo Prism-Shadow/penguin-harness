@@ -1,6 +1,6 @@
 /**
- * What it does: the sixteen features, four to a group, each with its sentence and the words of its
- * parts. A tile opens the feature's details. Below them, the worked examples.
+ * What it does: the sixteen features, four to a group, each a name and a phrase. A tile opens the
+ * feature's details. Below them, the first steps and the worked examples.
  */
 import { Link } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
@@ -18,7 +18,7 @@ function FeatureIcon({ node }: { node: NodeSummary }) {
   return icon && <MapIcon name={icon} path={artOf(node.id)?.glyph} />;
 }
 
-function Tile({ node, words }: { node: NodeSummary; words: readonly string[] }) {
+function Tile({ node }: { node: NodeSummary }) {
   const { locale } = useSiteLocale();
   const { selected, toggle, marks } = useMapState();
   // A part of the feature is chosen in its details, and an example passes through parts.
@@ -37,19 +37,11 @@ function Tile({ node, words }: { node: NodeSummary; words: readonly string[] }) 
       <span className="ft-name">
         <FeatureIcon node={node} />
         <strong id={`ft-${node.id}`}>{node.title[locale]}</strong>
-        {node.short?.[locale] && <small>{node.short[locale]}</small>}
         {steps && <span className="map-mark">{steps}</span>}
       </span>
       <span id={`ft-${node.id}-line`} className="ft-line">
         {node.line[locale]}
       </span>
-      {words.length > 0 && (
-        <span className="ft-parts">
-          {words.map((word) => (
-            <span key={word}>{word}</span>
-          ))}
-        </span>
-      )}
     </button>
   );
 }
@@ -64,32 +56,22 @@ export function Features({
 }) {
   const { locale } = useSiteLocale();
   const { nodes } = useMapState();
-  const parts = new Map<string, string[]>();
-  for (const { kind, parent, short } of nodes.values())
-    if (kind === "part" && parent && short)
-      parts.set(parent, [...(parts.get(parent) ?? []), short[locale]]);
   return (
     <>
-      {groups.map((group, index) => {
-        const { title, line } = nodes.get(group.id)!;
-        return (
-          <section key={group.id} className="ft-group" aria-labelledby={`ft-${group.id}`}>
-            <header>
-              <h3 id={`ft-${group.id}`} data-group={index}>
-                {title[locale]}
-              </h3>
-              <p>{line[locale]}</p>
-            </header>
-            <ul>
-              {group.features.map(({ id }) => (
-                <li key={id}>
-                  <Tile node={nodes.get(id)!} words={parts.get(id) ?? []} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {groups.map((group, index) => (
+        <section key={group.id} className="ft-group" aria-labelledby={`ft-${group.id}`}>
+          <h3 id={`ft-${group.id}`} data-group={index}>
+            {nodes.get(group.id)!.title[locale]}
+          </h3>
+          <ul>
+            {group.features.map(({ id }) => (
+              <li key={id}>
+                <Tile node={nodes.get(id)!} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       <section className="ft-row" aria-labelledby="ft-first">
         <h3 id="ft-first">{S.map.first.title}</h3>
         <ol>

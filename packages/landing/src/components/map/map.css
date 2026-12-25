@@ -53,8 +53,8 @@
 .map-top {
   display: grid;
   align-items: center;
-  padding: 3rem 0;
-  gap: 1rem 2rem;
+  padding: 2.5rem 0;
+  gap: 0.75rem 2rem;
   grid-template-columns: minmax(0, 1fr) auto;
 }
 .map-ground {
@@ -151,7 +151,7 @@
   margin-top: 6rem;
 }
 .map-part > header {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1rem;
 }
 .map-part > header h2 {
   font-size: 1.5rem;
@@ -288,11 +288,6 @@
   font-weight: 600;
   line-height: 2rem;
   overflow-wrap: anywhere;
-}
-.map-detail h2 small {
-  color: var(--map-muted);
-  font-size: 0.9375rem;
-  font-weight: 400;
 }
 .map-detail h2 > svg {
   width: 1.5rem;

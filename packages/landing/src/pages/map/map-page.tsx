@@ -49,12 +49,12 @@ interface PlaceResult extends SiteSearchResult {
 type PartName = "features" | "runs" | "structure" | "takePart" | "know";
 
 function Part({ name, children }: { name: PartName; children: ReactNode }) {
-  const { title, line } = S.map[name];
+  const part: { title: string; line?: string } = S.map[name];
   return (
     <section id={name} className="map-part" aria-labelledby={`map-${name}`}>
       <header>
-        <h2 id={`map-${name}`}>{title}</h2>
-        <p>{line}</p>
+        <h2 id={`map-${name}`}>{part.title}</h2>
+        {part.line && <p>{part.line}</p>}
       </header>
       {children}
     </section>

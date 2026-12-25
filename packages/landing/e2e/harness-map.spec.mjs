@@ -32,19 +32,9 @@ const untidy = (page) =>
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      const row = parent.closest(".ft-parts")?.getBoundingClientRect();
-      for (const rect of range.getClientRects()) {
-        // A word that has no room in its row is left out whole.
-        if (row && rect.top >= row.bottom - 2) continue;
-        if (row && rect.right > row.right + 1) faults.push(`cut: ${node.data}`);
-        lines.push({ node, rect });
-      }
+      for (const rect of range.getClientRects()) lines.push({ node, rect });
       for (let at = parent; at !== root; at = at.parentElement)
-        if (
-          !at.matches(".ft-parts") &&
-          getComputedStyle(at).overflowX !== "visible" &&
-          at.scrollWidth > at.clientWidth + 1
-        )
+        if (getComputedStyle(at).overflowX !== "visible" && at.scrollWidth > at.clientWidth + 1)
           faults.push(`cut: ${node.data}`);
     }
     lines.sort((a, b) => a.rect.top - b.rect.top);
@@ -78,11 +68,16 @@ test("the page stands on the same edge as the navigation bar", async ({ page }) 
   }
 });
 
-test("the first screen shows two whole groups of features", async ({ page }) => {
+test("the first screen shows all sixteen features, each on one row under its name", async ({
+  page,
+}) => {
   for (const locale of ["zh", "en"]) {
     await open(page, "/map/", { locale });
-    const second = await features(page).locator(".ft-group").nth(1).boundingBox();
-    expect(second.y + second.height, locale).toBeLessThanOrEqual(900);
+    await expect(features(page).locator(".ft-tile")).toHaveCount(16);
+    const last = await features(page).locator(".ft-group").last().boundingBox();
+    expect(last.y + last.height, locale).toBeLessThanOrEqual(720);
+    for (const line of await features(page).locator(".ft-line").all())
+      expect((await line.boundingBox()).height, await line.innerText()).toBeLessThan(24);
   }
 });
 
