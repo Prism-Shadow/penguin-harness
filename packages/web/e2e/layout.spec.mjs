@@ -249,14 +249,24 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // --- Models page @390: must not overflow, text must not overlap ---
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/models`);
-  // The first provider's group is there; the others are behind "1 more group", each folded.
-  await page.getByRole("button", { name: /more groups?$/ }).click();
-  await page.getByRole("button", { name: /^Custom/ }).click();
-  const model = page.getByRole("article").getByRole("button", { name: "claude-4-8" });
+  // A phone has the list first, then the provider that is opened. Custom has a key, so it stands in
+  // view with what can be used.
+  const custom = page
+    .getByRole("region", { name: "Ready to use", exact: true })
+    .locator('[data-group="custom"] button');
+  await expect(custom).toBeVisible();
+  const fits = async (what) => {
+    const { scrollWidth, clientWidth } = await docWidths(page);
+    expect(scrollWidth, `${what} @390 no horizontal overflow`).toBeLessThanOrEqual(clientWidth);
+    expect(await textOverlaps(page), `${what} @390 no overlapping text`).toEqual([]);
+  };
+  await fits("the providers");
+  await custom.click();
+  const model = page
+    .locator('section[data-provider="custom"]')
+    .getByRole("button", { name: "claude-4-8", exact: true });
   await expect(model).toBeVisible();
-  d = await docWidths(page);
-  expect(d.scrollWidth, "models @390 no horizontal overflow").toBeLessThanOrEqual(d.clientWidth);
-  expect(await textOverlaps(page), "models @390 no overlapping text").toEqual([]);
+  await fits("a provider's models");
 
   // --- Model dialog: no field may invite the browser's saved login. The dialog's fields are
   // unowned (no <form>), so the browser groups them with the rest of the page and picks a
@@ -264,7 +274,7 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
   // the field above it. A password box has to say "new-password": Chrome and Safari ignore
   // autocomplete="off" there. ---
   await model.click();
-  const modelDialog = page.getByRole("dialog", { name: "Model settings" });
+  const modelDialog = page.getByRole("dialog", { name: "claude-4-8" });
   await expect(modelDialog.getByRole("textbox", { name: "API key" })).toBeVisible();
   const dialogFields = await modelDialog.locator("input").evaluateAll((inputs) =>
     inputs
@@ -352,41 +362,65 @@ test("layout: About says the running version with its date whole, at every width
   }
 });
 
-test("models: a group's header keeps its name and its actions at every width", async ({ page }) => {
+test("models: a provider keeps its name, its state and its actions at every width", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "modelwidthuser", P);
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.setViewportSize({ width: 900, height: 900 });
   await page.goto(`${BASE}/models`);
 
-  // At 900 px the desktop sidebar still stands, leaving only ~560 px for a group's header: the
-  // case of issue #294. A narrow row must never hide an action. TokenDance, not yet connected,
-  // says its state in words on the button that connects it (a grey dot alone would not read as
-  // a button); everything else is in the menu at the end.
-  const group = page.getByRole("button", { name: /^TokenDance\s*\d+ 个模型/ });
-  const connect = page.getByRole("button", { name: "未连接 · 连接 TokenDance", exact: true });
-  const more = page.getByRole("button", { name: "更多操作 TokenDance", exact: true });
-  await expect(group).toBeVisible();
+  // At 900 px the desktop sidebar still stands, and the list of providers beside it leaves the open
+  // one what is over: the case of issue #294. A narrow page must never hide an action. TokenDance,
+  // not yet connected, says so in words in the list, and has the ways to connect it right under its
+  // name; everything else is in the menu at the end.
+  const waiting = page.getByRole("region", { name: "还没有连接", exact: true });
+  const entry = waiting.locator('[data-group="tokendance"] button');
+  const provider = page.locator('section[data-provider="tokendance"]');
+  const more = provider.getByRole("button", { name: "更多操作 TokenDance", exact: true });
+  const parts = {
+    name: provider.getByRole("heading").getByText("TokenDance", { exact: true }),
+    more,
+    "sign in": provider.getByRole("button", { name: "登录", exact: true }),
+    key: provider.getByLabel("API 密钥", { exact: true }),
+    connect: provider.getByRole("button", { name: "连接", exact: true }),
+  };
+  await entry.click();
 
   for (const width of [320, 390, 900, 1180, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(connect, `the state in words @${width}`).toContainText("未连接");
-    const right = await page.getByRole("main").evaluate((el) => el.getBoundingClientRect().right);
-    let last = 0;
-    for (const [name, part] of Object.entries({ group, connect, more })) {
-      await expect(part, `${name} @${width}`).toBeVisible();
-      const box = await part.boundingBox();
-      expect(box.x + box.width, `${name} @${width} is on the page`).toBeLessThanOrEqual(right);
-      expect(box.x, `${name} @${width} is after what comes before it`).toBeGreaterThanOrEqual(last);
-      last = box.x;
-    }
-    await expect(group.getByText("TokenDance"), `the name @${width} is whole`).toBeVisible();
-    expect(await textOverlaps(page), `no overlapping text @${width}`).toEqual([]);
-    const d = await docWidths(page);
-    expect(d.scrollWidth, `no sideways scroll @${width}`).toBeLessThanOrEqual(d.clientWidth);
+    const fits = async (what, shown) => {
+      const right = await page.getByRole("main").evaluate((el) => el.getBoundingClientRect().right);
+      for (const [name, part] of Object.entries(shown)) {
+        await expect(part, `${name} @${width}`).toBeVisible();
+        const box = await part.boundingBox();
+        expect(box.x, `${name} @${width} is on the page`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${name} @${width} is on the page`).toBeLessThanOrEqual(right);
+        // As long as the words in it: nothing cut off its end.
+        const cut = await part.evaluate((el) => el.scrollWidth - el.clientWidth);
+        if (name !== "key") expect(cut, `${name} @${width} is whole`).toBeLessThanOrEqual(1);
+      }
+      expect(await textOverlaps(page), `${what} @${width}: no overlapping text`).toEqual([]);
+      const d = await docWidths(page);
+      expect(d.scrollWidth, `${what} @${width}: no sideways scroll`).toBeLessThanOrEqual(
+        d.clientWidth,
+      );
+    };
+    await fits("the provider", parts);
+    const [name, menu] = [await parts.name.boundingBox(), await more.boundingBox()];
+    expect(menu.x, `the menu @${width} is after the name`).toBeGreaterThanOrEqual(
+      name.x + name.width,
+    );
     await more.click();
     await expect(page.getByRole("menuitem", { name: "添加模型" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("menu")).toHaveCount(0);
+    // Where there is room for one of the two only, the list is one press back.
+    const back = page.locator('[data-slot="list-detail-back"]');
+    const alone = await back.isVisible();
+    if (alone) await back.click();
+    await fits("the list", { "the state in words": waiting.getByRole("heading"), entry });
+    if (alone) await entry.click();
   }
 });
 
@@ -713,9 +747,12 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   ).toHaveCSS("opacity", "1");
   // At 390 the line keeps the time and how long the turn took; the other readings leave it, and
   // the "…" at its end names every one of them.
-  await expect(footer.getByLabel("Elapsed", { exact: true }), "elapsed shown @390").toBeVisible();
+  // A reading is its value, then its name in words for a screen reader.
+  const readingOf = (name) => footer.getByText(name, { exact: true }).locator("..");
+  await expect(readingOf("Elapsed"), "elapsed shown @390").toBeVisible();
+  await expect(readingOf("Elapsed"), "elapsed says how long @390").toContainText(/\d+(\.\d+)?m?s/);
   for (const reading of ["Input tokens", "Output tokens", "Output TPS"]) {
-    const stat = footer.getByLabel(reading, { exact: true });
+    const stat = readingOf(reading);
     await expect(stat, `${reading} in DOM`).toHaveCount(1);
     await expect(stat, `${reading} hidden @390`).toBeHidden();
   }
