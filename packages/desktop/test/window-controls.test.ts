@@ -24,7 +24,7 @@ import type {
 } from "../src/window-controls.js";
 
 /** A window that records what was done to it and can raise its maximize events. */
-function fakeWindow({ maximized = false } = {}) {
+function fakeWindow({ maximized = false, fullScreen = false } = {}) {
   const sent: Array<[string, unknown]> = [];
   const listeners = new Map<string, Array<() => void>>();
   const window = {
@@ -32,9 +32,11 @@ function fakeWindow({ maximized = false } = {}) {
     sent,
     destroyed: false,
     maximized,
+    fullScreen,
     webContents: { send: (channel: string, value: unknown) => sent.push([channel, value]) },
     isDestroyed: () => window.destroyed,
     isMaximized: () => window.maximized,
+    isFullScreen: () => window.fullScreen,
     minimize: () => window.calls.push("minimize"),
     maximize: () => {
       window.calls.push("maximize");
@@ -43,6 +45,10 @@ function fakeWindow({ maximized = false } = {}) {
     unmaximize: () => {
       window.calls.push("unmaximize");
       window.maximized = false;
+    },
+    setFullScreen: (flag: boolean) => {
+      window.calls.push(`setFullScreen(${flag})`);
+      window.fullScreen = flag;
     },
     close: () => window.calls.push("close"),
     on: (event: string, listener: () => void) => {
@@ -96,6 +102,15 @@ describe("installWindowControls", () => {
     expect(window.calls).toEqual(["maximize", "unmaximize"]);
   });
 
+  it("exits full screen when toggleMaximize is clicked during F11 full screen", () => {
+    const window = fakeWindow({ fullScreen: true });
+    const { send, invoke } = setup(window);
+    expect(invoke(WINDOW_CONTROL_CHANNEL.isMaximized, window.webContents)).toBe(true);
+    send(WINDOW_CONTROL_CHANNEL.toggleMaximize, window.webContents);
+    expect(window.calls).toEqual(["setFullScreen(false)"]);
+    expect(invoke(WINDOW_CONTROL_CHANNEL.isMaximized, window.webContents)).toBe(false);
+  });
+
   it("tells its own page whether the window is maximized", () => {
     const window = fakeWindow({ maximized: true });
     const { invoke } = setup(window);
@@ -134,14 +149,21 @@ describe("installWindowControls", () => {
 });
 
 describe("reportMaximized", () => {
-  it("tells the page each time the window is maximized or restored", () => {
+  it("tells the page each time the window is maximized, full-screened, or restored", () => {
     const window = fakeWindow();
     reportMaximized(window);
     window.emit("maximize");
     window.emit("unmaximize");
+    window.emit("enter-full-screen");
+    window.emit("leave-full-screen");
+    window.maximized = true;
+    window.emit("leave-full-screen");
     expect(window.sent).toEqual([
       [WINDOW_CONTROL_CHANNEL.maximizedChanged, true],
       [WINDOW_CONTROL_CHANNEL.maximizedChanged, false],
+      [WINDOW_CONTROL_CHANNEL.maximizedChanged, true],
+      [WINDOW_CONTROL_CHANNEL.maximizedChanged, false],
+      [WINDOW_CONTROL_CHANNEL.maximizedChanged, true],
     ]);
   });
 
