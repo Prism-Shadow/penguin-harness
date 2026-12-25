@@ -14,6 +14,7 @@ import { badRequest } from "@prismshadow/penguin-library-http";
 import type { DraftWrite } from "@prismshadow/penguin-library-auth";
 import {
   DRAFT_KINDS,
+  DRAFT_OVER_MAX_TEXTS,
   DRAFT_VALUE_MAX_CHARS,
   DRAFTS_PATCH_MAX_ENTRIES,
   type DraftKind,
@@ -55,6 +56,21 @@ export function draftOwnerOf(key: string): DraftOwner | null {
   return owners[kind as DraftKind]();
 }
 
+/** The texts each draft may be written over, as the PATCH body names them. */
+function parseOver(over: unknown): Record<string, string[]> {
+  if (over === undefined) return {};
+  const isTexts = (v: unknown): v is string[] =>
+    Array.isArray(v) &&
+    v.length <= DRAFT_OVER_MAX_TEXTS &&
+    v.every((text) => typeof text === "string" && text.length <= DRAFT_VALUE_MAX_CHARS);
+  if (typeof over !== "object" || over === null || !Object.values(over).every(isTexts)) {
+    throw badRequest(
+      `over must be an object of draft key to at most ${DRAFT_OVER_MAX_TEXTS} texts.`,
+    );
+  }
+  return over as Record<string, string[]>;
+}
+
 /**
  * The writes a PATCH body asks for, validated whole before anything is stored: an unknown key, a
  * value that is not JSON-serializable or is too large, or too many entries reject the patch with
@@ -70,6 +86,7 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
   if (entries.length > DRAFTS_PATCH_MAX_ENTRIES) {
     throw badRequest(`drafts may carry at most ${DRAFTS_PATCH_MAX_ENTRIES} entries per request.`);
   }
+  const over = parseOver(body.over);
   return entries.map(([key, value]) => {
     const owner = draftOwnerOf(key);
     if (owner === null) {
@@ -77,13 +94,14 @@ export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
         `Draft key "${key.slice(0, 80)}" is not <kind>:<id> with a kind of ${DRAFT_KINDS.join(", ")}.`,
       );
     }
-    if (value === null) return { key, valueJson: null, ...owner };
+    const condition = Object.hasOwn(over, key) ? { over: over[key] } : {};
+    if (value === null) return { key, valueJson: null, ...owner, ...condition };
     const valueJson = JSON.stringify(value);
     // undefined, a function or a symbol stringify to undefined: nothing a browser could read back.
     if (typeof valueJson !== "string") throw badRequest(`Draft "${key}" is not a JSON value.`);
     if (valueJson.length > DRAFT_VALUE_MAX_CHARS) {
       throw badRequest(`Draft "${key}" is over ${DRAFT_VALUE_MAX_CHARS} characters of JSON.`);
     }
-    return { key, valueJson, ...owner };
+    return { key, valueJson, ...owner, ...condition };
   });
 }

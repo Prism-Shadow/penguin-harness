@@ -66,6 +66,7 @@ import type {
   PrefsResponse,
   BackgroundImagePutResponse,
   BackgroundImageResponse,
+  DraftsPatchResponse,
   DraftsResponse,
   ProjectsResponse,
   ProjectUpdateResponse,
@@ -302,7 +303,7 @@ router
   // The demo account holds no drafts and no background image: a frame keeps what it writes in
   // its own storage, which is all a demo needs, so the writes are accepted and not kept.
   .get("/api/me/drafts", (): DraftsResponse => ({ drafts: {} }))
-  .patch("/api/me/drafts", () => empty())
+  .patch("/api/me/drafts", (): DraftsPatchResponse => ({ kept: [] }))
   .get("/api/me/background-image", (): BackgroundImageResponse => ({ image: null, imageId: null }))
   .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }));
 

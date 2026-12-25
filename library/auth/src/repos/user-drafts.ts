@@ -6,6 +6,16 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { DraftWrite, StoredDraft, UserDraftsStore } from "../account-data.js";
 
+/** The words of a stored draft; "" for one that has none. */
+function textOf(valueJson: string): string {
+  try {
+    const { text } = (JSON.parse(valueJson) ?? {}) as { text?: unknown };
+    return typeof text === "string" ? text : "";
+  } catch {
+    return "";
+  }
+}
+
 @Component()
 export class UserDraftsRepo implements UserDraftsStore {
   @Use() private readonly db!: Db;
@@ -21,7 +31,8 @@ export class UserDraftsRepo implements UserDraftsStore {
     userId: string,
     writes: readonly DraftWrite[],
     bounds: { maxCount: number; maxChars: number },
-  ): void {
+  ): string[] {
+    const kept: string[] = [];
     const now = new Date().toISOString();
     this.db.exec("BEGIN IMMEDIATE");
     try {
@@ -35,12 +46,24 @@ export class UserDraftsRepo implements UserDraftsStore {
            updated_at = excluded.updated_at`,
       );
       const remove = this.db.prepare("DELETE FROM user_drafts WHERE user_id = ? AND draft_key = ?");
+      const stored = this.db.prepare(
+        "SELECT value_json FROM user_drafts WHERE user_id = ? AND draft_key = ?",
+      );
       for (const w of writes) {
+        if (w.over !== undefined) {
+          const row = stored.get(userId, w.key) as { value_json: string } | undefined;
+          const text = row === undefined ? "" : textOf(row.value_json);
+          if (text.trim() !== "" && !w.over.includes(text)) {
+            kept.push(w.key);
+            continue;
+          }
+        }
         if (w.valueJson === null) remove.run(userId, w.key);
         else upsert.run(userId, w.key, w.sessionId, w.projectId, w.valueJson, now);
       }
       this.evict(userId, new Set(writes.map((w) => w.key)), bounds);
       this.db.exec("COMMIT");
+      return kept;
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;

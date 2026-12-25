@@ -22,6 +22,9 @@ export type DraftKind = (typeof DRAFT_KINDS)[number];
 /** One draft's cap, in characters of its JSON text. */
 export const DRAFT_VALUE_MAX_CHARS = 256 * 1024;
 
+/** Texts one PATCH may name for a draft to be written over. */
+export const DRAFT_OVER_MAX_TEXTS = 10;
+
 /** Draft writes one PATCH may carry. */
 export const DRAFTS_PATCH_MAX_ENTRIES = 50;
 

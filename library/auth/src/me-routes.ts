@@ -198,6 +198,17 @@ export interface DraftsResponse {
  */
 export interface DraftsPatchRequest {
   drafts: Record<string, unknown>;
+  /**
+   * By key, the texts a draft may be written over. While the account holds other words under that
+   * key, from another device, they stay and this draft is not written.
+   */
+  over?: Record<string, string[]>;
+}
+
+/** PATCH /api/me/drafts's answer. */
+export interface DraftsPatchResponse {
+  /** The keys that kept the words the account holds (see {@link DraftsPatchRequest.over}). */
+  kept: string[];
 }
 
 /** GET /api/me/background-image. */
@@ -646,11 +657,11 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
   /** Writes and removes drafts together; past the account's bound, its oldest other drafts go. */
   app.patch("/drafts", async (c) => {
     const writes = deps.parseDraftsPatch(await readJson(c));
-    deps.draftsRepo.apply(c.var.user.userId, writes, {
+    const kept = deps.draftsRepo.apply(c.var.user.userId, writes, {
       maxCount: deps.draftsMaxCount,
       maxChars: deps.draftsMaxTotalChars,
     });
-    return c.body(null, 204);
+    return c.json({ kept } satisfies DraftsPatchResponse);
   });
 
   return app;
