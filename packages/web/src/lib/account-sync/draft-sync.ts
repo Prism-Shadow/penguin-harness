@@ -24,13 +24,17 @@ import type {
   DraftsPatchResponse,
   DraftsResponse,
 } from "@prismshadow/penguin-server/api";
-import { DRAFTS_PATCH_MAX_ENTRIES, DRAFT_VALUE_MAX_CHARS } from "@prismshadow/penguin-server/api";
+import {
+  DRAFTS_PATCH_MAX_ENTRIES,
+  DRAFT_VALUE_MAX_CHARS,
+  behindMessage,
+} from "@prismshadow/penguin-server/api";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { randomHex } from "../random-id";
 import { cacheEntries, noteAccountApplied, rawGet, rawSet } from "./cache";
 import { accountKeyOf, draftIn, draftsIn, placeOf, withDraft } from "./drafts";
-import { fieldsOf, isSame, joinDraft } from "./join-drafts";
+import { fieldsOf, isSame, joinDraft, textOf } from "./join-drafts";
 
 /** Where the message of an unanswered send went, to ask for it should the account not know. */
 export interface PostedTo {
@@ -316,7 +320,15 @@ export class DraftSync {
     // What the account's words began from: the last save of this browser that it took.
     const took = tries.find(({ name }) => name === mine?.try);
     const isNext = state !== undefined && seen?.at?.chain === state.chain;
-    const was = took !== undefined ? took.draft : isNext ? seen!.was : undefined;
+    const before = took !== undefined ? took.draft : isNext ? seen!.was : undefined;
+    // Compared without the words the account has taken out, which nobody rewrote: what is left
+    // there has an id of its own.
+    const isIn = (box: unknown, { id, text }: Message): boolean =>
+      textOf(boxOf(key, box)).startsWith(text) && idIn(key, held) !== id;
+    const was = gone.reduce(
+      (box, message) => (isIn(box, message) ? withoutMessage(key, box, message) : box),
+      before,
+    );
     const cached = this.cached(key);
     // Written over by an earlier version, which knew nothing of what this browser had saved.
     const isBlind = held !== null && state?.over !== undefined && state.over === seen?.at?.chain;
@@ -549,7 +561,12 @@ const idIn = (key: string, draft: unknown): unknown => fieldsOf(boxOf(key, draft
 /** `draft` without the message, when it is the one that was written in. */
 function withoutMessage(key: string, draft: unknown, { id, text }: Message): unknown {
   if (idIn(key, draft) !== id) return draft;
-  return joinDraft(key, isParked(key) ? { draft: { text } } : { text }, null, draft);
+  const own = fieldsOf(boxOf(key, draft));
+  const box = { ...own, text: behindMessage(textOf(own), text) };
+  const [was, mine] = isParked(key)
+    ? [{ draft: { text } }, { ...fieldsOf(draft), draft: box }]
+    : [{ text }, box];
+  return joinDraft(key, was, null, mine);
 }
 
 /** A message on its way out of a draft. */
