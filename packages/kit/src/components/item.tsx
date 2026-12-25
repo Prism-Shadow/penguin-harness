@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { ChevronRightIcon } from "lucide-react"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -104,7 +105,8 @@ const itemVariants = cva(
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
  * and reads as a card (a ticket on a board): it takes Card's interactive recipe, the ring
- * at rest and the hover wash under the pointer.
+ * at rest and the hover wash under the pointer. `data-disabled` dims its text, and
+ * `data-highlight`, set for a moment, rings the row that a link or a search result led to.
  */
 function Item({
   className,
@@ -252,7 +254,33 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
   )
 }
 
-const ItemActions = part("div", "pk-item-actions", "flex items-center")
+/**
+ * The row's controls, at its end. In a narrow InsetGroup they go under the text; `beside` keeps a
+ * short button at the row's end there too.
+ */
+function ItemActions({ beside, className, ...props }: React.ComponentProps<"div"> & { beside?: boolean }) {
+  return (
+    <div
+      data-slot="item-actions"
+      data-beside={beside ? "" : undefined}
+      className={cn("pk-item-actions flex items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The end of a row that only leads somewhere (the whole Item is the link): the count or the date
+ * given as children, then an arrow. It stays beside the text at every width.
+ */
+function ItemNext({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div data-slot="item-next" className={cn("pk-item-next", className)} {...props}>
+      {children}
+      <ChevronRightIcon aria-hidden className="rtl:-scale-x-100" />
+    </div>
+  )
+}
 
 const ItemHeader = part("div", "pk-item-header", "flex basis-full items-center justify-between")
 
@@ -264,6 +292,7 @@ export {
   ItemMedia,
   ItemContent,
   ItemActions,
+  ItemNext,
   ItemGroup,
   ItemSeparator,
   ItemTitle,

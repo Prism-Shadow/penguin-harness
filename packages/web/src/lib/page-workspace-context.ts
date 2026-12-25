@@ -9,6 +9,7 @@
  * only an edit to this file can evaluate it again.
  */
 import { createContext, useContext } from "react";
+import type { Location } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type { OpenPage, PageLayout } from "./page-layout";
 
@@ -70,6 +71,24 @@ export interface Workspace {
   ): void;
   openFromAppCenter(page: OpenPage, replace?: boolean): boolean;
   separate(page: OpenPage): void;
+}
+
+/** What an entry of the history says of an app in full screen: enough to stand there again. */
+export interface FullScreenEntry {
+  state: Record<string, string>;
+  /** The address the browser shows instead of the entry's own. */
+  mask?: string;
+}
+
+/** What this location says of an app in full screen; null where none is. */
+export function fullScreenEntry(location: Location): FullScreenEntry | null {
+  const said = (location.state ?? {}) as Record<string, unknown>;
+  const state: Record<string, string> = {};
+  for (const key of ["nativeAppFullScreen", "windowFullScreen", "returnTo"])
+    if (typeof said[key] === "string") state[key] = said[key];
+  if (!("nativeAppFullScreen" in state) && !("windowFullScreen" in state)) return null;
+  const { mask } = location;
+  return mask ? { state, mask: mask.pathname + mask.search + mask.hash } : { state };
 }
 
 export const PageWorkspaceContext = createContext<Workspace | null>(null);

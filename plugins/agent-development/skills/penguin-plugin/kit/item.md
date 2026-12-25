@@ -2,13 +2,14 @@
 
 A row with media, a title, a description and actions.
 
-Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`.
+Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemNext`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`.
 
 ## Props
 
 - **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`
 - **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
 - **ItemMedia** `variant?: "default" | "icon" | "image"`
+- **ItemActions** `beside?: boolean`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
 - **ItemTitle** `lines?: 1 | 2`
 
@@ -23,6 +24,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -60,6 +62,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 

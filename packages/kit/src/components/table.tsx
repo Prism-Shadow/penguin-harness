@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { useSwapAnimation } from "../lib/presence"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -62,12 +64,21 @@ function TableFooter(p: React.ComponentProps<"tfoot">) {
   )
 }
 
-function TableRow(p: React.ComponentProps<"tr">) {
-  const { className, ...props } = p
+function TableRow(p: React.ComponentProps<"tr"> & {
+  /** While rows are dragged: the line where the one in the hand would land, at this row's edge. */
+  drop?: "before" | "after" | undefined
+  /** The row in the hand: how far it has followed the pointer, in px. It stands above the others. */
+  dragBy?: number | undefined
+}) {
+  const { className, drop, dragBy, style, ...props } = p
+  const dragging = dragBy !== undefined
   return (
     <tr
       data-slot="table-row"
-      className={cn("pk-table-row has-aria-expanded:bg-muted/50", className)}
+      data-drop={drop}
+      data-dragging={dragging || undefined}
+      className={cn("pk-table-row has-aria-expanded:bg-muted/50", dragging && "relative z-raised", className)}
+      style={dragging ? { ...style, transform: `translateY(${dragBy}px)` } : style}
       {...props}
     />
   )
@@ -95,6 +106,26 @@ function TableCell(p: React.ComponentProps<"td">) {
   )
 }
 
+/**
+ * What a row opens, as a button or a link (`render={<a href="…" />}`) with the row's name in it: it
+ * covers the whole row, so a press anywhere opens it. What a cell adds of its own (a note on hover, a
+ * menu) takes `relative` to lie over it.
+ */
+function TableRowButton({ className, render, ...props }: useRender.ComponentProps<"button">) {
+  return useRender({
+    defaultTagName: "button",
+    render,
+    props: mergeProps<"button">(
+      {
+        ...(render ? {} : { type: "button" as const }),
+        className: cn("pk-table-row-button text-start outline-none after:absolute after:inset-0 after:content-['']", className),
+      },
+      props
+    ),
+    state: { slot: "table-row-button" },
+  })
+}
+
 function TableCaption({
   className,
   ...props
@@ -116,5 +147,6 @@ export {
   TableHead,
   TableRow,
   TableCell,
+  TableRowButton,
   TableCaption,
 }

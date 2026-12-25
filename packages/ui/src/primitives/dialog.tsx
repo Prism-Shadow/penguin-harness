@@ -336,7 +336,12 @@ dialogBoundaryTypes.add(DialogContent);
 export function DialogBody({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   const baseClass = "max-h-[70vh] overflow-y-auto px-4 py-4";
   return (
-    <div data-slot="body" className={className ? cn(baseClass, className) : baseClass} {...rest}>
+    <div
+      data-slot="body"
+      data-dialog-body=""
+      className={className ? cn(baseClass, className) : baseClass}
+      {...rest}
+    >
       {children}
     </div>
   );

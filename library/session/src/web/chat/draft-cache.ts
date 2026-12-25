@@ -89,20 +89,14 @@ export interface DraftCache {
 }
 
 /**
- * A message whose answer is not in yet, with the draft it leaves. The server may have it by now: a
- * page that finds this mark in a draft asks what became of the message before the text in the box
- * can be sent a second time (sent-draft.ts).
+ * A message whose answer is not in yet, kept with the draft it leaves. The server may have it by
+ * now: a page that finds this mark in a draft asks what became of the message before the text in
+ * the box can be sent a second time (sent-draft.ts).
  */
 export interface SendingMark {
-  /**
-   * It is this browser's alone: the account takes the words out by itself, and is not told
-   * (lib/account-sync/drafts.ts). A mark without it is one a build up to 0.2.23 put on the account,
-   * and stays there until somebody has looked for its message; it can go in 0.3.0.
-   */
-  isHere?: true;
   /** When it was sent (ISO), which also names it: two drafts can hold the same text. */
   sentAt: string;
-  /** What it takes from the draft: "" once those words were changed, or are out of it. */
+  /** What it takes from the draft. */
   text: string;
   skills?: string[];
   /** The staged images and files it carries, by the ids they are kept under in this browser. */
@@ -152,11 +146,9 @@ function parseModelRef(value: unknown): { provider: string; modelId: string } | 
 function parseSending(value: unknown): SendingMark | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const o = value as Record<string, unknown>;
-  const { isHere, sentAt, text, skills, attachments, goal, to } = o;
-  const { machineId, key, body, after, already } = o;
+  const { sentAt, text, skills, attachments, goal, to, machineId, key, body, after, already } = o;
   if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
   return {
-    ...(isHere === true ? { isHere } : {}),
     sentAt,
     text,
     ...(Array.isArray(skills) ? { skills: skills.filter((s) => typeof s === "string") } : {}),
@@ -264,15 +256,6 @@ export function saveDraft(
     storage.setItem(key, JSON.stringify(draft));
   } catch {
     /* Write fails under quota limits/private browsing: draft cache is best-effort */
-  }
-}
-
-/** What stands under `key`, as JSON text; null for nothing. */
-export function storedDraft(key: string): string | null {
-  try {
-    return syncedStorage.getItem(key);
-  } catch {
-    return null;
   }
 }
 

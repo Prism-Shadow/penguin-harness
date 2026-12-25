@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Toggle`, `toggleVariants`.
 
 ## Props
 
-- **Toggle** `pressed?: boolean`, `defaultPressed?: boolean`, `disabled?: boolean`, `onPressedChange?`, `value?: string`, `variant?: "default" | "outline"`, `size?: "default" | "lg" | "sm"`
+- **Toggle** `pressed?: boolean`, `defaultPressed?: boolean`, `disabled?: boolean`, `onPressedChange?`, `value?: string`, `variant?: "default" | "outline"`, `size?: "default" | "lg" | "sm"`, `filled?: boolean`
 
 ## Usage
 

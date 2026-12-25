@@ -89,6 +89,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
 
   // The modal is a headed card; its fields are named by their labels (hint text included).
   await expect(page.getByRole("heading", { name: "新建组织" })).toBeVisible();
+  // The id is made from the name; this one is written, under Details.
+  await page.getByRole("button", { name: "详细", exact: true }).click();
   await page.getByRole("textbox", { name: /^组织 id/ }).fill(ORG);
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Plugin Marketplace");
   await page.getByRole("textbox", { name: /^使命/ }).fill(MISSION);
@@ -416,8 +418,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.getByRole("button", { name: "新建频道", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "新建频道" })).toBeVisible();
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Site launch");
-  // The id is made from the name; this one is written, under its own heading.
-  await page.getByRole("button", { name: "自定频道 id" }).click();
+  // The id is made from the name; this one is written, under Details.
+  await page.getByRole("button", { name: "详细", exact: true }).click();
   await page.getByRole("textbox", { name: /^频道 id/ }).fill("site");
   await page.getByRole("textbox", { name: /^主题/ }).fill("站点从零到上线的一切");
   await page.getByRole("button", { name: "创建", exact: true }).click();

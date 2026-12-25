@@ -65,7 +65,7 @@ it("gives a new company the money that was typed", async () => {
   const form = h(CreateOrganizationDialog, { open: true, onClose: () => {}, onCreated });
   await inApp(form);
   await waitFor(() => field(en.company.ceoBudget).value === "700");
-  await type(field(en.company.orgId), "zeta");
+  await type(field(en.company.displayName), "Zeta");
   await type(field(en.company.mission), "Ship the site");
   await type(field(en.company.ceoBudget), "1400");
   await run(() => chooseCurrency("USD"));

@@ -28,6 +28,7 @@ import type { MachineInfo, MachinesResponse, MeResponse } from "@prismshadow/pen
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { mount, run, settle, unmountAll, waitFor, waitForMotion } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
+import { zh } from "../src/lib/strings";
 
 const PROJECTS = ["alpha", "beta"] as const;
 type ProjectId = (typeof PROJECTS)[number];
@@ -238,7 +239,9 @@ describe("the machines account", () => {
     const account = await mountAccount();
     server.refuse();
     await account.changed();
-    expect(account.shown()).toBe("settled alpha-box The machine list could not be read. [Report]");
+    expect(account.shown()).toBe(
+      `settled alpha-box The machine list could not be read. ${zh.report.action}`,
+    );
   });
 
   it("reads nothing for a member, and is settled at once", async () => {

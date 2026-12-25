@@ -190,8 +190,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Two machines, or this is the check everybody waits for.
-        machine: [1, 2]
+        # Three machines, sixteen minutes of specs each: this is the check everybody waits for.
+        machine: [1, 2, 3]
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
     steps:
@@ -204,7 +204,7 @@ jobs:
         run: node scripts/ci-specs-only.mjs || true
       - name: Which specs run here
         run: |
-          specs=$(node packages/web/e2e/owner-sees.mjs ${{ matrix.machine }}/2 $SPECS_ONLY)
+          specs=$(node packages/web/e2e/owner-sees.mjs ${{ matrix.machine }}/3 $SPECS_ONLY)
           # Only a branch of a few specs may leave a machine without any.
           [ -n "$specs$SPECS_ONLY" ] || exit 1
           echo "SPECS=$specs" >> "$GITHUB_ENV"
@@ -254,12 +254,14 @@ jobs:
       # keyboard. The list, with what a red spec means and which known faults are being repaired
       # where, is packages/web/e2e/owner-sees.mjs; the run's summary says what broke in its words.
       # The whole of packages/web/e2e runs on main's nightly only.
+      # The limit is for a spec that hangs: one ran into its own 15 minutes, then its repeat did, and the
+      # job took 55. The job is red then, and its summary names the test that hung and those without a turn.
       - name: Look at the app as a person does
         if: env.SPECS != ''
         env:
           SKIP_BUILD: "1"
         run: |
-          pnpm --filter @prismshadow/penguin-web test:e2e $SPECS --retries=1 --trace=on-first-retry --reporter=list,./e2e/owner-sees-reporter.mjs
+          pnpm --filter @prismshadow/penguin-web test:e2e $SPECS --retries=1 --global-timeout=1260000 --trace=on-first-retry --reporter=list,./e2e/owner-sees-reporter.mjs
 
       - name: Preserve what the browser showed
         if: ${{ !cancelled() && env.SPECS != '' }}

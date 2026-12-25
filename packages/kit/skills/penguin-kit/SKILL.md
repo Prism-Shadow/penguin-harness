@@ -268,6 +268,9 @@ Reference: [references/forms.md](references/forms.md)
 - **Combobox** ([combobox](references/forms.md#combobox)): A field that filters a long list as the person types, such as models or machines.
 - **Checkbox** ([checkbox](references/forms.md#checkbox)): Turns one option on or off, or picks several from a list.
 - **Radio Group** ([radio-group](references/forms.md#radio-group)): Pick exactly one of a few options that should all stay in view.
+- **Picture Choice** ([picture-choice](references/forms.md#picture-choice)): A choice made by its picture, such as a theme, a typeface or a background.
+- **Alignment Picker** ([alignment-picker](references/forms.md#alignment-picker)): Nine points to choose where a picture stands in its box.
+- **Option List** ([option-list](references/forms.md#option-list)): Answers to pick from, one to a full-width row, in a card that asks something.
 - **Switch** ([switch](references/forms.md#switch)): Turns a setting on or off, and the change takes effect at once.
 - **Slider** ([slider](references/forms.md#slider)): Set a number in a range by dragging, such as volume or temperature.
 - **Input OTP** ([input-otp](references/forms.md#input-otp)): One box per character for a code, with paste.
@@ -300,18 +303,22 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
 - **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.
 - **Stat** ([stat](references/data-display.md#stat)): One reading, such as a count, a spend or a duration, with its label and a line of detail.
+- **Sparkline** ([sparkline](references/data-display.md#sparkline)): How one figure moved lately, as a line with no axis.
+- **Clock Face** ([clock-face](references/data-display.md#clock-face)): A dial that shows a time of day.
 - **Animated Number** ([animated-number](references/data-display.md#animated-number)): A number that counts to its new value when it changes.
 - **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has run, its final duration, or the time until it runs again.
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
 - **Org Chart** ([org-chart](references/data-display.md#org-chart)): Who reports to whom, as boxes joined by lines, fitted to any width.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
+- **Icon Text** ([icon-text](references/data-display.md#icon-text)): An icon with a few words or a figure beside it: a count, a link out, a reason.
 - **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
 - **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.
+- **Keep Room** ([keep-room](references/data-display.md#keep-room)): Shows a value in the room of its widest version, so nothing beside it moves.
 
 ### Feedback
 
@@ -364,6 +371,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Toc** ([toc](references/navigation.md#toc)): A page’s table of contents that follows the section being read.
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
 - **Destination Grid** ([destination-grid](references/navigation.md#destination-grid)): Large cards for the places a person goes to, an app library’s grid.
+- **List Detail** ([list-detail](references/navigation.md#list-detail)): A list of places and the chosen one beside it, or one of the two on a narrow page.
 
 ### Content
 

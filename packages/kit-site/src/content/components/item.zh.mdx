@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:dad4b1ac798f */}
+{/* en: sha256:3b138b033059 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -27,6 +27,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -64,6 +65,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -123,7 +125,7 @@ ItemGroup
 
 ## 链接 \{#link\}
 
-用 `render` 属性把条目渲染成链接，悬停和焦点状态会作用在链接元素上。
+用 `render` 属性把条目渲染成链接；在原处打开内容时渲染成 `<button>`。悬停、按下和焦点状态都是自带的，不用自己再加 `hover:bg-…`。
 
 <ComponentPreview name="item-link" />
 
@@ -161,6 +163,8 @@ ItemGroup
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
+
+`data-disabled` 让这一行的文字变淡。链接或搜索结果把人带到某一行时，短暂设置 `data-highlight`，给它加一圈轮廓。
 
 ### ItemButton
 
@@ -252,10 +256,25 @@ ItemGroup
 
 放操作按钮或其他交互元素的容器。操作换行到文字下方时，仍然靠末端对齐。
 
+在较窄的 [Inset Group](/docs/components/inset-group) 里，控件会移到文字下方。按钮很短时设置 `beside`，让它留在行尾。
+
 ```tsx
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
+```
+
+### ItemNext
+
+只负责跳转的行的末端：一个箭头，箭头前可放数量或日期。整个 Item 就是链接，行里不再放按钮。
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
 ```
 
 ### ItemHeader

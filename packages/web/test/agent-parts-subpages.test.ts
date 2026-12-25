@@ -4,7 +4,7 @@
  * (the agents feature's plugins-tab.tsx with agent-skills.tsx, agent-hooks.tsx and
  * agent-workbenches.tsx): one kind each, a plugin's parts and the user's own in one list.
  *
- * - Given an old `?tab=hooks` address, the Plugins tab is selected on its Hooks sub-page: the hook
+ * - Given an old `?tab=hooks` address, the Plugins part opens on its Hooks sub-page: the hook
  *   package is listed with the mark of the plugin that installed it, "Enable hooks" is shown, and
  *   neither a Skill row nor "Enable skills" is.
  * - Given `?tab=skills`, the plugin's Skill carries the mark naming Charts and the user's own
@@ -89,8 +89,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
       at: `${PAGE}?tab=hooks`,
       ready: () => hasButton(MORE("charts")),
     });
-    const selected = document.querySelector('[role="tab"][aria-selected="true"]');
-    expect(selected?.textContent).toBe(en.agent.tabPlugins);
+    expect(document.querySelector("h1")?.textContent).toBe(en.agent.tabPlugins);
     expect(subPageButton(en.agentPlugins.subPages.hooks).getAttribute("aria-checked")).toBe("true");
     expect(markOf(rowOf("charts"))).not.toBeNull();
     expect(switchNamed(en.hooks.injection.enable)).toBeDefined();
