@@ -117,7 +117,7 @@
 @source inline("[&>svg]:size-3.5");
 @source inline("[&>svg]:size-4");
 @source inline("[&>svg]:text-muted-foreground");
-@source inline("[&>svg]:text-warning");
+@source inline("[&>svg]:text-warning-mark");
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
 @source inline("[&>svg]:w-3.5");
