@@ -517,7 +517,7 @@ export function OverviewPage() {
 
   const alerts = groupAlerts(detail.alerts);
   const rowsOf = (rows: readonly InboxRow[]) => (
-    <GlideHighlight render={<ItemGroup className="gap-1" />}>
+    <GlideHighlight render={<ItemGroup flush className="gap-1" />}>
       {rows.map((row) => {
         const Icon = INBOX_ICON[row.category];
         return (
@@ -603,7 +603,7 @@ export function OverviewPage() {
           {today.entries.length > 0 && (
             <OrgSection title={S.company.overview.today}>
               <div className="flex flex-col items-start gap-2">
-                <ItemGroup className="gap-1">
+                <ItemGroup flush className="gap-1">
                   {today.entries.slice(0, TIMELINE_ROWS).map((entry) => (
                     <OverviewRow
                       key={entry.key}
