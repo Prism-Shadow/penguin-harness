@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:28556f4d9e05 */}
+{/* en: sha256:95025d1af2b5 */}
 
 <ComponentPreview name="app-shell-demo" type="block" />
 
@@ -97,6 +97,16 @@ SidebarProvider
 
 主栏绘制在旁边的侧边栏之上，所以纸面的阴影在靠侧边栏的那条边上也落在侧边栏上，和其他三条边一样。
 
+### 并列面板 \{#panes\}
+
+`variant="panes"` 让侧边栏和页面成为并列的两个表面，都从窗口顶部一直到底部。两者之间有一条线，页面的顶栏下面也有一条线。收起侧边栏后，页面的表面会占满整个窗口，图标那一列也包括在内。
+
+<ComponentPreview name="app-shell-panes" type="block" />
+
+在 `AppShellBody` 的最前面放一个 `AppShellSurface`，在 `Sidebar` 后面再放一个带 `whole` 的。在外壳上用 `--shell-row` 给出顶栏的高度，侧边栏从它下面开始。`--shell-line` 是这些线的颜色，Dock 的边线也可以用它。
+
+窗口用了用户自己的背景图时，给外壳加上 `data-wallpaper`：页面变成透明，图片就是它的表面。
+
 ### 不用标题栏 \{#without-a-title-bar\}
 
 桌面窗口可以不放 `TitleBar`，改用页面自己的顶栏：横跨整个窗口的一条细栏，放窗口控件、侧边栏按钮、页面标题和操作，同时负责拖动窗口。给一个容器加 `data-window-drag`，它就能拖动窗口，里面的按钮、链接和输入框仍可点击。
@@ -129,7 +139,17 @@ SidebarProvider
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `variant` | `"flat" \| "sheet"` | `"flat"` | `flat` 用分隔线把主栏和侧边栏、标题栏隔开。`sheet` 把主栏作为浮起的纸面叠在底层框架上。 |
+| `variant` | `"flat" \| "sheet" \| "panes"` | `"flat"` | `flat` 用分隔线把主栏和侧边栏、标题栏隔开。`sheet` 把主栏作为浮起的纸面叠在底层框架上。`panes` 让它作为单独的表面与侧边栏并列，一直到窗口顶部。 |
+
+使用 `panes` 时，外壳用 `data-sidebar` 标出侧边栏的状态。页面单独显示、没有侧边栏和顶栏时，自己把它设为 `none`。
+
+### AppShellSurface \{#appshellsurface\}
+
+`panes` 外壳的两个表面，画在各栏下面。它们不放内容，宽度达到 768px 时才显示。接受 `div` 的 props。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `whole` | `boolean` | `false` | 侧边栏收起后整个窗口的表面。 |
 
 ### AppShellBody \{#appshellbody\}
 

@@ -63,13 +63,6 @@
   --shadow-64: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
   --shadow-lift: 0 4px 20px color-mix(in srgb, var(--shadow-key) 36%, transparent);
   --shadow-sheet: 0 0 2px var(--shadow-ambient-soft), 0 1px 2px var(--shadow-key-soft);
-  /* Lines drawn as shadows, where a border would take room or belong to a neighbour: a table's
-     rules, the handle of the colour picker, a swatch under the pointer and the chosen one. */
-  --shadow-rule-b: inset 0 -1px 0 var(--border);
-  --shadow-rule-t: inset 0 1px 0 var(--border);
-  --shadow-handle: 0 0 0 1px var(--picker-handle-shadow), 0 1px 3px var(--picker-handle-shadow);
-  --shadow-swatch: 0 0 0 2px var(--background), 0 0 0 3px var(--input);
-  --shadow-swatch-checked: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground);
   /* Tailwind's names, kept working as aliases (spelled out, not var(--shadow-N), so the colours
      resolve on the element). xs/2xs = 2, sm = 4, md = 16, lg = 28, xl/2xl = 64. */
   --shadow-2xs: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
@@ -95,6 +88,13 @@
   --spacing-touch: 40px;
   /* The rim round a control that lies in another: whole pixels at any spacing unit. */
   --spacing-rim: 3px;
+  /* Lines drawn as shadows, where a border would take room or belong to a neighbour: a table's
+     rules, the handle of the colour picker, a swatch under the pointer and the chosen one. */
+  --shadow-rule-b: inset 0 -1px 0 var(--border);
+  --shadow-rule-t: inset 0 1px 0 var(--border);
+  --shadow-handle: 0 0 0 1px var(--picker-handle-shadow), 0 1px 3px var(--picker-handle-shadow);
+  --shadow-swatch: 0 0 0 2px var(--background), 0 0 0 3px var(--input);
+  --shadow-swatch-checked: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground);
   /* A box to tick keeps its corner in every theme: a rounder one would look like a radio. */
   --radius-mark: 4px;
   --font-sans: var(--font-sans);

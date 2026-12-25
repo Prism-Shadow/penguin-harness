@@ -7,7 +7,7 @@
  * - And a request that fails keeps the words and the reference images for another try.
  * - And a picture taken as a reference goes with the next description, beside the words there are.
  * - And what a person wrote over a brief, or in a new one, is there again when they come back, and so
- *   is a picture they took as a reference before the brief's own references were read.
+ *   is a picture they took, or a file they added, before the brief's own references were read.
  * - And one of several pictures shows its buttons under the mouse and under the keyboard's focus,
  *   and on a touch screen each shows them all the time.
  * - And the history begins with the second brief; one without a picture says so.
@@ -286,6 +286,47 @@ test("a picture taken before the brief's own references are read is never lost",
   await expect(staged).toHaveCount(0);
   await past.getByRole("button", { name: /灯塔 2/ }).click();
   await expect(staged).toHaveText(["第 1 张参考图", "第 2 张参考图"]);
+  await frame.getByRole("button", { name: "生成图像" }).click();
+  await expect.poll(() => world.sent.length).toBe(1);
+  expect(world.sent[0].references).toHaveLength(2);
+});
+
+test("a file added before the brief's own references are read is never lost", async ({ page }) => {
+  let read;
+  const world = {
+    jobs: [briefOf(2, { references: [{ name: "own.png", mimeType: "image/png" }] }), briefOf(1)],
+    reading: new Promise((done) => (read = done)),
+  };
+  const frame = await open(page, world);
+  const past = frame.getByRole("navigation", { name: "历史记录" });
+  const away = async () => {
+    await past.getByRole("button", { name: /灯塔 1/ }).click();
+    await expect(words(frame)).toHaveValue("灯塔 1");
+    await expect(frame.getByText("buoy.png")).toHaveCount(0);
+    await past.getByRole("button", { name: /灯塔 2/ }).click();
+    await expect(words(frame)).toHaveValue("灯塔 2");
+  };
+  await expect(words(frame)).toHaveValue("灯塔 2", { timeout: 60_000 });
+  // Dropped anywhere on the page, as from the Finder.
+  const dropped = await frame.locator("body").evaluateHandle((_, data) => {
+    const all = new DataTransfer();
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    all.items.add(new File([bytes], "buoy.png", { type: "image/png" }));
+    return all;
+  }, PNG.toString("base64"));
+  await frame.locator("body").dispatchEvent("dragover", { dataTransfer: dropped });
+  await frame.locator("body").dispatchEvent("drop", { dataTransfer: dropped });
+  await expect(frame.getByText("buoy.png")).toHaveCount(1);
+
+  await away();
+  await expect(frame.getByText("buoy.png")).toHaveCount(1);
+  read();
+  await expect(frame.getByText("第 1 张参考图")).toHaveCount(1);
+  await expect(frame.getByText("buoy.png")).toHaveCount(1);
+
+  // And once only, also after another brief was opened in between.
+  await away();
+  await expect(frame.getByText("buoy.png")).toHaveCount(1);
   await frame.getByRole("button", { name: "生成图像" }).click();
   await expect.poll(() => world.sent.length).toBe(1);
   expect(world.sent[0].references).toHaveLength(2);
