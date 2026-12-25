@@ -673,6 +673,7 @@ export const en: Strings = {
     closeTab: "Close panel",
     closeOtherTabs: "Close other panels",
     hideDock: "Hide sidebar",
+    openOnRight: "Open on the right",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
     moveAllToRight: "Move whole panel to the right",

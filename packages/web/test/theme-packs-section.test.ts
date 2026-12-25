@@ -48,6 +48,7 @@ import {
 } from "./helpers/dom";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 import { SignedIn } from "./helpers/signed-in";
+import { hearToasts } from "./helpers/toasts";
 
 const T = en.settings.themePacks;
 /** The built-in packs' names as the screen shows them, in the order every theme list puts first. */
@@ -185,7 +186,9 @@ const nameOf = (radio: Element) =>
 /** The pack rows' names, in order: the text the row's name line shows. */
 const rowNames = () =>
   [...document.querySelectorAll<HTMLElement>("[data-pack-id]")].map((el) => el.textContent);
-const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
+let said: ReturnType<typeof hearToasts>;
+/** Its own toasts, and those of a failed request, which go the older way. */
+const toasts = () => [...said, ...toastStore.getState().items.map((t) => [t.kind, t.text])];
 const zip = (bytes = 4) =>
   new File([new Uint8Array(bytes)], "ink.zip", { type: "application/zip" });
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]');
@@ -195,6 +198,7 @@ describe("theme packs in Settings", () => {
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
     toastStore.setState({ items: [] });
+    said = hearToasts();
     localStorage.setItem("penguin.lang", "en");
     vi.stubGlobal("matchMedia", () => ({
       matches: false,

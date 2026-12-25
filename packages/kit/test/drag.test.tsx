@@ -20,7 +20,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { DragRoom, useDrag, type DragOptions } from "../src"
-import { edgeScrollStep } from "../src/lib/drag"
+import { edgeScrollStep, restRect } from "../src/lib/drag"
 
 declare global {
   // eslint-disable-next-line no-var
@@ -350,4 +350,15 @@ describe("DragRoom", () => {
     room.open(0)
     expect(moved()).toEqual(["0px 24px", "0px 24px", "0px -68px"])
   })
+})
+
+it("finds where a part of a row rests while the row itself is moved", () => {
+  const [row, part] = [document.createElement("li"), document.createElement("button")]
+  row.append(part)
+  host.append(row)
+  row.style.translate = "0px 94px"
+  part.style.translate = "3px"
+  part.getBoundingClientRect = () => new DOMRect(13, 134, 80, 20)
+  expect(restRect(part)).toMatchObject({ x: 10, y: 134 })
+  expect(restRect(part, row)).toMatchObject({ x: 10, y: 40, width: 80, height: 20 })
 })

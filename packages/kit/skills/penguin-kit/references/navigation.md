@@ -702,7 +702,7 @@ import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-k
 
 A list people put in order by dragging, or from the keyboard.
 
-- Exports: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`, `SortableDropLine`
+- Exports: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`
 - Full page, every example's source inline: `/docs/components/sortable-list.md` on the kit site
 
 ### Usage

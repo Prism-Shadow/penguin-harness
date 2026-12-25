@@ -15,9 +15,9 @@ import {
   FileUpload,
   PictureChoiceAdd,
   PictureChoiceMedia,
+  toast,
   useFileUpload,
 } from "@prismshadow/penguin-kit";
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
 import {
   OWN_THEMES_MAX,
@@ -94,7 +94,7 @@ export const OwnThemeTile = memo(function OwnThemeTile({
     }
     // The words come from the file: a few, and short.
     const some = ignored.slice(0, 5).map((key) => key.slice(0, 40));
-    toastSuccess(
+    toast.success(
       some.length === 0
         ? words.imported(name)
         : words.importedPartly(
@@ -189,15 +189,15 @@ export const OwnThemeRow = memo(function OwnThemeRow({
     try {
       set.ownThemes(themes.map((known) => (known.id === mended.id ? mended : known)));
     } catch {
-      toastError(words.saveFailed);
+      toast.error(words.saveFailed);
     }
   }
 
   function copy(theme: OwnTheme) {
-    if (full) return toastError(words.full(OWN_THEMES_MAX));
+    if (full) return toast.error(words.full(OWN_THEMES_MAX));
     const name = copyNameFor(theme.name, names, words.copyName);
     if (!wearToo(set, themes, own, { ...theme, id: newThemeId(), name }))
-      toastError(words.saveFailed);
+      toast.error(words.saveFailed);
   }
 
   function save(theme: OwnTheme) {

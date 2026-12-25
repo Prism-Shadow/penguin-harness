@@ -4,14 +4,13 @@
  * is a mark, a name and how many models it has, or how many a search found there. A row drags within
  * its own part.
  */
-import type { DragEvent } from "react";
 import {
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SortableDropLine,
+  useReorder,
 } from "@prismshadow/penguin-kit";
 import { ChevronRightIcon, ListChecksIcon, SearchIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -24,16 +23,7 @@ interface Group {
   rows: readonly unknown[];
 }
 
-/** What a row needs to be dragged, and the edge a drop would land on. */
-export interface RowDrag {
-  props: Partial<
-    Record<
-      "onDragStart" | "onDragEnd" | "onDragOver" | "onDragLeave" | "onDrop",
-      (e: DragEvent) => void
-    >
-  > & { draggable?: boolean };
-  drop: "above" | "below" | null;
-}
+const ROW = "[data-group]";
 
 export function ProviderList({
   sections,
@@ -42,7 +32,8 @@ export function ProviderList({
   matches,
   folded,
   onFold,
-  dragOf,
+  onReorder,
+  favourite,
 }: {
   sections: ProviderSections<Group>;
   /** The entry on screen: a provider's id, DEFAULTS_VIEW, or null for a search's whole answer. */
@@ -53,13 +44,29 @@ export function ProviderList({
   matches: number | null;
   folded: boolean;
   onFold: () => void;
-  dragOf: (id: string, part: "usable" | "open" | "rest") => RowDrag;
+  /** A row was let go right after `beside`, or right before it; null where the order stands. */
+  onReorder: ((id: string, beside: string, after: boolean) => void) | null;
+  favourite: (id: string) => boolean;
 }) {
+  const reorder = useReorder({
+    itemAt: (target) => (onReorder ? target.closest<HTMLElement>(ROW) : null),
+    // What is connected stands above what isn't, whatever the order says. Of what isn't, the
+    // favourites come first, and one that stopped being one would leave the list for the fold.
+    among: (item) =>
+      [...item.parentElement!.querySelectorAll<HTMLElement>(ROW)].filter(
+        (row) => row.dataset.part === item.dataset.part,
+      ),
+    onReorder: ({ item, beside, after }) =>
+      onReorder?.(item.dataset.group!, beside.dataset.group!, after),
+  });
   const entry = (group: Group, part: "usable" | "open" | "rest") => {
     const { id, label } = group.provider;
-    const drag = dragOf(id, part);
     return (
-      <SidebarMenuItem key={id} data-group={id} {...drag.props}>
+      <SidebarMenuItem
+        key={id}
+        data-group={id}
+        data-part={part === "open" && !favourite(id) ? "rest" : part}
+      >
         <SidebarMenuButton
           size="compact"
           isActive={shown === id}
@@ -74,7 +81,6 @@ export function ProviderList({
             {group.rows.length}
           </SidebarMenuBadge>
         )}
-        {drag.drop && <SortableDropLine edge={drag.drop} />}
       </SidebarMenuItem>
     );
   };
@@ -89,7 +95,7 @@ export function ProviderList({
       </section>
     );
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" {...reorder.props}>
       <SidebarMenu compact>
         <SidebarMenuItem>
           {matches === null ? (

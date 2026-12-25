@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { guardLeave, useGuardedClose } from "@prismshadow/penguin-ui";
+import { guardLeave, useGuardedClose } from "@prismshadow/penguin-kit";
 import { PagedDialog } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { S, useProject } from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";

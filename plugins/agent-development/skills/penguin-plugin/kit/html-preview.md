@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `HtmlPreview`, `HtmlPreviewHeader`, `Htm
 ## Props
 
 - **HtmlPreview** `value?: "preview" | "source"`, `defaultValue?: "preview" | "source"`, `onValueChange?: (value: Mode) => void`
-- **HtmlPreviewToggle** `defaultValue?: readonly string[]`, `disabled?: boolean`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "lg" | "sm"`, `orientation?: "horizontal" | "vertical"`, `multiple?: boolean`, `spacing?: number`, `loopFocus?: boolean`
+- **HtmlPreviewToggle** `defaultValue?: readonly string[]`, `disabled?: boolean`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "icon" | "icon-sm" | "lg" | "sm"`, `orientation?: "horizontal" | "vertical"`, `multiple?: boolean`, `spacing?: number`, `loopFocus?: boolean`
 - **HtmlPreviewContent** `title?: string`, `streaming?: boolean`, `sandbox?: string`
 
 ## Usage

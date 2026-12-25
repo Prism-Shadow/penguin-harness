@@ -41,8 +41,8 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import type {
   StorageSessionListing,
   StorageSessionRow,
@@ -261,9 +261,9 @@ function SessionsReview({ preset, kept, foot }: SettingsPageProps & { preset: "o
     if (!store.getState().onScreen) {
       const said = S.storage.chats.outcome(outcome);
       if (failure !== undefined) toastApiError(failure.error, { text: said });
-      else if (failed > 0) toastError(said);
-      else if (left > 0 || deleted === 0) toastInfo(said);
-      else toastSuccess(said);
+      else if (failed > 0) toast.error(said);
+      else if (left > 0 || deleted === 0) toast.info(said);
+      else toast.success(said);
     }
     if (deleted + unsure > 0) void usage.getState().refresh();
   };

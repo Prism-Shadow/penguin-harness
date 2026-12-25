@@ -17,7 +17,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, type ReactElement } from "react";
 import type { SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
-import { Toaster } from "@prismshadow/penguin-ui";
+import { Toaster } from "@prismshadow/penguin-kit";
 import { ArchivedSessionsSection } from "@prismshadow/penguin-library-setting/web/archived-sessions-section";
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";

@@ -386,6 +386,7 @@
      pointer: over other things nothing is see-through. */
   .pk-drag-picture {
     position: absolute;
+    border-radius: var(--radius-md);
     background: var(--popover);
     display: grid;
     grid-template: 100% / 100%;
@@ -421,6 +422,16 @@
     opacity: 0;
   }
 
+  /* The place a dragged thing left, and the one it would take: quiet, with nothing in it. */
+  [data-lifted] {
+    border-radius: var(--drag-place-radius, var(--radius-md));
+    background: oklch(from var(--foreground) l c h / 0.035);
+
+    & > * {
+      opacity: 0;
+    }
+  }
+
   /* MARK: Destination Grid (destination-grid.tsx): two columns at least, more from 10rem each. */
   .pk-destination-grid {
     display: grid;
@@ -436,16 +447,7 @@
     display: grid;
     grid-template-columns: 100%;
     min-width: 0;
-  }
-
-  /* The place a dragged card left, and the one it would take: quiet, with nothing in it. */
-  .pk-destination-item[data-lifted] {
-    border-radius: var(--radius-3xl);
-    background: oklch(from var(--foreground) l c h / 0.035);
-
-    & > .pk-destination-card {
-      opacity: 0;
-    }
+    --drag-place-radius: var(--radius-3xl);
   }
 
   /* The brightest surface there is (`--tile`), a hairline and a wide, faint shadow: the card lies on
@@ -3272,6 +3274,19 @@
   .pk-toggle-size-lg {
     @apply min-w-9 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
     height: var(--bar-field, calc(var(--spacing) * 9));
+  }
+
+  /* Square, as Button's icon sizes; the icon keeps the size it has beside text. */
+  .pk-toggle-size-icon {
+    @apply shrink-0;
+    width: var(--bar-icon, calc(var(--spacing) * 8));
+    height: var(--bar-icon, calc(var(--spacing) * 8));
+  }
+
+  .pk-toggle-size-icon-sm {
+    @apply shrink-0 rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-3.5;
+    width: var(--bar-icon, calc(var(--spacing) * 7));
+    height: var(--bar-icon, calc(var(--spacing) * 7));
   }
 
   /* MARK: Toggle Group */

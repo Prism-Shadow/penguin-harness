@@ -938,7 +938,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
     go(visitPage(ref.current, page));
   };
-  const reorder = (id: string, before: string) => publish(reorderPage(ref.current, id, before));
+  const reorder = (id: string, beside: string, after: boolean) =>
+    publish(reorderPage(ref.current, id, beside, after));
   const openAppCenterBesideSession = (id: string, source?: SessionLocation, asked?: PageAskedBy) =>
     openBesideSession(id, { ...catalog, catalogDock: true }, source, asked);
   function openFromAppCenter(page: OpenPage, replace = false) {

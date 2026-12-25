@@ -26,10 +26,10 @@ import {
   NumberInputGroup,
   NumberInputIncrement,
   NumberInputInput,
+  toast,
   useFormDraft,
   useSaving,
 } from "@prismshadow/penguin-kit";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -232,7 +232,7 @@ export function UploadsSection() {
       // The composer reads the limits from /api/me, so re-pull them: without this the tab that
       // just raised the cap would keep refusing files at the old number until the next reload.
       await refresh().catch(() => {});
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     } catch (e) {
       if (e instanceof ApiError && e.code === "invalid_attachment_limit") {
         setRangeError(apiErrorText(e));
