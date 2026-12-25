@@ -65,14 +65,10 @@ import type {
   Errors,
   UsageRecording,
 } from "@prismshadow/penguin-library-observability";
-import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
-import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import type { OrgCache } from "@prismshadow/penguin-library-organization";
+import { mintSessionToken } from "@prismshadow/penguin-library-auth/session-token";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { mintSessionToken } from "../auth/session-token.js";
 import {
   createAgent,
   findLatestTraceFile,
@@ -578,9 +574,6 @@ function backgroundTaskCounts(session: RuntimeSession): SessionBackgroundTasks {
   return { processes, subagents };
 }
 
-        existing.approvals.size !== 0 ||
-        holdsBackgroundWork(existing.session) ||
-        existing.queuedModel
 /** The `task_state` display info of one queued follow-up (see PendingFollowUpInfo). */
 function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
   return {
