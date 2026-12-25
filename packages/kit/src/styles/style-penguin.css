@@ -1720,6 +1720,8 @@
      (DESIGN.md §Focus and state). */
   .pk-field {
     @apply gap-2;
+
+    --opacity: 1;
   }
 
   /* Side by side, a label alone centres on its control. Only a description or an error under it,
@@ -1786,14 +1788,16 @@
      `data-disabled` on the Field. Only the field's direct control counts, so a disabled control
      deeper in (a choice card's inner field) dims its own field once and no other label. A Field
      marked `data-disabled="true"` already dims its label and title (below).
-     The dimmed parts are named by class: after a `:has()`, `[data-slot=…]` makes the browser restyle
-     every element with a data-slot on the page whenever anything on it is added or removed. */
+     Each field says it for itself, so an inner field doesn't take its outer one's. */
   .pk-field:not([data-disabled="true"]):has(
       > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled],
       > :is(input, textarea, select, button):disabled
-    )
-    > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) {
-    opacity: 0.5;
+    ) {
+    --opacity: 0.5;
+  }
+
+  .pk-field > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) {
+    opacity: var(--opacity);
   }
 
   .pk-field-label {
@@ -1870,14 +1874,12 @@
      The row's own controls lie above the stretched title and keep their own hover. */
   .pk-item:has(.pk-item-link) {
     @apply relative isolate hover:bg-accent;
+
+    --z: 10;
   }
 
   .pk-item:has(.pk-item-link:active) {
     @apply bg-accent-pressed;
-  }
-
-  .pk-item:has(.pk-item-link) > .pk-item-actions {
-    @apply relative z-10;
   }
 
   /* MARK: Glide Highlight */
@@ -1987,6 +1989,7 @@
      column, left of the title they belong to. Beside the text the margin is empty space. */
   .pk-item-actions {
     @apply ms-auto gap-2;
+    z-index: var(--z);
   }
 
   .pk-item-header {
@@ -4006,13 +4009,13 @@
     @apply rounded-[inherit] group-data-[has-header]/code-block:rounded-t-none group-data-[has-footer]/code-block:rounded-b-none outline-none px-4 py-4 leading-relaxed group-data-[has-header]/code-block:pt-2 group-data-[has-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-data-[has-header]/code-block:pt-1.5;
   }
 
-  .pk-code-block-line {
-    @apply -mx-4 px-4 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+  /* A group is as wide as its lines, which reach into the well's padding: it clips what it draws. */
+  .pk-code-block-line, .pk-code-block-group {
+    @apply -mx-4 px-4 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
   }
 
-  /* As wide as its lines, which reach into the well's padding: a group clips what it draws. */
-  .pk-code-block-group {
-    @apply -mx-4 px-4 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+  .pk-code-block-line {
+    @apply in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground;
   }
 
   /* The code-highlight step, not muted: on the light code well muted is a shade apart. */
@@ -4564,6 +4567,7 @@
      it, room for a focus ring), and the text's own inset is all the room under it. */
   .pk-prompt-input-header {
     @apply px-2 pt-2 pb-0 gap-2;
+    padding-inline-end: var(--inset-end, calc(var(--spacing) * 2));
   }
 
   /* The 3-unit inset above the text is a transparent top border, not padding: a border sits
@@ -4571,6 +4575,7 @@
      up into the composer's rounded top. At rest the first line sits where padding put it. */
   .pk-prompt-input-textarea {
     @apply min-h-14 max-h-44 overflow-y-auto px-3 pt-0 pb-1 leading-relaxed;
+    padding-inline-end: var(--inset-end, calc(var(--spacing) * 3));
     border-top: calc(var(--spacing) * 3) solid transparent;
 
     /* The Textarea's focus and invalid edge colours must not paint the inset. */
@@ -4715,7 +4720,7 @@
     & .pk-prompt-input-textarea {
       min-height: 0 !important;
       border-top-width: calc(var(--spacing) * 5.5 - 0.5lh - 1px);
-      padding-inline: calc(var(--spacing) * 4 - 1px);
+      padding-inline: calc(var(--spacing) * 4 - 1px) var(--inset-end, calc(var(--spacing) * 4 - 1px));
     }
   }
 
@@ -4727,13 +4732,14 @@
     color: var(--muted-foreground);
   }
 
-  /* A list's own rows are inset; the band around it stays even on both sides. */
-  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
-    padding-inline: calc(var(--spacing) * 2 - 1px);
+  /* The expand button's room at the end of what stands beside it. */
+  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) {
+    --inset-end: calc(var(--spacing) * 11);
   }
 
-  .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) :is(.pk-prompt-input-textarea, .pk-prompt-input-header) {
-    padding-inline-end: calc(var(--spacing) * 11);
+  /* A list's own rows are inset; the band around it stays even on both sides. */
+  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
+    padding-inline: calc(var(--spacing) * 2 - 1px) var(--inset-end, calc(var(--spacing) * 2 - 1px));
   }
 
   /* One line: the footer's start (the "+"), the text, the expand button and the footer's end (the
@@ -7244,8 +7250,9 @@
   /* On hover the card takes the accent wash; the muted shapes in it take it too, so they keep
      their step (DN). Pressed, the card's darker wash already leaves them above it. */
   @media (hover: hover) {
-    .pk-entity-card:has(.pk-entity-card-link):hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
-      box-shadow: inset 0 0 0 100vmax var(--accent);
+    .pk-entity-card:hover:not(:active) :is(.pk-entity-card-media-variant-icon, .pk-badge-variant-secondary) {
+      --tw-inset-shadow: inset 0 0 0 100vmax var(--pk-wash, transparent);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
     }
   }
 
@@ -7261,17 +7268,17 @@
     @apply flex-wrap content-between;
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions) > .pk-entity-card-content {
-    /* ui-allow hand-size: room for the words, in rem as their size is */
-    @apply min-w-[min(14rem,100%)];
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-content:has(~ .pk-entity-card-actions) {
+    /* Room for the words, in rem as their size is */
+    @apply min-w-[min(14rem,100%-var(--media-w,0px))];
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-icon) > .pk-entity-card-content {
-    @apply min-w-[min(14rem,100%-var(--spacing)*13)];
+  .pk-entity-card-media-variant-icon ~ .pk-entity-card-content {
+    --media-w: calc(var(--spacing) * 13);
   }
 
-  .pk-entity-card-orientation-horizontal:has(> .pk-entity-card-actions):has(> .pk-entity-card-media-variant-image) > .pk-entity-card-content {
-    @apply min-w-[min(14rem,100%-var(--spacing)*19)];
+  .pk-entity-card-media-variant-image ~ .pk-entity-card-content {
+    --media-w: calc(var(--spacing) * 19);
   }
 
   .pk-entity-card-orientation-horizontal > .pk-entity-card-actions {
