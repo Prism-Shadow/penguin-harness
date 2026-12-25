@@ -8,6 +8,10 @@
  * abilities here forward to the Web App's own (bridge.ts); the slot types are the ones the Web
  * App declares its slots with (slots.ts); the string tables follow the language on screen
  * (strings.ts).
+ *
+ * A plugin from elsewhere is compiled on the machine it runs on and gets its imports from the app's
+ * import map (packages/web/scripts/plugin-shared-runtime.ts), which has no `penguin-kit` yet: it
+ * draws with `@prismshadow/penguin-ui`.
  */
 export {
   ApiError,

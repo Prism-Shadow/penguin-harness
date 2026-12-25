@@ -174,6 +174,7 @@ describe("the round navigator", () => {
             agentId: "a",
             sessionId: "s",
             index: 1,
+            running: false,
             reloadSignal: 0,
             highlight: null,
             onHighlight: () => {},
