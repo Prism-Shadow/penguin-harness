@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8246c9531114 */}
+{/* en: sha256:27b6d998cfde */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -549,6 +549,8 @@ export function AppSidebar() {
 ## 主题 \{#theming\}
 
 侧边栏读取这些变量，大多默认取对应的基础 Token。覆盖其中一个，只改侧边栏。`--sidebar-accent` 是当前行的底色，用半透明的墨色，这样在任何 `--sidebar` 上都看得出来。
+
+列表顶部有固定的标题时，在它下面的行上把 `--sidebar-head-room` 设为标题高度，键盘移到的行就不会被标题挡住。
 
 ```css
 :root {

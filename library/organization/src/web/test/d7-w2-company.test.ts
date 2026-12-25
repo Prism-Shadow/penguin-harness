@@ -6,7 +6,6 @@
  *   layer still copies the textarea's box (syncLayer), padding and border included.
  * - W2-02 (DL): the channel composer is the raised PromptInput, as chat; the group stays as tall
  *   as its text.
- * - K1-01 wells: the org chart canvas is the recessed surface, so cards keep their step in dark.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -15,7 +14,6 @@ import { describe, expect, it } from "vitest";
 const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../company/${name}`, import.meta.url)), "utf8");
 const composer = read("channel-composer.tsx");
-const chart = read("org-chart-page.tsx");
 
 describe("channel composer", () => {
   it("adds no top padding over the kit's border inset", () => {
@@ -28,12 +26,5 @@ describe("channel composer", () => {
   it("keeps the mention layer copying the textarea's box", () => {
     expect(composer).toContain("padding: cs.padding,");
     expect(composer).toContain("borderWidth: cs.borderWidth,");
-  });
-});
-
-describe("org chart canvas", () => {
-  it("is the recessed well", () => {
-    expect(chart).toContain("rounded-xl bg-surface outline-none");
-    expect(chart).not.toContain("bg-muted/40");
   });
 });

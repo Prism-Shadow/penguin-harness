@@ -448,6 +448,14 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   type Seg =
     { type: "group"; items: ChatItem[] } | { type: "single"; item: ChatItem; images?: string[] };
   const segs: Seg[] = [];
+  /** Whether a group's line says that the run was stopped. */
+  const saysStopped = (seg: Seg | undefined): boolean =>
+    seg?.type === "group" &&
+    seg.items.some(
+      (item) =>
+        (item.kind === "thinking" || item.kind === "tool_call" || item.kind === "reconnect") &&
+        item.workOutcome?.state === "stopped",
+    );
   let run: ChatItem[] = [];
   const flushRun = () => {
     if (run.length > 0) {
@@ -526,6 +534,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         ctx={ctx}
         last={seg.item === tail}
         {...(seg.item === tail && stopped !== null ? { stopped } : {})}
+        {...(seg.item.kind === "abort" && saysStopped(segs[i - 1]) ? { told: true } : {})}
         {...(seg.item === tail && switchedTo !== undefined ? { switchedTo } : {})}
         {...(seg.images !== undefined ? { images: seg.images } : {})}
       />
@@ -1992,7 +2001,7 @@ export const MessageStream = memo(function MessageStream({
       className={fromFoot ? `content-end-safe ${TRANSCRIPT_SIDES}` : TRANSCRIPT_SIDES}
       // At the end the last line stands clear above the composer, whose foot lies over the
       // scrollport's last 3 units (ComposerFooter).
-      contentClassName={`${TRANSCRIPT_COLUMN} pb-7`}
+      contentClassName={`${TRANSCRIPT_COLUMN} pb-(--transcript-end,--spacing(7))`}
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}

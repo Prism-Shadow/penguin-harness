@@ -54,7 +54,8 @@ const action = (card: Element, decision?: "allow" | "deny") =>
     `[data-slot="confirmation-action"]${decision ? `[data-decision="${decision}"]` : ""}`,
   );
 
-/** The boxes that scroll in a card and hold what it would do. Of a file's content the start does. */
+/** The boxes that scroll in a card and hold what it would do. Of a file's content the start does, and so of
+ *  a change to one, whose box is a Diff and no code box: the card says how much of it is below. */
 const boxes = (card: HTMLElement) =>
   [
     ...card.querySelectorAll<HTMLElement>('[data-slot="code-block-content"]:not([data-sample])'),

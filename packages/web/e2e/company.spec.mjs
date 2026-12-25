@@ -164,9 +164,42 @@ test("company mode: create the organization, meet the CEO, see the board and the
   });
   expect(hired.ok(), "hire").toBeTruthy();
   await page.goto(`/org/${projectId}/${ORG}/chart`);
-  // The card's face is inert; its kebab menu is the way into the desk session.
-  await page.getByRole("button", { name: "Dana Dev · 员工操作" }).click();
-  await page.getByRole("menuitem", { name: "打开工位会话" }).click();
+  // The chart fits whatever width the page has: nobody is cut off, nothing scrolls sideways.
+  // In a page of its own: one that was resized no longer drags text, which this walk does later.
+  const narrow = await page.context().newPage();
+  await narrow.goto(`/org/${projectId}/${ORG}/chart`);
+  for (const width of [1440, 1000, 700, 390]) {
+    await narrow.setViewportSize({ width, height: 800 });
+    await expect(narrow.locator(`[data-org-person="${ORG}_dev"]`)).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          narrow.evaluate(() => {
+            const chart = document.querySelector("[data-slot=org-chart]").getBoundingClientRect();
+            const people = [...document.querySelectorAll("[data-org-person]")];
+            const outside = people.filter((person) => {
+              const box = person.getBoundingClientRect();
+              return box.width < 100 || box.left < chart.left - 1 || box.right > chart.right + 1;
+            });
+            return [
+              people.length,
+              outside.length,
+              document.documentElement.scrollWidth > innerWidth,
+            ];
+          }),
+        { message: `everybody inside the page at ${width}px` },
+      )
+      .toEqual([2, 0, false]);
+  }
+  await narrow.close();
+  // Hiring starts from the bar, and there the form asks whom the newcomer reports to.
+  await page.getByRole("button", { name: "招募员工" }).click();
+  await expect(page.getByRole("dialog").getByLabel("上级")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // A person opens with a click, and the desk is the main thing there.
+  await page.locator(`[data-org-person="${ORG}_dev"]`).click();
+  await page.getByRole("dialog").getByRole("button", { name: "打开工位会话" }).click();
   await expect(page).toHaveURL(/\/chat\/session-/);
   await expect(page.getByText("Dana Dev 的工位").first()).toBeVisible();
   await expect(sidebar.getByRole("button", { name: /^Dana Dev 站点工程师/ })).toHaveAttribute(
@@ -475,11 +508,15 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await siteInput.fill(`@${ORG}_ceo 站点频道成立，先出一版信息架构。`);
   await siteInput.press("Enter");
   await expect(page.getByText("站点频道成立").first()).toBeVisible();
-  const siteDay = await (
-    await page.request.get(api(`/organizations/${ORG}/channels/site/messages`))
-  ).json();
-  expect(siteDay.messages.some((m) => m.text.includes("站点频道成立"))).toBe(true);
-  expect(siteDay.messages.some((m) => m.mentions.includes(`agent:${ORG}_ceo`))).toBe(true);
+  // The text can be seen in the message box too, so the server is asked until it has it.
+  await expect
+    .poll(async () => {
+      const day = await (
+        await page.request.get(api(`/organizations/${ORG}/channels/site/messages`))
+      ).json();
+      return day.messages.find((m) => m.text.includes("站点频道成立"))?.mentions;
+    })
+    .toContain(`agent:${ORG}_ceo`);
 
   // An unsent draft stays with its channel: leaving does not lose it, another channel does not
   // inherit it, a reload keeps it, and sending is what ends it.
