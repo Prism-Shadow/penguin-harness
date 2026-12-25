@@ -108,7 +108,8 @@ export const zh = {
     paneHintMember: "只有 Project 所有者可以更改",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
-    followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
+    followsDefault: "跟随默认对话模型",
+    /** What the picker offers in its place. */
     followDefault: "跟随默认对话模型",
     /** The first-run guide, before any chat model has a key. */
     guideTitle: "先连接一个模型 Provider",
@@ -5980,18 +5981,74 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "允许读取这个文件？",
+        write_file: "允许写入这个文件？",
+        edit_file: "允许修改这个文件？",
+        exec_command: "允许运行这条命令？",
+        input_command: "允许跟进这条正在运行的命令？",
+        run_subagent: "允许启动一个子 Agent？",
+        input_subagent: "允许给这个子 Agent 发消息？",
+      } as Record<string, string>,
+      file: {
+        read_file: ["允许读取 ", "？"],
+        write_file: ["允许写入 ", "？"],
+        edit_file: ["允许修改 ", "？"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "允许结束这条正在运行的命令？",
+        input_subagent: "允许停止这个子 Agent？",
+      } as Record<string, string>,
+      other: (name: string) => `允许使用「${name}」？`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "路径",
+      content: "内容",
+      old_string: "原文",
+      new_string: "改为",
+      replace_all: "替换所有相同的地方",
+      offset: "从第几行开始",
+      limit: "读取行数",
+      cmd: "命令",
+      command: "命令",
+      workdir: "运行目录",
+      yield_time_ms: "最多等待（毫秒）",
+      run_in_background: "在后台运行",
+      process_id: "进程",
+      chars: "输入",
+      kill: "结束进程",
+      prompt: "任务",
+      agent_id: "Agent",
+      model_id: "模型",
+      provider: "Provider",
+      thinking_level: "思考等级",
+      subagent_id: "子 Agent",
+      abort: "停止运行",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "是", false: "否" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
     approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "这个路径在工作区之外",
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
     /** Arguments the call names more than once, `names` separated by commas. */
     approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
     approvalSaid: "Agent 的说明：",
-    /** The line over the buttons when characters of the call are drawn as marks. */
-    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    /** Under the question, when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示`,
     /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
     approvalStart: "开头在上方",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "上方有提醒",
     approvalNoArguments: "调用时没有参数",
     /** The name of the arguments when they are no JSON object, shown as they were sent. */
     approvalRaw: "参数原文",
@@ -6017,15 +6074,16 @@ export const zh = {
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "已停止：已达到单次任务最大轮数";
+      // The line under the stopped steps, which say that they were stopped: this says why.
       const cause =
         item?.errorCode === "user_abort"
           ? "你停止了这次运行"
           : item?.errorCode === "backoff_interrupted"
-            ? "在等待重试时停止"
+            ? "你在等待重试时停止了这次运行"
             : item?.errorCode === "compaction_interrupted"
-              ? "在压缩过程中停止"
+              ? "这次运行在压缩过程中停止了"
               : item?.errorCode === "server_shutdown"
-                ? "PenguinHarness 关闭或重启了"
+                ? "PenguinHarness 关闭或重启了，这次运行因此停止"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -6033,7 +6091,7 @@ export const zh = {
       const text = cause
         ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `已中断${text ? `：${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `已停止${text ? `：${text}` : ""}`;
     },
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
@@ -6049,13 +6107,10 @@ export const zh = {
        * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
       waiting: (what: string, seconds: number, n: number, asks: string) =>
-        `${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
-      trying: (what: string, n: number) => `${what}。第 ${n} 次尝试正在进行。`,
+        `${what}${asks === "" ? "，" : `。${asks}`}${waitOf(seconds)}后再试（第 ${n} 次尝试）`,
+      trying: (what: string, n: number) => `${what}，正在再试（第 ${n} 次尝试）`,
       /** The line once something has followed it: the record of a ladder that recovered. */
-      retried: (what: string, n: number) => `${what}。已重新发送，这是第 ${n} 次尝试。`,
-      /** The line's title, over its sentence: where the ladder stands, in a word or two. */
-      titleRetrying: "正在重试",
-      titleRetried: "已重试",
+      retried: (what: string, n: number) => `${what}，已重新发送（第 ${n} 次尝试）`,
       /**
        * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
        * words, and the HTTP status when the provider's message names one.

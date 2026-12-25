@@ -94,7 +94,7 @@ function ways({
     ],
     // The page's surface comes up over the sidebar's and the line; over a wallpaper the sidebar's goes.
     [".shell-ground", { at: (fold) => ({ opacity: 1 - fold }) }],
-    ['[data-variant="flat"] .shell-card', { at: (fold) => ({ opacity: fold }) }],
+    ["[data-wallpaper] .shell-card", { at: (fold) => ({ opacity: fold }) }],
     [
       ".pk-page-bar-row > .pk-page-header > :is(.pk-page-header-media, .pk-page-header-content)",
       { at: (fold) => ({ insetInlineStart: title(fold) }), bends: titleBends },
