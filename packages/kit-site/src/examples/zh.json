@@ -2913,5 +2913,6 @@
  "September": "九月",
  "October": "十月",
  "Paid": "已付",
- "Unpaid": "未付"
+ "Unpaid": "未付",
+ "Create an agent that sorts my notes.\n\n- Keep one Markdown file for each topic, and an index of all files.\n- Merge what is said twice.\n- After each note, say which file it went to.": "创建一个帮我整理笔记的 Agent。\n\n- 每个主题一个 Markdown 文件，另有一份所有文件的索引。\n- 合并重复的内容。\n- 每收到一条笔记，回复它归到了哪个文件。"
 }

@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `CodeBlock`, `CodeBlockHeader`, `CodeBlo
 
 - **CodeBlock** `variant?: "default" | "destructive"`, `size?: "default" | "sm"`
 - **CodeBlockCopyButton** `focusableWhenDisabled?: boolean`, `value: readonly string[] & string | string`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
-- **CodeBlockContent** `wrap?: boolean`, `lineNumbers?: boolean`, `startLine?: number`
+- **CodeBlockContent** `prose?: boolean`, `wrap?: boolean`, `lineNumbers?: boolean`, `startLine?: number`
 - **CodeBlockLine** `variant?: "added" | "default" | "highlighted" | "removed"`
 - **CodeBlockLines** `lines: readonly ReactNode[]`
 
