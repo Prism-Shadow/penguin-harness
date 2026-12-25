@@ -296,7 +296,7 @@ export function DownloadsPanel() {
       aria-labelledby={headingId}
       data-download-panel=""
       className={cn(
-        "pointer-events-auto max-h-56 min-h-0 w-full sm:max-h-80 sm:w-80",
+        "pointer-events-auto max-h-56 min-h-0 w-full sm:max-h-72 sm:w-80",
         "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0",
       )}
     >

@@ -793,7 +793,11 @@ export function FindBar() {
       <Command {...command} variant="plain" className="overflow-visible">
         {row}
         {results && (
-          <Card variant="floating" className="absolute inset-x-0 top-full mt-1">
+          <Card
+            variant="floating"
+            // Under the bar, half of a low window is what stays in sight.
+            className="absolute inset-x-0 top-full mt-1 max-h-[min(--spacing(96),50dvh)]"
+          >
             {results}
           </Card>
         )}
