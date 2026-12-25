@@ -95,6 +95,7 @@ import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
+import { QueuedMessagesRepo } from "@prismshadow/penguin-library-session/repos/queued-messages";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
@@ -462,6 +463,7 @@ export class ProjectsModule {}
     SessionDriverRegistry,
     AgentStateStore,
     SchedulesRepo,
+    QueuedMessagesRepo,
     Scheduler,
     CoreSessionLoaders,
     DefaultTitleGenerators,

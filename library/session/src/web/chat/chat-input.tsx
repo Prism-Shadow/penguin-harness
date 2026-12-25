@@ -80,6 +80,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -183,12 +184,14 @@ import type {
   PermissionPick,
   TrayFile,
   TrayImage,
+  WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
 import { useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
+import { ASK_AGAIN_MS, type ReturnedMessages } from "./use-returned-messages";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -201,7 +204,7 @@ import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
-import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
+import { mergeRecalledDraft, mergeRestoredSkills, nextReturned, notInTray } from "./recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
@@ -215,6 +218,7 @@ import {
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
+import { useSending, type ComposerBox, type Sending } from "./on-its-way";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
@@ -666,6 +670,15 @@ export interface ComposerControl {
  */
 const dismissedNotices = new Set<string>();
 
+/**
+ * The queued follow-ups' lines. They fade in, but not when the first of them takes the place of a
+ * waiting steer that interrupts the run (`takesPlace`): its words were there, and would blink.
+ */
+function FollowUpLines({ takesPlace, children }: { takesPlace: boolean; children: ReactNode }) {
+  const [fades] = useState(!takesPlace);
+  return <div className={fades ? "anim-fade mb-1" : "mb-1"}>{children}</div>;
+}
+
 export function ChatInput({
   status,
   onSend,
@@ -674,6 +687,7 @@ export function ChatInput({
   steeringDeliveredCount,
   pendingSteering = [],
   returnedSteering = [],
+  returned,
   onRecallSteering,
   onQueueFollowUp,
   queuedFollowUps = 0,
@@ -710,6 +724,8 @@ export function ChatInput({
   sandbox,
   onChangePermission,
   modeSaving,
+  modelsPending = false,
+  box = null,
   autoFocus,
   agents,
   agentsMachineId = null,
@@ -784,10 +800,11 @@ export function ChatInput({
   /**
    * Steering a finished run never delivered — an interrupt while a tool was running is the
    * ordinary way to produce one. This component takes each back into the draft as soon as it
-   * sees it, through the same recall channel a queued row's Recall uses, so the typed message
-   * lands in the input box instead of disappearing with the run.
+   * sees it, so the typed message lands in the input box instead of disappearing with the run.
    */
   returnedSteering?: PendingSteeringInfo[];
+  /** How it does so (use-returned-messages.ts); absent, `returnedSteering` is left alone. */
+  returned?: ReturnedMessages;
   /**
    * Recall an undelivered steering message (#287): resolves to its original content, which
    * this component restores into the draft (text / images / files), or null when the recall
@@ -809,7 +826,7 @@ export function ChatInput({
    * with a recall button — instead of the bare count; empty on old servers (the count hint
    * stays as the fallback).
    */
-  pendingFollowUps?: PendingFollowUpInfo[];
+  pendingFollowUps?: readonly WaitingFollowUp[];
   /** Recall a queued follow-up (#287): same contract as onRecallSteering, for the follow-up queue. */
   onRecallFollowUp?: (followUpId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -938,6 +955,13 @@ export function ChatInput({
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
   modeSaving: boolean;
+  /** The models are not in yet. Send is offered all the same: `beforeSend` waits for them. */
+  modelsPending?: boolean;
+  /**
+   * This composer, for the parent that stores its draft (on-its-way.ts). That parent also takes a
+   * sent message's words out of the stored draft; without one, `onTextChange` is told what stays.
+   */
+  box?: ComposerBox | null;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
@@ -993,7 +1017,8 @@ export function ChatInput({
    * Callback when the user edits the text body (including paths that rewrite the text such as
    * running a slash command); the clear after a successful send does **not** call back — at
    * that point the parent has already cleared the draft cache entirely, and calling back would
-   * resurrect it.
+   * resurrect it. Words typed while the message was on its way stay; they are called back only
+   * without a {@link box}, whose parent keeps them itself.
    */
   onTextChange?: (text: string) => void;
   /**
@@ -1102,6 +1127,19 @@ export function ChatInput({
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
+  // The page can have been taken down and opened again with its message still on its way: the box
+  // then shows that message, and gives it up once it has gone.
+  const { waits, begin } = useSending(box, text, textareaRef, (left) => {
+    setText(left);
+    onTextChange?.(left);
+    setSelectedSkills([]);
+    setSteeringSkills([]);
+    onSkillsChange?.([], []);
+    setTarget(null);
+    onHandoffTargetChange?.(null);
+    setPendingModel(null);
+    onPendingModelChange?.(null);
+  });
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -1186,7 +1224,8 @@ export function ChatInput({
     !running &&
     !compacting &&
     !busy &&
-    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
+    !waits &&
+    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
@@ -1293,7 +1332,7 @@ export function ChatInput({
   // meaningful while running: an idle Session is always Send (gated by canSend above) and a
   // compacting one is always Stop (see isStopAction).
   const midRun = midRunAction({
-    sending: busy,
+    sending: busy || waits,
     goalOn,
     canSteerChannel: onSteer !== undefined,
     canQueueChannel: onQueueFollowUp !== undefined,
@@ -1357,7 +1396,7 @@ export function ChatInput({
   // every recall button disables while one is in flight.
   const [recallingId, setRecallingId] = useState<string | null>(null);
   /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first), attachments likewise; caret parked at the end, applyHistory-style. */
-  const applyRecalled = (r: RecalledMessageResponse) => {
+  const applyRecalled = (r: RecalledMessageResponse): string => {
     // The recall round-trip may have taken keystrokes: read the live value off the controlled
     // textarea rather than this closure's render-time `text`, or anything typed while the
     // DELETE was in flight would be overwritten by the merge.
@@ -1381,6 +1420,7 @@ export function ChatInput({
       el.setSelectionRange(el.value.length, el.value.length);
       el.scrollTop = el.scrollHeight;
     });
+    return merged;
   };
   const recallQueued = async (
     id: string,
@@ -1437,27 +1477,98 @@ export function ChatInput({
   };
 
   /**
-   * Steering a finished run never delivered returns to the draft on its own. Interrupting
-   * while a tool is still running is the ordinary way to produce one: core drops its queue as
-   * the run exits, so without this the message — and the text the user had already typed into
-   * it — would simply disappear.
+   * A message no run delivered returns to the draft on its own. Interrupting while a tool is
+   * still running is the ordinary way to produce one: core drops its queue as the run exits, so
+   * without this the message — and the text the user had already typed into it — would simply
+   * disappear. A server that stopped hands back everything it had queued the same way.
    *
-   * It goes through the same recall channel a queued row's Recall uses, so the merge into
-   * the draft, the attachment restore and the one-at-a-time guard are all the existing ones.
-   * Ids are marked BEFORE the request, not after: a recall that loses the race to another tab
-   * answers 409, and a retry on the next render would spin.
+   * The merge into the draft, the attachment restore and the one-at-a-time guard are those of a
+   * queued row's Recall. The message stays on the server until this browser has all of it
+   * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
+   * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
+   * and a retry on the next render would spin. One that did not get through is asked for again with
+   * the next list the server sends, or in a minute, and the older ones wait for it (nextReturned).
    */
-  const autoRecalledIds = useRef<Set<string>>(new Set());
+  const asked = useRef({
+    of: returnedSteering,
+    ids: new Set<string>(),
+    awaited: new Set<string>(),
+  });
+  /** Of these, the ones this box has been given, and the ones the server is done with. */
+  const givenIds = useRef(new Set<string>());
+  const doneIds = useRef(new Set<string>());
+  const [minutes, askAgain] = useReducer((n: number) => n + 1, 0);
+  const mounted = useRef(false);
   useEffect(() => {
-    if (!onRecallSteering || busy || recallingId !== null) return;
-    // Oldest first, matching the order the user typed them.
-    const next = returnedSteering.find((p) => !autoRecalledIds.current.has(p.id));
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+  // Also one that this box was opened with: words put over it would make it another message.
+  const sending = busy || waits;
+  const sendingRef = useRef(sending);
+  sendingRef.current = sending;
+  const askLater = (id: string) =>
+    window.setTimeout(() => {
+      if (!mounted.current || doneIds.current.has(id)) return;
+      asked.current.ids.delete(id);
+      asked.current.awaited.delete(id);
+      askAgain();
+    }, ASK_AGAIN_MS);
+  /** It is not in the box yet, and the older ones go above it. */
+  const awaitIt = (id: string) => {
+    asked.current.awaited.add(id);
+    askLater(id);
+  };
+  const takeReturned = async (
+    id: string,
+    { read, whereIs, putInDraft, letGo }: ReturnedMessages,
+  ) => {
+    if (doneIds.current.has(id)) return;
+    const done = () => {
+      doneIds.current.add(id);
+      asked.current.ids.add(id);
+    };
+    if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
+      const message = await read(id);
+      if (message === null) return done();
+      if (message === "later") return awaitIt(id);
+      if (message === "failed") return void askLater(id);
+      if (!mounted.current) return;
+      if (sendingRef.current) {
+        // A message is on its way out of the box: this one is asked for again when that has ended.
+        asked.current.ids.delete(id);
+        return;
+      }
+      const missing = notInTray(message, tray.getSnapshot());
+      if (whereIs(id) === null) putInDraft(id, applyRecalled({ ...message, ...missing }));
+      // Read before, and the page went before the server heard so. Its words came back with the
+      // draft; what was attached did not.
+      else tray.restore(missing);
+      givenIds.current.add(id);
+    }
+    setRecallingId(null);
+    if (await letGo(id)) done();
+    else askLater(id);
+  };
+  const takeReturnedRef = useRef(takeReturned);
+  takeReturnedRef.current = takeReturned;
+  useEffect(() => {
+    if (!returned || sending || recallingId !== null) return;
+    if (asked.current.of !== returnedSteering)
+      asked.current = {
+        of: returnedSteering,
+        ids: new Set(doneIds.current),
+        awaited: new Set<string>(),
+      };
+    const next = nextReturned(returnedSteering, asked.current.ids, asked.current.awaited);
     if (!next) return;
-    autoRecalledIds.current.add(next.id);
-    void recallQueued(next.id, onRecallSteering);
-    // recallQueued is re-created every render; depending on it would re-run this on each one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [returnedSteering, onRecallSteering, busy, recallingId]);
+    asked.current.ids.add(next.id);
+    setRecallingId(next.id);
+    void returned
+      .alone(next.id, () => takeReturnedRef.current(next.id, returned))
+      .then((ours) => ours || awaitIt(next.id))
+      .finally(() => setRecallingId((id) => (id === next.id ? null : id)));
+  }, [returnedSteering, returned, sending, recallingId, minutes]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(
@@ -1863,6 +1974,13 @@ export function ChatInput({
     if (restored && !sameModelRef(restored, modelRef)) setPendingModel(restored);
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
+  /** Takes a message that has gone out of the box. What was typed since belongs to the next one. */
+  const clearSentText = (message: Sending) => {
+    const left = message.left();
+    setText(left);
+    if (box === null && left !== "") onTextChange?.(left);
+  };
+
   /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
    * and the fallback target when a steer hits the completion race: assembles the [use_skills]
@@ -1886,15 +2004,17 @@ export function ChatInput({
       // No file attachments: they were already cleared when goal mode engaged (and blocked
       // from being added since), so there is nothing to carry here.
       setBusy(true);
+      const message = begin(text);
+      let ok = false;
       try {
         // Attached images ride the round-1 message (see the goalOn declaration above).
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
         await appendAttachmentParts(goalInput, tray, machineId);
-        const ok = await onSend(goalInput, { budget: goalBudget! });
+        ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
-          setText("");
+          clearSentText(message);
           tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
@@ -1902,6 +2022,7 @@ export function ChatInput({
         }
       } finally {
         setBusy(false);
+        message.end(ok);
         textareaRef.current?.focus();
       }
       return;
@@ -1939,9 +2060,11 @@ export function ChatInput({
     // goes where it runs.
     const destination = target ? null : machineId;
     setBusy(true);
+    const message = begin(text);
+    let ok = false;
     try {
       await appendAttachmentParts(input, tray, destination);
-      const ok = target
+      ok = target
         ? await onHandoff!(target, input)
         : switchModel
           ? await onSwitchModel!(
@@ -1951,7 +2074,7 @@ export function ChatInput({
           : await post(input, null);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
-        setText("");
+        clearSentText(message);
         tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
@@ -1961,6 +2084,7 @@ export function ChatInput({
       }
     } finally {
       setBusy(false);
+      message.end(ok);
       textareaRef.current?.focus();
     }
   };
@@ -2004,6 +2128,7 @@ export function ChatInput({
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
       setBusy(true);
+      const message = begin(text);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
         const steerImages = (await tray.imageParts(machineId)).map((p) =>
@@ -2022,12 +2147,13 @@ export function ChatInput({
           setSelectedSkills(remaining);
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
-          setText("");
+          clearSentText(message);
           tray.clear({ consumedOn: machineId });
           setReferences([]);
         }
       } finally {
         setBusy(false);
+        message.end(res === "queued");
         textareaRef.current?.focus();
       }
       // Completion race: the SSE snapshot can still say running after /steer reports that the
@@ -2593,7 +2719,7 @@ export function ChatInput({
           server that predates the per-entry list. An interrupt waiting for the run it stopped
           to settle says so and has no link: it is already going out first. */}
       {pendingFollowUps.length > 0 ? (
-        <div className="anim-fade mb-1">
+        <FollowUpLines takesPlace={pendingFollowUps.some((p) => p.interrupt)}>
           {pendingFollowUps.map((p) => (
             <QueuedMessageLine
               key={p.id}
@@ -2602,7 +2728,7 @@ export function ChatInput({
                   ? S.chat.interruptQueuedItem(queuedSummary(p))
                   : S.chat.followUpQueuedItem(queuedSummary(p))
               }
-              disabled={recallingId !== null || busy}
+              disabled={recallingId !== null || busy || p.starting === true}
               {...(onRecallFollowUp
                 ? { onRecall: () => void recallQueued(p.id, onRecallFollowUp) }
                 : {})}
@@ -2611,7 +2737,7 @@ export function ChatInput({
                 : {})}
             />
           ))}
-        </div>
+        </FollowUpLines>
       ) : (
         queuedFollowUps > 0 && (
           <p className="anim-fade mb-1 text-xs text-gray-400 dark:text-gray-500">

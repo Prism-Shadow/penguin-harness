@@ -167,7 +167,7 @@ export const DESKTOP_LINK_REPLACED = 4001;
 export interface DesktopWorkResponse {
   /** Conversations answering, compacting, or with a subagent still working. */
   chats: number;
-  /** Messages waiting for a run to end before they are sent. */
+  /** Messages a person sent that wait for a run to end; not what the server sends for itself. */
   messages: number;
   /** Commands conversations left running in the background. */
   commands: number;

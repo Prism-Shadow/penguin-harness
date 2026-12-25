@@ -21,7 +21,7 @@
  * draft lands.
  */
 import { vi } from "vitest";
-import { createElement as h } from "react";
+import { createElement as h, useSyncExternalStore } from "react";
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import type {
   ChatDefaultsDto,
@@ -102,6 +102,8 @@ export interface DraftWorld {
   fetch: FakeFetch;
   /** The Sessions each server holds now, by id: this server's under null. */
   sessionsOn(machine: string | null): string[];
+  /** The page has read the model table (a world made with `modelsLate`). */
+  modelsRead(): void;
   /** Creates (POST …/sessions), on any server, so far. */
   creates(): FetchRequest[];
   /** Tasks (POST /api/sessions/:id/tasks), on any server, so far. */
@@ -122,11 +124,15 @@ export interface DraftWorld {
 
 /** The model table the current world's Project answers with, and the draft is handed. */
 let projectModels: ModelsResponse = MODELS;
+/** Whether the page has read that table yet, and the drafts that wait to be told. */
+let modelsKnown = true;
+const modelReaders = new Set<() => void>();
 
 /**
  * `chatDefaults` is the Project's `[default_chat]` block the server answers with (none by
  * default), or what each server answers (null for this one: a block, a refusal, or a promise
- * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
+ * the test settles); `models` its model table ({@link MODELS} by default), which with
+ * `modelsLate` the draft is handed only once {@link DraftWorld.modelsRead} says so; `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
  * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
@@ -138,6 +144,7 @@ export function draftWorld(
       | ChatDefaultsDto
       | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
     models?: ModelsResponse;
+    modelsLate?: boolean;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
     account?: UiPrefs;
@@ -146,6 +153,7 @@ export function draftWorld(
 ): DraftWorld {
   socketWorld.reset();
   projectModels = options.models ?? MODELS;
+  modelsKnown = options.modelsLate !== true;
   /** Every Session by id, with the server that holds it (null = this one). */
   const sessions = new Map<string, { info: SessionInfo; machine: string | null }>();
   let seq = 0;
@@ -318,6 +326,10 @@ export function draftWorld(
     fetch,
     sessionsOn: (machine) =>
       [...sessions].filter(([, s]) => s.machine === machine).map(([id]) => id),
+    modelsRead: () => {
+      modelsKnown = true;
+      for (const tell of [...modelReaders]) tell();
+    },
     creates: ofKind((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/sessions`)),
     tasks: ofKind((r) => r.method === "POST" && /^\/api\/sessions\/[^/]+\/tasks$/.test(r.path)),
     deletes: ofKind((r) => r.method === "DELETE" && r.path.startsWith("/api/sessions/")),
@@ -354,8 +366,15 @@ function Rows() {
 /** The draft, once the Project is known (the chat page renders it the same way). */
 function Draft() {
   const { currentProject } = useProject();
+  const models = useSyncExternalStore(
+    (tell) => {
+      modelReaders.add(tell);
+      return () => void modelReaders.delete(tell);
+    },
+    () => (modelsKnown ? projectModels : null),
+  );
   if (currentProject === null) return null;
-  return h(DraftView, { projectId: currentProject.projectId, models: projectModels });
+  return h(DraftView, { projectId: currentProject.projectId, models });
 }
 
 /** A media query that never matches, and never changes (jsdom has no `matchMedia`). */

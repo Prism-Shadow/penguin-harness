@@ -5325,6 +5325,15 @@ export const zh = {
       /** Over the dock's panels: they stay as they were underneath, and resume once it is back. */
       dockNote: "连上后面板自动恢复。",
     },
+    /** Above the composer while the disk refuses the conversation's Trace, by the reason. */
+    unsaved: {
+      disk_full:
+        "这段对话有一部分没有保存：运行 PenguinHarness 的电脑磁盘已满。请保持 PenguinHarness 运行，腾出空间后会自动保存。",
+      no_permission:
+        "这段对话有一部分没有保存：PenguinHarness 没有写入数据文件夹的权限。请保持它运行，恢复权限后会自动保存。",
+      other:
+        "这段对话有一部分没有保存：PenguinHarness 无法写入数据文件夹。请保持它运行，原因见它的日志。",
+    },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
       body: (alias: string) =>
@@ -5563,6 +5572,8 @@ export const zh = {
     compactionHandoverTrace: (tracePath: string): string => `Trace 文件：${tracePath}`,
     /** The degraded reason's first line for a switch whose current model could not be reached: it sent no compaction request. */
     compactionHandoverUnasked: "原模型不可用，没有请求摘要",
+    /** The line in the place of a part the disk refused: it goes once that is saved, and stays in a fork made before. */
+    partMissing: "这里缺少一部分对话，因为它没有保存。",
     /** The marker between two contexts on different models (an in-session model switch), naming both by model id. */
     modelChanged: (from: string, to: string): string => `模型已切换 · ${from} → ${to}`,
     /** The same marker when the switch handed the history over by Trace path instead of a summary; the compaction row above it holds the hand-over (`compactionHandover`). */
@@ -5815,10 +5826,15 @@ export const zh = {
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
     /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
     newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
+    /** The same band, while the Project's models, then the Agents, are still being read. */
+    newChatModelsWaiting: "正在读取 Project 的模型，读到后自动发送。",
+    newChatAgentWaiting: "正在读取 Agent 列表，读到后自动发送。",
     /** Composer's top band once they could not be read; with a Retry button. */
     newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
+    /** Toast: the page was left while such a message waited, so it was not sent. */
+    notSentIsDraft: "消息没有发送，已存为草稿。",
     /** Toast on send while an attachment stopped on an error. */
     attachmentsFailed: "有附件未能上传，重试或移除后再发送。",
     /** A staged tile's state, for its hint and accessible name. */
@@ -7389,6 +7405,7 @@ export const zh = {
       machine_answered: "机器给出的应答无法使用，请重试。",
       trace_changed: "读取期间这个对话的 Trace 一再变化，请重试。",
       internal: "服务器内部错误，请稍后重试。",
+      disk_full: "运行 PenguinHarness 的电脑磁盘已满，请腾出空间后重试。",
       agent_not_found: "该 Agent 已不存在。",
       job_running: "这台机器上有任务在执行，请等它完成。",
       password_refused:

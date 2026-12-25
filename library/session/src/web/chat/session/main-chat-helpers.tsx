@@ -68,3 +68,22 @@ export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderSt
 }
 
 export const STAT_PATHS_PER_REQUEST = 100;
+
+/**
+ * Asks until there is an answer: again 1 s after a failure, then 2 s, at most 30 s apart. Null once
+ * `ended` says that nobody waits for it any more.
+ */
+export async function readUntilAnswered<T>(
+  read: () => Promise<T>,
+  ended: () => boolean,
+): Promise<T | null> {
+  for (let wait = 1_000; !ended(); wait = Math.min(wait * 2, 30_000)) {
+    try {
+      const answer = await read();
+      return ended() ? null : answer;
+    } catch {
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+    }
+  }
+  return null;
+}

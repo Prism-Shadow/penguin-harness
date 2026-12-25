@@ -18,6 +18,7 @@ import { HistoryLoadFailed } from "../history-load-failed";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
+import { UnsavedNotice } from "../unsaved-notice";
 import {
   ChatDockArea,
   DockCoverProvider,
@@ -238,6 +239,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                     onLoad: offline === null ? stream.loadOlder : NO_LOAD,
                                     transfer: stream.transfer,
                                     beyondTail: stream.older.beyondTail,
+                                    rereads: stream.older.rereads,
                                     held: stream.older.held,
                                   }}
                                   // Tick-rail minimap over the stream's left gutter (zero layout
@@ -293,6 +295,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 stream retrying in silence. */}
                               {!draft && pageMachineId !== null && (
                                 <MachineRestartNotice machineId={pageMachineId} />
+                              )}
+                              {!draft && selected?.unsaved && (
+                                <UnsavedNotice unsaved={selected.unsaved} />
                               )}
                               {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                               {input}

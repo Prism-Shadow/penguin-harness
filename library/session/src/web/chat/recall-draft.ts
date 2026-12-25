@@ -15,9 +15,19 @@
  *   copies are already deleted server-side, making the chips the only copy left. Images
  *   never release the chip: a goal carries them on its round-1 message.
  *
+ * Messages no run delivered come back on their own, and there can be several: a stopped run's
+ * steering, or everything a stopped server had queued. Each goes in front of what is there, so
+ * they are fetched newest first and end up in the order they were sent (nextReturned). One that cannot
+ * be had yet, because its server is just ending or another page is taking it, holds up the older ones:
+ * they would be in the box before it, and it would then go on top of them. After a reload
+ * the draft brings back what it has of them, and the rest is put to it (notInTray).
+ *
  * A stopped run's message put back by 「[修改]」 merges the same way, and brings the Skills it
  * was sent with into the selection (mergeRestoredSkills).
  */
+import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
+import type { TraySnapshot } from "@prismshadow/penguin-web/internal";
+
 export interface RecalledDraftMerge {
   /** The new draft body: recalled text in front, the current draft behind. */
   text: string;
@@ -42,6 +52,34 @@ export function mergeRecalledDraft(args: {
       : current
     : args.recalledText;
   return { text, dropGoal: args.goalOn && args.recalledFiles > 0 };
+}
+
+/**
+ * The returned message to fetch next: the newest one not asked for yet (`asked`), given the list
+ * oldest first as the server has it; none while a newer one is `awaited`.
+ */
+export function nextReturned<M extends { id: string }>(
+  returned: readonly M[],
+  asked: ReadonlySet<string>,
+  awaited: ReadonlySet<string>,
+): M | undefined {
+  const next = returned.findLast(({ id }) => awaited.has(id) || !asked.has(id));
+  return next === undefined || awaited.has(next.id) ? undefined : next;
+}
+
+/** What was attached to a returned message and is not in the box, from another message or by hand. */
+export function notInTray(
+  message: RecalledMessageResponse,
+  tray: TraySnapshot,
+): Pick<RecalledMessageResponse, "images" | "audio" | "files"> {
+  return {
+    images: message.images.filter((url) => !tray.images.some((image) => image.url === url)),
+    audio: message.audio?.filter((url) => !tray.audio.some((clip) => clip.src === url)) ?? [],
+    files: message.files.filter(
+      ({ fileName, dataUrl }) =>
+        !tray.files.some((file) => file.name === fileName && file.url === dataUrl),
+    ),
+  };
 }
 
 /**

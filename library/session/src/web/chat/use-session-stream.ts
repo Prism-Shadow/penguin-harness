@@ -20,7 +20,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   GoalServerEvent,
-  PendingFollowUpInfo,
   PendingSteeringInfo,
   SessionStatus,
   SubagentRuntimeInfo,
@@ -45,6 +44,7 @@ import type {
   StreamModel,
   ThinkingItem,
   ToolCallItem,
+  WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
 import type { GoalBannerState } from "./goal-use";
@@ -102,12 +102,12 @@ export interface SessionStreamState {
    * reloads, since the mirror rides the subscription snapshot.
    */
   pendingSteering: readonly PendingSteeringInfo[];
-  /** This page took a pending steering message back (recalled or interrupted): it leaves the transcript now. */
+  /** This page took a pending steering message back into its box: it leaves the transcript now. */
   forgetSteering: (steerId: string) => void;
   /** Steering a finished run never delivered (from task_state events): the composer takes each back into its draft, so an interrupt never eats the typed message. */
   returnedSteering: PendingSteeringInfo[];
   /** Queued follow-up tasks (from task_state events): per-entry content + recall handle; empty on old servers (the count above still renders a plain hint). */
-  pendingFollowUps: PendingFollowUpInfo[];
+  pendingFollowUps: readonly WaitingFollowUp[];
   /**
    * Live subagent children of this session's runtime (from task_state events and the
    * subscribe snapshot): the only source of the panel's and call graph's running marks.
@@ -153,6 +153,7 @@ export interface SessionStreamState {
 const EMPTY_PENDING: ReadonlyMap<string, PendingApproval> = new Map();
 const EMPTY_PREFIX: readonly ChatItem[] = [];
 const NO_STEERING: readonly PendingSteeringInfo[] = [];
+const NO_FOLLOW_UPS: readonly WaitingFollowUp[] = [];
 const EMPTY_SUBAGENTS: ReadonlyMap<string, StreamModel> = new Map();
 const IDLE_OLDER: OlderHistoryState = {
   hasMore: false,
@@ -160,6 +161,7 @@ const IDLE_OLDER: OlderHistoryState = {
   error: null,
   errorCause: null,
   beyondTail: false,
+  rereads: 0,
   held: false,
 };
 const NO_TRANSFER: HistoryTransfer = { window: null, older: null, fill: null };
@@ -189,7 +191,6 @@ export function useSessionStream(
   const [taskState, setTaskState] = useState<SessionStatus>(initialStatus);
   const [queuedFollowUps, setQueuedFollowUps] = useState(0);
   const [returnedSteering, setReturnedSteering] = useState<PendingSteeringInfo[]>([]);
-  const [pendingFollowUps, setPendingFollowUps] = useState<PendingFollowUpInfo[]>([]);
   const [subagents, setSubagents] = useState<SubagentRuntimeInfo[]>([]);
   const [error, setErrorText] = useState<string | null>(null);
   const [errorCause, setErrorCause] = useState<unknown>(null);
@@ -289,7 +290,6 @@ export function useSessionStream(
       setTaskState("idle");
       setQueuedFollowUps(0);
       setReturnedSteering([]);
-      setPendingFollowUps([]);
       setSubagents([]);
       setLoading(false);
       setError(null);
@@ -310,7 +310,6 @@ export function useSessionStream(
     setGoal(null);
     setQueuedFollowUps(0);
     setReturnedSteering([]);
-    setPendingFollowUps([]);
     setSubagents([]);
     setPendingTick((t) => t + 1);
     if (held) {
@@ -361,7 +360,6 @@ export function useSessionStream(
       onTaskState: setTaskState,
       onQueuedFollowUps: setQueuedFollowUps,
       onReturnedSteering: setReturnedSteering,
-      onPendingFollowUps: setPendingFollowUps,
       onSubagents: setSubagents,
       onLoading: (value) => {
         loadingRef.current = value;
@@ -482,7 +480,7 @@ export function useSessionStream(
     pendingSteering: controllerRef.current?.pendingSteering ?? NO_STEERING,
     forgetSteering,
     returnedSteering,
-    pendingFollowUps,
+    pendingFollowUps: controllerRef.current?.pendingFollowUps ?? NO_FOLLOW_UPS,
     subagents,
     pendingApprovals: controllerRef.current?.pendingApprovals ?? EMPTY_PENDING,
     markLocalDecision,

@@ -2,7 +2,8 @@
  * A runtime the active table lets go of without a deletion still owns an environment: MCP
  * server processes, the sandbox helper. Whatever path drops it — idle eviction, a reload that
  * replaces it, a switch that did not move it, a load a deletion overtook — disposes it, and a
- * deletion that begins while that disposal runs waits for it.
+ * deletion that begins while that disposal runs waits for it. One with Trace records the disk
+ * refuses is not dropped: they are in its memory alone.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -116,6 +117,35 @@ describe("a runtime dropped from the active table", () => {
     await settle();
 
     expect(disposed).toEqual([]);
+  });
+
+  it("stays loaded while the disk refuses its Trace, and is let go once that is saved", async () => {
+    let saved = false;
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        unsavedTrace: () =>
+          saved ? null : { reason: "disk_full", since: "2026-12-23T00:00:00Z", records: 2 },
+        dispose: () => {
+          disposed.push("unsaved");
+        },
+      }),
+    );
+
+    manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1);
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+    await settle();
+    expect(disposed).toEqual([]);
+    expect(loads).toBe(0);
+
+    saved = true;
+    await manager.preload(row.sessionId);
+    await settle();
+    expect(disposed).toEqual(["unsaved"]);
+    expect(loads).toBe(1);
   });
 
   it("is disposed when a deletion overtakes the load that produced it", async () => {

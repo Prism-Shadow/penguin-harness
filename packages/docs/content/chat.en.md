@@ -138,6 +138,7 @@ Before the Recall button sits an **Interrupt** text link. It works like sending 
 
 - A steering message that already reached the agent cannot be recalled, and neither can a follow-up that has started.
 - When the run ends before a steering message is delivered, for example because you pressed **Stop** while a tool was running, the message returns to the composer by itself, attachments and all.
+- When the server stops before the agent has received your messages, for example because you quit the desktop app, the run they were for is over and none of them is sent. They return to the composer the next time you open the conversation: in the order you sent them, as one text, with their attachments. Send them before you reload the page: a reload drops attachments that were not sent. A message the agent had already received stays in the conversation and does not come back.
 
 ### Approve tool calls
 

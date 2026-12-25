@@ -50,7 +50,10 @@ export interface SessionContextParts {
   contextClosed: boolean;
 }
 
-/** Immutable location of one record in a Session's append-only Trace. */
+/**
+ * Location of one record in a Session's append-only Trace. It never changes, but for one case: a
+ * record that a nearly full disk refused is written later, ahead of those already there.
+ */
 export interface TracePosition {
   /** Trace shard index (`001` on disk becomes `1`). */
   fileIndex: number;
@@ -172,6 +175,8 @@ export interface SessionCreateResponse {
 export interface SessionForkRequest {
   /** The final root assistant text record of the completed Task to keep. */
   position: TracePosition;
+  /** When that record was written (its `timestamp`, ms): a position that has another record by now is refused. */
+  atMs?: number;
 }
 
 export interface SessionForkResponse {
@@ -332,6 +337,9 @@ export interface SubagentMessageResponse {
  * longer queued, with a code per endpoint because the reasons read differently to the user:
  * `not_pending` — the steering message already reached the model; `follow_up_started` — the
  * follow-up already auto-started as a task of its own (unknown ids land on the same code).
+ *
+ * GET /api/sessions/:id/steer/:steerId answers the same about a message no run delivered
+ * (`returnedSteering`), and leaves it and its files where they are.
  */
 export interface RecalledMessageResponse {
   text: string;
