@@ -37,7 +37,11 @@ import {
   mountAgentApp,
   topDialog,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { MCP, NOTES_KIT, openAgentPlugins } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
+import {
+  MCP,
+  NOTES_KIT,
+  openAgentPlugins,
+} from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import {
   button,
   click,
