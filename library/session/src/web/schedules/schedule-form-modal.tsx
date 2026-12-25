@@ -54,6 +54,7 @@ import {
   SelectTrigger,
   SelectValue,
   Spinner,
+  Skeleton,
   Textarea,
   cn,
   toast,
@@ -514,9 +515,15 @@ function ScheduleFormDialog({
               {/* Where it runs. */}
               {lockedSessionId !== undefined ? (
                 // Pinned to one Session: the target is a fact of where the form was opened — shown, not chosen.
-                <FieldDescription>
-                  {chat == null ? S.schedule.targetThisSession : S.schedule.targetFact(chat)}
-                </FieldDescription>
+                chat === undefined ? (
+                  <Skeleton className="w-fit">
+                    <FieldDescription>{S.schedule.targetThisSession}</FieldDescription>
+                  </Skeleton>
+                ) : (
+                  <FieldDescription>
+                    {chat ? S.schedule.targetFact(chat) : S.schedule.targetThisSession}
+                  </FieldDescription>
+                )
               ) : (
                 <>
                   <Field>
