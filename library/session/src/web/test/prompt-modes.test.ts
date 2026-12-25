@@ -16,6 +16,7 @@ import type {
   PluginLibraryResponse,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
+  composerModePlugins,
   offered,
   promptHooksField,
   promptModeOffers,
@@ -51,6 +52,8 @@ const library: PluginLibraryResponse = {
   ],
 };
 
+const cards = composerModePlugins(library);
+
 const installs = (...hooks: string[]): AgentPluginsInstallResponse => ({
   skills: [],
   mcpServers: [],
@@ -61,23 +64,23 @@ const mode = (name: string): PromptMode => ({ name, title: name, description: ""
 
 describe("the switches the composer offers", () => {
   it("are the composer-mode plugins whose hook package the Agent has, in library order", () => {
-    const names = promptModeSources(library, installs("goal", "tone", "plan")).map((p) => p.name);
+    const names = promptModeSources(cards, installs("goal", "tone", "plan")).map((p) => p.name);
     expect(names).toEqual(["plan", "tone"]);
   });
 
   it("are none on an Agent without any such hook package", () => {
-    expect(promptModeSources(library, installs("goal"))).toEqual([]);
+    expect(promptModeSources(cards, installs("goal"))).toEqual([]);
   });
 });
 
 describe("the composer modes offered for install", () => {
   it("are the composer-mode plugins the Agent lacks, in library order", () => {
-    const names = promptModeOffers(library, installs("goal", "tone")).map((p) => p.name);
+    const names = promptModeOffers(cards, installs("goal", "tone")).map((p) => p.name);
     expect(names).toEqual(["plan", "review"]);
   });
 
   it("are none once the Agent has every composer mode", () => {
-    expect(promptModeOffers(library, installs("plan", "review", "tone"))).toEqual([]);
+    expect(promptModeOffers(cards, installs("plan", "review", "tone"))).toEqual([]);
   });
 });
 

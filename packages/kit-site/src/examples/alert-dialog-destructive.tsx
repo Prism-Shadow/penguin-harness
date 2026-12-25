@@ -22,7 +22,7 @@ export function AlertDialogDestructive() {
       />
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+          <AlertDialogMedia variant="destructive">
             <Trash2Icon />
           </AlertDialogMedia>
           <AlertDialogTitle>Delete this chat?</AlertDialogTitle>

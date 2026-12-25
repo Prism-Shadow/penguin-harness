@@ -1,12 +1,31 @@
 import * as React from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { part } from "../lib/part"
 import { cn } from "../lib/utils"
 
 /** A settings section: its heading and line, a rounded card of Item rows with hairlines, a footnote. */
 const InsetGroup = part("div", "pk-inset-group")
 
-/** The section's heading over the card: an h2, the level under a settings page's h1 title. */
-const InsetGroupLabel = part("h2", "pk-inset-group-label")
+/**
+ * The heading with controls at its end: InsetGroupLabel and InsetGroupDescription at the start, an
+ * InsetGroupAction at the end. The words give way first: the controls go under them only
+ * where less than 10rem would be left.
+ */
+const InsetGroupHeader = part("div", "pk-inset-group-header", "flex min-w-0 flex-wrap items-center gap-2 *:first:min-w-40 *:first:flex-1")
+
+const InsetGroupAction = part("div", "pk-inset-group-action", "ms-auto flex min-w-0 flex-wrap items-center gap-2")
+
+/** The section's heading over the card: an h2, the level under a settings page's h1 title. In a
+ * section of a section, `render={<h3 />}`. */
+function InsetGroupLabel({ className, render, ...props }: useRender.ComponentProps<"h2">) {
+  return useRender({
+    defaultTagName: "h2",
+    props: mergeProps<"h2">({ className: cn("pk-inset-group-label", className) }, props),
+    render,
+    state: { slot: "inset-group-label" },
+  })
+}
 
 /** One line under the heading: what the section holds, or who it applies to. */
 const InsetGroupDescription = part("p", "pk-inset-group-description")
@@ -33,4 +52,4 @@ function InsetGroupFooter({ open = true, className, children, ...props }: React.
   )
 }
 
-export { InsetGroup, InsetGroupLabel, InsetGroupDescription, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }
+export { InsetGroup, InsetGroupHeader, InsetGroupAction, InsetGroupLabel, InsetGroupDescription, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }

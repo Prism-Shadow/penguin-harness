@@ -38,7 +38,6 @@ export {
   HistoryFileLoading,
   MachineCover,
   MessageItems,
-  STEER_MODE_KEY,
   clearDraft,
   clearDraftChatDefaults,
   clearDraftModelRef,

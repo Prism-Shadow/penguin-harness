@@ -6,4 +6,4 @@
 
 [中文版](2026-12-23-network-test-stays-put.zh.md)
 
-In Settings › Network & limits, the test button now stands above the list of providers. When the server answered late, the list grew and pushed the button down.
+In Settings › Server, the test button now stands above the list of providers. When the server answered late, the list grew and pushed the button down.

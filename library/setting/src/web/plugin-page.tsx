@@ -18,13 +18,12 @@
  * view once, when it is there.
  */
 import { useEffect, useRef, type ReactNode } from "react";
+import { InsetGroup, InsetGroupDescription, InsetGroupLabel } from "@prismshadow/penguin-kit";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
-import { cn } from "@prismshadow/penguin-kit";
 import { PluginIcon, S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import { pluginOf, type PluginPage, type PluginSectionRef } from "./lib/plugin-pages";
 import { PluginsSection } from "./plugins-section";
 import { useSectionProps } from "./section-props";
-import { LIT_ROWS } from "./settings-kit";
 
 type Page = PluginPage<SettingsSectionCode>;
 
@@ -80,22 +79,19 @@ function PartHeading({
   info: ReactNode | undefined;
   level: "part" | "page";
 }) {
-  const Heading = level === "part" ? "h2" : "h3";
   // On the sections' own inset (InsetGroupLabel's 16px), so the two levels line up: a part (who it
   // applies to) is a quieter line above its sections, a titled page inside it a section heading.
   return (
-    <div className="flex flex-col gap-1 px-4">
-      <Heading
-        className={
-          level === "part" ? "text-sm font-medium text-muted-foreground" : "text-base font-semibold"
-        }
-      >
-        {title}
-      </Heading>
-      {info !== undefined && info !== null && (
-        <p className="text-xs text-pretty text-muted-foreground">{info}</p>
+    <InsetGroup className="gap-1">
+      {level === "part" ? (
+        <InsetGroupLabel className="text-sm font-medium text-muted-foreground">
+          {title}
+        </InsetGroupLabel>
+      ) : (
+        <InsetGroupLabel render={<h3 />}>{title}</InsetGroupLabel>
       )}
-    </div>
+      {info !== undefined && info !== null && <InsetGroupDescription>{info}</InsetGroupDescription>}
+    </InsetGroup>
   );
 }
 
@@ -110,7 +106,7 @@ function ContributedPart({
   const { Body } = section.code;
   const props = useSectionProps(section.data.key);
   return (
-    <div data-settings-anchor={section.data.key} className={cn("scroll-mt-6", LIT_ROWS)}>
+    <div data-settings-anchor={section.data.key} className="scroll-mt-6">
       {titled ? (
         <section className="flex flex-col gap-3">
           <PartHeading title={section.code.label()} info={section.code.info?.()} level="page" />

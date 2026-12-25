@@ -14,7 +14,7 @@ export function AvatarAgent() {
       <div className="flex items-center gap-3">
         {agents.map(({ id, model }) => (
           <AgentAvatar key={id} id={id}>
-            {activeSessions.some((s) => s.model === model) && <AvatarBadge className="bg-success" />}
+            {activeSessions.some((s) => s.model === model) && <AvatarBadge variant="success" />}
           </AgentAvatar>
         ))}
       </div>

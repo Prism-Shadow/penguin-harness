@@ -62,7 +62,7 @@ export function InputGroupInCard() {
               <InputGroupTextarea
                 id="feedback-textarea"
                 placeholder="What you did, what you expected, what you saw…"
-                className="min-h-[100px]"
+                className="min-h-24"
               />
               <InputGroupAddon align="block-end">
                 <InputGroupText>0/500 characters</InputGroupText>

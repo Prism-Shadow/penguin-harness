@@ -17,7 +17,7 @@ export default function PaginationCompact() {
   const [page, setPage] = React.useState(1)
   const pageCount = groups.length
   return (
-    <div className="flex w-64 flex-col gap-2 rounded-lg border p-2">
+    <div className="flex w-64 flex-col gap-2">
       <p className="px-1 text-sm font-medium">{groups[page - 1]}</p>
       <Pagination aria-label="Chat groups">
         <PaginationContent>

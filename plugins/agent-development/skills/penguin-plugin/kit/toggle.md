@@ -1,0 +1,36 @@
+# Toggle
+
+A button that stays pressed, such as Bold.
+
+Import from `@prismshadow/penguin-kit`: `Toggle`, `toggleVariants`.
+
+## Props
+
+- **Toggle** `pressed?: boolean`, `defaultPressed?: boolean`, `disabled?: boolean`, `onPressedChange?`, `value?: string`, `variant?: "default" | "outline"`, `size?: "default" | "lg" | "sm"`, `filled?: boolean`
+
+## Usage
+
+```tsx
+import { Toggle } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Toggle>Bookmark</Toggle>
+```
+
+## A whole example
+
+```tsx
+import { BookmarkIcon } from "lucide-react"
+
+import { Toggle } from "@prismshadow/penguin-kit"
+
+export function ToggleDemo() {
+  return (
+    <Toggle aria-label="Toggle bookmark" size="sm" variant="outline">
+      <BookmarkIcon className="group-aria-pressed/toggle:fill-foreground" />
+      Bookmark
+    </Toggle>
+  )
+}
+```

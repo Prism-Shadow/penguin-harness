@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:446349cc80c8 */}
+{/* en: sha256:1eda432f9c89 */}
 
 <ComponentPreview name="unsaved-changes-demo" previewClassName="h-48" />
 
@@ -41,7 +41,27 @@ export function AgentDialog({ agent }: { agent: { name: string } }) {
 
 「保存」和「重置」用 `unchanged={!dirty}`：有修改之前不能点。正在保存时另外加上 `disabled={busy}`，两个条件有一个成立，按钮就不能点。
 
-「取消」按钮也用 `close`。保存成功后，用服务器返回的值调用 `adopt`，再直接关闭对话框。保存后仍然打开的表单，还要传入当时发送的草稿 `adopt(answer, sent)`：保存期间用户可能继续输入，这些内容会保留。
+「取消」按钮也用 `close`。保存成功后，直接关闭对话框。
+
+提问的是 `UnsavedChangesPrompt`。应用在最外层放一个；工作台页面已自带，不用再放。
+
+在 `save` 里发送草稿，并返回服务器存下的值：
+
+```tsx
+import { Button, useFormDraft } from "@prismshadow/penguin-kit"
+
+function SaveName({ stored, put }: { stored: string; put: (name: string) => Promise<{ name: string }> }) {
+  const form = useFormDraft(stored)
+  const save = () => form.save(async (draft) => (await put(draft)).name)
+  return (
+    <Button unchanged={!form.dirty} onClick={save}>
+      Save
+    </Button>
+  )
+}
+```
+
+存下的值会成为新的草稿。保存期间用户继续输入的内容会保留，算作修改。请求失败时什么都不变，`save` 会抛出这个错误。
 
 ## 范围 \{#scope\}
 
@@ -101,7 +121,9 @@ export function LeaveGuard() {
 | --- | --- |
 | `draft`、`setDraft`、`patch` | 控件显示的内容；`patch` 把几个字段合并进对象。 |
 | `baseline`、`dirty` | 已保存的值，以及草稿是否与它不同。 |
-| `reset`、`adopt` | 回到已保存的值；保存后采用服务器返回的值；表单仍然打开时，再传入当时发送的草稿。 |
+| `reset` | 回到已保存的值。 |
+| `save` | 执行一次保存：`(draft) => Promise<存下的值>`；什么都没存下时返回 `null`。 |
+| `adopt` | 把一个值设为已保存的值和草稿，用于不是由保存带来的值。 |
 | `scope` | 传给 `useGuardedClose`。 |
 
 ### useGuardedClose

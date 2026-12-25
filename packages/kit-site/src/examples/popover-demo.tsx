@@ -1,7 +1,9 @@
 import {
   Button,
+  Field,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Label,
   Popover,
   PopoverContent,
   PopoverHeader,
@@ -22,24 +24,24 @@ export default function PopoverDemo() {
             <PopoverHeader>
               <PopoverTitle>Session budget</PopoverTitle>
             </PopoverHeader>
-            <div className="grid gap-2">
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="budget-tokens">Tokens</Label>
-                <Input id="budget-tokens" defaultValue={sessionBudget.tokens.toLocaleString("en-US")} className="col-span-2 h-8" />
-              </div>
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="budget-cost">Cost</Label>
-                <Input id="budget-cost" defaultValue={usd(sessionBudget.cost)} className="col-span-2 h-8" />
-              </div>
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="budget-warn">Warn at</Label>
-                <Input id="budget-warn" defaultValue={`${sessionBudget.warnPercent}%`} className="col-span-2 h-8" />
-              </div>
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="budget-reached">At limit</Label>
-                <Input id="budget-reached" defaultValue="Pause" className="col-span-2 h-8" />
-              </div>
-            </div>
+            <FieldGroup className="grid grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor="budget-tokens">Tokens</FieldLabel>
+                <Input id="budget-tokens" defaultValue={sessionBudget.tokens.toLocaleString("en-US")} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="budget-cost">Cost</FieldLabel>
+                <Input id="budget-cost" defaultValue={usd(sessionBudget.cost)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="budget-warn">Warn at</FieldLabel>
+                <Input id="budget-warn" defaultValue={`${sessionBudget.warnPercent}%`} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="budget-reached">At limit</FieldLabel>
+                <Input id="budget-reached" defaultValue="Pause" />
+              </Field>
+            </FieldGroup>
           </div>
         </PopoverContent>
       </Popover>

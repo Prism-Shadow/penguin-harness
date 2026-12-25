@@ -1,0 +1,105 @@
+# You meet this, read that
+
+Every part of `@prismshadow/penguin-kit`, by what somebody needs it for. Read the files of the lines
+you meet before you write: `<name>.md` here for each part, `flows/<flow>.md` for how it behaves,
+and copy `../starts/<start>/` for a whole page.
+
+**A whole page**
+
+- a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
+- figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
+- many things, one of them in full: **start `detail`**; sidebar, description-list, section
+- a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
+- settings: settings-hero, inset-group, switch; flow `forms`
+
+**Things people enter**
+
+- any form: labels, hints, errors: field, input, textarea, label; flow `forms`
+- typed words that would be lost on leaving: unsaved-changes
+- a number, an amount, a count: number-input
+- a day, a span of days, a time: date-picker, calendar
+- one of 2 to 5, in sight: segmented, radio-group
+- one of a few, chosen by its look; where a picture stands: picture-choice, alignment-picker
+- a question answered by one press on a row: option-list
+- one of up to about ten: select, native-select
+- one of many, found by typing: a customer, a product: combobox
+- yes or no: switch, checkbox
+- several labels or tags: tag-input, toggle-group
+- a value on a scale, stars, a color: slider, rating, color-picker
+- a file or a picture to take in: file-upload, attachment
+- a password, a code, a key press: password-input, input-otp, hotkey-input
+- a field with an icon, a unit or a button in it: input-group
+- several steps in a row: stepper; flow `forms`
+- a control that is off: info-popover; flow `disabled-and-read-only`
+
+**Things people see**
+
+- rows with a title and a line under it: item, motion-list, glide-highlight
+- columns of data, wider than a phone too: table; flow `long-content`
+- many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
+- label and value pairs, short facts: description-list, meta-line, icon-text
+- one figure with its change: stat, sparkline, animated-number
+- figures over time or parts of a whole: chart, usage-bar
+- one subject in a box: card, entity-card
+- what happened, in order: timeline
+- folders, files, things inside things: tree, file-icon
+- a state such as running, done, failed: status, badge; flow `status`
+- a picture, several pictures, a film: image, carousel, video, aspect-ratio
+- a person, an app, an icon: avatar, app-icon, icon
+- the time as a dial: clock-face
+- text from a model or a file: markdown, typography, math-formula, mermaid
+- code, a change to it, a log: code-block, code-editor, diff, log-view
+- HTML to preview, a QR code: html-preview, qr-code
+- long text or names: clamped-text, truncate, scroll-area; flow `long-content`
+- text changed where it stands: editable-text, emoji-picker
+
+**Things that happen**
+
+- a press: button, link, copy: button, button-group, link, copy-button, toggle
+- deleting something: alert-dialog, toast; flow `destructive-actions`
+- several ways to make one new thing: create-menu
+- more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
+- a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
+- loading, a long wait: spinner, skeleton, keep-room, progress, staged-progress, elapsed-time; flow `loading`
+- nothing there yet, no hit: empty; flow `empty-states`
+- a save or an action failed: alert, toast; flow `forms`, `notification-hierarchy`
+- a part of the page is down: alert, empty; flow `degraded-service`
+- telling that something worked or did not: toast, alert; flow `notification-hierarchy`
+- a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
+- shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`
+- putting things in order by hand: sortable-list
+- finding a word on the page: find-bar
+
+**Finding one's way**
+
+- the page's title and its buttons, on the window's top row: app-title-row
+- a page's width and its scrolling, the title of one opened thing: page-header
+- parts of one page: section, separator, toc
+- two or more views of one thing: tabs, tab-bar
+- details that open on demand: fold, collapsible, accordion
+- a list beside the page, panes to drag: list-detail, sidebar, resizable
+- a way back, places to go: breadcrumb, navigation-menu, destination-grid
+- a frame for a whole app of ours: app-shell, title-bar, dock, floating-panel, floating-ball, direction
+
+**Working with an Agent**
+
+- a person or an Agent named inside a text: mention
+- a chat: messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
+- first ideas what to ask: suggestions; flow `onboarding`
+- the Agent asks something: questionnaire; flow `asking-the-user`
+- the Agent wants permission: confirmation, permission-rule; flow `tool-approval`
+- how much it may do alone: permission-rule; flow `permission-modes`
+- what the Agent does right now: tool, trace; flow `tool-calls`
+- what a tool gave back: tool, changes; flow `tool-results`
+- how it thinks, its plan: reasoning, plan; flow `plan-preview`
+- thinking that is shown: reasoning; flow `reasoning`
+- stopping, trying again: button; flow `interrupting`
+- work that goes on in the background: status, progress; flow `background-tasks`
+- what it changed, taking it back: changes, diff; flow `review-and-undo`
+- whether it checked its work: status; flow `verification`
+- who wrote what: marker; flow `agent-provenance`
+- sources of an answer: citation; flow `citations`
+- rating an answer: message; flow `response-feedback`
+- other Agents at work for it: subagent-chip, subagent-tree; flow `subagents`
+- the model, its cost: model-selector, usage-bar; flow `cost-and-usage`
+- how full its memory is: context, compaction; flow `context-window`

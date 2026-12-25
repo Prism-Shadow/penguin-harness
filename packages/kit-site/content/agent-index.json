@@ -1,0 +1,119 @@
+{
+  "instead": {
+    "data-table": "Many rows to sort, filter and page through. It is no component of its own: `Table` with a `Button` in the heads that sort, `SearchInput` above and `Pagination` below. A table wider than its place scrolls sideways in its own frame; where a row has one main name and few facts, rows of `Item` read better on a phone."
+  },
+  "groups": [
+    {
+      "title": "A whole page",
+      "rows": [
+        { "meet": "a list people add to, change, search", "start": "list", "parts": ["page-header", "item", "search-input", "empty"], "flow": "search-and-filter" },
+        { "meet": "figures at a glance, a report", "start": "dashboard", "parts": ["stat", "section", "chart", "table"] },
+        { "meet": "many things, one of them in full", "start": "detail", "parts": ["sidebar", "description-list", "section"] },
+        { "meet": "a sheet to fill in, print or save as PDF", "start": "document", "parts": ["card", "table", "field"] },
+        { "meet": "settings", "parts": ["settings-hero", "inset-group", "switch"], "flow": "forms" }
+      ]
+    },
+    {
+      "title": "Things people enter",
+      "rows": [
+        { "meet": "any form: labels, hints, errors", "parts": ["field", "input", "textarea", "label"], "flow": "forms" },
+        { "meet": "typed words that would be lost on leaving", "parts": ["unsaved-changes"] },
+        { "meet": "a number, an amount, a count", "parts": ["number-input"] },
+        { "meet": "a day, a span of days, a time", "parts": ["date-picker", "calendar"] },
+        { "meet": "one of 2 to 5, in sight", "parts": ["segmented", "radio-group"] },
+        { "meet": "one of a few, chosen by its look; where a picture stands", "parts": ["picture-choice", "alignment-picker"] },
+        { "meet": "a question answered by one press on a row", "parts": ["option-list"] },
+        { "meet": "one of up to about ten", "parts": ["select", "native-select"] },
+        { "meet": "one of many, found by typing: a customer, a product", "parts": ["combobox"] },
+        { "meet": "yes or no", "parts": ["switch", "checkbox"] },
+        { "meet": "several labels or tags", "parts": ["tag-input", "toggle-group"] },
+        { "meet": "a value on a scale, stars, a color", "parts": ["slider", "rating", "color-picker"] },
+        { "meet": "a file or a picture to take in", "parts": ["file-upload", "attachment"] },
+        { "meet": "a password, a code, a key press", "parts": ["password-input", "input-otp", "hotkey-input"] },
+        { "meet": "a field with an icon, a unit or a button in it", "parts": ["input-group"] },
+        { "meet": "several steps in a row", "parts": ["stepper"], "flow": "forms" },
+        { "meet": "a control that is off", "parts": ["info-popover"], "flow": "disabled-and-read-only" }
+      ]
+    },
+    {
+      "title": "Things people see",
+      "rows": [
+        { "meet": "rows with a title and a line under it", "parts": ["item", "motion-list", "glide-highlight"] },
+        { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
+        { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
+        { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line", "icon-text"] },
+        { "meet": "one figure with its change", "parts": ["stat", "sparkline", "animated-number"] },
+        { "meet": "figures over time or parts of a whole", "parts": ["chart", "usage-bar"] },
+        { "meet": "one subject in a box", "parts": ["card", "entity-card"] },
+        { "meet": "what happened, in order", "parts": ["timeline"] },
+        { "meet": "folders, files, things inside things", "parts": ["tree", "file-icon"] },
+        { "meet": "a state such as running, done, failed", "parts": ["status", "badge"], "flow": "status" },
+        { "meet": "a picture, several pictures, a film", "parts": ["image", "carousel", "video", "aspect-ratio"] },
+        { "meet": "a person, an app, an icon", "parts": ["avatar", "app-icon", "icon"] },
+        { "meet": "the time as a dial", "parts": ["clock-face"] },
+        { "meet": "text from a model or a file", "parts": ["markdown", "typography", "math-formula", "mermaid"] },
+        { "meet": "code, a change to it, a log", "parts": ["code-block", "code-editor", "diff", "log-view"] },
+        { "meet": "HTML to preview, a QR code", "parts": ["html-preview", "qr-code"] },
+        { "meet": "long text or names", "parts": ["clamped-text", "truncate", "scroll-area"], "flow": "long-content" },
+        { "meet": "text changed where it stands", "parts": ["editable-text", "emoji-picker"] }
+      ]
+    },
+    {
+      "title": "Things that happen",
+      "rows": [
+        { "meet": "a press: button, link, copy", "parts": ["button", "button-group", "link", "copy-button", "toggle"] },
+        { "meet": "deleting something", "parts": ["alert-dialog", "toast"], "flow": "destructive-actions" },
+        { "meet": "several ways to make one new thing", "parts": ["create-menu"] },
+        { "meet": "more actions on one thing", "parts": ["dropdown-menu", "context-menu"], "flow": "choosing-a-surface" },
+        { "meet": "a short task over the page", "parts": ["dialog", "sheet", "drawer", "popover"], "flow": "choosing-a-surface" },
+        { "meet": "loading, a long wait", "parts": ["spinner", "skeleton", "keep-room", "progress", "staged-progress", "elapsed-time"], "flow": "loading" },
+        { "meet": "nothing there yet, no hit", "parts": ["empty"], "flow": "empty-states" },
+        { "meet": "a save or an action failed", "parts": ["alert", "toast"], "flow": ["forms", "notification-hierarchy"] },
+        { "meet": "a part of the page is down", "parts": ["alert", "empty"], "flow": "degraded-service" },
+        { "meet": "telling that something worked or did not", "parts": ["toast", "alert"], "flow": "notification-hierarchy" },
+        { "meet": "a hint, an explanation", "parts": ["tooltip", "info-popover", "hover-card"], "flow": "onboarding" },
+        { "meet": "shortcuts, a list of commands", "parts": ["kbd", "command", "menubar"], "flow": "keyboard-shortcuts" },
+        { "meet": "putting things in order by hand", "parts": ["sortable-list"] },
+        { "meet": "finding a word on the page", "parts": ["find-bar"] }
+      ]
+    },
+    {
+      "title": "Finding one's way",
+      "rows": [
+        { "meet": "the page's title and its buttons, on the window's top row", "parts": ["app-title-row"] },
+        { "meet": "a page's width and its scrolling, the title of one opened thing", "parts": ["page-header"] },
+        { "meet": "parts of one page", "parts": ["section", "separator", "toc"] },
+        { "meet": "two or more views of one thing", "parts": ["tabs", "tab-bar"] },
+        { "meet": "details that open on demand", "parts": ["fold", "collapsible", "accordion"] },
+        { "meet": "a list beside the page, panes to drag", "parts": ["list-detail", "sidebar", "resizable"] },
+        { "meet": "a way back, places to go", "parts": ["breadcrumb", "navigation-menu", "destination-grid"] },
+        { "meet": "a frame for a whole app of ours", "parts": ["app-shell", "title-bar", "dock", "floating-panel", "floating-ball", "direction"] }
+      ]
+    },
+    {
+      "title": "Working with an Agent",
+      "rows": [
+        { "meet": "a person or an Agent named inside a text", "parts": ["mention"] },
+        { "meet": "a chat: messages, the box to write in", "parts": ["message-scroller", "message", "bubble", "prompt-input", "marker", "chat-header"], "flow": "streaming-output" },
+        { "meet": "first ideas what to ask", "parts": ["suggestions"], "flow": "onboarding" },
+        { "meet": "the Agent asks something", "parts": ["questionnaire"], "flow": "asking-the-user" },
+        { "meet": "the Agent wants permission", "parts": ["confirmation", "permission-rule"], "flow": "tool-approval" },
+        { "meet": "how much it may do alone", "parts": ["permission-rule"], "flow": "permission-modes" },
+        { "meet": "what the Agent does right now", "parts": ["tool", "trace"], "flow": "tool-calls" },
+        { "meet": "what a tool gave back", "parts": ["tool", "changes"], "flow": "tool-results" },
+        { "meet": "how it thinks, its plan", "parts": ["reasoning", "plan"], "flow": "plan-preview" },
+        { "meet": "thinking that is shown", "parts": ["reasoning"], "flow": "reasoning" },
+        { "meet": "stopping, trying again", "parts": ["button"], "flow": "interrupting" },
+        { "meet": "work that goes on in the background", "parts": ["status", "progress"], "flow": "background-tasks" },
+        { "meet": "what it changed, taking it back", "parts": ["changes", "diff"], "flow": "review-and-undo" },
+        { "meet": "whether it checked its work", "parts": ["status"], "flow": "verification" },
+        { "meet": "who wrote what", "parts": ["marker"], "flow": "agent-provenance" },
+        { "meet": "sources of an answer", "parts": ["citation"], "flow": "citations" },
+        { "meet": "rating an answer", "parts": ["message"], "flow": "response-feedback" },
+        { "meet": "other Agents at work for it", "parts": ["subagent-chip", "subagent-tree"], "flow": "subagents" },
+        { "meet": "the model, its cost", "parts": ["model-selector", "usage-bar"], "flow": "cost-and-usage" },
+        { "meet": "how full its memory is", "parts": ["context", "compaction"], "flow": "context-window" }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 import { incrementFlag } from "../lib/dom-flag"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
+import { goalOf, useCloseFocus } from "../lib/return-focus"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
@@ -127,6 +128,8 @@ function ComboboxContent({
   alignOffset = 0,
   anchor,
   collisionPadding,
+  finalFocus,
+  ref,
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<
@@ -137,6 +140,13 @@ function ComboboxContent({
   // takes the provider's footprint (popover.tsx).
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   const footprint = anchor === undefined ? position : undefined
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  // A list under its field never had the focus: there is nothing to give back.
+  const focus = useCloseFocus(
+    popupRef,
+    (by) =>
+      finalFocus === undefined ? !!popupRef.current?.contains(document.activeElement) : goalOf(finalFocus, by)
+  )
   return (
     <PagePortal>
       <ComboboxPrimitive.Positioner
@@ -147,6 +157,7 @@ function ComboboxContent({
         className="isolate z-50"
       >
         <PagePopup
+          ref={useComposedRefs(ref, popupRef)}
           data-slot="combobox-content"
           data-anchor-footprint={footprint?.footprint}
           data-chips={!!anchor}
@@ -154,6 +165,7 @@ function ComboboxContent({
             "pk-combobox-content pk-menu-target group/combobox-content relative max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) data-[chips=true]:min-w-(--anchor-width)",
             className
           )}
+          {...focus}
           {...props}
         >
           <ComboboxPopupContext.Provider value={true}>

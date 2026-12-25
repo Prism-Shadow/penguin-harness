@@ -66,14 +66,14 @@ An attachment can be any type. Selected images and files show as removable tiles
 
 A WAV or MP3 file up to 20MB becomes an audio clip only on a model with [audio input](/models); the model then hears it. Otherwise an audio file is an ordinary file attachment, and a line above the tiles says so.
 
-Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** at the bottom of the + menu (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
+Images are compressed in the browser before they upload: at most 2000 pixels on the long edge and 1.5MB, and a photo taken upright is turned upright. To keep full size and quality, turn on **Upload original images** under [Settings › Chat & notifications](/settings#chat-notifications) (kept with your account, for the images you pick from then on): photos then keep their full size and quality, and one over 3.75MB or 8000 pixels is still compressed so the model accepts it.
 
 Limits apply at two moments:
 
 - When you pick or drop a file: a file over the per-file size (100MB by default) or an image over 20MB is refused before anything is read, and the message names the limit in force.
 - When you send: a message carries at most 20 files and 120MB in total by default. Over that, the send fails with "Too many files attached to one message." or "The request is too large."
 
-An admin can change both sizes under [Settings › Upload limits](/settings#upload-limits). The 20MB cap per image or audio clip does not follow them: the model is sent the picture or sound itself, and providers refuse media far smaller than a file attachment may be. Images and audio clips do count toward the per-message total.
+An admin can change both sizes under [Settings › Server › Advanced › Upload limits](/settings#upload-limits). The 20MB cap per image or audio clip does not follow them: the model is sent the picture or sound itself, and providers refuse media far smaller than a file attachment may be. Images and audio clips do count toward the per-message total.
 
 On send, attached files are written into the Session's scratchpad, which is deleted with the Session. The sent message shows the same tiles above its text, and clicking an image opens it large; the file contents never enter the conversation, and the model opens each file by path with its file tools. Images are saved to the scratchpad the same way and named by path in the message, so the Agent can open one again later; a model with image input also sees the picture, and a model without it reads the file by path, with a hint above the composer saying so. Audio clips are saved and named by path the same way. In the sent message, a file tile for an audio file (wav, mp3, m4a, aac, ogg, oga, flac or webm) has a play button.
 
@@ -118,7 +118,7 @@ While a Task runs, the composer stays live and the toolbar keeps a single action
 
 ### Steer, queue or interrupt
 
-When you type while a Task runs, the button sends according to the **Mid-run send mode** at the bottom of the + menu. The choice is remembered in this browser.
+When you type while a Task runs, the button sends according to the **Mid-run send mode** under [Settings › Chat & notifications](/settings#chat-notifications). The choice is kept with your account.
 
 - **Steer** (the default): the button reads **Send to the running agent**. Your text, images and files reach the agent with its next turn. Until then the message waits in a tray on the top edge of the composer, one row each, marked "Queued"; once delivered, it appears as your bubble, like any message you send, where the agent received it.
 - **Queue**: the button reads **Queue as the next message**. The server holds the message and sends it as an ordinary new message when the run finishes. Until then, a line above the composer shows each queued message ("Follow-up queued — sent when this run finishes: …"). The queue survives a page reload.
@@ -233,7 +233,7 @@ The fork is a new Session with the same agent, model, Workspace and approval mod
 
 - **Text** renders as it streams, and thinking blocks can be collapsed.
 - **Steps**, meaning thinking and tool calls, are grouped under a **Running** or **Done** header with the step count and time. The group is open while it runs, closes when it is done, and opens again when a call in it needs approval.
-- **Tool cards** expand to show arguments and output, with a live timer while running. A card is headed by the description the model wrote or a shortened file path. Built-in tools go by short names (`read_file` reads as "read", with the full name in the tooltip); turn this off with **Tool short names** under [Settings › Appearance](/settings#appearance). Other tools, MCP tools included, always use their own names.
+- **Tool cards** expand to show arguments and output, with a live timer while running. A card is headed by the description the model wrote or a shortened file path. Built-in tools go by short names (`read_file` reads as "read", with the full name in the tooltip); turn this off with **Tool short names** under [Settings › Chat & notifications](/settings#chat-notifications). Other tools, MCP tools included, always use their own names.
 - **Compaction** leaves a row whose title is its status: **Compacting** while it runs and **Compacted** when it ends (**Clearing** and **Cleared** for a context clear), with its time. While it runs, the row opens a thinking section once the request's thinking arrives, and a result section when the summary starts; both are collapsed by default, each with its own time. The row folds back to one line when the compaction ends. A failed compaction keeps the title **Compaction** (or **Clear**) over a one-line reason.
 - **MCP connect**, the first connection to the agent's MCP servers, leaves a row with the number of tools found and the names of unavailable servers. It expands into one group per server, with its status, tool count and connect time, and each group opens to its tool list or the error.
 - **Subagents** each leave a row with their avatar, name, short Session id, a spinner while running, and an hourglass while one of their tool calls awaits approval. Selecting the row opens the **Agents panel**: a call graph of that Task at the top, with each node's elapsed time, and the selected subagent's live conversation below. In a low panel a line with a list of the subagents takes the graph's place. A subagent that waits for approval wears the hourglass there too. Nested tool cards and approvals work as in the main chat, the subagent has a composer of its own, and **Jump to this session** opens it as a full conversation. Subagent Sessions are not listed in the sidebar or under archived chats, so this panel is the way to reach one. When the current Task starts a subagent, the Agents panel opens by itself, once per Task.
@@ -272,7 +272,7 @@ Ctrl+F (⌘F on a Mac) opens a find bar in the conversation's header. It searche
 
 Typing updates the count without moving the page. Press Enter to show the selected match and again to go to the next one; Shift+Enter goes back. **Aa** matches case, and Esc closes the bar. While you search, collapsed step groups in the searched area open so that the steps listed in them can be found, and they fold again when you close the bar; a step's own output stays folded and is not searched. Earlier messages that are not loaded cannot be found: the bar then shows **Load and keep searching**, which loads them and continues upward from the match you were on.
 
-Both keys are defaults: change them under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In a browser they replace the browser's own find wherever a conversation is on screen or the focus is in one of these areas; everywhere else the browser keeps them.
+Both keys are defaults: change them under [Settings › Keyboard](/settings#keyboard). In a browser they replace the browser's own find wherever a conversation is on screen or the focus is in one of these areas; everywhere else the browser keeps them.
 
 ## Use side panels
 
@@ -307,7 +307,7 @@ Good to know:
 - Near the top or bottom of the conversation, the fan shortens to what fits.
 - Drag the button up or down along the edge; a short press is still a click. It springs back to the edge, never rests over the toolbar or the composer, and keeps its position in this browser for every conversation.
 - While the right sidebar is closed and a subagent awaits approval, the button and its Agents panel entry show the hourglass.
-- **Hide launcher** puts the button away for good, and a message says where to turn it back on: the **Shortcuts launcher** switch under [Settings › Appearance](/settings#appearance).
+- **Hide launcher** puts the button away for good, and a message says where to turn it back on: the **Shortcuts launcher** switch under [Settings › Chat & notifications](/settings#chat-notifications).
 
 ### Use a terminal
 
@@ -365,7 +365,7 @@ A value above the model's window is accepted, with a note that the window's size
 
 ## Organize the conversation list
 
-The sidebar lists the Project's active conversations. Archived ones, including the conversations a program opens, are listed under [Settings › Archived chats](/settings#archived-chats) instead; see [Archived conversations](#archived-conversations). **Search chats** searches the titles of all of them, on this server and on connected machines: the loaded matches show at once, and the rest join as each server answers. If one does not answer, the list says which.
+The sidebar lists the Project's active conversations. Archived ones, including the conversations a program opens, are listed under [Settings › Storage & backup › Archived chats](/settings#archived-chats) instead; see [Archived conversations](#archived-conversations). **Search chats** searches the titles of all of them, on this server and on connected machines: the loaded matches show at once, and the rest join as each server answers. If one does not answer, the list says which.
 
 In **List options** (the sliders icon at the top of the list):
 
@@ -411,7 +411,7 @@ A conversation is archived when you archive it, or when a program opened it and 
 - the new Session a scheduled task opens on each run;
 - the Sessions `penguin run` creates, including the Test Sessions an evaluation starts for every case and run.
 
-Archived conversations are listed under [Settings › Archived chats](/settings#archived-chats), where you can search and filter them, and unarchive or delete them one at a time or in batches.
+Archived conversations are listed under [Settings › Storage & backup › Archived chats](/settings#archived-chats), where you can search and filter them, and unarchive or delete them one at a time or in batches.
 
 - Unarchiving brings a conversation back to the sidebar. One that a program opened then stays there through its later runs, until you archive it again.
 - A program can keep working in an archived conversation: an Agent API call or a scheduled task continues it, and it stays archived.
@@ -419,7 +419,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 - Opening an archived conversation's link shows only its title, its last-active time and its source (**User** for one you started), with "This chat is archived. Unarchive it to read it; it returns to the sidebar.", an **Unarchive** button and a **Delete** icon. Its messages are not loaded, and it has no composer or side panels. **Unarchive** loads the conversation in place and puts it back in the sidebar; **Delete** asks first.
 - Subagent Sessions are listed neither in the sidebar nor under Archived chats. Open one from its parent conversation's Agents panel with **Jump to this session**. While the parent is archived, its Agents panel is not shown, so its subagents are out of reach until you unarchive the parent.
 - Company mode's desk and ticket Sessions are not listed in either place, in either mode: they are listed only in [company mode](/company-mode)'s own views.
-- **Last conversation**, the conversation that opens after you delete the one on screen, and [Task completion notifications](/settings#general) consider only the conversations in the sidebar.
+- **Last conversation**, the conversation that opens after you delete the one on screen, and [Task completion notifications](/settings#chat-notifications) consider only the conversations in the sidebar.
 
 ## Keyboard shortcuts
 
@@ -446,7 +446,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+` | Close the focused terminal, after confirmation |
 | Ctrl+S | Save in the Files panel's editor or the handbook |
 
-On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+Z, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
+On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+Z, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [Settings › Keyboard](/settings#keyboard). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
 
 ## Limits
 
@@ -455,7 +455,7 @@ On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+Z, Ctrl+F, Ctrl+Shift+F an
 | Image | 20MB each, counted toward the per-message total |
 | Audio clip | WAV or MP3, 20MB each, counted toward the per-message total; a recording stops at 10 minutes |
 | Attachments per message | 20 files |
-| Attachment size | 100MB per file and 120MB per message by default; set by an admin under [Upload limits](/settings#upload-limits) |
+| Attachment size | 100MB per file and 120MB per message by default; set by an admin under [Settings › Server › Advanced › Upload limits](/settings#upload-limits) |
 | Shortcuts | 3 per user; name up to 40 characters, prompt up to 4000 |
 | History | The latest 20 turns on opening, then 20 more per load; at most 4 MiB of messages per load, but always at least one turn |
 | Conversation list | 10 conversations at a time per group; 10 groups per page |
