@@ -171,8 +171,8 @@ export function StartCard({
         {T.pinned(projectName, S.chat.approvalModeNames[pin] ?? pin)}{" "}
         <Button
           variant="link"
-          size="sm"
-          className="h-auto p-0 text-xs"
+          size="xs"
+          className="align-baseline"
           onClick={() =>
             void navigate(`${settingsReturnPath().split(/[?#]/)[0]}?projectSettings=defaults`)
           }
@@ -195,8 +195,8 @@ export function StartCard({
         {T.waiting}{" "}
         <Button
           variant="link"
-          size="sm"
-          className="h-auto p-0 text-xs"
+          size="xs"
+          className="align-baseline"
           disabled={editing.busy}
           onClick={editing.install}
         >
