@@ -45,6 +45,7 @@ import {
   findPluginRow,
   openAgentPlugins,
   pressRowMenu,
+  searchPlugins,
 } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import {
   button,
@@ -259,8 +260,9 @@ describe("the MCP Server dialog", () => {
   ])("writes beside what a plugin brought, the page's read answering %s", async (_, late) => {
     const { server } = await openAgentPlugins({
       library: [SEARCH_KIT],
-      ready: () => hasButton(INSTALL),
+      ready: () => hasButton(en.agentPlugins.addFromMarket),
     });
+    await searchPlugins("search");
     const names = () => server.config().config.mcpServers.map((entry) => entry.name);
     const reads = () => server.requests().filter((r) => r.path.endsWith("/config")).length;
     const before = reads();
