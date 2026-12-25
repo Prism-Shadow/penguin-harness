@@ -1,4 +1,7 @@
-/** Part 3 of the Harness Map: one tree at a time, wired to the features, and the repositories. */
+/**
+ * Part 3 of the Harness Map: the table of the features, one tree at a time wired to them, and the
+ * repositories.
+ */
 import { expect, test } from "@playwright/test";
 
 const part = (page) => page.locator("#structure");
@@ -6,6 +9,11 @@ const tab = (page, name) => part(page).getByRole("tab", { name, exact: true });
 const feature = (page, name) =>
   part(page).getByRole("region", { name: "Features" }).getByRole("button", { name });
 const entry = (page, id) => part(page).locator(`[data-entry="${id}"]`);
+const table = (page) => part(page).getByRole("table");
+const row = (page, name) =>
+  table(page)
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name, exact: true }) });
 const TREES = ["code", "cli", "data", "skills"];
 
 async function open(page, path, { locale = "en", width = 1440, height = 900 } = {}) {
@@ -113,9 +121,129 @@ const untidy = (page) =>
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (w > 1 && h > 5) faults.push(`over: ${a.node.data} / ${b.node.data}`);
       }
+    // Words that reach out of their cell into the next.
+    for (const cell of root.querySelectorAll(".sf :is(th, td)")) {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const { left, right } = cell.getBoundingClientRect();
+      const text = range.getBoundingClientRect();
+      if (text.width > 1 && (text.left < left - 1 || text.right > right + 1))
+        faults.push(`out of its cell: ${cell.textContent}`);
+    }
     if (document.documentElement.scrollWidth > innerWidth) faults.push("the page scrolls sideways");
     return faults;
   });
+
+for (const width of [1920, 1440, 1024, 390])
+  for (const locale of ["zh", "en"])
+    test(`in the table of the features nothing is cut or covered, ${width} ${locale}`, async ({
+      page,
+    }) => {
+      await open(page, "/map/?tree=features", { locale, width });
+      await expect(table(page).locator("[data-row]")).toHaveCount(17);
+      expect(await untidy(page)).toEqual([]);
+      // Each row, open with all it folds.
+      const names = table(page).locator("[data-row] button");
+      for (let at = 1; at < 17; at++) {
+        await names.nth(at).press("Enter");
+        await expect(names.nth(at)).toHaveAttribute("aria-expanded", "true");
+        const folds = table(page).locator('.sf-fold[aria-expanded="false"]');
+        while ((await folds.count()) > 0) await folds.first().click();
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        expect(await untidy(page), await names.nth(at).innerText()).toEqual([]);
+      }
+    });
+
+test("the table says of each feature what it is made of, how it is used and what is missing", async ({
+  page,
+}) => {
+  await open(page, "/map/?tree=features");
+  const terminal = row(page, "Terminal").getByRole("cell");
+  await expect(terminal.nth(4)).toHaveText(/^Side panel/);
+  // Written for people, and nothing for an Agent.
+  await expect(terminal.nth(6)).toHaveText(/yes$/);
+  await expect(terminal.nth(7)).toHaveText(/missing$/);
+  // The head counts what the rows show, and the code adds up to all there is.
+  const read = await table(page).evaluate((one) => {
+    const number = (text) => Number(text.replace(/\D/g, ""));
+    const rows = [...one.querySelectorAll("[data-row]")];
+    const missing = [7, 8, 9].map(
+      (at) => rows.filter((row) => "missing" in row.children[at].dataset).length,
+    );
+    const heads = [...one.querySelectorAll("thead tr:last-child th")].slice(7);
+    const [shared, all] = [...one.querySelectorAll("tfoot tr")].map(({ children }) =>
+      number(children[1].textContent),
+    );
+    const own = rows.reduce((sum, row) => sum + number(row.children[1].textContent), 0);
+    return { missing, said: heads.map((head) => number(head.textContent)), own, shared, all };
+  });
+  expect(read.said).toEqual(read.missing);
+  expect(read.own + read.shared).toBe(read.all);
+});
+
+test("one row is open at a time, the first from the start, and the address says which", async ({
+  page,
+}) => {
+  await open(page, "/map/?tree=features");
+  const open_ = () => table(page).locator('[aria-expanded="true"]:not(.sf-fold)');
+  await expect(open_()).toHaveText("Chat");
+  // The row that is pressed stays where it is, though the one above it closes.
+  const browser = table(page).getByRole("button", { name: "Browser", exact: true });
+  await browser.scrollIntoViewIfNeeded();
+  const before = await browser.boundingBox();
+  await browser.click();
+  await expect(page).toHaveURL(/tree=features&mark=browser$/);
+  await expect(open_()).toHaveText("Browser");
+  expect(Math.abs((await browser.boundingBox()).y - before.y)).toBeLessThanOrEqual(1);
+  const detail = table(page).locator(".sf-detail");
+  await expect(detail).toContainText("penguin browser");
+  await expect(detail).toContainText("plugins/browser-automation");
+  await expect(detail.getByRole("link", { name: /browser-automation/ }).first()).toHaveAttribute(
+    "href",
+    /^https:\/\/github\.com\/Prism-Shadow\/penguin-harness\//,
+  );
+
+  await browser.click();
+  await expect(open_()).toHaveCount(0);
+  await page.goBack();
+  await expect(open_()).toHaveText("Browser");
+  await page.reload();
+  await expect(open_()).toHaveText("Browser");
+  await expect(browser).toBeInViewport({ ratio: 1 });
+  // The feature stays chosen in the trees.
+  await tab(page, "Code").click();
+  await expect(page).toHaveURL(/tree=code&mark=browser$/);
+});
+
+test("a file or a Skill named in the table is explained beside it, and the table stays", async ({
+  page,
+}) => {
+  await open(page, "/map/?tree=features&mark=browser");
+  await table(page).getByRole("link", { name: "builtin-browser/" }).click();
+  await expect(page.getByRole("complementary")).toContainText("builtin-browser/");
+  await expect(row(page, "Browser")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  await expect(table(page).getByRole("button", { name: "Browser", exact: true })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
+test("the arrow keys go from feature to feature, Enter opens one", async ({ page }) => {
+  await open(page, "/map/?tree=features");
+  await tab(page, "By feature").focus();
+  await page.keyboard.press("Tab");
+  await expect(table(page).getByRole("button", { name: "Chat", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const a2ui = table(page).getByRole("button", { name: "A2UI", exact: true });
+  await expect(a2ui).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(a2ui).toHaveAttribute("aria-expanded", "true");
+  await expect(a2ui).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(table(page).getByRole("button", { name: "World", exact: true })).toBeFocused();
+});
 
 for (const width of [1920, 1440, 1024])
   for (const locale of ["zh", "en"])
@@ -147,8 +275,10 @@ test("the whole code tree and the whole CLI tree fit on one screen", async ({ pa
 
 test("shows one tree at a time, and the address says which", async ({ page }) => {
   await open(page, "/map/");
-  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "By feature")).toHaveAttribute("aria-selected", "true");
+  await expect(table(page)).toBeVisible();
   await tab(page, "CLI").click();
+  await expect(table(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/map\/\?tree=cli$/);
   await expect(part(page).locator("[data-tree]")).toHaveCount(1);
   await expect(entry(page, "entrances/cli/run")).toBeVisible();
@@ -159,7 +289,7 @@ test("shows one tree at a time, and the address says which", async ({ page }) =>
   await page.reload();
   await expect(tab(page, "CLI")).toHaveAttribute("aria-selected", "true");
   await page.goBack();
-  await expect(tab(page, "Code")).toHaveAttribute("aria-selected", "true");
+  await expect(tab(page, "By feature")).toHaveAttribute("aria-selected", "true");
 });
 
 test("choosing a feature marks what is made for it, says how much, and moves nothing", async ({
@@ -280,6 +410,8 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await page.keyboard.press("End");
   await expect(tab(page, "Repositories")).toBeFocused();
   await page.keyboard.press("ArrowRight");
+  await expect(tab(page, "By feature")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(tab(page, "Code")).toBeFocused();
   await page.keyboard.press("ArrowRight");
 
@@ -287,7 +419,7 @@ test("works from the keyboard: tabs, features and tree are one stop each", async
   await page.keyboard.press("Tab"); // what has no feature
   await page.keyboard.press("Tab");
   await expect(feature(page, "Chat")).toBeFocused();
-  await page.keyboard.press("ArrowDown");
+  for (let at = 0; at < 6; at++) await page.keyboard.press("ArrowDown");
   await expect(feature(page, "Session")).toBeFocused();
   await expect.poll(() => marked(page)).toContain("session");
   await page.keyboard.press("Enter");

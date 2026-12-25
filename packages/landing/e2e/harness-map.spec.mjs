@@ -68,12 +68,12 @@ test("the page stands on the same edge as the navigation bar", async ({ page }) 
   }
 });
 
-test("the first screen shows all sixteen features, each on one row under its name", async ({
+test("the first screen shows all seventeen features, each on one row under its name", async ({
   page,
 }) => {
   for (const locale of ["zh", "en"]) {
     await open(page, "/map/", { locale });
-    await expect(features(page).locator(".ft-tile")).toHaveCount(16);
+    await expect(features(page).locator(".ft-tile")).toHaveCount(17);
     const last = await features(page).locator(".ft-group").last().boundingBox();
     expect(last.y + last.height, locale).toBeLessThanOrEqual(720);
     for (const line of await features(page).locator(".ft-line").all())
@@ -81,7 +81,7 @@ test("the first screen shows all sixteen features, each on one row under its nam
   }
 });
 
-test("a feature opens its details: what it is for first, a developer's folded", async ({
+test("a feature opens its details in plain words, and leads a developer to its row below", async ({
   page,
 }) => {
   await open(page);
@@ -91,12 +91,14 @@ test("a feature opens its details: what it is for first, a developer's folded", 
   await expect(feature(page, "Chat")).toHaveAttribute("aria-pressed", "true");
   await expect(drawer(page).getByRole("heading", { name: "What you can do" })).toBeVisible();
   await expect(drawer(page).getByRole("link", { name: "Chat guide" })).toBeVisible();
-  const session = drawer(page).getByRole("link", { name: "session/", exact: true });
-  await expect(session).toBeHidden();
-  await drawer(page).getByText("For developers").click();
-  await session.click();
-  await expect(page).toHaveURL(/\/map\/libraries\/session\/$/);
-  await expect(title(page)).toHaveText("session");
+  await drawer(page)
+    .getByRole("link", { name: /^For developers/ })
+    .click();
+  await expect(page).toHaveURL(/\/map\/\?tree=features&mark=chat$/);
+  await expect(drawer(page)).toHaveCount(0);
+  await expect(
+    page.locator("#structure").getByRole("button", { name: "Chat", exact: true }),
+  ).toBeInViewport();
 
   await page.goBack();
   await expect(title(page)).toContainText("Chat");
@@ -146,10 +148,15 @@ test("a screen reader finds the groups, and hears a feature's name and what it d
   page,
 }) => {
   await open(page);
-  for (const group of ["Talk", "Set up", "Hands on", "Run"])
+  for (const [group, count] of [
+    ["Talk", 2],
+    ["Manage", 5],
+    ["Core", 5],
+    ["Side panel", 5],
+  ])
     await expect(
       features(page).getByRole("region", { name: group }).getByRole("listitem"),
-    ).toHaveCount(4);
+    ).toHaveCount(count);
   await expect(feature(page, "Terminal")).toHaveAccessibleDescription(/\w+ \w+/);
 });
 

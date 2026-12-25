@@ -40,8 +40,24 @@ interface Leaf {
   size?: string;
 }
 
-/** So many lines of a branch are shown; one or two more are not worth a fold. */
+/** So many lines of a list are shown first; one or two more are not worth a fold. */
 const FIRST = 4;
+
+function useFold<T>(items: readonly T[]) {
+  const [open, setOpen] = useState(false);
+  const folds = items.length > FIRST + 2;
+  const button = folds && (
+    <button
+      type="button"
+      className="map-more sf-fold"
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+    >
+      {open ? S.map.panel.less : S.map.panel.more(items.length - FIRST)}
+    </button>
+  );
+  return { shown: folds && !open ? items.slice(0, FIRST) : items, button };
+}
 
 /** One of the four things a feature is made of, with its lines on their branches. */
 function Branch({
@@ -54,9 +70,7 @@ function Branch({
   last: boolean;
 }) {
   const words = S.map.structure.byFeature;
-  const [open, setOpen] = useState(false);
-  const folds = leaves.length > FIRST + 2;
-  const shown = folds && !open ? leaves.slice(0, FIRST) : leaves;
+  const { shown, button } = useFold(leaves);
   const line = (key: string, end: boolean, content: ReactNode) => (
     <li key={key} className="st-row">
       <span className="st-branches">
@@ -82,7 +96,7 @@ function Branch({
           {shown.map(({ key, name, note, size }, index) =>
             line(
               key,
-              !folds && index === shown.length - 1,
+              !button && index === shown.length - 1,
               <>
                 <span className="sf-leaf">
                   <span className="sf-name">{name}</span>
@@ -92,19 +106,7 @@ function Branch({
               </>,
             ),
           )}
-          {folds &&
-            line(
-              "fold",
-              true,
-              <button
-                type="button"
-                className="map-more sf-fold"
-                aria-expanded={open}
-                onClick={() => setOpen(!open)}
-              >
-                {open ? S.map.panel.less : S.map.panel.more(leaves.length - FIRST)}
-              </button>,
-            )}
+          {button && line("fold", true, button)}
         </ul>
       )}
     </li>
@@ -181,23 +183,45 @@ function DocumentLink({ page, locale }: { page: MapDocument; locale: SiteLocale 
   );
 }
 
-function Documents({ print, locale }: { print: Footprint; locale: SiteLocale }) {
+function DocumentsFor({
+  reader,
+  print,
+  locale,
+}: {
+  reader: Reader;
+  print: Footprint;
+  locale: SiteLocale;
+}) {
   const words = S.map.structure.byFeature;
+  const pages = print.documents[reader];
+  // A Skill that has its own line in the tree is named here without its size.
+  const inTree = (page: MapDocument) =>
+    reader === "agent" && print.skills.some(({ name }) => name === page.title.en);
+  const skills = pages.filter(inTree);
+  const { shown, button } = useFold(pages.filter((page) => !inTree(page)));
   return (
-    <dl className="sf-documents">
-      {READERS.map((reader) => (
-        <div key={reader}>
-          <dt>{words.documentsFor[reader]}</dt>
-          {print.documents[reader].map((page) => (
-            <dd key={page.href.en}>
+    <div>
+      <dt>{words.documentsFor[reader]}</dt>
+      {skills.length > 0 && (
+        <dd>
+          {words.skills}
+          {skills.map((page) => (
+            <Fragment key={page.href.en}>
+              {" "}
               <DocumentLink page={page} locale={locale} />
-              <span>{words.characters(grouped(page.size))}</span>
-            </dd>
+            </Fragment>
           ))}
-          {print.documents[reader].length === 0 && <dd className="sf-missing">{words.missing}</dd>}
-        </div>
+        </dd>
+      )}
+      {shown.map((page) => (
+        <dd key={page.href.en}>
+          <DocumentLink page={page} locale={locale} />{" "}
+          <small>{words.characters(grouped(page.size))}</small>
+        </dd>
       ))}
-    </dl>
+      {button && <dd>{button}</dd>}
+      {pages.length === 0 && <dd className="sf-missing">{words.missing}</dd>}
+    </div>
   );
 }
 
@@ -392,7 +416,16 @@ export function ByFeature({
                               </div>
                             ))}
                           </dl>
-                          <Documents print={print} locale={locale} />
+                          <dl className="sf-documents">
+                            {READERS.map((reader) => (
+                              <DocumentsFor
+                                key={reader}
+                                reader={reader}
+                                print={print}
+                                locale={locale}
+                              />
+                            ))}
+                          </dl>
                         </div>
                       </div>
                     </td>

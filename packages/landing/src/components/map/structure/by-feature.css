@@ -5,9 +5,9 @@
 .sf {
   --sf-missing: #a8480f;
   --sf-side: 0.75rem;
-  --sf-feature: 9.5rem;
+  --sf-feature: 8.75rem;
   --sf-code: 8.5rem;
-  --sf-cli: 5rem;
+  --sf-cli: 4.25rem;
   --sf-skills: 5.5rem;
   --sf-data: 6rem;
   --sf-reader: 4rem;
@@ -24,6 +24,7 @@
   table-layout: fixed;
 }
 .sf:lang(en) {
+  --sf-cli: 5rem;
   --sf-reader: 4.75rem;
 }
 :root.dark .sf {
@@ -87,7 +88,7 @@
   content: "";
 }
 .sf .sf-heads th:nth-child(3) {
-  padding-left: 1.5rem;
+  padding-left: 1.25rem;
 }
 .sf thead tr:last-child th {
   padding-bottom: 0.5rem;
@@ -114,7 +115,7 @@
   color: var(--sf-missing);
 }
 .sf .sf-usage {
-  padding-left: 1.5rem;
+  padding-left: 1.25rem;
 }
 .sf .sf-usage + .sf-usage {
   padding-left: 0.5rem;
@@ -138,7 +139,7 @@
 }
 .sf-feature {
   /* A link to a row shows it below the heads, which stay in sight. */
-  scroll-margin-top: 9.5rem;
+  scroll-margin-top: 8.625rem;
   cursor: pointer;
 }
 .sf-feature > * {
@@ -260,7 +261,7 @@
   color: var(--map-muted);
   font-variant-numeric: tabular-nums;
 }
-.sf-fold {
+.sf .sf-fold {
   margin: 0;
 }
 .sf-documents > div + div {
@@ -273,8 +274,11 @@
 .sf-documents dd {
   margin-top: 0.125rem;
 }
-.sf-documents dd span {
-  margin-left: 0.5rem;
+.sf-documents dd a + a {
+  margin-left: 0.375rem;
+}
+.sf-documents small {
+  margin-left: 0.25rem;
   color: var(--map-muted);
   font-size: 0.8125rem;
   white-space: nowrap;
@@ -308,9 +312,6 @@
     --sf-reader: 3.5rem;
     --sf-developer: 5.5rem;
     --sf-bar: 0.25rem;
-  }
-  .sf:lang(en) {
-    --sf-cli: 5rem;
   }
   .sf-number i {
     display: none;
