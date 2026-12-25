@@ -20,6 +20,7 @@ import {
 import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
@@ -486,6 +487,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // opened by a program, so neither is auto-opened. If there is none, fall back to draft state
   // (instead of auto-creating one). A routed id missing from the paged list isn't gone until
   // the direct lookup fails, and one the lookup says does not exist is not replaced at all.
+  // From the plain `/chat` only the path is replaced: a dialog the address names (Project settings,
+  // a new Project) may have been opened while the list was still on its way.
+  const { search, hash } = useLocation();
+  const rest = routeSessionId ? "" : search + hash;
   useEffect(() => {
     if (sessionsLoading || draft) return;
     if (!scope.paneFocused || routeOutcome !== "redirect") return;
@@ -493,8 +498,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
     const last = latestConversation(withoutOrgSessions(sessions));
-    navigate(last ? `/chat/${last.sessionId}` : `/chat/${DRAFT_SESSION_ID}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, sessions, navigate]);
+    navigate(`/chat/${last ? last.sessionId : DRAFT_SESSION_ID}${rest}`, { replace: true });
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, rest, sessions, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //
