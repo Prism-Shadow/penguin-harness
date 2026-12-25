@@ -22,18 +22,26 @@ import { foldSidebar } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 // More than the chart names, so that it draws the last ones together and the list marks them.
+// Their requests and costs come to a day's, and so do the models'.
 const AGENTS = [
-  "general",
-  "customer-correspondence-and-sales-assistant",
-  "night",
-  "reviewer",
-  "archivist",
-  "tides",
+  { agentId: "general", requests: 18, cost: 1200 },
+  { agentId: "customer-correspondence-and-sales-assistant", requests: 15, cost: 1000 },
+  { agentId: "night", requests: 12, cost: 800 },
+  { agentId: "reviewer", requests: 6, cost: 400 },
+  { agentId: "archivist", requests: 6, cost: 400 },
+  { agentId: "tides", requests: 3, cost: 200 },
 ];
 const MODELS = [
-  { provider: "made-up", modelId: "made-up-large-with-a-long-name-2026-12", price: 5 },
-  { provider: "made-up", modelId: "small", price: null },
+  {
+    provider: "made-up",
+    modelId: "made-up-large-with-a-long-name-2026-12",
+    requests: 40,
+    cost: 4000,
+  },
+  { provider: "made-up", modelId: "small", requests: 20, cost: null },
 ];
+const DAY = { requests: 60, cost: 4000 };
+const TOKENS_A_REQUEST = 125_000;
 
 /** Every day from `from` to `to`. */
 function daysOf(from, to) {
@@ -48,18 +56,18 @@ function usage(query) {
   const days = daysOf(query.get("from"), query.get("to"));
   const used = (i) => i === 2 || i === 4;
   const each = (value) => days.map((_, i) => (used(i) ? value : 0));
-  const entity = (weight, price) => ({
-    requests: each(weight * 10),
-    completed: each(weight * 9),
-    denominator: each(weight * 10),
-    tokens: each(weight * 1_250_000),
-    cost: days.map((_, i) => (used(i) && price !== null ? weight * price : null)),
+  const entity = ({ requests, cost }) => ({
+    requests: each(requests),
+    completed: each(requests * 0.9),
+    denominator: each(requests),
+    tokens: each(requests * TOKENS_A_REQUEST),
+    cost: days.map((_, i) => (used(i) ? cost : null)),
     hasUncosted: true,
   });
   const bucket = (n) => ({
-    total: n * 7_500_000,
-    requests: n * 60,
-    cost: n === 0 ? null : n * 1234.5,
+    total: n * DAY.requests * TOKENS_A_REQUEST,
+    requests: n * DAY.requests,
+    cost: n === 0 ? null : n * DAY.cost,
     hasUncosted: true,
     toolRequests: 0,
     toolCost: null,
@@ -75,19 +83,20 @@ function usage(query) {
       cacheWrite: used(i) ? 1_000_000 : 0,
       output: used(i) ? 500_000 : 0,
       total: used(i) ? 7_500_000 : 0,
-      cost: used(i) ? 1234.5 : null,
+      cost: used(i) ? DAY.cost : null,
       requests: used(i) ? 60 : 0,
       completed: used(i) ? 54 : 0,
       denominator: used(i) ? 60 : 0,
     })),
-    byAgentSeries: AGENTS.map((agentId, i) => ({ agentId, ...entity(AGENTS.length - i, 400) })),
-    byModelSeries: MODELS.map(({ price, ...ref }, i) => ({
-      ...ref,
-      ...entity(4 - 2 * i, price),
-      hasUncosted: price === null,
+    byAgentSeries: AGENTS.map((agent) => ({ agentId: agent.agentId, ...entity(agent) })),
+    byModelSeries: MODELS.map(({ provider, modelId, ...day }) => ({
+      provider,
+      modelId,
+      ...entity(day),
+      hasUncosted: day.cost === null,
     })),
     tools: [],
-    agentIds: AGENTS,
+    agentIds: AGENTS.map(({ agentId }) => agentId),
     models: MODELS.map(({ provider, modelId }) => ({ provider, modelId })),
     errors: { total: 0, unexpected: 0, topCode: null, recent: [], rows: 0 },
   };
