@@ -194,6 +194,17 @@ describe("BreadcrumbTrail", () => {
 })
 
 describe("AlertBanner", () => {
+  it("says which edge of its area it stands at, the top one unless told", () => {
+    const el = render(
+      <>
+        <AlertBanner>One</AlertBanner>
+        <AlertBanner side="bottom">Two</AlertBanner>
+      </>
+    )
+    const sides = [...el.querySelectorAll<HTMLElement>("[data-slot=alert-banner]")].map((banner) => banner.dataset.side)
+    expect(sides).toEqual(["top", "bottom"])
+  })
+
   it("is a status region with Alert's variant classes", () => {
     const el = render(
       <AlertBanner variant="warning">

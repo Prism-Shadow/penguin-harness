@@ -90,6 +90,10 @@
     @apply bg-muted rounded-none border-x-0 border-t-0 px-(--alert-inset) py-2;
   }
 
+  .pk-alert-banner[data-side="bottom"] {
+    @apply border-t border-b-0;
+  }
+
   .pk-alert-banner .pk-alert-description {
     @apply text-foreground;
   }
