@@ -287,10 +287,15 @@ export function scrolledPlace(el: ScrollContainer, place: Place | null): Place |
   return placeOf(el, place);
 }
 
-/** How far a container's top edge went by itself. One that moved as a whole takes its text along. */
+/**
+ * How far a container's top edge went by itself. One that moved as a whole takes its text along: its
+ * bottom edge went the same way, but for a rounding. A notice that goes takes less than that in each
+ * of its last frames, so there the bottom edge must have gone along by more than half.
+ */
 export function edgeShift(now: Edges, before: Edges): number {
   const moved = now.top - before.top;
-  return Math.abs(now.bottom - before.bottom - moved) <= 1 ? 0 : moved;
+  const apart = Math.abs(now.bottom - before.bottom - moved);
+  return apart <= Math.min(1, Math.abs(moved) / 2) ? 0 : moved;
 }
 
 /**
