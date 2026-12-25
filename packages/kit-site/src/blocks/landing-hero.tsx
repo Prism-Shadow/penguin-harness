@@ -110,7 +110,7 @@ export default function LandingHero() {
         <p className="text-foreground text-base text-pretty break-keep wrap-break-word sm:text-lg">{phrases(t.lead)}</p>
         <div className="flex flex-wrap justify-center gap-2 lg:justify-start">
           <Button size="lg">{t.primary}</Button>
-          <Button size="lg" variant="outline" render={<a href="#docs" />}>
+          <Button size="lg" variant="outline" nativeButton={false} render={<a href="#docs" />}>
             {t.secondary}
             <ArrowUpRightIcon data-icon="inline-end" />
           </Button>
