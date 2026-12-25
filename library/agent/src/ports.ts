@@ -33,12 +33,6 @@ export abstract class SnapshotLog {
   abstract line(text: string): void;
 }
 
-/** The snapshots service's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class SnapshotClock {
-  abstract now(): Date;
-}
-
 /** Where the harness root is, for the snapshots service (the server's `Paths` satisfies it). */
 @Interface()
 export abstract class SnapshotPaths {

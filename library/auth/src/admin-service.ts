@@ -20,7 +20,7 @@ import type { PasswordHasher } from "./password.js";
 import type { UserRow } from "./repos/users.js";
 import { SEMANTIC_ID_RULE, USERNAME_PATTERN } from "@prismshadow/penguin-library-http/ids";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { Clock } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { LiveStreams } from "./live-streams.js";
 import type { ProjectLifecycle, Projects } from "@prismshadow/penguin-library-project";
 

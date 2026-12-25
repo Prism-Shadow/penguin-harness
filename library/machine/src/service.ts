@@ -25,6 +25,7 @@
  * 30 MB transfer to reach the same place.
  */
 import type { Projects } from "@prismshadow/penguin-library-project";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -416,7 +417,7 @@ export interface MachinesEffects {
    */
   shippedImage: { baseVersion: string; body: string } | null;
   /** Injected so a test can pin the recorded timestamp instead of asserting around the clock. */
-  now: () => Date;
+  clock: Clock;
   /** Tells this server's admins that the machines list changed (`machines_changed`). */
   announce: () => void;
   /** Starts telling `listener` when a held connection comes up or goes down; returns the stop. */
@@ -523,7 +524,7 @@ export class MachinesService {
    * When bytes last came in from each machine, on any connection #dial hands out
    * (link-activity.ts): the link's liveness, which the history streams' watchdog reads.
    */
-  readonly links = new LinkActivity();
+  readonly links: LinkActivity;
   readonly #statuses = new Map<string, MachineServerStatus>();
   /**
    * The probe round in flight per Project. Concurrent askers — every open tab schedules its
@@ -660,7 +661,7 @@ export class MachinesService {
       env: () => process.env,
       packCheckout: null,
       shippedImage: null,
-      now: () => new Date(),
+      clock: systemClock,
       announce: () => {},
       watchSessions: onSessionChange,
       passwordSignIn,
@@ -671,6 +672,7 @@ export class MachinesService {
       answers: null,
       ...effects,
     };
+    this.links = new LinkActivity(this.#effects.clock);
     this.#passwords = new SshPasswords(path.join(dataRoot, "machines"));
     // A held connection that drops is a machine to bring back; one that comes up is news.
     this.#unwatch = this.#effects.watchSessions((address, up) => {
@@ -685,7 +687,7 @@ export class MachinesService {
             path.join(dataRoot, "machines", "checkout-image"),
             VERSION,
             pack,
-            () => this.#effects.now(),
+            this.#effects.clock,
             this.#effects.writeBuild ?? null,
           );
     const shipped = this.#effects.shippedImage;
@@ -696,7 +698,7 @@ export class MachinesService {
             path.join(dataRoot, "machines", "release-image"),
             shipped.baseVersion,
             shipped.body,
-            () => this.#effects.now(),
+            this.#effects.clock,
             this.#effects.writeBuild ?? null,
           );
   }
@@ -817,7 +819,7 @@ export class MachinesService {
       // is what "this server" must say of itself — or the fleet reads as behind the wrong thing.
       installed: {
         version: this.imageVersion() ?? VERSION,
-        at: lock?.startedAt ?? this.#effects.now().toISOString(),
+        at: lock?.startedAt ?? this.#effects.clock.now().toISOString(),
       },
       local: true,
       connection: null,
@@ -826,7 +828,7 @@ export class MachinesService {
       root: this.dataRoot,
       status: {
         state: "running",
-        checkedAt: this.#effects.now().toISOString(),
+        checkedAt: this.#effects.clock.now().toISOString(),
         ...(lock === null ? {} : { port: lock.port }),
       },
     };
@@ -1093,7 +1095,7 @@ export class MachinesService {
   async #diagnoseNow(machine: MachineInfo, signal?: AbortSignal): Promise<MachineDiagnosis> {
     const address = machine.id;
     const target = this.#targetOf(machine.alias, signal);
-    const checkedAt = this.#effects.now().toISOString();
+    const checkedAt = this.#effects.clock.now().toISOString();
     const done = (checks: MachineCheck[]): MachineDiagnosis => ({
       machineId: address,
       checkedAt,
@@ -1154,7 +1156,7 @@ export class MachinesService {
   noteApiSeen(machineId: string, outcome: { ok: true } | { ok: false; detail: string }): void {
     const address = this.#rowFor(machineId)?.address;
     if (address === undefined) return;
-    const at = this.#effects.now().toISOString();
+    const at = this.#effects.clock.now().toISOString();
     this.#apiSeen.set(
       address,
       outcome.ok ? { answeredAt: at } : { failedAt: at, detail: outcome.detail },
@@ -1326,7 +1328,7 @@ export class MachinesService {
     const before = this.#statuses.get(address);
     this.#statuses.set(address, {
       state: state.kind,
-      checkedAt: this.#effects.now().toISOString(),
+      checkedAt: this.#effects.clock.now().toISOString(),
       ...(state.kind === "running" ? { port: state.port } : {}),
       ...(state.kind === "unreachable" ? { detail: state.detail } : {}),
     });
@@ -1368,7 +1370,7 @@ export class MachinesService {
       installedAt: null,
       remotePort: null,
       platform: null,
-      adoptedAt: this.#effects.now().toISOString(),
+      adoptedAt: this.#effects.clock.now().toISOString(),
     });
   }
 
@@ -1383,7 +1385,7 @@ export class MachinesService {
    */
   #record(address: string, patch: Parameters<MachinesRepo["patch"]>[1]): void {
     const adoption =
-      this.repo.get(address) === null ? { adoptedAt: this.#effects.now().toISOString() } : {};
+      this.repo.get(address) === null ? { adoptedAt: this.#effects.clock.now().toISOString() } : {};
     this.repo.patch(address, { ...adoption, ...patch });
   }
 
@@ -1583,7 +1585,7 @@ export class MachinesService {
       delete state.running;
       delete state.runningSince;
       if (state.gaveUp === undefined) {
-        state.nextAt = this.#effects.now().getTime() + JOB_RECHECK_MS;
+        state.nextAt = this.#effects.clock.now().getTime() + JOB_RECHECK_MS;
         this.#schedule(address, JOB_RECHECK_MS);
       }
     }
@@ -1843,7 +1845,7 @@ export class MachinesService {
     // The files landed whatever the restart did: the record says what is on its disk, and
     // membership says whose machine it is. A restart that failed is the job's outcome, not
     // a footnote in its log — the page shows it, with Restart as the next step.
-    this.#record(address, { version, installedAt: this.#effects.now().toISOString() });
+    this.#record(address, { version, installedAt: this.#effects.clock.now().toISOString() });
     // The Project that asked for the install is the Project that gets the machine.
     this.#setMember(projectId, address, true);
     if (!restarted.ok) {
@@ -1877,7 +1879,7 @@ export class MachinesService {
     if (refused !== null) return refused;
     const alias = entry.alias.trim();
     if (this.#effects.listAliases().includes(alias)) return { ok: false, why: "exists" };
-    this.#effects.appendHost(renderHostBlock(entry, this.#effects.now()));
+    this.#effects.appendHost(renderHostBlock(entry, this.#effects.clock.now()));
     if (password !== undefined) this.#setPassword(alias, password);
     return { ok: true };
   }
@@ -1927,7 +1929,7 @@ export class MachinesService {
     if (refused !== null) return refused;
     if (rewrite) {
       this.#effects.writeConfig(
-        replaceHostBlock(text, found, renderHostBlock(next, this.#effects.now())),
+        replaceHostBlock(text, found, renderHostBlock(next, this.#effects.clock.now())),
       );
     }
     if (password !== undefined) this.#setPassword(alias, password);
@@ -1967,7 +1969,7 @@ export class MachinesService {
     delete state.waitsForPassword;
     // A Stop retrying before the refusal came is answered by this save, which asks for a try.
     delete state.gaveUp;
-    state.nextAt = this.#effects.now().getTime();
+    state.nextAt = this.#effects.clock.now().getTime();
     this.#schedule(address, 0);
   }
 
@@ -2133,7 +2135,7 @@ export class MachinesService {
     } else if (state.waitsForPassword === true) {
       return { ok: false, why: "password" };
     } else if (state.gaveUp !== undefined) {
-      const now = this.#effects.now().getTime();
+      const now = this.#effects.clock.now().getTime();
       state.since = now;
       state.attempts = 0;
       delete state.gaveUp;
@@ -2141,7 +2143,7 @@ export class MachinesService {
       state.diagnosedFor = null;
       state.nextAt = now;
     } else if (state.nextAt === null) {
-      const now = this.#effects.now().getTime();
+      const now = this.#effects.clock.now().getTime();
       const since = state.runningSince;
       if (
         state.running === undefined ||
@@ -2153,7 +2155,7 @@ export class MachinesService {
       this.#cutAuto(address);
       state.nextAt = now;
     } else {
-      state.nextAt = this.#effects.now().getTime();
+      state.nextAt = this.#effects.clock.now().getTime();
     }
     this.#tryNow(address);
     return { ok: true, started: true };
@@ -2398,7 +2400,7 @@ export class MachinesService {
     if (outcome.kind === "upgraded" && outcome.persisted) {
       this.#record(address, {
         version: expected.version,
-        installedAt: this.#effects.now().toISOString(),
+        installedAt: this.#effects.clock.now().toISOString(),
       });
       asked = await this.#askBuild(target, port);
       if (asked.ok && !asked.build.foreign && runsPlan(asked.build, expected)) {
@@ -2662,7 +2664,7 @@ export class MachinesService {
   /** The row brought up to the build its process serves — only when it names another one. */
   #inLineRow(address: string, version: string): void {
     if (this.repo.get(address)?.version === version) return;
-    this.#record(address, { version, installedAt: this.#effects.now().toISOString() });
+    this.#record(address, { version, installedAt: this.#effects.clock.now().toISOString() });
   }
 
   /** Records a pair this hub could not bring onto one build, and answers with the verdict. */
@@ -2731,7 +2733,7 @@ export class MachinesService {
    */
   #lost(address: string, delay = RECONNECT_FIRST_MS): void {
     if (this.#stopped || this.#reconnects.has(address) || !this.#keepsConnected(address)) return;
-    const now = this.#effects.now().getTime();
+    const now = this.#effects.clock.now().getTime();
     this.#reconnects.set(address, {
       since: now,
       attempts: 0,
@@ -2791,7 +2793,7 @@ export class MachinesService {
    */
   catchUp(): void {
     if (this.#stopped || this.#keepHeld === null) return;
-    const now = this.#effects.now().getTime();
+    const now = this.#effects.clock.now().getTime();
     const late: string[] = [];
     for (const [address, state] of this.#reconnects) {
       if (state.running === undefined && state.nextAt !== null) {
@@ -2833,7 +2835,7 @@ export class MachinesService {
    */
   async #bringBack(addresses: readonly string[]): Promise<void> {
     if (this.#stopped) return;
-    const now = this.#effects.now().getTime();
+    const now = this.#effects.clock.now().getTime();
     const due = addresses.filter((address) => {
       if (!this.#keepsConnected(address)) {
         this.#settle(address);
@@ -2902,7 +2904,7 @@ export class MachinesService {
     if (state === undefined || this.#stopped || state.running !== undefined) return;
     state.nextAt = null;
     state.running = signal;
-    state.runningSince = this.#effects.now().getTime();
+    state.runningSince = this.#effects.clock.now().getTime();
     this.#changed();
     const machine = this.#allMachines().find((entry) => entry.id === address);
     // The attempt's own deadline, pushed back by every line the connect says, and held off
@@ -2983,7 +2985,7 @@ export class MachinesService {
       state.nextAt = null;
     } else {
       const wait = RECONNECT_FIRST_MS * 2 ** state.attempts;
-      state.nextAt = this.#effects.now().getTime() + wait;
+      state.nextAt = this.#effects.clock.now().getTime() + wait;
       this.#schedule(address, wait);
     }
     this.#changed();
@@ -3061,7 +3063,7 @@ export class MachinesService {
     // Every machine kept connected is on its way back from the moment this server is up, and
     // says so at once — the hand-over below can take a while, and a machine read as merely not
     // connected meanwhile would look stopped.
-    const now = this.#effects.now().getTime();
+    const now = this.#effects.clock.now().getTime();
     for (const { address } of this.repo.all()) {
       if (!this.#keepsConnected(address) || this.#reconnects.has(address)) continue;
       this.#reconnects.set(address, {
@@ -3190,7 +3192,7 @@ export class MachinesService {
         );
       }
       const sync: MachineConfigSync = {
-        at: this.#effects.now().toISOString(),
+        at: this.#effects.clock.now().toISOString(),
         ok: problems.length === 0,
         ...(problems.length === 0 ? {} : { detail: problems.join("\n") }),
         envOnly,
@@ -3905,7 +3907,7 @@ export class MachinesService {
         if (outcome.kind === "upgraded" && outcome.persisted && !signal.aborted) {
           this.#record(address, {
             version: plan.version,
-            installedAt: this.#effects.now().toISOString(),
+            installedAt: this.#effects.clock.now().toISOString(),
           });
         }
       });

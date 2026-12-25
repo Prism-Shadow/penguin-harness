@@ -57,9 +57,9 @@ import type {
   PluginModuleState,
   PluginModuleStatus,
 } from "./types.js";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type {
   PluginChannels,
-  PluginClock,
   PluginHmr,
   PluginLog,
   PluginProcessConfig,
@@ -129,7 +129,7 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly users!: Users;
   @Use() private readonly channels!: PluginChannels;
   @Use() private readonly log!: PluginLog;
-  @Use() private readonly clock!: PluginClock;
+  @Use() private readonly clock!: Clock;
   private machineId = "";
   private tables!: PluginTableEdits;
 

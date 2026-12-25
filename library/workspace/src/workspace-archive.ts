@@ -18,6 +18,7 @@
  * event hub directly; the rows and the listing writes use the sessions library's own shapes
  * (type-only imports through the tsconfig source mapping, no runtime dependency).
  */
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { SessionIndex, SessionServiceEvent } from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { matchesWorkspaceGroup } from "./workspace-group.js";
@@ -37,7 +38,7 @@ export interface WorkspaceArchiveDeps {
   activeRows(projectId: string, agentId: string, view: ListingView): Promise<SessionRow[]>;
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
   /** The clock the archive mark is read from (tests pin it). */
-  now?: () => string;
+  clock?: Clock;
 }
 
 /**
@@ -59,7 +60,7 @@ export async function archiveWorkspaceGroup(
     }
   }
   if (matched.length === 0) return 0;
-  const at = deps.now?.() ?? new Date().toISOString();
+  const at = (deps.clock ?? systemClock).now().toISOString();
   deps.sessions.setListing(
     matched.map((row) => row.sessionId),
     "archived",

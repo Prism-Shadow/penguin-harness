@@ -11,6 +11,7 @@
  */
 import { createHash } from "node:crypto";
 import { comparePluginVersions } from "@prismshadow/penguin-core";
+import { systemClock } from "@prismshadow/penguin-library-sys";
 import type { OrgCalendarOutcome, OrgTicketChange } from "../organization.js";
 import type { OrgChannelMessage } from "../types.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -43,7 +44,7 @@ export interface TicketListing {
   invalid: Array<{ path: string; error: string }>;
 }
 
-const nowOf = (deps: OrgDeps): number => deps.now?.() ?? Date.now();
+const nowOf = (deps: OrgDeps): number => (deps.clock ?? systemClock).now().getTime();
 
 function recordError(
   deps: OrgDeps,

@@ -20,12 +20,6 @@ export abstract class TracePaths {
   abstract root: string;
 }
 
-/** The harness history's clock (the server's `Clock` satisfies it). */
-@Interface()
-export abstract class HarnessHistoryClock {
-  abstract now(): Date;
-}
-
 /** The harness history's log surface: one line at a time (the server's `Log` satisfies it). */
 @Interface()
 export abstract class HarnessHistoryLog {

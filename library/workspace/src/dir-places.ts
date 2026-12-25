@@ -20,6 +20,7 @@
  * concurrent requests share one run.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -185,19 +186,21 @@ function runChild(
 /** Place discovery with its cache; one per machine, built once for the server by {@link discoverLocalPlaces}. */
 export function createPlaceDiscovery(
   effects: PlaceEffects,
-  opts: { ttlMs?: number; now?: () => number } = {},
+  opts: { ttlMs?: number; clock?: Clock } = {},
 ): { discover(): Promise<DirPlaces> } {
   const ttl = opts.ttlMs ?? PLACES_CACHE_TTL_MS;
-  const now = opts.now ?? Date.now;
+  const clock = opts.clock ?? systemClock;
   let cached: { at: number; value: DirPlaces } | null = null;
   let inFlight: Promise<DirPlaces> | null = null;
   return {
     discover() {
-      if (cached !== null && now() - cached.at < ttl) return Promise.resolve(cached.value);
+      if (cached !== null && clock.now().getTime() - cached.at < ttl) {
+        return Promise.resolve(cached.value);
+      }
       if (inFlight !== null) return inFlight;
       inFlight = discoverPlaces(effects)
         .then((value) => {
-          cached = { at: now(), value };
+          cached = { at: clock.now().getTime(), value };
           return value;
         })
         .finally(() => {

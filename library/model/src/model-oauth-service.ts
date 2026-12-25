@@ -25,6 +25,7 @@
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { APP_URL, userAgent } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import { providerInfo } from "./model-catalog/catalog.js";
 import type { ModelProviderOAuth } from "./model-catalog/catalog.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
@@ -231,7 +232,7 @@ export type ModelOAuthServiceDeps = {
   /** The exchange's HTTP; tests replace it so they never reach the network. */
   fetchImpl?: typeof fetch;
   /** The flow clock; tests pin it. */
-  now?: () => number;
+  clock?: Clock;
 };
 
 export class ModelOAuthService implements ModelOAuth {
@@ -239,12 +240,16 @@ export class ModelOAuthService implements ModelOAuth {
   private readonly deps: ModelOAuthServiceDeps;
   /** Replaced in tests so they never reach the network. */
   private fetchImpl: typeof fetch;
-  private now: () => number;
+  private readonly clock: Clock;
 
   constructor(deps: ModelOAuthServiceDeps) {
     this.deps = deps;
     this.fetchImpl = deps.fetchImpl ?? ((...args) => fetch(...args));
-    this.now = deps.now ?? (() => Date.now());
+    this.clock = deps.clock ?? systemClock;
+  }
+
+  private now(): number {
+    return this.clock.now().getTime();
   }
 
   /**

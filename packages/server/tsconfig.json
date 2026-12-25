@@ -38,6 +38,7 @@
       "@prismshadow/penguin-library-session/*": ["../../library/session/src/*"],
       "@prismshadow/penguin-library-setting": ["../../library/setting/src/index.ts"],
       "@prismshadow/penguin-library-setting/*": ["../../library/setting/src/*"],
+      "@prismshadow/penguin-library-sys": ["../../library/sys/src/index.ts"],
       "@prismshadow/penguin-library-terminal/*": ["../../library/terminal/src/*"],
       "@prismshadow/penguin-library-trace": ["../../library/trace/src/index.ts"],
       "@prismshadow/penguin-library-trace/*": ["../../library/trace/src/*"],

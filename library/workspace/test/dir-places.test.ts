@@ -285,7 +285,10 @@ describe("createPlaceDiscovery", () => {
         return "/dev/sda1 / ext4 rw 0 0\n";
       },
     });
-    const discovery = createPlaceDiscovery(effects, { ttlMs: 100, now: () => clock });
+    const discovery = createPlaceDiscovery(effects, {
+      ttlMs: 100,
+      clock: { now: () => new Date(clock) },
+    });
     const [a, b] = await Promise.all([discovery.discover(), discovery.discover()]);
     expect(a).toBe(b);
     expect(runs).toBe(1);

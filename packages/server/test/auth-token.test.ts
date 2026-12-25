@@ -81,7 +81,7 @@ describe("minting while the server is still starting", () => {
     let now = 0;
     let rounds = 0;
     const wait: SeedWait = {
-      now: () => now,
+      now: () => new Date(now),
       sleep: async (ms) => {
         now += ms + (opts.oversleepMs ?? 0);
         await opts.onSleep?.(++rounds);

@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import fs from "node:fs/promises";
 import { formatTraceFileName, isValidId } from "@prismshadow/penguin-core";
+import { systemClock, type Clock } from "@prismshadow/penguin-library-sys";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { bodyAt, decodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
@@ -244,7 +245,7 @@ async function serveHistory(
     window = serializeWindow(
       response,
       (_m, i) => read.sources[i] ?? null,
-      (deps.now ?? Date.now)(),
+      (deps.clock ?? systemClock).now().getTime(),
     );
     windows.hold(window, owner);
   }
@@ -265,12 +266,12 @@ export interface HistoryRouteDeps {
    * registry is the server's; the routes only hand the stream the revocation it answers.
    */
   revocation?: (c: Context<AppEnv>, user: { userId: string }) => SseRevocation | undefined;
-  now?: () => number;
+  clock?: Clock;
 }
 
 export function historyRoutes(deps: HistoryRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const windows = deps.windows ?? new HeldWindows(deps.now);
+  const windows = deps.windows ?? new HeldWindows(deps.clock);
   app.get("/:sessionId/history", (c) => {
     const revocation = deps.revocation?.(c, c.var.user);
     const { out, response } = openHistoryOut(

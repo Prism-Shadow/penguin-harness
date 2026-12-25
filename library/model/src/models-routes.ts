@@ -10,6 +10,7 @@
  * masked) and read a group's balance; only the owner can modify, test, or detect.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { Clock } from "@prismshadow/penguin-library-sys";
 import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 import type {
   ModelUpdateEntry,
@@ -64,6 +65,7 @@ export interface ModelsRouteDeps extends ModelConfigChangeDeps {
   projectConfigService: ModelRouteConfigStore;
   /** The plugins' bindings: the request the connection test sends a tool model (absent: the chat probe for every model). */
   toolModelBindings?: Pick<ToolModelBindings, "testRequest">;
+  clock?: Clock;
 }
 
 /**
@@ -425,6 +427,7 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     penguinGoOrigin: deps.penguinGoOrigin,
     groupKey: (projectId, provider) =>
       deps.projectConfigService.getGroupBalanceKey(projectId, provider),
+    ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
   });
 
   app.get("/", async (c) => {

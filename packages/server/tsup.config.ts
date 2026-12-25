@@ -136,6 +136,7 @@ export default defineConfig({
     // server bundle alone, so its migrations and connection module ride in it.
     "@prismshadow/penguin-library-db",
     "@prismshadow/penguin-library-scope",
+    "@prismshadow/penguin-library-sys",
     "@scure/base",
     "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",

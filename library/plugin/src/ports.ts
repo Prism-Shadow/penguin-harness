@@ -16,7 +16,6 @@ export {
   pluginPlatformPorts,
   PluginChannel,
   PluginChannels,
-  PluginClock,
   PluginHmr,
   PluginLog,
   PluginProcessConfig,

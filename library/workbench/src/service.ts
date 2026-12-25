@@ -56,13 +56,8 @@ import {
 } from "@prismshadow/penguin-core";
 import type { IconImage, PageSource } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Log,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock } from "@prismshadow/penguin-library-sys";
+import type { Channels, Config, Log, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
@@ -416,7 +411,7 @@ export class WorkbenchService implements Workbenches {
   private repo(projectId: string, agentId: string): AgentStateRepo {
     return new AgentStateRepo({
       gitdir: agentStateRepoDir(agentDir(this.paths.root, projectId, agentId)),
-      now: () => this.clock.now(),
+      clock: this.clock,
       log: (line) => this.log.line(`[workbenches] ${projectId}/${agentId}: ${line}`),
       engine: this.engines.current(),
     });
@@ -1547,7 +1542,7 @@ export class WorkbenchService implements Workbenches {
       const own = new WorkbenchSubscriptions({
         channels: this.channels,
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
-        now: () => this.clock.now().getTime(),
+        clock: this.clock,
         log: (line) => this.log.line(`[workbench ${folder.id}] ${line}`),
       });
       subscriptions = own;
