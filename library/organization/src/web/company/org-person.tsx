@@ -2,7 +2,7 @@
  * One person on the org chart: the kit's Item as a button, and what it opens.
  *
  * - **The face says who it is and what they are doing.** Name and title always. Who works now has
- *   the running dot and the ticket they work on; a ticket in progress nobody works on at the moment
+ *   the turning ring their row in the sidebar has, and the ticket they work on; a ticket in progress nobody works on at the moment
  *   has the ticket's icon. A budget stop is named, and money only from the warning ratio on.
  * - **A click opens the person**: state, tickets in progress, duties, workspace and this period's
  *   spend against the budget, with the desk as the main action and every personnel action in the
@@ -47,7 +47,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
   Status,
-  StatusDot,
+  StatusIcon,
   StatusLabel,
   Truncate,
 } from "@prismshadow/penguin-kit";
@@ -141,13 +141,10 @@ export function OrgPerson({
             <ItemTitle>{employee.name}</ItemTitle>
             <ItemDescription>{employee.title}</ItemDescription>
             {working ? (
-              <Status variant="dot" status="running">
-                <StatusDot />
-                <StatusLabel>
-                  {/* The dot says it to the eye; a screen reader hears the word. */}
-                  {ticket !== undefined && <span className="sr-only">{chart.workingOn} </span>}
-                  {ticket?.title ?? stateWord}
-                </StatusLabel>
+              <Status status="running">
+                {/* The sidebar's ring. Beside a ticket's title it has its word for a screen reader. */}
+                {ticket === undefined ? <StatusIcon /> : <StatusIcon aria-label={stateWord} />}
+                <StatusLabel>{ticket?.title ?? stateWord}</StatusLabel>
               </Status>
             ) : (
               ticket !== undefined && (
@@ -175,10 +172,11 @@ export function OrgPerson({
           <Status status="error">{flag}</Status>
         ) : (
           <Status
-            variant="dot"
             status={state === "running" ? "running" : state === "paused" ? "warning" : "idle"}
           >
-            {stateWord}
+            {/* The marks of the face; somebody who is simply there has the word alone. */}
+            {(state === "running" || state === "paused") && <StatusIcon />}
+            <StatusLabel>{stateWord}</StatusLabel>
           </Status>
         )}
         <DescriptionList orientation="vertical" size="sm">

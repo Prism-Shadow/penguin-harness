@@ -123,16 +123,16 @@ export function OrgChartPage() {
       setFailed({ cause: e });
     }
   }, [projectId, orgId]);
-  // A run starting moves a state dot, a ticket change can attach a session to an employee, and
+  // A run starting moves a mark, a ticket change can attach a session to an employee, and
   // a budget event pauses one: reload on those, never on a timer. A run ENDING publishes
-  // nothing at all, which is why the dots are drawn from the live statuses below rather than
+  // nothing at all, which is why the marks are drawn from the live statuses below rather than
   // from the state this response carries.
   const { runs, tickets: ticketsVersion, budget } = company.versions;
   useEffect(() => {
     void load();
   }, [load, runs, ticketsVersion, budget]);
 
-  // The dots' states: the live session list first, the chart's own state for an employee whose
+  // The marks' states: the live session list first, the chart's own state for an employee whose
   // Sessions that list has not loaded. The ticket sessions come from the organization's own
   // snapshot, which is the only listing that says which employee is working which ticket.
   const liveStatuses = useLiveSessionStatuses();
