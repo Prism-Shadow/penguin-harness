@@ -303,7 +303,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await click(buttonIn(topDialog(), en.skills.uninstall));
     await waitFor(() => findPluginRow("Charts") === null);
     expect(dataDeletes(gone.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, "1"]]);
-    expect(toasts("success")[0]).not.toContain(en.agentPlugins.keptDataToast);
+    expect(toasts("success").at(-1)).not.toContain(en.agentPlugins.keptDataToast);
   });
 
   it("names a part the server could not remove, with the reason", async () => {

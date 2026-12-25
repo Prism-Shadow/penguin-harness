@@ -9,12 +9,6 @@
  */
 import { useId, useRef, useState } from "react";
 import {
-  discardUnsaved,
-  toastSuccess,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
-import {
   Button,
   Dialog,
   DialogBody,
@@ -37,6 +31,10 @@ import {
   SelectTrigger,
   SelectValue,
   Spinner,
+  discardUnsaved,
+  toast,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
 import { RefreshCwIcon, TriangleAlertIcon, UploadIcon } from "lucide-react";
 import { ConfirmDialog } from "./kit-parts";
@@ -181,7 +179,7 @@ export function AgentImportDialog(props: AgentImportDialogProps) {
       );
       const name = res.agent.name ?? res.agent.agentId;
       const { imported, skipped } = res.sessions;
-      toastSuccess(S.agent.importDone(name, res.mode === "overwritten", imported, skipped.length));
+      toast.success(S.agent.importDone(name, res.mode === "overwritten", imported, skipped.length));
       discardUnsaved(form.scope);
       if (machineId === null) void reloadAgents().catch(() => {});
       onImported?.();

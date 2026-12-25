@@ -41,16 +41,14 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@prismshadow/penguin-kit";
-import { UploadIcon } from "lucide-react";
-import type { Failure } from "@prismshadow/penguin-web/internal";
-import {
   discardUnsaved,
-  toastSuccess,
+  toast,
   useFormDraft,
   useGuardedClose,
   useSaving,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { UploadIcon } from "lucide-react";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import {
@@ -610,7 +608,7 @@ export function ImportPluginModal({
       outcome === null
         ? S.plugins.deploymentInstalledToast(fallbackName)
         : installedToastText(outcome);
-    toastSuccess(machine === null ? said : S.plugins.importedOnMachine(said, machine.label));
+    toast.success(machine === null ? said : S.plugins.importedOnMachine(said, machine.label));
     onInstalled();
     onClose();
   };

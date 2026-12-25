@@ -26,7 +26,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createElement as h, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { McpServersSection } from "@prismshadow/penguin-library-agent/web/agents/mcp-servers-section";
