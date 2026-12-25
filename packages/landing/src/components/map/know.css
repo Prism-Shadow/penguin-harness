@@ -7,37 +7,40 @@
 }
 .know summary {
   display: flex;
-  align-items: baseline;
-  gap: 0.625rem;
-  padding: 0.5rem 0;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 0;
   list-style: none;
-  cursor: default;
+  cursor: pointer;
 }
 .know summary::-webkit-details-marker {
   display: none;
 }
-.know summary::before {
-  width: 1ch;
+.know summary svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
   color: var(--map-muted);
-  content: "▸";
+  transition: transform 150ms ease-out;
 }
-.know details[open] > summary::before {
-  content: "▾";
+.know details[open] > summary svg {
+  transform: rotate(90deg);
 }
-.know summary h3,
-.know-run h3 {
+.know summary h3 {
+  min-width: 11rem;
+  font-size: 1rem;
   font-weight: 600;
   white-space: nowrap;
 }
-.know summary:hover h3 {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.know-run h3 {
+  font-weight: 600;
 }
-.know summary :is(span, p) {
+.know summary p {
   color: var(--map-muted);
+  font-size: 0.9375rem;
 }
-.know summary span {
-  font-family: var(--map-mono);
+.know summary:hover {
+  background: var(--map-tile);
 }
 .know button {
   color: inherit;
@@ -55,15 +58,14 @@
   text-underline-offset: 3px;
 }
 .know-table {
-  width: 100%;
-  margin: 0.25rem 0 1.25rem 1.625rem;
-  width: calc(100% - 1.625rem);
+  width: calc(100% - 1.75rem);
+  margin: 0 0 1.75rem 1.75rem;
   border-collapse: collapse;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   table-layout: fixed;
 }
 .know-table :is(th, td) {
-  padding: 0.3125rem 1.5rem 0.3125rem 0;
+  padding: 0.5rem 1.5rem 0.5rem 0;
   border-top: 1px solid var(--map-line);
   text-align: left;
   vertical-align: top;
@@ -89,7 +91,7 @@
 .know-values :is(a, b),
 .know code {
   font-family: var(--map-mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 400;
   overflow-wrap: anywhere;
 }
@@ -101,7 +103,7 @@
 }
 .know-run,
 .know-rule {
-  margin: 0.25rem 0 1.25rem 1.625rem;
+  margin: 0 0 1.75rem 1.75rem;
 }
 .know-rule {
   color: var(--map-muted);
