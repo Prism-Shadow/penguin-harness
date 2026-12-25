@@ -421,12 +421,16 @@ export async function mountDraft() {
   return router;
 }
 
-/** Mounts `element` in the signed-in world, at `/`, or at `at` (any path then matches). */
-export async function mountInWorld(element: ReturnType<typeof h>, at?: string) {
+/**
+ * Mounts `element` inside the same frame — the Project, machines and Session-list providers, under
+ * the sign-in gate — for a surface that reads the Project's connected machines. At `address`; any
+ * path matches.
+ */
+export async function mountInWorld(element: ReturnType<typeof h>, address = "/") {
   const router = createMemoryRouter(
     [
       {
-        path: at === undefined ? "/" : "*",
+        path: "*",
         element: h(
           SignedIn,
           null,
@@ -434,7 +438,7 @@ export async function mountInWorld(element: ReturnType<typeof h>, at?: string) {
         ),
       },
     ],
-    { initialEntries: [at ?? "/"] },
+    { initialEntries: [address] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));
