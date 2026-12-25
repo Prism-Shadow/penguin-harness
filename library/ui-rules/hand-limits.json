@@ -1,13 +1,11 @@
 {
   "library/agent": {
     "box": 3,
-    "forced": 1,
-    "frame": 21,
-    "reach": 8,
-    "resized": 11,
+    "frame": 19,
+    "reach": 3,
+    "resized": 9,
     "size": 2,
-    "twin": 1,
-    "width": 26
+    "twin": 1
   },
   "library/model": {
     "box": 5,
@@ -30,15 +28,15 @@
     "box": 8,
     "excused-raw-control": 1,
     "excused-width": 1,
-    "forced": 4,
+    "forced": 1,
     "frame": 6,
-    "reach": 7,
+    "reach": 3,
     "repeat": 2,
-    "resized": 15,
-    "size": 6,
+    "resized": 12,
+    "size": 5,
     "svg": 1,
     "twin": 1,
-    "width": 8
+    "width": 7
   },
   "library/plugin": {
     "box": 8,
@@ -56,9 +54,9 @@
     "excused-raw-control": 1,
     "forced": 5,
     "frame": 15,
-    "reach": 27,
+    "reach": 26,
     "resized": 15,
-    "size": 28,
+    "size": 27,
     "svg": 2,
     "twin": 4,
     "width": 27
@@ -208,11 +206,6 @@
     "frame": 2,
     "reach": 1,
     "size": 2,
-    "svg": 1
-  },
-  "plugins/multimodal-tools": {
-    "before": 1,
-    "css": 56,
     "svg": 1
   },
   "plugins/storage": {
