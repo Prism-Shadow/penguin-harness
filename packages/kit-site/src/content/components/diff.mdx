@@ -48,7 +48,8 @@ Diff
 │   ├── DiffTitle
 │   ├── DiffStat
 │   └── DiffActions
-└── DiffContent
+├── DiffContent
+└── DiffFooter
 ```
 
 ## Examples
@@ -80,6 +81,17 @@ Add `wrap` to `DiffContent` to wrap long lines instead of scrolling sideways.
   previewClassName="h-auto"
 />
 
+### Exact
+
+For a change a person has to approve, set `exact`: every line end counts, so a carriage return stays in its line and a final newline that only one side has shows as a line. `context={Infinity}` folds nothing away.
+
+Limit what is in sight with `rows`, and say in a `DiffFooter` how much is left. `renderText` draws characters nobody would see.
+
+<ComponentPreview
+  name="diff-exact"
+  previewClassName="h-auto"
+/>
+
 ### Stat
 
 Inside `Diff`, `DiffStat` counts the lines for you. Elsewhere, such as in a list of files, pass `added` and `removed`.
@@ -107,7 +119,8 @@ The root.
 | `after`    | `string` | -       | The new text.                                                       |
 | `patch`    | `string` | -       | A unified patch, shown as given, instead of `before` and `after`.   |
 | `language` | `string` | -       | A language from [Code Block's list](/docs/components/code-block#languages). Plain text without one. |
-| `context`  | `number` | `3`     | Unchanged lines kept around each change.                            |
+| `context`  | `number` | `3`     | Unchanged lines kept around each change. `Infinity` folds none.     |
+| `exact`    | `boolean` | `false` | Counts every line end and keeps every character’s shape.           |
 
 Past 1,000 changed lines, everything between the first and last change shows as removed, then added.
 
@@ -136,3 +149,9 @@ Holds buttons at the end of the header.
 | ------ | ------------------------ | ----------- | ------------------------------------------------------------- |
 | `view` | `"unified" \| "split"`   | `"unified"` | One column, or old and new side by side.                      |
 | `wrap` | `boolean`                | `false`     | Wrap long lines. The split view always wraps.                 |
+| `rows` | `number`                 | -           | How many lines are in sight. The rest scrolls.                |
+| `renderText` | `(line: string, from: number, to: number) => ReactNode` | - | Draws the characters `from` to `to` of a line. |
+
+### DiffFooter
+
+A row under the lines, for what is out of sight and the button that shows it.

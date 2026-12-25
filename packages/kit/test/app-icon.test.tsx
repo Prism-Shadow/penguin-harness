@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { HandIcon } from "lucide-react"
-import { afterEach, beforeAll, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import { AppIcon } from "../src/components/app-icon"
 import {
   DestinationCard,
@@ -89,6 +89,9 @@ it("draws a third party's mark white on its tile, and its picture until it fails
     </>
   )
   const [a, b, teal, picture] = icons()
+  act(() => {
+    picture!.querySelector("img")!.dispatchEvent(new Event("load"))
+  })
   // A mark is the glyph alone on its tile's colour: no picture.
   expect(a!.style.background).toBe("var(--app-tile-blue)")
   expect(b!.outerHTML).toBe(a!.outerHTML)
@@ -107,6 +110,77 @@ it("draws a third party's mark white on its tile, and its picture until it fails
   // Our own drawing wins over anything a manifest brings.
   show(<AppIcon app="models" image="/colour.png" mark={HandIcon} />)
   expect(src(icons()[0]!)).toMatch(/\/models\.svg/)
+})
+
+it("holds a third party's place with what comes after its picture until the picture is here", () => {
+  show(
+    <>
+      <AppIcon image="/slow.png" />
+      <AppIcon mark="/slow.svg" hue="teal" />
+      <AppIcon image="/slow-2.png" mark={HandIcon} hue="red" />
+    </>
+  )
+  const [picture, mark, both] = icons()
+  const drawn = (icon: HTMLElement) => icon.querySelector<HTMLElement>(":scope > :not([hidden])")!
+  // The place has its size, and the default icon stands in it: never an empty tile.
+  for (const icon of [picture!, mark!]) {
+    expect(icon.style.width).toBe("3rem")
+    expect(icon.style.background).toBe("")
+    expect(drawn(icon).getAttribute("src")).toMatch(/default\.svg/)
+  }
+  expect(drawn(both!).tagName).toBe("svg")
+  const asked = (icon: HTMLElement) => icon.querySelector<HTMLElement>("img[hidden]")!
+  const image = asked(picture!)
+  act(() => {
+    for (const icon of [picture!, mark!, both!]) asked(icon).dispatchEvent(new Event("load"))
+  })
+  // The same element shows itself: nothing is asked for a second time.
+  expect(drawn(picture!)).toBe(image)
+  expect(picture!.style.background).toBe("var(--app-tile-white)")
+  expect(drawn(mark!).style.background).toBe("currentcolor")
+  expect(mark!.style.background).toBe("var(--app-tile-teal)")
+  expect(drawn(both!).getAttribute("src")).toBe("/slow-2.png")
+  // One that was here before is drawn from the first frame.
+  show(<AppIcon key="again" image="/slow.png" />)
+  expect(drawn(icons()[0]!).getAttribute("src")).toBe("/slow.png")
+})
+
+it("asks once more for a picture whose request failed, and again when the connection is back", () => {
+  vi.useFakeTimers()
+  try {
+    show(
+      <>
+        <AppIcon app="models" />
+        <AppIcon image="/lost.png" />
+      </>
+    )
+    const [own, theirs] = icons()
+    const request = (icon: HTMLElement) =>
+      [...icon.querySelectorAll("img")].find((img) => !/default\.svg/.test(img.src))
+    const fail = () =>
+      act(() => {
+        for (const icon of [own!, theirs!]) request(icon)!.dispatchEvent(new Event("error"))
+      })
+    fail()
+    for (const icon of [own!, theirs!]) {
+      expect(request(icon)).toBeUndefined()
+      expect(src(icon)).toMatch(/default\.svg/)
+    }
+    act(() => void vi.advanceTimersByTime(2000))
+    fail()
+    // Once, not on and on.
+    act(() => void vi.advanceTimersByTime(60_000))
+    for (const icon of [own!, theirs!]) expect(request(icon)).toBeUndefined()
+    act(() => void window.dispatchEvent(new Event("online")))
+    act(() => {
+      for (const icon of [own!, theirs!]) request(icon)!.dispatchEvent(new Event("load"))
+    })
+    expect(src(own!)).toMatch(/models\.svg/)
+    expect(theirs!.style.background).toBe("var(--app-tile-white)")
+    for (const icon of [own!, theirs!]) expect(icon.querySelectorAll("img")).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it("keeps a mark white on its tile inside a menu row, whose focus recolours all it holds", () => {

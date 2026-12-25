@@ -19,13 +19,11 @@ const Trace = part("div", "pk-trace", "flex w-full min-w-0 flex-col [&>[data-has
 /** Below this row width (px) an end-cut target keeps its least form and the meta wraps instead. */
 const META_WRAP_BELOW = 240
 
-/**
- * Whether a row's meta takes a second line: the parts that never give way (`fixed`, their widths in
- * px: the mark, the title, the meta, a trailing chevron), the gaps between all of them and the
- * part that gives way at its least form (`keep`) are wider than the line (`room`). An end-cut
- * target (`endCut`) has no least form in a row of `META_WRAP_BELOW` px or more: it gives way to
- * nothing before the meta wraps.
- */
+// Whether a row's meta takes a second line: the parts that never give way (`fixed`, their widths in
+// px: the mark, the title, the meta, a trailing chevron), the gaps between all of them and the
+// part that gives way at its least form (`keep`) are wider than the line (`room`). An end-cut
+// target (`endCut`) has no least form in a row of `META_WRAP_BELOW` px or more: it gives way to
+// nothing before the meta wraps.
 function metaWraps({
   room,
   gap,

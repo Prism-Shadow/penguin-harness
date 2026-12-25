@@ -22,10 +22,7 @@ export function ComposerFooter({
   ref?: Ref<HTMLDivElement>;
 }) {
   return (
-    <PromptInputDock
-      ref={ref}
-      className="px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6"
-    >
+    <PromptInputDock ref={ref} className="px-4 md:px-6">
       <div className="mx-auto max-w-3xl">{children}</div>
     </PromptInputDock>
   );

@@ -30,6 +30,7 @@ export function StartBrand({
           data-slot="brand-mark"
           className="size-12 shrink-0 [@container_start_(width<20rem)_or_(height<15rem)]:size-9"
         >
+          {/* ui-allow hand-size: the tile's corner is a share of the tile, which follows the room */}
           <PenguinLogo className="size-full rounded-[24%]" />
         </div>
         {/* The size, weight and tracking each theme gives its largest heading. */}

@@ -11,11 +11,10 @@
  *   emptiness on its own.
  */
 import { describe, expect, it } from "vitest";
-import type { OrgTicketDetail, OrgTicketHistoryEntry } from "@prismshadow/penguin-server/api";
+import type { OrgTicketHistoryEntry } from "@prismshadow/penguin-server/api";
 import {
   historyMoveTarget,
   ticketHistoryRows,
-  ticketSummaryCounts,
 } from "@prismshadow/penguin-library-organization/web/company/ticket-history";
 
 const entry = (over: Partial<OrgTicketHistoryEntry> = {}): OrgTicketHistoryEntry => ({
@@ -78,45 +77,5 @@ describe("ticketHistoryRows", () => {
 
   it("is empty for a ticket with no history", () => {
     expect(ticketHistoryRows([])).toEqual([]);
-  });
-});
-
-describe("ticketSummaryCounts", () => {
-  const detail = (
-    children: string[],
-    sessions: number,
-  ): Pick<OrgTicketDetail, "children" | "sessionItems"> => ({
-    children,
-    sessionItems: Array.from({ length: sessions }, (_, i) => ({
-      sessionId: `s${i}`,
-      agentId: "mk_dev",
-      status: "idle" as const,
-    })),
-  });
-
-  it("counts the children and the ticket's sessions", () => {
-    expect(ticketSummaryCounts(detail(["a", "b"], 3))).toEqual({
-      children: 2,
-      sessions: 3,
-      childrenEmpty: false,
-      sessionsEmpty: false,
-    });
-  });
-
-  it("reports each list's emptiness on its own, so one fold's count never speaks for the other", () => {
-    expect(ticketSummaryCounts(detail([], 0))).toEqual({
-      children: 0,
-      sessions: 0,
-      childrenEmpty: true,
-      sessionsEmpty: true,
-    });
-    expect(ticketSummaryCounts(detail([], 1))).toMatchObject({
-      childrenEmpty: true,
-      sessionsEmpty: false,
-    });
-    expect(ticketSummaryCounts(detail(["a"], 0))).toMatchObject({
-      childrenEmpty: false,
-      sessionsEmpty: true,
-    });
   });
 });

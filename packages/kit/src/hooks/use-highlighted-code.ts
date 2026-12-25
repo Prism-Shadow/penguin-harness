@@ -1,5 +1,6 @@
 import * as React from "react"
 
+import { beginsWith } from "../lib/begins-with"
 import {
   colouredStart,
   getCachedHighlight,
@@ -29,7 +30,7 @@ type Answer = Omit<ColouredCode, "lines"> & { lines: React.ReactNode[] | null }
  */
 function longestStart(lang: string, code: string, own: Answer | null): ColouredCode | undefined {
   const shared = colouredStart(lang, code)
-  if (!own?.lines || own.lang !== lang || !code.startsWith(own.code)) return shared
+  if (!own?.lines || own.lang !== lang || !beginsWith(code, own.code)) return shared
   return shared && shared.code.length >= own.code.length ? shared : (own as ColouredCode)
 }
 

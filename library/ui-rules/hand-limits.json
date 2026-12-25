@@ -51,7 +51,10 @@
   "library/session": {
     "box": 11,
     "color": 2,
+    "excused-box": 2,
     "excused-raw-control": 1,
+    "excused-size": 1,
+    "excused-svg": 1,
     "forced": 5,
     "frame": 15,
     "reach": 26,
@@ -186,7 +189,7 @@
   "packages/web": {
     "box": 11,
     "color": 8,
-    "css": 82,
+    "css": 80,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,
@@ -213,9 +216,8 @@
     "resized": 1
   },
   "plugins/use-bento-slides": {
-    "before": 7,
-    "css": 158,
-    "role": 2,
-    "svg": 4
+    "css": 17,
+    "excused-color": 2,
+    "excused-size": 1
   }
 }

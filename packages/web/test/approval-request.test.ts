@@ -4,6 +4,10 @@
  * - Given a command of several lines, then each of them is there, blanks included, in a box.
  * - Given any tool, then every argument is there with its whole value: a path is never
  *   shortened, and neither are a plugin's nested arguments.
+ * - Given a call of a built-in tool, then the question names the file it is about, and its arguments
+ *   have words; given another tool, its own names stay.
+ * - Given an edit, then it is one change, and it stays two texts where nothing differs between them
+ *   or one of them is named twice.
  * - Given the model described the call, then that comes apart from what runs, in a box if it is
  *   long, whether in lines or in one.
  * - Given characters nobody would see, in a value or in the description, then they are
@@ -38,7 +42,7 @@ describe("shownRequest", () => {
     expect(request.parts).toHaveLength(1);
     expect(text(request.parts[0]!.lines)).toEqual(["echo hallo", "  rm -f note.txt"]);
     expect(request.parts[0]).toMatchObject({
-      label: "cmd",
+      label: "Command",
       boxed: true,
       command: true,
       code: true,
@@ -54,14 +58,44 @@ describe("shownRequest", () => {
       { argument: "file_path", path: "/srv/elsewhere/notes.md" },
     ]);
     expect(request.parts.map((p) => [p.label, text(p.lines), p.sample])).toEqual([
-      ["file_path", [file_path], false],
-      ["content", ["a", "b"], true],
+      ["Path", [file_path], false],
+      ["Content", ["a", "b"], true],
     ]);
-    expect(request.outside).toEqual([{ path: "/srv/elsewhere/notes.md", moved: false }]);
+    expect(request.outside).toEqual([
+      { path: "/srv/elsewhere/notes.md", moved: false, named: false },
+    ]);
     const odd = shown("read_file", { file_path: "link" }, [
       { argument: "file_path", path: "/srv/a\u202etxt" },
     ]);
-    expect(odd.outside).toEqual([{ path: "/srv/a<U+202E>txt", moved: false }]);
+    expect(odd.outside).toEqual([{ path: "/srv/a<U+202E>txt", moved: false, named: false }]);
+  });
+
+  it("asks a question that names the file, or the tool", () => {
+    const asks = (tool: string, args: unknown) => {
+      const { before, name, after } = shown(tool, args).question;
+      return before + (name === null ? "" : text([name])[0]) + after;
+    };
+    expect(asks("exec_command", { cmd: "ls" })).toBe("Run this command?");
+    expect(asks("edit_file", { file_path: "docs/a\u202egpj.md" })).toBe("Edit a<U+202E>gpj.md?");
+    expect(asks("read_file", { file_path: "https://a.example/x/y.png" })).toBe(
+      "Read https://a.example/x/y.png?",
+    );
+    expect(asks("write_file", { file_path: "a\nb" })).toBe("Write this file?");
+    expect(asks("input_command", { process_id: 1, kill: true })).toBe("End this running command?");
+    expect(asks("mcp__tracker__create", {})).toContain("tracker");
+  });
+
+  it("gives an edit as one change, where that says all of it", () => {
+    const edit = { file_path: "a", old_string: "a\n", new_string: "a\r\n", replace_all: true };
+    const request = shown("edit_file", edit);
+    expect(request.edit).toEqual({ before: "a\n", after: "a\r\n" });
+    expect(request.parts.map((p) => p.label)).toEqual(["Path", "Replace every match"]);
+    expect(request.hidden).toBe(1);
+    expect(shown("edit_file", { ...edit, new_string: "a\n" }).edit).toBeNull();
+    expect(shown("edit_file", { ...edit, new_string: 3 }).edit).toBeNull();
+    const twice = '{"file_path":"a","old_string":"a","old_string":"b","new_string":"c"}';
+    expect(shownRequest("edit_file", twice).edit).toBeNull();
+    expect(shown("tracker", edit).edit).toBeNull();
   });
 
   it("puts a long description in a box", () => {
@@ -80,17 +114,17 @@ describe("shownRequest", () => {
     const rows = (tool: string, args: unknown) =>
       shown(tool, args).parts.map((p) => [p.label, p.boxed ? p.rows : 0]);
     expect(rows("write_file", { file_path: "a", content: "a\nb" })).toEqual([
-      ["file_path", 0],
-      ["content", 16],
+      ["Path", 0],
+      ["Content", 16],
     ]);
-    const edit = { file_path: "a", old_string: "a\nb", new_string: "c\nd" };
+    const edit = { file_path: "a", old_string: "a\nb", new_string: "a\nb" };
     expect(rows("edit_file", edit)).toEqual([
-      ["file_path", 0],
-      ["old_string", 8],
-      ["new_string", 8],
+      ["Path", 0],
+      ["Text", 8],
+      ["Becomes", 8],
     ]);
     expect(rows("exec_command", { cmd: "a\nb", stdin: "c\nd" })).toEqual([
-      ["cmd", 16],
+      ["Command", 16],
       ["stdin", 8],
     ]);
   });
@@ -126,6 +160,8 @@ describe("shownRequest", () => {
 
   it("says when there are no arguments and shows unreadable ones as sent", () => {
     expect(shownRequest("list", "{}")).toEqual({
+      question: { before: "Use “list”?", name: null, after: "" },
+      edit: null,
       parts: [],
       said: null,
       saidBoxed: false,
