@@ -8,7 +8,7 @@
  *   the $200 that were typed, and the kept draft still says ¥.
  * - Given the same in hiring and in an employee's budget, then the money that was typed is written.
  */
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, type ReactElement } from "react";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import {
@@ -47,6 +47,14 @@ const CEO: OrgEmployeeItem = {
 };
 
 beforeAll(() => setActiveStrings(en));
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
 afterAll(() => setActiveStrings(zh));
 afterEach(async () => {
   await unmountAll();
@@ -98,7 +106,11 @@ it("hires with the money that was typed", async () => {
   );
   await waitFor(() => document.body.textContent!.includes(en.company.chart.hireNew));
   // The new-Agent half, which the dialog may already be on.
-  await click(button(en.company.chart.hireNew));
+  await click(
+    [...document.querySelectorAll('[role="radio"]')].find(
+      (option) => option.textContent?.trim() === en.company.chart.hireNew,
+    )!,
+  );
   await type(field(en.company.chart.agentId), "writer");
   await type(field(en.company.chart.employeeTitle), "Docs engineer");
   await type(field(en.company.chart.budget), "700");
