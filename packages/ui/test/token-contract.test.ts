@@ -971,6 +971,7 @@ describe("theme import order", () => {
   // Every entry stylesheet compiles every built-in pack into its one sheet: a pack left out is a
   // theme the picker offers and nothing paints. The cascade layers, not the import order, decide
   // which pack's rules win. Nothing is fetched at run time for a built-in.
+  // The app takes them from the kit's folder, the old side from its own.
   const GALLERY = join(REPO_ROOT, "packages", "ui-gallery");
   const entries: Record<string, string> = {
     web: join(WEB_DIR, "src", "styles.css"),
@@ -978,7 +979,7 @@ describe("theme import order", () => {
     ...(existsSync(GALLERY) ? { gallery: join(GALLERY, "src", "styles.css") } : {}),
   };
   const IMPORT =
-    /@import\s+["'](?:@prismshadow\/penguin-ui|\.\.\/src)\/themes\/([\w-]+)\/index\.css["']/g;
+    /@import\s+["'](?:@prismshadow\/penguin-ui|\.\.\/src|\.\.\/\.\.\/kit\/src)\/themes\/([\w-]+)\/index\.css["']/g;
 
   for (const [name, file] of Object.entries(entries)) {
     it(`${name}: imports every built-in pack once`, () => {
@@ -1039,7 +1040,9 @@ describe("token reads", () => {
       const reads = files.flatMap(spelled);
       if (root === "sessionWeb") {
         expect(files.length, `${root} scanned no files`).toBeGreaterThan(0);
-        expect(reads, `${root} has migrated off --ui-* tokens`).toEqual([]);
+        // How the theme reveals a reply that is being written is all it asks a theme by name.
+        const others = reads.filter((read) => !/^--ui-(?:stream-|dur-reveal$)/.test(read.name));
+        expect(others, `${root} has migrated off --ui-* tokens`).toEqual([]);
       } else {
         expect(reads.length, `${root} spells no --ui-* name`).toBeGreaterThan(0);
       }
