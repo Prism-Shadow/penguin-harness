@@ -20,12 +20,11 @@ import { ExamplePanel } from "../../components/map/example-panel";
 import { Know } from "../../components/map/know";
 import { MapIcon } from "../../components/map/map-icon";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
-import { Repositories } from "../../components/map/repositories";
 import { Runs } from "../../components/map/runs";
 import { SkillGuide } from "../../components/map/skill-guide";
+import { Structure } from "../../components/map/structure/structure";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
-import { Trees, TreesLegend } from "../../components/map/trees/trees";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
 import { loadIndex, world } from "../../lib/map/data";
@@ -56,8 +55,7 @@ function Part({ name, children }: { name: keyof typeof S.map.parts; children: Re
   );
 }
 
-/** The panel's width: as wide as the column it lies over where it can, so no names are cut. */
-const NARROW = 352;
+/** The panel's width. */
 const WIDE = 456;
 
 /** Lays the panel where it hides nothing that belongs to the choice, below the title line. */
@@ -83,10 +81,8 @@ function placePanel(root: HTMLElement, panel: HTMLElement) {
     },
     WIDE,
   );
-  const columns = [...root.querySelectorAll(".wt-column")];
-  const column = columns.at(side === "left" ? 0 : -1)!.getBoundingClientRect().width + 8;
   root.dataset.panel = side;
-  panel.style.setProperty("--panel-width", `${Math.min(WIDE, Math.max(NARROW, column))}px`);
+  panel.style.setProperty("--panel-width", `${WIDE}px`);
   panel.style.setProperty("--panel-top", `${top - origin}px`);
   panel.style.setProperty("--panel-room", `${height}px`);
 }
@@ -280,7 +276,6 @@ export function MapPage() {
         <header className="map-top">
           <h1>{S.map.title}</h1>
           <p>{S.map.lead}</p>
-          <TreesLegend />
           <button type="button" className="map-search" onClick={openSearch}>
             <MapIcon name="search" />
             <span>{S.map.search.button}</span>
@@ -292,7 +287,6 @@ export function MapPage() {
             text={atlas?.repositories?.setupPrompt[locale] ?? null}
           />
         </header>
-        <Trees />
         <footer className="map-foot">
           {atlas && atlas.journeys.length > 0 && (
             <p>
@@ -313,11 +307,13 @@ export function MapPage() {
         <Part name="runs">
           <Runs nodes={nodes} selected={selected} onSelect={choose} />
         </Part>
-        {atlas?.repositories && (
-          <Part name="repos">
-            <Repositories data={atlas.repositories} />
-          </Part>
-        )}
+        <section id="structure" className="map-part" aria-labelledby="map-structure">
+          <header>
+            <h2 id="map-structure">{S.map.structure.title}</h2>
+            <p>{S.map.structure.line}</p>
+          </header>
+          <Structure repositories={atlas?.repositories ?? null} />
+        </section>
         {atlas && atlas.guide.length > 0 && (
           <Part name="skills">
             <SkillGuide guide={atlas.guide} />

@@ -52,13 +52,65 @@ describe("the order of a tree", () => {
     ]);
   });
 
-  it("gathers in one last line only those files of the data folder that serve no feature", () => {
-    const files = ["db", "uploads/", "lock", "cache/"].map((name) => entry(name));
-    const folder = entry("projects/", { children: [entry("one")] });
-    const wires = [{ feature: "chat", entry: "uploads/" }];
-    const [data] = arrange([tree("data", [...files, folder])], wires, FEATURES);
-    expect(names(data!.entries)).toEqual(["uploads/", "projects/", "…"]);
-    expect(names(data!.entries.at(-1)!.children!)).toEqual(["db", "lock", "cache/"]);
+  it("puts what a folder's feature is made of where that feature stands, unless it has its own", () => {
+    const state = entry("state/", { children: [entry("skills/"), entry("AGENTS.md")] });
+    const wires = [
+      { feature: "agent", entry: "state/" },
+      { feature: "cost", entry: "skills/" },
+    ];
+    const [data] = arrange([tree("data", [state])], wires, FEATURES);
+    expect(names(data!.entries[0]!.children!)).toEqual(["AGENTS.md", "skills/"]);
+  });
+});
+
+describe("what every feature shares", () => {
+  const files = [
+    entry("db", { base: true, size: 30 }),
+    entry("uploads/"),
+    entry("lock", { base: true, size: 12 }),
+    entry("themes/"),
+  ];
+  const wires = [{ feature: "chat", entry: "uploads/" }];
+  const [data] = arrange([tree("data", files, ["themes/"])], wires, FEATURES);
+
+  it("is one last line of its folder, with its number and size", () => {
+    expect(names(data!.entries).slice(0, 2)).toEqual(["uploads/", "themes/"]);
+    expect(data!.entries).toHaveLength(3);
+    expect(data!.entries[2]).toMatchObject({ shared: 2, size: 42, base: true });
+    expect(names(data!.entries[2]!.children!)).toEqual(["db", "lock"]);
+  });
+
+  it("keeps its own line where there is only one", () => {
+    const [one] = arrange([tree("data", files.slice(0, 2))], wires, FEATURES);
+    expect(names(one!.entries)).toEqual(["uploads/", "db"]);
+  });
+
+  it("is closed at first, and opens for a choice that lies in it", () => {
+    expect(openAtFirst([data!]).size).toBe(0);
+    const all = new Wiring([data!], wires);
+    expect([...all.above("lock")]).toEqual([data!.entries[2]!.id]);
+  });
+});
+
+describe("how much of a tree is made for a feature", () => {
+  it("counts the commands that can be typed, and entries elsewhere", () => {
+    const org = entry("org", { size: 40, children: [entry("ls")] });
+    const wires = [
+      { feature: "chat", entry: "org" },
+      { feature: "chat", entry: "run" },
+      { feature: "chat", entry: "big/" },
+    ];
+    const all = new Wiring(
+      arrange(
+        [tree("cli", [org, entry("run")]), tree("repo", [entry("big/", { size: 900 })])],
+        wires,
+        FEATURES,
+      ),
+      wires,
+    );
+    expect(all.countOf("chat", "cli")).toBe(41);
+    expect(all.countOf("chat", "repo")).toBe(1);
+    expect(all.countOf("cost", "cli")).toBe(0);
   });
 });
 

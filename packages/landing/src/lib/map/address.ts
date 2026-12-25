@@ -5,12 +5,22 @@
  *   /map/<id>/                              a place
  *   /map/?at=<part>:<own id>                something only a part of the page draws: a step, a job
  *   /map/<id>/?example=<journey>&step=<n>   a step of a worked example, n from 1
+ *   /map/?tree=<name>&mark=<what>           one tree of part 3, and what is marked in it
  */
+export const TREES = ["code", "cli", "data", "skills", "repositories"] as const;
+export type TreeName = (typeof TREES)[number];
+
+/** Marks what is made for no feature, where `mark` would name one. */
+export const UNSERVED = "unserved";
+
 export interface Address {
   id: string | null;
   at: string | null;
   example: string | null;
   step: number;
+  tree: TreeName | null;
+  /** A feature's id without `capabilities/`, `unserved`, or a repository's without its folder. */
+  mark: string | null;
 }
 
 export function readAddress(pathname: string, search: string): Address {
@@ -19,19 +29,27 @@ export function readAddress(pathname: string, search: string): Address {
     .replace(/^\/+|\/+$/g, "");
   const query = new URLSearchParams(search);
   const example = query.get("example");
+  const at = id === "" ? query.get("at") : null;
+  const tree = id === "" && at === null ? TREES.find((name) => name === query.get("tree")) : null;
   const step = Number.parseInt(query.get("step") ?? "1", 10);
   return {
     id: id === "" ? null : id,
-    at: id === "" ? query.get("at") : null,
+    at,
     example,
     step: example !== null && step > 0 ? step : example !== null ? 1 : 0,
+    tree: tree ?? null,
+    mark: tree ? query.get("mark") : null,
   };
 }
 
-export function writeAddress({ id, at, example, step }: Partial<Address>): string {
+export function writeAddress(address: Partial<Address>): string {
+  const { id, at, example, step, tree, mark } = address;
   const path = id ? `/map/${id}/` : "/map/";
   if (example) return `${path}?example=${encodeURIComponent(example)}&step=${step ?? 1}`;
-  return !id && at ? `${path}?at=${at.split(":").map(encodeURIComponent).join(":")}` : path;
+  if (id) return path;
+  if (at) return `${path}?at=${at.split(":").map(encodeURIComponent).join(":")}`;
+  if (!tree) return path;
+  return `${path}?tree=${tree}${mark ? `&mark=${encodeURIComponent(mark)}` : ""}`;
 }
 
 /** A page of this site as a plain link's target: `path` from the site's root, wherever that is. */
