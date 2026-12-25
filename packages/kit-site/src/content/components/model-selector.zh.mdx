@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:866417354f69 */}
+{/* en: sha256:204aadc67920 */}
 
 <ComponentPreview
   name="model-selector-demo"
@@ -106,6 +106,10 @@ ModelSelector
 
 模型旁显示它的开发者的标志，不论由哪个 Provider 提供。由多个 Provider 提供的模型，用 `ModelSelectorLogoGroup`。
 
+列表的行里用 `variant="tile"`，形状和应用图标一样。句子里用 `variant="ink"`：只有标志本身，颜色和大小跟随文字。
+
+<ComponentPreview name="model-selector-logo" />
+
 ## 无障碍 \{#accessibility\}
 
 屏幕阅读器把触发按钮播报为「Claude Opus 5.5，模型」。不要用「模型：Claude Opus 5.5」这样的 `aria-label` 替换它：语音控制用户会说出他们看到的名称。
@@ -131,6 +135,7 @@ ModelSelector
 | --- | --- | --- | --- |
 | `variant` | Button 的变体 | `"ghost"` | 表单字段里用 `"outline"`。 |
 | `size` | Button 的尺寸 | `"sm"` | |
+| `caret` | `boolean` | `true` | 只看名称就知道能打开时设为 `false`。 |
 
 ### ModelSelectorContent
 
@@ -158,6 +163,7 @@ ModelSelector
 | `provider` | `string` | - | Provider 的名称，写入 `data-provider`，不会绘制出来。 |
 | `src` | `string` | - | 标志的图片 URL。 |
 | `mark` | `{ path: string; color?: string \| null }` | - | 单一路径的标志，画在 24 × 24 的框里，与 Simple Icons 的画法相同。不传 `color` 时用文字的颜色。 |
+| `variant` | `"default" \| "tile" \| "ink"` | `"default"` | 列表用的 18px 应用图标，或只有标志本身，颜色和大小跟随文字。 |
 
 ### ModelSelectorLogoGroup
 

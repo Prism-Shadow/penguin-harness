@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:948758a2fbcb */}
+{/* en: sha256:df34c4a30849 */}
 
 <ComponentPreview name="search-input-demo" />
 
@@ -30,6 +30,12 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 
 需要其他附加内容（比如结果数量）时，用 [`InputGroup`](/docs/components/input-group) 自己搭一个搜索框。
 
+## 无边框 \{#plain\}
+
+放在面板顶部、下面有分隔线时，用 `variant="plain"`：没有边框、底色和焦点环。`size="lg"` 是这种搜索行的高度：44px，手指操作时 48px。
+
+<ComponentPreview name="search-input-plain" />
+
 ## 禁用 \{#disabled\}
 
 <ComponentPreview name="search-input-disabled" />
@@ -46,5 +52,7 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 | `defaultValue` | `string` | `""` | 文字，非受控。 |
 | `onValueChange` | `(value: string) => void` | - | 每次变化时调用；清空时以 `""` 调用。 |
 | `onClear` | `() => void` | - | 清除按钮或 Esc 清空输入框时调用。 |
-| `size` | `"sm" \| "default"` | `"default"` | 它的 `InputGroup` 的尺寸。`"sm"` 是工具栏用的 28px 高度。 |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` | 它的 `InputGroup` 的尺寸。`"sm"` 是工具栏用的 28px 高度，`"lg"` 用于面板的搜索行。 |
+| `variant` | `"default" \| "plain"` | `"default"` | `"plain"` 没有边框、底色和焦点环。 |
+| `touch` | `boolean` | `false` | 手指操作时至少 40px 高。 |
 | `icon` | `React.ReactNode` | 放大镜 | 文字前面的图标。所在的行自己画了放大镜时传 `null`，文字从 `--search-input-start` 开始。 |

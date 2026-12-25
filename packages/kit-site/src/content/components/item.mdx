@@ -118,6 +118,10 @@ Use `ItemGroup` to group related items together. This differs from shadcn/ui: di
 
 <ComponentPreview name="item-group-outline" />
 
+`variant="muted"` is a frame on a quiet ground, for what a delete or a change takes along.
+
+<ComponentPreview name="item-group-muted" />
+
 Set `flush` on a list without a frame that stands under a heading or a text. The rows' words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
 
 Directly in a card a list stands on the text's edge without it.
@@ -157,6 +161,18 @@ Use `ItemButton` for a row that opens what it names, over the page or beside it.
 
 <ComponentPreview name="item-button" />
 
+## Selected
+
+`selected` gives the chosen row its ground. Say it to a screen reader too, with `aria-pressed` or `aria-current`.
+
+<ComponentPreview name="item-selected" />
+
+## Label
+
+A row that is the label of its checkbox or radio button is an `Item render={<label />}`. The whole row takes the click and shows the hover, unless its control is off.
+
+<ComponentPreview name="item-label" />
+
 ## Dropdown
 
 <ComponentPreview name="item-dropdown" />
@@ -172,6 +188,7 @@ The main component for displaying content with media, title, description, and ac
 | `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
+| `selected` | `boolean`                          | `false`     |
 | `render`  | `React.ReactElement`                |             |
 
 `data-disabled` dims the row's text. Set `data-highlight` for a moment to ring the row that a link or a search result led to.
@@ -204,7 +221,7 @@ A container that groups related items together with consistent styling.
 
 | Prop      | Type                     | Default     |
 | --------- | ------------------------ | ----------- |
-| `variant` | `"default" \| "outline"` | `"default"` |
+| `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
 
 ```tsx
 <ItemGroup>

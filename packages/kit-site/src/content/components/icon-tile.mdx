@@ -1,0 +1,48 @@
+---
+title: Icon Tile
+description: The small square that an icon or a maker's mark stands on, before a name.
+descriptionZh: "名称前面放图标或品牌标志的小方块。"
+base: base
+component: true
+---
+
+<ComponentPreview name="icon-tile-demo" />
+
+An app or a plugin has a picture of its own: use [App Icon](/docs/components/app-icon). In a list, `ItemMedia variant="icon"` places an icon without a tile.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { IconTile } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<IconTile size={28}>
+  <BlocksIcon />
+</IconTile>
+```
+
+## Which One
+
+- `muted`: the plain tile.
+- `dashed`: the place of something not chosen yet.
+- `brand`: under a maker's one-color mark, with the corner of an app icon.
+
+## Accessibility
+
+The tile is hidden from screen readers. Write the name beside it, or label the control it stands in.
+
+## API Reference
+
+### IconTile
+
+Takes every `span` prop.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `size` | `number` | `36` | Its edge in px at the default text size. The icon in it is half as large, unless it brings a size. |
+| `variant` | `"muted" \| "dashed" \| "brand"` | `"muted"` | The ground it draws. |
