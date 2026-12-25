@@ -23,6 +23,9 @@
  * - Given `temp`, the conversations of temporary Workspaces are archived and no named one.
  * - Given a count of A (GET), it names how many an archive would take and when; given that time as the archive's `until`, a conversation created or unarchived since
  *   stays, is named in `kept` and is announced to nobody.
+ * - Given an archived Workspace, a delete chosen from a list read before that deletes none of it. One
+ *   chosen from a list read since deletes what was archived, and neither what was used meanwhile nor
+ *   what had come in after the count; only the deleted are announced as deleted.
  */
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -342,5 +345,47 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
 
     expect((await archive(owner, { workspaceGroup: a, until: "soon" })).status).toBe(400);
     expect(await listed(AGENT, "active", a)).toHaveLength(2);
+  });
+
+  it("leaves to a delete only what it archived and nobody used since", async () => {
+    const a = `/tmp/wsarch-then-deleted-${uniqueSessionId()}`;
+    const [there, used] = [await seed(a), await seed(a)];
+    const { asOf } = await counted(a);
+    const later = new Date(Date.parse(asOf) + 1).toISOString();
+    const cameIn = await seed(a, { createdAt: later });
+    t.deps.sessionsRepo.touchLastActive(cameIn, later);
+    const all = [there, used, cameIn];
+    const remove = async (until: string) => {
+      const res = await owner.post("/api/me/archived-sessions/delete", { sessionIds: all, until });
+      expect(res.status).toBe(200);
+      const answer = (await res.json()) as { done: number; kept?: string[] };
+      return { ...answer, kept: answer.kept?.toSorted() };
+    };
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+    await pause();
+    expect(await (await archive(owner, { workspaceGroup: a, until: asOf })).json()).toEqual({
+      done: 2,
+      kept: [cameIn],
+    });
+    const deleted: string[] = [];
+    t.deps.channels.get(userChannelKey(names.owner)).subscribe((evt) => {
+      const event = evt.event === "server_event" ? (JSON.parse(evt.data) as ServerEvent) : null;
+      if (event?.type === "session_deleted") deleted.push(event.sessionId);
+    });
+
+    expect(await remove(asOf)).toMatchObject({ done: 0, kept: all.toSorted() });
+    expect(deleted).toEqual([]);
+
+    await pause();
+    const readAgain = await counted(a);
+    await pause();
+    const now = new Date().toISOString();
+    for (const id of [used, cameIn]) t.deps.sessionsRepo.touchLastActive(id, now);
+    expect(await remove(readAgain.asOf)).toMatchObject({
+      done: 1,
+      kept: [used, cameIn].toSorted(),
+    });
+    expect(all.map((id) => t.deps.sessionsRepo.findById(id) !== null)).toEqual([false, true, true]);
+    expect(deleted).toEqual([there]);
   });
 });
