@@ -103,12 +103,13 @@ const PageIntroContext = React.createContext<HTMLElement | null | undefined>(und
 const NEVER = () => () => {}
 
 /** Puts the bar's row in the page: before the page's own effects, which measure what is on it. */
-function PageBarRow({ row, hidden }: { row: HTMLElement; hidden: boolean }) {
+function PageBarRow({ row, hidden, windowDrag }: { row: HTMLElement; hidden: boolean; windowDrag: boolean }) {
   const place = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     row.hidden = hidden
+    row.toggleAttribute("data-window-drag", windowDrag)
     if (row.parentNode !== place.current) place.current!.append(row)
-  }, [row, hidden])
+  }, [row, hidden, windowDrag])
   return <div ref={place} className="contents" />
 }
 
@@ -121,9 +122,14 @@ function PageBarRow({ row, hidden }: { row: HTMLElement; hidden: boolean }) {
 function PageBar({
   className,
   disabled = false,
+  windowDrag = false,
   children,
   ...props
-}: React.ComponentProps<"div"> & { disabled?: boolean }) {
+}: React.ComponentProps<"div"> & {
+  disabled?: boolean
+  /** The bar is a desktop window's top row and drags it, every control on it left out. */
+  windowDrag?: boolean
+}) {
   // The bar is there before the page is, also for a page that starts out of sight (an Activity that
   // is hidden, which attaches no ref), and stays the same one as the page goes and comes back.
   const [row] = React.useState(() => {
@@ -141,7 +147,7 @@ function PageBar({
       className={cn("pk-page-bar flex size-full min-h-0 min-w-0 flex-col", className)}
       {...props}
     >
-      {bar && <PageBarRow row={bar} hidden={disabled} />}
+      {bar && <PageBarRow row={bar} hidden={disabled} windowDrag={windowDrag} />}
       {/* `relative`: a page drawn as an absolute sheet (an app's window) fills this, not the bar. */}
       <div data-slot="page-bar-content" className="pk-page-bar-content relative min-h-0 min-w-0 flex-1">
         <PageBarContext value={disabled ? null : bar}>{bar && children}</PageBarContext>

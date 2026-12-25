@@ -29,6 +29,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { ArrowLeftIcon, ArrowRightIcon, PanelRightIcon, SearchIcon } from "kubai-icons-react/line";
+import { windowDrag } from "../lib/page-slot";
 import { S } from "../lib/strings";
 import {
   useHistoryReach,
@@ -266,11 +267,7 @@ export function WindowNav({ note }: { note: NavNote | null }) {
   const navigate = useNavigate();
   const reach = useHistoryReach();
   return (
-    <div
-      data-slot="window-nav"
-      className="shell-nav"
-      {...(bridge === null ? {} : { "data-window-drag": "" })}
-    >
+    <div data-slot="window-nav" className="shell-nav" {...windowDrag()}>
       <div className="shell-nav-line">
         <SidebarToggle note={note} />
         {bridge !== null && (
