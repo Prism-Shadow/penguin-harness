@@ -23,10 +23,6 @@
     "library/session/src/web/chat/conversation-outline.tsx raw-control": {
       "a rail tick is a hit target around a 2px bar, not a kit Button": ["<button"]
     },
-    "library/setting/src/web/font-dialog.tsx raw-control": {
-      "a line of the listbox above.": ["role=\"option\""],
-      "hundreds of fonts, of which only those in sight are drawn.": ["role=\"listbox\""]
-    },
     "library/setting/src/web/settings-kit.tsx fixed-color": {
       "each page's own accent, which tells it from its neighbours in any theme": [
         "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
