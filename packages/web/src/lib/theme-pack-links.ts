@@ -18,8 +18,8 @@
  * Only the newest switch acts. A link that loads after another switch began is dropped, and
  * a paint's clean-up that another switch overtook is skipped.
  */
-import { INITIAL_THEME_ID, type ThemeBase } from "@prismshadow/penguin-ui";
-import { applyThemeAttributes } from "@prismshadow/penguin-ui/boot";
+import { INITIAL_THEME_ID, type ThemeBase } from "@prismshadow/penguin-kit/themes";
+import { applyThemeAttributes } from "@prismshadow/penguin-kit/boot";
 import { crossFadeTheme } from "./theme-cross-fade";
 import { twoFrames } from "./two-frames";
 

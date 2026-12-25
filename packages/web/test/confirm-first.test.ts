@@ -70,18 +70,6 @@ async function apiTab(): Promise<Writes> {
   return () => server.writes();
 }
 
-/** The API tab's switch in the row its label names (the kit's switch is labelled by the row). */
-function rowSwitch(label: string): HTMLElement {
-  const title = [...document.querySelectorAll("label")].find((l) =>
-    l.textContent?.startsWith(label),
-  );
-  const found = title
-    ?.closest('[data-slot="field"]')
-    ?.querySelector<HTMLElement>('[role="switch"]');
-  if (found == null) throw new Error(`no switch in the row ${JSON.stringify(label)}`);
-  return found;
-}
-
 /** A section of the server's Settings, its switch on, against the server-global settings. */
 const settingsSection = (section: () => ReturnType<typeof h>, label: string) => async () => {
   const server = adminSettingsServer();
@@ -106,14 +94,14 @@ const ACTIONS: Action[] = [
   {
     name: "turning an Agent's API off",
     open: apiTab,
-    press: () => click(rowSwitch(en.agent.apiEnable)),
+    press: () => click(switchNamed(en.agent.apiEnable)),
     confirm: en.agent.apiOff,
     write: { method: "PUT", path: `${AGENT_PATH}/api`, body: { enabled: false } },
   },
   {
     name: "opening an Agent's API to keyless callers",
     open: apiTab,
-    press: () => click(rowSwitch(en.agent.apiOpen)),
+    press: () => click(switchNamed(en.agent.apiOpen)),
     confirm: en.agent.apiOpenConfirm,
     write: { method: "PUT", path: `${AGENT_PATH}/api`, body: { open: true } },
   },

@@ -16,7 +16,7 @@
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
 import "@prismshadow/penguin-web/test/plugin-host";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement as h } from "react";
 import type { StorageSessionRow } from "../../src/types";
 import { formatSize } from "../../src/web/storage-format";
@@ -39,14 +39,9 @@ import {
   stubFetch,
   type FakeFetch,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
-const toasts = vi.hoisted(() => [] as string[]);
-vi.mock("@prismshadow/penguin-ui", async (original) => ({
-  ...(await original<typeof import("@prismshadow/penguin-ui")>()),
-  toastSuccess: (text: string) => toasts.push(text),
-  toastError: (text: string) => toasts.push(`error: ${text}`),
-  toastInfo: (text: string) => toasts.push(`info: ${text}`),
-}));
+const toasts = hearToasts();
 
 const MB = 1024 ** 2;
 /** Read when used: the words are those of the language on screen. */
@@ -318,6 +313,6 @@ describe("clean up old chats", () => {
     held = new Promise(() => {});
     await answerOne();
     await waitFor(() => toasts.length > 0);
-    expect(toasts).toEqual([outcome({ deleted: 30 })]);
+    expect(toasts).toEqual([["success", outcome({ deleted: 30 })]]);
   });
 });

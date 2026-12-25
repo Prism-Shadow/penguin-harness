@@ -143,7 +143,7 @@
    the tint away: a grey one by `--clear-grey`, and the more colour it has the less, down to
    `--clear-tint`, so that a colour is still told. It moves the sidebar's quiet ink `--clear-ink` of
    the way to the main one (on the current row `--clear-row`), so it keeps 4.5:1 over any desktop
-   (packages/ui/test/contrast.test.ts). A value on the root restyles the whole page, so one that
+   (packages/theme-pack/test/contrast.test.ts). A value on the root restyles the whole page, so one that
    changes is put on the shell as `--sidebar-held`, and on the sidebar, for its ink, as
    `--sidebar-clarity`. A long sidebar takes its ink in parts, a few rows a frame: `data-ink-part`
    with a value of its own, until the sidebar has it. For the same reason neither name below is
@@ -220,7 +220,7 @@
 /* Over the user's own picture (`data-wallpaper` on the AppShell) what lies straight on it lets some
    of it through: a trace in the sidebar, almost a fifth in a message, a notice, an approval. The
    picture can be any colour, so the fills are that dense, and secondary text that much closer to the
-   ink, for text to hold 4.5:1 over black and over white alike (packages/ui/test/contrast.test.ts). An accent cannot
+   ink, for text to hold 4.5:1 over black and over white alike (packages/theme-pack/test/contrast.test.ts). An accent cannot
    promise that, so a link there is ink with a line under it. The same names as over the window's
    material above, which is never on together with a picture. */
 @media not (prefers-reduced-transparency: reduce) {

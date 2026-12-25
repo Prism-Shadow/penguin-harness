@@ -17,7 +17,7 @@
  * against an in-memory store (sync.ts does the I/O).
  */
 import type { UiPrefs } from "@prismshadow/penguin-server/api";
-import { BACKGROUND_STORAGE_KEYS, THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { BACKGROUND_STORAGE_KEYS, THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 
 import {
   ACTIVITY_DISPLAY_MODE_KEY,

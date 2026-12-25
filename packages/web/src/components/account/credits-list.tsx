@@ -14,8 +14,8 @@
  * and its licence text sits behind a kit `Fold`, in a `CodeBlock` that scrolls inside a capped
  * height rather than pushing the next font a screen away.
  */
-import { FONT_CREDITS, ICON_CREDITS } from "@prismshadow/penguin-ui/fonts-credits";
-import type { ThemeId } from "@prismshadow/penguin-ui";
+import { FONT_CREDITS, ICON_CREDITS } from "@prismshadow/penguin-kit/credits";
+import type { ThemeId } from "@prismshadow/penguin-kit/themes";
 import {
   CodeBlock,
   CodeBlockContent,

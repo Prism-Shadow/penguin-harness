@@ -7,8 +7,13 @@
         "patterns": [
           { "group": ["@base-ui/*", "@base-ui/*/**"], "message": "Use the Penguin Kit component." },
           {
-            "group": ["@prismshadow/penguin-kit/**"],
-            "message": "Use the public Penguin Kit entry."
+            "group": [
+              "@prismshadow/penguin-kit/**",
+              "!@prismshadow/penguin-kit/boot",
+              "!@prismshadow/penguin-kit/themes",
+              "!@prismshadow/penguin-kit/credits"
+            ],
+            "message": "Use the public Penguin Kit entry. Only the themes' code has entries of its own: boot, themes and credits."
           }
         ]
       }

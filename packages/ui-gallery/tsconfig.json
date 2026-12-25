@@ -7,6 +7,15 @@
     "useDefineForClassFields": true,
     "paths": {
       "@prismshadow/penguin-kit": ["../kit/node_modules/.cache/penguin-kit-types/src/index.d.ts"],
+      "@prismshadow/penguin-kit/boot": [
+        "../kit/node_modules/.cache/penguin-kit-types/src/themes/boot.d.ts"
+      ],
+      "@prismshadow/penguin-kit/themes": [
+        "../kit/node_modules/.cache/penguin-kit-types/src/themes/entry.d.ts"
+      ],
+      "@prismshadow/penguin-kit/credits": [
+        "../kit/node_modules/.cache/penguin-kit-types/src/fonts/credits.d.ts"
+      ],
       "lucide-react": ["../web/node_modules/lucide-react/dist/lucide-react.d.ts"],
       "kubai-icons-react": ["../web/node_modules/kubai-icons-react/dist/index.d.ts"],
       "kubai-icons-react/line": ["../web/node_modules/kubai-icons-react/dist/line/index.d.ts"],

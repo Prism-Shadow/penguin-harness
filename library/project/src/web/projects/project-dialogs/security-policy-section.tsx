@@ -22,8 +22,10 @@ import {
   Skeleton,
   Spinner,
   useFieldReturnFocus,
+  toast,
+  useFormDraft,
+  useSaving,
 } from "@prismshadow/penguin-kit";
-import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
   ConfirmDialog,
   SettingsCard,
@@ -327,7 +329,7 @@ export function SecurityPolicySection({
       return;
     }
     setRejected({ rule: row, reason: refused.reason });
-    toastError(S.project.commandPolicyPatternRejected(row.name, refused.reason));
+    toast.error(S.project.commandPolicyPatternRejected(row.name, refused.reason));
   };
 
   /**
@@ -365,7 +367,7 @@ export function SecurityPolicySection({
       setSaved(stored);
       form.adopt(stored.rules);
       setRejected(null);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     } catch (e) {
       refuse(e, rules, rules);
     } finally {

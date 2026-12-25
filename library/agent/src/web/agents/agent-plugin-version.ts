@@ -1,11 +1,11 @@
 /**
- * Which npm versions an Agent's plugin row and its Use library version confirmation name.
+ * Which npm versions an Agent's plugin detail and its Use library version confirmation name.
  *
  * An install from 2026-12-08 on records the plugin's npm version in every part it writes, so
  * the Agent's copy has a version of its own (`AgentPluginGroup.installedVersion`). Where it has
- * one, the row names it; a copy newer than the library's then reads as the move reinstalling
+ * one, the detail names it; a copy newer than the library's then reads as the move reinstalling
  * makes, `0.3.0 → 0.2.0`. A copy installed earlier records none, and reads exactly as before:
- * the row names the library's version, except beside a copy newer than it, where that version
+ * the detail names the library's version, except beside a copy newer than it, where that version
  * would read as the Agent's.
  */
 import type { AgentPluginGroup } from "@prismshadow/penguin-web/internal-hub";
@@ -31,10 +31,10 @@ export function aheadVersionChange(
 }
 
 /**
- * The version the row shows: the Agent's copy's own when it recorded one; else the library's
+ * The version the detail shows: the Agent's copy's own when it recorded one; else the library's
  * (`libraryRowVersion`), but not beside a copy newer than it.
  */
-export function rowMetaVersion(
+export function agentCopyVersion(
   entry: Pick<AgentPluginGroup, "status" | "installedVersion">,
   libraryRowVersion: string | undefined,
 ): string | undefined {

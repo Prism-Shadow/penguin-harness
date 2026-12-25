@@ -1,4 +1,4 @@
-import type { ToneName } from "@prismshadow/penguin-ui";
+import type { ToneName } from "@prismshadow/penguin-kit/themes";
 
 /**
  * A record's `status` (a request's end, a tool result, a compaction or MCP connect end) as a

@@ -329,7 +329,7 @@ describe("installWindowMaterial: the appearance", () => {
 
   it("fills a window with the page's colour in the theme a browser starts in", () => {
     const tokens = fs.readFileSync(
-      new URL("../../ui/src/themes/modern/tokens.css", import.meta.url),
+      new URL("../../kit/src/themes/modern/tokens.css", import.meta.url),
       "utf8",
     );
     const dark = tokens.slice(tokens.indexOf(".dark {"));

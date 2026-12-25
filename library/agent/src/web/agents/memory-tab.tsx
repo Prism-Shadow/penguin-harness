@@ -1,53 +1,16 @@
 /**
- * Agent settings page "Memory" tab, composed as a settings page: the switch as a settings row
- * (FeatureSwitch) and the template Alert; then one Section per scope — user memory first (read
- * by every Session), then one per Workspace (its `.workspace` path as the description, newest
- * activity first) — whose title folds it (the kit's Fold), whose header action is Add with a menu
- * of Export and Import, and whose content is an ItemGroup of memories: each Item its title,
- * description and a MetaLine of facts, with View beside a row DropdownMenu (Edit, Delete). The
- * prompts close the tab as a FieldSet. A memory or a kept file opens in a Dialog sized to what it
- * shows: its facts as a MetaLine, the Markdown or the CodeBlock, and the files it keeps.
+ * An Agent's memories: the switch, a card for each group (the user's first, then one for each
+ * Workspace) with its memories as rows, and folded at the end what the model is told about them.
  *
- * A memory's content is the model's document, so per-file editing stays out of the tab: both
- * "edit" and each scope header's "add" open a bridge modal first — a text field and a live
- * preview of the generated prompt, the same shape as the skill import modal — and then jump to
- * a new chat with this Agent and the prompt as the prefilled draft (the same draft-cache
- * route). For a Workspace scope the draft also pins that Workspace, so the Session is injected
- * with the very index it is about to change. Deleting confirms first and also drops the file's
- * MEMORY.md index lines (server-side).
+ * The Agent writes its memories itself, so adding and changing one is a request to it: the dialog
+ * takes what to remember and opens a new conversation with the request written, unsent. A Workspace's
+ * request opens there, so that the Agent reads the index it is about to change. Any member may export
+ * a group; only an owner imports one, and an import that would lose something names it first.
  *
- * A memory may keep files — the scripts it describes — in a folder of its name. Its row counts
- * them, and its view shows them under the Markdown, each opening read-only as code with line
- * numbers and deletable on its own; deleting the memory deletes its folder. A file is the Agent's
- * code, so it has no edit bridge: the Agent changes it in a chat like any other file. Files in a
- * folder no memory keeps are listed apart, under a note, so nothing on disk is hidden.
- *
- * A whole group moves in one piece, though: each header's menu carries export and import (and
- * the owner may drop an exported zip on the group, through the kit's FileUpload), following
- * the Agent State snapshot's split — any member may download a group, only the owner may write
- * one back. Import defaults to the mode that loses nothing, and the two that do not are held
- * behind a confirmation naming the memories at stake.
- *
- * The switch writes immediately rather than joining a tab-level Save, so turning Memory off
- * never drags an unrelated half-finished edit along with it. Off keeps every file and this tab
- * fully usable; it only stops Memory from entering the context and from preparing directories
- * for new Sessions.
- *
- * The two prompts are one typed form (the settings commit model): Save is live only while one
- * of them differs from the stored text, Reset puts the stored text back, and leaving the tab
- * with unsaved edits asks first. A reload of the tab's data moves what they are compared with
- * and keeps what is being typed.
+ * The switch writes at once and touches nothing else. Off, every memory stays and can be read here;
+ * new Sessions are only not given them.
  */
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type RefObject,
-  type ReactNode,
-} from "react";
+import { Fragment, useCallback, useEffect, useId, useState } from "react";
 
 import type {
   MemoryFileInfo,
@@ -56,11 +19,7 @@ import type {
   MemoryScopeInfo,
 } from "@prismshadow/penguin-library-agent/types";
 import {
-  Badge,
   Button,
-  CodeBlock,
-  CodeBlockContent,
-  CodeBlockLine,
   CopyButton,
   Dialog,
   DialogBody,
@@ -69,10 +28,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DropdownMenuItem,
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
   Field,
   FieldContent,
   FieldDescription,
@@ -82,81 +37,42 @@ import {
   FieldSet,
   FileUpload,
   FileUploadOverlay,
-  Fold,
-  FoldContent,
-  FoldTrigger,
-  InfoPopover,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemSeparator,
-  ItemTitle,
-  Markdown,
-  MetaLine,
-  MetaLineItem,
   RadioGroup,
   RadioGroupItem,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionDescription,
-  SectionHeader,
-  SectionTitle,
-  Separator,
   Textarea,
-  cn,
+  toast,
   useFileUpload,
-  useHighlightedCode,
-  useFormDraft,
 } from "@prismshadow/penguin-kit";
-import {
-  ArrowLeftIcon,
-  DownloadIcon,
-  EyeIcon,
-  FileCodeIcon,
-  PaperclipIcon,
-  PenLineIcon,
-  PlusIcon,
-  Trash2Icon,
-  UploadIcon,
-} from "lucide-react";
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { ArrowLeftIcon, PlusIcon } from "lucide-react";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
   formatBytes,
-  formatRelativeDate,
-  useAuth,
   useLocale,
   useProject,
-  agentKey,
   useAgentLocation,
   toastApiError,
   downloadArchive,
   ReadFailed,
-  MENU_KEY,
-  ThingMenu,
-  ThingMenuButton,
-  deleteEntry,
-  editEntry,
-  type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
-import { ConfirmDialog, HelpFold, IconAction, Loading } from "./kit-parts";
+import { ConfirmDialog, Loading } from "./kit-parts";
 import {
-  FeatureSwitch,
-  PlaceholderList,
-  PromptActions,
-  PromptField,
-  PromptFieldSet,
-  TemplateNotice,
-} from "./prompt-injection-controls";
-import { RowMenu } from "./row-menu";
-import { buildMemoryAddPrompt, buildMemoryEditPrompt } from "./memory-chat-prompts";
+  SettingsBlock,
+  SettingsCard,
+  SettingsRow,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { CardFormFooter, useCardForm } from "./agent-forms";
+import { useMemoryActions, type MemoryPlace } from "./memory-actions";
+import { memoryDate, memoryDateInFull } from "./memory-date";
+import { MemoryDetail, MemoryFileCode, MemoryRow } from "./memory-parts";
+import { memorySentence } from "./memory-text";
+import { PromptArea } from "./prompt-area";
+import { PromptFold } from "./prompt-fold";
+import { TemplateNotice } from "./prompt-injection-controls";
+import { buildMemoryAddPrompt } from "./memory-chat-prompts";
 import {
   MemoryDocumentError,
   importConfirmPlan,
@@ -165,64 +81,6 @@ import {
   type MemoryUpload,
 } from "./memory-transfer";
 import { useAgentListReload } from "./use-agent-list-reload";
-
-/** A Markdown file's body without its YAML frontmatter, which the row already says. */
-function bodyWithoutFrontmatter(text: string): string {
-  const match = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
-  return match === null ? text : text.slice(match[0].length);
-}
-
-/**
- * A file name's extension, which the kit's highlighter takes as a language (`ts`, `md`, `py`,
- * `json`…); one it does not know renders as plain text.
- */
-function extensionOf(path: string): string {
-  const base = path.slice(path.lastIndexOf("/") + 1);
-  const dot = base.lastIndexOf(".");
-  return dot > 0 ? base.slice(dot + 1) : "text";
-}
-
-/** One kept file as code, highlighted by its extension's language, with line numbers, wrapped. */
-function KeptFileCode({ path, code }: { path: string; code: string }) {
-  const lines = useHighlightedCode(code, extensionOf(path));
-  return (
-    <CodeBlock>
-      <CodeBlockContent wrap lineNumbers className="text-xs">
-        {lines.map((line, index) => (
-          <CodeBlockLine key={index}>{line}</CodeBlockLine>
-        ))}
-      </CodeBlockContent>
-    </CodeBlock>
-  );
-}
-
-/**
- * Collapsed scope keys, persisted per user \u00d7 Project \u00d7 Agent (localStorage, same conventions as
- * the chat draft cache: userId in the key against cross-account leaks, tolerant reads, silent
- * best-effort writes). Only collapsed keys are stored, so new scopes start expanded.
- */
-const collapsedStoreKey = (userId: string, projectId: string, agentId: string): string =>
-  `penguin.memoryCollapsed.${userId}.${projectId}.${agentId}`;
-
-function readCollapsedScopes(key: string | null): Set<string> {
-  if (!key) return new Set();
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((s): s is string => typeof s === "string"));
-  } catch {
-    return new Set();
-  }
-}
-
-function writeCollapsedScopes(key: string | null, collapsed: ReadonlySet<string>): void {
-  if (!key) return;
-  try {
-    localStorage.setItem(key, JSON.stringify([...collapsed]));
-  } catch {
-    // Quota / private browsing: the collapse state just won't survive the visit.
-  }
-}
 
 /** One scope group as the tab renders it: the overview entry plus its listed files. */
 interface ScopeGroup {
@@ -247,21 +105,14 @@ interface MemoryPrompts {
 /** The prompts' baseline until the stored ones arrive. */
 const NO_PROMPTS: MemoryPrompts = { prompt: "", workspace: "" };
 
-/** A memory selected for an action (edit modal). */
-interface Selected {
-  scope: MemoryScopeInfo;
-  file: MemoryFileInfo;
-}
+/** The rows of a group that has many, before "show all". */
+const FIRST = 6;
 
-/** A file kept in a folder, with the memory that keeps it (null for a folder no memory keeps). */
-interface SelectedFile {
-  scope: MemoryScopeInfo;
-  file: MemoryFolderFile;
-  topic: MemoryFileInfo | null;
-}
-
-/** What the view panel shows, and what a delete confirmation is about: a memory, or one kept file. */
-type Target = ({ kind: "topic" } & Selected) | ({ kind: "file" } & SelectedFile);
+/** What the dialog shows: a memory, or a file one keeps (`topic` null for a folder no memory keeps). */
+type Opened = { scope: MemoryScopeInfo; content: string } & (
+  | { kind: "topic"; file: MemoryFileInfo }
+  | { kind: "file"; file: MemoryFolderFile; topic: MemoryFileInfo | null }
+);
 
 export function MemoryTab({
   agentId,
@@ -273,7 +124,6 @@ export function MemoryTab({
 }) {
   const { openAiChat } = useAiBridge();
   const { locale } = useLocale();
-  const userId = useAuth().user?.userId ?? null;
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   /** The machine the Agent lives on, where its memory is; null for this server. */
@@ -289,25 +139,15 @@ export function MemoryTab({
   const [groups, setGroups] = useState<ScopeGroup[] | null>(null);
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [switchBusy, setSwitchBusy] = useState(false);
-  const collapseKey =
-    userId && projectId ? collapsedStoreKey(userId, projectId, agentKey(machineId, agentId)) : null;
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => readCollapsedScopes(collapseKey));
   /** The prompts as last loaded or saved: what the draft below is compared with. */
   const [storedPrompts, setStoredPrompts] = useState<MemoryPrompts | null>(null);
-  // Compared exactly: whitespace is part of a prompt.
-  const prompts = useFormDraft(storedPrompts ?? NO_PROMPTS);
-  const [savingPrompts, setSavingPrompts] = useState(false);
   const formId = useId();
-  const mainPromptRef = useRef<HTMLTextAreaElement>(null);
-  const workspacePromptRef = useRef<HTMLTextAreaElement>(null);
-  // Chip clicks steal focus, so track the last-focused prompt field instead of the current one.
-  const [lastPromptField, setLastPromptField] = useState<"main" | "workspace">("main");
   // Open flag and content are separate: the dialog animates out on close, and nulling the
   // content with it would empty the panel mid-exit. The stale content is simply kept.
   const [viewOpen, setViewOpen] = useState(false);
-  const [viewing, setViewing] = useState<(Target & { content: string }) | null>(null);
-  const [editing, setEditing] = useState<Selected | null>(null);
-  const [editRequirement, setEditRequirement] = useState("");
+  const [viewing, setViewing] = useState<Opened | null>(null);
+  /** The groups shown in full. */
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState<MemoryScopeInfo | null>(null);
   const [addContent, setAddContent] = useState("");
   /** Open chat was pressed with nothing to remember; cleared as soon as something is typed. */
@@ -321,19 +161,6 @@ export function MemoryTab({
   const [importMode, setImportMode] = useState<MemoryImportMode>("skip");
   const [importPlan, setImportPlan] = useState<MemoryImportPlan | null>(null);
   const [importBusy, setImportBusy] = useState(false);
-  const [removing, setRemoving] = useState<Target | null>(null);
-  // The collapse state follows its storage slot (login/project switches swap the key in place).
-  useEffect(() => {
-    setCollapsed(readCollapsedScopes(collapseKey));
-  }, [collapseKey]);
-
-  const toggleCollapsed = (scopeKey: string) => {
-    const next = new Set(collapsed);
-    if (!next.delete(scopeKey)) next.add(scopeKey);
-    writeCollapsedScopes(collapseKey, next);
-    setCollapsed(next);
-  };
-
   /**
    * One scope's files. One that can't be read (a bad hand-made directory name, a raced delete) must
    * not blank the whole tab: its group says so.
@@ -374,15 +201,6 @@ export function MemoryTab({
       setEnabled(overview.enabled);
       setTemplateHasMemory(overview.templateHasMemory);
       setMemoryDir(overview.memoryDir);
-      // Stored collapse keys for scopes that no longer exist are pruned on sight, so the
-      // entry doesn't linger forever in localStorage.
-      const live = new Set(overview.scopes.map((s) => s.scopeKey));
-      setCollapsed((prev) => {
-        const next = new Set([...prev].filter((k) => live.has(k)));
-        if (next.size === prev.size) return prev;
-        writeCollapsedScopes(collapseKey, next);
-        return next;
-      });
       // Files are the source of truth and each scope is one request; fetch them in parallel.
       const read = await Promise.all(overview.scopes.map(readScope));
       setGroups((held) =>
@@ -397,7 +215,7 @@ export function MemoryTab({
     } catch (e) {
       setFailed({ cause: e });
     }
-  }, [projectId, agentId, machineId, collapseKey, readScope]);
+  }, [projectId, agentId, machineId, readScope]);
 
   useEffect(() => {
     setFailed(null);
@@ -415,7 +233,7 @@ export function MemoryTab({
         machineId,
       );
       setEnabled(res.config.memory.enabled);
-      toastSuccess(S.agent.savedTakesEffect);
+      toast.success(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {
       toastApiError(e);
@@ -430,64 +248,36 @@ export function MemoryTab({
     try {
       const overview = await api.insertMemoryPlaceholder(projectId, agentId, machineId);
       setTemplateHasMemory(overview.templateHasMemory);
-      toastSuccess(S.memory.insertPlaceholderDone);
+      toast.success(S.memory.insertPlaceholderDone);
       onConfigChanged?.();
     } catch (e) {
       toastApiError(e);
     }
   };
 
-  /** Same contract as the Prompt tab's inserter: execCommand keeps the textarea's native undo stack, with a state-splice fallback. */
-  const insertPromptToken = (
-    ref: RefObject<HTMLTextAreaElement | null>,
-    value: string,
-    setValue: (next: string) => void,
-    token: string,
-  ) => {
-    const el = ref.current;
-    if (el) {
-      el.focus();
-      const inserted = document.execCommand?.("insertText", false, token);
-      if (inserted) return; // onChange updates state from e.target.value
-    }
-    const start = el ? el.selectionStart : value.length;
-    const end = el ? el.selectionEnd : value.length;
-    setValue(value.slice(0, start) + token + value.slice(end));
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.focus();
-      const caret = start + token.length;
-      el.setSelectionRange(caret, caret);
-    });
-  };
-
-  /** Saves both memory prompts through the ordinary config write; a refusal keeps them as typed. */
-  const savePrompts = async () => {
-    if (!projectId || !prompts.dirty || savingPrompts) return;
-    setSavingPrompts(true);
+  /** Both texts are one form; compared exactly, since whitespace is part of a prompt. */
+  const prompts = useCardForm(storedPrompts ?? NO_PROMPTS, async (draft) => {
+    if (!projectId) return null;
     try {
-      await prompts.save(async (draft) => {
-        const res = await api.putAgentConfig(
-          projectId,
-          agentId,
-          { config: { memory: { prompt: draft.prompt, workspacePrompt: draft.workspace } } },
-          machineId,
-        );
-        const stored = {
-          prompt: res.config.memory.prompt,
-          workspace: res.config.memory.workspacePrompt,
-        };
-        setStoredPrompts(stored);
-        return stored;
-      });
-      toastSuccess(S.agent.savedTakesEffect);
+      const res = await api.putAgentConfig(
+        projectId,
+        agentId,
+        { config: { memory: { prompt: draft.prompt, workspacePrompt: draft.workspace } } },
+        machineId,
+      );
+      const stored = {
+        prompt: res.config.memory.prompt,
+        workspace: res.config.memory.workspacePrompt,
+      };
+      setStoredPrompts(stored);
+      toast.success(S.agent.savedTakesEffect);
       onConfigChanged?.();
+      return stored;
     } catch (e) {
       toastApiError(e);
-    } finally {
-      setSavingPrompts(false);
+      return null;
     }
-  };
+  });
 
   const openView = async (scope: MemoryScopeInfo, file: MemoryFileInfo) => {
     if (!projectId) return;
@@ -522,19 +312,34 @@ export function MemoryTab({
   const memoryFilePath = (scope: MemoryScopeInfo, scopePath: string) =>
     `${memoryDir}/${scope.scopeKey}/${scopePath}`;
 
-  /** Opens the edit modal (closing the view panel if it is up): requirement field + prompt preview, then the chat jump. */
-  const openEditor = (scope: MemoryScopeInfo, file: MemoryFileInfo) => {
+  const placeOf = (scope: MemoryScopeInfo): MemoryPlace => ({
+    projectId: projectId ?? "",
+    agentId,
+    machineId,
+    scopeKey: scope.scopeKey,
+    ...(scope.workspacePath !== undefined ? { workspacePath: scope.workspacePath } : {}),
+  });
+
+  /** What was deleted leaves the dialog too: a memory with its files, a file back to its memory. */
+  const actions = useMemoryActions({
+    onDeleted: (thing) => {
+      if (viewing !== null && viewOpen) {
+        const topic = viewing.kind === "topic" ? viewing.file : viewing.topic;
+        if (thing.kind === "topic" || topic === null) setViewOpen(false);
+        else void openView(viewing.scope, topic);
+      }
+      void load();
+      // The Agent's own page counts its memories.
+      void reloadAgents();
+    },
+  });
+  const editTopic = (scope: MemoryScopeInfo, file: MemoryFileInfo) => {
     setViewOpen(false);
-    setEditRequirement("");
-    setEditing({ scope, file });
+    actions.edit({ kind: "topic", place: placeOf(scope), file });
   };
 
-  const editPrompt = editing
-    ? buildMemoryEditPrompt(editing.file.title, editRequirement, editing.file.name)
-    : "";
-
   /**
-   * The bridge-to-chat jump shared by edit and add: the AI bridge prefills the draft with the
+   * The jump into a new conversation: the AI bridge prefills the draft with the
    * prompt and pins this Agent — and for a Workspace scope pins that Workspace too, so the
    * Session reads the very index it is about to change.
    */
@@ -545,10 +350,6 @@ export function MemoryTab({
       ...(workspacePath !== undefined ? { workspace: workspacePath } : {}),
       machineId,
     });
-  };
-
-  const openEditChat = () => {
-    if (editing) openChatWithDraft(editPrompt, editing.scope.workspacePath);
   };
 
   /** Opens the add modal for one scope: content empty; Copy waits for it, Open chat checks it. */
@@ -592,7 +393,7 @@ export function MemoryTab({
       setImportMode("skip");
       setImporting({ scope, fileName: file.name, upload });
     } catch (e) {
-      toastError(e instanceof MemoryDocumentError ? e.message : S.memory.importInvalidFile);
+      toast.error(e instanceof MemoryDocumentError ? e.message : S.memory.importInvalidFile);
     }
   };
 
@@ -612,9 +413,9 @@ export function MemoryTab({
         machineId,
       );
       const touched = res.added.length + res.overwritten.length + res.removed.length;
-      if (touched === 0) toastSuccess(S.memory.importNothingNew);
+      if (touched === 0) toast.success(S.memory.importNothingNew);
       else
-        toastSuccess(
+        toast.success(
           S.memory.importDone(res.added.length, res.overwritten.length, res.removed.length),
         );
       setImportPlan(null);
@@ -631,251 +432,110 @@ export function MemoryTab({
     }
   };
 
-  const confirmRemove = async () => {
-    if (!projectId || !removing) return;
-    const target = removing;
-    setRemoving(null);
-    try {
-      if (target.kind === "topic") {
-        await api.deleteMemoryFile(
-          projectId,
-          agentId,
-          target.scope.scopeKey,
-          target.file.name,
-          machineId,
-        );
-      } else {
-        await api.deleteMemoryFile(
-          projectId,
-          agentId,
-          target.scope.scopeKey,
-          target.file.path,
-          machineId,
-        );
-      }
-      toastSuccess(S.memory.deleteDone);
-      if (viewing !== null && viewOpen) {
-        if (target.kind === "topic") {
-          // The memory took its folder along: neither it nor a file it kept is left to show.
-          const shown = viewing.kind === "topic" ? viewing.file : viewing.topic;
-          if (shown?.name === target.file.name) setViewOpen(false);
-        } else if (viewing.kind === "file" && viewing.file.path === target.file.path) {
-          // Back to the memory that kept it, whose file list just lost a row.
-          if (viewing.topic) void openView(viewing.scope, viewing.topic);
-          else setViewOpen(false);
-        } else if (viewing.kind === "topic" && target.topic?.name === viewing.file.name) {
-          void openView(viewing.scope, viewing.file);
-        }
-      }
-      await load();
-      // The agent card's memory count changed; refresh the list provider too.
-      void reloadAgents();
-    } catch (e) {
-      toastApiError(e);
-    }
-  };
-
   const scopeTitle = (scope: MemoryScopeInfo): string =>
     scope.kind === "user"
       ? S.memory.userScope
       : (scope.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ?? scope.scopeKey);
 
-  /** Rows of a list, ruled between them, in the kit's bordered list frame. */
-  const ruled = (rows: ReactNode[], label: string) => (
-    <ItemGroup className="rounded-xl border bg-card" aria-label={label}>
-      {rows.map((row, i) => (
-        <Fragment key={i}>
-          {i > 0 && <ItemSeparator />}
-          {row}
-        </Fragment>
-      ))}
-    </ItemGroup>
-  );
-
-  // A memory's title is a sentence a person reads, in the UI face. Its facts — when it
-  // changed, and how many files it keeps — are one MetaLine under the description. View is the
-  // row's own action; Edit and Delete wait in its menu.
-  const fileRow = (scope: MemoryScopeInfo, file: MemoryFileInfo) => (
-    <ThingMenu
-      key={file.name}
-      getItems={() => [
-        viewEntry(() => void openView(scope, file)),
-        editEntry(() => openEditor(scope, file), S.memory.edit),
-        deleteEntry(() => setRemoving({ kind: "topic", scope, file }), S.memory.delete),
-      ]}
-      render={<Item size="sm" />}
-    >
-      <ItemContent className="min-w-0">
-        <ItemTitle>{file.title}</ItemTitle>
-        {file.description ? <ItemDescription>{file.description}</ItemDescription> : null}
-        <MetaLine className="text-xs text-muted-foreground">
-          <MetaLineItem className="tabular-nums">
-            {file.updatedAt ?? formatRelativeDate(file.modifiedAt, locale)}
-          </MetaLineItem>
-          {file.files.length > 0 && (
-            <MetaLineItem className="gap-1 tabular-nums">
-              <PaperclipIcon aria-hidden className="size-3.5" />
-              {S.memory.fileCount(file.files.length)}
-            </MetaLineItem>
-          )}
-        </MetaLine>
-      </ItemContent>
-      <ItemActions className="gap-1">
-        <IconAction
-          icon={EyeIcon}
-          label={`${S.memory.view} ${file.title}`}
-          onClick={() => void openView(scope, file)}
-        />
-        <ThingMenuButton label={S.memory.rowActions(file.title)} />
-      </ItemActions>
-    </ThingMenu>
-  );
-
-  /** One kept file's row: its path, size and date, then View, and Delete in the menu — no Edit, it is the Agent's code. */
-  const keptRow = (
-    scope: MemoryScopeInfo,
-    file: MemoryFolderFile,
-    topic: MemoryFileInfo | null,
-  ) => (
-    <ThingMenu
-      key={file.path}
-      getItems={() => [
-        viewEntry(() => void openFileView(scope, file, topic)),
-        deleteEntry(() => setRemoving({ kind: "file", scope, file, topic }), S.memory.delete),
-      ]}
-      render={<Item size="sm" />}
-    >
-      <ItemMedia variant="icon" className="text-muted-foreground">
-        <FileCodeIcon aria-hidden />
-      </ItemMedia>
-      <ItemContent className="min-w-0">
-        <ItemTitle className="font-mono">{file.path}</ItemTitle>
-        <MetaLine className="text-xs text-muted-foreground tabular-nums">
-          <MetaLineItem>{formatBytes(file.size)}</MetaLineItem>
-          <MetaLineItem>{formatRelativeDate(file.modifiedAt, locale)}</MetaLineItem>
-        </MetaLine>
-      </ItemContent>
-      <ItemActions className="gap-1">
-        <IconAction
-          icon={EyeIcon}
-          label={`${S.memory.view} ${file.path}`}
-          onClick={() => void openFileView(scope, file, topic)}
-        />
-        <ThingMenuButton label={S.memory.rowActions(file.path)} />
-      </ItemActions>
-    </ThingMenu>
-  );
-
-  /** A titled run of kept files: the title with its "?" (and a count), then the files' list. */
-  const fileSection = (title: string, hint: string, rows: ReactNode[], count?: number) => (
-    <Section>
-      <SectionHeader>
-        <SectionTitle render={<h3 />} className="gap-1.5 text-sm">
-          {title}
-          <InfoPopover subject={title}>{hint}</InfoPopover>
-          {count !== undefined && (
-            <Badge variant="secondary" className="tabular-nums">
-              {count}
-            </Badge>
-          )}
-        </SectionTitle>
-      </SectionHeader>
-      <SectionContent>{ruled(rows, title)}</SectionContent>
-    </Section>
-  );
-
-  /** One scope as a section: a folding title with the count, the group's actions, then its memories. */
-  const scopeSection = ({ scope, files, orphanFiles, failed }: ScopeGroup) => {
-    const none = files.length === 0 && orphanFiles.length === 0;
-    const open = !collapsed.has(scope.scopeKey);
+  /** One group: its memories as rows, what lies in no memory's folder, and what can be done with it. */
+  const scopeCard = ({ scope, files, orphanFiles, failed }: ScopeGroup) => {
     const title = scopeTitle(scope);
-    const section = (
-      <Fold open={open} onOpenChange={() => toggleCollapsed(scope.scopeKey)} render={<Section />}>
-        <SectionHeader>
-          <SectionTitle render={<h2 />} className="min-w-0">
-            {/* The title folds the group (the kit's Fold head, as on the Agents and Plugins
-                pages: ghost, no fill when open, its chevron on the column line); the group's own
-                actions sit beside it, outside the toggle, since a button cannot hold another. */}
-            <FoldTrigger className="min-w-0 max-w-full">
-              <span className="min-w-0 truncate">{title}</span>
-              {!(none && failed) && (
-                <Badge variant="secondary" className="font-normal tabular-nums">
-                  {S.memory.itemCount(files.length)}
-                </Badge>
-              )}
-            </FoldTrigger>
-          </SectionTitle>
-          {scope.kind === "workspace" && scope.workspacePath !== undefined && (
-            // ps-5: starts at the head label's x (the trigger's -2 hang + its 2.5 padding + the
-            // 3.5 chevron + the 1 gap), so the path reads as the head's subtitle.
-            <SectionDescription className="ps-5 font-mono text-xs break-all">
-              {scope.workspacePath}
-            </SectionDescription>
-          )}
-          <SectionAction className="gap-1">
+    const none = files.length === 0 && orphanFiles.length === 0;
+    const all = whole.has(scope.scopeKey) || files.length <= FIRST;
+    const card = (
+      <SettingsCard
+        title={title}
+        action={
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={S.memory.exportScopeLabel(title)}
+              onClick={() => void exportScope(scope)}
+            >
+              {S.memory.exportScope}
+            </Button>
+            {isOwner && <ImportButton label={S.memory.importScopeLabel(title)} />}
             <Button
               size="sm"
               variant="outline"
               aria-label={S.memory.addScopeLabel(title)}
               onClick={() => openAdd(scope)}
             >
-              <PlusIcon aria-hidden />
+              <PlusIcon data-icon="inline-start" aria-hidden />
               {S.memory.add}
             </Button>
-            {/* Whole-group transfer: export for any member, import for the owner. */}
-            <RowMenu label={S.memory.rowActions(title)}>
-              <DropdownMenuItem
-                aria-label={S.memory.exportScopeLabel(title)}
-                aria-description={S.memory.exportScopeHint}
-                className="items-start"
-                onClick={() => void exportScope(scope)}
-              >
-                <DownloadIcon aria-hidden className="mt-0.5" />
-                <MenuItemText label={S.memory.exportScope} hint={S.memory.exportScopeHint} />
-              </DropdownMenuItem>
-              {isOwner && <ImportMenuItem label={S.memory.importScopeLabel(title)} />}
-            </RowMenu>
-          </SectionAction>
-        </SectionHeader>
-        <FoldContent render={<SectionContent />} className="flex flex-col gap-4">
-          {failed && (
+          </>
+        }
+        {...(scope.workspacePath !== undefined
+          ? { description: <span className="font-mono break-all">{scope.workspacePath}</span> }
+          : {})}
+      >
+        {failed && (
+          <SettingsBlock>
             <ReadFailed
               title={S.readFailed.memoryScope}
               cause={failed.cause}
               context={{ what: "a group of an Agent's memories could not be read" }}
               onRetry={() => readAgain(scope)}
             />
-          )}
-          {none ? (
-            !failed && (
-              <Empty className="rounded-xl border p-6">
-                <EmptyHeader>
-                  <EmptyDescription>
-                    {scope.kind === "user" ? S.memory.emptyUserScope : S.memory.emptyScope}
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            )
-          ) : (
-            <>
-              {files.length > 0 &&
-                ruled(
-                  files.map((file) => fileRow(scope, file)),
-                  title,
-                )}
-              {orphanFiles.length > 0 &&
-                fileSection(
-                  S.memory.orphanFiles,
-                  S.memory.orphanFilesHint,
-                  orphanFiles.map((file) => keptRow(scope, file, null)),
-                )}
-            </>
-          )}
-        </FoldContent>
-      </Fold>
+          </SettingsBlock>
+        )}
+        {none && !failed && (
+          <SettingsRow
+            label={scope.kind === "user" ? S.memory.emptyUserScope : S.memory.emptyScope}
+          />
+        )}
+        {(all ? files : files.slice(0, FIRST)).map((file) => (
+          <MemoryRow
+            key={file.name}
+            title={memorySentence(file)}
+            {...(file.files.length > 0 ? { note: S.memory.fileCount(file.files.length) } : {})}
+            date={memoryDate(file, locale)}
+            dateInFull={memoryDateInFull(file, locale)}
+            onOpen={() => void openView(scope, file)}
+            onEdit={() => editTopic(scope, file)}
+            onDelete={() => actions.remove({ kind: "topic", place: placeOf(scope), file })}
+          />
+        ))}
+        {orphanFiles.length > 0 && (
+          <SettingsRow label={S.memory.orphanFiles} description={S.memory.orphanFilesHint} />
+        )}
+        {orphanFiles.map((file) => (
+          <MemoryRow
+            key={file.path}
+            title={file.path}
+            note={formatBytes(file.size)}
+            date={memoryDate(file, locale)}
+            dateInFull={memoryDateInFull(file, locale)}
+            onOpen={() => void openFileView(scope, file, null)}
+            onDelete={() =>
+              actions.remove({ kind: "file", place: placeOf(scope), path: file.path })
+            }
+          />
+        ))}
+        {files.length > FIRST && (
+          <SettingsBlock>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-expanded={all}
+              onClick={() =>
+                setWhole((prev) => {
+                  const next = new Set(prev);
+                  if (!next.delete(scope.scopeKey)) next.add(scope.scopeKey);
+                  return next;
+                })
+              }
+            >
+              {all ? S.agent.home.showFewer : S.agent.home.showAll(files.length)}
+            </Button>
+          </SettingsBlock>
+        )}
+      </SettingsCard>
     );
-    // The owner may drop an exported zip on the group to import it; the menu's Import browses
-    // for one. Either way the import dialog asks what to do with names the group already has.
+    // The owner may drop an exported zip on the group to import it; its Import browses for one.
+    // Either way the import dialog asks what to do with names the group already has.
     return isOwner ? (
       <FileUpload
         key={scope.scopeKey}
@@ -885,97 +545,18 @@ export function MemoryTab({
           const file = picked[0];
           if (file !== undefined) void pickImport(scope, file);
         }}
-        onFileReject={() => toastError(S.memory.importInvalidFile)}
+        onFileReject={() => toast.error(S.memory.importInvalidFile)}
       >
-        {section}
+        {card}
         <FileUploadOverlay variant="frame" title={S.memory.importScopeLabel(title)} />
       </FileUpload>
     ) : (
-      <Fragment key={scope.scopeKey}>{section}</Fragment>
+      <Fragment key={scope.scopeKey}>{card}</Fragment>
     );
   };
 
-  /**
-   * Metadata + body of what is in view: a
-   * memory's facts and Markdown with its frontmatter stripped, then the files it keeps; or one
-   * kept file's facts, its absolute path, and its code with line numbers.
-   */
-  const viewMeta =
-    viewing &&
-    (viewing.kind === "topic" ? (
-      <>
-        <MetaLine className="text-xs text-muted-foreground tabular-nums">
-          <MetaLineItem>
-            {viewing.file.updatedAt ?? formatRelativeDate(viewing.file.modifiedAt, locale)}
-          </MetaLineItem>
-          {viewing.file.files.length > 0 && (
-            <MetaLineItem>{S.memory.fileCount(viewing.file.files.length)}</MetaLineItem>
-          )}
-        </MetaLine>
-        {viewing.file.description && (
-          <p className="text-sm text-muted-foreground">{viewing.file.description}</p>
-        )}
-        <Separator />
-        <Markdown className="text-sm">{bodyWithoutFrontmatter(viewing.content)}</Markdown>
-        {viewing.file.files.length > 0 &&
-          fileSection(
-            S.memory.keptFiles,
-            S.memory.keptFilesHint,
-            viewing.file.files.map((file) => keptRow(viewing.scope, file, viewing.file)),
-            viewing.file.files.length,
-          )}
-      </>
-    ) : (
-      <>
-        <MetaLine className="text-xs text-muted-foreground tabular-nums">
-          <MetaLineItem>{formatBytes(viewing.file.size)}</MetaLineItem>
-          <MetaLineItem>{formatRelativeDate(viewing.file.modifiedAt, locale)}</MetaLineItem>
-        </MetaLine>
-        <p className="font-mono text-xs break-all text-muted-foreground">
-          {memoryFilePath(viewing.scope, viewing.file.path)}
-        </p>
-        <KeptFileCode path={viewing.file.path} code={viewing.content} />
-      </>
-    ));
-
-  const viewActions = viewing && (
-    <>
-      {viewing.kind === "topic" ? (
-        <Button variant="outline" onClick={() => openEditor(viewing.scope, viewing.file)}>
-          <PenLineIcon aria-hidden />
-          {S.memory.edit}
-        </Button>
-      ) : (
-        viewing.topic && (
-          <Button
-            variant="outline"
-            className="sm:mr-auto"
-            onClick={() => viewing.topic && void openView(viewing.scope, viewing.topic)}
-          >
-            <ArrowLeftIcon aria-hidden />
-            {S.memory.backToMemory(viewing.topic.title)}
-          </Button>
-        )
-      )}
-      <Button variant="destructive" onClick={() => setRemoving(viewing)}>
-        <Trash2Icon aria-hidden />
-        {S.memory.delete}
-      </Button>
-    </>
-  );
-
-  /** The view panel's title: a memory's frontmatter name, or a kept file's path. */
-  const viewTitle =
-    viewing === null ? "" : viewing.kind === "topic" ? viewing.file.title : viewing.file.path;
-
   return (
     <div className="flex flex-col gap-6">
-      {/* Tab-level description: the tab bar carries the title, so there is none to anchor a "?" to. */}
-      <HelpFold label={S.agent.tabMemory}>{S.memory.desc}</HelpFold>
-
-      {/* The switch, the notice, the groups and the prompts come from one read and arrive
-          together; until then the tab's one wait stands under the description, so no switch
-          flips and no prompt fills in after it is drawn. */}
       {failed !== null && (
         <ReadFailed
           title={groups === null ? S.readFailed.memory : S.readFailed.stale}
@@ -988,12 +569,14 @@ export function MemoryTab({
         failed === null && <Loading rows={4} />
       ) : (
         <>
-          <FeatureSwitch
-            label={S.memory.enable}
-            checked={enabled}
-            onCheckedChange={(v) => void toggleEnabled(v)}
-            disabled={switchBusy}
-          />
+          <SettingsCard footnote={S.memory.desc}>
+            <SettingsSwitchRow
+              label={S.memory.enable}
+              checked={enabled}
+              onChange={(v) => void toggleEnabled(v)}
+              disabled={switchBusy}
+            />
+          </SettingsCard>
 
           {!templateHasMemory && (
             <TemplateNotice
@@ -1006,121 +589,103 @@ export function MemoryTab({
             </TemplateNotice>
           )}
 
-          {/* One section per scope: user memory first, then each Workspace. */}
-          {groups.map(scopeSection)}
+          {groups.map(scopeCard)}
 
-          <PromptFieldSet
-            legend={S.memory.promptSection}
-            info={S.memory.promptSectionHint}
-            actions={
-              <PromptActions
-                dirty={prompts.dirty}
-                saving={savingPrompts}
-                saveDisabled={storedPrompts === null}
-                onReset={prompts.reset}
-                onSave={() => void savePrompts()}
-              />
-            }
+          <PromptFold
+            id="agent-memory-prompt"
+            title={S.memory.promptSection}
+            unsaved={prompts.form.dirty}
+            hint={S.memory.promptSectionHint}
+            placeholders={S.memory.promptPlaceholders}
+            footer={<CardFormFooter at={prompts} />}
           >
-            <PromptField label={S.memory.promptLabel} id={`${formId}-main`}>
-              <Textarea
-                id={`${formId}-main`}
-                ref={mainPromptRef}
+            <SettingsBlock>
+              <PromptArea
+                label={S.memory.promptLabel}
                 rows={12}
-                value={prompts.draft.prompt}
-                onFocus={() => setLastPromptField("main")}
-                onChange={(e) => prompts.patch({ prompt: e.target.value })}
-                className="font-mono text-xs"
+                tokens={S.memory.promptPlaceholders.map(([token = ""]) => token)}
+                value={prompts.form.draft.prompt}
+                onChange={(prompt) => prompts.form.patch({ prompt })}
               />
-            </PromptField>
-            <PromptField label={S.memory.workspacePromptLabel} id={`${formId}-workspace`}>
-              <Textarea
-                id={`${formId}-workspace`}
-                ref={workspacePromptRef}
+            </SettingsBlock>
+            <SettingsBlock>
+              <PromptArea
+                label={S.memory.workspacePromptLabel}
                 rows={6}
-                value={prompts.draft.workspace}
-                onFocus={() => setLastPromptField("workspace")}
-                onChange={(e) => prompts.patch({ workspace: e.target.value })}
-                className="font-mono text-xs"
+                tokens={S.memory.promptPlaceholders.map(([token = ""]) => token)}
+                value={prompts.form.draft.workspace}
+                onChange={(workspace) => prompts.form.patch({ workspace })}
               />
-            </PromptField>
-            {/* Placeholder reference, the Prompt tab's convention — a token inserts into whichever
-                field was focused last. */}
-            <PlaceholderList
-              placeholders={S.memory.promptPlaceholders}
-              onInsert={(token) =>
-                lastPromptField === "main"
-                  ? insertPromptToken(
-                      mainPromptRef,
-                      prompts.draft.prompt,
-                      (prompt) => prompts.patch({ prompt }),
-                      token,
-                    )
-                  : insertPromptToken(
-                      workspacePromptRef,
-                      prompts.draft.workspace,
-                      (workspace) => prompts.patch({ workspace }),
-                      token,
-                    )
-              }
-            />
-          </PromptFieldSet>
+            </SettingsBlock>
+          </PromptFold>
         </>
       )}
 
-      {/* The view: a dialog as tall as what it shows (one sentence stays one sentence), with the
-          body scrolling under a fixed title and footer when a memory or a kept file runs long. */}
-      <Dialog open={viewOpen} onOpenChange={(open) => !open && setViewOpen(false)}>
+      {/* As tall as what it shows; a long memory or file scrolls under its title and buttons. */}
+      <Dialog open={viewOpen} onOpenChange={setViewOpen}>
         <DialogContent className={viewing?.kind === "file" ? "sm:max-w-2xl" : "sm:max-w-lg"}>
           <DialogHeader>
-            <DialogTitle className={cn("wrap-break-word", viewing?.kind === "file" && "font-mono")}>
-              {viewTitle}
+            <DialogTitle className="wrap-break-word">
+              {viewing === null
+                ? ""
+                : viewing.kind === "topic"
+                  ? memorySentence(viewing.file)
+                  : viewing.file.path}
             </DialogTitle>
           </DialogHeader>
-          {viewing && <DialogBody className="flex flex-col gap-3">{viewMeta}</DialogBody>}
-          {viewing && <DialogFooter>{viewActions}</DialogFooter>}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{S.memory.editTitle}</DialogTitle>
-            <DialogDescription>{S.memory.editWhy}</DialogDescription>
-          </DialogHeader>
-          {editing && (
+          {viewing && (
             <DialogBody className="flex flex-col gap-3">
-              <p className="text-sm font-medium wrap-break-word">{editing.file.title}</p>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-edit`}>{S.memory.editRequirementLabel}</FieldLabel>
-                <Textarea
-                  id={`${formId}-edit`}
-                  rows={2}
-                  value={editRequirement}
-                  onChange={(e) => setEditRequirement(e.target.value)}
-                  placeholder={S.memory.editRequirementPlaceholder}
+              {viewing.kind === "topic" ? (
+                <MemoryDetail
+                  titled={false}
+                  memory={viewing.file}
+                  content={viewing.content}
+                  facts={[scopeTitle(viewing.scope), memoryDate(viewing.file, locale)]}
+                  locale={locale}
+                  onOpenFile={(file) => void openFileView(viewing.scope, file, viewing.file)}
                 />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-edit-prompt`}>
-                  {S.memory.editPromptLabel}
-                </FieldLabel>
-                <Textarea
-                  id={`${formId}-edit-prompt`}
-                  rows={6}
-                  readOnly
-                  value={editPrompt}
-                  className="text-muted-foreground"
-                />
-              </Field>
+              ) : (
+                <>
+                  <p className="font-mono text-xs break-all text-muted-foreground">
+                    {memoryFilePath(viewing.scope, viewing.file.path)}
+                  </p>
+                  <MemoryFileCode path={viewing.file.path} code={viewing.content} />
+                </>
+              )}
             </DialogBody>
           )}
-          <DialogFooter>
-            <CopyButton variant="outline" size="default" value={editPrompt}>
-              {S.memory.editCopyPrompt}
-            </CopyButton>
-            <Button onClick={openEditChat}>{S.memory.editOpenChat}</Button>
-          </DialogFooter>
+          {viewing && (
+            <DialogFooter>
+              <Button
+                variant="destructive"
+                className="sm:me-auto"
+                onClick={() =>
+                  actions.remove(
+                    viewing.kind === "topic"
+                      ? { kind: "topic", place: placeOf(viewing.scope), file: viewing.file }
+                      : { kind: "file", place: placeOf(viewing.scope), path: viewing.file.path },
+                  )
+                }
+              >
+                {S.memory.delete}
+              </Button>
+              {viewing.kind === "topic" ? (
+                <Button variant="outline" onClick={() => editTopic(viewing.scope, viewing.file)}>
+                  {S.memory.edit}
+                </Button>
+              ) : (
+                viewing.topic && (
+                  <Button
+                    variant="outline"
+                    onClick={() => viewing.topic && void openView(viewing.scope, viewing.topic)}
+                  >
+                    <ArrowLeftIcon data-icon="inline-start" aria-hidden />
+                    {S.memory.backToMemory(memorySentence(viewing.topic))}
+                  </Button>
+                )
+              )}
+            </DialogFooter>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -1246,61 +811,17 @@ export function MemoryTab({
         </div>
       </ConfirmDialog>
 
-      <ConfirmDialog
-        open={removing !== null}
-        tone="danger"
-        title={removing?.kind === "file" ? S.memory.deleteFileTitle : S.memory.deleteTitle}
-        confirmLabel={S.memory.delete}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => void confirmRemove()}
-      >
-        {removing === null
-          ? ""
-          : removing.kind === "file"
-            ? S.memory.deleteFileConfirm(removing.file.path)
-            : removing.file.files.length > 0
-              ? S.memory.deleteWithFilesConfirm(removing.file.title, removing.file.files.length)
-              : S.memory.deleteConfirm(removing.file.title)}
-      </ConfirmDialog>
+      {actions.dialogs}
     </div>
   );
 }
 
-/**
- * A group's Import, in its menu: browses for an exported file through the FileUpload around the
- * group, which also takes one dropped on it. Only the owner gets the FileUpload and this item.
- */
-function ImportMenuItem({ label }: { label: string }) {
+/** A group's Import: browses for an exported file through the FileUpload around the group. */
+function ImportButton({ label }: { label: string }) {
   const upload = useFileUpload();
   return (
-    <DropdownMenuItem
-      aria-label={label}
-      aria-description={S.memory.importScopeHint}
-      className="items-start"
-      onClick={upload.open}
-    >
-      <UploadIcon aria-hidden className="mt-0.5" />
-      <MenuItemText label={S.memory.importScope} hint={S.memory.importScopeHint} />
-    </DropdownMenuItem>
-  );
-}
-
-/** View, the row's own button, in its menu too. */
-const viewEntry = (onSelect: () => void): RowActionItem => ({
-  id: "view",
-  label: S.memory.view,
-  icon: <EyeIcon aria-hidden />,
-  group: "open",
-  hotkey: MENU_KEY.open,
-  onSelect,
-});
-
-/** A group menu item's two lines: what it does, and under it what that means for the files. */
-function MenuItemText({ label, hint }: { label: string; hint: string }) {
-  return (
-    <span className="flex max-w-64 min-w-0 flex-col gap-px">
-      <span>{label}</span>
-      <span className="text-xs text-muted-foreground">{hint}</span>
-    </span>
+    <Button size="sm" variant="ghost" aria-label={label} onClick={upload.open}>
+      {S.memory.importScope}
+    </Button>
   );
 }

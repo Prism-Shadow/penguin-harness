@@ -44,6 +44,7 @@ import {
   MemoryFileCode,
   MemoryRow,
   memoryDate,
+  memoryDateInFull,
   useMemoryActions,
   type MemoryThing,
 } from "@prismshadow/penguin-web/internal-hub";
@@ -330,6 +331,7 @@ export function ChatMemoryView({
         title={row.title}
         {...(notes.length > 0 ? { note: notes.join(" · ") } : {})}
         date={memoryDate(row, locale)}
+        dateInFull={memoryDateInFull(row, locale)}
         onOpen={() => setMode({ kind: "detail", target: row.target })}
         {...editing(thing)}
         {...removing(thing)}

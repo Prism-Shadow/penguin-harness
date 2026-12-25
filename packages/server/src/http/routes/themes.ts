@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Channels, Clock, Config, Hmr, Paths } from "../../hmr/capabilities.js";
-import { PACK_RULES, packRuleHits } from "@prismshadow/penguin-ui/pack-rules";
+import { PACK_RULES, packRuleHits } from "@prismshadow/penguin-theme-pack";
 import { ThemeStore } from "@prismshadow/penguin-library-setting/theme-store";
 import { themeRoutes } from "@prismshadow/penguin-library-setting/themes-routes";
 import type { ServerEvent } from "../../api/types.js";
@@ -44,8 +44,7 @@ export class ThemeRoutes {
       root: this.paths.root,
       webFiles: () => this.hmr.resolveWebSource() ?? { kind: "dir", dir: this.config.webDist },
       now: () => this.clock.now(),
-      // The UI package's own table, the one its de-slop suite runs over the built-in packs: an
-      // import is held to it with no hit allowed.
+      // The table the built-in packs are held to: an import may break none of it either.
       cleanliness: { hits: packRuleHits, says: PACK_RULES },
     });
     const changed: ServerEvent = { type: "themes_changed" };

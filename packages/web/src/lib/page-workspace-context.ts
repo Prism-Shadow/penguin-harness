@@ -63,7 +63,8 @@ export interface Workspace {
   fullScreen(page: OpenPage, listed?: string): void;
   /** The page occupying the full shell, with its original component still mounted. */
   exitFullScreen?: () => void;
-  reorder(id: string, before: string): void;
+  /** Moves an open page right before another one, or right after it. */
+  reorder(id: string, beside: string, after: boolean): void;
   openAppCenterBesideSession(
     sessionId: string,
     source?: SessionLocation,

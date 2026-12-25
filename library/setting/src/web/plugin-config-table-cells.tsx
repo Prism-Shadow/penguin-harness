@@ -39,14 +39,14 @@ export function IconToggle({
       <TooltipTrigger
         render={
           <Toggle
-            size="sm"
+            size="icon-sm"
             aria-label={label}
             pressed={pressed}
             disabled={disabled}
             onPressedChange={() => onPress()}
             filled
             className={cn(
-              "size-7 min-w-7 p-0 align-middle text-muted-foreground hover:text-foreground",
+              "align-middle text-muted-foreground hover:text-foreground",
               pressed && "text-foreground",
             )}
           />
@@ -206,7 +206,7 @@ export function RowGrip({
             onPointerUp={() => end(true)}
             onPointerCancel={() => end(false)}
             onLostPointerCapture={() => end(true)}
-            className="size-7 cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+            className="cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
           />
         }
       >

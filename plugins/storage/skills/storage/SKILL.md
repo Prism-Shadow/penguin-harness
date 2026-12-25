@@ -1,7 +1,7 @@
 ---
 name: storage
 description: "See how much disk space PenguinHarness's data root uses — by category, by Project and by agent — and which scratchpads, temporary Workspaces and caches could be cleaned up, with `penguin storage`. Use it when the user asks what takes space, why the disk is filling, or what can be deleted. The removal itself is the user's: they confirm it in Settings › Storage & backup."
-version: 2026.12.25.2
+version: 2026.12.25.3
 ---
 
 # Storage

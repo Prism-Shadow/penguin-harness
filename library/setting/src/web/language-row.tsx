@@ -4,7 +4,7 @@
  * unsaved draft in the app, so it asks first like any other way of leaving.
  */
 import { useEffect } from "react";
-import { guardLeave } from "@prismshadow/penguin-ui";
+import { guardLeave } from "@prismshadow/penguin-kit";
 import {
   S,
   resolveSystemLocale,

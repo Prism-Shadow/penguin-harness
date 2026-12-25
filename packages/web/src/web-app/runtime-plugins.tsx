@@ -30,6 +30,7 @@ import {
 import hostTable from "../ifaces.json";
 import { ensureKitExtraStyles } from "../lib/kit-extra-styles";
 import { setRuntimeServerModuleGates } from "../lib/module-gate";
+import { dropOlderPluginStyles, ensureOlderPluginStyles } from "../lib/older-plugin-styles";
 import type { WebAppLayer } from "./deps";
 import { gatedPagesOf, gatesOf, layersOf } from "./gated-slots";
 import { pageTableOf, type WebAppPage } from "./page-table";
@@ -45,6 +46,8 @@ export interface RuntimePluginManifestEntry {
   readonly hash: string;
   readonly entry: string;
   readonly ifacesUrl: string;
+  /** It draws with the old component library, whose styles the page then brings. */
+  readonly oldLibrary?: true;
   readonly browser?: {
     readonly entry: string;
     readonly modules: readonly string[];
@@ -393,6 +396,8 @@ export function useRuntimeWebPlugins(
         );
       }
 
+      const oldLibrary = manifest.modules?.some((entry) => entry.oldLibrary) ?? false;
+      if (!oldLibrary) dropOlderPluginStyles();
       if (!manifest.modules || manifest.modules.length === 0) {
         setRuntimeServerModuleGates(new Map());
         setLoaded({
@@ -402,9 +407,13 @@ export function useRuntimeWebPlugins(
         return;
       }
 
-      // Start loading pruned kit component styles concurrently with plugin module imports,
-      // and await completion before exposing plugin layers/pages so first paint is styled.
-      const kitExtraReady = ensureKitExtraStyles();
+      // Start loading the styles only plugins need (the kit's pruned components and, for a plugin
+      // that draws with it, the old library's) concurrently with plugin module imports, and await
+      // completion before exposing plugin layers/pages so first paint is styled.
+      const stylesReady = Promise.all([
+        ensureKitExtraStyles(),
+        ...(oldLibrary ? [ensureOlderPluginStyles()] : []),
+      ]);
 
       const settled = await Promise.allSettled(
         manifest.modules.map(async (entry) => {
@@ -450,7 +459,7 @@ export function useRuntimeWebPlugins(
         nextBooted.dispose();
         return;
       }
-      await kitExtraReady;
+      await stylesReady;
       if (cancelled) {
         nextBooted.dispose();
         return;

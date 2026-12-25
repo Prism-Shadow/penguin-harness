@@ -12,17 +12,9 @@
  *
  * The row sticks under the list's heading while its conversations scroll past (sticky-heads.tsx),
  * so the rows on screen always say which group they belong to. It doubles as the drag handle when
- * the caller makes it draggable (a manual group order), so the row costs no width.
+ * the groups can be put in order by hand, so the row costs no width.
  */
-import {
-  Fragment,
-  cloneElement,
-  useCallback,
-  useContext,
-  type DragEvent as ReactDragEvent,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { Fragment, cloneElement, useCallback, useContext, type ReactNode, type Ref } from "react";
 import { ChevronDownIcon, PinIcon } from "kubai-icons-react/line";
 import {
   Collapsible,
@@ -34,7 +26,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SortableDropLine,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -53,16 +44,6 @@ import { MainRowExtensions } from "./index";
 import type { RowExtensions } from "./row-actions";
 import { GROUP_HEAD_STICKY, HeadCut } from "./sticky-heads";
 import { FadeMark } from "./list-motion";
-
-/** The drag wiring `groupDragProps` hands a group's header. */
-export interface GroupHeaderDrag {
-  draggable?: boolean;
-  onDragStart?: (e: ReactDragEvent) => void;
-  onDragEnd?: () => void;
-  onDragOver?: (e: ReactDragEvent) => void;
-  onDragLeave?: (e: ReactDragEvent) => void;
-  onDrop?: (e: ReactDragEvent) => void;
-}
 
 /**
  * The group's rows, built only while the panel is mounted: the kit's `CollapsibleContent` keeps
@@ -121,8 +102,7 @@ export function GroupBlock({
   foldCue = false,
   menu,
   menuLabel,
-  header,
-  dropEdge = null,
+  movable = false,
   rows,
   children,
 }: {
@@ -149,10 +129,8 @@ export function GroupBlock({
   menu?: (contributed: RowExtensions) => RowActionItem[];
   /** The "more" button's name. */
   menuLabel?: string;
-  /** The header's drag wiring, under a manual group order. */
-  header?: GroupHeaderDrag;
-  /** Which edge of this group a drop would land on while a group drag hovers it. */
-  dropEdge?: "above" | "below" | null;
+  /** The row can be dragged to put the groups in order (main-sidebar-render-rows.tsx). */
+  movable?: boolean;
   /** How many rows it has, those still to come with them. */
   rows: number;
   /** The rows, rendered only while the group is open (and while it closes). */
@@ -215,7 +193,6 @@ export function GroupBlock({
     ) : (
       cloneElement(trigger, undefined, content)
     );
-  const draggable = header?.draggable === true;
   return (
     <Collapsible
       ref={ref}
@@ -226,14 +203,9 @@ export function GroupBlock({
       className="scroll-mt-8 pointer-coarse:scroll-mt-11"
     >
       <SidebarGroup data-session-group="" className="relative p-0 pt-0.5">
-        {dropEdge !== null && <SortableDropLine edge={dropEdge} />}
         {/* The sticky wrapper bleeds to the sidebar's edges for its rule; the row inside it is the
             rows' own box and radius. */}
-        <div
-          data-session-group-head
-          className={cn(GROUP_HEAD_STICKY, draggable && "cursor-grab")}
-          {...(draggable ? header : {})}
-        >
+        <div data-session-group-head className={cn(GROUP_HEAD_STICKY, movable && "cursor-grab")}>
           <HeadCut of="head">
             <SidebarMenu>
               <SidebarMenuItem>
