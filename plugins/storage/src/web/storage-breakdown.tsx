@@ -107,7 +107,7 @@ function RowTrigger({ children }: { children: ReactNode }) {
       render={
         <Button
           variant="ghost"
-          className="group/row -mx-2 max-w-[calc(100%+var(--spacing)*4)] min-w-0 justify-start gap-2 justify-self-start px-2 font-normal"
+          className="group/row -mx-2.5 max-w-[calc(100%+var(--spacing)*5)] min-w-0 justify-start gap-2 justify-self-start font-normal"
         />
       }
     >
