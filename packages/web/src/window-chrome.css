@@ -409,9 +409,9 @@ body {
       --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
       clip-path var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
   }
-  /* Put on the page as it opens (dock-frame.tsx). */
+  /* Put on the page as it opens (the Dock's `appear`). */
   @starting-style {
-    .ui-shell .pk-dock[data-side="right"][class*="starting:w-0"] .pk-dock-header {
+    .ui-shell .pk-dock[data-side="right"][data-appear] .pk-dock-header {
       clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
     }
   }
