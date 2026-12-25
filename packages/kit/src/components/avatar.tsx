@@ -123,10 +123,16 @@ function AgentAvatar({
   )
 }
 
-function AvatarBadge({ className, ...props }: React.ComponentProps<"span">) {
+/** `plain` stands on the page's ground, for an icon that brings its own color. */
+function AvatarBadge({
+  className,
+  variant = "default",
+  ...props
+}: React.ComponentProps<"span"> & { variant?: "default" | "plain" }) {
   return (
     <span
       data-slot="avatar-badge"
+      data-variant={variant}
       className={cn(
         "pk-avatar-badge absolute right-0 bottom-0 z-10 inline-flex items-center justify-center rounded-full bg-blend-color ring-2 select-none",
         "group-data-[size=sm]/avatar:size-2 group-data-[size=sm]/avatar:[&>svg]:hidden",

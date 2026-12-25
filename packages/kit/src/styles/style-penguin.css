@@ -294,7 +294,7 @@
   }
 
   .pk-avatar-badge {
-    @apply bg-primary text-primary-foreground ring-background;
+    @apply bg-primary text-primary-foreground ring-background data-[variant=plain]:bg-background data-[variant=plain]:text-foreground;
   }
 
   .pk-avatar-group-count {
