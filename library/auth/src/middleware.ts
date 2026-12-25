@@ -34,7 +34,6 @@ import type { OriginRule } from "@prismshadow/penguin-library-http/public-origin
 import type { UserRow } from "./repos/users.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { SESSION_COOKIE } from "./cookie-name.js";
-import type { SessionClaims } from "./session-token.js";
 
 /** The session cookie's name, as every non-browser client spells it (the API contract's value). */
 export { SESSION_COOKIE };
@@ -94,27 +93,12 @@ export function cookieOptions(
   };
 }
 
-/** Hono env: variables injected by the auth middleware. */
-export type AppEnv = {
-  Variables: {
-    user: UserRow;
-    /** How the current session was established — see {@link SessionVia}. */
-    sessionVia: SessionVia;
-    /**
-     * Set when the cookie is a session `penguin auth token` minted from the data root — the
-     * one a hub presents on every request it forwards to this machine (machines/proxy.ts,
-     * machines/remote-token.ts). Absent on every other path, the API socket included.
-     */
-    cliSession?: boolean;
-    /**
-     * Set when the request carries a session credential (session-token.ts): the Session it
-     * speaks for. The HTTP layer narrows the request to the route table (session-scope.ts).
-     */
-    sessionScope?: SessionClaims;
-    /** A verified sign-in carried as Bearer, never a boot or scoped Session token. */
-    bearerSignIn?: boolean;
-  };
-};
+/**
+ * Hono env: variables injected by the auth middleware. The shape lives in the http
+ * vocabulary package — routes and middlewares on both sides speak it; the middleware that
+ * fills these variables stays here.
+ */
+export type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 
 /** Gets the current user (available after authMiddleware). */
 export function currentUser(c: { var: { user: UserRow } }): UserRow {
