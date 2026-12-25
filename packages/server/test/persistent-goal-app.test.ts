@@ -47,7 +47,7 @@ const review = (what: string): MockReply => ({
   toolUse: {
     id: `toolu_${what.length}`,
     name: "run_subagent",
-    input: { prompt: `${REVIEW}: ${what}`, run_in_background: true },
+    input: { prompt: `Caller agent: a1\n\n${REVIEW}: ${what}`, run_in_background: true },
   },
 });
 

@@ -75,7 +75,7 @@ import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
-import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
+import { subagentLabel, tailForReport } from "./environment/tools/background/limits.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
 import type {
@@ -1736,7 +1736,7 @@ export class Session {
     for (const event of events) {
       this.pendingNotices.push({
         ...event,
-        label: reportLabel(event.label),
+        label: subagentLabel(event.label),
         output: tailForReport(event.output),
       });
     }

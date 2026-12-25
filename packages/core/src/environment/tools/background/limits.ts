@@ -39,3 +39,8 @@ export function reportLabel(text: string): string {
   const line = text.split("\n", 1)[0] ?? "";
   return line.length <= REPORT_LABEL_CAP ? line : `${line.slice(0, REPORT_LABEL_CAP - 1)}…`;
 }
+
+/** A subagent's label: what its prompt asks for, without the caller's id that run_subagent has every prompt begin with. */
+export function subagentLabel(prompt: string): string {
+  return reportLabel(prompt.replace(/^\s*Caller agent:\s*\S+[\s.,;:—–-]*/i, "") || prompt);
+}

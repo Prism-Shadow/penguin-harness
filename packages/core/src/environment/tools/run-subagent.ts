@@ -46,7 +46,7 @@ import {
   resultForSubagentExit,
 } from "./subagent/index.js";
 import { collectWindow } from "./subagent/collect.js";
-import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
+import { clampYield, collectUntil, subagentLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
@@ -331,7 +331,7 @@ export function armSubagentDoneReport(
     round.report = {
       kind: "subagent",
       id: subagentId,
-      label: reportLabel(round.prompt),
+      label: subagentLabel(round.prompt),
       status: round.exit?.status ?? "completed",
       detail: round.exit?.note ?? "",
       output: tailForReport(round.answer ?? ""),

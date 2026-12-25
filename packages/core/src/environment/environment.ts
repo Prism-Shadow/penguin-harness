@@ -61,7 +61,7 @@ import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
-import { reportLabel } from "./tools/background/limits.js";
+import { reportLabel, subagentLabel } from "./tools/background/limits.js";
 import { armCommandDoneReport } from "./tools/exec-command.js";
 import {
   TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
@@ -465,7 +465,7 @@ export class Environment implements EnvironmentInterface {
       work.push({
         kind: "subagent",
         id: subagentId,
-        label: reportLabel(session.round?.prompt ?? "") || `subagent ${subagentId}`,
+        label: subagentLabel(session.round?.prompt ?? "") || `subagent ${subagentId}`,
         reports: session.reportsRound,
       });
     }

@@ -4,7 +4,8 @@
  * - Given a command launched with `run_in_background`, it is listed as reporting; given one
  *   that merely outlived its foreground window, it is listed as polled only; once a command has
  *   exited it is not listed.
- * - Given a background subagent round, it is listed as reporting under the prompt's first line.
+ * - Given a background subagent round, it is listed as reporting, and later reports, under the
+ *   first line of what it was asked: not the caller's id that its prompt begins with.
  * - Given a Task that ends while background work runs, the stop hook is told that work.
  * - Given a command that outlived its window, once a host asks for its report its end is
  *   reported, once, also when it ended before the host asked; one that reports already, or has
@@ -146,14 +147,17 @@ describe("listing background work", () => {
     ]);
   });
 
-  it("a background subagent round reports under its prompt's first line", async () => {
+  it.each([
+    ["Caller agent: default_agent\n\nevaluate candidate A\nwith the held-out set"],
+    ["Caller agent: default_agent — evaluate candidate A"],
+    ["evaluate candidate A\nwith the held-out set"],
+  ])("a background subagent round goes under what it was asked: %j", async (prompt) => {
     const gates = new Map<string, () => void>();
     const env = await makeEnv(gates);
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
     const id = idOf(
-      await runTool(env, "run_subagent", {
-        prompt: "evaluate candidate A\nwith the held-out set",
-        run_in_background: true,
-      }),
+      await runTool(env, "run_subagent", { prompt, run_in_background: true }),
       "subagent_id",
     );
     expect(env.listBackgroundWork()).toEqual([
@@ -162,6 +166,7 @@ describe("listing background work", () => {
     await waitFor(() => gates.size === 1);
     [...gates.values()][0]!();
     await waitFor(() => env.listBackgroundWork().length === 0);
+    expect(events).toMatchObject([{ id, label: "evaluate candidate A" }]);
   });
 });
 
