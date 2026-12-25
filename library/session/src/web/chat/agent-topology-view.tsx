@@ -134,8 +134,11 @@ export function AgentTopologyView({
       if (!row || frame.clientHeight === 0) return;
       const box = frame.getBoundingClientRect();
       const at = row.getBoundingClientRect();
-      if (at.top < box.top) frame.scrollTop -= box.top - at.top;
-      else if (at.bottom > box.bottom) frame.scrollTop += at.bottom - box.bottom;
+      // Half a row of the next one shows that the list goes on.
+      const above = at.top - at.height / 2 - box.top;
+      const below = at.bottom + at.height / 2 - box.bottom;
+      if (above < 0) frame.scrollTop += above;
+      else if (below > 0) frame.scrollTop += below;
       observer.disconnect();
     });
     observer.observe(frame);
