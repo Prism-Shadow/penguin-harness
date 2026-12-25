@@ -38,6 +38,10 @@ export interface RankedRow {
 /** Columns past the first figure from the end step under the name where the page is narrow. */
 const NARROW_HIDDEN = "@max-4xl/main:hidden";
 
+/** On the name's line, not in the middle of the row: a row gets its second line back and loses it as
+ * the sidebar folds, and its figures would go half a line up or down with that. */
+const FIGURE = "text-end align-baseline tabular-nums";
+
 export function CostRanking({
   title,
   head,
@@ -98,7 +102,7 @@ export function CostRanking({
                   </TableRow>
                 )}
                 <TableRow>
-                  <TableCell>
+                  <TableCell className="align-baseline">
                     <span className="flex min-w-0 items-center gap-2">
                       {row.mark}
                       <Truncate className="min-w-0">{row.name}</Truncate>
@@ -116,29 +120,29 @@ export function CostRanking({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>
-                    <UsageBar
-                      size="sm"
-                      label={row.name}
-                      max={largest}
-                      items={[
-                        {
-                          key: row.key,
-                          label: S.usage.share,
-                          value: row.value,
-                          display: row.figures[last],
-                          color: row.color,
-                        },
-                      ]}
-                    />
+                  <TableCell className="align-top">
+                    <div className="flex h-5 flex-col justify-center">
+                      <UsageBar
+                        size="sm"
+                        label={row.name}
+                        max={largest}
+                        items={[
+                          {
+                            key: row.key,
+                            label: S.usage.share,
+                            value: row.value,
+                            display: row.figures[last],
+                            color: row.color,
+                          },
+                        ]}
+                      />
+                    </div>
                   </TableCell>
                   {row.figures.map((figure, i) => (
                     <TableCell
                       key={columns[i]}
                       className={
-                        i === last
-                          ? "text-end tabular-nums"
-                          : `text-end text-muted-foreground tabular-nums ${NARROW_HIDDEN}`
+                        i === last ? FIGURE : `${FIGURE} text-muted-foreground ${NARROW_HIDDEN}`
                       }
                     >
                       {figure}

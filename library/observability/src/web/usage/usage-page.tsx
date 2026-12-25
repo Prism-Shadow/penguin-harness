@@ -602,9 +602,10 @@ function UsageOverview() {
           <Card className="min-w-0">
             <CardContent className="flex min-w-0 flex-col gap-4">
               {/* Its figures rewrap as the page widens or narrows (a sidebar fold): the block
-                  follows its height, so the chart under it glides. */}
+                  follows its height, so the chart under it glides. In one row only from a width
+                  that leaves the figure its size also while the card is still opening. */}
               <SettledHeight swapKey="answer">
-                <div className="flex flex-col gap-4 @4xl/main:flex-row @4xl/main:items-start">
+                <div className="flex flex-col gap-4 @5xl/main:flex-row @5xl/main:items-start">
                   <CostAnswer
                     range={
                       loaded.preset === "custom"
