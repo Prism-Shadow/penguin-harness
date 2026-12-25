@@ -94,7 +94,7 @@ import {
   type AttachedFiles,
   type TaskAttachment,
 } from "./task-attachments.js";
-import type { ChannelEvent, RecallStore, SessionIndex } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent, RecallStore, SessionIndex } from "@prismshadow/penguin-library-session";
 import {
   MESSAGE_MAX,
   type ErrorSink,
@@ -1979,7 +1979,7 @@ export class MessagingBridge {
   // —— Outbound ——————————————————————————————————————————————————————————————
 
   /** Channel tap: each main-conversation completed assistant message + the run-state flips. */
-  private observe(entry: BridgeEntry, evt: ChannelEvent): void {
+  private observe(entry: BridgeEntry, evt: SessionStreamEvent): void {
     if (this.entries.get(entry.sessionId) !== entry) return;
     let data: unknown;
     try {
@@ -2422,7 +2422,7 @@ export abstract class MessagingTaskRunner {
   ): Promise<{ sessionId: string; queued: boolean }>;
   abstract keepLoaded(sessionId: string, on: boolean): void;
   abstract preload(sessionId: string): Promise<void>;
-  abstract subscribeSession(sessionId: string, listener: (evt: ChannelEvent) => void): () => void;
+  abstract subscribeSession(sessionId: string, listener: (evt: SessionStreamEvent) => void): () => void;
 }
 
 /** The chat-channel bridge: bindings, delivery, status. */

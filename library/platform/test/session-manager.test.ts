@@ -79,7 +79,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { SessionManager, FOLLOW_UP_QUEUE_LIMIT } from "../src/session-manager.js";
 import type { RuntimeSession, SessionLoader } from "../src/session-manager.js";
@@ -195,13 +195,13 @@ describe("session-manager", () => {
 
   const loaderOf = (session: RuntimeSession): SessionLoader => ({ load: async () => session });
 
-  const capture = (manager: SessionManager, sessionId: string): ChannelEvent[] => {
-    const events: ChannelEvent[] = [];
+  const capture = (manager: SessionManager, sessionId: string): SessionStreamEvent[] => {
+    const events: SessionStreamEvent[] = [];
     manager.subscribeSession(sessionId, (e) => events.push(e));
     return events;
   };
 
-  const serverEvents = (events: ChannelEvent[]): { type: string; [k: string]: unknown }[] =>
+  const serverEvents = (events: SessionStreamEvent[]): { type: string; [k: string]: unknown }[] =>
     events
       .filter((e) => e.event === "server_event")
       .map((e) => JSON.parse(e.data) as { type: string });

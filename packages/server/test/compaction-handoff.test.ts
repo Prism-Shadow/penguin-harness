@@ -68,7 +68,7 @@ import type {
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
@@ -115,7 +115,7 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
   let db: DatabaseSync;
   let manager: SessionManager;
   let sessionId: string;
-  let events: ChannelEvent[];
+  let events: SessionStreamEvent[];
   /** What the model answers the compaction request with, given the scratchpad it was told. */
   let compactionReply: (scratchpad: string) => MockReply;
 

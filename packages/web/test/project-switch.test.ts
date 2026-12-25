@@ -276,7 +276,7 @@ async function mountShell() {
     h(
       AuthProvider,
       null,
-      h(ProjectProvider, null, h(SessionsProvider, { userEvents: [], children: null }, h(Page))),
+      h(ProjectProvider, null, h(SessionsProvider, null, h(Page))),
     ),
   );
   await settle();

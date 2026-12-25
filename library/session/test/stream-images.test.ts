@@ -16,16 +16,20 @@
  */
 import { describe, expect, it } from "vitest";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { Channel } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
-import {
-  StreamImages,
-  heldStreamImages,
-  streamImageDigest,
-  streamImagesOf,
-} from "../src/runtime/stream-images.js";
+import type { SessionStreamEvent } from "../src/session.js";
+import { StreamImages, streamImageDigest } from "../src/runtime/stream-images.js";
 
 const SID = "s-stream";
+
+let eventSeq = 0;
+function makeEvent(data: unknown, event?: string): SessionStreamEvent {
+  eventSeq += 1;
+  return {
+    id: `e-${eventSeq}`,
+    ...(event !== undefined ? { event } : {}),
+    data: typeof data === "string" ? data : JSON.stringify(data),
+  };
+}
 
 /** A PNG data URL whose payload is `fill` repeated (distinct fills, distinct images). */
 function png(fill: string, length = 64): string {
@@ -56,9 +60,12 @@ function toolOutput(images: unknown[], partial = false, timestamp = "2026-12-14T
 }
 
 /** What the stream of `SID` writes for one published record, parsed. */
-function written(channel: Channel, record: AmspRecord): { evt: ChannelEvent; out: AmspRecord } {
-  const evt = channel.publish(record);
-  return { evt, out: JSON.parse(streamImagesOf(channel).linkedData(evt, SID)) as AmspRecord };
+function written(
+  images: StreamImages,
+  record: AmspRecord,
+): { evt: SessionStreamEvent; out: AmspRecord } {
+  const evt = makeEvent(record);
+  return { evt, out: JSON.parse(images.linkedData(evt, SID)) as AmspRecord };
 }
 
 /** The digest a written link names. */
@@ -70,12 +77,12 @@ function digestOf(link: unknown): string {
 
 describe("stream image links", () => {
   it("writes a user image as a link to the stream's Session that answers the same bytes", () => {
-    const channel = new Channel();
+    const images = new StreamImages();
     const url = png("a");
-    const { out } = written(channel, userImage(url));
+    const { out } = written(images, userImage(url));
 
     const link = (out.payload as { image_url: string }).image_url;
-    const found = heldStreamImages(channel)!.lookup(digestOf(link));
+    const found = images.lookup(digestOf(link));
     expect(found).toEqual({
       kind: "image",
       mime: "image/png",
@@ -85,42 +92,40 @@ describe("stream image links", () => {
   });
 
   it("links each referable image of a tool output and of its streamed fragment, and only those", () => {
-    const channel = new Channel();
+    const images = new StreamImages();
     const shot = png("s");
     const svg = `data:image/svg+xml;base64,${Buffer.from("<svg/>").toString("base64")}`;
     const web = "https://example.com/cat.png";
 
     for (const partial of [true, false]) {
-      const { out } = written(channel, toolOutput([shot, svg, web, ""], partial));
-      const images = (out.payload as { images: unknown[] }).images;
-      expect(heldStreamImages(channel)!.lookup(digestOf(images[0]))?.kind).toBe("image");
-      expect(images.slice(1)).toEqual([svg, web, ""]);
+      const { out } = written(images, toolOutput([shot, svg, web, ""], partial));
+      const linked = (out.payload as { images: unknown[] }).images;
+      expect(images.lookup(digestOf(linked[0]))?.kind).toBe("image");
+      expect(linked.slice(1)).toEqual([svg, web, ""]);
       expect((out.payload as { output: string }).output).toBe("shot");
     }
   });
 
   it("writes a record without images and a server event exactly as published", () => {
-    const channel = new Channel();
-    const text = channel.publish({
+    const images = new StreamImages();
+    const text = makeEvent({
       timestamp: "2026-12-14T10:00:00.000Z",
       type: "model_msg",
       payload: { type: "text", role: "user", text: "see data:image/png;base64,AAAA" },
     });
-    const server = channel.publish({ type: "task_state", state: "running" }, "server_event");
+    const server = makeEvent({ type: "task_state", state: "running" }, "server_event");
 
-    expect(streamImagesOf(channel).linkedData(text, SID)).toBe(text.data);
-    expect(streamImagesOf(channel).linkedData(server, SID)).toBe(server.data);
+    expect(images.linkedData(text, SID)).toBe(text.data);
+    expect(images.linkedData(server, SID)).toBe(server.data);
   });
 
-  it("keeps the buffered record inline for every other reader of the channel", () => {
-    const channel = new Channel();
+  it("keeps the original event data inline for every other reader of the stream", () => {
+    const images = new StreamImages();
     const url = png("b");
-    const { evt } = written(channel, userImage(url));
-    const [replayed] = channel.replayAfter(`${channel.epoch}-0`).events;
+    const { evt } = written(images, userImage(url));
 
-    expect(replayed).toBe(evt);
     expect(
-      (JSON.parse(replayed!.data) as { payload: { image_url: string } }).payload.image_url,
+      (JSON.parse(evt.data) as { payload: { image_url: string } }).payload.image_url,
     ).toBe(url);
   });
 
@@ -188,9 +193,8 @@ describe("stream image links", () => {
 
   it("links a replayed record again once its image has gone, and the new link answers", () => {
     const url = png("r");
-    const channel = new Channel();
     const images = new StreamImages({ chars: url.length * 2, hints: 10 });
-    const evt = channel.publish(userImage(url));
+    const evt = makeEvent(userImage(url));
     const before = images.linkedData(evt, SID);
     images.link(userImage(png("x")), SID);
     images.link(userImage(png("y")), SID);

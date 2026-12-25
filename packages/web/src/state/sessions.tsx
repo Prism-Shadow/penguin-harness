@@ -79,7 +79,6 @@ import { ApiError } from "../api/client";
 import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
-import type { UserEventHandler } from "./user-events";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import {
@@ -1642,14 +1641,10 @@ export type SessionsStore = ReturnType<typeof createSessionsStore>;
  * Session channel. Split out from the subscription so this routing is testable without a React
  * tree or an EventSource, neither of which exists in this package's Node test environment.
  *
- * Every event that is not the list's own goes to `handlers` (the features' contributions to
- * `SessionsModule.userEvents`, state/user-events.ts), in order, before the list takes whatever
- * part of it concerns the rows. `onWebUpdated` is the escape hatch for the one event that is
- * not a list update at all.
+ * `onWebUpdated` is the escape hatch for the one event that is not a list update at all.
  */
 export function applyUserEvent(
   store: SessionsStore,
-  handlers: readonly UserEventHandler[],
   ev: ServerEvent,
   onWebUpdated: () => void,
   /** The machine the event came from; null for this server. */
@@ -1764,15 +1759,8 @@ export function applyUserEvent(
     if (source === null) publishMachinesChanged();
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
-    for (const handler of handlers) handler.resync?.(source);
     return;
   }
-  // Every event past here goes to the features' handlers first — the built-in browser's tabs
-  // and activity, company mode's notifications, a schedule's state — each taking the types it
-  // claims; the list then answers for its own rows. A company work run opens a desk or ticket
-  // Session, which the list never fetches (`excludeOrg`) — and (main behavior kept) a work run
-  // also opened a Session the sidebar may list, so the list refreshes like a schedule firing.
-  for (const handler of handlers) handler.event(ev, source);
 }
 
 /** The list's rows, pages and totals — everything in the store that is read for one Project. */
@@ -1810,14 +1798,7 @@ function sessionsListFor(
   return isCurrentProject(projectId, state.projectId) ? state : NOTHING_LISTED;
 }
 
-export function SessionsProvider({
-  userEvents,
-  children,
-}: {
-  /** The features' user event handlers, in dispatch order (see applyUserEvent). */
-  userEvents: readonly UserEventHandler[];
-  children: ReactNode;
-}) {
+export function SessionsProvider({ children }: { children: ReactNode }) {
   const { currentProject, agents, projectsLoading, agentsLoading } = useProject();
   const projectId = currentProject?.projectId ?? null;
   /** Whether this window's own content is on screen: what the machines' reads below wait for. */
@@ -1997,7 +1978,7 @@ export function SessionsProvider({
     const conn = openUserEvents({
       onRecord: () => undefined,
       onServerEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        applyUserEvent(store, ev, () => window.location.reload());
         // The surfaces that list this server's Sessions apart from the sidebar (the archive
         // page) follow the same channel.
         publishUserEvent(ev);
@@ -2012,7 +1993,7 @@ export function SessionsProvider({
       },
     });
     return () => conn.close();
-  }, [store, userEvents]);
+  }, [store]);
 
   // The machines aggregate (GET /api/projects/:projectId/machines/events): one stream for every
   // connected machine, each event routed as that machine's word — the routing the retired HTTP
@@ -2026,15 +2007,15 @@ export function SessionsProvider({
     if (projectId === null || !shown) return;
     const conn = openMachineEvents(projectId, {
       onMachineEvent: (machineId, event) => {
-        applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId);
+        applyUserEvent(store, event, () => window.location.reload(), machineId);
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        applyUserEvent(store, ev, () => window.location.reload());
       },
     });
     return () => conn.close();
-  }, [store, projectId, shown, userEvents]);
+  }, [store, projectId, shown]);
 
   // The store is told about a Project switch in the effect above, one commit after useProject()
   // reports it — and in that commit every descendant's effects run before this Provider's. So

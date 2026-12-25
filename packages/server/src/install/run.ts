@@ -333,7 +333,6 @@ export async function startManifestInstall(
       await new Promise<void>((resolve) => server.close(() => resolve()));
       try {
         deps.hmr.dispose();
-        deps.channels.dispose();
         deps.db.close();
       } catch {}
     },

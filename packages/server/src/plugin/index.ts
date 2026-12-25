@@ -25,7 +25,7 @@
  * refuses a contribution naming one it does not know, and drops the module's contributions to
  * that slot. A plugin published to npm states the oldest platform it needs.
  */
-export type { Channels, Clock, Config, Db, Desktop, Log, Paths } from "../hmr/capabilities.js";
+export type { Clock, Config, Db, Desktop, Log, Paths } from "../hmr/capabilities.js";
 export type { Auth, Users } from "@prismshadow/penguin-library-auth";
 export type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 export type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
@@ -74,7 +74,6 @@ export { parseNonNegativeInt, readJson } from "@prismshadow/penguin-library-http
 export { listingViewOfRequest } from "@prismshadow/penguin-library-session/runtime/listing-view";
 export { FsLimiter } from "@prismshadow/penguin-library-agent/tree-purge";
 export { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
-export { userChannelKey } from "../http/user-channel.js";
 export { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
 export { shellPortOf } from "@prismshadow/penguin-library-setting/desktop-update-port";
 export { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";

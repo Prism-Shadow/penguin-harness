@@ -386,7 +386,6 @@ export * from "./lib/work-mode";
 export * from "./lib/workbench-actions";
 export * from "./lib/workbench-load-failure";
 export * from "./lib/workbench-theme";
-export * from "./state/user-events";
 
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";

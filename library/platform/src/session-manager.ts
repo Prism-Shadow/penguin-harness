@@ -52,7 +52,7 @@ import type {
   SwitchModelOpts,
   SessionSandbox,
   ApprovalMode,
-  ChannelEvent,
+  SessionStreamEvent,
   SessionInfo,
   SessionServerEvent,
 } from "@prismshadow/penguin-library-session";
@@ -847,7 +847,7 @@ export class SessionManager {
     return this.streams.replayAfter(sessionId, lastEventId);
   }
 
-  publishSessionEvent(sessionId: string, data: unknown, event?: string): ChannelEvent {
+  publishSessionEvent(sessionId: string, data: unknown, event?: string): SessionStreamEvent {
     return this.streams.publish(sessionId, data, event);
   }
 
@@ -855,7 +855,7 @@ export class SessionManager {
     sessionId: string,
     data: unknown,
     event?: string,
-  ): ChannelEvent | undefined {
+  ): SessionStreamEvent | undefined {
     return this.streams.publishIfActive(sessionId, data, event);
   }
 
@@ -4171,7 +4171,7 @@ export abstract class Sessions {
     sessionId: string,
     data: unknown,
     event?: string,
-  ): ChannelEvent | undefined;
+  ): SessionStreamEvent | undefined;
   abstract streamImagesOf(sessionId: string): Opaque<"StreamImages", StreamImages>;
   abstract heldStreamImages(sessionId: string): Opaque<"StreamImages", StreamImages> | undefined;
 

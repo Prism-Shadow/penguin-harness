@@ -20,7 +20,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
@@ -34,7 +34,7 @@ import {
 } from "./live-session.js";
 import type { MockLLM } from "./live-session.js";
 
-function serverEvents(events: ChannelEvent[]): Array<{ type: string; [k: string]: unknown }> {
+function serverEvents(events: SessionStreamEvent[]): Array<{ type: string; [k: string]: unknown }> {
   return events
     .filter((e) => e.event === "server_event")
     .map((e) => JSON.parse(e.data) as { type: string; [k: string]: unknown });
@@ -68,7 +68,7 @@ for (const { installed, legacy } of [
       let db: DatabaseSync;
       let manager: SessionManager;
       let sessionId: string;
-      let events: ChannelEvent[];
+      let events: SessionStreamEvent[];
 
       beforeEach(async () => {
         root = await makeTempRoot();

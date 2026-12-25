@@ -39,7 +39,7 @@ import {
   HMR_INTERFACES,
   HMR_INTERFACES_RESOURCE_ID,
   HMR_AUTH_STATE_RESOURCE_ID,
-  HMR_CHANNELS_RESOURCE_ID,
+  HMR_HOST_EVENTS_RESOURCE_ID,
   HMR_CONFIG_RESOURCE_ID,
   HMR_DB_RESOURCE_ID,
   HMR_DESKTOP_RESOURCE_ID,
@@ -99,7 +99,7 @@ import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id
 import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { HostEvents } from "./http/host-events.js";
 import {
   SessionLoader,
   SessionManager,
@@ -143,7 +143,7 @@ import type { ControlEnvContext, ProxyEnvPolicy, SpawnConfiner } from "@prismsha
 import { declined } from "./hmr/hono-seam.js";
 import { adminUsersRoutes } from "./http/routes/admin.js";
 import { meRoutes } from "./http/routes/me.js";
-import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
+import { eventsRoutes } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
 import { membersRoutes } from "@prismshadow/penguin-library-project/members-routes";
 import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
@@ -181,7 +181,7 @@ import type { Auth } from "@prismshadow/penguin-library-auth";
 export interface ServerBoot {
   config: ServerConfig;
   db: DatabaseSync;
-  channels: ChannelHub;
+  hostEvents: HostEvents;
   hmr: ServerHmrHost;
   /** The frozen operations over `hmr` (packages/hmr's main.ts): the seam and the upgrade route drive it, nothing drives the host directly. */
   control: Hmr<PlatformApi>;
@@ -257,7 +257,6 @@ export async function bootAppDeps(
   const db = openDatabase(config.dbPath);
   const ownedHmr = host === undefined;
   let hmr: ServerHmrHost | undefined = host;
-  let channels: ChannelHub | undefined;
   const unregisters: Array<() => void> = [];
   let pluginsCommitted = false;
 
@@ -277,11 +276,7 @@ export async function bootAppDeps(
         if (booted !== null) booted.instance = instance;
       });
 
-    // Channel idle reclamation must skip active Sessions, but "is this session busy" is a
-    // business question: the App installs the answer itself via setActivityProbe at every
-    // create (see hmr/platform.ts) — ordinary use of the claimed capability, re-installed
-    // by each generation. Until the first App boots, nothing is active.
-    const activeChannels = (channels = new ChannelHub());
+    const hostEvents = new HostEvents();
 
     // Authentication itself is business behaviour and is built per App (buildAppDeps), so a
     // change to it ships by push. Only the values that must survive a push live out here.
@@ -358,7 +353,7 @@ export async function bootAppDeps(
     unregisters.push(activeHmr.resources.register(HMR_CONFIG_RESOURCE_ID, config));
     unregisters.push(activeHmr.resources.register(HMR_DB_RESOURCE_ID, db));
     unregisters.push(activeHmr.resources.register(HMR_AUTH_STATE_RESOURCE_ID, authState));
-    unregisters.push(activeHmr.resources.register(HMR_CHANNELS_RESOURCE_ID, activeChannels));
+    unregisters.push(activeHmr.resources.register(HMR_HOST_EVENTS_RESOURCE_ID, hostEvents));
     unregisters.push(activeHmr.resources.register(HMR_PROXY_RESOURCE_ID, applyProxySettings));
     unregisters.push(activeHmr.resources.register(HMR_HOST_RESOURCE_ID, activeHmr));
     unregisters.push(activeHmr.resources.register(HMR_CONTROL_RESOURCE_ID, ctl));
@@ -419,7 +414,7 @@ export async function bootAppDeps(
       {
         config,
         db,
-        channels: activeChannels,
+        hostEvents,
         hmr: activeHmr,
         control: ctl,
         desktop,
@@ -445,13 +440,6 @@ export async function bootAppDeps(
         } catch {
           // Best-effort removal of registrations placed on a borrowed host.
         }
-      }
-    }
-    if (channels !== undefined) {
-      try {
-        channels.dispose();
-      } catch {
-        // Preserve the original boot error while tearing down locally owned channels.
       }
     }
     try {
@@ -560,7 +548,6 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     },
     hmr: boot.hmr,
     control: boot.control,
-    channels: boot.channels,
   };
   const app = new Hono<AppEnv>();
 

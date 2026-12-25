@@ -109,14 +109,12 @@ import {
 import { messagingRowAction } from "@prismshadow/penguin-library-messaging/web/session-row-action";
 import { scheduledRowMark } from "@prismshadow/penguin-library-session/web/schedules/session-row-mark";
 import { browseFilesAction } from "@prismshadow/penguin-library-session/web/dock/browse-files";
-import type { UserEventHandler } from "../src/state/user-events";
 import { DockModule } from "@prismshadow/penguin-library-session/web/dock/module";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 
 let pages: readonly WebAppPage[] = [];
 let sessionProviders: readonly Contributed[] = [];
 let layers: readonly Contributed[] = [];
-let userEvents: readonly UserEventHandler[] = [];
 let sidebarSlots: Readonly<Record<string, readonly Contributed[]>> = {};
 let rows: RowExtensions | null = null;
 let sessionListSection: unknown = null;
@@ -137,7 +135,6 @@ beforeAll(async () => {
       pages = pageTableOf(contributions.pages ?? []);
       sessionProviders = contributions.sessionProviders ?? [];
       layers = contributions.layers ?? [];
-      userEvents = webApp.userEventHandlers.all();
       webApp.webApp = { Root: () => null };
     },
   });
@@ -334,10 +331,6 @@ describe("the booted shell slots", () => {
     expect(codeByOrder(layers.filter((layer) => layer.data.area === "page"))).toEqual([
       AppCenterWindows,
     ]);
-  });
-
-  it("has no feature user-event handlers contributed to the global user stream", () => {
-    expect(userEvents).toEqual([]);
   });
 });
 

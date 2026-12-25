@@ -338,11 +338,6 @@ class PenguinProduct {
     this.deps = undefined;
     if (deps !== undefined) {
       try {
-        deps.channels.dispose();
-      } catch (err) {
-        logTeardownError("channels dispose", err);
-      }
-      try {
         await Promise.race([
           docsSyncSettled(this.config.root),
           new Promise<void>((resolve) => setTimeout(resolve, 1000).unref()),

@@ -39,7 +39,7 @@ export type {
   UnavailableSandboxBackend,
   ApprovalReason,
   Approvals,
-  ChannelEvent,
+  SessionStreamEvent,
   LiveRun,
   LiveTail,
   PendingApproval,

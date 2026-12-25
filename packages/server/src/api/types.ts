@@ -612,16 +612,10 @@ type HostServerEvent =
   /** The served web assets were hot-swapped by a platform upgrade: clients reload to pick them up. */
   | { type: "web_updated"; rev: string }
   /**
-   * The server's imported theme packs changed (one was imported, replaced or removed): every
-   * signed-in tab re-reads `GET /api/themes`. No payload; on the user channel of everyone online.
-   */
-  | { type: "themes_changed" }
-  /**
    * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
    * `GET /api/contributions` answers may have changed — the plugin server modules it lists in
    * `modules` among it, which decide whether a plugin's web half is drawn. Every signed-in tab
-   * re-reads it. Published once the new App answers. No payload; on the user channel of
-   * everyone online.
+   * re-reads it. Published once the new App answers. No payload.
    */
   | { type: "contributions_changed" };
 

@@ -40,7 +40,7 @@ import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { SessionManager } from "../src/session-manager.js";
 import type { RuntimeSession } from "../src/session-manager.js";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -85,7 +85,7 @@ function goalHook(
   });
 }
 
-function serverEvents(events: ChannelEvent[]) {
+function serverEvents(events: SessionStreamEvent[]) {
   return events
     .filter((e) => e.event === "server_event")
     .map((e) => JSON.parse(e.data) as { type: string; [k: string]: unknown });
@@ -168,7 +168,7 @@ describe("SessionManager.startGoal", () => {
       goalHook("stop", "complete", 2, 300),
     ]);
     const manager = makeManager(session);
-    const events: ChannelEvent[] = [];
+    const events: SessionStreamEvent[] = [];
     manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {
@@ -232,7 +232,7 @@ describe("SessionManager.startGoal", () => {
     // card, goal_started, title material — so it keeps the user's words only.
     const session = goalFakeSession(() => [goalHook("stop", "complete", 1, 10)]);
     const manager = makeManager(session);
-    const events: ChannelEvent[] = [];
+    const events: SessionStreamEvent[] = [];
     manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {
@@ -262,7 +262,7 @@ describe("SessionManager.startGoal", () => {
       goalHook("stop", "complete", 1, 10),
     ]);
     const manager = makeManager(session);
-    const events: ChannelEvent[] = [];
+    const events: SessionStreamEvent[] = [];
     manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
     await manager.startGoal(ROW.sessionId, {
       messages: [userText("obj")],
@@ -380,7 +380,7 @@ describe("SessionManager.startGoal", () => {
       throw new Error("post-terminal hiccup");
     };
     const manager = makeManager(session);
-    const events: ChannelEvent[] = [];
+    const events: SessionStreamEvent[] = [];
     manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {
@@ -401,7 +401,7 @@ describe("SessionManager.startGoal", () => {
       tokenUsage(usage(50), usage(50)),
     ]);
     const manager = makeManager(session);
-    const events: ChannelEvent[] = [];
+    const events: SessionStreamEvent[] = [];
     manager.subscribeSession(ROW.sessionId, (e) => events.push(e));
 
     await manager.startGoal(ROW.sessionId, {

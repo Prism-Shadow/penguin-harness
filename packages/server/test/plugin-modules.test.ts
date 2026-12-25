@@ -41,7 +41,6 @@ import type {
   PluginModuleRequestsResponse,
   ServerEvent,
 } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type {
   RuntimeSession,
   SessionManager,
@@ -149,15 +148,6 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
 
   const moduleOf = (body: { modules?: AgentPluginsInstallResponse["modules"] }, plugin: string) =>
     body.modules?.find((m) => m.plugin === plugin);
-
-  /** The server events a user's channel carries from now on. */
-  function inbox(userId: string): ServerEvent[] {
-    const events: ServerEvent[] = [];
-    t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-      if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
-    });
-    return events;
-  }
 
   async function currentManager(): Promise<SessionManager> {
     const instance = await t.deps.hmr.ensure();
@@ -297,7 +287,6 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
 
   it("a member's install of a non-built-in hybrid plugin whose module is off asks the administrator", async () => {
     await installOnServer(LINKED);
-    const adminEvents = inbox("admin");
 
     const body = await install(member, MEMBER_PROJECT, ["linked"]);
 

@@ -1,6 +1,6 @@
 /**
  * Title generation over the HTTP path the Web App uses — create the Session, then start its
- * first Task — against the real wiring (SessionManager, TitleGenerator, ChannelHub, DB); only
+ * first Task — against the real wiring (SessionManager, TitleGenerator, ProjectEvents, DB); only
  * the runtime Session is faked, with its run and its title request gated.
  *
  * - A new Session's stored title is NULL ("New chat" is the client's display fallback).
@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { fakeSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -81,9 +81,9 @@ describe("title generation over the web's HTTP path", () => {
     // user-level channel, which the real app holds open from startup. The user channel is
     // the delivery the session list depends on: at first-Task time no tab has subscribed
     // to the brand-new session's own channel yet.
-    const events: ChannelEvent[] = [];
+    const events: SessionStreamEvent[] = [];
     t.deps.manager.subscribeSession(sid, (e) => events.push(e));
-    const userEvents: ChannelEvent[] = [];
+    const userEvents: SessionStreamEvent[] = [];
     t.deps.projectEvents.subscribeUser("titler", (e) =>
       userEvents.push({ id: "", event: "server_event", data: JSON.stringify(e) }),
     );
@@ -98,7 +98,7 @@ describe("title generation over the web's HTTP path", () => {
     //    has produced no output, and the LLM gate is still closed).
     await waitFor(() => t.deps.sessionsRepo.findById(sid)!.title !== null);
     expect(t.deps.sessionsRepo.findById(sid)!.title).toBe("Fix the login page rendering");
-    const titlesOf = (list: ChannelEvent[]) => () =>
+    const titlesOf = (list: SessionStreamEvent[]) => () =>
       list
         .filter((e) => e.event === "server_event")
         .map((e) => JSON.parse(e.data) as { type: string; title?: string })

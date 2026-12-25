@@ -34,7 +34,6 @@ const App = webAppDeps.provide(
     pages: [],
     sessionProviders: [],
     layers: [],
-    userEvents: [],
   } as unknown as WebAppDeps,
   () => createElement(WebAppPagesProvider, null, createElement(BoardPart)),
 );

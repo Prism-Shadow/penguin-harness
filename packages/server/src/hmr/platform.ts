@@ -78,12 +78,12 @@ import { declined, seamHttp } from "./hono-seam.js";
 import {
   PENGUIN_FAMILY,
   RESOURCE_IFACES_RESOURCE_ID,
-  HMR_CHANNELS_RESOURCE_ID,
+  HMR_HOST_EVENTS_RESOURCE_ID,
   HMR_TEST_PLUGINS_RESOURCE_ID,
   claimHmrCapabilities,
   Log,
 } from "./capabilities.js";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { HostEvents } from "../http/host-events.js";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
 import {
   PLUGINS_RESOURCE_ID,
@@ -999,10 +999,9 @@ export const platformImpl = {
      * App is the one answering, so the re-read sees it.
      */
     const announceContributions = (): void => {
-      const changed: ServerEvent = { type: "contributions_changed" };
       ctx.resources
-        .claim<ChannelHub | undefined>(HMR_CHANNELS_RESOURCE_ID)
-        ?.broadcast("user:", changed, "server_event");
+        .claim<HostEvents | undefined>(HMR_HOST_EVENTS_RESOURCE_ID)
+        ?.emit({ type: "contributions_changed" });
     };
     let closed = false;
     /** True while a re-assembly holds the inner instance mid-swap. */

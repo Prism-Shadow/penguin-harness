@@ -10,7 +10,7 @@ import type { HmrHost } from "@prismshadow/penguin-hmr";
 import type { SessionStatus } from "@prismshadow/penguin-library-session";
 import type { IfaceTable, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { PageSource } from "@prismshadow/amsp/records";
-import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 
 /**
  * The platform's own interface table (`packages/server`'s `ifaces.json`), injected per
@@ -120,7 +120,7 @@ export abstract class WorkbenchTaskRunner {
     opts?: { queueIfBusy?: boolean; driver?: string },
   ): Promise<{ sessionId: string; queued: boolean }>;
   /** Subscribes to live events of a Session (`Sessions.subscribeSession`). */
-  abstract subscribeSession(sessionId: string, listener: (evt: ChannelEvent) => void): () => void;
+  abstract subscribeSession(sessionId: string, listener: (evt: SessionStreamEvent) => void): () => void;
 }
 
 /**
@@ -150,7 +150,7 @@ export abstract class WorkbenchSessionCreator {
 export const DEFAULT_PREFERRED_ENGINE = "agent-state-gix";
 
 /** The records a workbench subscription follows: AMSP records, nothing shaped like a server event. */
-export function isAmspRecord(evt: ChannelEvent): boolean {
+export function isAmspRecord(evt: SessionStreamEvent): boolean {
   return evt.event === undefined;
 }
 

@@ -162,7 +162,6 @@ describe("minimal real Harness core boot -> in-place reassemble", { timeout: 60_
       else process.env.PENGUIN_ALLOW_CORE_BOOT = prevEnv;
       try {
         deps?.hmr.dispose();
-        deps?.channels.dispose();
         deps?.db.close();
       } catch {}
       await fs.rm(work, { recursive: true, force: true }).catch(() => {});

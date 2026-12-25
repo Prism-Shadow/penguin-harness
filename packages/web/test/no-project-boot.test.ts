@@ -77,7 +77,7 @@ async function mountApp() {
       h(
         ProjectProvider,
         null,
-        h(MachinesProvider, null, h(SessionsProvider, { userEvents: [], children: h(Probe) })),
+        h(MachinesProvider, null, h(SessionsProvider, null, h(Probe))),
       ),
     ),
   );

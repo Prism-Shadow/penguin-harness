@@ -68,5 +68,4 @@ export type {
   SettingsPageProps,
   SettingsSectionCode,
   SettingsSectionData,
-  UserEventHandler,
 } from "./slots";

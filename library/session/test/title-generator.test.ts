@@ -15,7 +15,7 @@ import type { AmspRecord, SessionTitleResult } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "../src/repos/sessions.js";
 import type { SessionRow } from "../src/repos/sessions.js";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { TitleGenerator, fallbackTitle } from "../src/runtime/title-generator.js";
 import type { UsageContext } from "@prismshadow/penguin-library-http/observability-ports";
 import { waitFor } from "./helpers.js";
@@ -73,7 +73,7 @@ function gatedSession(result: SessionTitleResult, calls: { count: number; args: 
 describe("title-generator", () => {
   let db: DatabaseSync;
   let sessions: SessionsRepo;
-  let sessionEvents: ChannelEvent[];
+  let sessionEvents: SessionStreamEvent[];
   let recorded: AmspRecord[];
 
   const makeGenerator = (): TitleGenerator =>
@@ -92,9 +92,9 @@ describe("title-generator", () => {
       log: () => {},
     });
 
-  const captureChannel = (): ChannelEvent[] => sessionEvents;
+  const captureChannel = (): SessionStreamEvent[] => sessionEvents;
 
-  const serverEvents = (events: ChannelEvent[]): { type: string; [k: string]: unknown }[] =>
+  const serverEvents = (events: SessionStreamEvent[]): { type: string; [k: string]: unknown }[] =>
     events
       .filter((e) => e.event === "server_event")
       .map((e) => JSON.parse(e.data) as { type: string });

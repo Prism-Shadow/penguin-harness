@@ -36,7 +36,7 @@
 import { createHash } from "node:crypto";
 import { isPartialPayload } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { ChannelEvent } from "../session.js";
+import type { SessionStreamEvent } from "../session.js";
 import { referableImage } from "./referable-image.js";
 
 /** How much data URL text one channel holds, in UTF-16 code units (a base64 URL is ASCII). */
@@ -112,7 +112,7 @@ export class StreamImages {
   /** digest → hint, for images let go, oldest first. */
   private readonly hints = new Map<string, StreamImageHint>();
   /** A channel event's data as the stream writes it, and the digests it links, per event. */
-  private readonly written = new WeakMap<ChannelEvent, { data: string; digests: string[] }>();
+  private readonly written = new WeakMap<SessionStreamEvent, { data: string; digests: string[] }>();
 
   constructor(
     private readonly limits: StreamImageLimits = {
@@ -128,7 +128,7 @@ export class StreamImages {
    * an image it links has been let go since: a link written now must answer from the table, so the
    * event is linked again, which holds its images anew.
    */
-  linkedData(evt: ChannelEvent, sessionId: string): string {
+  linkedData(evt: SessionStreamEvent, sessionId: string): string {
     // A named event is the Web App's own server event, never a record; a record with no data
     // URL in it has nothing to link.
     if (evt.event !== undefined || !evt.data.includes("data:image/")) return evt.data;

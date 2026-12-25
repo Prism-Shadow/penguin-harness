@@ -2326,7 +2326,7 @@ export const getLanguages = () => apiFetch<LanguageIndexResponse>("/api/language
 
 /**
  * The theme packs an admin imported on this server, in install order. The built-in packs are
- * not listed: the app ships them. Re-read on `themes_changed`.
+ * not listed: the app ships them.
  */
 export const listThemePacks = () => apiFetch<ThemePacksResponse>("/api/themes", { server: null });
 

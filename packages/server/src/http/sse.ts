@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { ServerEvent } from "../api/types.js";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { eventStream, type StreamRevocation } from "@prismshadow/penguin-library-http/event-stream";
 import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
@@ -34,8 +34,6 @@ export interface SseEndpointOptions {
   revocation?: SseRevocation;
   /** Re-run on every beat; throwing ends the stream. */
   authorize?: () => void;
-  /** Also write a `heartbeat` server event every beat (in addition to `ping`). */
-  heartbeatEvent?: boolean;
   /** AMSP mode: records and `ping` only; missed `Last-Event-ID` throws HTTP 409 `resync_required`. */
   amsp?: boolean;
   /** AMSP only: transforms each record frame's `data` (amsp/image-urls.ts). */
@@ -46,18 +44,18 @@ export interface SseEndpointOptions {
 
 /** Stream source surface consumed by {@link sseEndpoint}. */
 export interface StreamedSession {
-  subscribe(listener: (evt: ChannelEvent) => void): () => void;
-  replayAfter(lastEventId: string): { hit: boolean; events: ChannelEvent[] };
+  subscribe(listener: (evt: SessionStreamEvent) => void): () => void;
+  replayAfter(lastEventId: string): { hit: boolean; events: SessionStreamEvent[] };
 }
 
 /** Adapts `SessionManager`'s per-Session stream methods to {@link StreamedSession}. */
 export function sessionStreamOf(
   manager: {
-    subscribeSession(sessionId: string, listener: (evt: ChannelEvent) => void): () => void;
+    subscribeSession(sessionId: string, listener: (evt: SessionStreamEvent) => void): () => void;
     replaySessionAfter(
       sessionId: string,
       lastEventId: string,
-    ): { hit: boolean; events: ChannelEvent[] };
+    ): { hit: boolean; events: SessionStreamEvent[] };
   },
   sessionId: string,
 ): StreamedSession {
@@ -67,7 +65,7 @@ export function sessionStreamOf(
   };
 }
 
-function writtenData(evt: ChannelEvent, opts: SseEndpointOptions): string {
+function writtenData(evt: SessionStreamEvent, opts: SseEndpointOptions): string {
   if (opts.amsp === true && opts.amspData) return opts.amspData(evt.data);
   const links = opts.imageLinks;
   return links === undefined ? evt.data : links.images.linkedData(evt, links.sessionId);
@@ -100,7 +98,7 @@ export function streamRevocation(
   };
 }
 
-export const isAmspRecord = (evt: ChannelEvent): boolean => evt.event === undefined;
+export const isAmspRecord = (evt: SessionStreamEvent): boolean => evt.event === undefined;
 
 function stillAuthorized(opts: SseEndpointOptions): boolean {
   if (opts.revocation !== undefined && !opts.revocation.sessionIsLive()) return false;
@@ -145,7 +143,7 @@ export function sseEndpoint(
         finish();
         return;
       }
-      const sendFrame = (evt: ChannelEvent): void => {
+      const sendFrame = (evt: SessionStreamEvent): void => {
         if (closed || sink.signal.aborted) return;
         if (opts.amsp === true && !isAmspRecord(evt)) return;
         void sink
@@ -187,9 +185,6 @@ export function sseEndpoint(
           return;
         }
         void sink.send("ping", null, "{}").catch(() => finish());
-        if (opts.heartbeatEvent === true && opts.amsp !== true) {
-          sendUnicast({ type: "heartbeat" });
-        }
       }, HEARTBEAT_MS);
 
       await done;

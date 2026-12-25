@@ -620,7 +620,6 @@ describe("auth", () => {
       // case otherwise, and in a worker shared across files (isolate: false) the machines'
       // minute look-over then reads this closed database while another file runs.
       deps.hmr.dispose();
-      deps.channels.dispose();
       deps.db.close();
       await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
@@ -735,7 +734,6 @@ describe("auth", () => {
       expect(hashed).toHaveLength(2);
     } finally {
       deps.hmr.dispose();
-      deps.channels.dispose();
       deps.db.close();
       await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
@@ -810,7 +808,6 @@ describe("auth", () => {
       expect(deps1.db.prepare("SELECT COUNT(*) AS n FROM projects").get()?.n).toBe(0);
     } finally {
       deps1.hmr.dispose();
-      deps1.channels.dispose();
       deps1.db.close();
     }
     // The next start seeds cleanly: same root, same database, no leftovers in the way.
@@ -828,7 +825,6 @@ describe("auth", () => {
       await expect(deps2.authService.login("admin", TEST_ADMIN_PASSWORD)).resolves.toBeDefined();
     } finally {
       deps2.hmr.dispose();
-      deps2.channels.dispose();
       deps2.db.close();
       await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }

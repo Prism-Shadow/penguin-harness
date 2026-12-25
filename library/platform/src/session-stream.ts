@@ -10,14 +10,14 @@
  * `Sessions` (`SessionManager`) and HTTP routes render it directly with `eventStream`.
  */
 import { randomUUID } from "node:crypto";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
 
-export type SessionStreamListener = (evt: ChannelEvent) => void;
+export type SessionStreamListener = (evt: SessionStreamEvent) => void;
 
 export interface SessionStreamReplay {
   hit: boolean;
-  events: ChannelEvent[];
+  events: SessionStreamEvent[];
 }
 
 export interface SessionStreamsOptions {
@@ -32,7 +32,7 @@ const DEFAULT_IDLE_MS = 30 * 60 * 1000;
 
 interface BufferedEvent {
   seq: number;
-  evt: ChannelEvent;
+  evt: SessionStreamEvent;
 }
 
 class PerSessionStream {
@@ -60,11 +60,11 @@ class PerSessionStream {
     return this.listeners.size;
   }
 
-  publish(data: unknown, event?: string): ChannelEvent {
+  publish(data: unknown, event?: string): SessionStreamEvent {
     this.lastActivityMs = Date.now();
     const serialized = typeof data === "string" ? data : JSON.stringify(data);
     const seq = this.nextSeq++;
-    const evt: ChannelEvent = { id: `${this.epoch}-${seq}`, data: serialized };
+    const evt: SessionStreamEvent = { id: `${this.epoch}-${seq}`, data: serialized };
     if (event !== undefined) evt.event = event;
 
     this.buffer.push({ seq, evt });
@@ -130,11 +130,11 @@ export class SessionStreams {
     return stream;
   }
 
-  publish(sessionId: string, data: unknown, event?: string): ChannelEvent {
+  publish(sessionId: string, data: unknown, event?: string): SessionStreamEvent {
     return this.ensure(sessionId).publish(data, event);
   }
 
-  publishIfActive(sessionId: string, data: unknown, event?: string): ChannelEvent | undefined {
+  publishIfActive(sessionId: string, data: unknown, event?: string): SessionStreamEvent | undefined {
     return this.streams.get(sessionId)?.publish(data, event);
   }
 

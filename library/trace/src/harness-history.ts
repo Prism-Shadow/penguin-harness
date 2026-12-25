@@ -27,7 +27,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type {
   HarnessHistoryBuilds,
-  HarnessHistoryChannels,
+  HarnessHistoryNotifier,
   HarnessHistoryClock,
   HarnessHistoryLog,
   TracePaths,
@@ -131,7 +131,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
   @Use() private readonly clock!: HarnessHistoryClock;
   @Use() private readonly log!: HarnessHistoryLog;
   @Use() private readonly hmrControl!: HarnessHistoryRuntime;
-  @Use() private readonly channels!: HarnessHistoryChannels;
+  @Use() private readonly notifier!: HarnessHistoryNotifier;
   /** The harness build readers: the runtime's commit record and the pushed upgrade body. */
   @Use() private readonly builds!: HarnessHistoryBuilds;
   /** This platform's own interface table, with its summary. */
@@ -314,11 +314,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
     this.log.line(`[harness-history] rolled back to ${id}: ${text.slice(0, 200)}`);
     // Live clients (browser tabs AND the desktop window) reload once a version lands — what
     // the HTTP route does for a push from outside.
-    this.channels.broadcast(
-      "user:",
-      { type: "web_updated", rev: outcome.web?.rev ?? "" },
-      "server_event",
-    );
+    this.notifier.notifyWebUpdated(outcome.web?.rev ?? "");
   }
 
   /** The entries on disk, newest first; a truncated or hand-edited file degrades to what still parses. */

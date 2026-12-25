@@ -103,7 +103,7 @@ describe("the server modules /api/contributions names", () => {
         module: "AcmeBoard",
       });
       const told: unknown[] = [];
-      t.deps.channels.get("user:admin").subscribe((event) => told.push(JSON.parse(event.data)));
+      t.deps.hostEvents.subscribe((event) => told.push(event));
 
       const saved = await admin.put("/api/projects/default_project/plugins/installed", {
         plugins: ["@acme/board"],
