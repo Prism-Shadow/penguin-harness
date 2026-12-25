@@ -108,6 +108,15 @@ test("a provider's row is put in order by hand, within its part", async ({ page 
   await expect(rows.nth(2)).toBeVisible();
   expect(await ids()).toEqual([third, first, second, ...more]);
 
+  // At the very end, below the ones that are no favourites, it is still in the list.
+  const all = part(page, "Not connected yet");
+  const list = await all.boundingBox();
+  await take(rows.nth(0), list.y + list.height + 20);
+  await page.mouse.up();
+  await expect(hand).toHaveCount(0);
+  await expect.poll(ids).toHaveLength(more.length + 3);
+  expect((await ids()).at(-1)).toBe(third);
+
   // While a search runs, its answer is no order to arrange.
   await page.getByRole("searchbox").first().fill(third);
   const found = page.locator(`[data-group="${third}"]`).first();

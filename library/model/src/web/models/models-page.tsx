@@ -1549,7 +1549,7 @@ export function ModelsPage() {
       setGroupOrder(next);
       saveModelGroupOrder(projectId, next);
     }
-    // Beside a favourite it becomes one, and beside another it is none any more.
+    // Among those that can be used, it becomes a favourite beside one, and beside another it is none.
     savePins(pinsAfterDrop(groupPins, id, beside));
   };
 
@@ -1891,6 +1891,7 @@ export function ModelsPage() {
               onFold={toggleGroupsFolded}
               // A search shows a part of the list a drop would arrange.
               onReorder={searching ? null : reorder}
+              favourite={(id) => isModelGroupPinned(id, groupPins)}
             />
           </ListDetailList>
           <ListDetailContent>

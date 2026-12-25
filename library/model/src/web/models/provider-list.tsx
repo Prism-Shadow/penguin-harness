@@ -33,6 +33,7 @@ export function ProviderList({
   folded,
   onFold,
   onReorder,
+  favourite,
 }: {
   sections: ProviderSections<Group>;
   /** The entry on screen: a provider's id, DEFAULTS_VIEW, or null for a search's whole answer. */
@@ -45,10 +46,12 @@ export function ProviderList({
   onFold: () => void;
   /** A row was let go right after `beside`, or right before it; null where the order stands. */
   onReorder: ((id: string, beside: string, after: boolean) => void) | null;
+  favourite: (id: string) => boolean;
 }) {
   const reorder = useReorder({
     itemAt: (target) => (onReorder ? target.closest<HTMLElement>(ROW) : null),
-    // What is connected stands above what isn't, whatever the order says.
+    // What is connected stands above what isn't, whatever the order says. Of what isn't, the
+    // favourites come first, and one that stopped being one would leave the list for the fold.
     among: (item) =>
       [...item.parentElement!.querySelectorAll<HTMLElement>(ROW)].filter(
         (row) => row.dataset.part === item.dataset.part,
@@ -59,7 +62,11 @@ export function ProviderList({
   const entry = (group: Group, part: "usable" | "open" | "rest") => {
     const { id, label } = group.provider;
     return (
-      <SidebarMenuItem key={id} data-group={id} data-part={part}>
+      <SidebarMenuItem
+        key={id}
+        data-group={id}
+        data-part={part === "open" && !favourite(id) ? "rest" : part}
+      >
         <SidebarMenuButton
           size="compact"
           isActive={shown === id}
