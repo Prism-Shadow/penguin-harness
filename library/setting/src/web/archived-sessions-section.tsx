@@ -60,8 +60,8 @@ import {
   TooltipContent,
   TooltipTrigger,
   Truncate,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { toastError, toastInfo } from "@prismshadow/penguin-ui";
 import { ArchiveIcon, ArchiveRestoreIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useStore } from "zustand/react";
 import {
@@ -152,8 +152,8 @@ export function ArchivedSessionsSection() {
         const words = S.archivedSessions;
         const before = stopped !== undefined ? words.cameTo(stopped.done, stopped.left) : "";
         const said = `${before}${words.stayed(kept, failed, gone)}`.trim();
-        if (failed > 0) toastError(said);
-        else toastInfo(said);
+        if (failed > 0) toast.error(said);
+        else toast.info(said);
       },
     ),
   );
