@@ -131,10 +131,9 @@ test("words not sent and edits to a removed deck are not lost on the way out", a
   const [{ id }] = await list();
   await expect(await page.request.delete(decks + "/" + id)).toBeOK();
   await expect(app.getByText(/文件已被删除|file was removed/)).toBeVisible();
-  await app
-    .frameLocator("#editor")
-    .getByText(/^(新建幻灯片|New slide)$/)
-    .click();
+  const editor = app.frameLocator("#editor");
+  await editor.getByText(/^(新建幻灯片|New slide)$/).click();
+  await editor.getByText("Blank", { exact: true }).click();
   await expect(thumbs).toHaveCount(5);
   const leave = app.locator("#leave-confirm");
   await back.click();
