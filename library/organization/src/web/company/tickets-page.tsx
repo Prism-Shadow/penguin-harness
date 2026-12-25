@@ -395,9 +395,9 @@ export function TicketsPage() {
     lifted === null &&
     columns.every((c) => c.tickets.length === 0);
   const invalids = board === null ? [] : invalidTickets(board);
-  // Another choice of what to show swaps every column's cards (or the one Empty) at once: the
-  // box under the choices stays and fades the new board in, as it does when the skeleton gives way. The search
-  // filters as it is typed, so it is not a swap and does not fade.
+  // Another choice of what to show swaps every column's cards (or the one Empty) at once: the box
+  // under the choices stays and fades the new board in, as it does when the skeleton gives way. The
+  // search filters as it is typed, so it is not a swap and does not fade.
   const boardBox = useRef<HTMLDivElement>(null);
   useSwapFade(boardBox, none ? "none" : `${show}:${board === null ? "loading" : "ready"}`);
 
@@ -440,7 +440,8 @@ export function TicketsPage() {
           />
         )}
 
-        {/* In place before the tickets are, each number's room kept: the columns under it never move.
+        {/* In place before the tickets are, each number's room kept, and the summary's count for all of
+            them: nothing here or under it moves when they come.
             A choice that holds nothing says no number and can't be chosen. */}
         {known && !none && (
           <Segmented
@@ -454,7 +455,7 @@ export function TicketsPage() {
               <SegmentedItem key={s} value={s} disabled={totals?.[s] === 0 && s !== show}>
                 {S.company.tickets.shows[s]}
                 <span className="min-w-4 text-start text-muted-foreground tabular-nums">
-                  {totals?.[s] || ""}
+                  {(totals?.[s] ?? (s === "all" ? org?.ticketCount : undefined)) || ""}
                 </span>
               </SegmentedItem>
             ))}
