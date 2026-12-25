@@ -432,14 +432,16 @@ export function AgentSettingsPage() {
         {part !== null ? (
           <div
             className={cn(
-              "flex items-center gap-4 pb-1 max-md:pt-3",
+              "flex flex-wrap items-center gap-x-4 gap-y-2 pb-1 max-md:pt-3",
               machineLabel !== null && "pt-2",
             )}
           >
-            <SettingsHero className="min-w-0 flex-1">
+            <SettingsHero className="min-w-0 grow">
               <SettingsHeroTitle>{part}</SettingsHeroTitle>
             </SettingsHero>
-            <div ref={setActionPlace} className="shrink-0" />
+            {/* As high as a button, so that every part's title stands at the same height. Under the
+                title where both don't fit: a title is never broken in a word for it. */}
+            <div ref={setActionPlace} className="ms-auto min-h-7 shrink-0" />
           </div>
         ) : (
           data === null && <h1 className="sr-only">{title}</h1>
