@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** perf
 - **Scope:** `plugins/task-manager`, `library/workbench`, `library/agent`
+- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2467](https://github.com/Prism-Shadow/penguin-harness/pull/2467)
 
 [中文版](2026-12-24-tasks-read-starts-no-app.zh.md)
 

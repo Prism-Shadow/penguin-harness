@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** perf
 - **Scope:** `library/workbench`, `library/http`
+- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2453](https://github.com/Prism-Shadow/penguin-harness/pull/2453)
 
 [English](2026-12-24-workbench-builds-kept.md)
 

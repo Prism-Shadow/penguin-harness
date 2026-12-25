@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `library/terminal`
-- **PR:** [#2387](https://github.com/Prism-Shadow/penguin-harness/pull/2387)
+- **PR:** [#2515](https://github.com/Prism-Shadow/penguin-harness/pull/2515), [#2387](https://github.com/Prism-Shadow/penguin-harness/pull/2387)
 
 [English](2026-12-23-terminal-program-copy.md)
 
