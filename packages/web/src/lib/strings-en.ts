@@ -3269,7 +3269,8 @@ export const en: Strings = {
       `Delete the provider “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
     groupDeleted: (n: number): string =>
       `Provider deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "Search models or providers",
+    searchPlaceholder: "Search models",
+    searchLabel: "Search models or providers",
     noSearchResults: "No matching models",
     syncNewPresets: "Add new models",
     syncNewPresetsHint:

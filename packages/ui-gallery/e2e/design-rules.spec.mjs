@@ -150,7 +150,11 @@ async function judge(page, baseURL, surface, planted = "") {
   // It follows the system, so the app itself goes over, charts and pictures included.
   await page.emulateMedia({ colorScheme: "dark" });
   await openSurface(page, new URL("app.html", baseURL), surface, { mode: "system", lang: "zh" });
-  if (planted) await page.addStyleTag({ content: planted });
+  if (planted) {
+    await page.addStyleTag({ content: planted });
+    // A shadow fades in on the kit's parts: read at once, it isn't there yet.
+    await settled(page);
+  }
   const found = new Map();
   for (const scheme of ["dark", "light"]) {
     const begun = Date.now();
