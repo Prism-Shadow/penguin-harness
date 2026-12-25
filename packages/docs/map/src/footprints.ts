@@ -53,16 +53,20 @@ function filesBeside(dir: string): string[] {
     .filter((file) => !/^(?:SKILL\.md|icon\.\w+)$/i.test(path.relative(dir, file)));
 }
 
+/** Where a plugin's Skill is: a plugin from another repository is read where it is installed. */
+const skillFolder = (repo: string, plugin: string, name: string): string | undefined =>
+  [`plugins/${plugin}`, `packages/server/node_modules/@penguinharness/${plugin}`]
+    .map((root) => path.join(repo, root, "skills", name))
+    .find((at) => fs.existsSync(path.join(at, "SKILL.md")));
+
 /**
  * Measured as the product shows a Skill to the model: its line in the list as
  * `skillMetadataSection` (packages/core/src/state/agent-state.ts) writes it, then what is read when
- * needed. A plugin from another repository is read where the server has it installed.
+ * needed.
  */
 function measureSkill(repo: string, node: MapNode, errors: string[]): SkillSize[] {
   const [plugin, name] = (node.source ?? node.id).split(/[/:]/).slice(-2) as [string, string];
-  const dir = [`plugins/${plugin}`, `packages/server/node_modules/@penguinharness/${plugin}`]
-    .map((root) => path.join(repo, root, "skills", name))
-    .find((at) => fs.existsSync(path.join(at, "SKILL.md")));
+  const dir = skillFolder(repo, plugin, name);
   if (dir === undefined) {
     errors.push(`${node.id}: its SKILL.md is not in plugins/ nor installed. Run \`pnpm install\`.`);
     return [];
@@ -103,6 +107,22 @@ export function headingsOf(body: string): Heading[] {
     const end = found.slice(index + 1).find((next) => next.depth <= depth)?.at;
     return { depth, text, size: characters(body.slice(start, end).trim()) };
   });
+}
+
+/** `skill:<plugin>/<name>`, a Skill of a plugin from another repository, linked as its place is. */
+export function readShippedSkill(
+  repo: string,
+  nodes: readonly MapNode[],
+  ref: string,
+): MapDocument | string {
+  const [plugin = "", name = ""] = ref.slice("skill:".length).split("/");
+  const dir = skillFolder(repo, plugin, name);
+  if (dir === undefined) return `${ref} is not in plugins/ nor installed. Run \`pnpm install\`.`;
+  const href = nodes.find((node) => node.id === `extensions/skills/${plugin}/${name}`)?.links?.[0]
+    ?.href;
+  if (href === undefined) return `${ref} has no place with a link to its SKILL.md`;
+  const { content } = parseSkill(fs.readFileSync(path.join(dir, "SKILL.md"), "utf8"));
+  return { title: { zh: name, en: name }, href: { zh: href, en: href }, size: characters(content) };
 }
 
 const REPOSITORY = "https://github.com/Prism-Shadow/penguin-harness/blob/main";
@@ -214,7 +234,9 @@ export function buildFootprints(
       }
     const documentsFor = (reader: Reader) =>
       (documents?.[reader] ?? []).flatMap((ref) => {
-        const document = readDocument(repo, ref);
+        const document = ref.startsWith("skill:")
+          ? readShippedSkill(repo, nodes, ref)
+          : readDocument(repo, ref);
         if (typeof document !== "string") return [document];
         errors.push(`${id}: ${document}`);
         return [];
