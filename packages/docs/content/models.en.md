@@ -35,7 +35,7 @@ Each model card shows the model's display name, tags, context window, prices, ke
 | **Free** | All three prices are 0 |
 | **N% off** | A promotion or an off-peak rate currently applies; see [Prices and promotions](#prices-and-promotions) |
 
-Prices are shown per million Tokens, in the order cache read / cache write / output. The currency is the one chosen in the [Cost Center](/usage): **USD $** or **CNY ¥**, converted at a fixed rate of 7.
+Prices are shown per million Tokens, in the order cache read / cache write / output. The currency is the one chosen in the [Cost Center](/usage): **USD $** or **CNY ¥**, converted at a fixed rate of 7. An image or video model shows its output at the price of its images or video, marked **image** or **video**; what it charges for text is in the note over the price.
 
 Select a card to open **Model settings**. It links to the provider's model list (**Get model IDs**), to the model's own page (**Model page**) and, like the group settings dialog, to the provider's key console (**Manage keys**).
 
@@ -656,7 +656,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
   - `glm-5.2` at 20%
   - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
-  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
+  Gemini 4 Argon's introductory 50% off ended on 2026-11-30. The Google, OpenRouter and Penguin Go rows record the standard $4 input, $20 output and $0.20 cached input per million tokens; any Penguin Go promotion is supplied by the platform on connection or **Sync models**. A Project that received the Google row while the offer ran still has the 50% beside it, and its costs come out at half: change one of the row's prices and save, then set it back, or use **Restore defaults**.
 
   Gemini 3.8 Flash and 3.6 Flash are also 50% off, both in the google group and on OpenRouter (`google/gemini-3.8-flash`, `google/gemini-3.6-flash`), because Google halves them through 2026-12-31. Atlas Cloud's `qwen/qwen3.6-35b-a3b` is 25% off. A Project is preset with the **list** price: the server keeps the promotion beside it, in its own database rather than in `.project_config.toml`, and takes it off when usage is priced, so the cost center charges what the seller charges. The model card shows the rate being billed right now as a tag, and the model dialog says **These are list prices. A running promotion takes N% off them; changing a price cancels it**.
 - **Your own prices.** Editing a row's price cancels its promotion and takes the discount tag off the card: the figure is then yours, not the seller's.

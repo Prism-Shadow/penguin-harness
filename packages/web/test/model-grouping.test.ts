@@ -385,10 +385,23 @@ describe("cardPriceSlot", () => {
     const seedream = { cacheRead: 0, cacheWrite: 0, output: 0, image: { output: 20 } };
     expect(cardPriceSlot(seedream, "output")).toEqual({ usd: 20, tag: "image" });
     expect(cardPriceSlot(seedream, "cacheWrite")).toEqual({ usd: 0 });
-    const banana = { cacheRead: 1.5, cacheWrite: 1.5, output: 7.5, image: { output: 30 } };
-    expect(cardPriceSlot(banana, "output")).toEqual({ usd: 7.5 });
     const search = { cacheRead: 0, cacheWrite: 0, output: 0, tool: { output: 0.005 } };
     expect(cardPriceSlot(search, "output")).toEqual({ usd: 0.005, tag: "tool" });
+  });
+
+  it("shows an image or video model's output at the price of what it makes, not of its text", () => {
+    const banana = { cacheRead: 1.5, cacheWrite: 1.5, output: 7.5, image: { output: 30 } };
+    expect(cardPriceSlot(banana, "output")).toEqual({ usd: 30, tag: "image" });
+    expect(cardPriceSlot(banana, "cacheWrite")).toEqual({ usd: 1.5 });
+    const omni = { cacheRead: 1.5, cacheWrite: 1.5, output: 9, video: { output: 12 } };
+    expect(cardPriceSlot(omni, "output")).toEqual({ usd: 12, tag: "video" });
+  });
+
+  it("keeps the text price of a chat model that also reads images, speaks, or repeats it", () => {
+    const chat = { cacheRead: 0.1, cacheWrite: 1, output: 4 };
+    expect(cardPriceSlot({ ...chat, image: { cacheWrite: 2 } }, "output")).toEqual({ usd: 4 });
+    expect(cardPriceSlot({ ...chat, audio: { output: 12 } }, "output")).toEqual({ usd: 4 });
+    expect(cardPriceSlot({ ...chat, image: { output: 4 } }, "output")).toEqual({ usd: 4 });
   });
 });
 describe("discountedPrice", () => {
