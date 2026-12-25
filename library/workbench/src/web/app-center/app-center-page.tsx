@@ -102,6 +102,8 @@ import {
   SectionTitle,
   cn,
   moveFocusInGrid,
+  prefersReducedMotion,
+  timingOf,
 } from "@prismshadow/penguin-kit";
 import {
   CircleAlertIcon,
@@ -506,13 +508,14 @@ export function AppCenterPage() {
       back(...cards);
       saveLayout(layout);
     };
-    // In a frame of its own, after the one the cards take their places in.
+    // Once the cards have glided to their places: the line's first frame is a long one.
+    const root = gridRoot.current;
+    const moving = root !== null && !prefersReducedMotion(root);
     const offer = () => {
       withdraw = offerUndo(said, undo);
     };
-    const frame = requestAnimationFrame(() => (soon = requestAnimationFrame(offer)));
-    let soon = frame;
-    let withdraw = () => cancelAnimationFrame(soon);
+    const timer = setTimeout(offer, moving ? Number(timingOf(root, "spatial-default").duration) : 0);
+    let withdraw = () => clearTimeout(timer);
     hides.moved(() => withdraw());
   };
 
@@ -739,7 +742,7 @@ export function AppCenterPage() {
   }, [duplicateOwners, avatarSrc]);
 
   /** The tiles call the newest of these, and are not drawn again for a new one. */
-  const latest = useRef({ launch, setOpenFolderId, openFolderId, openFirst: () => false });
+  const latest = useRef({ launch, setOpenFolderId, openFolderId, openFirst: (): boolean => false });
   latest.current = { ...latest.current, launch, setOpenFolderId, openFolderId };
   const openTile = useCallback((app: GridApp) => latest.current.launch(app), []);
   const expandFolder = useCallback((id: string, open: boolean) => {

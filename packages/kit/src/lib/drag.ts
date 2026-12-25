@@ -276,8 +276,9 @@ class Drag<T> {
     if (touch) this.hold = setTimeout(this.lift, HOLD)
     else this.copy = this.copyOf(source)
     const hear = new AbortController()
+    let over = false
     const on = (type: string, listener: (event: never) => void) =>
-      window.addEventListener(type, listener as EventListener, { capture: true, signal: hear.signal })
+      window.addEventListener(type, (event) => over || listener(event as never), { capture: true, signal: hear.signal })
     on("pointermove", (e: PointerEvent) => {
       if (e.pointerId !== this.pointer) return
       // The button was let go where this page could not hear it, such as over a system dialog.
@@ -306,7 +307,11 @@ class Drag<T> {
     // A link or a picture inside would start the browser's own drag, a long press its menu.
     on("dragstart", (e: Event) => e.preventDefault())
     on("contextmenu", (e: Event) => (this.lifted ? e.preventDefault() : this.end()))
-    this.stop = () => hear.abort()
+    // It hears nothing more from now on; taking the listeners away can wait for the next frame.
+    this.stop = () => {
+      over = true
+      setTimeout(() => hear.abort(), 50)
+    }
   }
 
   private copyOf = ({ picture, element }: DragSource<T>) => new Picture(picture ?? element, this.options().axis)
