@@ -469,7 +469,8 @@ function UsageOverview() {
     <>
       {/* The toolbar: the range (and, for a custom one, its two dates), then the two filters.
           The filters carry no outside label: the "all …" item names what each one picks.
-          The currency is at the other end. */}
+          The currency is at the other end. The two filters give way before the row breaks, so
+          that it is one row beside the open sidebar too. */}
       <div className="flex flex-wrap items-center gap-2">
         {rangeSelect}
         {preset === "custom" && (
@@ -499,7 +500,7 @@ function UsageOverview() {
         >
           <SelectTrigger
             size="sm"
-            className="w-36 max-sm:flex-1"
+            className="flex-1 sm:max-w-36 sm:min-w-24"
             aria-label={S.usage.filterAllAgents}
           >
             <SelectValue />
@@ -521,7 +522,7 @@ function UsageOverview() {
         >
           <SelectTrigger
             size="sm"
-            className="w-36 max-sm:flex-1"
+            className="flex-1 sm:max-w-36 sm:min-w-24"
             aria-label={S.usage.filterAllModels}
           >
             <SelectValue>

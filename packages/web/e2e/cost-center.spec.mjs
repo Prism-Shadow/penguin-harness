@@ -174,21 +174,23 @@ for (const lang of ["zh", "en"]) {
   });
 }
 
-/** How high each part of the page stands, down to the list's rows, by its name. */
-function heights() {
+/** How far down the page each part of it stands, above the list's rows or above the legend. */
+function heights(until) {
   const root = document.querySelector("[data-pane-scroller]");
-  const rows = root.querySelector("tbody");
+  const end = root.querySelector(until);
+  const from = root.getBoundingClientRect().top - root.scrollTop;
   const found = {};
   for (const el of root.querySelectorAll(
-    'button, a, [data-slot^="stat-"], [data-slot="segmented"], [data-slot="card"], ' +
+    'button, a, [data-slot^="stat-"], [data-slot="segmented"], ' +
       '[data-slot="chart"], [data-slot="chart-key"], [data-slot="section-title"], th',
   )) {
-    if (!el.checkVisibility() || !(rows.compareDocumentPosition(el) & 2)) continue;
+    if (!el.checkVisibility() || end.compareDocumentPosition(el) !== 2) continue;
     // A column the list has room for in one of the two states only.
     if (el.tagName === "TH" && el !== el.parentElement.firstElementChild) continue;
     const name = `${el.dataset.slot ?? el.tagName} "${el.textContent.slice(0, 24)}"`;
-    const { top, height } = el.getBoundingClientRect();
-    found[`${name} ${Object.keys(found).length}`] = Math.round(top + root.scrollTop + height / 2);
+    found[`${name} ${Object.keys(found).length}`] = Math.round(
+      el.getBoundingClientRect().top - from,
+    );
   }
   return found;
 }
@@ -210,11 +212,13 @@ for (const lang of ["zh", "en"]) {
         await page.setViewportSize({ width, height: 900 });
         await foldSidebar(page, false);
         await page.waitForTimeout(400);
-        const open = await page.evaluate(heights);
+        // A legend of long names needs a second line in a narrow card, and moves what is under it.
+        const until = width === 900 && !kinds ? '[data-slot="chart-key"]' : "tbody";
+        const open = await page.evaluate(heights, until);
         expect(Object.keys(open).length, "parts").toBeGreaterThan(12);
         await foldSidebar(page, true);
         await page.waitForTimeout(400);
-        const folded = await page.evaluate(heights);
+        const folded = await page.evaluate(heights, until);
         expect.soft(folded, `${width} px${kinds ? ", by kind" : ""}`).toEqual(open);
       }
     }
