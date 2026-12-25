@@ -15,7 +15,7 @@ async function open(page, path, { locale = "en", width = 1440, height = 900 } = 
   await expect(part(page).getByRole("tabpanel")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   // The late chunk brings the repositories and moves what is below it.
-  await expect(page.locator(".ft-examples li")).toHaveCount(3);
+  await expect(page.locator("#takePart")).toBeAttached();
   // A link to a tree shows it from its switch on, under the site's bar.
   if (path.includes("tree="))
     await expect
@@ -94,7 +94,7 @@ const untidy = (page) =>
     while (walk.nextNode()) {
       const node = walk.currentNode;
       const parent = node.parentElement;
-      if (!node.data.trim() || parent.closest(".sr-only, option, [aria-hidden=true]:not(h5)"))
+      if (!node.data.trim() || parent.closest(".sr-only, option, [aria-hidden=true]:not(h4)"))
         continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const range = document.createRange();

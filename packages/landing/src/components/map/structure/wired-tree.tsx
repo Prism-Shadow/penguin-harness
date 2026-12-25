@@ -18,7 +18,7 @@ import { TreeView } from "./tree";
 export const groupOf = new Map(features.map(({ id, group }) => [id, group]));
 
 const colour = (feature: string | undefined) =>
-  ({ "--g": `var(--st-g${groupOf.get(feature ?? "") ?? 0})` }) as CSSProperties;
+  ({ "--g": `var(--wt-g${groupOf.get(feature ?? "") ?? 0})` }) as CSSProperties;
 
 /** What the pointer or the keyboard is on: a feature, an entry or a line. */
 function focusAt(target: EventTarget): Focus {
@@ -182,7 +182,7 @@ export function WiredTree(props: WiredTreeProps) {
       </label>
       <section className="st-features" aria-label={words.features} onKeyDown={moveIn}>
         <div className="st-top">
-          <h4>{words.features}</h4>
+          <h3>{words.features}</h3>
           <span>{words.parts[tab]}</span>
         </div>
         {groups.map((group, index) => (
@@ -190,9 +190,9 @@ export function WiredTree(props: WiredTreeProps) {
             key={group.id}
             role="group"
             aria-label={titleOf(group.id)}
-            style={{ "--g": `var(--st-g${index})` } as CSSProperties}
+            style={{ "--g": `var(--wt-g${index})` } as CSSProperties}
           >
-            <h5 aria-hidden="true">{titleOf(group.id)}</h5>
+            <h4 aria-hidden="true">{titleOf(group.id)}</h4>
             <ul>
               {group.features.map(({ id }) => {
                 const count = counts.get(id)!;

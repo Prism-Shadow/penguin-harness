@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { Link, NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../../../ui/src/primitives/tabs";
 import type { Repositories as RepositoryData } from "../../../../../docs/map/src/types";
 import { readAddress, TREES, UNSERVED, writeAddress } from "../../../lib/map/address";
 import type { TreeName } from "../../../lib/map/address";
@@ -17,6 +16,7 @@ import { grouped, sizeOf } from "../../../lib/map/wiring";
 import type { Focus } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
 import { useMapState } from "../state";
+import { Switch } from "../switch";
 import { Repositories } from "./repositories";
 import { groupOf, WiredTree } from "./wired-tree";
 import "./structure.css";
@@ -164,58 +164,54 @@ export function Structure({
     feature === null || tab === "repositories" ? 0 : wiring.countOf(feature, TREE_OF[tab]);
   return (
     <div ref={root} className="st" onKeyDown={onKeyDown} onClick={onClick}>
-      <Tabs value={tab} onValueChange={(next) => switchTo(next as TreeName)}>
-        <TabsList aria-label={words.trees} className="st-tabs">
-          {TREES.map((name) => (
-            <TabsTrigger key={name} value={name} tabIndex={name === tab ? 0 : -1}>
-              {words.tabs[name]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={tab} tabIndex={-1} className="st-panel">
-          <div className="st-about">
-            <p>{words.about[tab]}</p>
-            {tab !== "repositories" && (
-              <p className="st-amount" aria-live="polite">
-                {feature === null ? (
-                  <Amount
-                    tab={tab}
-                    marked={unserved}
-                    onMark={() => go(tab, unserved ? null : UNSERVED)}
-                  />
-                ) : (
-                  <>
-                    <b>{made === 0 ? words.madeNone(inText) : words.made[tab](made, inText)}</b>
-                    <Link to={writeAddress({ id: feature })}>{words.read(inText).trim()}</Link>
-                    <button type="button" onClick={() => go(tab, null)}>
-                      {words.all}
-                    </button>
-                  </>
-                )}
-              </p>
-            )}
-          </div>
-          {tab === "repositories" ? (
-            <Repositories
-              data={repositories}
-              open={holder?.startsWith(REPOSITORIES) ? holder : mark && REPOSITORIES + mark}
-              onOpen={(id) => go(tab, id && id.slice(REPOSITORIES.length))}
-            />
-          ) : (
-            <WiredTree
-              key={tab}
-              tab={tab}
-              nodes={nodes}
-              locale={locale}
-              chosen={chosen}
-              onMark={markFeature}
-              onEntry={toggle}
-              opened={opened}
-              onOpen={onOpen}
-            />
+      <Switch
+        label={words.trees}
+        options={TREES.map((id) => ({ id, title: words.tabs[id] }))}
+        value={tab}
+        onChange={switchTo}
+      >
+        <div className="st-about">
+          <p>{words.about[tab]}</p>
+          {tab !== "repositories" && (
+            <p className="st-amount" aria-live="polite">
+              {feature === null ? (
+                <Amount
+                  tab={tab}
+                  marked={unserved}
+                  onMark={() => go(tab, unserved ? null : UNSERVED)}
+                />
+              ) : (
+                <>
+                  <b>{made === 0 ? words.madeNone(inText) : words.made[tab](made, inText)}</b>
+                  <Link to={writeAddress({ id: feature })}>{words.read(inText).trim()}</Link>
+                  <button type="button" onClick={() => go(tab, null)}>
+                    {words.all}
+                  </button>
+                </>
+              )}
+            </p>
           )}
-        </TabsContent>
-      </Tabs>
+        </div>
+        {tab === "repositories" ? (
+          <Repositories
+            data={repositories}
+            open={holder?.startsWith(REPOSITORIES) ? holder : mark && REPOSITORIES + mark}
+            onOpen={(id) => go(tab, id && id.slice(REPOSITORIES.length))}
+          />
+        ) : (
+          <WiredTree
+            key={tab}
+            tab={tab}
+            nodes={nodes}
+            locale={locale}
+            chosen={chosen}
+            onMark={markFeature}
+            onEntry={toggle}
+            opened={opened}
+            onOpen={onOpen}
+          />
+        )}
+      </Switch>
     </div>
   );
 }
