@@ -33,6 +33,8 @@ import {
   Switch,
   Textarea,
 } from "@prismshadow/penguin-kit";
+import { isSendShortcut } from "../lib/shortcuts/match";
+import { currentPlatform } from "../lib/shortcuts/platform";
 import { InlineText, Recommended, plainText, shortOptions, useWords } from "./card";
 
 interface FieldProps {
@@ -54,8 +56,7 @@ const labelsOf = (answer: A2uiFormAnswer | undefined) => (Array.isArray(answer) 
 
 /** Mod+Enter in a text box of several lines fills the form, as Enter does in one of a single line. */
 export function submitOnModEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
-  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
-  if (event.nativeEvent.isComposing) return;
+  if (!isSendShortcut(event.nativeEvent, "mod-enter", currentPlatform())) return;
   event.preventDefault();
   event.currentTarget.form?.requestSubmit();
 }
@@ -287,7 +288,7 @@ function MultipleControl({ field, answer, onChange, disabled, error, id }: Contr
   return (
     <div
       className={
-        shortOptions(options, 5, 16) ? "flex flex-wrap gap-x-5 gap-y-2" : "flex flex-col gap-3"
+        shortOptions(options, 5, 16) ? "flex flex-wrap gap-x-4 gap-y-2" : "flex flex-col gap-3"
       }
     >
       {options.map((option, i) => (

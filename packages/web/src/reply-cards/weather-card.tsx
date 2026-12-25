@@ -185,7 +185,7 @@ export function WeatherCard({ spec }: { spec: A2uiWeather }) {
           )}
         </div>
         {facts.length > 0 && (
-          <dl className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
+          <dl className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
             {facts.map(([name, value]) => (
               <div key={name}>
                 <dt className="text-muted-foreground">{name}</dt>
