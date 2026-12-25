@@ -443,3 +443,31 @@ for (const { width, size, lang } of [
     ).toEqual([]);
   });
 }
+
+for (const width of [1440, 1280, 390]) {
+  test(`a row keeps its height whatever its task does at ${width}px`, async ({ page }) => {
+    await open(page, "/tasks", width, "m");
+    const rows = page.getByTestId("task-session-row");
+    await expect(rows).toHaveCount(4);
+    // The page reads the tasks every few seconds: a taller row moved every Stop button under it.
+    const at = (words) =>
+      rows.evaluateAll((els, said) => {
+        for (const el of said === null ? [] : els) {
+          const text = document.createTreeWalker(
+            el.querySelector('[data-testid="task-doing"]'),
+            NodeFilter.SHOW_TEXT,
+          );
+          text.nextNode().data = said;
+        }
+        return els.map((el) => {
+          const { top, height } = el.getBoundingClientRect();
+          return [Math.round(top), Math.round(height)];
+        });
+      }, words);
+    const before = await at(null);
+    expect(await at("Replying")).toEqual(before);
+    expect(
+      await at("Run pnpm --filter @prismshadow/penguin-ui-gallery exec playwright test e2e"),
+    ).toEqual(before);
+  });
+}

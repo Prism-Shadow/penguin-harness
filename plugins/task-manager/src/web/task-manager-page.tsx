@@ -1803,11 +1803,8 @@ function SessionRows({
               </div>
               <SessionFacts
                 activity={active ? activityOf(session) : null}
-                facts={[
-                  working > 1 && words.processCount(working),
-                  agentNamed && session.agentName,
-                  origin,
-                ]}
+                processes={working > 1 && words.processCount(working)}
+                names={[agentNamed && session.agentName, origin]}
               />
               <RowReadings className="col-start-2">
                 <SessionState session={session} className="text-xs" />
@@ -1921,34 +1918,46 @@ function activityOf(session: TaskSessionInfo): string {
 }
 
 /**
- * The line under a session's title: only what differs from row to row. What it does now stands
- * whole; a fact that has no room beside it goes on in the next line, and a name of the person's own
- * ends at 12rem.
+ * The lines under a session's title: only what differs from row to row. The first says what it does
+ * now and how many processes it has, which change while one looks; the second its Agent and where it
+ * comes from, which don't. So a row keeps its height whatever it does, and no Stop button moves. In
+ * the first the activity ends in "…" when it is longer than the room beside the number.
  */
 function SessionFacts({
   activity,
-  facts,
+  processes,
+  names,
 }: {
   activity: string | null;
-  facts: readonly (string | false | null)[];
+  processes: string | false;
+  names: readonly (string | false | null)[];
 }) {
-  const others = facts.filter((fact): fact is string => typeof fact === "string");
-  if (activity === null && others.length === 0) return null;
+  const shown = names.filter((name): name is string => typeof name === "string");
+  if (activity === null && processes === false && shown.length === 0) return null;
   return (
     <span
       data-testid="task-facts"
-      className="col-start-2 flex min-w-0 flex-wrap gap-x-3 text-xs text-muted-foreground"
+      className="col-start-2 grid min-w-0 text-xs text-muted-foreground"
     >
-      {activity !== null && (
-        <Truncate data-testid="task-doing" className="min-w-0">
-          {activity}
-        </Truncate>
+      {(activity !== null || processes !== false) && (
+        <span className="flex min-w-0 gap-x-3">
+          {activity !== null && (
+            <Truncate data-testid="task-doing" className="min-w-0">
+              {activity}
+            </Truncate>
+          )}
+          {processes !== false && <span className="shrink-0">{processes}</span>}
+        </span>
       )}
-      {others.map((fact) => (
-        <Truncate key={fact} className="max-w-48">
-          {fact}
-        </Truncate>
-      ))}
+      {shown.length > 0 && (
+        <span className="flex min-w-0 gap-x-3">
+          {shown.map((name) => (
+            <Truncate key={name} className="max-w-48 min-w-0">
+              {name}
+            </Truncate>
+          ))}
+        </span>
+      )}
     </span>
   );
 }
