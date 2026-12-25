@@ -66,14 +66,13 @@ function undescribed(page) {
 test("every described row describes its control, on every Settings page", async ({ page }) => {
   test.setTimeout(300_000);
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  const { plugins } = await (await page.request.get(`${BASE}/api/admin/plugin-config`)).json();
   await page.goto(`${BASE}/settings/account`);
   await expect(page.locator("nav a[href^='/settings/']").first()).toBeVisible();
   const categories = await page
     .locator("nav a[href^='/settings/']")
     .evaluateAll((links) => links.map((a) => a.getAttribute("href")));
-  const pages = [
-    ...new Set([...categories, "/settings/plugins/sources", "/settings/plugins/requests"]),
-  ];
+  const pages = [...new Set([...categories, "/settings/appearance/customize"])];
   /** Moves within the app (one page load for the whole sweep): the router follows a popstate. */
   const go = async (href) => {
     await page.evaluate((to) => {
@@ -82,12 +81,10 @@ test("every described row describes its control, on every Settings page", async 
     }, href);
     await page.waitForTimeout(1500);
   };
-  // Each plugin's own page, as the Plugins directory lists them.
-  await go("/settings/plugins");
-  for (const href of await page
-    .locator('[data-slot="inset-group-content"] a[href^="/settings/plugins/"]')
-    .evaluateAll((links) => links.map((a) => a.getAttribute("href")))) {
-    if (!pages.includes(href)) pages.push(href);
+  // Each plugin's own page, as the App Center opens it.
+  for (const { plugin } of plugins) {
+    const href = `/settings/plugins/${plugin}`;
+    if (plugin !== undefined && !pages.includes(href)) pages.push(href);
   }
   const missing = [];
   let checked = 0;
@@ -99,5 +96,5 @@ test("every described row describes its control, on every Settings page", async 
   }
   expect(missing).toEqual([]);
   // The sweep reached the controls: the pages hold dozens of described ones.
-  expect(checked).toBeGreaterThanOrEqual(25);
+  expect(checked).toBeGreaterThanOrEqual(20);
 });

@@ -85,7 +85,7 @@ export interface WslInternals {
 async function unavailable(settings: WslSettings): Promise<string | null> {
   const state = readState();
   if (state === null) {
-    return "the sandbox distro is not initialized: open Settings → Plugins → Windows Sandbox and use Initialize there";
+    return "the sandbox distro is not initialized: open Settings › Agent access › Advanced › Windows Sandbox and use Initialize there";
   }
   if (state.distro !== settings.distro) {
     return `the distro setting names ${settings.distro}, but ${state.distro} is the one initialized: initialize again`;

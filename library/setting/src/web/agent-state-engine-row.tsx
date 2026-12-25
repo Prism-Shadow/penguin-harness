@@ -1,5 +1,5 @@
 /**
- * Settings › Developer, the Git that keeps the versions of every Agent's Workbench (admin only, as
+ * Settings › Server, the Git that keeps the versions of every Agent's Workbench (admin only, as
  * the whole page is): Auto, gitoxide, or the Git installed on the server's computer.
  *
  * The server owns the choice (its `agent-state-history` group): it saves it, turns on the engine's

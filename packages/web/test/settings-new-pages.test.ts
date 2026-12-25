@@ -17,8 +17,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
-
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
 import type { MeResponse } from "@prismshadow/penguin-server/api";
