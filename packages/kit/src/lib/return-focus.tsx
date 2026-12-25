@@ -228,10 +228,7 @@ function back(from: Stand | null) {
 function backFromPopover(popover: Element | null) {
   const from = popover && origins.get(popover)?.()?.path[0]
   if (from?.isConnected && !from.closest("[inert]") && from.matches(FIELD)) return from
-  if (!mouse) return true
-  const at = document.activeElement
-  if (at instanceof HTMLElement && at.matches("[aria-haspopup]")) at.blur()
-  return false
+  return !mouse
 }
 
 type FocusRule = Exclude<Dialog.Popup.Props["finalFocus"], boolean | React.RefObject<HTMLElement | null> | undefined>
@@ -344,20 +341,17 @@ function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRu
   const isPageLeft = useMenuLeft()
   const latest = React.useRef(goal)
   latest.current = goal
-  const giveBack = React.useCallback(() => {
+  const handOn = React.useCallback(() => {
     const el = popup.current
     if (!el || isPageLeft()) return
-    fadesOut(el)
     const portal = el.closest(PORTAL)
-    // A field outside with a list under it goes on taking the key that is held in it.
-    if (portal?.contains(document.activeElement)) dropHeldKey()
     // After the commit: in it, the field of a window that an entry opens may get the focus.
     queueMicrotask(() => {
       if (isPageLeft() || (el.isConnected && !el.hasAttribute("data-closed"))) return
       const from = control.current
       const at = document.activeElement
       const isInside = !!portal?.contains(at)
-      if (!isInside && at !== from?.path[0] && taken()) return void (isDone.current = true)
+      if (!isInside && taken()) return void (isDone.current = true)
       const to = latest.current(used as Parameters<FocusRule>[0])
       if (to instanceof HTMLElement) to.focus({ preventScroll: true })
       // Drawn anew since, or none: Base UI knows the button, and gives it the focus once the popup has gone.
@@ -369,15 +363,20 @@ function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRu
       isDone.current = true
     })
   }, [popup, isPageLeft])
+  const giveBack = React.useCallback(() => {
+    const el = popup.current
+    if (!el || isPageLeft()) return
+    fadesOut(el)
+    // A field outside with a list under it goes on taking the key that is held in it.
+    if (el.closest(PORTAL)?.contains(document.activeElement)) dropHeldKey()
+    handOn()
+  }, [popup, isPageLeft, handOn])
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
-      <ClosingPopup {...props} open={state.open} {...{ popup, control, isDone, giveBack }} />
+      <ClosingPopup {...props} open={state.open} {...{ popup, control, isDone, giveBack, handOn }} />
     ),
-    finalFocus: ((by) => {
-      const el = popup.current
-      const isTaken = taken(el?.closest(PORTAL)) && document.activeElement !== control.current?.path[0]
-      return !isDone.current && !isTaken && latest.current(by)
-    }) as FocusRule,
+    finalFocus: ((by) =>
+      !isDone.current && !taken(popup.current?.closest(PORTAL)) && latest.current(by)) as FocusRule,
   }
 }
 
@@ -387,6 +386,7 @@ function ClosingPopup({
   control,
   isDone,
   giveBack,
+  handOn,
   onFocus,
   onKeyDownCapture,
   ...props
@@ -396,6 +396,7 @@ function ClosingPopup({
   control: React.RefObject<Stand | null>
   isDone: React.RefObject<boolean>
   giveBack: () => void
+  handOn: () => void
 }) {
   const wasOpen = React.useRef(false)
   React.useLayoutEffect(() => {
@@ -416,6 +417,8 @@ function ClosingPopup({
       {...props}
       onFocus={(event) => {
         find()
+        // Base UI fetches the focus back into a popup that has lost it, a frame later: closing by then.
+        if (!open) handOn()
         onFocus?.(event)
       }}
       onKeyDownCapture={(event) => {

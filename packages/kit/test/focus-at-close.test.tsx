@@ -306,6 +306,57 @@ describe("a popover", () => {
     expect(document.activeElement).toBe(by("opens"))
   })
 
+  it("leaves the focus where the page itself has put it, on its own button too", async () => {
+    function Page() {
+      const [isOpen, setOpen] = React.useState(false)
+      const was = React.useRef(false)
+      // As a group in App Center does it.
+      React.useEffect(() => {
+        if (was.current && !isOpen) by("opens").focus()
+        was.current = isOpen
+      }, [isOpen])
+      return (
+        <>
+          <button id="older">Older</button>
+          <Popover open={isOpen} onOpenChange={setOpen}>
+            <PopoverTrigger id="opens">Group</PopoverTrigger>
+            <PopoverContent>
+              <button id="inside">Alpha</button>
+            </PopoverContent>
+          </Popover>
+        </>
+      )
+    }
+    await React.act(async () => root.render(<Page />))
+    await mouse(by("opens"))
+    await vi.waitFor(async () => {
+      await settle()
+      expect(isInside()).toBe(true)
+    }, 4000)
+    await key("Escape")
+    expect(document.activeElement).toBe(by("opens"))
+    await vi.waitFor(async () => {
+      await settle()
+      expect(popup()).toBeNull()
+    }, 4000)
+    expect(document.activeElement).toBe(by("opens"))
+  })
+
+  it("hands the focus on again when it comes back into the closing popover", async () => {
+    await open("popover", keyboard, "older")
+    const content = document.querySelector<HTMLElement>('[data-slot="popover-content"]')!
+    await key("Escape")
+    // Base UI does that a frame after a control inside has lost the focus by being drawn anew.
+    await React.act(async () => content.focus())
+    expect(popup(), "it still fades").not.toBeNull()
+    expect(document.activeElement).toBe(by("opens"))
+    await vi.waitFor(async () => {
+      await settle()
+      expect(popup()).toBeNull()
+    }, 4000)
+    expect(document.activeElement).toBe(by("opens"))
+  })
+
   it("closed by a press lets the next Escape through", async () => {
     await open("popover", mouse, "message")
     await mouse(by("opens"))
