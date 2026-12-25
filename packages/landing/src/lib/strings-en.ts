@@ -206,7 +206,7 @@ export const en: Strings = {
   evolution: {
     title: "Recorded RSI Loops",
     subtitle: [
-      "Turn on Self-Evolution Mode in a conversation and give the agent a real task.",
+      "Turn on RSI Loop in a conversation and give the agent a real task.",
       "It scores its first answer, improves it round by round and keeps what worked as a lesson.",
     ],
     cases: {
@@ -216,7 +216,7 @@ export const en: Strings = {
       "day-trip": { title: "Day trip by train", scene: "The cheapest trains to two towns" },
     },
     casesLabel: "Choose a case",
-    mode: "Self-Evolution Mode",
+    mode: "RSI Loop",
     replayLabel: "Replay of a run",
     runTime: "Real run time",
     firstAnswer: "First answer",
@@ -227,7 +227,7 @@ export const en: Strings = {
     recorded:
       "A replay of a real run. Waits are shortened and tool calls left out; every word and score is as it was.",
     safer:
-      "Improving is safer, too: a lesson that makes another task worse is not kept, and Self-Evolution Mode does not change permissions.",
+      "Improving is safer, too: a lesson that makes another task worse is not kept, and RSI Loop does not change permissions.",
     acceptance: (passed, total) =>
       `The delivered bot passed ${passed} of ${total} check conversations. The agent never saw them.`,
     pause: "Pause",
