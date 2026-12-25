@@ -25,7 +25,6 @@ const kit = path.resolve(site, "../kit/src")
 const drawings = {
   "src/site/brand-mark.tsx": [1, "renders the Simple Icons path it is given"],
   "src/examples/icon-set.tsx": [1, "a theme's own plus glyph, the point of the demo"],
-  "src/examples/chart-tooltip.tsx": [3, "hand-drawn arrows that annotate the tooltip"],
   "src/site/motion-viz.tsx": [1, "the easing-curve chart"],
 }
 
