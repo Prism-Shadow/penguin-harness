@@ -400,6 +400,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   return {
     ...scope,
     folder,
+    refusedForFolder,
     onSend,
     onSwitchModel,
     onHandoff,

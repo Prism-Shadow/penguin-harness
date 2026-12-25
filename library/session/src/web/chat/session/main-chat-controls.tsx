@@ -37,6 +37,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     applySessionRow,
     applyTurnThinkingLevel,
     onRetry,
+    refusedForFolder,
   } = scope;
 
   // The Sandbox card was saved: the open Session's view (switch, presets) is read again, so the
@@ -58,7 +59,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
   // the compaction itself runs asynchronously, so a true here means "started", not
   // "finished" — the outcome only shows up on the stream (see the staged-switch watcher).
   // false means the server refused it (409 while a task runs / nothing to compact / …) and
-  // the reason has already been surfaced as a toast.
+  // the reason has already been said: in a toast, or by the line for a folder that is gone.
   const runCompaction = useCallback(async (): Promise<boolean> => {
     if (!selected) return false;
     try {
@@ -67,10 +68,12 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       await syncHealedSessionId(selected.sessionId, res.sessionId);
       return true;
     } catch (e) {
-      toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
+      if (!refusedForFolder(e)) {
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
+      }
       return false;
     }
-  }, [selected, syncHealedSessionId]);
+  }, [selected, syncHealedSessionId, refusedForFolder]);
 
   // The composer's /compact command: unchanged behavior (fire it, errors land as a toast).
   const onCompact = useCallback(async () => {
@@ -229,7 +232,9 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     } catch (e) {
       // The codes that take a model name are about the model the Session is on (its loader's
       // missing credential); a refusal of the target names it in its own message.
-      toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
+      if (!refusedForFolder(e)) {
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
+      }
     } finally {
       setModelSwitchPosting(false);
       setModelSwitchAsk(null);
@@ -242,6 +247,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     applySessionRow,
     syncHealedSessionId,
     resendOn,
+    refusedForFolder,
   ]);
 
   // The Session row (model badge, context window, window notice, header price) follows the
