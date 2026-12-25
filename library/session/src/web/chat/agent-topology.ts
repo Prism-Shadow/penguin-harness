@@ -1,7 +1,6 @@
 /**
  * Subagent topology of one Task: pure extraction, no React/DOM (unit-tested in
- * test/agent-topology.test.ts; rendering lives in agent-topology-view.tsx — same split as the
- * usage charts' chart-geom.ts / chart-svg.tsx).
+ * test/agent-topology.test.ts; agent-topology-view.tsx draws it).
  *
  * Extraction walks a single Task's slice of the main model — by default the most recent
  * Task that REFERENCES A SUBAGENT (task boundaries from the "starts a new Task" predicate
@@ -139,8 +138,8 @@ export function agentIdFromRunSubagentArgs(argsJson: string): string | null {
 /**
  * The model-written `description` argument of run_subagent — one sentence saying what this
  * child was spawned to do. It is the only human-readable statement of a subagent's purpose
- * (the agent name says who, not what), so the graph renders it as each node's second line and
- * repeats it untruncated in the node tooltip. Optional: a model may omit it, and
+ * (the agent name says who, not what), so its row in the tree says it after the name, or as the
+ * name where several subagents share one. Optional: a model may omit it, and
  * `call_description: false` removes the property from the schema entirely — both read as null.
  */
 export function descriptionFromRunSubagentArgs(argsJson: string): string | null {
