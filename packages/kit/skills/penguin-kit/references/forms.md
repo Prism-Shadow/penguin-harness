@@ -338,6 +338,8 @@ const items = [
 </Select>
 ```
 
+As it closes, the focus goes to its own trigger. For a picker beside a message box use a [Popover](overlays.md#popover), which gives it back to the box.
+
 ### Composition
 
 Use the following composition to build a `Select`:
