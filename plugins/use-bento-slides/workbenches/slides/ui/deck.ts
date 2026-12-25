@@ -684,7 +684,7 @@ function listen() {
     // What changed while the stream was down was never announced: look again.
     void refreshDecks();
     const o = current();
-    if (o) void fileChanged(o).then(() => unsaved(o).length > 0 && saveNow(o));
+    if (o) void fileChanged(o).then(() => (unsaved(o).length > 0 ? saveNow(o) : undefined));
   };
   events.addEventListener("decks", (event) => {
     const { changed, removed, rev } = JSON.parse(event.data) as {
