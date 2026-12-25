@@ -1,30 +1,34 @@
 /**
- * One provider beside the Models page's list: its mark, name and key, what can be done with it, the
- * way to connect it while it has no key, and its models.
+ * One provider beside the Models page's list: its mark, its name and how many models it has, with
+ * the star and the "…" menu at the end; then one quiet row about its connection; then its models.
  *
- * Its actions stand in one order (group-header.ts): the balance once it is known, "Connected" and
- * its menu where the provider signs in, the speed test, then the "…" menu with the rest.
+ * The row is the way to connect it while it has no key (provider-connect.tsx). Afterwards it is the
+ * key by its mask, the balance once it is known, and what changes the connection: "Connected" and
+ * its menu where the provider signs in, its settings everywhere else.
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
 import {
-  Badge,
   Button,
   Empty,
   EmptyContent,
   EmptyHeader,
   EmptyTitle,
-  InsetGroup,
-  InsetGroupAction,
-  InsetGroupContent,
-  InsetGroupDescription,
-  InsetGroupHeader,
-  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
+  PageHeader,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderMedia,
+  PageHeaderTitle,
   Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  Truncate,
 } from "@prismshadow/penguin-kit";
 import { PlusIcon, StarIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -59,11 +63,12 @@ export function ProviderPane({
   answered,
   favourite,
   onFavourite,
-  speedTest,
+  onStopSpeedTest,
   balance,
   connection,
   menu,
   connect,
+  onChangeKey,
   table,
   onAddModel,
   onAddPresets,
@@ -76,14 +81,16 @@ export function ProviderPane({
   answered: boolean;
   favourite: boolean;
   onFavourite: () => void;
-  /** Starts, and while it runs stops, the speed test; absent for a member, or with nothing to test. */
-  speedTest?: { running: boolean; disabled: boolean; onClick: () => void } | undefined;
+  /** While its speed test runs: stops it. The "…" menu starts one. */
+  onStopSpeedTest?: { disabled: boolean; onClick: () => void } | undefined;
   balance?: ReactNode;
   connection?: ReactNode;
   /** The "…" menu. */
   menu: ReactNode;
   /** The way to connect it; absent once it can be used, and for a member. */
   connect?: ReactNode;
+  /** Opens its settings from the key's row; absent for a member. */
+  onChangeKey?: (() => void) | undefined;
   table: ReactNode;
   /** Adds a model by hand, where the provider takes them. */
   onAddModel?: (() => void) | undefined;
@@ -103,78 +110,84 @@ export function ProviderPane({
   const verb = favourite ? S.models.unpinGroup : S.models.pinGroup;
   return (
     <section data-provider={provider.id} className="flex flex-col gap-4">
-      <InsetGroupHeader>
-        <div>
-          <InsetGroupLabel
-            ref={heading}
-            tabIndex={-1}
-            className="flex flex-wrap items-center gap-2 outline-none"
-          >
-            <ProviderMark id={provider.id} label={provider.label} />
-            <Truncate>{provider.label}</Truncate>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    data-pin=""
-                    aria-pressed={favourite}
-                    aria-label={`${S.models.pinGroup} ${provider.label}`}
-                    onClick={onFavourite}
-                  />
-                }
-              >
-                <StarIcon className={favourite ? "fill-current" : "fill-transparent"} />
-              </TooltipTrigger>
-              <TooltipContent>{verb}</TooltipContent>
-            </Tooltip>
-            {provider.recommended && <Badge variant="outline">{S.models.recommendedGroup}</Badge>}
-          </InsetGroupLabel>
-          {/* What connects it, right under the heading, says that it isn't yet. */}
-          {!connect && (
-            <InsetGroupDescription>{keyLine(rows, group, answered)}</InsetGroupDescription>
-          )}
-        </div>
-        <InsetGroupAction>
-          {balance}
-          {connection}
-          {speedTest && (
+      <PageHeader size="md">
+        <PageHeaderMedia className="self-center">
+          <ProviderMark plain id={provider.id} label={provider.label} className="size-8" />
+        </PageHeaderMedia>
+        <PageHeaderContent>
+          <PageHeaderTitle ref={heading} tabIndex={-1} render={<h2 />} className="outline-none">
+            {provider.label}
+          </PageHeaderTitle>
+          <PageHeaderDescription render={<MetaLine />}>
+            <MetaLineItem>{S.models.modelCount(rows.length)}</MetaLineItem>
+            {provider.recommended && <MetaLineItem>{S.models.recommendedGroup}</MetaLineItem>}
+          </PageHeaderDescription>
+        </PageHeaderContent>
+        <div className="flex items-center gap-1">
+          {onStopSpeedTest && (
             <Button
               size="sm"
               variant="outline"
-              disabled={speedTest.disabled}
-              onClick={speedTest.onClick}
+              disabled={onStopSpeedTest.disabled}
+              onClick={onStopSpeedTest.onClick}
             >
-              {speedTest.running && <Spinner />}
-              {speedTest.running ? S.models.speedTestStop : S.models.speedTest}
+              <Spinner />
+              {S.models.speedTestStop}
             </Button>
           )}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  data-pin=""
+                  aria-pressed={favourite}
+                  aria-label={`${S.models.pinGroup} ${provider.label}`}
+                  onClick={onFavourite}
+                />
+              }
+            >
+              <StarIcon className={favourite ? "fill-current" : "fill-transparent"} />
+            </TooltipTrigger>
+            <TooltipContent>{verb}</TooltipContent>
+          </Tooltip>
           {menu}
-        </InsetGroupAction>
-      </InsetGroupHeader>
-      {connect}
-      <InsetGroup>
-        {rows.length > 0 ? (
-          table
-        ) : (
-          <InsetGroupContent>
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{S.models.groupEmptyHint}</EmptyTitle>
-              </EmptyHeader>
-              {(onAddPresets ?? onAddModel) && (
-                <EmptyContent>
-                  <Button size="sm" variant="outline" onClick={onAddPresets ?? onAddModel}>
-                    <PlusIcon />
-                    {onAddPresets ? S.models.addPresets : S.models.addToGroup}
-                  </Button>
-                </EmptyContent>
-              )}
-            </Empty>
-          </InsetGroupContent>
-        )}
-      </InsetGroup>
+        </div>
+      </PageHeader>
+      {connect || (
+        <Item variant="muted">
+          <ItemContent>
+            <ItemTitle>{keyLine(rows, group, answered)}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            {balance}
+            {connection ||
+              (onChangeKey && (
+                <Button size="sm" variant="outline" onClick={onChangeKey}>
+                  {group?.apiKeyMasked ? S.models.changeKey : S.models.groupSettingsEntry}
+                </Button>
+              ))}
+          </ItemActions>
+        </Item>
+      )}
+      {rows.length > 0 ? (
+        table
+      ) : (
+        <Empty>
+          <EmptyHeader>
+            <EmptyTitle>{S.models.groupEmptyHint}</EmptyTitle>
+          </EmptyHeader>
+          {(onAddPresets ?? onAddModel) && (
+            <EmptyContent>
+              <Button size="sm" variant="outline" onClick={onAddPresets ?? onAddModel}>
+                <PlusIcon />
+                {onAddPresets ? S.models.addPresets : S.models.addToGroup}
+              </Button>
+            </EmptyContent>
+          )}
+        </Empty>
+      )}
     </section>
   );
 }

@@ -21,7 +21,7 @@ In the sidebar, select **Models**. Models are listed in groups, one per provider
 - **Open and close groups.** Select a group's header to open or close it. On your first visit all groups are closed. The browser remembers which groups you opened, per Project.
 - **Reorder groups.** Drag a group's header to move it. The order is saved in this browser, per Project, and the model picker in the chat uses the same order. Dragging is not available on touch screens or while searching.
 - **Search.** Type in **Search models: id / name / provider** to show only the matching models. While you search, every matching group is open.
-- **Order within a group.** A group lists its models by price, low to high. The price compared is the one billed right now, after a running promotion or off-peak rate, weighted as 85% cache hits, 10% cache misses (cache writes) and 5% output. Free models come first, models without a price come last, and equal prices are ordered by name. To change it, select the gear at the end of the group's header and choose **Price (low to high)**, **Price (high to low)** or **Name (A→Z)**; the current choice is checked. Each group keeps its own order, saved in this browser. Search results follow it; the order of the groups and the model picker in the chat do not change.
+- **Order within a group.** A group is divided by what its models are for: chat, image generation, text to speech, video generation and so on. In each part the newest come first: a line of models runs from the highest version in its names down, and the lines follow the built-in catalog. To change it, select “…” at the end of the group's header and choose **Newest first**, **Price (low to high)**, **Price (high to low)** or **Name (A→Z)**. The price orders compare the price billed right now, after a running promotion or off-peak rate, weighted as 85% cache hits, 10% cache misses (cache writes) and 5% output. Models without a price always come last, and equal prices are ordered by name. In the menu, the current choice is checked. Each group keeps its own order, saved in this browser. Search results follow it; the order of the groups and the model picker in the chat do not change.
 
 Each model card shows the model's display name, tags, context window, prices, key status, and the Tokens the model has used so far.
 
@@ -30,7 +30,7 @@ Each model card shows the model's display name, tags, context window, prices, ke
 | **Default** | The Project's default model |
 | **Vision** | The model accepts images |
 | **Audio** | The model hears audio clips from the chat input. The model picker shows it too |
-| **Proxy vision** | The model reads images for models without vision |
+| **Vision model** | The model reads images for models without vision |
 | **Fast** | Fast mode is on |
 | **Free** | All three prices are 0 |
 | **N% off** | A promotion or an off-peak rate currently applies; see [Prices and promotions](#prices-and-promotions) |

@@ -3179,15 +3179,38 @@ export const en: Strings = {
     allMatches: "All results",
     /** The table's columns. */
     columns: {
-      model: "Model",
-      abilities: "Abilities",
+      reads: "Also reads",
       context: "Context",
       used: "Tokens used",
       speed: "Speed",
-      input: "Input",
+      price: "Input / output per 1M Tokens",
     },
-    perMillion: "per 1M Tokens",
+    kinds: {
+      chat: "Chat",
+      image: "Image generation",
+      speech: "Text to speech",
+      video: "Video generation",
+      transcription: "Speech recognition",
+      web: "Web search and reading",
+      other: "Other",
+    },
+    preview: "Preview",
     priceUnknown: "Price unknown",
+    facts: {
+      handles: "Input and output",
+      price: "Price per 1M Tokens",
+      context: "Context",
+      maxOutput: "Max output",
+      unknown: "Unknown",
+      listPrice: (figures: string) => `List price ${figures}`,
+      cacheHit: (price: string) => `Cache hits ${price}`,
+      used: (tokens: string) => `${tokens} Tokens used so far`,
+      ownCap: (tokens: string) => `Set to at most ${tokens} a request`,
+    },
+    useAs: "Use as",
+    useAsDefault: "Set as default",
+    useAsVision: "Use",
+    advanced: "Key, address and advanced settings",
     /** The provider's key by its mask, under its name. */
     keyLine: (mask: string, from?: string): string =>
       `API key ${mask}${from === undefined ? "" : `, ${from}`}`,
@@ -3195,7 +3218,12 @@ export const en: Strings = {
     keysPerModel: "Keys are set on its models",
     /** A row whose key is its own, not its provider's. */
     ownKey: "Own key",
-    account: (label: string): string => `${label} account`,
+    connectByKey: "Enter an API key to use it",
+    connectBySignIn: (label: string): string => `Sign in to ${label} to use it`,
+    connectOrKey: "Or enter an API key",
+    pasteKey: "Paste the key",
+    getKey: "Get a key",
+    changeKey: "Change key",
     signInAction: "Sign in",
     signInHint: "Signing in fetches the key",
     apiKeyRequired: "Enter an API key.",
@@ -3287,6 +3315,7 @@ export const en: Strings = {
     searchPlaceholder: "Search models",
     searchLabel: "Search models or providers",
     noSearchResults: "No matching models",
+    syncCount: (n: number): string => (n === 1 ? "Add 1 new model" : `Add ${n} new models`),
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
       "Adds only the built-in presets this Project lacks; the models already here, the models you added yourself, provider settings and API keys are left as they are",
@@ -3463,7 +3492,7 @@ export const en: Strings = {
     recommendedGroup: "Recommended",
     pinGroup: "Add to favorites",
     unpinGroup: "Remove from favorites",
-    foldedGroups: (n: number): string => (n === 1 ? "1 more provider" : `${n} more providers`),
+    foldedGroups: (n: number): string => `${n} more`,
     discountBadge: (pct: number): string => `${pct}% off`,
     discountTitle: (pct: number): string => `Promotion: ${pct}% off the list price`,
     offPeakTitle: (pct: number, peak: PeakWindows): string => {
@@ -3479,7 +3508,7 @@ export const en: Strings = {
       const hours = peak.hours.map(([from, to]) => `${clock(from)}–${clock(to)}`).join(" and ");
       return `Off-peak rate: ${pct}% off list. Peak hours bill at list price — ${hours} Beijing time, ${days}`;
     },
-    visionModelBadge: "Proxy vision",
+    visionModelBadge: "Vision model",
     usedTokens: (v: string) => `${v} tokens`,
     /** A model card's meta line: the context window, then the price billed now, each labelled. */
     cardContext: (v: string) => `${v} context`,
@@ -3541,6 +3570,7 @@ export const en: Strings = {
     groupMenuTitle: (sort: string): string => `Settings · Sort: ${sort}`,
     sortHeading: "Sort",
     sortModes: {
+      newest: "Newest first",
       "price-asc": "Price (low to high)",
       "price-desc": "Price (high to low)",
       name: "Name (A→Z)",

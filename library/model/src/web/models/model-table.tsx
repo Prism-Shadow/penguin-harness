@@ -1,30 +1,30 @@
 /**
- * The models of one provider, as a kit `Table` in an `InsetGroup`: a row per model, its columns what
- * models are chosen by, so two of them compare at a glance.
+ * The models of one provider as the page's list: a kit `Table` in parts, one for each thing models
+ * are for (model-kinds.ts), or one for each provider while a search runs. The columns are what
+ * models are chosen by, so two of them compare at a glance, and are named once, over the first part.
  *
  * - The name opens the model's dialog and covers its row (`TableRowButton`). Its maker's mark stands
  *   before it only where the rows' marks differ (OpenRouter), as one mark on every row says nothing.
- *   After it stand what the Project uses the model for and what lowers its price today.
- * - Abilities, the context window, the lifetime Tokens, and the input and output price billed right
- *   now; every bucket of the price is its hover note. A speed test adds its readings as a column.
- * - The key belongs to the provider, so a row speaks of one only where it differs: a key of its own,
- *   or none that reaches it. A model without a key is quiet, as it can't be used yet.
+ *   After it stand, as quiet words, "Preview", what the Project uses the model for, and a key of its
+ *   own, or none that reaches it while its provider has one.
+ * - What it reads besides text, the context window, the lifetime Tokens once there are some, and the
+ *   price billed right now for what goes in and what comes out, with what it saves before it. Every
+ *   bucket of the price is its hover note. A speed test adds its readings as a column.
  * - A model id its provider cannot route has the warning and the way out in a row under it.
  *
- * A column gives way to the table's own width: first the Tokens, then the context, then the
- * abilities, and with these the two prices share a column. The dialog has them all. A long name takes
- * a second line, as models of one family differ at its end.
+ * In a table too narrow for the columns a row has two lines: the name over what it reads, the
+ * context over the price. The Tokens are then in the model's dialog alone.
  */
 import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
 import {
-  Badge,
   Button,
-  InsetGroupContent,
+  Modalities,
   Spinner,
   Table,
   TableBody,
   TableCell,
+  TableGroupHead,
   TableHead,
   TableHeader,
   TableRow,
@@ -46,19 +46,15 @@ import {
   MENU_KEY,
   S,
   ThingMenu,
-  cardPriceSlot,
   copyAndSay,
-  discountedPrice,
-  isFreeModel,
   modelTags,
-  type CardPriceSlot,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
 import { ModelMark, oneMark } from "../brand-mark";
-import { cardPrice, cardPriceNote, cardPriceText } from "./card-price";
 import { inheritedConnection, rowKey } from "./connection";
+import { modelReads, previewName } from "./model-kinds";
+import { Price, rowPrice } from "./model-price";
 import { canUse, modelLabelOf, unroutableFix, type RowState } from "./models-page";
-import { tagRoom } from "./tag-room";
 import { formatLatency, tpsTone, ttftTone, type SpeedResult, type SpeedTone } from "./speed-test";
 
 export type SpeedReading = SpeedResult | "pending";
@@ -69,11 +65,20 @@ export interface ModelRowFacts {
   isVisionModel: boolean;
   /** The bindings this model is chosen for, by name. */
   inUse: readonly string[];
-  /** Those a tool model can serve, by name: what it is able to do. */
-  serves: readonly string[];
   speed?: SpeedReading | undefined;
   /** Lifetime Tokens spent on it; absent for a model that has never run. */
   usedTokens?: number | undefined;
+}
+
+/** A part of the table, with its heading. */
+export interface ModelTablePart {
+  id: string;
+  title: ReactNode;
+  rows: readonly RowState[];
+  /** The provider's stored connection: what a row's blank fields follow. */
+  group: ProviderConnectionDto | undefined;
+  /** The provider's server has answered (canUse). */
+  answered?: boolean;
 }
 
 /** A speed reading's tone, on its icon: the figure stays quiet ink, readable in every tone. */
@@ -83,37 +88,21 @@ const TONE: Record<SpeedTone, string> = {
   red: "text-destructive",
 };
 
-/** The tags that say what a model is used for: they stand as words at every width. */
-const USED_FOR = ["default", "inUse", "visionModel"];
-
-/** Where a column leaves (see the header); a head and its cells share the word. */
-const AT = {
-  /** First, as a name needs its line more. */
-  abilities: "@max-xl/models:hidden",
-  context: "@max-lg/models:hidden",
-  used: "@max-2xl/models:hidden",
-  /** A price's unit, and its short form where two heads have no room for it. */
-  unit: "@max-sm/models:hidden",
-  shortUnit: "@sm/models:hidden",
-  /** There the prices stand closer, for the name's sake. */
-  close: "@max-sm/models:ps-1",
-} as const;
+/** Where the columns fold into two lines a row, and what stands only there. */
+const WIDE = "@max-xl/models:hidden";
+const NARROW = "@xl/models:hidden";
+/** The Tokens go before the others, for the name's sake. */
+const WIDER = "@max-2xl/models:hidden";
 
 export function ModelTable({
-  rows,
-  group,
-  answered = false,
+  parts,
   factsOf,
   currency,
   hourTick,
   onOpen,
   onMoveToCustom,
 }: {
-  rows: readonly RowState[];
-  /** The provider's stored connection: what a row's blank fields follow. */
-  group: ProviderConnectionDto | undefined;
-  /** The provider's server has answered (canUse). */
-  answered?: boolean;
+  parts: readonly ModelTablePart[];
   factsOf: (row: RowState) => ModelRowFacts;
   currency: Currency;
   /** Bumped on the hour: the cue to read a time-of-day price again. */
@@ -122,73 +111,59 @@ export function ModelTable({
   /** Opens the dialog with the row already moved to Custom; absent for a member. */
   onMoveToCustom?: ((row: RowState) => void) | undefined;
 }) {
-  const facts = rows.map(factsOf);
+  const shown = parts.map((part) => ({ ...part, facts: part.rows.map(factsOf) }));
+  const facts = shown.flatMap((part) => part.facts);
   const speed = facts.some((f) => f.speed !== undefined);
-  const used = facts.some((f) => (f.usedTokens ?? 0) > 0);
+  // Beside the readings of a speed test there is no room for both.
+  const used = !speed && facts.some((f) => (f.usedTokens ?? 0) > 0);
   const marks = useMemo(
     () =>
       !oneMark(
-        rows.map((r) => ({
-          provider: r.provider,
-          modelId: r.modelId,
-          name: modelLabelOf(r.displayName, r.modelId),
-        })),
+        parts
+          .flatMap((part) => part.rows)
+          .map((r) => ({
+            provider: r.provider,
+            modelId: r.modelId,
+            name: modelLabelOf(r.displayName, r.modelId),
+          })),
       ),
-    [rows],
+    [parts],
   );
-  // Only a tool model's abilities arrive after the table.
-  const tools = rows.some((r) => r.chatEligible === false);
-  /** What the columns after the name take in a table of `rem`, by the widths of AT. */
-  const taken = (rem: number) =>
-    (rem >= 36 ? (tools ? 8.5 : 5) : 0) +
-    (rem >= 32 ? 3.6 : 0) +
-    (used && rem >= 42 ? 5 : 0) +
-    (speed ? 7 : 0) +
-    11.8;
-  const unit = (
-    <>
-      <span className={cn("block text-xs", AT.unit)}>{S.models.perMillion}</span>
-      <span className={cn("block text-xs", AT.shortUnit)}>{S.models.priceUnitShort}</span>
-    </>
-  );
+  const columns = 4 + Number(used) + Number(speed);
   return (
-    <InsetGroupContent>
-      <div className="@container/models">
-        <Table getScrollLabel={() => S.models.title}>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{S.models.columns.model}</TableHead>
-              {/* What a tool model is for arrives after the table: its room is there from the start. */}
-              <TableHead className={cn(tools && "@xl/models:min-w-30", AT.abilities)}>
-                {S.models.columns.abilities}
-              </TableHead>
-              <TableHead className={cn("text-end", AT.context)}>
-                {S.models.columns.context}
-              </TableHead>
-              {used && (
-                <TableHead className={cn("text-end", AT.used)}>{S.models.columns.used}</TableHead>
-              )}
-              {speed && <TableHead className="text-end">{S.models.columns.speed}</TableHead>}
-              <TableHead className={cn("text-end", AT.close)}>
-                {S.models.columns.input}
-                {unit}
-              </TableHead>
-              <TableHead className={cn("text-end", AT.close)}>
-                {S.models.bucketOutput}
-                {unit}
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row, i) => (
+    <div className="@container/models">
+      <Table size="lg" getScrollLabel={() => S.models.title}>
+        <TableHeader>
+          <TableRow>
+            <TableGroupHead>{shown[0]?.title}</TableGroupHead>
+            <TableHead className={cn("min-w-22", WIDE)}>{S.models.columns.reads}</TableHead>
+            <TableHead className={cn("min-w-16 text-end", WIDE)}>
+              {S.models.columns.context}
+            </TableHead>
+            {used && (
+              <TableHead className={cn("text-end", WIDER)}>{S.models.columns.used}</TableHead>
+            )}
+            {speed && (
+              <TableHead className={cn("text-end", WIDE)}>{S.models.columns.speed}</TableHead>
+            )}
+            <TableHead className="text-end @xl/models:min-w-52">{S.models.columns.price}</TableHead>
+          </TableRow>
+        </TableHeader>
+        {shown.map((part, at) => (
+          <TableBody key={part.id} data-part={part.id}>
+            {at > 0 && (
+              <TableRow>
+                <TableGroupHead colSpan={columns}>{part.title}</TableGroupHead>
+              </TableRow>
+            )}
+            {part.rows.map((row, i) => (
               <ModelTableRow
                 key={`${row.provider}:${row.modelId}`}
                 row={row}
-                group={group}
-                answered={answered}
-                facts={facts[i]!}
-                columns={5 + Number(used) + Number(speed)}
-                taken={taken}
+                group={part.group}
+                answered={part.answered ?? false}
+                facts={part.facts[i]!}
+                columns={columns}
                 used={used}
                 speed={speed}
                 mark={marks}
@@ -199,9 +174,9 @@ export function ModelTable({
               />
             ))}
           </TableBody>
-        </Table>
-      </div>
-    </InsetGroupContent>
+        ))}
+      </Table>
+    </div>
   );
 }
 
@@ -211,7 +186,6 @@ function ModelTableRow({
   answered,
   facts,
   columns,
-  taken,
   used,
   speed,
   mark,
@@ -225,8 +199,6 @@ function ModelTableRow({
   answered: boolean;
   facts: ModelRowFacts;
   columns: number;
-  /** The room they take beside the name (tag-room.ts). */
-  taken: (rem: number) => number;
   used: boolean;
   speed: boolean;
   mark: boolean;
@@ -235,7 +207,8 @@ function ModelTableRow({
   onOpen: (row: RowState) => void;
   onMoveToCustom?: ((row: RowState) => void) | undefined;
 }) {
-  const name = modelLabelOf(row.displayName, row.modelId);
+  const label = modelLabelOf(row.displayName, row.modelId);
+  const { name, preview } = previewName(label);
   /** Saved before such an id was refused: every other sign of it is a request that fails. */
   const fix = unroutableFix(
     row.provider,
@@ -244,44 +217,11 @@ function ModelTableRow({
       (inheritedConnection(row.provider, row.modelId, group).clientType ?? ""),
   );
   const key = rowKey(row, group);
-  const usable = canUse(row, group, answered);
-  const discount = useMemo(() => discountedPrice(row), [row, hourTick]);
-  const priced = Boolean(row.cacheRead || row.cacheWrite || row.output);
-  // What the seller bills right now; the stored numbers are the list price.
-  const shown = discount
-    ? discount.billed
-    : {
-        cacheRead: Number(row.cacheRead || "0"),
-        cacheWrite: Number(row.cacheWrite || "0"),
-        output: Number(row.output || "0"),
-        ...row.modalityPrices,
-      };
-  const price = (bucket: "cacheRead" | "cacheWrite" | "output") =>
-    cardPriceText(cardPriceSlot(shown, bucket), currency);
-  const free = isFreeModel(row);
-  const cells = {
-    input: <Price slot={cardPriceSlot(shown, "cacheWrite")} currency={currency} />,
-    output: <Price slot={cardPriceSlot(shown, "output")} currency={currency} />,
-  };
-  const modalityNote =
-    row.modalityPrices !== undefined ? cardPriceNote(shown, currency) : undefined;
-  const tags = modelTags({
-    isDefault: facts.isDefault,
-    inUse: facts.inUse,
-    // A tool model's image input is no chat ability.
-    vision: row.vision && row.chatEligible !== false,
-    audio: row.audioInput === true && row.chatEligible !== false,
-    isVisionModel: facts.isVisionModel,
-    fastMode: row.fastMode,
-    // Its price column says so.
-    free: false,
-    discount,
-  });
-  const abilities = tags.filter((t) => ["vision", "audio", "fastMode"].includes(t.key));
-  const standing = tags.filter((t) => !abilities.includes(t));
+  const price = useMemo(() => rowPrice(row, currency), [row, currency, hourTick]);
+  const reads = modelReads(row).filter((kind) => kind !== "text");
 
-  // A word with a hover note lies over the row's button, or the pointer never reaches it. A press on
-  // it opens the row all the same, and the focus is on the name again once the dialog closes.
+  // Words with a hover note lie over the row's button, or the pointer never reaches them. A press on
+  // them opens the row all the same, and the focus is on the name again once the dialog closes.
   const button = useRef<HTMLButtonElement>(null);
   const noted = {
     className: "relative cursor-default",
@@ -303,41 +243,26 @@ function ModelTableRow({
       <TooltipContent className="whitespace-pre-line">{text}</TooltipContent>
     </Tooltip>
   );
-  const badge = (id: string, label: ReactNode, title?: string, filled = false) => {
-    const variant = filled ? ("secondary" as const) : ("outline" as const);
-    return title === undefined ? (
-      <Badge key={id} variant={variant}>
-        {label}
-      </Badge>
-    ) : (
-      <Tooltip key={id}>
-        <TooltipTrigger {...noted} render={<Badge variant={variant} />}>
-          {label}
-        </TooltipTrigger>
-        <TooltipContent className="whitespace-pre-line">{title}</TooltipContent>
-      </Tooltip>
-    );
-  };
-  /** What stands after its name: which model is used for what, then the smaller things. */
-  const after: { id: string; label: string; title?: string | undefined; filled?: boolean }[] =
-    standing.map((t) => ({
-      id: t.key,
-      label: t.label,
-      title: t.title,
-      filled: t.tone === "info",
-    }));
-  if (key.source === "model") after.push({ id: "key", label: S.models.ownKey, title: key.masked });
-  else if (!usable && group?.apiKeyMasked) after.push({ id: "key", label: S.models.noKey });
-  const jobs = after.filter((t) => USED_FOR.includes(t.id));
-  const small = after.filter((t) => !USED_FOR.includes(t.id));
-  const smallWords = small.map((t) => t.label);
-  const room = tagRoom(name, [...jobs.map((t) => t.label), ...smallWords], {
-    columns: taken,
-    mark,
-  });
-  const priceNote = `${S.models.cardPriceTitle(price("cacheRead"), price("cacheWrite"), price("output"))}${
-    modalityNote === undefined ? "" : `\n${modalityNote}`
-  }`;
+  /** What stands after its name: what it is used for, then what is its own. */
+  const words: { id: string; label: string; title?: string | undefined }[] = [
+    ...(preview ? [{ id: "preview", label: S.models.preview }] : []),
+    // What it reads and what it costs have columns of their own.
+    ...modelTags({
+      isDefault: facts.isDefault,
+      inUse: facts.inUse,
+      vision: false,
+      isVisionModel: facts.isVisionModel,
+      fastMode: row.fastMode,
+      free: false,
+    }).map((tag) => ({ id: tag.key, label: tag.label, title: tag.title })),
+  ];
+  if (key.source === "model") words.push({ id: "key", label: S.models.ownKey, title: key.masked });
+  else if (group?.apiKeyMasked && !canUse(row, group, answered)) {
+    words.push({ id: "key", label: S.models.noKey });
+  }
+  const context = row.contextWindow ? formatTokenCount(Number(row.contextWindow)) : undefined;
+  const tiles = <Modalities kinds={reads} {...noted} />;
+  const reading = <Speed row={row} speed={facts.speed} note={note} />;
 
   return (
     <>
@@ -360,87 +285,73 @@ function ModelTableRow({
             onSelect: () => void copyAndSay(row.modelId),
           },
         ]}
-        render={<TableRow data-model={`${row.provider}/${row.modelId}`} />}
+        render={
+          <TableRow
+            data-model={`${row.provider}/${row.modelId}`}
+            // The warning under it belongs to it: no rule between the two.
+            className={fix === null ? undefined : "*:shadow-none"}
+          />
+        }
       >
         {/* The name takes what the other columns leave, on as many lines as it needs there. */}
-        <TableCell className="w-full max-w-0 min-w-36 whitespace-normal">
-          <div className="flex items-center gap-2">
-            {mark && <ModelMark provider={row.provider} modelId={row.modelId} name={name} />}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-              <TableRowButton
-                ref={button}
-                onClick={() => onOpen(row)}
-                className={cn("min-w-0 wrap-anywhere", !usable && "text-muted-foreground")}
-              >
-                {name}
-              </TableRowButton>
-              {jobs.map((t) => badge(t.id, t.label, t.title, t.filled))}
-              {small.length > 0 && (
-                <>
-                  <span className={cn("flex items-center gap-2", room.words)}>
-                    {small.map((t) => badge(t.id, t.label, t.title, t.filled))}
+        <TableCell wrap className="w-full">
+          <div className="flex items-center gap-2.5">
+            {mark && <ModelMark plain provider={row.provider} modelId={row.modelId} name={label} />}
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <TableRowButton
+                  ref={button}
+                  onClick={() => onOpen(row)}
+                  className="min-w-0 font-medium wrap-anywhere"
+                >
+                  {name}
+                </TableRowButton>
+                {words.map(({ id, label, title }) => (
+                  <span key={id} data-word={id} className="text-xs text-muted-foreground">
+                    {title === undefined ? label : note(title, label)}
                   </span>
-                  <span className={room.count}>
-                    {badge(
-                      "count",
-                      <>
-                        +{small.length}
-                        <span className="sr-only">: {smallWords.join(", ")}</span>
-                      </>,
-                      smallWords.join("\n"),
-                    )}
-                  </span>
-                </>
+                ))}
+              </div>
+              {(reads.length > 0 || facts.speed !== undefined) && (
+                <div
+                  className={cn(
+                    "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground",
+                    NARROW,
+                  )}
+                >
+                  {tiles}
+                  {reading}
+                </div>
               )}
             </div>
           </div>
         </TableCell>
-        <TableCell className={cn("text-muted-foreground", AT.abilities)}>
-          <span className="flex gap-2">
-            {(row.chatEligible === false ? facts.serves : abilities.map((t) => t.label)).map(
-              (ability) => (
-                <span key={ability}>{ability}</span>
-              ),
-            )}
-          </span>
-        </TableCell>
-        <TableCell className={cn("text-end text-muted-foreground tabular-nums", AT.context)}>
-          {row.contextWindow ? (
-            formatTokenCount(Number(row.contextWindow))
-          ) : (
-            <Unknown words={S.models.cardContextUnknown} />
-          )}
+        <TableCell className={WIDE}>{tiles}</TableCell>
+        <TableCell className={cn("text-end text-muted-foreground tabular-nums", WIDE)}>
+          {context ?? <span className="sr-only">{S.models.cardContextUnknown}</span>}
         </TableCell>
         {used && (
-          <TableCell className={cn("text-end text-muted-foreground tabular-nums", AT.used)}>
+          <TableCell className={cn("text-end text-muted-foreground tabular-nums", WIDER)}>
             {(facts.usedTokens ?? 0) > 0 &&
               note(S.models.usedTokensTitle, formatTokenCount(facts.usedTokens!))}
           </TableCell>
         )}
         {speed && (
-          <TableCell className="text-end text-muted-foreground tabular-nums">
-            <Speed row={row} speed={facts.speed} note={note} />
+          <TableCell className={cn("text-end text-muted-foreground tabular-nums", WIDE)}>
+            {reading}
           </TableCell>
         )}
-        <TableCell className={cn("text-end tabular-nums", AT.close)}>
-          {!free && priced && note(priceNote, cells.input)}
-        </TableCell>
-        <TableCell className={cn("text-end tabular-nums", AT.close)}>
-          {free ? (
-            S.models.freeBadge
-          ) : priced ? (
-            note(priceNote, cells.output)
-          ) : (
-            <span className="text-muted-foreground">
-              <Unknown words={S.models.priceUnknown} />
-            </span>
-          )}
+        <TableCell className="text-end tabular-nums">
+          <div className="flex flex-col items-end gap-1">
+            <span className={cn("text-xs text-muted-foreground", NARROW)}>{context}</span>
+            <Price price={price} note={note} />
+          </div>
         </TableCell>
       </ThingMenu>
       {fix !== null && (
         <TableRow>
           <TableCell colSpan={columns} className="whitespace-normal">
-            <span className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="flex flex-wrap items-center gap-2 pb-1.5 text-xs">
               <TriangleAlertIcon className="size-3.5 shrink-0 text-warning-mark" />
               <span className="min-w-40 flex-1">{S.models.vendorRowUnroutable}</span>
               {onMoveToCustom && (
@@ -452,29 +363,6 @@ function ModelTableRow({
           </TableCell>
         </TableRow>
       )}
-    </>
-  );
-}
-
-/** A bucket's price; what it is for stands under it where that isn't text. */
-function Price({ slot, currency }: { slot: CardPriceSlot; currency: Currency }) {
-  if (slot.tag === undefined || slot.tag === "tool") {
-    return <span>{cardPriceText(slot, currency)}</span>;
-  }
-  return (
-    <span className="flex flex-col items-end">
-      {cardPrice(slot.usd, currency)}
-      <span className="text-xs text-muted-foreground">{S.models.modalityTag[slot.tag]}</span>
-    </span>
-  );
-}
-
-/** A dash, spoken as what is not known. */
-function Unknown({ words }: { words: string }) {
-  return (
-    <>
-      <span aria-hidden>–</span>
-      <span className="sr-only">{words}</span>
     </>
   );
 }

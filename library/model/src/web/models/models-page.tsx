@@ -15,13 +15,13 @@
  * - The list (provider-list.tsx) starts with the default models, then has the providers that can be
  *   used now, then those not connected yet, whose favourites stay in view while the rest fold away
  *   (chosen-provider.ts). It drags into another order and remembers what was open last.
- * - A provider (provider-pane.tsx) shows its key by its mask, its balance once known, "Connected"
- *   and its menu where it signs in (group-connection.tsx), the speed test, and a "…" menu with the
- *   sort, its settings and the rest (group-settings-menu.tsx, provider-settings-dialog.tsx). Not
- *   connected, the way to connect it stands first (provider-connect.tsx).
- * - Its models are one table (model-table.tsx), ordered by the price billed right now, low to high
- *   unless the person picked otherwise (model-sort.ts). A row opens the model's dialog.
- * - A search shows its matches from every provider, one table each; the list narrows them to one.
+ * - A provider (provider-pane.tsx) has one quiet row about its connection: the way to connect it
+ *   (provider-connect.tsx), then its key by its mask, its balance once known, and "Connected" with
+ *   its menu where it signs in (group-connection.tsx). A "…" menu has the speed test, the sort, its
+ *   settings and the rest (group-settings-menu.tsx, provider-settings-dialog.tsx).
+ * - Its models are one table (model-table.tsx) in parts, by what they are for (model-kinds.ts), the
+ *   newest first unless the person picked otherwise (model-sort.ts). A row opens the model's dialog.
+ * - A search shows its matches in one table, a part for each provider; the list narrows them to one.
  *
  * A provider holds its connection once — base URL, key and protocol in `[providers.<id>]`,
  * written by Connect and its settings — and a model stores only what it overrides: every field it
@@ -245,7 +245,10 @@ import {
 import { ProviderConnect } from "./provider-connect";
 import { ProviderList } from "./provider-list";
 import { ProviderPane } from "./provider-pane";
-import { ModelTable } from "./model-table";
+import { byKind } from "./model-kinds";
+import { ModelFacts, ModelHeader } from "./model-facts";
+import { ModelUse, ModelUses } from "./model-uses";
+import { ModelTable, type ModelTablePart } from "./model-table";
 import {
   initialModelGroupPins,
   initialModelGroupsFolded,
@@ -490,6 +493,10 @@ export interface RowState {
   /** Masked preview of the env-fallback value (only for a keyless row with no base URL anywhere; the plaintext never leaves the server). */
   envKeyMasked?: string;
   contextWindow: string;
+  /** What goes in and comes out by MMSP's registry (read-only; ModelInfo.modalities). */
+  modalities?: ModelsResponse["models"][number]["modalities"];
+  /** The model's own output limit (read-only; ModelInfo.maxOutputTokens). */
+  maxOutputTokens?: number;
   /** Per-model max output tokens ("" = inherit the Agent setting): caps output per request; user-only, never preset by the catalog. */
   maxTokens: string;
   /**
@@ -784,6 +791,8 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.credential) row.credential = m.credential;
   if (m.discount !== undefined) row.discount = m.discount;
   if (m.thinking !== undefined) row.thinking = m.thinking;
+  if (m.modalities !== undefined) row.modalities = m.modalities;
+  if (m.maxOutputTokens !== undefined) row.maxOutputTokens = m.maxOutputTokens;
   if (m.pricing !== undefined) {
     const modalityPrices = pickModalityPrices(m.pricing);
     if (Object.keys(modalityPrices).length > 0) row.modalityPrices = modalityPrices;
@@ -967,15 +976,13 @@ export function ModelsPage() {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
-  /** The Models trail's raised badge, or undefined — "Add new models" and the notice appear with it. */
+  /** The badges raised on the sidebar's entries, the Models trail among them. */
   const badges = useUpdateBadges();
-  /** The raised trail: the notice under the title, which "Dismiss" puts down. */
+  /** The raised trail: the quiet button in the bar, which "Dismiss" in its dialog puts away. */
   const todo = badges.todos.models;
   /** What "Add new models" would add, dismissed or not: the header button and its confirmation. */
   const presetDelta = badges.presetDelta;
-  /** What the trail says, read at render time: `S` is a live binding swapped on locale change. */
-  const syncNote = presetDelta ? S.todo.presetUpdates(presetDelta.count) : "";
-  /** The notice's confirmation of adding the new presets is open (it lists the refs the delta named). */
+  /** The confirmation of adding the new presets is open (it lists the refs the delta named). */
   const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
   /** "Restore defaults" is waiting on its danger confirmation. */
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -1582,11 +1589,9 @@ export function ModelsPage() {
     setEditingMovedToCustom(moved);
     setEditing(rowRef(row));
   };
-  const table = (group: (typeof groups)[number]) => (
+  const table = (parts: readonly ModelTablePart[]) => (
     <ModelTable
-      answered={answered(group.rows)}
-      rows={group.rows}
-      group={providers[group.provider.id]}
+      parts={parts}
       currency={currency}
       hourTick={hourTick}
       factsOf={(row) => ({
@@ -1595,7 +1600,6 @@ export function ModelsPage() {
         inUse: usageOf(row)
           .filter((target) => target.current)
           .map((target) => target.title),
-        serves: usageOf(row).map((target) => target.title),
         speed: speedResults.get(refMapKey(row.provider, row.modelId)),
         usedTokens: usedTokens.get(refMapKey(row.provider, row.modelId)),
       })}
@@ -1659,18 +1663,8 @@ export function ModelsPage() {
             />
           )
         }
-        // One button for both directions: it starts a run (after the confirmation) and, while this
-        // provider's run is going, stops it. Every other provider's waits its turn.
-        speedTest={
-          // A server of one's own may answer without a key, which only a run can tell.
-          actions.includes("speedTest") &&
-          (usable || (group.rows.length > 0 && isCustomLikeGroup(id)))
-            ? {
-                running,
-                onClick: () => (running ? stopSpeedTest() : setSpeedFor(id)),
-                disabled: busy || (running ? speedStopping : speedRunning !== null),
-              }
-            : undefined
+        onStopSpeedTest={
+          running ? { onClick: stopSpeedTest, disabled: busy || speedStopping } : undefined
         }
         menu={
           <GroupSettingsControl
@@ -1687,6 +1681,13 @@ export function ModelsPage() {
               balance: actions.includes("balance")
                 ? { onClick: () => void askBalance(projectId, provider, currency), disabled: false }
                 : undefined,
+              // It starts a run after the confirmation; one provider's at a time.
+              speedTest:
+                // A server of one's own may answer without a key, which only a run can tell.
+                actions.includes("speedTest") &&
+                (usable || (group.rows.length > 0 && isCustomLikeGroup(id)))
+                  ? { onClick: () => setSpeedFor(id), disabled: busy || speedRunning !== null }
+                  : undefined,
               // User-defined groups only: a built-in group is catalog identity.
               deleteGroup: actions.includes("deleteGroup")
                 ? { onClick: () => setDeleteGroupFor(id), disabled: busy }
@@ -1715,13 +1716,28 @@ export function ModelsPage() {
             />
           )
         }
-        table={table(group)}
+        onChangeKey={isOwner ? () => setSettingsFor(id) : undefined}
+        table={table(
+          byKind(group.rows).map(({ kind, rows }) => ({
+            id: kind,
+            title: S.models.kinds[kind],
+            rows,
+            group: connection,
+            answered: answered(group.rows),
+          })),
+        )}
         onAddModel={isOwner ? addModel : undefined}
         onAddPresets={lacksPresets ? () => setSyncConfirmOpen(true) : undefined}
       />
     );
   };
-  const matches = groups.reduce((sum, group) => sum + group.rows.length, 0);
+  const syncButton = isOwner && presetDelta && presetHost && (
+    <AddNewModelsButton
+      count={presetDelta.count}
+      onOpen={() => setSyncConfirmOpen(true)}
+      disabled={busy || rows === null}
+    />
+  );
   /** A search's answer, in the list's order: what can be used first. */
   const found = [...sections.usable, ...sections.open].filter(
     (group) => searchIn === null || group.provider.id === searchIn,
@@ -1729,7 +1745,7 @@ export function ModelsPage() {
 
   return (
     <PageFrame>
-      {/* The header holds search, "Add new models" while presets are waiting, the ways to add a
+      {/* The header holds "Add new models" while presets are waiting, search, the ways to add a
             provider and, for the owner, Restore defaults in the "…" menu, where what does not fit
             goes too. A member reads why nothing here is editable behind the title's "?". */}
       <PageHeader>
@@ -1742,6 +1758,14 @@ export function ModelsPage() {
           </PageHeaderTitle>
         </PageHeaderContent>
         <PageHeaderActions>
+          {/* New presets wait here as a quiet button. Dismissed in its dialog it moves to the "…"
+              menu, or they could never be added again short of "Restore defaults". Owner-only. */}
+          {syncButton &&
+            (todo ? (
+              <PageHeaderSecondary>{syncButton}</PageHeaderSecondary>
+            ) : (
+              <PageHeaderMore>{syncButton}</PageHeaderMore>
+            ))}
           <SearchInput
             size="sm"
             value={query}
@@ -1750,18 +1774,6 @@ export function ModelsPage() {
             aria-label={S.models.searchLabel}
           />
           <PageHeaderSecondary>
-            {/* "Add new models" appears only while new presets are actually waiting; its
-                accessible name carries what is waiting. It follows what is waiting, not the
-                trail: dismissing the notice leaves this button, or those presets could never be
-                added again short of "Restore defaults". While the notice stands, the action is
-                in it. Owner-only. */}
-            {isOwner && presetDelta && presetHost && !todo && (
-              <AddNewModelsButton
-                onOpen={() => setSyncConfirmOpen(true)}
-                disabled={busy || rows === null}
-                note={syncNote}
-              />
-            )}
             {/* The form needs the table; the AI's way doesn't, as a failed load is one of the
                 things it can repair. */}
             {isOwner && (
@@ -1811,50 +1823,12 @@ export function ModelsPage() {
         </PageHeaderActions>
       </PageHeader>
 
-      <div className="flex flex-col gap-4 empty:hidden">
-        {loadError && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertDescription>{loadError}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* Last stop on the Models trail, in the one notice shape every page's "update all"
-              takes: what is waiting, the add itself (confirm-first), and a way to put it down.
-              Only new presets are counted (catalog-sync.ts). */}
-        {isOwner && todo && (
-          <Alert data-todo-notice="">
-            <RefreshCwIcon />
-            <AlertTitle>{syncNote}</AlertTitle>
-            <AlertAction className="flex items-center gap-1">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={syncing}
-                onClick={() => setSyncConfirmOpen(true)}
-              >
-                {syncing && <Spinner />}
-                {S.todo.updateNow}
-              </Button>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={S.todo.dismiss}
-                      onClick={() => dismissTodo(projectId, "models", todo.signature)}
-                    />
-                  }
-                >
-                  <XIcon />
-                </TooltipTrigger>
-                <TooltipContent>{S.todo.dismiss}</TooltipContent>
-              </Tooltip>
-            </AlertAction>
-          </Alert>
-        )}
-      </div>
+      {loadError && (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
 
       {rows === null ? (
         // A failed load says so above, with nothing below pretending to load.
@@ -1894,7 +1868,7 @@ export function ModelsPage() {
               sections={sections}
               shown={searching ? searchIn : shown}
               onChoose={choose}
-              matches={searching ? matches : null}
+              searching={searching}
               folded={groupsFolded}
               onFold={toggleGroupsFolded}
               // A search shows a part of the list a drop would arrange.
@@ -1905,17 +1879,26 @@ export function ModelsPage() {
           <ListDetailContent>
             <ListDetailBack>{S.models.allProviders}</ListDetailBack>
             {searching ? (
-              <div className="flex flex-col gap-6">
-                {found.map((group) => (
-                  <InsetGroup key={group.provider.id}>
-                    <InsetGroupLabel>{group.provider.label}</InsetGroupLabel>
-                    {!sections.usable.includes(group) && (
-                      <InsetGroupDescription>{S.models.notConnectedYet}</InsetGroupDescription>
-                    )}
-                    {table(group)}
-                  </InsetGroup>
-                ))}
-              </div>
+              table(
+                found.map((group) => ({
+                  id: group.provider.id,
+                  title: (
+                    <span className="flex items-center gap-2">
+                      <ProviderMark plain id={group.provider.id} label={group.provider.label} />
+                      {group.provider.label}
+                      {!sections.usable.includes(group) && (
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {S.models.notConnectedYet}
+                        </span>
+                      )}
+                    </span>
+                  ),
+                  // What it found stands as in the provider's own table, without its headings.
+                  rows: byKind(group.rows).flatMap((part) => part.rows),
+                  group: providers[group.provider.id],
+                  answered: answered(group.rows),
+                })),
+              )
             ) : shown === DEFAULTS_VIEW ? (
               <DefaultModelsPane
                 projectId={projectId}
@@ -2067,8 +2050,7 @@ export function ModelsPage() {
         )}
       </DialogPresence>
 
-      {/* The add, confirm-first from both entries — the header button and the notice: the
-          body is what an add does and leaves alone, over the list of exactly what it adds. */}
+      {/* The add, confirm-first: the body is what an add does and leaves alone, over the list of exactly what it adds. */}
       <DialogPresence
         when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}
       >
@@ -2077,6 +2059,13 @@ export function ModelsPage() {
             {...presence}
             host={presetHost}
             title={S.todo.modelsConfirmTitle(presetDelta.count)}
+            onDismiss={
+              todo &&
+              (() => {
+                dismissTodo(projectId, "models", todo.signature);
+                setSyncConfirmOpen(false);
+              })
+            }
             items={presetDelta.items}
             busy={syncing}
             setSyncing={setSyncing}
@@ -2172,6 +2161,9 @@ export function ModelsPage() {
             }
             usage={usageOf(editingRow)}
             usageBusy={toolBindings.busy}
+            usedTokens={
+              editingRow && usedTokens.get(refMapKey(editingRow.provider, editingRow.modelId))
+            }
             onClose={closeModelDialog}
             // The dialog stays open, its draft intact, until the write answers; it closes only
             // once the table holds what it sent.
@@ -2902,6 +2894,7 @@ function ModelDialog({
   isVisionModel,
   usage,
   usageBusy,
+  usedTokens,
   onClose,
   onSubmit,
 }: {
@@ -2926,6 +2919,8 @@ function ModelDialog({
   usage: readonly UsageTarget[];
   /** A binding write is in flight. */
   usageBusy: boolean;
+  /** Lifetime Tokens spent on the saved model. */
+  usedTokens: number | undefined;
   onClose: () => void;
   /** Writes the row; resolves with whether it landed (the host closes the dialog when it did). */
   onSubmit: (row: RowState, action: DialogAction) => Promise<boolean>;
@@ -3000,10 +2995,23 @@ function ModelDialog({
   );
   const form = { ...draft.draft, ...detectedInputs };
   /**
-   * The Details fold (model-dialog-details.tsx): closed whenever the dialog opens, never
-   * remembered. A wrong field inside it opens it.
+   * The fold (model-dialog-details.tsx): closed whenever the dialog opens, unless it was opened for
+   * something in it, never remembered. A wrong field inside it opens it.
    */
-  const [detailsOpen, setDetailsOpen] = useState(atPrice);
+  const [detailsOpen, setDetailsOpen] = useState(
+    () =>
+      atPrice ||
+      movedToCustom ||
+      // The warning and the way out stand in it.
+      (row !== null &&
+        unroutableFix(
+          row.provider,
+          row.modelId,
+          row.clientType.trim() ||
+            (inheritedConnection(row.provider, row.modelId, providers[row.provider]).clientType ??
+              ""),
+        ) !== null),
+  );
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
@@ -3879,57 +3887,72 @@ function ModelDialog({
   };
 
   const chat = form.chatEligible !== false;
-  /** A saved model shows its key and its use, a new one what names it; the rest is in the fold. */
+  /** One of the Project's two pointers at a chat model: held by this one, or the way to give it. */
+  const pointerUse = (title: string, held: boolean, action: DialogAction, verb: string) => (
+    <ModelUse title={title}>
+      {held ? (
+        <span className="text-muted-foreground">{S.models.inUse}</span>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={saving}
+          aria-label={`${title}: ${verb}`}
+          onClick={() => {
+            // It writes the draft with it, so the draft is checked first, as on Save.
+            if (check()) setConfirming(action);
+          }}
+        >
+          {verb}
+        </Button>
+      )}
+    </ModelUse>
+  );
+  /** A saved model shows its use, a new one what names it; the rest is in the fold. */
   const slots: Record<ModelDialogSlot, ReactNode> = {
     identity: identityFields,
-    // What the model is used for. A chat model becomes the default chat model: that writes the
-    // draft with it, so it waits for the draft to be valid, like Save. A tool model cannot hold a
+    // What the model is used for. A chat model becomes the default chat model, and one that reads
+    // images the one that reads them for the others: either writes the draft with it, so it waits
+    // for the draft to be valid, like Save. A tool model cannot hold a
     // chat: "Use model" chooses it for every binding it can serve while one is still another
     // model's (asked first), and once it holds them all "Stop using model" takes it off them (at
     // once: it only takes this model off its own assignments). A binding names the saved model, so
     // those wait while the draft holds unsaved edits. Each job one by one is the Default models'.
     use: canEdit && !isNew && (chat || usage.length > 0) && (
-      <Field orientation="horizontal">
-        <FieldContent>
-          <FieldTitle>{chat ? S.defaultModels.chatModel : S.models.useLabel}</FieldTitle>
-          <FieldDescription>
-            {chat
-              ? S.defaultModels.chatHint
-              : S.models.useJobs(
-                  (pendingUse.length > 0 ? pendingUse : heldUse).map((target) => target.title),
-                )}
-          </FieldDescription>
-        </FieldContent>
-        {chat && isDefault ? (
-          <Badge variant="secondary">{S.models.inUse}</Badge>
-        ) : chat ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={saving}
-            onClick={() => {
-              // It writes the draft with it, so the draft is checked first, as on Save.
-              if (check()) setConfirming("setDefault");
-            }}
-          >
-            {S.models.setDefault}
-          </Button>
+      <ModelUses>
+        {chat ? (
+          <>
+            {pointerUse(S.defaultModels.chatModel, isDefault, "setDefault", S.models.useAsDefault)}
+            {row.vision &&
+              pointerUse(
+                S.models.visionModelBadge,
+                isVisionModel,
+                "setVisionModel",
+                S.models.useAsVision,
+              )}
+          </>
         ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={saving || changed || usageBusy}
-            onClick={() => {
-              if (pendingUse.length > 0) setConfirming("use");
-              else void submit("stopUsing");
-            }}
+          <ModelUse
+            title={S.models.useJobs(
+              (pendingUse.length > 0 ? pendingUse : heldUse).map((target) => target.title),
+            )}
           >
-            {pendingUse.length > 0 ? S.models.useModel : S.models.stopUsing}
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving || changed || usageBusy}
+              onClick={() => {
+                if (pendingUse.length > 0) setConfirming("use");
+                else void submit("stopUsing");
+              }}
+            >
+              {pendingUse.length > 0 ? S.models.useModel : S.models.stopUsing}
+            </Button>
+          </ModelUse>
         )}
-      </Field>
+      </ModelUses>
     ),
     // The API key, with the vendor's key console beside its label.
     apiKey: (
@@ -3951,7 +3974,6 @@ function ModelDialog({
             onChange={(e) => set({ apiKeyInput: e.target.value, clearApiKey: false })}
             className="font-mono"
             autoComplete="off"
-            autoFocus={!isNew && !atPrice}
             placeholder={apiKeyHint}
           />
           {canEdit && (
@@ -4294,7 +4316,6 @@ function ModelDialog({
     MODEL_DIALOG_SLOTS.filter((slot) => folded.has(slot) === inFold && slots[slot]).map((slot) => (
       <Fragment key={slot}>{slots[slot]}</Fragment>
     ));
-  const homepage = row ? modelHomepageUrl(row.provider, row.modelId) : undefined;
   const busy = saving || detecting;
 
   return (
@@ -4305,30 +4326,14 @@ function ModelDialog({
         if (!next) requestClose();
       }}
     >
-      {/* The group settings' width: the longest catalog endpoint and its protocol path read
-          whole in the base URL field. */}
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{isNew ? S.models.addTitle : modelLabel}</DialogTitle>
-          {/* A saved model's upstream id where a name stands over it, what it takes in, and its
-              maker's page. */}
-          {!isNew && (
-            <MetaLine>
-              {form.displayName?.trim() && (
-                <MetaLineItem className="font-mono">{form.modelId}</MetaLineItem>
-              )}
-              {form.vision && chat && <MetaLineItem>{S.models.visionBadge}</MetaLineItem>}
-              {showAudio && <MetaLineItem>{S.models.audioBadge}</MetaLineItem>}
-              {homepage && (
-                <MetaLineItem>
-                  <Link href={homepage} external variant="standalone">
-                    {S.models.homepage}
-                  </Link>
-                </MetaLineItem>
-              )}
-            </MetaLine>
-          )}
-        </DialogHeader>
+      <DialogContent className="sm:max-w-2xl">
+        {row ? (
+          <ModelHeader row={row} currency={currency} />
+        ) : (
+          <DialogHeader>
+            <DialogTitle>{S.models.addTitle}</DialogTitle>
+          </DialogHeader>
+        )}
         <form
           noValidate
           onSubmit={(e) => {
@@ -4343,6 +4348,7 @@ function ModelDialog({
         >
           <DialogBody>
             <FieldGroup>
+              {row && <ModelFacts row={row} currency={currency} usedTokens={usedTokens} />}
               {slotNodes(false)}
 
               {/* An entry pinned to a protocol the dialog cannot edit — a pin outside a custom-like
@@ -4361,16 +4367,21 @@ function ModelDialog({
                   <FieldDescription>{S.models.clientTypeLocked(form.clientType)}</FieldDescription>
                 )}
 
-              {/* Details: what names a saved model, its base URL, the limits, the prices and the
-                capability switches, and when adding the key with its test too (foldedSlots). Closed
-                on every open; a wrong field inside it opens it. */}
-              <DetailsFold open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)}>
+              {/* The key with its test, the base URL, the limits, the prices and the capability
+                switches, and for a saved model what names it (foldedSlots). Closed on every open; a
+                wrong field inside it opens it. */}
+              <DetailsFold
+                label={isNew ? S.models.details : S.models.advanced}
+                open={detailsOpen}
+                onToggle={() => setDetailsOpen((open) => !open)}
+              >
                 {isNew && addNote !== undefined && <FieldDescription>{addNote}</FieldDescription>}
                 {slotNodes(true)}
               </DetailsFold>
             </FieldGroup>
           </DialogBody>
-          <DialogFooter>
+          {/* A saved model closed and unchanged is only looked at: its verbs come with the fold. */}
+          <DialogFooter hidden={!isNew && !detailsOpen && !changed}>
             {/* Delete apart from the form's own verbs, at the footer's start; it asks first. */}
             {!isNew && canEdit && (
               <Button

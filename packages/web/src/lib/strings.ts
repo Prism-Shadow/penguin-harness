@@ -15,6 +15,7 @@ import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { CommandId } from "./shortcuts/types";
+import type { ModelKind } from "@prismshadow/penguin-library-model/web/models/model-kinds";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
@@ -3377,18 +3378,47 @@ export const zh = {
     /** The way back to the list, on a narrow page. */
     allProviders: "全部 Provider",
     allMatches: "全部结果",
-    /** The table's columns. */
+    /** The table's columns; the first is headed by what its models are for (`kinds`). */
     columns: {
-      model: "模型",
-      abilities: "能力",
+      reads: "还能读",
       context: "上下文",
       used: "已用 Token",
       speed: "测速",
-      input: "输入",
+      price: "输入 / 输出，每百万 Token",
     },
-    /** Under Input and Output in the table's head: what a price is for. */
-    perMillion: "每百万 Token",
+    /** The parts of a provider's table: what its models are for. */
+    kinds: {
+      chat: "对话",
+      image: "图像生成",
+      speech: "语音合成",
+      video: "视频生成",
+      transcription: "语音识别",
+      web: "网页搜索与读取",
+      other: "其他",
+    } satisfies Record<ModelKind, string>,
+    /** After a model's name, in place of its "(Preview)". */
+    preview: "预览",
     priceUnknown: "价格未知",
+    /** A saved model's dialog: four facts, what it is used as, then the fold with the rest. */
+    facts: {
+      handles: "能处理",
+      price: "价格，每百万 Token",
+      context: "上下文",
+      maxOutput: "最大输出",
+      unknown: "未知",
+      /** Under the price, while something is taken off it. */
+      listPrice: (figures: string) => `原价 ${figures}`,
+      cacheHit: (price: string) => `缓存命中 ${price}`,
+      /** Under the context: what the model has used over its whole life. */
+      used: (tokens: string) => `累计用了 ${tokens} Token`,
+      /** Under the max output, where the person set a lower one. */
+      ownCap: (tokens: string) => `已设为每次最多 ${tokens}`,
+    },
+    useAs: "用作",
+    /** Beside "Default chat model" and "Vision model" in that dialog. */
+    useAsDefault: "设为默认",
+    useAsVision: "使用",
+    advanced: "密钥、地址与高级设置",
     /** The provider's key by its mask, under its name. */
     keyLine: (mask: string, from?: string): string =>
       `API 密钥 ${mask}${from === undefined ? "" : `，${from}`}`,
@@ -3396,7 +3426,14 @@ export const zh = {
     keysPerModel: "密钥设在各个模型上",
     /** A row whose key is its own, not its provider's. */
     ownKey: "单独密钥",
-    account: (label: string): string => `${label} 账户`,
+    /** What connects a provider, over its models. */
+    connectByKey: "填入 API 密钥就能使用",
+    connectBySignIn: (label: string): string => `登录 ${label} 就能使用`,
+    connectOrKey: "也可以填入 API 密钥",
+    pasteKey: "粘贴密钥",
+    getKey: "获取密钥",
+    /** Beside a connected provider's key: opens its settings. */
+    changeKey: "更换密钥",
     signInAction: "登录",
     signInHint: "登录后自动取得密钥",
     apiKeyRequired: "请填写 API 密钥。",
@@ -3495,6 +3532,8 @@ export const zh = {
     searchPlaceholder: "搜索模型",
     searchLabel: "搜索模型或 Provider",
     noSearchResults: "没有匹配的模型",
+    /** The top bar's quiet button while there are new presets: opens what would be added. */
+    syncCount: (n: number): string => `同步 ${n} 个新模型`,
     /** The header action that adds the catalog's presets the Project lacks — and nothing else. */
     syncNewPresets: "同步新增模型",
     /** What it does, as its tooltip and as the body of the notice's confirmation. */
@@ -3700,7 +3739,7 @@ export const zh = {
     pinGroup: "收藏",
     unpinGroup: "取消收藏",
     /** The bar that folds the groups that are not favourites, naming how many it holds. */
-    foldedGroups: (n: number): string => `其余 ${n} 个 Provider`,
+    foldedGroups: (n: number): string => `其余 ${n} 个`,
     /** Badge on a row the seller is currently discounting: the rate off its list price. */
     discountBadge: (pct: number): string => `省 ${pct}%`,
     discountTitle: (pct: number): string => `促销价：已在牌价基础上打 ${pct}% 折扣`,
@@ -3719,7 +3758,7 @@ export const zh = {
       const hours = peak.hours.map(([from, to]) => `${from}:00–${to}:00`).join("、");
       return `空闲时段价：比牌价低 ${pct}%。高峰时段按牌价计费——北京时间${days} ${hours}`;
     },
-    visionModelBadge: "视觉代理",
+    visionModelBadge: "视觉模型",
     /** Card's right-edge figure: what this model has spent over its whole life. The unit stays English and is abbreviated the way the rest of the page abbreviates it — `tok/s`, `/M tok`. */
     usedTokens: (v: string) => `${v} Token`,
     usedTokensTitle: "该模型累计消耗的 Token（不限时间范围）",
@@ -3795,8 +3834,9 @@ export const zh = {
     groupMenuTitle: (sort: string): string => `设置 · 排序：${sort}`,
     /** The gear menu's first section: how the group's models are ordered (radio rows). */
     sortHeading: "排序",
-    /** The three orders; price is the blended rate billed right now. */
+    /** The orders; price is the blended rate billed right now. */
     sortModes: {
+      newest: "最新优先",
       "price-asc": "价格（从低到高）",
       "price-desc": "价格（从高到低）",
       name: "名称（A→Z）",

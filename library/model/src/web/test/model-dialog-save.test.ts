@@ -96,7 +96,7 @@ import {
   button,
   click,
   dialogs,
-  field,
+  dialogField as field,
   hasButton,
   menuItem,
   mount,
@@ -498,10 +498,14 @@ describe("the model config dialog", () => {
   it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
     const server = await openModelsPage([{ ...ATLAS, vision: true, audio: true }]);
     await editAtlas();
-    await click(button(en.models.details));
-    for (const badge of [en.models.visionBadge, en.models.audioBadge]) {
-      expect(card("Atlas")!.closest("[data-model]")!.textContent).toContain(badge);
-      expect(dialogs()[0]!.textContent).toContain(badge);
+    await click(button(en.models.advanced));
+    for (const word of [en.models.visionBadge, en.models.audioBadge]) {
+      expect(dialogs()[0]!.textContent).toContain(word);
+    }
+    for (const kind of ["image", "audio"]) {
+      expect(
+        card("Atlas")!.closest("[data-model]")!.querySelector(`[data-modality=${kind}]`),
+      ).not.toBeNull();
     }
     expect(hasButton(en.models.vision)).toBe(false);
     expect(hasButton(en.models.audioInput)).toBe(false);
@@ -637,10 +641,10 @@ describe("the model config dialog", () => {
     expect(server.puts).toHaveLength(0);
   });
 
-  it("opens the folded Details when Save finds a price by modality wrong", async () => {
+  it("opens the fold when Save finds a price by modality wrong", async () => {
     const server = await openModelsPage();
     await editAtlas();
-    const fold = button(en.models.details);
+    const fold = button(en.models.advanced);
     await click(fold);
     await click(button(en.models.modalityPricesToggle));
     await type(field(`${en.models.modalityImage} · ${en.models.bucketOutput}`), ".");
@@ -689,7 +693,7 @@ describe("the model config dialog", () => {
   it("asks before a save that cancels the running promotion, and saves a name at once", async () => {
     const server = await openModelsPage();
     await editAtlas();
-    await click(button(en.models.details));
+    await click(button(en.models.advanced));
     await type(field(en.models.priceOutput), "2");
     await click(button(en.common.save));
     expect(dialogs()).toHaveLength(2);
@@ -806,7 +810,7 @@ describe("the model config dialog", () => {
       [...dialogs()[0]!.querySelectorAll("button")]
         .map((b) => b.textContent?.trim() ?? "")
         .filter((words) =>
-          [en.models.setDefault, en.models.useModel, en.models.stopUsing].includes(words),
+          [en.models.useAsDefault, en.models.useModel, en.models.stopUsing].includes(words),
         );
     const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
 
@@ -837,8 +841,8 @@ describe("the model config dialog", () => {
 
     // A chat model that could also take text generation sets the chat default only.
     await editAtlas();
-    expect(choiceButtons()).toEqual([en.models.setDefault]);
-    await click(button(en.models.setDefault));
+    expect(choiceButtons()).toEqual([en.models.useAsDefault]);
+    await click(button(`${en.defaultModels.chatModel}: ${en.models.useAsDefault}`));
     await click(button(en.common.confirm));
     await waitFor(() => server.puts.length === 1);
     expect(server.puts[0]!.defaultModel).toEqual(ref(ATLAS));
@@ -872,8 +876,7 @@ describe("the model config dialog", () => {
       [binding("s2t", parakeet), binding("t2v", reel)],
     );
     const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
-    await openProvider("custom");
-    await click(button(en.models.speedTest));
+    await groupAction(en.models.speedTest, "custom");
     await click(button(en.models.speedTestStart));
     await waitFor(() => tagsOf("Parakeet").includes("820ms") && tagsOf("Atlas").includes("600ms"));
 

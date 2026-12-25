@@ -5,8 +5,7 @@
  * new Project's, keeping only the API keys, behind a danger confirmation.
  *
  * Both run only from their confirmation, each bound to its mode here through runPresetSync, so
- * which control sends which mode lives in one place: "Add new models" (the header button and the
- * Models notice) opens a confirmation listing what would be added; "Restore defaults" opens a
+ * which control sends which mode lives in one place: "Add new models" (the header button) opens a confirmation listing what would be added; "Restore defaults" opens a
  * danger one saying what it keeps and deletes. The controls hold no state of their own: the page
  * owns the busy flags and the table, and hands them in as a {@link PresetSyncHost}.
  */
@@ -30,6 +29,7 @@ import {
   TooltipTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
+import { RefreshCwIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
@@ -70,29 +70,35 @@ export async function runPresetSync(host: PresetSyncHost, mode: PresetSyncMode):
 }
 
 /**
- * "Add new models" in the page header. It appears only while new presets are actually waiting
- * (the caller's gate), and the accent says so. It opens the add confirmation (`onOpen`) rather
- * than writing: every sync entry confirms first. `note` is what the Models trail says is waiting;
- * it rides in the tooltip and in an sr-only tail of the name.
+ * "Add 5 new models" in the page header: a quiet button, there only while new presets are waiting
+ * (the caller's gate). It opens the add confirmation (`onOpen`) rather than writing.
  */
 export function AddNewModelsButton({
+  count,
   onOpen,
   disabled,
-  note,
 }: {
+  count: number;
   onOpen: () => void;
   disabled: boolean;
-  note: string;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Button size="sm" variant="outline" onClick={onOpen} disabled={disabled} />}
+        render={
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={onOpen}
+            disabled={disabled}
+          />
+        }
       >
-        {S.models.syncNewPresets}
-        <span className="sr-only"> · {note}</span>
+        <RefreshCwIcon />
+        {S.models.syncCount(count)}
       </TooltipTrigger>
-      <TooltipContent>{`${S.models.syncNewPresetsHint} · ${note}`}</TooltipContent>
+      <TooltipContent>{S.models.syncNewPresetsHint}</TooltipContent>
     </Tooltip>
   );
 }
@@ -112,6 +118,7 @@ function PresetSyncConfirm({
   busy,
   onClose,
   onConfirm,
+  onDismiss,
   children,
 }: {
   title: string;
@@ -121,6 +128,8 @@ function PresetSyncConfirm({
   busy: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  /** Puts what it is about aside; absent where that means nothing. */
+  onDismiss?: (() => void) | undefined;
   children?: React.ReactNode;
 } & DialogPresenceProps) {
   return (
@@ -138,6 +147,11 @@ function PresetSyncConfirm({
         </AlertDialogHeader>
         {children}
         <AlertDialogFooter>
+          {onDismiss && (
+            <Button variant="ghost" className="sm:me-auto" disabled={busy} onClick={onDismiss}>
+              {S.todo.dismiss}
+            </Button>
+          )}
           <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
           <AlertDialogAction
             variant={destructive ? "destructive" : "default"}
@@ -154,7 +168,7 @@ function PresetSyncConfirm({
 }
 
 /**
- * The "Add new models" confirmation, opened from the header button and from the Models notice:
+ * The "Add new models" confirmation, opened from the header button:
  * what an add does and leaves alone, over the list of exactly the models it would add (`items`,
  * the refs the badge's delta named). Confirming runs the add and closes once the request settles.
  */
@@ -165,6 +179,7 @@ export function AddNewModelsConfirm({
   busy,
   setSyncing,
   onClose,
+  onDismiss,
   ...presence
 }: {
   host: PresetSyncHost;
@@ -174,10 +189,13 @@ export function AddNewModelsConfirm({
   busy: boolean;
   setSyncing: (syncing: boolean) => void;
   onClose: () => void;
+  /** Puts the badge down until there are others; absent once it is. */
+  onDismiss?: (() => void) | undefined;
 } & DialogPresenceProps) {
   return (
     <PresetSyncConfirm
       {...presence}
+      onDismiss={onDismiss}
       title={title}
       description={S.models.syncNewPresetsHint}
       confirmLabel={S.models.syncNewPresets}

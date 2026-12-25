@@ -2,8 +2,10 @@
  * The order of the models inside each group on the models page (model-sort.ts), and where each
  * group's choice is kept.
  *
- * - Given no choice for a group, its models are listed by the blended price billed right now,
- *   cheapest first; the blend weighs 85% cache hits, 10% cache misses and 5% output.
+ * - Given no choice for a group, its models are listed newest first: the catalog's lines in its
+ *   order, and within a line the higher version first.
+ * - Given "price, low to high", the cheapest by the blended price billed right now comes first; the
+ *   blend weighs 85% cache hits, 10% cache misses and 5% output.
  * - Given competing cache, input and output prices, both price orders use that token mix.
  * - Given "price, high to low", the dearest model comes first.
  * - Given "name", models are listed by the name their card shows (the model id when they have
@@ -14,11 +16,11 @@
  * - A running promotion, and an off-peak hour, move a model exactly as far as they move the
  *   price on its card; at peak it is back at its list price and its place.
  * - A search's matches keep their group's sort, and sorting never moves a group.
- * - A choice is kept per group, in this browser: another group stays on price low to high, and
- *   the choice is read back after a reload. Choosing price low to high again forgets it; a choice
- *   that changes nothing is not written.
- * - Storage that throws, or holds anything but known sorts, leaves every group on price low to
- *   high, and a failed write is swallowed.
+ * - A choice is kept per group, in this browser: another group stays on the newest first, and the
+ *   choice is read back after a reload. Choosing the newest first again forgets it; a choice that
+ *   changes nothing is not written.
+ * - Storage that throws, or holds anything but known sorts, leaves every group on the newest first,
+ *   and a failed write is swallowed.
  * - A user-defined group named like an Object method keeps its own choice.
  */
 import { describe, expect, it } from "vitest";
@@ -27,10 +29,12 @@ import {
   type ModelRowLike,
   type PricingBucketsLike,
 } from "@prismshadow/penguin-web/internal";
+import { MODEL_CATALOG } from "@prismshadow/penguin-library-model/model-catalog";
 import {
   MODEL_GROUP_SORTS_KEY,
   blendedPrice,
   initialModelGroupSorts,
+  modelLine,
   modelGroupSortOf,
   sortGroupRows,
   sortModelGroups,
@@ -70,8 +74,9 @@ const free = row("free", ["0", "0", "0"]);
 const unpriced = row("unpriced", ["", "", ""]);
 
 describe("sorting a group's models", () => {
-  it("with no choice made, a group lists its models by the price billed now, cheapest first", () => {
-    const [group] = sortModelGroups(groupModelRows([mid, dear, cheap, tiny], ""), {}, NOW, "en");
+  it("with price, low to high, a group lists the cheapest by the price billed now first", () => {
+    const sorts = withModelGroupSort({}, "openrouter", "price-asc");
+    const [group] = sortModelGroups(groupModelRows([mid, dear, cheap, tiny], ""), sorts, NOW, "en");
     expect(ids(group!.rows)).toEqual(["tiny", "cheap", "mid", "dear"]);
   });
 
@@ -214,9 +219,13 @@ describe("sorting a group's models", () => {
       row("glm-a", ["0.1", "0.9", "1"], { provider: "zhipu" }),
       cheap,
     ];
-    // Z.AI dragged to the top and sorted by name; OpenRouter left on the default.
+    // Z.AI dragged to the top and sorted by name; OpenRouter by its price.
     const order = ["zhipu"];
-    const sorts = withModelGroupSort({}, "zhipu", "name");
+    const sorts = withModelGroupSort(
+      withModelGroupSort({}, "zhipu", "name"),
+      "openrouter",
+      "price-asc",
+    );
     const unsorted = groupModelRows(rows, "", order);
     const groups = sortModelGroups(unsorted, sorts, NOW, "en");
     expect(groups.map((g) => g.provider.id)).toEqual(unsorted.map((g) => g.provider.id));
@@ -233,6 +242,63 @@ describe("sorting a group's models", () => {
   });
 });
 
+describe("newest first", () => {
+  const named = (provider: string, models: [id: string, displayName?: string][]) =>
+    models.map(([modelId, displayName]) =>
+      row(modelId, ["1", "1", "1"], { provider, ...(displayName && { displayName }) }),
+    );
+  const newest = (rows: Row[]) => ids(sortGroupRows(rows, "newest", NOW, "en"));
+
+  it("reads a model's line and version from its name or its id", () => {
+    expect(modelLine("Claude Opus 4.8")).toEqual({ line: "claude opus", version: [4, 8] });
+    expect(modelLine("anthropic/claude-opus-4-8-20250929")).toEqual({
+      line: "claude opus",
+      version: [4, 8],
+    });
+    expect(modelLine("Qwen4 Max")).toEqual({ line: "qwen", version: [4] });
+    expect(modelLine("deepseek-v4-flash-0731")).toEqual({ line: "deepseek v", version: [4] });
+    expect(modelLine("Qwen 3.6-35B")).toEqual({ line: "qwen", version: [3, 6] });
+    expect(modelLine("Jina Reader")).toEqual({ line: "jina reader", version: [] });
+  });
+
+  it("puts the higher version of a line first, whatever order the table has", () => {
+    // TokenDance lists its GLM from the lowest up.
+    expect(
+      newest(
+        named("tokendance", [
+          ["glm-5.2", "GLM-5.2"],
+          ["glm-5.10", "GLM-5.10"],
+          ["glm-5.4", "GLM-5.4"],
+        ]),
+      ),
+    ).toEqual(["glm-5.10", "glm-5.4", "glm-5.2"]);
+  });
+
+  it("keeps the catalog's order of lines, and of two models with one version", () => {
+    const google = MODEL_CATALOG.filter((m) => m.provider === "google" && !m.retired && !m.tool);
+    const rows = named(
+      "google",
+      google.map((m) => [m.modelId, m.displayName]),
+    );
+    expect(newest([...rows].reverse())).toEqual(newest(rows));
+    expect(newest(rows).indexOf("gemini-4-neon")).toBeLessThan(
+      newest(rows).indexOf("gemini-3.8-flash"),
+    );
+  });
+
+  it("puts a model the catalog lacks into its line, and an unknown line at the end", () => {
+    expect(
+      newest(
+        named("openrouter", [
+          ["acme/own-model"],
+          ["anthropic/claude-opus-4.8", "Claude Opus 4.8"],
+          ["anthropic/claude-opus-9"],
+        ]),
+      ),
+    ).toEqual(["anthropic/claude-opus-9", "anthropic/claude-opus-4.8", "acme/own-model"]);
+  });
+});
+
 describe("remembering each group's sort", () => {
   it("a choice is kept for its group alone, and read back after a reload", () => {
     const storage = memoryStorage();
@@ -240,22 +306,22 @@ describe("remembering each group's sort", () => {
     storeModelGroupSorts(chosen, storage);
     const reloaded = initialModelGroupSorts(storage);
     expect(modelGroupSortOf(reloaded, "openrouter")).toBe("name");
-    expect(modelGroupSortOf(reloaded, "tokendance")).toBe("price-asc");
+    expect(modelGroupSortOf(reloaded, "tokendance")).toBe("newest");
   });
 
-  it("choosing price low to high again forgets the group's choice, and a no-op is not written", () => {
+  it("choosing the newest first again forgets the group's choice, and a no-op is not written", () => {
     const storage = memoryStorage();
     const chosen = withModelGroupSort(
       withModelGroupSort({}, "openrouter", "price-desc"),
       "tokendance",
       "name",
     );
-    const reset = withModelGroupSort(chosen, "openrouter", "price-asc");
+    const reset = withModelGroupSort(chosen, "openrouter", "newest");
     storeModelGroupSorts(reset, storage);
     expect(JSON.parse(storage.map.get(MODEL_GROUP_SORTS_KEY)!)).toEqual({ tokendance: "name" });
     // The page skips the write when the same object comes back.
     expect(withModelGroupSort(reset, "tokendance", "name")).toBe(reset);
-    expect(withModelGroupSort(reset, "deepseek", "price-asc")).toBe(reset);
+    expect(withModelGroupSort(reset, "deepseek", "newest")).toBe(reset);
   });
 
   it.each<[string, () => Storage]>([
@@ -263,9 +329,9 @@ describe("remembering each group's sort", () => {
     ["unparseable", () => memoryStorage({ [MODEL_GROUP_SORTS_KEY]: "{not json" })],
     ["not an object", () => memoryStorage({ [MODEL_GROUP_SORTS_KEY]: '["name"]' })],
     ["null", () => memoryStorage({ [MODEL_GROUP_SORTS_KEY]: "null" })],
-  ])("%s storage leaves every group on price low to high", (_, storage) => {
+  ])("%s storage leaves every group on the newest first", (_, storage) => {
     const sorts = initialModelGroupSorts(storage());
-    expect(modelGroupSortOf(sorts, "openrouter")).toBe("price-asc");
+    expect(modelGroupSortOf(sorts, "openrouter")).toBe("newest");
   });
 
   it("keeps only known sorts under a group id, and swallows a write that fails", () => {
@@ -275,7 +341,7 @@ describe("remembering each group's sort", () => {
         tokendance: "cheapest",
         deepseek: 3,
         "": "price-desc",
-        google: "price-asc",
+        google: "newest",
       }),
     });
     expect(initialModelGroupSorts(stored)).toEqual({ openrouter: "name" });
@@ -289,13 +355,13 @@ describe("remembering each group's sort", () => {
     expect(modelGroupSortOf(initialModelGroupSorts(), "openrouter")).toBe("name");
     // A browser with site data blocked throws on every call, the global included.
     stubLocalStorage(blockedStorage());
-    expect(modelGroupSortOf(initialModelGroupSorts(), "openrouter")).toBe("price-asc");
+    expect(modelGroupSortOf(initialModelGroupSorts(), "openrouter")).toBe("newest");
     expect(() => storeModelGroupSorts({ openrouter: "name" })).not.toThrow();
   });
 
   it("a user-defined group named like an Object method keeps its own choice", () => {
     for (const id of ["constructor", "toString", "__proto__"]) {
-      expect(modelGroupSortOf({}, id), id).toBe("price-asc");
+      expect(modelGroupSortOf({}, id), id).toBe("newest");
       const chosen = withModelGroupSort({}, id, "name");
       expect(modelGroupSortOf(chosen, id), id).toBe("name");
       const storage = memoryStorage();

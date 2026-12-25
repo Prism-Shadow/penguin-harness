@@ -46,7 +46,7 @@ import {
   button,
   click,
   dialogs,
-  field,
+  dialogField as field,
   hasButton,
   mount,
   type,

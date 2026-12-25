@@ -471,6 +471,7 @@ describe("Disconnect", () => {
 
 describe("the group menu", () => {
   const SORTS = [
+    S.models.sortModes.newest,
     S.models.sortModes["price-asc"],
     S.models.sortModes["price-desc"],
     S.models.sortModes.name,
@@ -483,12 +484,13 @@ describe("the group menu", () => {
   const radios = () => [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
   const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 
-  it("offers the three sorts as radio rows, the group's current one checked, then Group settings…", async () => {
+  it("offers the four sorts as radio rows, the group's current one checked, then Group settings…", async () => {
     await menu("price-desc", { onOpen: () => {}, disabled: false });
     expect(radios().map((row) => [rowText(row), row.getAttribute("aria-checked")])).toEqual([
       [SORTS[0], "false"],
-      [SORTS[1], "true"],
-      [SORTS[2], "false"],
+      [SORTS[1], "false"],
+      [SORTS[2], "true"],
+      [SORTS[3], "false"],
     ]);
     expect(items().map(rowText)).toEqual([S.models.groupSettingsEntry]);
     // The rule sits between the sort and the settings row.
@@ -501,7 +503,7 @@ describe("the group menu", () => {
     const onSort = vi.fn();
     const onOpen = vi.fn();
     await menu("price-asc", { onOpen, disabled: false }, onSort);
-    await click(radios()[2]!);
+    await click(radios()[3]!);
     expect(onSort).toHaveBeenCalledWith("name");
     expect(onOpen).not.toHaveBeenCalled();
     await unmountAll();
@@ -520,7 +522,8 @@ describe("the group menu", () => {
 
   it("a busy page holds Group settings… back, but never the sort", async () => {
     await menu("price-asc", { onOpen: () => {}, disabled: true });
-    expect(radios().map((row) => row.hasAttribute("data-disabled"))).toEqual([false, false, false]);
+    expect(radios()).toHaveLength(SORTS.length);
+    expect(radios().some((row) => row.hasAttribute("data-disabled"))).toBe(false);
     expect(items()[0]!.hasAttribute("data-disabled")).toBe(true);
   });
 
