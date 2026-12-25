@@ -7,7 +7,8 @@
  * folded "injected by harness" card. Nothing here knows a package by name.
  *
  * A card that also sets `composerButton` has its switch drawn as a button under the text box,
- * always in sight, on or off; the others show a chip above the text while they are on.
+ * always in sight, on or off; the others show a chip above the text while they are on, and so does
+ * a button whose name the toolbar has no room for.
  *
  * Which switches are on is the composer's state for one conversation, kept in this browser: a
  * draft carries it in its cache (`DraftCache.promptHooks`), a Session under a key of its own, since
@@ -43,7 +44,7 @@ export interface PromptMode {
   title: string;
   description: string;
   composerCommand?: string;
-  /** Drawn as a button under the text box, on or off, instead of a chip while on. */
+  /** Drawn as a button under the text box, on or off; a chip only where its name has no room. */
   button?: true;
   icon?: IconRef;
 }

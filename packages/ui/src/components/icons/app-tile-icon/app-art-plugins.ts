@@ -113,7 +113,7 @@ const GOAL_ART: AppArt = {
   ],
 };
 
-/** Self-Evolution Mode — steps that go up: three rising blocks and an arrow over them. */
+/** RSI Loop — steps that go up: three rising blocks and an arrow over them. */
 const EVOLVE_ART: AppArt = {
   tile: "white",
   hue: "green",

@@ -192,4 +192,19 @@ describe("ToolbarToggle", () => {
       expect(html(on)).toContain(`aria-pressed="${on}"`);
     }
   });
+
+  it("explains itself on hover beside its visible words, and gives its name where they are hidden", () => {
+    const html = renderStatic(
+      createElement(ToolbarToggle, {
+        glyph: "*",
+        label: "Double check",
+        tooltip: "Checks the answer first",
+        on: false,
+        onToggle: () => {},
+      }),
+    );
+    // Without this mark the tooltip layer stays silent over text the reader can see in full.
+    expect(html).toMatch(/data-tooltip="Checks the answer first" data-tooltip-extra="true"/);
+    expect(html).toContain('data-tooltip="Double check\nChecks the answer first"');
+  });
 });

@@ -56,6 +56,7 @@ import { ICONS } from "../../icons/icons";
 import { menuPanelClass } from "../../overlays/menu-panel/menu-panel";
 import { TagInput } from "../../forms/tag-input/tag-input";
 import { MenuTitle } from "../menu-select/menu-select";
+import { useToolbarLabels } from "./toolbar-labels";
 import { ComposerText, type ComposerTextareaProps } from "./composer-text";
 
 export type { ComposerTextareaProps } from "./composer-text";
@@ -70,6 +71,7 @@ export function ComposerCard({
   hint,
   strip,
   actions,
+  onToolbarLabels,
   cover,
 }: {
   /** A notice drawn as the card's top band (`ComposerBanner`), above everything else. */
@@ -90,6 +92,8 @@ export function ComposerCard({
   strip?: ReactNode;
   /** The right group: status, model and the action button; it never shrinks. */
   actions?: ReactNode;
+  /** Hears whether the toolbar has room for the words of its toggles (`ToolbarToggle`). */
+  onToolbarLabels?: (shown: boolean) => void;
   /**
    * What the card shows in place of the editor while the editor cannot be used
    * (`AwayCover`); absent or null while it can. The editor stays mounted under it.
@@ -99,6 +103,8 @@ export function ComposerCard({
   const covered = hasCover(cover);
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useToolbarLabels(toolbarRef, strip !== undefined && strip !== null, onToolbarLabels);
   // Focus that was in the cover when it goes returns to the text body.
   const coverFocus = useCoverFocus(covered, editorRef, coverRef, () =>
     editorRef.current?.querySelector<HTMLElement>("textarea"),
@@ -129,7 +135,10 @@ export function ComposerCard({
         {chips}
         <ComposerText textarea={textarea} capped={!resizeHandle} />
         {resizeHandle}
-        <div className="mt-1 flex items-center justify-between gap-1 text-xs @xs:gap-2">
+        <div
+          ref={toolbarRef}
+          className="group/toolbar mt-1 flex items-center justify-between gap-1 text-xs @xs:gap-2"
+        >
           {/* The padding, taken back by the margin, is room for a focus ring: a box that scrolls
               sideways clips everything that stands out of it, above and below as well. Short of
               room the actions give way first, down to where a pill keeps its mark; only then does
@@ -147,7 +156,7 @@ export function ComposerCard({
                     data-tooltip={hint}
                     data-tooltip-content="text"
                     // No width of its own: it takes what is left over and never asks for more.
-                    className="hidden w-0 min-w-0 grow truncate text-fg-subtle @2xl:block"
+                    className="hidden w-0 min-w-0 grow truncate text-fg-subtle @2xl:block group-data-[hint=cut]/toolbar:invisible"
                   >
                     {hint}
                   </span>

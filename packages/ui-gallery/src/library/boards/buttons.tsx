@@ -215,7 +215,7 @@ function FloatingBallStage() {
   );
 }
 
-/** The composer's toggle, on and off, in a wide card and in one too narrow for its words. */
+/** The composer's toggle, on and off, in a toolbar with room for its words and in one without. */
 function ToolbarToggleStage() {
   const { S } = useGallery();
   const t = S.library.buttons;
@@ -232,12 +232,12 @@ function ToolbarToggleStage() {
   );
   return (
     <div className="lib-stack lib-stack-wide">
-      <div className="@container flex w-[44rem] max-w-full items-center gap-2">
+      <div className="group/toolbar flex items-center gap-2" data-labels="shown">
         {toggle(on)}
         {toggle(!on)}
         {toggle(false, true)}
       </div>
-      <div className="@container flex w-60 items-center gap-2">
+      <div className="group/toolbar flex items-center gap-2" data-labels="hidden">
         {toggle(on)}
         {toggle(!on)}
       </div>

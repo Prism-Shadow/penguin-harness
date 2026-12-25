@@ -1132,14 +1132,19 @@ export function ChatInput({
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
   /** The switches with a button of their own under the text box (`PromptMode.button`). */
   const buttonModes = switches?.modes.filter((mode) => mode.button) ?? [];
+  /** Whether those buttons have room for their names (`ComposerCard`'s measurement). */
+  const [buttonsNamed, setButtonsNamed] = useState(true);
   /**
    * The switches on, as their chips show them: none while a goal is engaged, which takes none, and
-   * none for a switch whose button already says so.
+   * none for a switch whose button already names it. Where the toolbar has no room for the name
+   * (a phone, a side panel open) the button is a mark alone, and the chip says what is on.
    */
   const switchesOn =
     switches === undefined || goalOn
       ? []
-      : switches.modes.filter((mode) => !mode.button && switches.on.includes(mode.name));
+      : switches.modes.filter(
+          (mode) => !(mode.button && buttonsNamed) && switches.on.includes(mode.name),
+        );
   const flipSwitch = (name: string) => {
     if (switches) switches.onChange(toggled(switches.on, name));
   };
@@ -2998,6 +3003,7 @@ export function ChatInput({
         // While a dictation runs, its strip (cancel, time, level) stands in for the tools and the
         // hint; the right group keeps every control, so Send stays where it was.
         strip={clipRecording.strip ?? dictation.strip}
+        onToolbarLabels={setButtonsNamed}
         actions={
           <>
             {/* Draft state (model still changeable = no session created yet) has no context usage to speak of: the ring isn't shown, it displays as usual once the session is created. */}

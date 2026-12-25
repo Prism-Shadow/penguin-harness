@@ -63,7 +63,7 @@ export const DOCS_NAV: DocsSectionDef[] = [
   {
     id: "advanced",
     pages: pages(
-      "self-evolution-mode",
+      "rsi-loop",
       "self-evolution-workbench",
       "self-improvement",
       "goal-mode",
