@@ -11,11 +11,14 @@
  *   its page just hidden, keeps `activeElement` until the browser notices), or an entry of a menu
  *   that is fading out, such as the one that led here;
  * - `control`: a button or link, such as the sidebar row that opened this Session;
- * - `typing`: a field, a frame or embedded page, or anything inside a dialog or menu.
+ * - `typing`: a field, a frame or embedded page, an app's page as a whole, or anything inside a
+ *   dialog or menu.
  */
 export type FocusHolder = "nobody" | "control" | "typing";
 
 const OVERLAY = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+/** A page's own box has the focus when an app was given the keyboard as a whole (give-keyboard.ts). */
+const PAGE = "[data-workspace-page]";
 const CLOSING_MENU = '[role="menu"][data-closed]';
 const TYPING_TAGS = new Set([
   "INPUT",
@@ -33,7 +36,7 @@ export function focusHolder(active: Element | null, doc: Document): FocusHolder 
     return "nobody";
   if (active.closest(CLOSING_MENU)) return "nobody";
   if (active.closest(OVERLAY)) return "typing";
-  if (TYPING_TAGS.has(active.tagName)) return "typing";
+  if (TYPING_TAGS.has(active.tagName) || active.matches(PAGE)) return "typing";
   if ((active as HTMLElement).isContentEditable) return "typing";
   return "control";
 }
