@@ -63,6 +63,7 @@ export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export * from "./lib/report";
 export * from "./lib/format";
+export * from "./lib/schedule-when";
 export * from "./lib/history/history-read";
 export * from "./lib/arrived";
 export * from "./lib/instant-setting";
@@ -133,6 +134,7 @@ export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export * from "./components/ui/thing-menu";
+export { WhenField, type WhenFieldProps } from "./components/ui/when-field";
 export * from "./components/ui/work-mark";
 export * from "./components/waiting-chats";
 export { onSelection, restoreSelection } from "./components/ui/text-selection";
@@ -411,7 +413,13 @@ export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
+export {
+  focusFirstInvalid,
+  inOpenDialog,
+  kitLayerOpen,
+  kitMenuOpen,
+  menusClosed,
+} from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export { saysTheSame } from "./lib/keep-rows";

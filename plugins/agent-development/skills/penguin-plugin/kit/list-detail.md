@@ -12,6 +12,7 @@ Import from `@prismshadow/penguin-kit`: `ListDetail`, `ListDetailList`, `ListDet
 ## Usage
 
 ```tsx
+import * as React from "react"
 import {
   ListDetail,
   ListDetailBack,
@@ -21,13 +22,21 @@ import {
 ```
 
 ```tsx
-<ListDetail open={open} onOpenChange={setOpen}>
-  <ListDetailList aria-label="Providers">…</ListDetailList>
-  <ListDetailContent>
-    <ListDetailBack>Providers</ListDetailBack>
-    …
-  </ListDetailContent>
-</ListDetail>
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* Choosing a row also calls setOpen(true). */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
 ```
 
 ## Composition

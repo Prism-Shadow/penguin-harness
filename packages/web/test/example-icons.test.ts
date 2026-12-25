@@ -47,7 +47,11 @@ describe("an example's icon", () => {
       const suggested = scheduleSuggestions(mode).map((s) => s.icon.replace("/", "--"));
       for (const stem of suggested) expect(APP_ICON_FILES).toHaveProperty(stem);
       expect(new Set(suggested).size).toBe(suggested.length);
-      drawn(scheduleExamples(mode)).forEach((src, i) => expect(src).toContain(`${suggested[i]}.`));
+      // They come with the module, so a row is never painted without its drawing.
+      drawn(scheduleExamples(mode)).forEach((src, i) => {
+        expect(src).toMatch(/^data:image\/svg\+xml,/);
+        expect(src).toBe(APP_ICON_FILES[suggested[i]!]);
+      });
     }
   });
 

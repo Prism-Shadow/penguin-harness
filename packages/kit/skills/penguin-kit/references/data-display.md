@@ -127,6 +127,8 @@ ItemGroup
 
 Use `ItemGroup` to group related items together. This differs from shadcn/ui: directly in a `CardContent`, the rows of a group without a frame line up with the card’s text by themselves. Such a row takes no `px-*` of its own: its padding is what the alignment counts on.
 
+Set `flush` on a list without a frame that stands under a heading or a text. The rows’ words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border. Directly in a card a list stands on the text’s edge without it.
+
 ## Glide Highlight
 
 One hover fill that glides between the items of a list, a nav row or a grid.
@@ -390,7 +392,9 @@ import {
 
 #### Typography
 
-`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`. [Markdown](content.md#markdown) renders into it.
+`Typography` gives the plain HTML inside it the styles on this page. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
+
+Anything else that draws itself, such as a card in a reply, goes into an element with the class `not-prose`.
 
 ```tsx title="typography-prose.tsx"
 import { Typography } from "@prismshadow/penguin-kit"
@@ -785,6 +789,37 @@ Tree
 
 `TreeItemLabel` is the row you see and click. An item with a `TreeGroup` is a branch.
 
+## Org Chart
+
+Who reports to whom, as boxes joined by lines, fitted to any width.
+
+- Exports: `OrgChart`
+- Types: `OrgChartNode`
+- Full page, every example's source inline: `/docs/components/org-chart.md` on the kit site
+
+### Usage
+
+```tsx
+import { Item, ItemContent, ItemTitle, OrgChart } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<OrgChart
+  aria-label="Team"
+  nodes={[{ id: "lead", children: [{ id: "design" }, { id: "docs" }] }]}
+>
+  {(person) => (
+    <Item variant="outline" size="xs">
+      <ItemContent>
+        <ItemTitle>{person.id}</ItemTitle>
+      </ItemContent>
+    </Item>
+  )}
+</OrgChart>
+```
+
+Give the nodes the data your box needs: the function receives the whole node. Keep the name and the role in the box, and open the rest from it, for example in a [Popover](overlays.md#popover).
+
 ## File Icon
 
 The icon of a file or folder, picked from its name.
@@ -977,7 +1012,68 @@ EntityCard
 
 The title is cut at one line and the description at two; hover shows the full text. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
 
-The footer goes in one of two places. Inside `EntityCardContent` it sits under the text, indented by the media. As a direct child of `EntityCard` it is a line of its own across the whole card, under the media and the text, as in an org chart card with a fixed size.
+The footer goes in one of two places. Inside `EntityCardContent` it sits under the text, indented by the media. As a direct child of `EntityCard` it is a line of its own across the whole card, under the media and the text.
+
+## Board
+
+Cards in columns, one column for each stage of a piece of work.
+
+- Exports: `Board`, `BoardColumn`, `BoardColumnHeader`, `BoardColumnTitle`, `BoardColumnCount`, `BoardColumnContent`, `BoardCard`, `BoardCardNotice`, `BoardCardTitle`, `BoardCardDescription`, `BoardCardFooter`, `BoardCardAsk`, `BoardCardMeta`, `BoardCardFact`
+- Full page, every example's source inline: `/docs/components/board.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Board,
+  BoardCard,
+  BoardCardFooter,
+  BoardCardTitle,
+  BoardColumn,
+  BoardColumnContent,
+  BoardColumnCount,
+  BoardColumnHeader,
+  BoardColumnTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Board>
+  <BoardColumn aria-label="In progress">
+    <BoardColumnHeader>
+      <BoardColumnTitle>In progress</BoardColumnTitle>
+      <BoardColumnCount>1</BoardColumnCount>
+    </BoardColumnHeader>
+    <BoardColumnContent>
+      <BoardCard>
+        <BoardCardTitle>Write the release notes</BoardCardTitle>
+        <BoardCardFooter>Mina</BoardCardFooter>
+      </BoardCard>
+    </BoardColumnContent>
+  </BoardColumn>
+</Board>
+```
+
+Give the board a height: each column scrolls by itself under its title. In a page, put it into a [PageFrameBleed](app-shell.md#page-header), which scrolls sideways where the columns do not all fit.
+
+### Composition
+
+```text
+Board
+└── BoardColumn
+    ├── BoardColumnHeader
+    │   ├── BoardColumnTitle
+    │   └── BoardColumnCount
+    └── BoardColumnContent
+        └── BoardCard
+            ├── BoardCardTitle
+            ├── BoardCardNotice
+            ├── BoardCardDescription
+            └── BoardCardFooter
+                ├── BoardCardAsk
+                └── BoardCardMeta
+                    └── BoardCardFact
+```
 
 ## Image
 

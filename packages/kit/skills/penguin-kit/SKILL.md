@@ -308,12 +308,14 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Animated Number** ([animated-number](references/data-display.md#animated-number)): A number that counts to its new value when it changes.
 - **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has run, its final duration, or the time until it runs again.
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
+- **Org Chart** ([org-chart](references/data-display.md#org-chart)): Who reports to whom, as boxes joined by lines, fitted to any width.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
 - **Icon Text** ([icon-text](references/data-display.md#icon-text)): An icon with a few words or a figure beside it: a count, a link out, a reason.
 - **App Icon** ([app-icon](references/data-display.md#app-icon)): An app’s or a plugin’s full-colour icon, the same in every theme.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
+- **Board** ([board](references/data-display.md#board)): Cards in columns, one column for each stage of a piece of work.
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
 - **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.
@@ -371,6 +373,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
 - **Destination Grid** ([destination-grid](references/navigation.md#destination-grid)): Large cards for the places a person goes to, an app library’s grid.
 - **List Detail** ([list-detail](references/navigation.md#list-detail)): A list of places and the chosen one beside it, or one of the two on a narrow page.
+- **Covered Pane** ([covered-pane](references/navigation.md#covered-pane)): A cover over a pane that can’t be used now, such as a panel of an offline machine.
 
 ### Content
 

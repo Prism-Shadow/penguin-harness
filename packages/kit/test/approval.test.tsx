@@ -215,7 +215,7 @@ describe("Confirmation decision keys", () => {
     expect(onAllow).toHaveBeenCalledTimes(1)
   })
 
-  it("shows the app's own keys in place of the letters, and marks them where they do not answer", () => {
+  it("shows the app's own keys in the button's tooltip, and marks them where they do not answer", () => {
     const Asking = ({ live }: { live: boolean }) => (
       <Confirmation shortcutsLive={live}>
         <ConfirmationActions>
@@ -226,7 +226,10 @@ describe("Confirmation decision keys", () => {
       </Confirmation>
     )
     const el = render(<Asking live />)
-    const key = () => el.querySelector('[data-slot="confirmation-action-key"]')!
+    const button = el.querySelector<HTMLElement>('[data-slot="confirmation-action"]')!
+    expect(button.textContent).toBe("Allow")
+    act(() => button.focus())
+    const key = () => document.querySelector('[data-slot="confirmation-action-key"]')!
     expect([...key().children].map((one) => one.textContent)).toEqual(["Alt", "Y"])
     expect(key().hasAttribute("data-idle")).toBe(false)
     rerender(<Asking live={false} />)

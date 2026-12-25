@@ -13,14 +13,21 @@ import { part } from "../lib/part"
 /** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
 const ItemGroupContext = React.createContext(false)
 
-function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
+/** A list of Items. `flush`: with no frame, its icons and words stand on the edge of the heading above. */
+function ItemGroup({
+  className,
+  flush = false,
+  ...props
+}: React.ComponentProps<"div"> & { flush?: boolean }) {
   return (
     <ItemGroupContext.Provider value={true}>
       <div
         role="list"
         data-slot="item-group"
+        data-flush={flush ? "" : undefined}
         className={cn(
-          "pk-item-group group/item-group flex w-full flex-col",
+          "pk-item-group group/item-group flex flex-col",
+          !flush && "w-full",
           className
         )}
         {...props}
@@ -195,11 +202,17 @@ const itemMediaVariants = cva(
 function ItemMedia({
   className,
   variant = "default",
+  align,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemMediaVariants>) {
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof itemMediaVariants> & {
+    /** In a row with a description it stands at the title's height; `"center"` keeps it in the middle, for a row whose description is its only line. */
+    align?: "center"
+  }) {
   return (
     <div
       data-slot="item-media"
+      data-align={align}
       data-variant={variant}
       className={cn(itemMediaVariants({ variant, className }))}
       {...props}

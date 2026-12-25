@@ -19,6 +19,7 @@ import {
   Bubble,
   BubbleContent,
   CopyButton,
+  KeepRoom,
   Marker,
   MarkerContent,
   Message,
@@ -284,7 +285,11 @@ function lineActions(
 ): ReactNode {
   if (own === null && details === undefined) return undefined;
   const open = details !== undefined && (
-    <LineAction data-failure-details="" onClick={details}>
+    <LineAction
+      tone={reportLabel === undefined ? "quiet" : "default"}
+      data-failure-details=""
+      onClick={details}
+    >
       {reportLabel ?? S.chat.failureReport.open}
     </LineAction>
   );
@@ -376,7 +381,7 @@ function ReconnectLine({
         tone={
           notice.phase === "gaveUp" ? "error" : notice.phase === "retried" ? "settled" : "warning"
         }
-        title={notice.title}
+        title={notice.title ?? undefined}
         actions={
           notice.help !== null
             ? failureActions(notice.help, failure, ctx, due)
@@ -384,18 +389,15 @@ function ReconnectLine({
         }
       >
         {/* As tall as its longest sentence so far, so no attempt moves anything below. */}
-        <span
-          data-room={notice.longest === null ? undefined : (room ?? undefined)}
-          className="grid grid-cols-1 *:[grid-area:1/1] data-room:before:invisible data-room:before:[grid-area:1/1] data-room:before:content-[attr(data-room)]"
-        >
+        <KeepRoom room={notice.longest === null ? null : room}>
           {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
             <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
+          ) : notice.help === null || due ? (
+            notice.text
           ) : (
-            <span>
-              {notice.help === null || due ? notice.text : S.chat.failure.tried(item.attempt)}
-            </span>
+            S.chat.failure.tried(item.attempt)
           )}
-        </span>
+        </KeepRoom>
       </NoticeLine>
     </div>
   );
@@ -484,7 +486,7 @@ export function SentMessage({
         <SentRow>
           {carried && <SentAttachments images={shown} files={files} />}
           {text && (
-            <Bubble variant="muted" align="end" className="max-w-[min(100%,42rem)]">
+            <Bubble variant="muted" align="end" className="max-w-2xl">
               <BubbleContent className="whitespace-pre-wrap wrap-anywhere">
                 {/* The words in a box of their own: cut between two lines, they leave the bubble whole. */}
                 <div>
@@ -513,6 +515,8 @@ interface MessageItemProps {
    * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
    */
   stopped?: StoppedMessage;
+  /** On a stop marker: the steps over it say already that the run was stopped. */
+  told?: boolean;
   /**
    * On the stream's last item: the model the conversation has gone on to since, so a request that
    * failed on another one is ready to be sent again.
@@ -538,6 +542,7 @@ const DrawnItem = memo(
     ctx,
     last = false,
     stopped,
+    told = false,
     switchedTo,
     images: followingImages = [],
   }: MessageItemProps & { state: ChatItem }) {
@@ -681,21 +686,20 @@ const DrawnItem = memo(
           retry !== undefined && onEdit !== undefined && stopped !== undefined
             ? () => onEdit(stopped)
             : null;
+        const actions = retry ? (
+          <>
+            <RetryRunButton onRetry={retry} />
+            {edit !== null && <EditStoppedButton onEdit={edit} />}
+          </>
+        ) : undefined;
+        // The person stopped it and the line over this one says so: what is left are the presses.
+        if (told && item.errorCode === "user_abort" && !item.errorMessage) {
+          return actions && <div className="mt-2 mb-4 flex flex-wrap gap-2">{actions}</div>;
+        }
         return (
           // Its own line between the reply and the reply's footer, which tucks up under prose: the
           // margins keep the marker clear of both.
-          <NoticeLine
-            tone="neutral"
-            className="mt-3 mb-4"
-            actions={
-              retry ? (
-                <>
-                  <RetryRunButton onRetry={retry} />
-                  {edit !== null && <EditStoppedButton onEdit={edit} />}
-                </>
-              ) : undefined
-            }
-          >
+          <NoticeLine tone="neutral" className="mt-3 mb-4" actions={actions}>
             {/* A cause that carries a web address shows it as the conversation's link; any other
               stays the plain sentence the line clamps. */}
             {abortedText(S.chat.aborted(item))}
@@ -806,6 +810,7 @@ const DrawnItem = memo(
     prev.ctx === next.ctx &&
     prev.last === next.last &&
     prev.stopped === next.stopped &&
+    prev.told === next.told &&
     prev.switchedTo === next.switchedTo &&
     sameList(prev.images, next.images),
 );

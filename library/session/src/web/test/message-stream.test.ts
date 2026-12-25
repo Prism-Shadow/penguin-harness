@@ -382,19 +382,19 @@ describe("MessageStream error banner", () => {
       "a ladder waiting for its next attempt",
       ladder({ plannedDelayMs: 30_000, arrivedAtMs: Date.now() }),
       true,
-      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder sending its next attempt",
       ladder({}),
       true,
-      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder whose attempt went out",
       ladder({ retrying: true }),
       true,
-      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     ["a ladder that gave up", gaveUp, false, [S.chat.retryRun, S.chat.failureReport.open]],
     [
@@ -416,9 +416,9 @@ describe("MessageStream error banner", () => {
   it("counts the seconds alone where the attempt reads the same", () => {
     const html = failures([ladder({ plannedDelayMs: 3_000, arrivedAtMs: Date.now() })]);
     const line = /data-retry-countdown=""[^>]*>(.*?)<\/span>/.exec(html)![1]!;
-    const [before] = line.split("<");
-    expect(before).toContain("第 3 次");
-    expect(before).toContain("将在");
+    const [before, ...counted] = line.split("<");
+    expect(before).not.toContain("3");
+    expect(counted.at(-1)).toContain("后再试（第 3 次尝试）");
   });
 
   it("keeps an in-turn retry inside the single Running group instead of splitting it, and folds it away when done", () => {
@@ -615,12 +615,8 @@ describe("an interrupted run's marker", () => {
   afterEach(() => setActiveStrings(zh));
 
   it.each([
-    [zh, "已中断：PenguinHarness 关闭或重启了", "已中断：你停止了这次运行"],
-    [
-      en,
-      "Interrupted: PenguinHarness was closed or restarted",
-      "Interrupted: you stopped this run",
-    ],
+    [zh, "PenguinHarness 关闭或重启了", "你停止了这次运行"],
+    [en, "This run stopped: PenguinHarness was closed or restarted", "You stopped this run"],
   ])("names a server shutdown as a restart, apart from a user's stop", (dict, shutdown, stop) => {
     setActiveStrings(dict);
     expect(marker("server_shutdown")).toContain(shutdown);
@@ -628,8 +624,8 @@ describe("an interrupted run's marker", () => {
   });
 
   it.each([
-    [zh, "已中断"],
-    [en, "Interrupted"],
+    [zh, "已停止"],
+    [en, "Stopped"],
   ])("never shows a cause it does not know, keeping only its free-text detail", (dict, bare) => {
     setActiveStrings(dict);
     const html = marker("a_cause_from_a_newer_server");

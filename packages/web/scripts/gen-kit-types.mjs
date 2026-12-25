@@ -13,10 +13,8 @@
  * checking the kit's code, which takes most of the time: `pnpm --filter @prismshadow/penguin-kit
  * typecheck` does that.
  *
- * An agent reads these files too, while it writes a page, so what says nothing goes: the names a
- * component takes out of its props (`{ className, ...props }: Props` is written `props: Props`, the
- * names stand in the type), a type's default arguments, three of each four spaces of indentation.
- * The types are the same.
+ * What says nothing to a reader goes, as in the file an Agent reads while it writes a page:
+ * packages/kit/scripts/lean-types.mjs.
  *
  *   node scripts/gen-kit-types.mjs [--force]
  */
@@ -25,6 +23,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { leanTypes } from "../../kit/scripts/lean-types.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kit = path.resolve(here, "../../kit");
@@ -40,34 +39,6 @@ function newest(dir) {
   return latest;
 }
 
-/** The defaults of React.ReactElement, which the emit spells out. */
-const DEFAULT_ELEMENT =
-  /\bReactElement<unknown, string \| (?:React|import\("react"\))\.JSXElementConstructor<any>>/g;
-
-/** One declaration file without what says nothing to a reader. */
-function lean(ts, file) {
-  const text = fs.readFileSync(file, "utf8");
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-  const cuts = [];
-  const visit = (node) => {
-    if (ts.isParameter(node) && !ts.isIdentifier(node.name)) {
-      const taken = node.parent.parameters.map((other) => other.name.getText(source));
-      let name = "props";
-      while (taken.includes(name)) name += "_";
-      cuts.push([node.name.getStart(source), node.name.end, name]);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  let out = text;
-  for (const [start, end, name] of cuts.reverse())
-    out = out.slice(0, start) + name + out.slice(end);
-  out = out
-    .replace(DEFAULT_ELEMENT, "ReactElement")
-    .replace(/^(?: {4})+/gm, (spaces) => "\t".repeat(spaces.length / 4));
-  fs.writeFileSync(file, out);
-}
-
 const fresh =
   !process.argv.includes("--force") &&
   fs.existsSync(stamp) &&
@@ -76,6 +47,7 @@ const fresh =
       newest(path.join(kit, "src")),
       fs.statSync(path.join(kit, "tsconfig.json")).mtimeMs,
       fs.statSync(fileURLToPath(import.meta.url)).mtimeMs,
+      fs.statSync(path.join(kit, "scripts/lean-types.mjs")).mtimeMs,
     );
 
 if (!fresh) {
@@ -107,8 +79,11 @@ if (!fresh) {
   );
   if (run.status !== 0) process.exit(run.status ?? 1);
   const ts = kitRequire("typescript");
-  for (const file of fs.readdirSync(path.join(out, "src"), { recursive: true }))
-    if (file.endsWith(".d.ts")) lean(ts, path.join(out, "src", file));
+  for (const name of fs.readdirSync(path.join(out, "src"), { recursive: true })) {
+    if (!name.endsWith(".d.ts")) continue;
+    const file = path.join(out, "src", name);
+    fs.writeFileSync(file, leanTypes(ts, fs.readFileSync(file, "utf8")));
+  }
   // The stamp must post-date every source file read, including one edited during the emit.
   const now = new Date();
   fs.utimesSync(stamp, now, now);

@@ -88,8 +88,9 @@ export class PageOverlays {
     return !this.#layer?.hasChildNodes()
   }
 
-  // Says where the page is now, in the frame in which the page itself comes or goes.
-  move(place: PagePlace): void {
+  // Says where the page is now, in the frame in which the page itself comes or goes. `isNew`: it has
+  // not been on screen yet. Then nobody has left it, and what the window has open stays.
+  move(place: PagePlace, isNew = false): void {
     const from = this.place
     if (place === from) return
     this.place = place
@@ -103,7 +104,7 @@ export class PageOverlays {
       this.#mark(this.#layer)
     }
     for (const follow of [...this.#followers]) follow()
-    if (from === "here") for (const close of [...ofWindow]) close()
+    if (from === "here" && !isNew) for (const close of [...ofWindow]) close()
   }
 
   // Whether it knows where the keyboard was in what is open.

@@ -115,6 +115,8 @@ test("a subagent that asks is marked, nothing moves, and one press shows its que
   const id = await askForTwo(page, "waitsuser1");
   await allowLaunch(page, id, "Read the release notes aloud");
   await page.goto(`${BASE}/chat/${id}`);
+  // The next question stands under the steps, which are folded: the first one's row is among them.
+  await page.locator("[data-group-header]").first().click();
   await page
     .getByRole("button", { name: /子会话.*/ })
     .first()
