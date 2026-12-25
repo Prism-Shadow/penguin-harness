@@ -24,17 +24,17 @@ export const OWNER_SEES = [
   // Going from one page or conversation to another.
   {
     spec: "switch-steady",
-    minutes: 5.7,
+    minutes: 6.8,
     breaks: "Opening another conversation makes something jump or blink",
   },
   {
     spec: "switch-steady-panel",
-    minutes: 1.5,
+    minutes: 1.4,
     breaks: "The side panel jumps or blinks when another conversation is opened",
   },
   {
     spec: "page-switch",
-    minutes: 1.3,
+    minutes: 1.4,
     breaks: "Going to another page makes the message box or the sidebar jump",
   },
   {
@@ -45,28 +45,28 @@ export const OWNER_SEES = [
   // At rest.
   {
     spec: "still-at-rest",
-    minutes: 1.8,
+    minutes: 1.9,
     breaks: "A long conversation trembles while nobody touches it",
   },
   // The sidebar.
   {
     spec: "sidebar-list",
-    minutes: 2.8,
+    minutes: 3.8,
     breaks: "The sidebar's list moves under the pointer, or a row loses its place",
   },
   {
     spec: "sidebar-fold",
-    minutes: 3.9,
+    minutes: 4.2,
     breaks: "Folding the sidebar away makes the page or its top row jump",
   },
   {
     spec: "page-fold",
-    minutes: 4.8,
+    minutes: 9.7,
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
   },
   {
     spec: "fold-icons",
-    minutes: 1.2,
+    minutes: 1.4,
     breaks: "The sidebar's icons move or blink while it folds",
   },
   // Changing a width.
@@ -77,7 +77,7 @@ export const OWNER_SEES = [
   },
   {
     spec: "window-resize",
-    minutes: 0.6,
+    minutes: 0.8,
     breaks: "The page shakes or loses its place while the window is resized",
   },
   {
@@ -87,7 +87,7 @@ export const OWNER_SEES = [
   },
   {
     spec: "reading-resize",
-    minutes: 0.6,
+    minutes: 0.5,
     breaks: "The words being read are gone once the window has another width",
   },
   {
@@ -97,13 +97,13 @@ export const OWNER_SEES = [
   },
   {
     spec: "scroll-cost",
-    minutes: 0.6,
+    minutes: 0.9,
     breaks: "Scrolling a long conversation costs more work in every frame than it should",
   },
   // What lies over what.
   {
     spec: "sticky-heads",
-    minutes: 1.5,
+    minutes: 1.3,
     breaks: "A row of the sidebar is drawn over a pinned heading",
   },
   {
@@ -114,7 +114,7 @@ export const OWNER_SEES = [
   // Right-click menus.
   {
     spec: "context-menus",
-    minutes: 1.2,
+    minutes: 1.4,
     breaks: "A right-click menu or its keys do the wrong thing, or nothing",
   },
   // The message box.
@@ -125,10 +125,10 @@ export const OWNER_SEES = [
   },
   {
     spec: "composer-widths",
-    minutes: 1.3,
+    minutes: 1.9,
     breaks: "Something in the message box or its row is cut at some width",
   },
-  { spec: "composer-markdown", minutes: 0.1, breaks: "A message is not sent as it was typed" },
+  { spec: "composer-markdown", minutes: 0.2, breaks: "A message is not sent as it was typed" },
   {
     spec: "session-composer-focus",
     minutes: 0.3,
@@ -137,47 +137,47 @@ export const OWNER_SEES = [
   // Words that go elsewhere.
   {
     spec: "deleted-chat",
-    minutes: 0.3,
+    minutes: 0.4,
     breaks: "Words typed after a deletion land in another conversation",
   },
   {
     spec: "home-send-typing",
-    minutes: 0.2,
+    minutes: 0.3,
     breaks: "Words typed right after the first message are lost",
   },
   {
     spec: "window-focus",
-    minutes: 0.9,
+    minutes: 0.8,
     breaks: "The keyboard is on the wrong thing once a window has closed",
   },
   // Pictures.
   {
     spec: "files-images",
-    minutes: 0.4,
+    minutes: 0.5,
     breaks: "A picture is invisible in the Files panel or in a reply",
   },
   // Apps that Agents build.
   {
     spec: "page-classes",
-    minutes: 0.2,
+    minutes: 0.1,
     breaks: "An app's page keeps the layout of a narrow window in a wide one",
   },
   {
     spec: "page-sheet",
-    minutes: 0.3,
+    minutes: 0.1,
     breaks: "Headings in an app's page look printed twice; on paper a message lies over its text",
   },
   // Edges, the phone, and when something goes wrong.
   {
     spec: "resize-handles",
-    minutes: 2.3,
+    minutes: 2.1,
     breaks: "An edge can't be taken, or something lies over it",
   },
   { spec: "mobile-dock", minutes: 0.7, breaks: "On a phone something of a panel can't be reached" },
   { spec: "open-pages-overflow", minutes: 0.4, breaks: "An open page can't be reached on a phone" },
   {
     spec: "server-away",
-    minutes: 4.4,
+    minutes: 3.9,
     breaks: "The line about a server that is away covers or moves something",
   },
   {
