@@ -204,7 +204,7 @@ export const en: Strings = {
 
   /** Recorded runs of Self-Evolution Mode (sections/evolution-cases.tsx). */
   evolution: {
-    title: "It upgrades only when it scores higher",
+    title: "Recorded RSI Loops",
     subtitle: [
       "Turn on Self-Evolution Mode in a conversation and give the agent a real task.",
       "It scores its first answer, improves it round by round and keeps what worked as a lesson.",

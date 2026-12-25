@@ -211,7 +211,7 @@ export const zh = {
    * own words; these are the section's.
    */
   evolution: {
-    title: "考得更好，才升级",
+    title: "RSI Loop 的真实运行",
     subtitle: [
       "在对话里打开自进化模式，交给 Agent 一件真实的工作。",
       "先给初版打分，再一轮轮改进，把有效的做法留作经验。",
