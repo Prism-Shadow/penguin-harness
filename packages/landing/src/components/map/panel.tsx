@@ -16,6 +16,7 @@ import type {
   MapNode,
   NodeSummary,
   RegionId,
+  Text,
 } from "../../../../docs/map/src/types";
 import { siteHref, writeAddress } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
@@ -374,6 +375,36 @@ function Made({
   );
 }
 
+/** The first steps in their order, then the guides that go on from there. */
+function Begin({
+  title,
+  steps,
+  links,
+  locale,
+}: {
+  title: string;
+  steps: readonly Text[];
+  links: readonly MapLink[];
+  locale: SiteLocale;
+}) {
+  if (steps.length === 0) return <Links title={title} links={links} locale={locale} />;
+  return (
+    <Block title={title}>
+      <ol className="map-steps">
+        {steps.map((step, index) => (
+          <li key={step.en}>
+            <span className="map-number" aria-hidden="true">
+              {index + 1}
+            </span>
+            {step[locale]}
+          </li>
+        ))}
+      </ol>
+      <LinkList links={links} locale={locale} />
+    </Block>
+  );
+}
+
 function Links({
   title,
   links,
@@ -386,26 +417,32 @@ function Links({
   if (links.length === 0) return null;
   return (
     <Block title={title}>
-      <LongList
-        items={links}
-        first={5}
-        className="map-links"
-        render={({ href, label }) => {
-          const away = !href.startsWith("/");
-          return (
-            <li key={href}>
-              <a
-                href={away ? href : siteHref(href)}
-                {...(away ? { target: "_blank", rel: "noreferrer" } : {})}
-              >
-                {label[locale]}
-                <MapIcon name={away ? "arrowUpRight" : "chevronRight"} />
-              </a>
-            </li>
-          );
-        }}
-      />
+      <LinkList links={links} locale={locale} />
     </Block>
+  );
+}
+
+function LinkList({ links, locale }: { links: readonly MapLink[]; locale: SiteLocale }) {
+  return (
+    <LongList
+      items={links}
+      first={5}
+      className="map-links"
+      render={({ href, label }) => {
+        const away = !href.startsWith("/");
+        return (
+          <li key={href}>
+            <a
+              href={away ? href : siteHref(href)}
+              {...(away ? { target: "_blank", rel: "noreferrer" } : {})}
+            >
+              {label[locale]}
+              <MapIcon name={away ? "arrowUpRight" : "chevronRight"} />
+            </a>
+          </li>
+        );
+      }}
+    />
   );
 }
 
@@ -538,11 +575,20 @@ export function DetailPanel({
         line={node.line[locale]}
       />
       {full?.more && <About key={node.id} text={full.more[locale]} whole={plain} />}
+      {full?.caution && (
+        <p className="map-caution">
+          <MapIcon name="info" />
+          <span>{full.caution[locale]}</span>
+        </p>
+      )}
       {plain ? (
         <>
           {inside}
-          <Links
-            title={node.kind === "capability" ? S.map.panel.begin : S.map.panel.links}
+          <Begin
+            title={
+              node.kind === "capability" || full?.begin ? S.map.panel.begin : S.map.panel.links
+            }
+            steps={full?.begin ?? []}
             links={guides}
             locale={locale}
           />

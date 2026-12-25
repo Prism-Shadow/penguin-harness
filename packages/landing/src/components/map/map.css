@@ -326,6 +326,44 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* What one must know before relying on it: in ink between the grey paragraphs, not an alarm. */
+.map-caution {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}
+.map-caution svg {
+  width: 1.125rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+}
+.map-number {
+  display: inline-grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 50%;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.map-steps li {
+  display: flex;
+  gap: 0.625rem;
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+.map-steps li + li {
+  margin-top: 0.5rem;
+}
+.map-steps + * {
+  margin-top: 0.875rem;
+}
 .map-block {
   margin-top: 1.75rem;
 }
@@ -585,15 +623,11 @@
   .map-top p {
     font-size: 1rem;
   }
-  .map-tools .site-search-trigger,
-  .map-copy {
+  .map-tools .site-search-trigger {
     width: 100%;
   }
   .map-tools kbd {
     display: none;
-  }
-  .map-copy {
-    justify-content: center;
   }
   .map-part + .map-part {
     margin-top: 4rem;

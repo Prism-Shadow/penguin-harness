@@ -96,7 +96,7 @@ export function Features({
           {S.map.first.steps.map(({ title, line, href }, index) => (
             <li key={title}>
               <strong>
-                <span className="ft-number" aria-hidden="true">
+                <span className="map-number" aria-hidden="true">
                   {index + 1}
                 </span>
                 {href ? <Link to={href}>{title}</Link> : title}

@@ -201,10 +201,32 @@ test("an example goes step by step, and numbers the features it passes", async (
   await expect(page).toHaveURL(/step=1$/);
 });
 
+test("the head and the first step lead to the download", async ({ page }) => {
+  for (const link of [
+    (map) => map.locator(".map-top").getByRole("link", { name: "Download" }),
+    (map) => features(map).getByRole("listitem").filter({ hasText: "1" }).getByRole("link"),
+  ]) {
+    await open(page);
+    await link(page).first().click();
+    await expect(page).toHaveURL(/\/download\/$/);
+  }
+});
+
+test("a drawer that goes on below says so, until its end is in sight", async ({ page }) => {
+  await open(page, "/map/capabilities/session/", { height: 700 });
+  const below = drawer(page).locator(".map-below");
+  await expect(below).toBeVisible();
+  await drawer(page).evaluate((at) => at.scrollTo(0, at.scrollHeight));
+  await expect(below).toBeHidden();
+});
+
 test("copies the setup prompt", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await open(page);
-  await page.locator(".map-top").getByRole("button", { name: "Copy setup prompt" }).click();
+  await page
+    .locator(".map-top")
+    .getByRole("button", { name: /copy setup prompt/ })
+    .click();
   await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     "https://github.com/Prism-Shadow/penguin-harness",
@@ -220,7 +242,10 @@ test("copies the setup prompt where the browser has no Clipboard API", async ({ 
     });
   });
   await open(page);
-  await page.locator(".map-top").getByRole("button", { name: "Copy setup prompt" }).click();
+  await page
+    .locator(".map-top")
+    .getByRole("button", { name: /copy setup prompt/ })
+    .click();
   await expect(page.locator(".map-top .map-copy")).toContainText("Copied");
   expect(await page.evaluate(() => window.copiedText)).toContain(
     "https://github.com/Prism-Shadow/penguin-harness",
