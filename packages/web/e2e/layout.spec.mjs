@@ -405,6 +405,10 @@ test("models: a provider keeps its name, its state and its actions at every widt
       );
     };
     await fits("the provider", parts);
+    const [name, menu] = [await parts.name.boundingBox(), await more.boundingBox()];
+    expect(menu.x, `the menu @${width} is after the name`).toBeGreaterThanOrEqual(
+      name.x + name.width,
+    );
     await more.click();
     await expect(page.getByRole("menuitem", { name: "添加模型" })).toBeVisible();
     await page.keyboard.press("Escape");
