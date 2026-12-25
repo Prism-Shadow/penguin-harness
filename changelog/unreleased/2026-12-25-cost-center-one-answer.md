@@ -15,6 +15,7 @@ The Cost Center opens with one figure, what the chosen time cost, over one chart
 - One chart takes the place of four. Two switches say what it counts (cost, Tokens or requests) and how it is split: by Agent, by model, and for Tokens by kind. With requests, the success rate is drawn too.
 - The chart shows every day of the range, also those without use.
 - Under it, Agents or models stand in order of cost, with their requests, success rate and Tokens. A line marks where those begin that the chart draws together as "others".
+- As the sidebar folds, the figures keep their place and their size.
 - When the filters hide all use, one button clears them. A project that was never used says so.
 - Errors appear only when there are any.
 - "All time" is gone from the top: it was the chosen range under another name.
