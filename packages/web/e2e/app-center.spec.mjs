@@ -775,7 +775,8 @@ test("searching, sorting and folding the sidebar's apps keeps the open page and 
 
 test("Apps and Workspaces share the desktop and phone sidebar scroll area", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await provisionAndLogin(page.request, userFor("sidebarlonglist"), P);
+  const user = userFor("sidebarlonglist");
+  await provisionAndLogin(page.request, user, P);
   await setAccountPrefs(page.request, { lang: "en" });
   const { projects } = await (await page.request.get("/api/projects")).json();
   const project = `/api/projects/${projects[0].projectId}`;
@@ -917,7 +918,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await expect(first).not.toBeInViewport();
     await expect(page.getByRole("link", { name: /^App Center(?: ·|$)/ })).toBeInViewport();
     // Both ends of the column stay: the switcher at its head, the account at its foot.
-    for (const name of ["Project · sidebarlonglist", /^sidebarlonglist · Member/])
+    for (const name of [`Project · ${user}`, new RegExp(`^${user} · Member`)])
       await expect(page.getByRole("button", { name })).toBeInViewport();
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
