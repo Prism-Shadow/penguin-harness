@@ -23,6 +23,8 @@
  * - Every key drawn in a menu is the key that menu answers to.
  * - A menu opened while a person writes gives the message box its focus back as it closes, on a key,
  *   on Escape and on a press beside it: what is typed next is in the message.
+ * - The menu of a conversation that was just clicked stays as that conversation comes on screen, and
+ *   the letter pressed next is the menu's, not the message box's.
  * - What is typed without a pause after New chat was pressed in a folder's menu, opened by a
  *   right-click or from "…", with the mouse or its key, is in the new chat's box, every letter in
  *   order, and the conversation that was left keeps its draft as it was.
@@ -614,6 +616,36 @@ test("a letter pressed as soon as a menu is there is the menu's, on a busy machi
   }
   await expect(message).toHaveValue("Compare");
   await expect(message).toBeFocused();
+});
+
+test("the menu of a conversation just clicked stays as the conversation comes on screen", async ({
+  page,
+}) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  const box = page.locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`).first();
+  const row = chat(page, QUIET);
+  // Right-clicked in the moment after the click, before the conversation is there.
+  await row.evaluate((el, id) => {
+    const { x, y } = el.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, button: 2, clientX: x + 60, clientY: y + 12 };
+    const open = () => {
+      const there = `[data-workspace-page="chat:${id}"][data-pane]`;
+      window.__isEarly = document.querySelector(there) === null;
+      el.dispatchEvent(new MouseEvent("contextmenu", init));
+    };
+    window.addEventListener("click", () => setTimeout(open), { once: true });
+  }, ids[QUIET]);
+  await row.click();
+  await expect(box).toBeVisible();
+  expect(await page.evaluate(() => window.__isEarly)).toBe(true);
+  await page.waitForTimeout(500);
+  await expect(openMenu(page)).toHaveCount(1);
+  await page.keyboard.press("a");
+  await expect(chat(page, QUIET)).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(chat(page, QUIET)).toBeVisible();
 });
 
 test("words typed at once after New chat in a folder's menu are in the new chat", async ({
