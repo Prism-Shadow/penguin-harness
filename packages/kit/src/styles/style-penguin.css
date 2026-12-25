@@ -1243,8 +1243,7 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-context-menu-checkbox-item,
-  :is(.pk-context-menu-radio-item, .pk-dropdown-menu-radio-item) {
+  :is(.pk-context-menu-checkbox-item, .pk-context-menu-radio-item, .pk-dropdown-menu-checkbox-item, .pk-dropdown-menu-radio-item) {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
@@ -1260,7 +1259,7 @@
     @apply shrink-0 text-muted-foreground group-focus/context-menu-item:text-accent-foreground ml-auto ps-6 text-xs tracking-widest;
   }
 
-  :is(.pk-context-menu-sub-trigger, .pk-menubar-sub-trigger) {
+  .pk-context-menu-sub-trigger {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
@@ -1608,7 +1607,6 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
-  .pk-dropdown-menu-checkbox-item,
   /* Two selectors, not one variant on the pair: an `:is()` list before `*` is tried in full on
      every element in the page. */
   .pk-dropdown-menu-checkbox-item:focus *,
@@ -2304,6 +2302,10 @@
 
   .pk-menubar-shortcut {
     @apply shrink-0 text-muted-foreground group-focus/menubar-item:text-accent-foreground ps-6 text-xs tracking-widest;
+  }
+
+  .pk-menubar-sub-trigger {
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-sub-content {
@@ -5148,7 +5150,7 @@
     @apply text-sm font-medium;
   }
 
-  :is(.pk-context-figures, .pk-text-variant-muted, .pk-emoji-picker-empty) {
+  :is(.pk-context-figures, .pk-text-variant-muted, .pk-emoji-picker-loading, .pk-emoji-picker-empty) {
     @apply text-sm text-muted-foreground;
   }
 
@@ -8366,8 +8368,6 @@
   .pk-emoji-picker-emoji {
     @apply rounded-md text-lg data-active:bg-accent in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-2 in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-ring in-[[data-slot=emoji-picker][data-search-focus-visible]]:data-active:ring-inset;
   }
-
-  .pk-emoji-picker-loading,
 
   .pk-emoji-picker-footer {
     @apply min-h-11 gap-2 border-t p-2;
