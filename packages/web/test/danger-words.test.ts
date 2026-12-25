@@ -18,8 +18,8 @@ import {
   parseColor,
   resolveThemeValue,
   type Rgba,
-} from "../../ui/src/testing";
-import { INITIAL_THEME_ID, THEME_IDS } from "../../ui/src/tokens";
+} from "../../theme-pack/src/testing";
+import { INITIAL_THEME_ID, THEME_IDS } from "../../kit/src/themes/tokens";
 
 type Mode = "light" | "dark";
 const styles = (name: string) =>

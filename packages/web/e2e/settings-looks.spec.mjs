@@ -570,6 +570,37 @@ for (const width of [1440, 1024]) {
   }
 }
 
+for (const lang of ["zh", "en"]) {
+  test(`Shortcuts on a phone: a row is taller only where its words take more lines (${lang})`, async ({
+    page,
+  }) => {
+    await open(page, "keyboard", { width: 390, lang });
+    const rows = await page.locator(`${PAGE} [data-slot=item]`).evaluateAll((all) =>
+      all
+        // Those in the fold, which is closed, have no height.
+        .filter((row) => row.checkVisibility({ contentVisibilityAuto: true }))
+        .map((row) => {
+          const { box, lines } = window.look;
+          const said = row.querySelector("[data-slot=item-description]:not([aria-hidden])");
+          return {
+            height: box(row).height,
+            name: lines(row.querySelector("[data-slot=item-title]")).length,
+            words: lines(said).length,
+          };
+        }),
+    );
+    // Every row keeps the room of a name in one line with two lines under it.
+    const alike = Map.groupBy(rows, ({ name, words }) =>
+      name === 1 && words <= 2 ? "room to spare" : `${name} and ${words} lines`,
+    );
+    expect(alike.get("room to spare")?.length).toBeGreaterThan(5);
+    for (const [lines, same] of alike) {
+      const heights = same.map((row) => row.height);
+      expect(Math.max(...heights) - Math.min(...heights), lines).toBeLessThan(1);
+    }
+  });
+}
+
 test("Shortcuts: where large text wraps one row further, its whole card follows", async ({
   page,
 }) => {

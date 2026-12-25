@@ -14,7 +14,7 @@
  * private window, blocked site data or a full quota turn every write into a no-op and every read
  * into nothing, and the form starts blank, as it did before drafts.
  */
-import type { A2uiDrafts } from "@prismshadow/penguin-ui";
+import type { A2uiDrafts } from "../reply-cards/actions";
 import { syncedStorage } from "./account-sync/cache";
 
 const PREFIX = "penguin.a2uiDraft.";

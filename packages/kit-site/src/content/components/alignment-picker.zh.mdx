@@ -1,0 +1,49 @@
+---
+title: Alignment Picker
+description: Nine points to choose where a picture stands in its box.
+descriptionZh: "用九个点选择图片在框内的位置。"
+base: base
+component: true
+---
+
+{/* en: sha256:6d72920f4339 */}
+
+
+<ComponentPreview name="alignment-picker-demo" />
+
+值是 CSS 位置，比如 `"left top"`，可以直接用于 `object-position` 或 `background-position`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { AlignmentPicker } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<AlignmentPicker
+  aria-label="Picture position"
+  value={position}
+  onValueChange={setPosition}
+  getLabel={(point) => names[point]}
+/>
+```
+
+左右方向键依次经过每个点，上下方向键按行移动。
+
+## API 参考 \{#api-reference\}
+
+### AlignmentPicker
+
+接受 `RadioGroup` 的 props。`className` 作用于包住各点的框。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `Alignment` | - | 选中的点。 |
+| `onValueChange` | `(value: Alignment) => void` | - | 选择新的点时调用。 |
+| `getLabel` | `(value: Alignment) => string` | - | 每个点的无障碍名称。 |
+
+`ALIGNMENTS` 按行列出这九个值。

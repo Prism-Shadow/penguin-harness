@@ -127,7 +127,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sidebarClarity",
     scope: "browser",
-    why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-ui/boot); pure appearance, not kept in the account.",
+    why: "How much of the desktop shows through the sidebar on this Mac (the key lives in @prismshadow/penguin-kit/boot); pure appearance, not kept in the account.",
   },
   {
     kind: "exact",
@@ -145,7 +145,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.themeId",
     scope: "browser",
-    why: "Which theme renders the app (the key lives in @prismshadow/penguin-ui/boot); pure appearance.",
+    why: "Which theme renders the app (the key lives in @prismshadow/penguin-kit/boot); pure appearance.",
   },
   {
     kind: "family",
@@ -571,24 +571,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.draftSeen.",
-    scope: "install",
-    why: "What the account on this root held of each of one user's drafts, and the save without an answer.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.sentDraft",
-    scope: "install",
-    why: "Tells the other windows which message has just left a draft: a Session id and its words, for a moment.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.browser",
-    scope: "browser",
-    why: "This browser's name for the saves of its drafts; it names nothing on the server.",
-  },
-  {
-    kind: "family",
     key: "penguin.syncPending.",
     scope: "install",
     why: "One user's edits the account on this root has not acknowledged: draft keys naming Sessions and Projects of this root.",
@@ -616,12 +598,6 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.companyBetaNoticeShown",
     scope: "browser",
     why: "That company mode's beta notice has been shown in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
-  },
-  {
-    kind: "exact",
-    key: "penguin.tokenDanceBannerDismissed",
-    scope: "browser",
-    why: "That the models page's TokenDance banner was dismissed in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
   },
   {
     kind: "exact",
@@ -667,9 +643,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.modelsExpandedGroups.",
+    key: "penguin.modelsProvider.",
     scope: "install",
-    why: "Expanded provider groups of a Project's model table; includes user-defined group names that live in that Project's config.",
+    why: "The provider last open on a Project's Models page; may be a user-defined group's name, which lives in that Project's config.",
   },
   {
     kind: "family",

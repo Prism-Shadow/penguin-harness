@@ -24,6 +24,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  FieldError,
   FileUpload,
   FileUploadTrigger,
   SearchInput,
@@ -32,7 +33,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { ApiError, S, api, apiErrorText, formatBytes } from "@prismshadow/penguin-web/internal";
 import type { StoredFont } from "@prismshadow/penguin-server/api";
-import type { OwnFont, OwnFontKind, OwnFonts } from "@prismshadow/penguin-ui/boot";
+import type { OwnFont, OwnFontKind, OwnFonts } from "@prismshadow/penguin-kit/boot";
 import { PlusIcon, Trash2Icon } from "lucide-react";
 import { COMMON_HAN, checkFont, isInstalled, localSource, type FontCheck } from "./lib/font-check";
 import {
@@ -326,7 +327,7 @@ export function FontDialog({
       onOpenChangeComplete={onOpenChangeComplete}
     >
       {/* One height, so a longer list or note moves nothing. */}
-      <DialogContent className="h-[min(40rem,calc(100dvh-2rem))] sm:max-w-lg">
+      <DialogContent className="h-144 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{words.title[kind]}</DialogTitle>
         </DialogHeader>
@@ -373,11 +374,7 @@ export function FontDialog({
             <p id={`${id}-rights`} className="pt-2 text-xs text-pretty text-muted-foreground">
               {words.rights}
             </p>
-            {error !== null && (
-              <p role="alert" className="pt-2 text-sm text-pretty text-destructive">
-                {error}
-              </p>
-            )}
+            <FieldError className="pt-2 text-pretty">{error}</FieldError>
           </FileUpload>
           <DialogBody
             aria-label={S.settings.fonts}

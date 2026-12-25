@@ -22,8 +22,9 @@ import { createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import type { MeResponse, ThemePackDto } from "@prismshadow/penguin-server/api";
-import { BUILTIN_PACKS, builtinPack, toastStore, type ThemeId } from "@prismshadow/penguin-ui";
-import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { toastStore } from "@prismshadow/penguin-ui";
+import { BUILTIN_PACKS, builtinPack, type ThemeId } from "@prismshadow/penguin-kit/themes";
+import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 import { AppearancePage as AppearanceSection } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { ThemePacksSection } from "@prismshadow/penguin-library-setting/web/theme-packs-section";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
@@ -115,7 +116,7 @@ function server(me: MeResponse): Server {
   const fetch = stubFetch((req) => {
     if (req.path === "/api/me") return json(me);
     if (req.path === "/api/me/prefs") return json({ prefs: {} });
-    if (req.path === "/api/me/drafts") return json({ drafts: {}, states: {} });
+    if (req.path === "/api/me/drafts") return json({ drafts: {} });
     if (req.path === "/api/themes" && req.method === "GET") {
       const answer = () => json({ themes: s.listed });
       if (held === null) return answer();

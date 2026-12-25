@@ -13,9 +13,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   FileUpload,
+  PictureChoiceAdd,
+  PictureChoiceMedia,
   useFileUpload,
 } from "@prismshadow/penguin-kit";
-import { INITIAL_THEME_ID, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
 import {
   OWN_THEMES_MAX,
   OWN_THEME_FILE_MAX,
@@ -38,7 +41,6 @@ import { CopyIcon, DownloadIcon, Trash2Icon } from "lucide-react";
 import { PaletteIcon, UploadIcon } from "kubai-icons-react/line";
 import type { LookSetters } from "./lib/appearance-look";
 import { copyNameFor, newThemeId, wearOwnTheme } from "./lib/own-theme-names";
-import { PlusTile } from "./picture-choice";
 import { ConfirmDialog, IconAction, SettingsRow } from "./settings-kit";
 
 export const CUSTOMIZE_PAGE = "customize";
@@ -116,7 +118,8 @@ export const OwnThemeTile = memo(function OwnThemeTile({
       className="scroll-mt-6"
     >
       <DropdownMenu>
-        <DropdownMenuTrigger render={<PlusTile picture={className} />}>
+        <DropdownMenuTrigger render={<PictureChoiceAdd />}>
+          <PictureChoiceMedia className={className} />
           {words.tile}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-auto">

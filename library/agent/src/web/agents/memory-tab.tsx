@@ -110,6 +110,7 @@ import {
   cn,
   useFileUpload,
   useHighlightedCode,
+  useFormDraft,
 } from "@prismshadow/penguin-kit";
 import {
   ArrowLeftIcon,
@@ -122,7 +123,7 @@ import {
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { toastError, toastSuccess, useFormDraft } from "@prismshadow/penguin-ui";
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -163,6 +164,7 @@ import {
   type MemoryImportPlan,
   type MemoryUpload,
 } from "./memory-transfer";
+import { useAgentListReload } from "./use-agent-list-reload";
 
 /** A Markdown file's body without its YAML frontmatter, which the row already says. */
 function bodyWithoutFrontmatter(text: string): string {
@@ -272,12 +274,11 @@ export function MemoryTab({
   const { openAiChat } = useAiBridge();
   const { locale } = useLocale();
   const userId = useAuth().user?.userId ?? null;
-  const { currentProject, reloadAgents: reloadHere } = useProject();
+  const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   /** The machine the Agent lives on, where its memory is; null for this server. */
   const machineId = useAgentLocation();
-  /** This server's Agent list carries the counts a write here moves; a machine's is read where it is shown. */
-  const reloadAgents = () => (machineId === null ? reloadHere() : Promise.resolve());
+  const reloadAgents = useAgentListReload(machineId);
   // Import writes a whole group at once, so it follows the Agent State snapshot's owner gate;
   // the server enforces it either way, this only keeps the control out of a member's reach.
   const isOwner = currentProject?.role === "owner";
@@ -465,22 +466,20 @@ export function MemoryTab({
     if (!projectId || !prompts.dirty || savingPrompts) return;
     setSavingPrompts(true);
     try {
-      const res = await api.putAgentConfig(
-        projectId,
-        agentId,
-        {
-          config: {
-            memory: { prompt: prompts.draft.prompt, workspacePrompt: prompts.draft.workspace },
-          },
-        },
-        machineId,
-      );
-      const stored = {
-        prompt: res.config.memory.prompt,
-        workspace: res.config.memory.workspacePrompt,
-      };
-      setStoredPrompts(stored);
-      prompts.adopt(stored);
+      await prompts.save(async (draft) => {
+        const res = await api.putAgentConfig(
+          projectId,
+          agentId,
+          { config: { memory: { prompt: draft.prompt, workspacePrompt: draft.workspace } } },
+          machineId,
+        );
+        const stored = {
+          prompt: res.config.memory.prompt,
+          workspace: res.config.memory.workspacePrompt,
+        };
+        setStoredPrompts(stored);
+        return stored;
+      });
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {

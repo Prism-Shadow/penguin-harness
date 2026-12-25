@@ -337,14 +337,6 @@ body {
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
     background-color: transparent;
   }
-  /* Cut, not scrolled: bringing a row into view must not slide the column sideways. One pixel
-     short of the line beside it, which it would paint over; the drag handle on the column's edge, half of
-     it over the page, is beside this. */
-  .ui-shell [data-slot="sidebar-inner"] > [data-sidebar-layout] {
-    min-width: 0;
-    overflow: clip;
-    clip-path: inset(0 1px);
-  }
   /* Hidden, it has no edge to drag. */
   .ui-shell[data-sidebar="collapsed"] .pk-sidebar-resize-handle {
     display: none;
@@ -706,53 +698,13 @@ body {
     padding-block-start: calc(var(--spacing) * 6);
   }
 
-  /* The sidebar's own parts. What only the open sidebar shows is laid out at its open width and
-     fades as the edge passes over it; what only the rail shows fades in as that has gone. Either is
-     there for as long as the fold runs, and hidden at rest in the other state. */
-  .ui-shell [data-slot="sidebar-container"] [data-only="open"] {
-    width: var(--sidebar-width);
-  }
-  .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
-    --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
-  }
-  [data-resizing] > .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
-    --sidebar-row-width: 0px;
-  }
-  /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
-     so its fill and its focus ring are the rail's when folded. */
-  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
-    width: var(--sidebar-width);
-  }
-  /* Conversations have no such rows, and there can be thousands of elements: the length stops here,
-     or the start and the end of a drag of the edge would restyle them all. */
-  .ui-shell [data-slot="sidebar-container"] [data-list] {
-    --sidebar-row-width: 0px;
-  }
-  .ui-shell [data-fold-rows] [data-icon-cell] {
-    width: 100%;
-    transition-property: color, background-color;
-    transition-duration: var(--duration-spring-effects-fast);
-    transition-timing-function: var(--ease-spring-effects-fast);
-  }
-  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] [data-icon-cell] {
-    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
-  }
-  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
-    width: auto;
-  }
   /* The three icons over the account's picture (sidebar/account-footer.tsx): the lists end above
      them, so none of a list's own lies under one. */
   .ui-shell {
     --rail-foot: calc(var(--spacing) * 19.5);
   }
-  .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
+  .ui-shell[data-sidebar="collapsed"] .main-lists[data-keep-rows] {
     margin-block-end: var(--rail-foot);
-  }
-  .sidebar-foot-rail {
-    position: absolute;
-    inset-block-end: calc(100% - var(--spacing) * 1.5);
-    inset-inline-start: calc(var(--spacing) * 2);
-    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
   /* In a low window a company's channels and desks need the room of the three icons, which the
      account's menu has as well. Below 32rem of column, so it follows the text's size, and asked as
@@ -764,39 +716,10 @@ body {
     .ui-shell .pk-sidebar-container .sidebar-foot-rail {
       display: none;
     }
-    .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
+    .ui-shell[data-sidebar="collapsed"] .main-lists[data-keep-rows] {
       margin-block-end: 0;
     }
   }
-  .ui-shell[data-folding] .sidebar-search {
-    overflow: clip;
-    border-radius: var(--radius-md);
-  }
-  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"],
-  .ui-shell[data-sidebar="collapsed"]
-    .pk-sidebar-container
-    [data-only="open"]:not(.sidebar-foot > *) {
-    opacity: 0;
-  }
-  /* The rail's part lies over the lists until the fold is over: the rows seen there take the press. */
-  .ui-shell[data-sidebar="expanded"]
-    .pk-sidebar-container
-    [data-only="rail"]:not(.sidebar-foot-rail) {
-    pointer-events: none;
-  }
-  .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
-    .pk-sidebar-container
-    [data-only="open"]:not([data-list]) {
-    visibility: hidden;
-  }
-  /* The lists have the most in them, and `visibility` is inherited: turning it restyles every
-     element there. Skipping them hides them as well, from the keyboard and from a screen reader
-     too, and touches the one box. It keeps their scroll. */
-  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .pk-sidebar-container [data-list] {
-    content-visibility: hidden;
-  }
-
   /* The notices lie under the top row, over the page, whose header keeps their height free. So does
      the strip about the whole app where a page has no air for it (web-app/page-strip.tsx). */
   .ui-shell [data-shell-notices] {
@@ -815,74 +738,6 @@ body {
     --shell-strip: 0px;
   }
 }
-/* The account's row ends where the three buttons after it begin, and the edge passes over both. */
-.sidebar-foot {
-  --foot-buttons: calc(var(--spacing) * 24);
-  position: relative;
-}
-.sidebar-foot > [data-icon-cell] {
-  width: calc(100% - var(--foot-buttons));
-}
-.sidebar-foot > [data-only="open"] {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  display: flex;
-  gap: var(--spacing);
-  align-items: center;
-}
-.ui-shell [data-slot="sidebar-container"] .sidebar-foot {
-  --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
-  > [data-icon-cell] {
-    --sidebar-row-width: var(--foot-row);
-    width: min(100%, var(--foot-row));
-  }
-  > [data-only="open"] {
-    inset-inline: calc(var(--foot-row) + var(--spacing)) auto;
-    width: auto;
-  }
-}
-/* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
-   goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
-[data-icon-cell]
-  ~ [data-only="open"]
-  > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
-  inset-block-start: calc(var(--spacing) * 0.75);
-}
-/* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
-   the icon column, is a row's icon that stays. */
-.sidebar-search,
-.sidebar-search [data-slot="search-input"] {
-  height: calc(var(--spacing) * 6.5);
-}
-.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-only="open"] {
-  width: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-.sidebar-search [data-slot="input-group-addon"]:first-child {
-  display: none;
-}
-.sidebar-search [data-slot="input-group-control"] {
-  padding-inline-start: calc(var(--spacing) * 7.5 - 1px);
-}
-[data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
-  gap: calc(var(--spacing) * 4.25 - 0.5rem);
-  padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
-}
-
-[data-only="rail"] {
-  display: none;
-}
-@media (width >= 48rem) {
-  .ui-shell [data-only="rail"] {
-    display: block;
-  }
-}
-@media (width < 48rem) {
-  .sidebar-search [data-slot="input-group-control"] {
-    padding-inline-start: calc(var(--spacing) * 4 + 1rem - 1px);
-  }
-}
-
 /* The keyboard's way past the sidebar (the kit's skip link) starts where the row does: the system
    draws the traffic lights over the page, and over its words. */
 :root[data-window-controls] .pk-app-shell-skip-link:focus {

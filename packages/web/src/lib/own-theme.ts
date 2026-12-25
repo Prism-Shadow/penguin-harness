@@ -6,8 +6,8 @@
  * Four colours are chosen; `ownThemeValues` works out the rest from them (the raised and recessed
  * planes, the lines, the quiet text), each moved as little as it takes to stay readable.
  */
-import type { OwnFonts } from "@prismshadow/penguin-ui/boot";
-import { parseOwnFont, OWN_FONT_KINDS } from "@prismshadow/penguin-ui/boot";
+import type { OwnFonts } from "@prismshadow/penguin-kit/boot";
+import { parseOwnFont, OWN_FONT_KINDS } from "@prismshadow/penguin-kit/boot";
 
 export const OWN_THEME_COLORS = ["accent", "main", "sidebar", "text"] as const;
 export type OwnThemeColor = (typeof OWN_THEME_COLORS)[number];

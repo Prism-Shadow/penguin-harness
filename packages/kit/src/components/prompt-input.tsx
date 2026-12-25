@@ -171,10 +171,11 @@ function PromptInput({
    * frame, without a second render.
    */
   defaultHasText?: boolean
+  /** Return or resolve `false` to keep the text and the files, such as when it was not sent. */
   onSubmit?: (
     message: PromptInputMessage,
     event: React.FormEvent<HTMLFormElement>
-  ) => void | Promise<void>
+  ) => void | boolean | Promise<void | boolean>
   /** The file types the dialog, paste and drop accept, as in `<input accept>`. */
   accept?: string
   multiple?: boolean
@@ -321,7 +322,8 @@ function PromptInput({
     const staged = filesRef.current
     if (!text.trim() && staged.length === 0) return
     const result = onSubmit?.({ text, files: staged.map((f) => f.file) }, event)
-    if (result && typeof (result as Promise<void>).then === "function") await result
+    const sent = result instanceof Object ? await result : result
+    if (sent === false) return
     if (!controlledText.current && textareaRef.current) {
       textareaRef.current.value = ""
       textareaRef.current.style.removeProperty("height")

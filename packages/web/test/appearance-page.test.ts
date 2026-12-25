@@ -13,7 +13,7 @@
 import { createElement as h, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
+import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-kit/boot";
 import { AppearancePage } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { remember, toRestore } from "@prismshadow/penguin-library-setting/web/lib/look-undo";
 import { SettingsNavigationProvider } from "@prismshadow/penguin-library-setting/web/settings-navigation";
@@ -62,7 +62,7 @@ async function open() {
   stubFetch((req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/me/prefs") return json({ prefs: {} });
-    if (req.path === "/api/me/drafts") return json({ drafts: {}, states: {} });
+    if (req.path === "/api/me/drafts") return json({ drafts: {} });
     if (req.path === "/api/themes") return json({ themes: [] });
     return apiError(404, "not_found");
   });

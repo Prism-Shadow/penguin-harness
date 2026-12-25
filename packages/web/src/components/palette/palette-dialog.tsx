@@ -1047,7 +1047,7 @@ function useWindowAtLeast(px: number): boolean {
   return useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? true);
 }
 
-/** The text size, a style of the root itself (penguin-ui/boot): to read it asks for no style pass. */
+/** The text size, a style of the root itself (penguin-kit/boot): to read it asks for no style pass. */
 const pixelsPerRem = (): number => parseFloat(document.documentElement.style.fontSize) || 16;
 
 /** Where the search looks, as the host draws it. */

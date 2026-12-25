@@ -13,10 +13,17 @@ import {
 } from "react";
 import { Markdown, type MarkdownOptions } from "@prismshadow/penguin-kit";
 import { documentGrammar, renderDocumentFence } from "@prismshadow/penguin-web/internal";
+import { useReplyParts, type TranscriptFollowing } from "./reply-parts";
+import {
+  ensureSessionUiSnapshot,
+  readRowDisclosure,
+  readSessionUiSnapshot,
+  useSessionUiContext,
+  writeRowDisclosure,
+} from "./session-ui-state";
 import { pinArrivals, rehypeStreamArrivals } from "./stream/stream-arrivals";
 import { useStreamStyle } from "./stream/stream-style";
 import { useStreamReveal } from "./stream/use-stream-reveal";
-import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
 
 type BlockPluginsCache = Map<
   number,
@@ -28,6 +35,9 @@ type BlockPluginsCache = Map<
  * mounts before that was there already and is drawn whole. Null outside a MessageStream.
  */
 export const TranscriptPaintedContext = createContext<RefObject<boolean> | null>(null);
+
+/** The transcript around a reply. Null outside a MessageStream. */
+export const TranscriptFollowingContext = createContext<TranscriptFollowing | null>(null);
 
 /** Keep the reading surface stable while the theme reveals deltas and the last runs fade. */
 export const ReplyMarkdown = memo(function ReplyMarkdown({
@@ -60,10 +70,28 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
   // the stream at once), that runs once: the attribute goes when it has played, and that is kept
   // with the conversation, whose page unmounts when it is left, so a return to one still streaming
   // does not play it again. A fading theme reveals by the run and a
-  // typewriter theme by the character instead: the attribute stays, for the reader sheet, and the
-  // UI package's `ui-reveal` leaves those replies alone (theme.css).
+  // typewriter theme by the character instead: the attribute stays, for the reader sheet
+  // (packages/kit/src/styles/reader.css), which fades the block of an `instant` theme alone.
   const arriving = live || settling || arrivals.length > 0;
   const uiCtx = useSessionUiContext();
+  const [opening] = useState(() => streaming && painted?.current === false);
+  const [left] = useState(() =>
+    uiCtx !== null && persistKey !== undefined
+      ? readSessionUiSnapshot(uiCtx.scopeKey, uiCtx.sessionId)?.replies.get(persistKey)
+      : undefined,
+  );
+  const { leftOut, blockRoots } = useReplyParts({
+    host,
+    text: revealed,
+    opening,
+    streaming,
+    following: useContext(TranscriptFollowingContext),
+    left,
+    leave: (rooms) => {
+      if (uiCtx !== null && persistKey !== undefined)
+        ensureSessionUiSnapshot(uiCtx.scopeKey, uiCtx.sessionId)?.replies.set(persistKey, rooms);
+    },
+  });
   const [blockRevealed, setBlockRevealed] = useState(
     () => readRowDisclosure(uiCtx, persistKey) ?? false,
   );
@@ -191,7 +219,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       className="my-3"
       data-reveal={revealAttr}
       onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
-        if (event.target !== event.currentTarget || event.animationName !== "ui-reveal") return;
+        // The reply's own box has one animation, its arrival; its words' are their own elements'.
+        if (event.target !== event.currentTarget) return;
         setBlockRevealed(true);
         writeRowDisclosure(uiCtx, persistKey, true);
       }}
@@ -200,6 +229,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       streaming={live || arrivals.length > 0}
       pipeline={documentGrammar}
       renderFence={renderDocumentFence}
+      leftOut={leftOut}
+      blockRoots={blockRoots}
       blockRehypePlugins={arrivals.length > 0 ? blockRehypePlugins : undefined}
       after={
         // Text that fades in needs no caret, and without one the last paragraph is the last child

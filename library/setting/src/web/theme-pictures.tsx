@@ -3,7 +3,7 @@
  * own colours, corners and type, and a terminal in the colours it takes.
  *
  * A window is drawn from values alone. An element that carries `data-theme-scope` resolves a
- * built-in theme's tokens (packages/ui/src/themes), whatever the page wears, so nothing here
+ * built-in theme's tokens (packages/kit/src/themes), whatever the page wears, so nothing here
  * repeats a theme's colours. An imported pack's stylesheet is loaded only while the pack is worn;
  * its picture is drawn in Frost's shape from the three colours its manifest gives for each mode.
  * No component is drawn in a scope: what a theme does to one is the page root's alone. Each is
@@ -11,8 +11,8 @@
  */
 import { memo, type CSSProperties } from "react";
 import { cn } from "@prismshadow/penguin-kit";
-import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
-import type { ThemePaint } from "@prismshadow/penguin-ui/boot";
+import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
+import type { ThemePaint } from "@prismshadow/penguin-kit/boot";
 import {
   accentSwatches,
   effectiveAccent,
@@ -71,6 +71,7 @@ export const WindowPicture = memo(function WindowPicture({
   ...look
 }: Look & { small?: boolean }) {
   const { className, ...scoped } = scope(look);
+  // ui-allow hand-box: a line of text drawn small
   const bar = "block rounded-(--ui-radius-pill) bg-(--ui-fg-muted) opacity-40";
   return (
     <span
@@ -80,13 +81,10 @@ export const WindowPicture = memo(function WindowPicture({
         className,
       )}
     >
-      <span
-        className={cn(
-          "flex w-[27%] flex-col",
-          small ? "gap-1 px-[5%] pt-2" : "gap-1.5 px-[5%] pt-3",
-        )}
-      >
+      {/* ui-allow hand-size: the sidebar's part of a window of any width */}
+      <span className={cn("flex w-[27%] flex-col px-[5%]", small ? "gap-1 pt-2" : "gap-1.5 pt-3")}>
         <span className={cn(bar, small ? "h-0.75" : "h-1")} />
+        {/* ui-allow hand-box: the chosen row, as round as the theme draws it */}
         <span
           className={cn(
             "-mx-0.75 block rounded-[calc(var(--ui-radius-md)*0.4)]",
@@ -102,6 +100,7 @@ export const WindowPicture = memo(function WindowPicture({
           small ? "gap-1 p-1.5" : "gap-1.5 p-2",
         )}
       >
+        {/* ui-allow hand-box, hand-color: a message, in the theme's own values */}
         <span
           className={cn(
             "block w-1/2 self-end rounded-[min(var(--ui-radius-md),0.5rem)] bg-[color-mix(in_srgb,var(--ui-surface-muted),var(--ui-fg)_5%)]",
@@ -117,6 +116,7 @@ export const WindowPicture = memo(function WindowPicture({
         )}
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-5/6 bg-(--ui-fg)/25")} />
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-3/5 bg-(--ui-fg)/25")} />
+        {/* ui-allow hand-box: the message box, in the theme's own values */}
         <span
           className={cn(
             "mt-auto flex items-center rounded-[min(var(--ui-radius-md),0.5rem)] border border-(--ui-line-emphasis) bg-(--ui-surface)",
@@ -124,6 +124,7 @@ export const WindowPicture = memo(function WindowPicture({
           )}
         >
           <span className={cn(bar, "flex-1", small ? "h-0.5" : "h-0.75")} />
+          {/* ui-allow hand-box: the button that sends, in the theme's accent */}
           <span
             className={cn(
               "block rounded-(--ui-radius-control) bg-(--ui-accent)",

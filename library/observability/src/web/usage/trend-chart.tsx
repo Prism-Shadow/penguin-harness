@@ -13,6 +13,7 @@ import { useId, useMemo } from "react";
 import { Area, CartesianGrid, ComposedChart, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
+  cn,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
@@ -88,7 +89,7 @@ export function TrendChart({
     <SettledWidth>
       <ChartContainer
         config={config}
-        className={CHART_CLASS}
+        className={cn("h-64", CHART_CLASS)}
         aria-label={label}
         role="group"
         onKeyDown={closeOnEscape}

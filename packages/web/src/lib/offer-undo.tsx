@@ -45,17 +45,25 @@ let offers: readonly Offer[] = [];
 /** Withdraws them all; null while there is none. */
 let withdraw: (() => void) | null = null;
 
-/** Returns what withdraws the offer, for something that did not happen after all. */
-export function offerUndo(text: string, undo: () => void | Promise<unknown>): () => void {
+/**
+ * Returns what withdraws the offer, for something that did not happen after all. The offer stands at
+ * once, for the shortcut and before any older one; `after` ms later its line is drawn, or with the
+ * next press or key, so the line of an older offer still up is never pressed in its place.
+ */
+export function offerUndo(
+  text: string,
+  undo: () => void | Promise<unknown>,
+  { after = 0 }: { after?: number } = {},
+): () => void {
   const offer = { text, undo };
-  show([...offers, offer]);
+  show([...offers, offer], after);
   return () => {
     if (offers.includes(offer)) show(offers.filter((other) => other !== offer));
   };
 }
 
 /** Puts up the line of the newest of `next`, or takes the line away with the last one. */
-function show(next: readonly Offer[]): void {
+function show(next: readonly Offer[], after = 0): void {
   withdraw?.();
   const newest = next.at(-1);
   if (newest === undefined) {
@@ -78,29 +86,41 @@ function show(next: readonly Offer[]): void {
     if (keyTaken(edited)) return false;
     run();
   });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const drawn = () => {
+    clearTimeout(timer);
+    for (const type of ["pointerdown", "keydown"]) window.removeEventListener(type, draw, true);
+  };
   const over = () => {
     if (withdraw !== over) return;
     withdraw = null;
     offers = [];
+    drawn();
     stop();
     document.removeEventListener("input", note, true);
   };
+  const draw = () => {
+    drawn();
+    toast.add({
+      id: ID,
+      title: text,
+      timeout: STAYS_MS,
+      actionProps: {
+        children: (
+          <>
+            {S.common.undo}
+            <CommandKbd id="notice.undo" className="max-md:hidden" />
+          </>
+        ),
+        onClick: run,
+        // A click takes the focus from nobody: it stays in the message box, or on the card.
+        onMouseDown: (event) => event.preventDefault(),
+      },
+      onClose: over,
+    });
+  };
   withdraw = over;
-  toast.add({
-    id: ID,
-    title: text,
-    timeout: STAYS_MS,
-    actionProps: {
-      children: (
-        <>
-          {S.common.undo}
-          <CommandKbd id="notice.undo" className="max-md:hidden" />
-        </>
-      ),
-      onClick: run,
-      // A click takes the focus from nobody: it stays in the message box, or on the card.
-      onMouseDown: (event) => event.preventDefault(),
-    },
-    onClose: over,
-  });
+  if (after <= 0) return draw();
+  timer = setTimeout(draw, after);
+  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, draw, true);
 }

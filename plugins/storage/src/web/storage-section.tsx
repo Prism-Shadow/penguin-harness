@@ -34,6 +34,7 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
+  KeepRoom,
   Skeleton,
   Spinner,
   Tooltip,
@@ -237,13 +238,7 @@ function FreeRow({
   return (
     <Item size="sm" data-settings-anchor={anchor} className="scroll-mt-6">
       <ItemMedia variant="icon">
-        <Icon
-          aria-hidden
-          size={18}
-          strokeWidth={1.75 / (18 / 16)}
-          style={{ margin: -1 }}
-          trigger="none"
-        />
+        <Icon aria-hidden className="size-4.5" strokeWidth={1.75 / (18 / 16)} trigger="none" />
       </ItemMedia>
       <ItemContent>
         <ItemTitle className="font-normal">{title}</ItemTitle>
@@ -276,18 +271,22 @@ function Amount({
 }) {
   const f = S.storage.free;
   return (
-    <span className="grid items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums *:[grid-area:1/1] @md:justify-items-end">
-      <span aria-hidden className="invisible">
-        {f.amount(formatSize(WIDEST))}
-      </span>
+    <KeepRoom
+      room={f.amount(formatSize(WIDEST))}
+      className="items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums @md:justify-items-end"
+    >
       {bytes !== undefined ? (
-        <span>{bytes > 0 ? f.amount(formatSize(bytes)) : nothing}</span>
+        bytes > 0 ? (
+          f.amount(formatSize(bytes))
+        ) : (
+          nothing
+        )
       ) : waiting ? (
         <Skeleton aria-hidden className="h-4 w-24" />
       ) : (
-        <span>{f.unknown}</span>
+        f.unknown
       )}
-    </span>
+    </KeepRoom>
   );
 }
 
@@ -295,9 +294,12 @@ function Amount({
 function OldCount({ count, waiting }: { count: number | undefined; waiting: boolean }) {
   if (count === undefined && !waiting) return null;
   return (
-    <span className="inline-flex min-w-[2ch] justify-center text-muted-foreground tabular-nums">
-      {count ?? <Skeleton aria-hidden className="h-4 w-[2ch]" />}
-    </span>
+    <KeepRoom
+      room="88"
+      className="items-center justify-items-center text-muted-foreground tabular-nums"
+    >
+      {count ?? <Skeleton aria-hidden className="h-4 w-3.5" />}
+    </KeepRoom>
   );
 }
 
@@ -346,8 +348,6 @@ function UsageOverview({
     <UsageBar
       items={categorySegments(measured ? (server?.categories ?? usage.categories) : null)}
       label={S.storage.usageLabel}
-      // The reason there is no number stands in its room.
-      {...(problem !== null && !measured ? { "aria-hidden": true, className: "invisible" } : {})}
     >
       <UsageBarTrack />
       <UsageBarLegend showEmpty columns />
@@ -363,7 +363,7 @@ function UsageOverview({
                 {formatSize(server?.bytes ?? usage.bytes)}
               </p>
             ) : (
-              <div aria-hidden className="flex h-[1lh] items-center text-2xl">
+              <div aria-hidden className="flex h-lh items-center text-2xl">
                 {waiting && <Skeleton className="h-6 w-32" />}
               </div>
             )}
@@ -377,7 +377,7 @@ function UsageOverview({
             <Button
               size="sm"
               variant="outline"
-              className="@max-[22rem]:order-last @max-[22rem]:col-span-2 @max-[22rem]:justify-self-start"
+              className="@max-xs:order-last @max-xs:col-span-2 @max-xs:justify-self-start"
               disabled={waiting || refreshing || (measured && usage.measuring)}
               // The page opens on it, and a press keeps the focus, while it measures.
               focusableWhenDisabled
@@ -386,14 +386,16 @@ function UsageOverview({
               {S.storage.refresh}
             </Button>
           </div>
-          <div className="grid grid-cols-1 *:[grid-area:1/1]">
-            {bar}
-            {problem !== null && !measured && (
-              <p role="alert" className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+          {problem !== null && !measured ? (
+            // The reason there is no number stands in the bar's room.
+            <KeepRoom render={<div />} room={bar}>
+              <p role="alert" className="text-sm wrap-anywhere text-muted-foreground">
                 {problem}
               </p>
-            )}
-          </div>
+            </KeepRoom>
+          ) : (
+            bar
+          )}
           {measured && usage.error !== undefined && (
             <p className="text-sm wrap-anywhere text-muted-foreground">
               {S.storage.measureFailed(usage.error)}

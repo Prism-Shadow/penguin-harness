@@ -29,6 +29,13 @@ import {
 
 const OWNED = "data-tooltip-owned";
 
+const clip = (scrollWidth: number, clientWidth: number, scrollHeight = 16, clientHeight = 16) => ({
+  scrollWidth,
+  clientWidth,
+  scrollHeight,
+  clientHeight,
+});
+
 describe("isCutOff", () => {
   it("reads overflow on either axis as cut off", () => {
     expect(isCutOff(clip(240, 120))).toBe(true);
