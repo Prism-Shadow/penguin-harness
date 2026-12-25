@@ -6,4 +6,4 @@
 
 [中文版](2026-12-25-company-kit-forms.zh.md)
 
-Employees, tickets and calendar events now keep their unsaved changes with the component kit. The question before you leave them comes from it too. Both look and work as before.
+Employees, tickets and calendar events now keep their unsaved changes with the component kit, and ask through it before you leave them. They look and work as before.
