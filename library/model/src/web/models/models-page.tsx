@@ -1110,7 +1110,8 @@ export function ModelsPage() {
    * stats failure must cost the figure, not the page — so the failure path just leaves the map
    * empty and every card renders without its number.
    */
-  const [usedTokens, setUsedTokens] = useState<Map<string, number>>(new Map());
+  /** Undefined until the totals are read, and where they can't be: a model without a figure then isn't one that never ran. */
+  const [usedTokens, setUsedTokens] = useState<Map<string, number>>();
   const hourTick = useHourTick();
 
   /** Takes in a table the server answered with: the rows, the groups' connections, the two refs. */
@@ -1148,7 +1149,7 @@ export function ModelsPage() {
     } catch {
       // Fail-soft, and deliberately silent: the page's job is configuring models, and a figure
       // that could not be read is shown as absent rather than as an error the user cannot act on.
-      setUsedTokens(new Map());
+      setUsedTokens(undefined);
     }
   }, [projectId, adopt]);
 
@@ -1499,7 +1500,7 @@ export function ModelsPage() {
       const key = refMapKey(row.provider, row.modelId);
       const speed = speedResults.get(key);
       return (
-        (usedTokens.get(key) ?? 0) > 0 ||
+        (usedTokens?.get(key) ?? 0) > 0 ||
         (speed !== undefined && speed !== "pending" && speed.ok && !speed.skipped) ||
         sameModelRef(rowRef(row), defaultModel)
       );
@@ -1881,7 +1882,9 @@ export function ModelsPage() {
               table(
                 found.map((group) => ({
                   id: group.provider.id,
-                  name: group.provider.label,
+                  name: sections.usable.includes(group)
+                    ? group.provider.label
+                    : `${group.provider.label}, ${S.models.notConnectedYet}`,
                   title: (
                     <span className="flex items-center gap-2">
                       <ProviderMark plain id={group.provider.id} label={group.provider.label} />
@@ -2162,7 +2165,9 @@ export function ModelsPage() {
             usage={usageOf(editingRow)}
             usageBusy={toolBindings.busy}
             usedTokens={
-              editingRow && usedTokens.get(refMapKey(editingRow.provider, editingRow.modelId))
+              editingRow &&
+              usedTokens &&
+              (usedTokens.get(refMapKey(editingRow.provider, editingRow.modelId)) ?? 0)
             }
             onClose={closeModelDialog}
             // The dialog stays open, its draft intact, until the write answers; it closes only
@@ -2919,7 +2924,7 @@ function ModelDialog({
   usage: readonly UsageTarget[];
   /** A binding write is in flight. */
   usageBusy: boolean;
-  /** Lifetime Tokens spent on the saved model. */
+  /** Lifetime Tokens spent on the saved model; undefined while nobody has read them. */
   usedTokens: number | undefined;
   onClose: () => void;
   /** Writes the row; resolves with whether it landed (the host closes the dialog when it did). */
