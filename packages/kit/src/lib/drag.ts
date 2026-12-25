@@ -324,8 +324,10 @@ class Drag<T> {
     this.lifted = true
     this.options().onStart?.(over)
     this.move(over)
+    // Called off by what heard the move.
+    if (!this.lifted) return
     // On the page only now: whatever is asked of the page after it lays the picture out first.
-    this.picture?.show()
+    this.picture!.show()
     source.element.dataset.lifted = ""
     // Text the press began to select on its way.
     getSelection()?.removeAllRanges()

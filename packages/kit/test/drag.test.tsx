@@ -158,6 +158,31 @@ describe("useDrag", () => {
     expect(el("a").dataset.lifted).toBeUndefined()
   })
 
+  it("shows nothing of a drag called off as it lifts", () => {
+    let cancel = () => {}
+    const Off = () => {
+      const drag = useDrag<string>({
+        sourceAt: (target) => {
+          const element = target.closest<HTMLElement>("[data-thing]")
+          return element && { element, item: element.id }
+        },
+        onMove: () => cancel(),
+      })
+      cancel = drag.cancel
+      return (
+        <div {...drag.props}>
+          <div id="a" data-thing="a" />
+        </div>
+      )
+    }
+    act(() => root.render(<Off />))
+    document.elementsFromPoint = () => [host]
+    lift()
+    expect(picture()).toBeNull()
+    expect(el("a").dataset.lifted).toBeUndefined()
+    fire(window, "pointerup", 30, 14)
+  })
+
   it("swallows the click of a button let go long after Escape", () => {
     vi.useFakeTimers()
     lift()

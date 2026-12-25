@@ -482,6 +482,13 @@ export function AppCenterPage() {
   const acted = useRef<HTMLElement | null>(null);
   const { follow, finalFocus, back } = useCardFocus();
   const pageRoot = useRef<HTMLDivElement>(null);
+  const gone = useRef(false);
+  useLayoutEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   /** The cards nearest to that one, and with none left the search box. */
   const beside = () => [...besides(acted.current, pageRoot.current), searchBox.current];
 
@@ -499,7 +506,12 @@ export function AppCenterPage() {
    * and takes it back; one that changes nothing writes and says nothing.
    */
   const commit = (next: GridItem[], said: string, item: GridItem, leaveFolder = false) => {
-    if (openFolderId !== null && (leaveFolder || !next.some(({ id }) => id === openFolderId)))
+    // A drop still told as the page goes stores its order; the address is the next page's already.
+    if (
+      !gone.current &&
+      openFolderId !== null &&
+      (leaveFolder || !next.some(({ id }) => id === openFolderId))
+    )
       setOpenFolderId(null);
     if (grid === null || sameArrangement(grid, next)) return;
     const cards = cardsOf(item);
@@ -508,18 +520,11 @@ export function AppCenterPage() {
       back(...cards);
       saveLayout(layout);
     };
-    // Once the cards have glided to their places: the line's first frame is a long one.
+    // Its line comes once the cards have glided to their places: that line's first frame is a long one.
     const root = gridRoot.current;
     const moving = root !== null && !prefersReducedMotion(root);
-    const offer = () => {
-      withdraw = offerUndo(said, undo);
-    };
-    const timer = setTimeout(
-      offer,
-      moving ? Number(timingOf(root, "spatial-default").duration) : 0,
-    );
-    let withdraw = () => clearTimeout(timer);
-    hides.moved(() => withdraw());
+    const after = moving ? Number(timingOf(root, "spatial-default").duration) : 0;
+    hides.moved(offerUndo(said, undo, { after }));
   };
 
   /** Carries out a drop, and names the folder the dragged item went into, if it went into one. */
