@@ -25,7 +25,7 @@ import { ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
-<ScrollArea className="h-[200px] w-[350px] rounded-md border p-4">
+<ScrollArea className="h-48">
   Your scrollable content here.
 </ScrollArea>
 ```
@@ -49,7 +49,7 @@ For content wider than the area, add a `ScrollBar` with `orientation="horizontal
 
 Add `scroll-fade` to fade only the edges the content can still scroll toward.
 
-Put it on the element that scrolls. On a `ScrollArea`, that is the viewport: add `*:data-[slot=scroll-area-viewport]:scroll-fade` to the `ScrollArea`.
+Put it on the element that scrolls. A `ScrollArea` has the `fade` prop for it.
 
 In a menu, dialog or sheet, use `scroll-hint-b` instead. It fades the last rows into the surface while there is more below, and doesn't clip the shadow or the open animation the way `scroll-fade` does.
 
@@ -94,4 +94,8 @@ Nothing to scroll, nothing to fade.
 
 ## API Reference
 
-See the [Base UI Scroll Area](https://base-ui.com/react/components/scroll-area#api-reference) documentation.
+See the [Base UI Scroll Area](https://base-ui.com/react/components/scroll-area#api-reference) documentation. `ScrollArea` adds one prop:
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `fade` | `boolean` | `false` | Fades the edges the content can still scroll toward. |

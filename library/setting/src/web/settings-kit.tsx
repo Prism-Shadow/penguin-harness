@@ -165,7 +165,7 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   shortcuts: page(KeyboardIcon, Line.KeyboardIcon, "#6366F1"),
   archived: page(ArchiveIcon, Line.ArchiveIcon, "#F59E0B"),
   "theme-packs": page(PackageIcon, Line.PackageIcon, "#EC4899"),
-  account: page(UserIcon, Line.UserIcon, "#0EA5E9"),
+  account: page(UserIcon, Line.UserIcon, "#F59E0B"),
   // Settings: server
   proxy: page(GlobeIcon, Line.GlobeIcon, "#14B8A6"),
   uploads: page(CloudUploadIcon, Line.CloudUploadIcon, "#3B82F6"),
@@ -1438,6 +1438,8 @@ export function SettingsRow({
   label,
   labelFor,
   labelId,
+  info,
+  subject,
   description,
   status,
   error,
@@ -1456,6 +1458,10 @@ export function SettingsRow({
   label: ReactNode;
   labelFor?: string;
   labelId?: string;
+  /** What is too long to stand under the name: behind a "?" after it. */
+  info?: ReactNode;
+  /** What `info` explains, for the "?"'s accessible name, where `label` is no plain text. */
+  subject?: string;
   /** What the setting means or changes, under its name. */
   description?: ReactNode;
   /** The setting's current condition (why it is held, what it uses now), after the description. */
@@ -1500,7 +1506,12 @@ export function SettingsRow({
     >
       <RowMedia icon={icon} media={media} />
       <ItemContent>
-        <ItemTitle className="font-normal">{name}</ItemTitle>
+        <ItemTitle className="gap-1 font-normal">
+          {name}
+          {shown(info) && (
+            <InfoPopover {...(subject !== undefined ? { subject } : {})}>{info}</InfoPopover>
+          )}
+        </ItemTitle>
         {shown(description) && (
           <ItemDescription id={ids.description}>{description}</ItemDescription>
         )}

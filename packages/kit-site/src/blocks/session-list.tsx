@@ -14,15 +14,17 @@ import {
   PencilIcon,
   PinIcon,
   PinOffIcon,
-  SearchIcon,
   SquarePenIcon as KubaiSquarePenIcon,
   TrashIcon,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 
-
 import {
   Button,
+  ChatHeader,
+  ChatHeaderContent,
+  ChatHeaderTitle,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -34,12 +36,10 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
   MotionItem,
   MotionList,
   MotionListGroup,
+  SearchInput,
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -123,8 +123,8 @@ const copy = {
     rename: "Rename",
     archive: "Archive",
     delete: "Delete",
-    noMatch: "No chats match",
-    noMatchHint: "Try another word, or clear the search.",
+    noMatch: (query: string) => `No chats match “${query}”`,
+    clear: "Clear search",
     noneOpen: "No chat open",
     noneOpenHint: "Pick one on the left.",
     loading: "Loading the conversation",
@@ -145,8 +145,8 @@ const copy = {
     rename: "重命名",
     archive: "归档",
     delete: "删除",
-    noMatch: "没有匹配的对话",
-    noMatchHint: "换个词试试，或清空搜索。",
+    noMatch: (query: string) => `没有对话匹配「${query}」`,
+    clear: "清除搜索",
     noneOpen: "没有打开的对话",
     noneOpenHint: "从左侧选一个。",
     loading: "正在载入对话",
@@ -165,10 +165,7 @@ function LiveMark({ live, t }: { live?: Live; t: (typeof copy)["en"] }) {
           <span className="sr-only">{t.waiting}</span>
         </>
       ) : live === "unread" ? (
-        <>
-          <span className="bg-info size-2 rounded-full" aria-hidden />
-          <span className="sr-only">{t.unread}</span>
-        </>
+        <span className="sr-only">{t.unread}</span>
       ) : null}
     </span>
   )
@@ -196,14 +193,11 @@ function SessionRow({
   const title = session.title[lang]
   return (
     // A row that is archived or deleted fades out while the rows below close up; a pinned row
-    // travels to the Pinned group (DESIGN.md §Motion).
+    // travels to the Pinned group.
     <MotionItem layoutId={session.id} render={<SidebarMenuItem />}>
-      {/* With a pointer the row keeps no column for the menu button: the time ends at the row's
-          own inset, and the button takes that same place on hover or focus. On touch the button
-          is always shown, so the row keeps its column. */}
-      <SidebarMenuButton isActive={active} onClick={onSelect} className="md:pe-2!">
+      <SidebarMenuButton isActive={active} onClick={onSelect}>
         <LiveMark live={session.live} t={t} />
-        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <span className={cn("min-w-0 flex-1 truncate", session.live === "unread" && "font-medium")}>{title}</span>
         {session.channel ? (
           <>
             <NavIcon icon={KubaiMessageCircleIcon} box={14} className="text-muted-foreground" />
@@ -216,13 +210,12 @@ function SessionRow({
             <span className="sr-only">{t.scheduled}</span>
           </>
         ) : null}
-        {/* The time stands at the row's end; on hover or focus the menu button takes its place. */}
-        <span className="text-muted-foreground shrink-0 text-xs tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0">
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
           {session.time[lang]}
         </span>
       </SidebarMenuButton>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} className="md:right-2" />}>
+        <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} />}>
           <NavIcon icon={MoreHorizontalIcon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="start">
@@ -313,23 +306,33 @@ export default function SessionList() {
               <TooltipContent>{t.newSession}</TooltipContent>
             </Tooltip>
           </div>
-          <InputGroup className="h-8">
-            <InputGroupAddon>
-              <NavIcon icon={SearchIcon} />
-            </InputGroupAddon>
-            <InputGroupInput value={query} onChange={(e) => {
-                setTyping(true)
-                setQuery(e.target.value)
-              }} placeholder={t.search} aria-label={t.search} />
-          </InputGroup>
+          <SearchInput
+            value={query}
+            onValueChange={(value) => {
+              setTyping(true)
+              setQuery(value)
+            }}
+            placeholder={t.search}
+            aria-label={t.search}
+          />
         </SidebarHeader>
         <SidebarContent className="relative">
           {groups.length === 0 ? (
-            <Empty className="border-0">
+            <Empty>
               <EmptyHeader>
-                <EmptyTitle>{t.noMatch}</EmptyTitle>
-                <EmptyDescription>{t.noMatchHint}</EmptyDescription>
+                <EmptyTitle>{t.noMatch(query.trim())}</EmptyTitle>
               </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setTyping(true)
+                    setQuery("")
+                  }}
+                >
+                  {t.clear}
+                </Button>
+              </EmptyContent>
             </Empty>
           ) : (
             <MotionListGroup>
@@ -368,14 +371,14 @@ export default function SessionList() {
       <main className="flex min-w-0 flex-1 flex-col max-md:hidden">
         {current ? (
           <>
-            <header className="flex h-(--pane-header-height) shrink-0 items-center border-b px-4">
-              <h2 className="truncate text-sm font-medium" title={current.title[lang]}>
-                {current.title[lang]}
-              </h2>
-            </header>
+            <ChatHeader>
+              <ChatHeaderContent>
+                <ChatHeaderTitle>{current.title[lang]}</ChatHeaderTitle>
+              </ChatHeaderContent>
+            </ChatHeader>
             {/* A demo has no conversation to show: the pane holds its place as shadcn's blocks do. */}
             <div role="status" aria-label={t.loading} className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-              <Skeleton className="h-10 w-2/3 self-end rounded-[22px]" />
+              <Skeleton className="h-10 w-2/3 self-end rounded-3xl" />
               <div className="flex flex-col gap-2">
                 <Skeleton className="h-4 w-full" />
                 <Skeleton className="h-4 w-11/12" />
@@ -385,7 +388,7 @@ export default function SessionList() {
             </div>
           </>
         ) : (
-          <Empty className="flex-1 border-0">
+          <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <MessageCircleIcon />

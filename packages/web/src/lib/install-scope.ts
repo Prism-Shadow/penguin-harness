@@ -283,7 +283,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.workbench.exitBall",
     scope: "browser",
-    why: "Where the full-page workbench's exit ball rests and whether it is tucked away; this browser's layout, naming nothing on the server.",
+    why: "Where the full-page workbench's exit ball rests; this browser's layout, naming nothing on the server.",
   },
   {
     kind: "exact",
@@ -489,7 +489,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.sandboxBackendPromptDismissed",
     scope: "install",
-    why: "The machines whose Sandbox card no longer offers to install a backend — machine ids of this root.",
+    why: "The machines whose sandbox settings no longer offer to install a backend — machine ids of this root.",
   },
   {
     kind: "family",

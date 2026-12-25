@@ -46,6 +46,7 @@ import {
   Badge,
   Button,
   ButtonGroup,
+  ChartKey,
   StatusDot,
   TimelineBar,
   TimelineLane,
@@ -59,7 +60,8 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { MinusIcon, PlusIcon } from "lucide-react";
-import { S, humanizeDuration } from "@prismshadow/penguin-web/internal";
+import { S, humanizeDuration, toolDisplayName } from "@prismshadow/penguin-web/internal";
+import { decisionWord, runFailed, runWord } from "./trace-words";
 import { packToolLanes, toolSpanBounds, type PackedLane } from "./lane-packing";
 
 /**
@@ -87,7 +89,8 @@ export interface TraceHighlight {
  * olive and green do not. The model's text and the tools' work wear the colours the chat's context
  * panel gives them (context-parts.ts). Non-tool auxiliary phases (MCP connect) are their own legend
  * category, not tool execution — deliberately muted, since background bookkeeping should not
- * outshine the work.
+ * outshine the work. Whatever failed wears the failure's colour in place of its own kind's, and is
+ * a kind of its own in the legend.
  */
 const KIND_FILL = {
   thinking: "bg-kind-4",
@@ -96,6 +99,7 @@ const KIND_FILL = {
   approvalWait: "bg-warning",
   exec: "bg-kind-1",
   other: "bg-muted-foreground/45",
+  failed: "bg-destructive",
 } as const;
 type BarKind = keyof typeof KIND_FILL;
 
@@ -304,7 +308,7 @@ function buildGroups(
       callMs,
       approvalMs: msOf(t.approvalTs),
       outputMs: msOf(t.outputTs),
-      failed: t.status !== undefined && t.status !== "completed",
+      failed: runFailed(t.status, t.decision),
       ...(t.status !== undefined ? { status: t.status } : {}),
       ...(t.decision !== undefined ? { decision: t.decision } : {}),
     });
@@ -455,7 +459,7 @@ function Ticks({
             start={selection.startFrac}
             end={selection.endFrac}
             aria-hidden
-            className="pointer-events-none rounded-none border-x border-primary bg-primary/20"
+            variant="range"
           />
         )}
         {fracs.map((f, i) => (
@@ -542,6 +546,7 @@ export function TimelineChart({
   otherSpans = NO_OTHER_SPANS,
   highlight,
   onHighlight,
+  toolAliases = true,
   onJump,
   hideTaskLabel = false,
   heading,
@@ -554,6 +559,8 @@ export function TimelineChart({
   otherSpans?: TraceOtherSpan[];
   highlight?: TraceHighlight | null;
   onHighlight?: (h: TraceHighlight | null) => void;
+  /** Name the built-in tools in words, as the steps under the chart do. */
+  toolAliases?: boolean;
   /** Click a bar: jump to and briefly highlight the message at that moment. */
   onJump?: (ts: string) => void;
   /** Hide the "Round N" label when embedded in the "grouped by Task" view (the group header already shows it). */
@@ -689,20 +696,25 @@ export function TimelineChart({
         const pending = s.approvalMs === null && s.outputMs === null;
         if (pending || (s.approvalMs !== null && s.approvalMs > s.callMs))
           drawn.add("approvalWait");
-        if (!pending) drawn.add("exec");
+        if (!pending) drawn.add(s.failed ? "failed" : "exec");
       }
     }
-    if (g.others.length > 0) drawn.add("other");
+    for (const o of g.others) drawn.add(o.failed ? "failed" : "other");
   }
   const legendItems = (
     [
-      { key: "thinking", label: S.traces.kindThinking },
-      { key: "text", label: S.traces.kindModelReply },
-      { key: "toolgen", label: S.traces.kindToolGen },
-      { key: "approvalWait", label: S.traces.legendApprovalWait },
-      { key: "exec", label: S.traces.legendToolExec },
-      { key: "other", label: S.traces.legendOther },
-    ] satisfies { key: BarKind; label: string }[]
+      { key: "thinking", label: S.traces.kindThinking, color: "var(--kind-4)" },
+      { key: "text", label: S.traces.kindModelReply, color: "var(--kind-6)" },
+      { key: "toolgen", label: S.traces.kindToolGen, color: "var(--kind-3)" },
+      { key: "approvalWait", label: S.traces.legendApprovalWait, color: "var(--warning)" },
+      { key: "exec", label: S.traces.legendToolExec, color: "var(--kind-1)" },
+      {
+        key: "other",
+        label: S.traces.legendOther,
+        color: "color-mix(in oklab, var(--muted-foreground) 45%, transparent)",
+      },
+      { key: "failed", label: S.chat.workStepsFailed, color: "var(--destructive)" },
+    ] satisfies { key: BarKind; label: string; color: string }[]
   ).filter((item) => drawn.has(item.key));
 
   // What is in view, as fractions of the round, less the fades a panned track shows at either
@@ -840,7 +852,7 @@ export function TimelineChart({
                         g.toolRows[rowIdx - 1]?.name === row.name ? "sr-only" : "min-w-0 truncate"
                       }
                     >
-                      {row.name}
+                      {toolDisplayName(row.name, toolAliases)}
                     </span>
                   </TimelineLaneLabel>
                   <TimelineLaneTrack>
@@ -855,7 +867,7 @@ export function TimelineChart({
                           {/* Approval-wait segment (positioned exactly, flush against the execution segment) */}
                           {s.approvalMs !== null && s.approvalMs > s.callMs && (
                             <Bar
-                              hint={`${s.name} · ${S.traces.legendApprovalWait}${s.decision ? ` (${s.decision})` : ""} · ${humanizeDuration(s.approvalMs - s.callMs)}`}
+                              hint={`${s.name} · ${S.traces.legendApprovalWait}${s.decision ? ` · ${decisionWord(s.decision)}` : ""} · ${humanizeDuration(s.approvalMs - s.callMs)}`}
                               kind="approvalWait"
                               place={placeExact(s.callMs, s.approvalMs, g.t0, g.total)}
                               className={dimClass(
@@ -891,9 +903,11 @@ export function TimelineChart({
                               })()
                             : (() => {
                                 // Fade-out and the "running" translucency share the same opacity property: fade-out takes priority to avoid the two overriding each other.
+                                const kind = s.failed ? "failed" : "exec";
+                                const word = runWord(s.status, s.decision);
                                 const dim = dimClass(
                                   isActive(`e-${s.toolCallId}`),
-                                  legendKey === null || legendKey === "exec",
+                                  legendKey === null || legendKey === kind,
                                 );
                                 const running = open && !dim;
                                 return (
@@ -903,12 +917,10 @@ export function TimelineChart({
                                         open
                                           ? S.traces.inProgress
                                           : humanizeDuration(endMs - execStart)
-                                      }${s.failed ? ` · ${s.status}` : ""}`}
-                                      kind="exec"
+                                      }${word === "" ? "" : ` · ${word}`}`}
+                                      kind={kind}
                                       place={placeExact(execStart, endMs, g.t0, g.total)}
-                                      // A failed run is drawn in the failure's colour, on the
-                                      // bar itself: a mark, never an outline.
-                                      className={`${s.failed ? "bg-destructive" : ""} ${running ? "opacity-70" : dim}`}
+                                      className={running ? "opacity-70" : dim}
                                       onEnter={() => enter(`e-${s.toolCallId}`, execTs)}
                                       onLeave={leave}
                                       onJump={() => onJump?.(execTs)}
@@ -926,9 +938,10 @@ export function TimelineChart({
 
               {/* Non-tool auxiliary phases (MCP connect): one lane each, own legend category */}
               {g.others.map((o) => {
+                const kind = o.failed ? "failed" : "other";
                 const dim = dimClass(
                   isActive(`o-${o.key}`),
-                  legendKey === null || legendKey === "other",
+                  legendKey === null || legendKey === kind,
                 );
                 return (
                   <TimelineLane key={o.key}>
@@ -937,10 +950,10 @@ export function TimelineChart({
                     </TimelineLaneLabel>
                     <TimelineLaneTrack>
                       <Bar
-                        hint={`${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}`}
-                        kind="other"
+                        hint={`${o.name} · ${S.traces.legendOther} · ${humanizeDuration(o.endMs - o.startMs)}${o.failed ? ` · ${S.chat.workStepsFailed}` : ""}`}
+                        kind={kind}
                         place={placeExact(o.startMs, o.endMs, g.t0, g.total)}
-                        className={`${o.failed ? "bg-destructive" : ""} ${dim}`}
+                        className={dim}
                         onEnter={() => enter(`o-${o.key}`, o.ts)}
                         onLeave={leave}
                         onJump={() => onJump?.(o.ts)}
@@ -963,24 +976,14 @@ export function TimelineChart({
         })}
       </TimelineLanes>
 
-      {/* Legend: a swatch and a word per kind, as a chart's legend reads, on a row of its own so
-          it holds every kind at a dock's width; hovering a kind fades the other kinds' bars, as a
-          bar's hover does. */}
-      <div>
-        <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {legendItems.map((item) => (
-            <li
-              key={item.key}
-              onMouseEnter={() => setLegendKey(item.key)}
-              onMouseLeave={() => setLegendKey(null)}
-              className={`flex items-center gap-1.5 whitespace-nowrap transition-opacity ${legendKey !== null && legendKey !== item.key ? "opacity-40" : ""}`}
-            >
-              <span aria-hidden className={`size-2 shrink-0 rounded-xs ${KIND_FILL[item.key]}`} />
-              {item.label}
-            </li>
-          ))}
-        </ul>
-      </div>
+      {/* Pointing at a kind, or tabbing to it, fades the other kinds' bars, as a bar's hover does. */}
+      <ChartKey
+        items={legendItems}
+        activeKey={legendKey}
+        onItemEnter={setLegendKey}
+        onItemLeave={() => setLegendKey(null)}
+        className="justify-start text-muted-foreground"
+      />
     </div>
   );
 }

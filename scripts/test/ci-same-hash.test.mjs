@@ -155,7 +155,7 @@ test("a job that ran nothing, or a run that was itself left out, counts for noth
     waits: 0,
   });
   const second = done(11, "success", {
-    jobs: [job("Checked already?"), job("Gallery and pictures")],
+    jobs: [job("What to check"), job("Gallery and pictures")],
   });
   assert.deepEqual(await asked([[mine, second]]), { ...ALL_RUNS, waits: 0 });
   // The one that did the work is behind it.
@@ -166,22 +166,20 @@ test("a job that ran nothing, or a run that was itself left out, counts for noth
   assert.equal((await asked([[mine, done(10, "success", { jobs: all })]])).green, true);
 });
 
-test("a topic's run is waited for only when its commit is named final", async () => {
+test("a topic's run is waited for only when its commit asks for everything", async () => {
   const topic = (message) => run(10, "in_progress", null, { branch: "kit/topic", message });
   assert.deepEqual(await asked([[mine, topic("fix: a")]]), { ...ALL_RUNS, waits: 0 });
-  const final = "fix: a\n\nFinal: yes\nCo-Authored-By: B";
-  const green = done(10, "success", { branch: "kit/topic", message: final });
-  assert.deepEqual(
-    await asked([
-      [mine, topic(final)],
-      [mine, green],
-    ]),
-    {
-      green: true,
-      pictures: false,
-      waits: 1,
-    },
-  );
+  for (const mark of ["Final: yes", "Check: yes"]) {
+    const message = `fix: a\n\n${mark}\nCo-Authored-By: B`;
+    const green = done(10, "success", { branch: "kit/topic", message });
+    assert.deepEqual(
+      await asked([
+        [mine, topic(message)],
+        [mine, green],
+      ]),
+      { green: true, pictures: false, waits: 1 },
+    );
+  }
 });
 
 test("the workflow has the jobs and the steps that are asked for", () => {
@@ -192,7 +190,7 @@ test("the workflow has the jobs and the steps that are asked for", () => {
   assert.match(text, /\n {8}machine: \[1, 2\]\n/);
   assert.match(text, /\n {4}name: Gallery and pictures\n/);
   assert.deepEqual([...suites, ...SEES, "Gallery and pictures"].sort(), [...JOBS].sort());
-  assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 5);
-  // No other job but the one that asks.
+  assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 3);
+  // No other job but the first, which asks.
   assert.equal(text.match(/^ {4}runs-on:/gm).length, 4);
 });

@@ -29,6 +29,7 @@ import {
   AppIcon,
   SidebarMenuButton,
   SidebarMenuSkeleton,
+  Skeleton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -36,9 +37,7 @@ import {
 import { PlusIcon, SettingsIcon } from "lucide-react";
 import { BuildingIcon, ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
-  RowFill,
   S,
-  SIDEBAR_ROW,
   markHueOf,
   projectDisplayName,
   useProject,
@@ -131,17 +130,17 @@ export function OrgSwitcher({
 
   const trigger = (
     <SidebarMenuButton
+      icon={<OrgMark orgKey={currentKey ?? null} />}
       size="compact"
       title=""
       isActive={open}
       // The count beside the name is aria-hidden — it is a bare `@3` — so the accessible name
       // carries the same fact in words.
       aria-label={triggerLabel}
-      className={SIDEBAR_ROW}
     />
   );
   const row = (
-    <RowFill icon={<OrgMark orgKey={currentKey ?? null} />}>
+    <>
       {/* The Project stands beside the name where at least some four letters of it fit (all of a
           shorter one). Where they do not, it wraps onto a second line, which the row cuts away,
           and the name takes the room: a letter and an ellipsis name nothing, and the hint and the
@@ -150,11 +149,13 @@ export function OrgSwitcher({
         {/* Its own space at the end: the state stands clear of the count without the Project too. */}
         <span className="flex h-full min-w-0 items-center gap-1.5 pe-1.5">
           <span className="min-w-0 truncate font-medium">
-            {current !== null
-              ? current.name
-              : company.orgsLoaded
-                ? S.company.noOrganizations
-                : S.common.loading}
+            {current !== null ? (
+              current.name
+            ) : company.orgsLoaded ? (
+              S.company.noOrganizations
+            ) : (
+              <Skeleton className="h-4 w-20" />
+            )}
           </span>
           {/* Never shrinks and never wraps: a CJK label would otherwise break per
               character before the name gave up a single letter. */}
@@ -180,7 +181,7 @@ export function OrgSwitcher({
         </span>
       )}
       <SidebarGlyph icon={ChevronsUpDownIcon} box={14} className="text-muted-foreground" />
-    </RowFill>
+    </>
   );
   return (
     <>
@@ -230,7 +231,7 @@ export function OrgSwitcher({
               </DropdownMenuGroup>
             ))}
           </DropdownMenuRadioGroup>
-          {groups.length === 0 && (
+          {(groups.length === 0 || !company.orgsLoaded) && (
             <p className="px-2 py-1.5 text-sm text-muted-foreground">
               {company.orgsLoaded ? S.company.noOrganizations : S.common.loading}
             </p>

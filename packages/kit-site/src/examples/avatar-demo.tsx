@@ -30,7 +30,7 @@ export default function AvatarDemo() {
           alt={second.name}
         />
         <AvatarFallback />
-        <AvatarBadge className="bg-success" />
+        <AvatarBadge variant="success" />
       </Avatar>
       <AvatarGroup className="grayscale">
         <Avatar>

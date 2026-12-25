@@ -6,11 +6,10 @@ base: base
 component: true
 ---
 
-{/* en: sha256:269f2c36828d */}
+{/* en: sha256:b21a40b6a6ba */}
 
 <ComponentPreview
   name="chart-demo"
-  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
   hideCode
 />
 
@@ -51,7 +50,7 @@ export function MyChart() {
 }
 ```
 
-组件库没有封装 Recharts，所以 Recharts 的文档可以直接照用。
+组件库没有封装 Recharts，所以 Recharts 的文档可以直接照用。只有 `ChartBar` 用来代替 Recharts 的组件，适合柱子很多的图表。
 
 像这里的示例一样，给每个系列传入 `isAnimationActive={false}`，页面加载时图表就不会有入场动画。如果系列显示的内容之后会变化（切换系列、新的数据），改为在它上面展开 `useChartTween(key)`：加载时保持稳定，`key` 每次变化时用组件库的进入时长从旧图形补间过去，顶部的交互式柱状图就是这样做的。
 
@@ -138,16 +137,6 @@ import { Bar, BarChart, CartesianGrid } from "recharts"
 
 <Step>把 `CartesianGrid` 组件加到图表里。</Step>
 
-```tsx showLineNumbers {3} fragment
-<ChartContainer config={chartConfig} className="min-h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
 <ComponentPreview
   name="chart-example-grid"
   previewClassName="h-80"
@@ -166,23 +155,6 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 ```
 
 <Step>把 `XAxis` 组件加到图表里。</Step>
-
-```tsx showLineNumbers {4-10} fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
 
 <ComponentPreview
   name="chart-example-axis"
@@ -207,24 +179,6 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
 
 <Step>把这两个组件加到图表里。</Step>
 
-```tsx showLineNumbers {11} fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <ChartTooltip content={<ChartTooltipContent />} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
 <ComponentPreview
   name="chart-example-tooltip"
   previewClassName="h-80"
@@ -245,25 +199,6 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 ```
 
 <Step>把这两个组件加到图表里。</Step>
-
-```tsx showLineNumbers {12} fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <ChartTooltip content={<ChartTooltipContent />} />
-    <ChartLegend content={<ChartLegendContent />} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
 
 <ComponentPreview
   name="chart-example-legend"
@@ -521,6 +456,31 @@ const chartConfig = {
 ```
 
 这样图例名称会显示 `This machine` 和 `build-box-02`。
+
+### 放在绘图区外 \{#outside-the-plot\}
+
+`ChartKey` 是单独成列表的图例。图表不是用 Recharts 画的，或图例可能换行时用它：需要多少空间就占多少，不挤占绘图区。
+
+<ComponentPreview name="chart-key" />
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `items` | `{ key, label, color, shape? }[]` | - | 图例条目。`shape: "dash"` 表示虚线。 |
+| `activeKey` | `string \| null` | - | 高亮的条目，其余条目变淡。 |
+| `onItemEnter`、`onItemLeave` | `(key: string) => void` | - | 悬停和聚焦时调用。 |
+
+`ChartSwatch` 只是条目前的标记，用在自己写的工具提示行里。
+
+## 大量柱子 \{#many-bars\}
+
+`ChartBar` 就是 Recharts 的 `Bar`，只是每个系列画成一条路径。Recharts 会为每根柱子单独创建组件，宽度每变一次就全部重建，所以堆叠了一个月的柱状图在面板滑动时会掉帧。把 `Bar` 换成 `ChartBar` 即可：属性相同，画面、工具提示、图例和键盘操作也都相同。
+
+<ComponentPreview name="chart-bar" />
+
+- `onMouseEnter` 和 `onMouseLeave` 属于整个系列，不属于单根柱子，只会收到事件本身。
+- `useChartTween` 的用法和在 `Bar` 上一样。
+- 如果每根柱子需要自己的元素，它会像 `Bar` 一样逐根绘制：包含 `Cell`、`LabelList` 等子元素，或使用 `onClick`、`shape`、`label`、`background`、`activeBar`、`minPointSize`。设置了 `barSize`、`stackOffset`，或坐标轴是数值轴时也一样。
+- 图表要直接放在 `ChartContainer` 里，`ChartContainer` 会读取它的 `data`。
 
 ## 迷你图 \{#sparklines\}
 

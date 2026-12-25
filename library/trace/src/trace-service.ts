@@ -225,6 +225,15 @@ function isSessionUpdate(msg: AmspRecord): boolean {
   return msg.type === "event_msg" && (msg.payload as { type?: string }).type === "session_update";
 }
 
+/**
+ * The abort that closes a turn whose server stopped. The next start may write it, days after the
+ * turn's last message, so its time says nothing of how long the turn ran.
+ */
+function isShutdownSeal(msg: AmspRecord): boolean {
+  const p = msg.payload as { type?: string; error_code?: unknown };
+  return msg.type === "event_msg" && p.type === "abort" && p.error_code === "server_shutdown";
+}
+
 function isTaskStartingUser(msg: AmspRecord): boolean {
   const p = msg.payload as { type?: string; role?: string; text?: unknown };
   if (msg.type !== "model_msg") return false;
@@ -2983,6 +2992,7 @@ export class TraceService implements Traces {
       // boundary, possibly hours after this turn ended.
       if (isTaskRecord(messages[k]!)) continue;
       if (isSessionUpdate(messages[k]!)) continue;
+      if (isShutdownSeal(messages[k]!)) continue;
       const ts = messages[k]!.timestamp;
       if (t.endTs === "" || ts > t.endTs) t.endTs = ts;
     }

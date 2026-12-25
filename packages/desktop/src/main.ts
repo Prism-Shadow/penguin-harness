@@ -119,7 +119,7 @@ import { drainFailureText, drainInstall } from "./update-drain.js";
 import { embeddedCliEntry } from "./launcher.js";
 import { endAtQuit, mayEndHard, watchUnwritten } from "./last-step.js";
 import { webDistEntry, webDistFor } from "./web-dist.js";
-import { resolveTrayIcon, resolveWindowIcon, WINDOW_ICON_RELPATH } from "./app-icon.js";
+import { PAGE_ICON_RELPATH, resolveTrayIcon, resolveWindowIcon } from "./app-icon.js";
 import { appWindowOptions, openAppWindow, parseOpenWindowRequest } from "./app-window.js";
 import { createBuiltinBrowserShell } from "./builtin-browser.js";
 import {
@@ -1412,7 +1412,7 @@ function startWindowFor(): StartWindow {
     appName: app.name,
     locale: trayLocale,
     iconPath: resolveWindowIcon(app.getAppPath(), process.platform),
-    pageIconPath: path.join(app.getAppPath(), ...WINDOW_ICON_RELPATH),
+    pageIconPath: path.join(app.getAppPath(), ...PAGE_ICON_RELPATH),
     logFile: desktopLogFile(),
     openLog: () => {
       const file = desktopLogFile();

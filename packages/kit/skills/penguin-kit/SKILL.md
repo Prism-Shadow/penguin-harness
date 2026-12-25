@@ -7,7 +7,7 @@ description: >
   screens to start from, and the rules for each flow (deletes, forms, status, search, approvals,
   empty and loading states, which surface opens). Also for porting shadcn/ui or Radix code to the
   kit, and for a shadcn snippet that fails to type-check against it (asChild, delayDuration,
-  type="single"). Not for a Workbench page, which can't import the kit: use penguin-plugin.
+  type="single"). Not for a Workbench page: penguin-plugin holds what its page needs of the kit.
 ---
 
 # Penguin Kit
@@ -38,7 +38,7 @@ Full steps: [references/installation.md](references/installation.md). In short, 
 
 Applications that do not run Tailwind can build the kit first and import `@prismshadow/penguin-kit/prebuilt.css` instead of the Tailwind and Kit CSS entries. Both setups include the kit’s layout utilities.
 
-A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page, or a web plugin installed at run time, can't import the kit: the server gives them React and `@prismshadow/penguin-ui`, and refuses other packages by name. Write those with the `penguin-plugin` skill. Never import Base UI or a file inside the kit from outside it.
+A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page imports it too, and the server sets up the styles and the providers: write one with the `penguin-plugin` skill. A web plugin installed at run time can't import the kit: it gets React and `@prismshadow/penguin-ui`, and other packages are refused by name. Never import Base UI or a file inside the kit from outside it.
 
 Put `class="style-penguin"` on `<body>` (or any ancestor of the kit). Without it every component renders unstyled and nothing reports an error. Dark mode is a `dark` class on an ancestor, usually `<html>`.
 
@@ -215,7 +215,7 @@ Whole screens built from the kit, each in one file: `packages/kit-site/src/block
 <!-- generated:blocks -->
 - `chat`: Chat screen with tool calls
 - `cleanup-review`: Cleanup review before anything is deleted
-- `dashboard`: Usage console with charts
+- `dashboard`: One figure, its chart and where it went
 - `delete-impact`: Delete confirmation that lists what it affects
 - `dock-start-page`: Start page of an empty Dock
 - `file-browser`: File tree with a preview
@@ -226,8 +226,8 @@ Whole screens built from the kit, each in one file: `packages/kit-site/src/block
 - `landing-logo-wall`: Logo wall of the teams who use it
 - `login`: Sign-in page
 - `session-list`: Chat list grouped by last activity
-- `settings-dialog`: Settings dialog with a fixed save row
-- `settings-page`: Settings page with a section list
+- `settings-dialog`: Dialog that edits one thing, with a save row
+- `settings-page`: Settings with one page for each purpose
 - `status-page`: Status page with sub-pages
 - `sub-page-bar`: Sub-page switch with the page’s own controls
 - `system-check`: System check with a fix on each row
@@ -247,6 +247,7 @@ Reference: [references/actions.md](references/actions.md)
 - **Toggle** ([toggle](references/actions.md#toggle)): A button that stays pressed, such as Bold.
 - **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A row of toggles where one or several stay pressed, such as filters or text styles.
 - **Copy Button** ([copy-button](references/actions.md#copy-button)): A button that copies text to the clipboard and confirms it in place.
+- **Create Menu** ([create-menu](references/actions.md#create-menu)): One button with a plus that makes a new thing, and a menu of the ways to make it.
 - **Kbd** ([kbd](references/actions.md#kbd)): A key or shortcut, drawn as a keycap.
 - **Link** ([link](references/actions.md#link)): A text link, inline in a sentence or standing on its own.
 
@@ -278,6 +279,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
 - **Rating** ([rating](references/forms.md#rating)): A row of stars for a score, five by default.
 - **File Upload** ([file-upload](references/forms.md#file-upload)): Picks files by browsing or by dropping them, with checks on type, size and count.
+- **Unsaved Changes** ([unsaved-changes](references/forms.md#unsaved-changes)): A form’s draft beside its stored value, and one question before the edits are lost.
 
 ### Data display
 
@@ -388,6 +390,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader’s place while replies stream.
 - **Message** ([message](references/chat.md#message)): Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble.
 - **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
+- **Mention** ([mention](references/chat.md#mention)): A name in a sentence that calls somebody: a colleague, an Agent, everyone.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments and a toolbar, whose send button turns into stop.
 - **Attachment** ([attachment](references/chat.md#attachment)): A file on a message, during upload and after, with its preview, size and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, streamed with a clock, then folded to “Thought” and its duration.
@@ -413,6 +416,7 @@ Reference: [references/app-shell.md](references/app-shell.md)
 
 - **App Shell** ([app-shell](references/app-shell.md#app-shell)): The window layout for a desktop app.
 - **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window’s own title bar, which drags the window and holds the app’s controls.
+- **App Title Row** ([app-title-row](references/app-shell.md#app-title-row)): The title and the buttons of an app’s page, on the window’s top row where there is one.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
 - **Inset Group** ([inset-group](references/app-shell.md#inset-group)): A settings section, its heading over one rounded card of rows divided by inset hairlines.

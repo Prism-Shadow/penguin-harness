@@ -1,6 +1,6 @@
 /**
  * memory-nav.ts unit tests: entry routing (locate target → detail, panel entry → list),
- * back behavior, the list view-model (markers; deleted topics absent once the listing is
+ * back behavior (a file goes back to its memory), the list view-model (newest first; markers; deleted topics absent once the listing is
  * loaded; change-derived rows while it is not), and the deleted-key filter set.
  *
  * Files a topic keeps (`<topic>/<path>`):
@@ -32,8 +32,17 @@ describe("memoryNavForRequest / memoryNavBack", () => {
     expect(memoryNavForRequest({ target })).toEqual({ kind: "detail", target });
   });
 
-  it("back always returns to the list", () => {
+  it("goes back from a memory to the list, and from a file to the memory that keeps it", () => {
+    const at = (file: string) => ({
+      kind: "detail" as const,
+      target: { scope: "user" as const, file },
+    });
+    const groups = buildMemoryList(WITH_FILES, []);
     expect(memoryNavBack()).toEqual({ kind: "list" });
+    expect(memoryNavBack(at("csv-tools.md"), groups)).toEqual({ kind: "list" });
+    expect(memoryNavBack(at("csv-tools/lib/io.py"), groups)).toEqual(at("csv-tools.md"));
+    // No memory keeps this one.
+    expect(memoryNavBack(at("leftover/old.py"), groups)).toEqual({ kind: "list" });
   });
 });
 
@@ -87,7 +96,17 @@ const change = (
 });
 
 describe("buildMemoryList", () => {
-  it("keeps listing order and marks changed topics", () => {
+  it("lists the memories of a group newest first", () => {
+    const files = [
+      { ...fileInfo("a.md"), updatedAt: "2026-08-01" },
+      { ...fileInfo("b.md"), modifiedAt: "2026-08-19T00:00:00.000Z" },
+      { ...fileInfo("c.md"), updatedAt: "2026-08-18" },
+    ];
+    const [group] = buildMemoryList([{ ...LISTING[0]!, files }], []);
+    expect(group!.rows.map((r) => r.target.file)).toEqual(["b.md", "c.md", "a.md"]);
+  });
+
+  it("keeps the groups' order and marks changed topics", () => {
     const groups = buildMemoryList(LISTING, [change("user", "prefs.md", "edit")]);
     expect(groups.map((g) => g.scopeKey)).toEqual(["user", "ws-1"]);
     expect(groups[0]!.rows.map((r) => [r.target.file, r.title, r.changed])).toEqual([

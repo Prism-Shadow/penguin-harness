@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2b1a412e751a */}
+{/* en: sha256:fe4e67c9e256 */}
 
 <ComponentPreview
   name="code-block-demo"
@@ -103,24 +103,6 @@ CodeBlock
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers fragment
-const [wrap, setWrap] = React.useState(false)
-
-<CodeBlockActions>
-  <Button
-    variant="ghost"
-    size="icon-xs"
-    aria-label="Wrap lines"
-    aria-pressed={wrap}
-    onClick={() => setWrap(!wrap)}
-  >
-    <WrapTextIcon />
-  </Button>
-  <CodeBlockCopyButton value={output} />
-</CodeBlockActions>
-<CodeBlockContent wrap={wrap}>{output}</CodeBlockContent>
-```
-
 ## 浮动操作 \{#floating-actions\}
 
 没有头部时，把 `CodeBlockActions` 直接放在 `CodeBlock` 里。操作按钮在悬停或聚焦时显示，在触摸屏上始终显示。
@@ -184,29 +166,6 @@ const [wrap, setWrap] = React.useState(false)
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers fragment
-const [expanded, setExpanded] = React.useState(false)
-const id = React.useId()
-
-<CodeBlockContent
-  id={id}
-  className={expanded ? "max-h-96 scroll-fade-y" : "max-h-64 scroll-fade-y overflow-y-hidden"}
->
-  {code}
-</CodeBlockContent>
-<CodeBlockFooter className="justify-center">
-  <Button
-    variant="ghost"
-    size="xs"
-    aria-expanded={expanded}
-    aria-controls={id}
-    onClick={() => setExpanded(!expanded)}
-  >
-    {expanded ? "Show less" : "Show more"}
-  </Button>
-</CodeBlockFooter>
-```
-
 ## 尺寸 \{#size\}
 
 工具输出和 [Trace](/docs/components/code-block#in-a-conversation) 输出用 `size="sm"`。
@@ -258,18 +217,6 @@ const id = React.useId()
   name="code-block-highlighting"
   previewClassName="h-auto"
 />
-
-```tsx showLineNumbers fragment
-const lines = useHighlightedCode(code, "json")
-
-<CodeBlock>
-  <CodeBlockContent>
-    {lines.map((line, index) => (
-      <CodeBlockLine key={index}>{line}</CodeBlockLine>
-    ))}
-  </CodeBlockContent>
-</CodeBlock>
-```
 
 ### 语言 \{#languages\}
 

@@ -123,7 +123,7 @@ Diff
 
 Shows command output or a long log as it arrives, with ANSI colors.
 
-- Exports: `LogView`, `LogViewHeader`, `LogViewTitle`, `LogViewActions`, `LogViewContent`
+- Exports: `LogView`, `LogViewHeader`, `LogViewTitle`, `LogViewActions`, `LogViewContent`, `LogFold`
 - Full page, every example's source inline: `/docs/components/log-view.md` on the kit site
 
 ### Usage

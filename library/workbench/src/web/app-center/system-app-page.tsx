@@ -21,13 +21,13 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
-  Spinner,
 } from "@prismshadow/penguin-kit";
 import { AppWindowIcon } from "lucide-react";
 import {
   windowAddress,
   useFullPageFrameAddress,
   PageFrame,
+  useEscapeLeaves,
   usePaletteActions,
   useShortcutLabel,
   localizedText,
@@ -40,6 +40,7 @@ import {
   rememberProject,
 } from "@prismshadow/penguin-web/internal";
 import { FullPage, WorkbenchExitBall } from "../workbenches";
+import { AppOpening } from "../workbenches/app-opening";
 
 export function SystemAppPage() {
   const params = useParams();
@@ -69,7 +70,11 @@ export function SystemAppPage() {
     [navigate, projectId, appKey, place],
   );
   usePaletteActions(exit);
+  useEscapeLeaves(() => exit[0]!.run());
   const paletteShortcut = useShortcutLabel("palette.toggle");
+  const wayOut = (
+    <p className="text-sm text-muted-foreground">{S.workbenches.exitHint(paletteShortcut)}</p>
+  );
 
   return (
     <FullPage>
@@ -85,26 +90,20 @@ export function SystemAppPage() {
           onLocation={onLocation}
           onNavigate={onNavigate}
         />
+      ) : pending ? (
+        <AppOpening>{wayOut}</AppOpening>
       ) : (
         <Empty className="h-full">
           <EmptyHeader>
-            <EmptyMedia variant="icon">{pending ? <Spinner /> : <AppWindowIcon />}</EmptyMedia>
-            <EmptyDescription role="status">
-              {pending ? S.workbenches.loadingPage : S.workbenches.noSuchPage}
-            </EmptyDescription>
+            <EmptyMedia variant="icon">
+              <AppWindowIcon />
+            </EmptyMedia>
+            <EmptyDescription role="status">{S.workbenches.noSuchPage}</EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <p className="text-sm text-muted-foreground">
-              {S.workbenches.exitHint(paletteShortcut)}
-            </p>
-          </EmptyContent>
+          <EmptyContent>{wayOut}</EmptyContent>
         </Empty>
       )}
-      <WorkbenchExitBall
-        label={S.workbenches.exitFullPageButton}
-        showLabel={S.workbenches.exitBallShow}
-        onExit={() => exit[0]!.run()}
-      />
+      <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
     </FullPage>
   );
 }
