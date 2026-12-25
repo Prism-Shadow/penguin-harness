@@ -11,9 +11,11 @@ import {
   APP_ICON_FILES,
   AppIcon,
   InsetGroup,
+  InsetGroupAction,
   InsetGroupContent,
+  InsetGroupHeader,
   InsetGroupLabel,
-  Item,
+  ItemButton,
   ItemContent,
   ItemDescription,
   ItemMedia,
@@ -92,7 +94,6 @@ export function scheduleExamples(mode: SuggestionMode): AiExample[] {
  * The suggestions as rows like the Settings': the drawing, the name, and when it runs with what it
  * does under it. A press anywhere on a row opens the AI dialog on its prompt.
  */
-// ui-allow hand-twin: rows of the kit's InsetGroup and Item; the kit's Suggestions are short chips over a message box
 export function ScheduleSuggestions({
   mode,
   onPick,
@@ -108,13 +109,13 @@ export function ScheduleSuggestions({
   const id = useId();
   return (
     <InsetGroup role="group" aria-labelledby={id}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <InsetGroupHeader>
         <InsetGroupLabel id={id}>{title}</InsetGroupLabel>
-        {action}
-      </div>
+        {action !== undefined && <InsetGroupAction>{action}</InsetGroupAction>}
+      </InsetGroupHeader>
       <InsetGroupContent>
         {scheduleSuggestions(mode).map((s) => (
-          <Item key={s.key} render={<button type="button" />} onClick={() => onPick(s.prompt)}>
+          <ItemButton key={s.key} onClick={() => onPick(s.prompt)}>
             <ItemMedia>
               <AppIcon app={s.icon} size={24} />
             </ItemMedia>
@@ -122,7 +123,7 @@ export function ScheduleSuggestions({
               <ItemTitle>{s.name}</ItemTitle>
               <ItemDescription>{`${s.hint} · ${s.description}`}</ItemDescription>
             </ItemContent>
-          </Item>
+          </ItemButton>
         ))}
       </InsetGroupContent>
     </InsetGroup>

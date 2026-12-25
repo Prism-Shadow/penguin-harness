@@ -41,8 +41,10 @@ import {
   EmptyMedia,
   EmptyTitle,
   InsetGroup,
+  InsetGroupAction,
   InsetGroupContent,
   InsetGroupDescription,
+  InsetGroupHeader,
   InsetGroupLabel,
   Item,
   ItemActions,
@@ -314,10 +316,10 @@ export function SchedulePanel({
           ) : (
             // The heading keeps its place, and the button with it, whatever a search leaves.
             <InsetGroup>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <InsetGroupHeader>
                 <InsetGroupLabel>{S.schedule.panelHere}</InsetGroupLabel>
-                {create}
-              </div>
+                <InsetGroupAction>{create}</InsetGroupAction>
+              </InsetGroupHeader>
               {shownHere.length > 0
                 ? rows(shownHere, true)
                 : shown > 0 && (
