@@ -1610,6 +1610,7 @@ export const en: Strings = {
     searchAgents: "Search agents",
 
     reload: "Reload",
+    newPageVersion: "This page has a new version",
     /**
      * "Fix with AI"'s prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine

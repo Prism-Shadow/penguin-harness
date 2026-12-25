@@ -11,7 +11,8 @@
  *
  * An app runs on while the person is elsewhere in PenguinHarness, so going to another page asks
  * nothing. What ends it asks: its × and its Reload (dock-close-guard.ts), another Project
- * ({@link leaveRunningPages}), the window's close or reload and a quit.
+ * ({@link leaveRunningPages}), the window's close or reload and a quit. An Agent that edits the page
+ * doesn't end it: the new version waits (library/workbench/src/web/workbenches/workbench-frame.tsx).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { confirmDiscard, useUnsavedChanges } from "@prismshadow/penguin-kit";
@@ -63,6 +64,8 @@ export function useFrameUnsaved(
   const shown = useRef(page);
   useLayoutEffect(() => {
     shown.current = page;
+    // The page goes with its word, also where the same version comes back later.
+    setHolder((last) => (last === page ? last : null));
   }, [page]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
