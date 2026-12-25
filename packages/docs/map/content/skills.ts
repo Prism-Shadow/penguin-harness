@@ -311,439 +311,438 @@ export const skillPlaces: MapNodeInput[] = [
   ),
 ];
 
-const SKILLS = "extensions/skills";
-const HERE = "libraries/folders/agents";
 const file = (repository: string, path: string) =>
   `https://github.com/Prism-Shadow/${repository}/blob/main/${path}/SKILL.md`;
 
-/** Every Skill once. Its sentence is its place's; what is here tells it from its neighbours. */
+type Row = GuideInput["skills"][number];
+type Unlike = NonNullable<Row["unlike"]>[number];
+
+/** What tells a Skill from `name`, in one short sentence. */
+const unlike = (name: string, zh: string, en: string): Unlike => ({ name, how: t(zh, en) });
+
+const row = (skill: Pick<Row, "id" | "name" | "href">, use: Text, others: Unlike[]): Row => ({
+  ...skill,
+  use,
+  ...(others.length > 0 && { unlike: others }),
+});
+
+/** A Skill in this repository's `.agents/skills`. */
+const here = (name: string, use: Text, ...others: Unlike[]): Row =>
+  row({ id: `libraries/folders/agents/${name}` }, use, others);
+
+/** A Skill of a plugin that ships with the product, `<plugin>/<name>`. */
+const ships = (path: string, use: Text, ...others: Unlike[]): Row =>
+  row({ id: `extensions/skills/${path}` }, use, others);
+
+/** A Skill that lives in another repository and does not ship. */
+const elsewhere = (repository: string, path: string, use: Text, ...others: Unlike[]): Row =>
+  row({ name: path.slice(path.lastIndexOf("/") + 1), href: file(repository, path) }, use, others);
+
+/**
+ * Every Skill once, as the task a person would name: `use` goes on from 「我想……」 and "I want to …",
+ * so it has no full stop.
+ */
 export const guide: GuideInput[] = [
   {
-    reader: t(
-      "你的编程 Agent，开发 PenguinHarness",
-      "Your coding agent, working on PenguinHarness",
-    ),
+    reader: t("改进 PenguinHarness", "Improve PenguinHarness"),
     line: t(
-      "放在各个仓库里。Claude Code 等工具打开仓库就能读到。",
-      "They are in the repositories. Claude Code and others find them once the repository is open.",
+      "写给你的 AI 编程工具，比如 Claude Code。打开代码仓库，它就能读到。",
+      "For your AI coding tool, such as Claude Code. It finds them once the repository is open.",
     ),
     skills: [
-      {
-        name: "penguin-harness-setup",
-        href: file("penguin-harness", ".agents/skills/penguin-harness-setup"),
-        use: t(
-          "第一次克隆下来，装好依赖并跑起来。",
-          "The first time: from a fresh clone to a running copy.",
+      elsewhere(
+        "penguin-harness",
+        ".agents/skills/penguin-harness-setup",
+        t("第一次下载代码，在自己电脑上跑起来", "get the code and run it on my computer"),
+        unlike(
+          "penguin-harness-manual-test",
+          "这个只用一次；之后想亲手试改动，用 manual-test。",
+          "This one is for once. After that, manual-test starts it to try a change.",
         ),
-        unlike: [
-          {
-            name: "penguin-harness-manual-test",
-            how: t(
-              "setup 只用一次；以后每次要亲手试改动，用 manual-test。",
-              "Setup is for once. After that, manual-test is how you try each change.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${HERE}/penguin-harness-dev`,
-        unlike: [
-          {
-            name: "software-engineering",
-            how: t(
-              "那个教 Penguin Agent 改任何代码；这个只讲本仓库的规则。",
-              "That one teaches a Penguin Agent to change any code. This one holds the rules of this repository.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${HERE}/penguin-harness-frontend`,
-        unlike: [
-          {
-            name: "penguin-harness-dev",
-            how: t(
-              "改界面时两个都读：dev 管流程，这个管外观和交互。",
-              "Read both for interface work: dev is about the process, this one about looks and behaviour.",
-            ),
-          },
-          {
-            name: "web-design",
-            how: t(
-              "那个教 Penguin Agent 做你的网页，这个只管产品自己的界面。",
-              "That one teaches a Penguin Agent to make your pages. This one is about the product's own.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${HERE}/penguin-harness-manual-test`,
-        unlike: [
-          {
-            name: "penguin-harness-dev",
-            how: t(
-              "自动测试看 dev；想自己点一点、截个图看这个。",
-              "Automated tests are in dev. Take this one to click through a change or take a picture.",
-            ),
-          },
-        ],
-      },
-      { id: `${HERE}/penguin-harness-writing` },
-      {
-        id: `${HERE}/artspec-changelog`,
-        unlike: [
-          {
-            name: "penguin-harness-writing",
-            how: t(
-              "这个管 changelog 的格式和存放，writing 管怎样写得好懂。",
-              "This one sets the form of a change note and where it goes. Writing is about making it clear.",
-            ),
-          },
-        ],
-      },
-      { id: `${HERE}/artspec-rfcs` },
-      {
-        name: "penguin-plugin-index",
-        href: file("penguin-harness-plugins", "skills/penguin-plugin-index"),
-        use: t(
-          "插件做好后，提交到公开索引，让别人装得到。",
-          "Submits a finished plugin to the public index, so that others can install it.",
+      ),
+      here(
+        "penguin-harness-dev",
+        t("改代码：修问题或加功能", "change the code: fix a bug or add something"),
+        unlike(
+          "software-engineering",
+          "这个讲本仓库的规则；那个适合任何别的代码。",
+          "This one holds the rules of this repository. That one is for any other code.",
         ),
-        unlike: [
-          {
-            name: "penguin-plugin",
-            how: t(
-              "先用 penguin-plugin 做好插件，再用这个上架。",
-              "Make the plugin with penguin-plugin first, then list it with this one.",
-            ),
-          },
-        ],
-      },
-      {
-        name: "penguin-harness-apps-dev",
-        href: file(APPS, ".agents/skills/penguin-harness-apps-dev"),
-        use: t(
-          "在应用仓库里新做或改进一个应用。",
-          "Makes or improves an app in the repository of apps.",
+      ),
+      here(
+        "penguin-harness-frontend",
+        t("改界面：页面、按钮和官网", "change the interface: pages, buttons, the website"),
+        unlike(
+          "penguin-harness-dev",
+          "改界面时两个都读：dev 讲流程，这个讲外观。",
+          "Read both for the interface: dev for the process, this one for the looks.",
         ),
-        unlike: [
-          {
-            name: "penguin-plugin",
-            how: t(
-              "应用怎么写看 penguin-plugin，放进这个仓库的规则看这个。",
-              "Penguin-plugin says how an app is written, this one what the repository asks of it.",
-            ),
-          },
-        ],
-      },
-      {
-        name: "penguin-harness-rsi-dev",
-        href: file(RSI, ".agents/skills/penguin-harness-rsi-dev"),
-        use: t(
-          "改自进化工作台，或加一种改进方法。",
-          "Changes the Self-Evolution Workbench, or adds a method to it.",
+        unlike(
+          "web-design",
+          "那个用来做你自己的网页，这个只管产品的界面。",
+          "That one is for pages of your own. This one is for the product.",
         ),
-        unlike: [
-          {
-            name: "agent-optimization",
-            how: t(
-              "那个用现成的方法改进 Agent，这个改方法本身。",
-              "That one improves an Agent with a method. This one works on the methods.",
-            ),
-          },
-        ],
-      },
-      {
-        name: "mmsp-dev",
-        href: file("model-message-stream-protocol", ".agents/skills/mmsp-dev"),
-        use: t(
-          "给 MMSP 加一个模型，或修改它的客户端。",
-          "Adds a model to MMSP, or changes one of its clients.",
+      ),
+      here(
+        "penguin-harness-manual-test",
+        t("打开改过的版本，亲手点一点", "open my version and click through it"),
+        unlike(
+          "penguin-harness-dev",
+          "自动测试的做法在 dev 里，这个用来亲手试和截图。",
+          "Automated tests are in dev. This one is for trying it by hand and taking pictures.",
         ),
-        unlike: [
-          {
-            name: "unified-llm-api",
-            how: t(
-              "那个是使用 MMSP，这个是开发 MMSP 本身。",
-              "That one is for using MMSP. This one is for working on it.",
-            ),
-          },
-        ],
-      },
+      ),
+      here(
+        "penguin-harness-writing",
+        t("写文档、博客和改动介绍", "write docs, blog posts and pull requests"),
+        unlike(
+          "artspec-changelog",
+          "这个讲怎样写得好懂；changelog 有自己的格式，看那个。",
+          "This one is about clear writing. A change note has a form of its own, in that one.",
+        ),
+      ),
+      here(
+        "artspec-changelog",
+        t("记下这次改了什么（changelog）", "note what changed, in the changelog"),
+      ),
+      here(
+        "artspec-rfcs",
+        t("先写一份设计，再动手做大的改动", "write a design before a large change"),
+      ),
+      elsewhere(
+        APPS,
+        ".agents/skills/penguin-harness-apps-dev",
+        t(
+          "给官方应用仓库加一个应用，或改进一个",
+          "add or improve an app in the official collection",
+        ),
+        unlike(
+          "penguin-plugin",
+          "应用怎么写看那个；放进官方仓库要守的规则看这个。",
+          "That one says how to write an app, this one what the collection asks of it.",
+        ),
+      ),
+      elsewhere(
+        "penguin-harness-plugins",
+        "skills/penguin-plugin-index",
+        t(
+          "把做好的插件上架，让别人能安装",
+          "list my finished plugin so that others can install it",
+        ),
+        unlike(
+          "penguin-plugin",
+          "先用那个做好插件，再用这个上架。",
+          "Make the plugin with that one first, then list it with this one.",
+        ),
+      ),
+      elsewhere(
+        RSI,
+        ".agents/skills/penguin-harness-rsi-dev",
+        t(
+          "改进「自进化工作台」，或加一种改进方法",
+          "work on the Self-Evolution Workbench or its methods",
+        ),
+        unlike(
+          "agent-optimization",
+          "那个用现成的方法改进 Agent，这个改方法本身。",
+          "That one improves an Agent with a method. This one works on the methods.",
+        ),
+      ),
+      elsewhere(
+        "model-message-stream-protocol",
+        ".agents/skills/mmsp-dev",
+        t("让 PenguinHarness 能接上一个新模型", "make a new model work with PenguinHarness"),
+        unlike(
+          "unified-llm-api",
+          "这个开发连接模型的库 MMSP，那个在你的代码里使用它。",
+          "This one works on MMSP, the library that reaches models. That one uses it in your code.",
+        ),
+      ),
     ],
   },
   {
-    reader: t("Penguin Agent，使用自己的能力", "A Penguin Agent, using what it can do"),
+    reader: t("让 Agent 替我做事", "Get things done"),
     line: t(
-      "随插件装进 Agent，任务需要时它自己打开。你只要说出想做的事。",
-      "They come with a plugin, and the Agent opens one when a task calls for it. You only say what you want.",
+      "随插件装在 Agent 上，用得着时它自己会读。你说出想做的事就行。",
+      "They come with a plugin, and an Agent reads one when it needs it. Just say what you want done.",
     ),
     skills: [
-      {
-        id: `${SKILLS}/browser-automation/browser-automation`,
-        unlike: [
-          {
-            name: "multimodal-tools",
-            how: t(
-              "只是查资料用搜索就够；要登录、点击、填表才用浏览器。",
-              "Searching is enough to look something up. The browser is for signing in, clicking and filling in forms.",
-            ),
-          },
-          {
-            name: "computer-use",
-            how: t(
-              "网站用浏览器，电脑上的应用用 computer-use。",
-              "The browser for websites, computer-use for programs on the computer.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/computer-use/computer-use` },
-      {
-        id: `${SKILLS}/multimodal-tools/multimodal-tools`,
-        unlike: [
-          {
-            name: "deep-research",
-            how: t(
-              "一两次搜索能答的用这个，要写报告的用 deep-research。",
-              "For what one or two searches answer. A question that needs a report goes to deep-research.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/multimodal-tools/deep-research` },
-      {
-        id: `${SKILLS}/use-firecrawl/firecrawl`,
-        unlike: [
-          {
-            name: "multimodal-tools",
-            how: t(
-              "那个用 Project 里配好的模型搜索，这个用你自己的 Firecrawl 账号。",
-              "That one searches with the models of the Project. This one uses your own Firecrawl account.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/a2ui/a2ui` },
-      { id: `${SKILLS}/trace-lookup/trace-lookup` },
-      {
-        id: `${SKILLS}/agent-development/penguin-orchestration`,
-        unlike: [
-          {
-            name: "penguin-config",
-            how: t(
-              "指挥对话和查费用用这个，改模型和密钥用 penguin-config。",
-              "This one runs chats and reads costs. Models and keys are set with penguin-config.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/agent-development/penguin-config` },
-      {
-        id: `${SKILLS}/task-manager/task-manager`,
-        unlike: [
-          {
-            name: "storage",
-            how: t(
-              "这个看正在占用 CPU 和内存的，storage 看磁盘。",
-              "This one is about what takes CPU and memory now, storage about the disk.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/storage/storage` },
-      { id: `${SKILLS}/penguin-support/penguin-support` },
-      { id: `${SKILLS}/data-analysis/data-analysis` },
-      { id: `${SKILLS}/use-bento-slides/bento-slides` },
-      { id: `${SKILLS}/software-development/software-engineering` },
-      {
-        id: `${SKILLS}/software-development/web-design`,
-        unlike: [
-          {
-            name: "penguin-plugin",
-            how: t(
-              "web-design 决定页面长什么样；要在 PenguinHarness 里打开的应用，还要 penguin-plugin 来做。",
-              "Web-design decides how a page looks. An app that opens inside PenguinHarness is built with penguin-plugin as well.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${SKILLS}/agent-company/company-setup`,
-        unlike: [
-          {
-            name: "company-ceo",
-            how: t(
-              "company-setup 只负责建立；建好以后由 CEO 招人和派活。",
-              "Company-setup only founds the company. After that the CEO hires and hands out work.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${SKILLS}/agent-company/company-employee`,
-        unlike: [
-          {
-            name: "company-ceo",
-            how: t(
-              "人人都有 employee；CEO、人事和财务再加上自己的那一个。",
-              "Everybody has employee. The CEO, HR and finance each get one more for their role.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/agent-company/company-ceo` },
-      { id: `${SKILLS}/agent-company/company-hr` },
-      { id: `${SKILLS}/agent-company/company-finance` },
-      { id: `${SKILLS}/agent-company/company-research` },
-      {
-        id: `${SKILLS}/agent-company/company-mirror`,
-        unlike: [
-          {
-            name: "company-employee",
-            how: t(
-              "分身替真人收发消息，不排日程，也不开工单。",
-              "A twin passes messages for its person. It has no calendar and files no tickets.",
-            ),
-          },
-        ],
-      },
+      ships(
+        "multimodal-tools/multimodal-tools",
+        t(
+          "搜索网页，画图，处理语音和视频",
+          "search the web, make images, work with speech and video",
+        ),
+        unlike(
+          "deep-research",
+          "搜一两次就有答案的用这个，要写成报告的用那个。",
+          "This one answers with a search or two. That one writes a report.",
+        ),
+      ),
+      ships(
+        "multimodal-tools/deep-research",
+        t("查很多资料，写一份带出处的报告", "get a report that reads many sources and cites them"),
+      ),
+      ships(
+        "browser-automation/browser-automation",
+        t("让 AI 替我操作网站", "have the AI work on a website for me"),
+        unlike(
+          "multimodal-tools",
+          "只查资料用那个；要登录、点击和填表用这个。",
+          "To look something up, take that one. To sign in, click and fill in forms, this one.",
+        ),
+        unlike(
+          "computer-use",
+          "网站用这个，电脑上的程序用那个。",
+          "This one for websites, that one for programs on the computer.",
+        ),
+      ),
+      ships(
+        "computer-use/computer-use",
+        t("让 AI 替我操作电脑上的程序", "have the AI work a program on my computer"),
+      ),
+      ships(
+        "use-bento-slides/bento-slides",
+        t("做一份幻灯片，和 AI 一起改", "make slides and edit them together with the AI"),
+      ),
+      ships(
+        "data-analysis/data-analysis",
+        t("分析一份数据，得出结论", "analyse data and get the findings"),
+      ),
+      ships(
+        "software-development/software-engineering",
+        t("在我的代码里修问题、加功能", "fix or extend code of my own"),
+      ),
+      ships(
+        "software-development/web-design",
+        t("设计并做出一个网页", "design and build a web page"),
+        unlike(
+          "penguin-plugin",
+          "这个管好不好看；要在 PenguinHarness 里打开的应用，用那个来做。",
+          "This one is about looks. An app that opens inside PenguinHarness is built with that one.",
+        ),
+      ),
+      ships(
+        "a2ui/a2ui",
+        t("让回答里有选项、表单和图表", "get choices, forms and charts in the answers"),
+      ),
+      ships(
+        "use-firecrawl/firecrawl",
+        t("用我的 Firecrawl 账号抓取网页", "read web pages with my Firecrawl account"),
+        unlike(
+          "multimodal-tools",
+          "没有 Firecrawl 账号就用那个，它用已接入的模型搜索。",
+          "Without a Firecrawl account take that one. It searches with the models you connected.",
+        ),
+      ),
+      ships(
+        "trace-lookup/trace-lookup",
+        t("找回很长的对话里前面的细节", "find a detail from early in a very long chat"),
+      ),
+      ships(
+        "penguin-support/penguin-support",
+        t("问 PenguinHarness 怎么用", "ask how something in PenguinHarness works"),
+      ),
+      ships(
+        "agent-development/penguin-config",
+        t(
+          "让 AI 帮我接入模型、换默认模型",
+          "have the AI connect a model or change the default one",
+        ),
+      ),
+      ships(
+        "agent-development/penguin-orchestration",
+        t("让一个 Agent 去指挥别的 Agent", "let one Agent direct others"),
+        unlike(
+          "penguin-config",
+          "派活和查费用用这个，设置模型和密钥用那个。",
+          "This one hands out work and reads costs. That one sets models and keys.",
+        ),
+      ),
+      ships(
+        "task-manager/task-manager",
+        t("看看是什么让电脑变慢", "see what is slowing the computer down"),
+        unlike(
+          "storage",
+          "这个看正在运行的程序，那个看硬盘空间。",
+          "This one is about programs that are running, that one about disk space.",
+        ),
+      ),
+      ships(
+        "storage/storage",
+        t("看看硬盘被什么占用，清出空间", "see what fills the disk and free some space"),
+      ),
+      ships(
+        "agent-company/company-setup",
+        t("建一个由 AI 员工组成的公司", "set up a company of AI employees"),
+        unlike(
+          "company-ceo",
+          "这个只负责建立；建好以后由 CEO 招人和派活。",
+          "This one founds the company. After that the CEO hires and hands out work.",
+        ),
+      ),
+      ships(
+        "agent-company/company-ceo",
+        t("让 AI 当 CEO：定计划、招人、验收", "have an AI as CEO: plan, hire and accept work"),
+      ),
+      ships(
+        "agent-company/company-hr",
+        t("让 AI 管人事：招聘、考核、改进员工", "have an AI hire, review and improve employees"),
+      ),
+      ships(
+        "agent-company/company-finance",
+        t("让 AI 管财务：分预算、看花费", "have an AI set budgets and watch the spending"),
+      ),
+      ships(
+        "agent-company/company-research",
+        t("让 AI 员工做实验、写论文", "have AI employees run experiments and write papers"),
+        unlike(
+          "deep-research",
+          "这个自己做实验，那个只汇总已有的资料。",
+          "This one runs experiments. That one sums up what others have written.",
+        ),
+      ),
+      ships(
+        "agent-company/company-mirror",
+        t("给每位真实同事配一个 AI 分身", "give each real colleague an AI twin"),
+        unlike(
+          "company-employee",
+          "分身替真人收发消息，不排日程，也不开工单。",
+          "A twin passes messages for its person, with no calendar and no tickets.",
+        ),
+      ),
+      ships(
+        "agent-company/company-employee",
+        t("让所有 AI 员工按同一套规则工作", "have every AI employee follow the same rules"),
+        unlike(
+          "company-ceo",
+          "人人都有这个；CEO、人事和财务再加各自的那一个。",
+          "Everybody has this one. The CEO, HR and finance each get one more.",
+        ),
+      ),
     ],
   },
   {
-    reader: t("Penguin Agent，开发新东西", "A Penguin Agent, building something"),
+    reader: t("让 Agent 做出新东西", "Build something new"),
     line: t(
-      "Agent、应用、插件、评测题，都可以让 Agent 来做。",
-      "Agents, apps, plugins and Benchmarks are all things an Agent can make.",
+      "做新的 Agent、应用和插件，或者把已有的变得更好。",
+      "New Agents, apps and plugins, or better versions of the ones you have.",
     ),
     skills: [
-      {
-        id: `${SKILLS}/agent-development/agent-initialization`,
-        unlike: [
-          {
-            name: "agent-optimization",
-            how: t(
-              "这个照你的描述写出第一版，agent-optimization 照分数继续改。",
-              "This one writes the first version from your description. Agent-optimization goes on from the scores.",
-            ),
-          },
-          {
-            name: "penguin-orchestration",
-            how: t(
-              "这个写 Agent 的内容，那个指挥已有的 Agent 干活。",
-              "This one writes what an Agent is. That one puts existing Agents to work.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${SKILLS}/agent-development/penguin-plugin`,
-        unlike: [
-          {
-            name: "plugin-porting",
-            how: t(
-              "从头做用 penguin-plugin，已有别家的插件用 plugin-porting。",
-              "Penguin-plugin starts from nothing. Plugin-porting starts from another tool's plugin.",
-            ),
-          },
-          {
-            name: "penguin-sdk",
-            how: t(
-              "在 PenguinHarness 里打开的应用用这个，独立的程序用 penguin-sdk。",
-              "This one is for apps that open inside PenguinHarness, penguin-sdk for programs of their own.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/agent-development/penguin-sdk` },
-      {
-        id: `${SKILLS}/agent-development/unified-llm-api`,
-        unlike: [
-          {
-            name: "penguin-sdk",
-            how: t(
-              "只要模型回答用这个；还要工具、文件和多轮工作用 penguin-sdk。",
-              "This one when a model's answer is all you need. Penguin-sdk brings tools, files and longer work.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${SKILLS}/skill-porting/skill-porting`,
-        unlike: [
-          {
-            name: "plugin-porting",
-            how: t(
-              "这个只给当前 Agent 装几个 Skill；整个插件给所有人用，选 plugin-porting。",
-              "This one gives a few Skills to one Agent. Plugin-porting puts a whole plugin on the server for everyone.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/skill-porting/plugin-porting` },
-      {
-        id: `${SKILLS}/skill-porting/agent-porting`,
-        unlike: [
-          {
-            name: "skill-porting",
-            how: t(
-              "这个连同要求、记忆和钩子搬来整个 Agent，并新建一个。",
-              "This one brings a whole Agent, with its instructions, memory and hooks, and makes a new one.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${SKILLS}/rsi-workbench/benchmark-design`,
-        unlike: [
-          {
-            name: "agent-optimization",
-            how: t(
-              "先出题，再改进：这个只动题目，从不改 Agent。",
-              "Tasks first, then improvement: this one changes the tasks and never the Agent.",
-            ),
-          },
-        ],
-      },
-      {
-        id: `${SKILLS}/rsi-workbench/agent-evaluation`,
-        unlike: [
-          {
-            name: "benchmark-design",
-            how: t(
-              "一般不用你来叫：出题和优化时，由它们分派去做一题、打一次分。",
-              "You rarely call it yourself. The other two hand it one task at a time to run and score.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/default-rsi-toolkit/agent-optimization` },
-      { id: `${SKILLS}/model-development/llamafactory` },
-      {
-        id: `${SKILLS}/model-development/ollama`,
-        unlike: [
-          {
-            name: "vllm",
-            how: t(
-              "自己电脑上用选 Ollama，GPU 服务器上给很多人用选 vLLM。",
-              "Ollama for your own computer, vLLM for a GPU server that many people use.",
-            ),
-          },
-        ],
-      },
-      { id: `${SKILLS}/model-development/vllm` },
-      {
-        id: `${SKILLS}/penguin-testing-electron/penguin-testing-electron`,
-        unlike: [
-          {
-            name: "penguin-plugin",
-            how: t(
-              "平时的检查在 penguin-plugin 里；只有要确认桌面端里的表现时才用这个。",
-              "The usual checks are in penguin-plugin. This one is for how a plugin behaves in the desktop app.",
-            ),
-          },
-        ],
-      },
+      ships(
+        "agent-development/agent-initialization",
+        t("用一段描述做一个新的 AI 助手", "make a new AI assistant from a description"),
+        unlike(
+          "agent-optimization",
+          "这个写出第一版，那个照着分数继续改进。",
+          "This one writes the first version. That one improves it by its scores.",
+        ),
+        unlike(
+          "penguin-orchestration",
+          "这个做出新的 Agent，那个指挥已有的。",
+          "This one makes a new Agent. That one directs the ones you have.",
+        ),
+      ),
+      ships(
+        "agent-development/penguin-plugin",
+        t("做一个应用或插件", "make an app or a plugin"),
+        unlike(
+          "plugin-porting",
+          "从头做用这个；别的工具里已有的插件用那个改写。",
+          "This one starts from nothing, that one from a plugin of another tool.",
+        ),
+        unlike(
+          "penguin-sdk",
+          "在 PenguinHarness 里打开的用这个，独立的程序用那个。",
+          "This one for apps inside PenguinHarness, that one for programs of their own.",
+        ),
+      ),
+      ships(
+        "rsi-workbench/benchmark-design",
+        t("出一套题，看看我的助手有多好", "write test tasks and see how good my assistant is"),
+        unlike(
+          "agent-optimization",
+          "先用这个出题，再用那个改进；这个从不改 Agent。",
+          "Tasks first with this one, then improve with that one. This one never edits the Agent.",
+        ),
+      ),
+      ships(
+        "default-rsi-toolkit/agent-optimization",
+        t("让我的助手照着分数越改越好", "improve my assistant by its scores"),
+      ),
+      ships(
+        "rsi-workbench/agent-evaluation",
+        t("让助手做一道题，打一次分", "have an assistant do one task and score it"),
+        unlike(
+          "benchmark-design",
+          "一般不用自己叫它：出题和改进时，会自动用到。",
+          "You rarely call it yourself. Writing tasks and improving both use it.",
+        ),
+      ),
+      ships(
+        "skill-porting/agent-porting",
+        t(
+          "把 Claude Code 等工具里的助手搬过来",
+          "move an assistant over from Claude Code or another tool",
+        ),
+        unlike(
+          "skill-porting",
+          "这个搬来整个助手，连同要求和记忆；那个只搬几个 Skill。",
+          "This one moves the whole assistant with its memory, that one only some Skills.",
+        ),
+      ),
+      ships(
+        "skill-porting/skill-porting",
+        t("把网上找到的 Skill 装给我的 Agent", "install a Skill I found elsewhere"),
+        unlike(
+          "plugin-porting",
+          "这个给一个 Agent 装几个 Skill；那个把整个插件装到服务器。",
+          "This one gives Skills to one Agent. That one puts a whole plugin on the server.",
+        ),
+      ),
+      ships(
+        "skill-porting/plugin-porting",
+        t("把给别的工具写的插件拿来用", "use a plugin written for another tool"),
+      ),
+      ships(
+        "agent-development/penguin-sdk",
+        t("在我自己的程序里用上 Agent", "use an Agent in a program of my own"),
+        unlike(
+          "unified-llm-api",
+          "这个带工具、文件和多步工作；只要模型的回答，用那个。",
+          "This one brings tools, files and longer work. That one brings only a model's answer.",
+        ),
+      ),
+      ships(
+        "agent-development/unified-llm-api",
+        t("在我自己的程序里调用各家模型", "call models of many companies from my own program"),
+      ),
+      ships(
+        "model-development/llamafactory",
+        t("用自己的数据训练一个模型", "train a model on my own data"),
+      ),
+      ships(
+        "model-development/ollama",
+        t("在自己的电脑上跑一个模型", "run a model on my own computer"),
+        unlike(
+          "vllm",
+          "自己用选这个；在服务器上给很多人用，选那个。",
+          "This one for yourself, that one for a server many people use.",
+        ),
+      ),
+      ships(
+        "model-development/vllm",
+        t("在服务器上部署模型，给很多人用", "serve a model to many people from a server"),
+      ),
+      ships(
+        "penguin-testing-electron/penguin-testing-electron",
+        t("在真实的桌面应用里测试插件", "test a plugin inside the real desktop app"),
+        unlike(
+          "penguin-plugin",
+          "平时的检查那个里就有；要看桌面应用里的表现才用这个。",
+          "The usual checks are in that one. This one shows how it behaves in the desktop app.",
+        ),
+      ),
     ],
   },
 ];
