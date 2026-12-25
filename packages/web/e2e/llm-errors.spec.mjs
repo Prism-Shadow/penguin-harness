@@ -136,8 +136,9 @@ test("a refused key names the way to another one, and Retry goes on once there i
   await expect(retry).toBeVisible();
   await newKey.click();
   await expect(page).toHaveURL(/\/models$/);
-  const settings = page.getByRole("dialog", { name: "模型配置" });
-  await expect(settings.getByText("claude-4-8").first()).toBeVisible();
+  // The model's settings, with its name as their title.
+  const settings = page.getByRole("dialog", { name: "claude-4-8" });
+  await expect(settings).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(settings).toHaveCount(0);
   await page.goBack();
