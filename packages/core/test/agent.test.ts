@@ -56,6 +56,7 @@ import {
   saveProjectConfig,
   sessionMeta,
   sessionUpdate,
+  toolCall,
   setProviderConnection,
   setVaultEntry,
   userText,
@@ -65,6 +66,7 @@ import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
+import type { Environment } from "../src/environment/index.js";
 import type {
   EnvironmentConfig,
   EnvironmentServices,
@@ -769,6 +771,48 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
         childTrace.filter((m) => (m.payload as { type?: string }).type === "task_end"),
       ).toHaveLength(1);
       expect(taskRunState(childTrace).running).toBe(false);
+    } finally {
+      handle.dispose();
+      parent.dispose();
+    }
+  });
+
+  it("works in a folder of the parent's scratchpad when it is given one, confined to that", async () => {
+    const scopes: string[] = [];
+    const agent = await createAgent({
+      confineSpawn:
+        () =>
+        (argv, { workspaceDir }) => {
+          scopes.push(workspaceDir);
+          return { argv };
+        },
+    });
+    const ws = path.join(tmpRoot, "ws-own-workspace");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    const scratchpad = sessionScratchpadDir(
+      tmpRoot,
+      DEFAULT_PROJECT_ID,
+      DEFAULT_AGENT_ID,
+      parent.sessionId,
+    );
+    const folder = path.join(scratchpad, "copy");
+    await fs.mkdir(folder, { recursive: true });
+    const real = await fs.realpath(folder);
+    const handle = await runner.spawn({ workspaceDir: folder });
+    try {
+      const meta = await handle.run({ messages: [userText("noop")] }).next();
+      expect(meta.value).toMatchObject({ payload: { workspace: real } });
+      const call = toolCall({
+        name: "exec_command",
+        arguments: JSON.stringify({ description: "where", cmd: "pwd" }),
+        toolCallId: "c1",
+      });
+      const child = capturedEnvServices.instances.at(-1) as unknown as Environment;
+      for await (const _ of child.executeTool({ toolCall: call }));
+      expect(new Set(scopes)).toEqual(new Set([real]));
+      await expect(runner.spawn({ workspaceDir: ws })).rejects.toThrow("scratchpad");
     } finally {
       handle.dispose();
       parent.dispose();

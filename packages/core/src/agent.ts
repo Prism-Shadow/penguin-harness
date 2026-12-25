@@ -96,6 +96,7 @@ import {
 } from "./internal/session-support.js";
 import { compactionToolGate } from "./internal/compaction-tool-gate.js";
 import { modelVisiblePath } from "./internal/model-visible-path.js";
+import { subagentWorkspaceIn } from "./internal/subagent-workspace.js";
 import {
   compactionEnd,
   isSessionMeta,
@@ -1284,7 +1285,13 @@ export class Agent {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
       // consolidated in handle.dispose (called by the managing ManagedSubagentSession).
-      async spawn({ agentId, modelId, provider, thinkingLevel: spawnThinkingLevel }) {
+      async spawn({
+        agentId,
+        modelId,
+        provider,
+        thinkingLevel: spawnThinkingLevel,
+        workspaceDir: childWorkspace,
+      }) {
         if (subagentDepth >= MAX_SUBAGENT_DEPTH) {
           throw new Error(
             `subagent depth limit ${MAX_SUBAGENT_DEPTH} reached; not spawning another subagent`,
@@ -1340,7 +1347,13 @@ export class Agent {
         const parentLevel =
           spec.thinkingLevel === undefined ? current.thinkingLevel : spec.thinkingLevel;
         const childSession = await childAgent.createSession({
-          workspaceDir,
+          // Looked at again here: a link could have been put in its place since it was accepted.
+          workspaceDir: childWorkspace
+            ? subagentWorkspaceIn(
+                sessionScratchpadDir(root, projectId, parentAgentId, sessionId),
+                childWorkspace,
+              )
+            : workspaceDir,
           ...childModel,
           thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
           subagentDepth: subagentDepth + 1,

@@ -12,11 +12,13 @@
  *
  * The files are the runtime source of truth, so editing a SKILL.md or a hook script takes effect
  * at once; editing a declaration takes the package's build. A package is read again whenever
- * anything under its directory changed since its last read, and only then: each call stamps the
- * directory from its entries' metadata (./dir-stamp.ts) and gives the last read back while the
- * stamp matches — a package's skills and workbench sources run to megabytes, and every listing,
- * icon and Agent check would otherwise read all of them again. The shipped plugins are committed
- * content reached through declared dependencies (./library-host.ts), so one that fails to load —
+ * anything the read takes changed since, and only then: each call stamps those files from their
+ * metadata (./dir-stamp.ts) and gives the last read back while the stamp matches — a package's
+ * skills and workbench sources run to megabytes, and every listing, icon and Agent check would
+ * otherwise read all of them again. Stamping the whole library still takes some thousand file
+ * calls, so what a page asks for while it opens takes `currentLibraryPlugins`: the same check,
+ * a few milliseconds at a time. The shipped plugins are committed content reached through
+ * declared dependencies (./library-host.ts), so one that fails to load —
  * or whose package reads with a warning — is a broken install or a broken plugin and throws with
  * the path, never a silently smaller library. Install / uninstall / scan live in core's state
  * layer, which gets the same LibraryPlugin from here whatever the package was declared with.
@@ -37,7 +39,7 @@ import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";
-import { dirStamp } from "./dir-stamp.js";
+import { dirKey, fileStamp, stampSteps } from "./dir-stamp.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
 import { readPluginColorIcon, readPluginIcon } from "./icon.js";
@@ -49,7 +51,7 @@ import { PLUGIN_NAME_PATTERN, PLUGIN_VERSION_PATTERN, readPackageJson } from "./
 import type { PenguinCompatibility } from "./compatibility.js";
 import { parseSkillFrontmatter } from "./skill-frontmatter.js";
 import type { SkillMetadata } from "./skill-frontmatter.js";
-import { readPluginTable } from "./table.js";
+import { packageEntry, readPluginTable } from "./table.js";
 
 /** A skill in the library: metadata + full SKILL.md content (including frontmatter, written as-is on install). */
 export interface LibrarySkill extends SkillMetadata {
@@ -175,14 +177,54 @@ export interface LibraryPlugin {
 }
 
 /**
- * What each root last read to, with the stamp of its package directory then (./dir-stamp.ts),
- * keyed by everything the read takes from the root. A read whose stamp still matches is the
- * same read: the files are the truth, and these are the files it was made from.
+ * What each root last read to, with the stamp of its package directory then (./dir-stamp.ts) and
+ * the top-level directories that stamp entered, keyed by everything the read takes from the
+ * root. A read whose stamp still matches is the same read: the files are the truth, and these
+ * are the files it was made from.
  */
-const kept = new Map<string, { stamp: string; plugin: LibraryPlugin | null }>();
+const kept = new Map<
+  string,
+  { stamp: string; entered: ReadonlySet<string>; plugin: LibraryPlugin | null }
+>();
 
 const keyOf = (name: string, root: LibraryRoot): string =>
   `${name}\0${root.packageName}\0${root.installed ? "installed" : "shipped"}\0${root.dir}`;
+
+/**
+ * The package's top-level directories a read takes files from: those its contributions, its
+ * icons and its code entry lie in, and the three an undeclared entry of is warned about.
+ * `package.json` and `ifaces.json`, which name them, are top-level files, so a declaration that
+ * moves changes the stamp whatever was entered. All of them when the table will not read.
+ */
+function enteredDirs(dir: string): ReadonlySet<string> | undefined {
+  let declared: LibraryContributions;
+  try {
+    const table = readPluginTable(dir);
+    if (table === null) return undefined;
+    declared = libraryContributions(table, []);
+  } catch {
+    return undefined;
+  }
+  const entry = packageEntry(dir);
+  const paths = [
+    "skills/",
+    "workbenches/",
+    "hooks/",
+    ...declared.skills.map((skill) => `${skill.path}/`),
+    ...declared.workbenches.map((workbench) => `${workbench.path}/`),
+    declared.hooks === undefined ? "" : `${declared.hooks.path}/`,
+    declared.card?.icon ?? "",
+    declared.card?.colorIcon ?? "",
+    declared.docs ?? "",
+    entry === null ? "" : path.relative(dir, entry).split(path.sep).join("/"),
+  ];
+  const dirs = new Set<string>();
+  for (const at of paths) {
+    const parts = path.posix.normalize(at.replace(/\\/g, "/")).split("/");
+    if (parts.length > 1) dirs.add(dirKey(parts[0]!));
+  }
+  return dirs;
+}
 
 /**
  * Reads one root: a shipped plugin that will not read throws; an installed one is left out (null)
@@ -190,16 +232,47 @@ const keyOf = (name: string, root: LibraryRoot): string =>
  * rather than reading them anew; a read that threw, or one of a directory written to in the last
  * moments (dir-stamp.ts `settled`), is never kept.
  */
-function readRoot(name: string, root: LibraryRoot): LibraryPlugin | null {
+function* readRootSteps(name: string, root: LibraryRoot): Generator<void, LibraryPlugin | null> {
   const key = keyOf(name, root);
-  const stamp = dirStamp(root.dir);
   const last = kept.get(key);
-  if (stamp !== null && last !== undefined && last.stamp === stamp.stamp) return last.plugin;
+  if (last !== undefined) {
+    const now = yield* stampSteps(root.dir, last.entered);
+    if (now !== null && now.stamp === last.stamp) return last.plugin;
+  }
+  const entered = enteredDirs(root.dir);
+  // Before the read, so a file changed between the two leaves a stamp the next check refuses.
+  const stamp = yield* stampSteps(root.dir, entered);
   const plugin = readRootFresh(name, root);
   // A directory written to a moment ago may be written again within the same clock tick.
-  if (stamp === null || !stamp.settled) kept.delete(key);
-  else kept.set(key, { stamp: stamp.stamp, plugin });
+  if (stamp === null || !stamp.settled || entered === undefined) kept.delete(key);
+  else kept.set(key, { stamp: stamp.stamp, entered, plugin });
   return plugin;
+}
+
+const readRoot = (name: string, root: LibraryRoot): LibraryPlugin | null =>
+  atOnce(readRootSteps(name, root));
+
+/** Runs steps to their end without a pause. */
+function atOnce<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/** How long steps run before the event loop turns. */
+const SLICE_MS = 3;
+
+/** Runs steps to their end a few milliseconds at a time, so what else is asked meanwhile is answered between. */
+async function inSlices<T>(steps: Generator<void, T>): Promise<T> {
+  for (;;) {
+    await new Promise((resolve) => setImmediate(resolve));
+    const until = performance.now() + SLICE_MS;
+    do {
+      const step = steps.next();
+      if (step.done === true) return step.value;
+    } while (performance.now() < until);
+  }
 }
 
 function readRootFresh(name: string, root: LibraryRoot): LibraryPlugin | null {
@@ -613,14 +686,61 @@ function readMcpServerEntries(declared: PluginMcpServer[], warnings: string[]): 
 
 /** Reads every plugin in the library (one per plugin package: the shipped ones, see ./library-host.ts, and the installed ones, see useInstalledPluginPrefix), sorted by name. */
 export function loadLibraryPlugins(): LibraryPlugin[] {
-  const roots = [...libraryRoots()];
+  return atOnce(librarySteps([...libraryRoots()]));
+}
+
+function* librarySteps(roots: Array<[string, LibraryRoot]>): Generator<void, LibraryPlugin[]> {
   // A root the library no longer lists keeps nothing.
   const listed = new Set(roots.map(([name, root]) => keyOf(name, root)));
   for (const key of kept.keys()) if (!listed.has(key)) kept.delete(key);
-  return roots
-    .map(([name, root]) => readRoot(name, root))
-    .filter((plugin): plugin is LibraryPlugin => plugin !== null)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const plugins: LibraryPlugin[] = [];
+  for (const [name, root] of roots) {
+    const plugin = yield* readRootSteps(name, root);
+    if (plugin !== null) plugins.push(plugin);
+  }
+  return plugins.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** How old a check may be for a caller that a recent one will do. */
+const RECENT_MS = 2_000;
+
+let checked: { at: number; packages: string; plugins: Promise<LibraryPlugin[]> } | null = null;
+
+/** Which packages the library has, and whether one was replaced: its directory's and its package.json's stamps. */
+const packagesOf = (roots: Array<[string, LibraryRoot]>): string =>
+  roots
+    .map(([name, root]) =>
+      [
+        keyOf(name, root),
+        fileStamp(root.dir)?.stamp,
+        fileStamp(path.join(root.dir, "package.json"))?.stamp,
+      ].join("\0"),
+    )
+    .join("\n");
+
+/**
+ * The library as `loadLibraryPlugins` reads it, for a request made while a page opens: the check
+ * runs a few milliseconds at a time. With `recent`, a check of the last `RECENT_MS` will do,
+ * finished or not, unless a package was added, removed or replaced since. That is exact for a
+ * caller that reads only what a package.json declares; an edit deeper in a package it may miss.
+ */
+export function currentLibraryPlugins({ recent = false }: { recent?: boolean } = {}): Promise<
+  LibraryPlugin[]
+> {
+  const roots = [...libraryRoots()];
+  const packages = packagesOf(roots);
+  // Not the wall clock, which can be set back and would keep one check for good.
+  const now = performance.now();
+  if (recent && checked !== null && checked.packages === packages && now - checked.at < RECENT_MS) {
+    return checked.plugins;
+  }
+  const check = { at: now, packages, plugins: inSlices(librarySteps(roots)) };
+  checked = check;
+  // A library that would not read is not remembered as broken.
+  check.plugins.catch(() => {
+    if (checked === check) checked = null;
+  });
+  return check.plugins;
 }
 
 /** Library plugins left out of default_agent's preinstalled set (see {@link usePreinstallExclusions}). */

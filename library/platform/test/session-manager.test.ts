@@ -437,6 +437,57 @@ describe("session-manager", () => {
     expect(runInputs).toHaveLength(2);
   });
 
+  describe("a stop hook that is asked again", () => {
+    /** A Session whose hook hands back `yielded` when it is asked. */
+    const waking = (yielded: AmspRecord[]) => {
+      let signal: (() => void) | null = null;
+      let due = false;
+      const session = fakeSession("session-1", {
+        onBackgroundNotice: (cb) => (signal = cb),
+        takeBackgroundNotices: () => [],
+        hookWakeDue: () => due,
+        hasOutstandingBackgroundWork: () => due,
+        async *runHookWake() {
+          due = false;
+          yield* yielded;
+        },
+        async *run() {},
+      });
+      const manager = makeManager(loaderOf(session));
+      manager.adopt(sessions.findById("session-1")!, session);
+      const fire = async () => {
+        due = true;
+        signal!();
+        await waitFor(() => !due && manager.statusOf("session-1") === "idle");
+      };
+      return { fire, manager, events: capture("session-1") };
+    };
+
+    it("runs what it hands back, as a run its clients see", async () => {
+      const { fire, events } = waking([assistantText("went on")]);
+      await fire();
+      await waitFor(() => serverEvents(events).length >= 2);
+      expect(events.some((e) => e.data.includes("went on"))).toBe(true);
+    });
+
+    it("tells who waits for the last word that nothing more comes", async () => {
+      const { fire, manager } = waking([]);
+      const quiet: boolean[] = [];
+      manager.watchQuiescence("session-1", () => quiet.push(manager.isQuiescent("session-1")));
+      await fire();
+      await waitFor(() => quiet.at(-1) === true);
+    });
+
+    it("leaves the Session as it was when there is nothing to do", async () => {
+      const before = sessions.findById("session-1");
+      const { fire, events } = waking([]);
+      await fire();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(serverEvents(events).some((e) => e.state === "running")).toBe(false);
+      expect(sessions.findById("session-1")).toEqual(before);
+    });
+  });
+
   it("live-forwarded background-subagent messages publish to the channel and record usage", async () => {
     let forward: ((msg: AmspRecord) => void) | null = null;
     const fake: RuntimeSession = fakeSession("session-1", {

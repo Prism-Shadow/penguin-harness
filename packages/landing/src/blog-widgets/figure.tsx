@@ -13,10 +13,10 @@ import { SkillAdamWidget } from "./gdpevo-skilladam";
 import { GdpevoOrchestrationWidget } from "./gdpevo-orchestration";
 import { RsiFigure } from "./chatbot-rsi";
 import { RouterLabComparison, RouterLabFlow } from "./router-lab-intro";
-import { RouterLabTestCost, RouterLabTradeoffs, RouterLabSourceSavings } from "./router-lab-charts";
-import { RouterLabThreshold } from "./router-lab-threshold";
+import { RouterLabTestCost, RouterLabSourceSavings, RouterLabLimits } from "./router-lab-charts";
+import { RouterLabValidation } from "./router-lab-threshold";
+import { RouterLabDataset } from "./router-lab-dataset";
 import { RouterLabPrompt } from "./router-lab-reproduce";
-import { RouterLabOutcomes } from "./router-lab-results";
 
 type MdFigureProps = ComponentPropsWithoutRef<"figure"> &
   ExtraProps & {
@@ -33,14 +33,14 @@ export function MdFigure({ node: _node, children, ...figureProps }: MdFigureProp
       {widget === "gdpevo-orchestration" && <GdpevoOrchestrationWidget />}
       {widget?.startsWith("rsi-") && <RsiFigure widget={widget} />}
       {widget === "router-lab-comparison" && <RouterLabComparison />}
+      {widget === "router-lab-dataset" && <RouterLabDataset />}
       {widget === "router-lab-flow" && <RouterLabFlow />}
-      {widget === "router-lab-threshold" && <RouterLabThreshold />}
+      {widget === "router-lab-validation" && <RouterLabValidation />}
       {widget === "router-lab-test-cost" && <RouterLabTestCost />}
-      {widget === "router-lab-run-tradeoffs" && <RouterLabTradeoffs />}
       {widget === "router-lab-source-savings" && <RouterLabSourceSavings />}
-      {widget === "router-lab-outcomes" && <RouterLabOutcomes />}
+      {widget === "router-lab-limits" && <RouterLabLimits />}
       {widget === "router-lab-prompt" && typeof children === "string" ? (
-        <RouterLabPrompt label={figureProps["aria-label"] ?? ""} text={children} />
+        <RouterLabPrompt text={children} />
       ) : (
         children
       )}
