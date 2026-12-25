@@ -520,3 +520,58 @@ test("tabs that someone has moved stay there when one gets wider", async ({ page
   expect(moved).toBeGreaterThan(0);
   expect(after).toBe(moved);
 });
+
+// Beside the columns of figures it was cut to "Write…" while the name of the app stood whole.
+for (const { width, size, lang } of [
+  { width: 1440, size: "m", lang: "en" },
+  { width: 1440, size: "m", lang: "zh" },
+  { width: 1280, size: "m", lang: "en" },
+  { width: 1280, size: "xl", lang: "en" },
+  { width: 1024, size: "m", lang: "en" },
+  { width: 900, size: "m", lang: "zh" },
+  { width: 390, size: "m", lang: "en" },
+]) {
+  test(`what a task is doing is whole at ${width}px, size ${size}, in ${lang}`, async ({
+    page,
+  }) => {
+    await open(page, "/tasks", width, size, lang);
+    const doing = page.getByTestId("task-doing");
+    await expect(doing).toHaveCount(4);
+    expect(await cutOff(doing)).toEqual([]);
+    // And nothing stands over the column beside it.
+    const facts = page.getByTestId("task-facts");
+    expect(
+      await facts.evaluateAll((els) =>
+        els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+      ),
+    ).toEqual([]);
+  });
+}
+
+for (const width of [1440, 1280, 390]) {
+  test(`a row keeps its height whatever its task does at ${width}px`, async ({ page }) => {
+    await open(page, "/tasks", width, "m");
+    const rows = page.getByTestId("task-session-row");
+    await expect(rows).toHaveCount(4);
+    // The page reads the tasks every few seconds: a taller row moved every Stop button under it.
+    const at = (words) =>
+      rows.evaluateAll((els, said) => {
+        for (const el of said === null ? [] : els) {
+          const text = document.createTreeWalker(
+            el.querySelector('[data-testid="task-doing"]'),
+            NodeFilter.SHOW_TEXT,
+          );
+          text.nextNode().data = said;
+        }
+        return els.map((el) => {
+          const { top, height } = el.getBoundingClientRect();
+          return [Math.round(top), Math.round(height)];
+        });
+      }, words);
+    const before = await at(null);
+    expect(await at("Replying")).toEqual(before);
+    expect(
+      await at("Run pnpm --filter @prismshadow/penguin-ui-gallery exec playwright test e2e"),
+    ).toEqual(before);
+  });
+}

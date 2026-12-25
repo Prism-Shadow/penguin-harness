@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/tooltip#api-reference
 ---
 
-{/* en: sha256:c8fc5c70e013 */}
+{/* en: sha256:6f04eb8e0bfc */}
 
 
 <ComponentPreview name="tooltip-demo" />
@@ -86,9 +86,24 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 <ComponentPreview name="tooltip-disabled" />
 
+## 文字或标记 \{#word-or-mark\}
+
+一个词、一行被截断的文字或一个图标不是控件，键盘到不了它。`Hinted` 自己接受焦点，获得焦点或指针移上去时显示提示。图标要加 `mark`，提示同时成为它的无障碍名称。
+
+<ComponentPreview name="tooltip-hinted" />
+
 ## API 参考 \{#api-reference\}
 
 见 [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-reference) 文档。
+
+### Hinted
+
+| 属性     | 类型        | 默认值  | 说明                                     |
+| -------- | ----------- | ------- | ---------------------------------------- |
+| `hint`   | `ReactNode` | -       | 提示内容；用 `mark` 时必须是字符串。     |
+| `mark`   | `boolean`   | `false` | 内容是图标，由提示命名。                 |
+| `dotted` | `boolean`   | `false` | 正文里的词加点状下划线，表示它有说明。   |
+| `side`   | `string`    | `"top"` | 提示出现的方向。                         |
 
 ### TooltipHints
 

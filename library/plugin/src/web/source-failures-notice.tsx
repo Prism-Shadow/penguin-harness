@@ -1,5 +1,5 @@
 /**
- * The line over the plugin market when a source answered with nothing: how many sources, and —
+ * The line after the plugin market's list when a source answered with nothing: how many sources, and —
  * one press away, behind 「[详情]」 — which ones and why. A count alone leaves the reader to guess
  * between a network that cannot reach the address and a document the server refused, and those
  * are fixed in different places; the server's own sentence says which.
@@ -15,15 +15,26 @@ import type { PluginIndexResponse } from "@prismshadow/penguin-library-plugin/ty
 import { TriangleAlertIcon } from "lucide-react";
 import {
   Alert,
+  AlertAction,
   AlertDescription,
   AlertTitle,
+  Button,
   Fold,
   FoldContent,
   FoldTrigger,
 } from "@prismshadow/penguin-kit";
 import { ReportIssueAction, toldReport, S } from "@prismshadow/penguin-web/internal";
 
-export function SourceFailuresNotice({ failures }: { failures: PluginIndexResponse["failures"] }) {
+type Failures = PluginIndexResponse["failures"];
+
+/** Which sources and why, folded; `centered` under the sentence of an empty list. */
+export function SourceFailureDetails({
+  failures,
+  centered = false,
+}: {
+  failures: Failures;
+  centered?: boolean;
+}) {
   // Each report is made when its failure arrives (a new listing), not when it is pressed, so the
   // time it states is when the server said so.
   const reported = useMemo(
@@ -39,28 +50,45 @@ export function SourceFailuresNotice({ failures }: { failures: PluginIndexRespon
     [failures],
   );
   return (
+    <Fold {...(centered ? { className: "flex w-full flex-col items-center" } : {})}>
+      <FoldTrigger size="xs">{S.pluginRegistry.sourceDetails}</FoldTrigger>
+      <FoldContent keepMounted>
+        <ul aria-label={S.pluginRegistry.sourceFailures} className="flex flex-col gap-2 pt-1">
+          {reported.map((failure) => (
+            <li key={failure.source} className="min-w-0 select-text">
+              <span className="font-mono break-all">{failure.source}</span>
+              <span className="block break-words">
+                {failure.error} <ReportIssueAction report={failure.report} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </FoldContent>
+    </Fold>
+  );
+}
+
+export function SourceFailuresNotice({
+  failures,
+  onRetry,
+}: {
+  failures: Failures;
+  onRetry: () => void;
+}) {
+  return (
     <Alert variant="warning">
       <TriangleAlertIcon />
       <AlertTitle className="font-normal">
         {S.pluginRegistry.sourceUnavailable(failures.length)}
       </AlertTitle>
       <AlertDescription>
-        <Fold>
-          <FoldTrigger size="xs">{S.pluginRegistry.sourceDetails}</FoldTrigger>
-          <FoldContent keepMounted>
-            <ul aria-label={S.pluginRegistry.sourceFailures} className="flex flex-col gap-2 pt-1">
-              {reported.map((failure) => (
-                <li key={failure.source} className="min-w-0 select-text">
-                  <span className="font-mono break-all">{failure.source}</span>
-                  <span className="block break-words">
-                    {failure.error} <ReportIssueAction report={failure.report} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </FoldContent>
-        </Fold>
+        <SourceFailureDetails failures={failures} />
       </AlertDescription>
+      <AlertAction>
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          {S.common.retry}
+        </Button>
+      </AlertAction>
     </Alert>
   );
 }

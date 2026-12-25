@@ -51,4 +51,4 @@ ListDetail
 
 The two columns depend on the component’s own width, not the window’s. From 32rem they stand side by side, and the list stays in view while the page scrolls.
 
-Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.
+Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from. The same happens when the page gets narrow or wide by itself, for example as a sidebar opens, and hides the row or the way back that had the focus.

@@ -99,6 +99,8 @@ export interface PluginRegistry {
    * source that never waits on the network — the builtin index — which is simply read.
    */
   inHand?(): Promise<IndexDocumentEntry[]> | null;
+  /** Forgets a remembered failure, so that the next read asks again at once: somebody pressed Retry. */
+  askAgain?(): void;
 }
 
 export const BUILTIN_REGISTRY_SOURCE = "builtin";
@@ -823,6 +825,9 @@ export function cachedRegistry(
     source: inner.source,
     snapshot: () => good,
     index: () => inHand() ?? refresh(),
+    askAgain: () => {
+      failed = null;
+    },
     inHand: () => {
       const answer = inHand();
       if (answer === null) refresh().catch(() => undefined);
