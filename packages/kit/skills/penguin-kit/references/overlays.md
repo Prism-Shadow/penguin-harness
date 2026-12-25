@@ -401,7 +401,7 @@ HoverCard
 
 A short label for a control, shown on hover or keyboard focus.
 
-- Exports: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `useTooltipArea`, `TooltipHints`
+- Exports: `Hinted`, `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`, `useTooltipArea`, `TooltipHints`
 - Types: `TooltipHint`
 - Base UI: https://base-ui.com/react/components/tooltip
 - Full page, every example's source inline: `/docs/components/tooltip.md` on the kit site

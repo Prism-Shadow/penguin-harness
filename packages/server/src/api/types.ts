@@ -597,7 +597,7 @@ export interface UiPrefs {
   sendShortcut?: string | null;
   /** Whether the composer sends picked images at original quality rather than normalized. */
   uploadOriginalImages?: boolean | null;
-  /** The plugin market's view: the list (the default) or the cover cards. */
+  /** The plugin market's view, list or cards, in older clients: the market has one view now. */
   pluginsLayout?: string | null;
   /** The custom background's display settings; the image itself is GET|PUT /api/me/background-image. */
   background?: BackgroundSettingsDto | null;

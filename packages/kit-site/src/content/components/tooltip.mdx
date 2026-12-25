@@ -83,9 +83,24 @@ Show a tooltip on a disabled button by wrapping it with a span.
 
 <ComponentPreview name="tooltip-disabled" />
 
+## Word or Mark
+
+A word, a cut line or an icon is no control, so the keyboard passes it by. `Hinted` takes the focus itself and shows its hint there and under the pointer. Say `mark` for an icon: the hint is then its accessible name as well.
+
+<ComponentPreview name="tooltip-hinted" />
+
 ## API Reference
 
 See the [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-reference) documentation.
+
+### Hinted
+
+| Prop     | Type        | Default | Description                                                           |
+| -------- | ----------- | ------- | --------------------------------------------------------------------- |
+| `hint`   | `ReactNode` | -       | What it says more; a string with `mark`.                              |
+| `mark`   | `boolean`   | `false` | Its content is a picture, which the hint names.                       |
+| `dotted` | `boolean`   | `false` | A dotted line under a word in running text, which promises the hint.  |
+| `side`   | `string`    | `"top"` | Where the hint opens.                                                 |
 
 ### TooltipHints
 

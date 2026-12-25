@@ -39,7 +39,7 @@ export {
 export { artOf, isSelected } from "./plugin-market";
 
 export { PluginDetailModal } from "./plugin-detail";
-export { PluginTile } from "./plugin-cover";
+export { PluginTile } from "./plugin-tile";
 
 export {
   ModuleStatusMark,

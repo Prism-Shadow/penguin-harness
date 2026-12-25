@@ -4136,9 +4136,6 @@ export const en: Strings = {
   plugins: {
     /** A name with the machine it lives on, in a sentence or a control's name (never bracket syntax). */
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
-    /** The page banner over installed plugins that are behind, and its action. */
-    changesUpdatable: (updated: number): string => `Changes detected: ${updated} to update`,
-    updateNow: "Update now",
     builtin: "Built in",
     builtinHint:
       "Ships with this build, so installing it downloads nothing. Removing it keeps the built-in files.",
@@ -4153,8 +4150,6 @@ export const en: Strings = {
       n === 1
         ? "1 server module is waiting to be enabled"
         : `${n} server modules are waiting to be enabled`,
-    /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
-    moduleRequestsView: "View",
     /**
      * What an install did about the plugin's server module, after the install's own sentence
      * (`said`): enabled, asked of the admin, stopped by the admin, failed to start, or — on a
@@ -4166,17 +4161,27 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
+      /** The page's groups, in their order. */
+      groups: {
+        updates: "Updates",
+        featured: "Featured",
+        offers: "Available",
+        installed: "Installed",
+        elsewhere: "Not for this machine",
+        later: "Just added",
+      },
+      updateAll: "Update all",
+      updateAgents: (n: number) => `Update ${n} on Agents`,
+      onlyOn: (on: string) => `Runs only on ${on}`,
+      installedOn: (names: string, count: number) =>
+        count > 3 ? `Installed on ${names} and ${count - 3} more` : `Installed on ${names}`,
+      installOnAnother: "Install on another Agent",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
-      updatable: "update available",
       /** A row whose server module this build cannot fully run; the reason is in its detail. */
       cannotRunHere: "not fully supported by this build",
-      /** The one notice line under the header: its parts, joined by " · ". */
-      noticeUpgradable: (n: number) => `${n} can be updated`,
-      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
-      noticeUpgrade: "Update",
       installNamed: (title: string) => `Install ${title}`,
       openNamed: (title: string) => `Open ${title}`,
       openAppWith: (agent: string) => `Open its app with ${agent}`,
@@ -4450,6 +4455,9 @@ export const en: Strings = {
         reasonUpdate: (from: string, to: string) => `Update ${from} → ${to}`,
         selectMode: "Batch download",
         exitSelectMode: "Done selecting",
+        select: "Select",
+        selected: "Selected",
+        selectNamed: (title: string) => `Select ${title}`,
         selectedCount: (count: number) => `${count} selected`,
         selectAllDownloadable: (count: number) => `Select all downloadable (${count})`,
         clearSelection: "Clear",
@@ -4540,6 +4548,8 @@ export const en: Strings = {
       `Cancelled updating ${name}; it is still ${version}.`,
     packageUpdated: (name: string, version: string) =>
       `Updated ${name} to v${version} in the plugin library`,
+    moreFor: (title: string) => `More actions for ${title}`,
+    updateVersions: (from: string, to: string) => `v${from} → v${to}`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
     applyConfirmRemove: (name: string) => `Remove ${name} from this Project`,
@@ -4567,7 +4577,6 @@ export const en: Strings = {
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     backToMarket: "Back to Plugins",
-    cardMenu: (title) => `Actions for ${title}`,
     details: "Details",
     options: "Options",
     pageDesc:
@@ -4628,6 +4637,10 @@ export const en: Strings = {
           : ` (incl. ${n} Agents on machines out of reach, as last seen)`,
     },
     noMatch: "No plugin matches that.",
+    noMatchUnread: (count: number) =>
+      count === 1
+        ? "No plugin matches that. One plugin source couldn't be read, and it may be there."
+        : `No plugin matches that. ${count} plugin sources couldn't be read, and it may be there.`,
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
     noMatchHere: (n: number) =>
       n === 1
@@ -4636,10 +4649,6 @@ export const en: Strings = {
     showAllResults: "Show all results",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "Featured",
-    /** The cards / list switch: its name, and each icon button's name and hover words. */
-    layoutLabel: "Plugin layout",
-    cardsLayout: "Card view",
-    listLayout: "List view",
     /** The first tab of the market: every plugin, whatever the grouping. */
     tabAll: "All",
     /** The sort select: its accessible name and its options. */
@@ -4720,9 +4729,7 @@ export const en: Strings = {
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "Linked directory",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
-    exportPlugin: "Export",
-    exportPluginHint:
-      "Download the plugin's package as a zip, which another server imports as it is with Import plugin",
+    exportPlugin: "Export as zip",
     deletePlugin: "Delete",
     deleteConfirmTitle: (name: string) => `Delete ${name} from the server`,
     deleteConfirmBody: (name: string) =>
@@ -4822,12 +4829,6 @@ export const en: Strings = {
     replaceBody: (name: string, installed: string, incoming: string) =>
       `${name} ${installed} is installed on the server; the package imported is ${incoming}. Replacing it moves every Project to that version.`,
     replaceAction: "Replace",
-    usedByAgents: (n: number): string =>
-      n === 0 ? "Not used yet" : n === 1 ? "Used by 1 Agent" : `Used by ${n} Agents`,
-    marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
-    marketServerInstalled: "Installed on server",
-    /** The install action of a plugin installed somewhere: it opens the install flow to change where. */
-    manageInstall: "Manage install",
     /** The Files tab of a plugin whose listing came back empty. */
     detailFilesEmpty: "This plugin has no files to show",
     /** The preview of a listed file whose text did not come back. */
@@ -4848,8 +4849,6 @@ export const en: Strings = {
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "Open an example draft in a new chat with the current Agent.",
     quickStartInstallTitle: (plugin: string, agent: string) =>
       `Install ${plugin} on ${agent} to quick-start?`,
     quickStartAfterInstall: "Install this plugin before using Quick start.",

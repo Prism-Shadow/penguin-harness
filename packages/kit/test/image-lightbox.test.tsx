@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, expect, it } from "vitest";
+import { Dialog, DialogContent, DialogTitle } from "../src/components/dialog";
 import { ImageLightbox, ImageLightboxContent, ImageLightboxTrigger } from "../src/components/image";
 
 // The enlarged picture: a click shows it at its own size, and so do Enter and Space.
@@ -65,4 +66,30 @@ it("says what the picture is and what a press does, and leaves the first focus o
   await open("A map");
   expect(picture().getAttribute("aria-label")).toBe("A map, Actual size");
   expect(document.activeElement?.getAttribute("data-slot")).toBe("image-lightbox-close");
+});
+
+it("brings its own dark scrim when it opens from a dialog", async () => {
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  act(() =>
+    root!.render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Details</DialogTitle>
+          <ImageLightbox>
+            <ImageLightboxTrigger>
+              <img src="a.png" alt="A map" />
+            </ImageLightboxTrigger>
+            <ImageLightboxContent src="a.png" alt="A map">
+              A caption
+            </ImageLightboxContent>
+          </ImageLightbox>
+        </DialogContent>
+      </Dialog>,
+    ),
+  );
+  await settle();
+  act(() => document.querySelector<HTMLElement>('[data-slot="image-lightbox-trigger"]')!.click());
+  await settle();
+  expect(popup()).not.toBeNull();
+  expect(document.querySelector('[data-slot="image-lightbox-overlay"]')).not.toBeNull();
 });
