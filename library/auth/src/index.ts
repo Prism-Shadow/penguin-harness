@@ -22,6 +22,9 @@ export {
   AuthenticatorService,
   AuthFactor,
   TokenVerifier,
+  AuthPolicy,
+  CHALLENGE_TTL_MS,
+  MAX_CHALLENGE_ATTEMPTS,
   isHumanAuthContext,
   projectSessionVia,
 } from "./authenticator.js";

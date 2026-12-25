@@ -1,11 +1,12 @@
 /**
- * Core authentication contract (`Authenticator`) and its extensible factor/verifier slots.
+ * Core authentication contract (`Authenticator`) and its extensible factor/verifier/policy slots.
  *
  * Separates mechanism-agnostic session orchestration and request verification from concrete
- * authentication methods (password, local API token, and future factors). Adding a new
- * authentication method contributes to `AuthenticatorSlots` without modifying `Authenticator`,
- * `AuthSessions`, `Authorizer`, or HTTP middleware.
+ * authentication methods (password, local API token, TOTP 2FA, WebAuthn, OIDC).
+ * Adding a new authentication method or second factor contributes to `AuthenticatorSlots` without
+ * modifying `Authenticator`, `AuthSessions`, `Authorizer`, or HTTP middleware.
  */
+import { randomBytes } from "node:crypto";
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -13,6 +14,12 @@ import type { AuthSessions, SessionRevokedEvent, SessionVia, UserFinder } from "
 import { assertValidAmrTag, decodeSessionAmr, sessionTokenHash } from "./repos/auth-sessions.js";
 import { LOCAL_API_TOKEN_VERIFIER_ID } from "./factors/local-api-token.js";
 import type { AuthClock, AuthConfig } from "./service.js";
+
+/** Default lifetime of an in-progress multi-factor authentication challenge (5 minutes). */
+export const CHALLENGE_TTL_MS = 5 * 60_000;
+
+/** Maximum failed factor submissions allowed against a single challenge before it is burned. */
+export const MAX_CHALLENGE_ATTEMPTS = 5;
 
 /** Legacy host-only session tags that contributed login factors/verifiers may not mint. */
 const RESERVED_FACTOR_AMR = new Set(["setup", "desktop", "remote", "token"]);
@@ -22,7 +29,7 @@ const RESERVED_BEARER_AMR = new Set(["setup", "desktop", "remote"]);
 /** Verified identity context attached to an authenticated request or session. */
 export interface AuthContext {
   readonly principalId: string;
-  /** Authentication Methods References (RFC 8176), e.g. `["password"]`, `["token"]`. */
+  /** Authentication Methods References (RFC 8176), e.g. `["password"]`, `["password", "totp"]`, `["token"]`. */
   readonly amr: readonly string[];
   /** ISO-8601 timestamp when authentication completed. */
   readonly authTime: string;
@@ -63,20 +70,30 @@ export interface RequestCredentials {
   readonly verifierId?: string;
 }
 
-/** Result of completing an authentication flow. */
-export interface AuthOutcome {
-  readonly status: "authenticated";
-  readonly context: AuthContext;
-  readonly token: string;
-  readonly expiresAt: string;
-}
+/** Result of starting or continuing a multi-factor authentication flow. */
+export type AuthOutcome =
+  | {
+      readonly status: "authenticated";
+      readonly context: AuthContext;
+      readonly token: string;
+      readonly expiresAt: string;
+    }
+  | {
+      readonly status: "challenge_required";
+      readonly challengeId: string;
+      readonly principalId: string;
+      readonly completedAmr: readonly string[];
+      readonly requiredFactors: readonly string[];
+      readonly expiresAt: string;
+    };
 
-/** Pluggable authentication factor (e.g. "password", "webauthn", "oidc"). */
+/** Pluggable authentication factor (e.g. "password", "totp", "webauthn", "oidc"). */
 @Interface()
 export abstract class AuthFactor {
   abstract readonly id: string;
   abstract verify(input: {
     readonly payload: unknown;
+    /** Present when continuing an existing multi-factor challenge. */
     readonly principalId?: string;
   }): Promise<{ readonly principalId: string; readonly amr: string }>;
   /** Optional hook to clear per-principal rate-limit state after credential rotation. */
@@ -90,15 +107,26 @@ export abstract class TokenVerifier {
   abstract verifyBearer(token: string): AuthContext | null;
 }
 
+/** Pluggable authentication policy deciding which additional factors must be satisfied. */
+@Interface()
+export abstract class AuthPolicy {
+  abstract readonly id: string;
+  abstract requiredFactors(input: {
+    readonly principalId: string;
+    readonly completedAmr: readonly string[];
+  }): readonly string[] | Promise<readonly string[]>;
+}
+
 /** Extension slots hosted by {@link Authenticator}. */
 export interface AuthenticatorSlots {
   factors: Slot<{}, Opaque<"AuthFactor", AuthFactor>>;
   tokenVerifiers: Slot<{}, Opaque<"TokenVerifier", TokenVerifier>>;
+  policies: Slot<{}, Opaque<"AuthPolicy", AuthPolicy>>;
 }
 
 /**
  * Mechanism-agnostic authentication contract: inbound credential verification (data plane)
- * plus factor authentication and session lifecycle (control plane).
+ * plus multi-factor challenge orchestration (control plane).
  */
 @Interface()
 export abstract class Authenticator {
@@ -111,8 +139,21 @@ export abstract class Authenticator {
     readonly factor: string;
     readonly payload: unknown;
   }): Promise<AuthOutcome>;
+  abstract continueChallenge(
+    challengeId: string,
+    input: { readonly factor: string; readonly payload: unknown },
+  ): Promise<AuthOutcome>;
   abstract logout(token: string): void;
   abstract resetThrottle(principalId: string): void;
+}
+
+interface PendingChallenge {
+  readonly id: string;
+  readonly principalId: string;
+  completedAmr: string[];
+  requiredFactors: string[];
+  readonly expiresAtMs: number;
+  attempts: number;
 }
 
 /** Projects an extensible AMR list onto the legacy single-value `SessionVia` tag. */
@@ -133,6 +174,8 @@ export class AuthenticatorService implements Authenticator {
 
   private readonly factors = new Map<string, AuthFactor>();
   private readonly tokenVerifiers = new Map<string, TokenVerifier>();
+  private readonly policies = new Map<string, AuthPolicy>();
+  private readonly challenges = new Map<string, PendingChallenge>();
 
   get sessionTtlMs(): number {
     return this.config.authSessionTtlMs;
@@ -149,6 +192,9 @@ export class AuthenticatorService implements Authenticator {
       }
       for (const c of ctx.contributions.tokenVerifiers ?? []) {
         this.registerTokenVerifier(c.code as TokenVerifier);
+      }
+      for (const c of ctx.contributions.policies ?? []) {
+        this.registerPolicy(c.code as AuthPolicy);
       }
     }
     this.authSessions.deleteExpired(this.clock.now().toISOString());
@@ -168,6 +214,14 @@ export class AuthenticatorService implements Authenticator {
       throw new Error(`Duplicate TokenVerifier id: "${id}".`);
     }
     this.tokenVerifiers.set(id, verifier);
+  }
+
+  registerPolicy(policy: AuthPolicy): void {
+    const id = policy.id;
+    if (this.policies.has(id)) {
+      throw new Error(`Duplicate AuthPolicy id: "${id}".`);
+    }
+    this.policies.set(id, policy);
   }
 
   verifyRequest(credentials: RequestCredentials): VerifiedAuth | null {
@@ -203,8 +257,6 @@ export class AuthenticatorService implements Authenticator {
             amr,
             authTime: verified.authTime,
             verifierId: registeredId,
-            // Bearer credentials always project to "token" in the legacy SessionVia enum so a
-            // contributed verifier can never confer cookie-only privileges ("setup" / "desktop").
             via: "token",
             renewed: false,
           };
@@ -246,46 +298,97 @@ export class AuthenticatorService implements Authenticator {
     readonly factor: string;
     readonly payload: unknown;
   }): Promise<AuthOutcome> {
-    const factor = this.factors.get(input.factor);
-    if (!factor) {
-      throw new HttpError(
-        400,
-        "unknown_auth_factor",
-        `Unsupported authentication factor: ${input.factor}.`,
-      );
-    }
+    this.sweepExpiredChallenges();
+    const factor = this.findFactor(input.factor);
     const verified = await factor.verify({ payload: input.payload });
-    const amrTag = assertValidAmrTag(verified.amr);
-    if (RESERVED_FACTOR_AMR.has(amrTag)) {
-      throw new HttpError(
-        500,
-        "invalid_factor_amr",
-        `Factor "${input.factor}" returned reserved AMR "${amrTag}".`,
-      );
-    }
+    const amrTag = this.validateFactorAmr(input.factor, verified.amr);
     if (this.users.findById(verified.principalId) === null) {
       throw new HttpError(401, "invalid_credentials", "Invalid username or password.");
     }
-    const now = this.clock.now();
-    this.authSessions.deleteExpired(now.toISOString());
-    const amr = [amrTag];
-    const issued = this.authSessions.issue({
-      userId: verified.principalId,
-      amr,
-      now,
-      ttlMs: this.sessionTtlMs,
-    });
-    return {
-      status: "authenticated",
-      context: {
+    const completedAmr = [amrTag];
+    const requiredFactors = await this.evaluateRequiredFactors(verified.principalId, completedAmr);
+    if (requiredFactors.length > 0) {
+      const id = randomBytes(24).toString("base64url");
+      const expiresAtMs = this.clock.now().getTime() + CHALLENGE_TTL_MS;
+      this.challenges.set(id, {
+        id,
         principalId: verified.principalId,
-        amr,
-        authTime: now.toISOString(),
-        sessionId: issued.tokenHash,
-      },
-      token: issued.token,
-      expiresAt: issued.expiresAt,
-    };
+        completedAmr,
+        requiredFactors,
+        expiresAtMs,
+        attempts: 0,
+      });
+      return {
+        status: "challenge_required",
+        challengeId: id,
+        principalId: verified.principalId,
+        completedAmr: [...completedAmr],
+        requiredFactors,
+        expiresAt: new Date(expiresAtMs).toISOString(),
+      };
+    }
+    return this.issueAuthenticated(verified.principalId, completedAmr);
+  }
+
+  async continueChallenge(
+    challengeId: string,
+    input: { readonly factor: string; readonly payload: unknown },
+  ): Promise<AuthOutcome> {
+    this.sweepExpiredChallenges();
+    const challenge = this.challenges.get(challengeId);
+    if (!challenge || !(challenge.expiresAtMs > this.clock.now().getTime())) {
+      this.challenges.delete(challengeId);
+      throw new HttpError(
+        401,
+        "invalid_challenge",
+        "Authentication challenge is missing or expired.",
+      );
+    }
+    if (!challenge.requiredFactors.includes(input.factor)) {
+      throw new HttpError(
+        400,
+        "factor_not_required",
+        `Factor "${input.factor}" is not requested by this challenge.`,
+      );
+    }
+    const factor = this.findFactor(input.factor);
+    let verified: { readonly principalId: string; readonly amr: string };
+    try {
+      verified = await factor.verify({
+        payload: input.payload,
+        principalId: challenge.principalId,
+      });
+    } catch (err) {
+      challenge.attempts += 1;
+      if (challenge.attempts >= MAX_CHALLENGE_ATTEMPTS) {
+        this.challenges.delete(challengeId);
+      }
+      throw err;
+    }
+    if (verified.principalId !== challenge.principalId) {
+      this.challenges.delete(challengeId);
+      throw new HttpError(401, "invalid_challenge", "Factor principal does not match challenge.");
+    }
+    const amrTag = this.validateFactorAmr(input.factor, verified.amr);
+    const completedAmr = challenge.completedAmr.includes(amrTag)
+      ? [...challenge.completedAmr]
+      : [...challenge.completedAmr, amrTag];
+    const remaining = await this.evaluateRequiredFactors(challenge.principalId, completedAmr);
+    if (remaining.length > 0) {
+      challenge.completedAmr = completedAmr;
+      challenge.requiredFactors = remaining;
+      return {
+        status: "challenge_required",
+        challengeId: challenge.id,
+        principalId: challenge.principalId,
+        completedAmr: [...completedAmr],
+        requiredFactors: remaining,
+        expiresAt: new Date(challenge.expiresAtMs).toISOString(),
+      };
+    }
+    // Single-use: burn the challenge before minting the session.
+    this.challenges.delete(challengeId);
+    return this.issueAuthenticated(challenge.principalId, completedAmr);
   }
 
   logout(token: string): void {
@@ -338,5 +441,77 @@ export class AuthenticatorService implements Authenticator {
       via: projectSessionVia(amr),
       renewed,
     };
+  }
+
+  private issueAuthenticated(principalId: string, amr: readonly string[]): AuthOutcome {
+    if (this.users.findById(principalId) === null) {
+      throw new HttpError(401, "invalid_credentials", "Invalid username or password.");
+    }
+    const now = this.clock.now();
+    this.authSessions.deleteExpired(now.toISOString());
+    const issued = this.authSessions.issue({
+      userId: principalId,
+      amr,
+      now,
+      ttlMs: this.sessionTtlMs,
+    });
+    return {
+      status: "authenticated",
+      context: {
+        principalId,
+        amr: [...amr],
+        authTime: now.toISOString(),
+        sessionId: issued.tokenHash,
+      },
+      token: issued.token,
+      expiresAt: issued.expiresAt,
+    };
+  }
+
+  private validateFactorAmr(factorId: string, rawAmr: string): string {
+    const amrTag = assertValidAmrTag(rawAmr);
+    if (RESERVED_FACTOR_AMR.has(amrTag)) {
+      throw new HttpError(
+        500,
+        "invalid_factor_amr",
+        `Factor "${factorId}" returned reserved AMR "${amrTag}".`,
+      );
+    }
+    return amrTag;
+  }
+
+  private async evaluateRequiredFactors(
+    principalId: string,
+    completedAmr: readonly string[],
+  ): Promise<string[]> {
+    const required: string[] = [];
+    for (const policy of this.policies.values()) {
+      const next = await policy.requiredFactors({ principalId, completedAmr });
+      for (const factor of next) {
+        if (!completedAmr.includes(factor) && !required.includes(factor)) {
+          required.push(factor);
+        }
+      }
+    }
+    return required;
+  }
+
+  private findFactor(factorId: string): AuthFactor {
+    const found = this.factors.get(factorId);
+    if (!found) {
+      throw new HttpError(
+        400,
+        "unknown_auth_factor",
+        `Unsupported authentication factor: ${factorId}.`,
+      );
+    }
+    return found;
+  }
+
+  private sweepExpiredChallenges(): void {
+    const nowMs = this.clock.now().getTime();
+    for (const [id, challenge] of this.challenges) {
+      if (!(challenge.expiresAtMs > nowMs)) this.challenges.delete(id);
+    }
   }
 }

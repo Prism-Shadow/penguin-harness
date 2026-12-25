@@ -25,8 +25,8 @@ export * from "@prismshadow/penguin-library-auth/service";
 
 /**
  * The authentication orchestrator assembly (`Authenticator` module node): hosts the
- * `Authenticator.factors` and `Authenticator.tokenVerifiers` slots and wires the built-in
- * password and local API token mechanisms.
+ * `Authenticator.factors`, `Authenticator.tokenVerifiers`, and `Authenticator.policies` slots
+ * and wires the built-in password and local API token mechanisms.
  */
 @Module({ name: "Authenticator" })
 export class AuthenticatorProvider {

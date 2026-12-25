@@ -1963,6 +1963,11 @@ export const zh = {
     /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "首次登录链接在服务端设置密码后即失效，重启服务端也会换发新的链接。请在下方用账号密码登录，或向管理员索取新的登录链接。",
+    twoFactorTitle: "两步验证",
+    twoFactorHint: "请输入验证器应用生成的 6 位动态码。",
+    verificationCode: "验证码",
+    verify: "验证并登录",
+    backToLogin: "返回密码登录",
   },
 
   /**

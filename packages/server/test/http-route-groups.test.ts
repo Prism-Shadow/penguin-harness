@@ -87,6 +87,7 @@ function authenticatorStub(
     sessionIdIsLive: () => false,
     onSessionRevoked: () => () => {},
     authenticate: () => Promise.reject(new Error("unused")),
+    continueChallenge: () => Promise.reject(new Error("unused")),
     logout: () => {},
     resetThrottle: () => {},
   };

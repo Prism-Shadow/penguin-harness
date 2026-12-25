@@ -242,6 +242,9 @@ export class AuthService implements Auth {
       factor: "password",
       payload: { userId, password },
     });
+    if (outcome.status !== "authenticated") {
+      throw new HttpError(401, "challenge_required", "Additional authentication factor required.");
+    }
     const row = this.users.findById(outcome.context.principalId);
     if (!row) {
       this.authenticator.logout(outcome.token);

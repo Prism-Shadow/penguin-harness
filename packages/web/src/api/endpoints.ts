@@ -299,8 +299,25 @@ import type {
 
 // Auth & user -----------------------------------------------------------------
 
+export interface AuthChallengeResponse {
+  status: "challenge_required";
+  challengeId: string;
+  principalId: string;
+  requiredFactors: readonly string[];
+  completedAmr: readonly string[];
+  expiresAt: string;
+}
+
+export type AuthLoginResult = AuthResponse | AuthChallengeResponse;
+
 export const login = (body: AuthLoginRequest) =>
-  apiFetch<AuthResponse>("/api/auth/login", { method: "POST", body });
+  apiFetch<AuthLoginResult>("/api/auth/login", { method: "POST", body });
+
+export const completeAuthChallenge = (body: {
+  challengeId: string;
+  factor: string;
+  payload: unknown;
+}) => apiFetch<AuthLoginResult>("/api/auth/challenge", { method: "POST", body });
 
 export const logout = () => apiFetch<void>("/api/auth/logout", { method: "POST", body: {} });
 

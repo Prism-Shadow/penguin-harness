@@ -1839,6 +1839,11 @@ export const en: Strings = {
     /** Nobody at this browser can mint a link, so the way in is the form below or whoever runs the server. */
     claimFailedServer:
       "The first-login link stops working once the server has a password, and a restart replaces it with a new one. Sign in with your username and password below, or ask your administrator for a new sign-in link.",
+    twoFactorTitle: "Two-factor verification",
+    twoFactorHint: "Enter the 6-digit code from your authenticator app.",
+    verificationCode: "Verification code",
+    verify: "Verify and sign in",
+    backToLogin: "Back to sign in",
   },
 
   /**

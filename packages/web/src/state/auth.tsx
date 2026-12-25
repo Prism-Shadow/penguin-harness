@@ -15,6 +15,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 
 import type { MeResponse, UploadLimits, UserInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
+import type { AuthChallengeResponse, AuthLoginResult } from "../api/endpoints";
 import { ApiError, setUnauthorizedHandler } from "../api/client";
 import { probeSession } from "../api/session-probe";
 import { flushAccountSync, startAccountSync, stopAccountSync } from "../lib/account-sync/sync";
@@ -87,7 +88,12 @@ interface AuthContextValue {
    * route; the user's own preference (`UiPrefs.companyMode`) only hides the switch for them.
    */
   companyMode: boolean;
-  login: (userId: string, password: string) => Promise<void>;
+  login: (userId: string, password: string) => Promise<AuthChallengeResponse | null>;
+  completeChallenge: (
+    challengeId: string,
+    factor: string,
+    payload: unknown,
+  ) => Promise<AuthChallengeResponse | null>;
   logout: () => Promise<void>;
   /** Refetch /api/me (e.g. to refresh the passwordIsInitial flag after a password change). */
   refresh: () => Promise<void>;
@@ -173,23 +179,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [signedIn]);
 
-  const login = useCallback(async (userId: string, password: string) => {
-    const res = await api.login({ userId, password });
-    // previewIsolated only rides on GET /api/me, and the mount-time fetch ran before
-    // this session existed — without a refetch, a deployment with no separate preview
-    // origin would keep the optimistic `true` after a UI login (navigation is
-    // client-side, so nothing else re-asks) and the Files panel would take the isolated
-    // preview path it can't actually serve. Never fail the login over it: the session
-    // cookie is already set, so a transient /me error just leaves the default in place
-    // until the next refresh.
-    //
-    // The user is adopted together with that answer, not before it: the shell mounts the
-    // moment there is a user, and a shell mounted on the pre-login flags acts on them — the
-    // company store reads an "off" master switch as its cue to put the chosen work mode
-    // back to development, which would cost every UI login a company choice.
+  const adoptLoginResult = useCallback(async (res: AuthLoginResult) => {
+    if ("status" in res && res.status === "challenge_required") {
+      return res;
+    }
+    const signedInUser = (res as { user: UserInfo }).user;
     try {
       const me = await api.getMe();
-      if (!(await startAccountSync(me.user.userId))) return;
+      if (!(await startAccountSync(me.user.userId))) return null;
       setUser(me.user);
       setPreviewIsolated(me.previewIsolated);
       setSessionVia(me.sessionVia);
@@ -200,11 +197,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // read came back 401, which says the session cookie never took. Adopting a user on a
       // session that does not exist would undo the 401 handler's setUser(null) in the same
       // continuation and mount the shell over a dead session.
-      if (loginSessionSurvives(e) && (await startAccountSync(res.user.userId))) {
-        setUser(res.user);
+      if (loginSessionSurvives(e) && (await startAccountSync(signedInUser.userId))) {
+        setUser(signedInUser);
       }
     }
+    return null;
   }, []);
+
+  const login = useCallback(
+    async (userId: string, password: string) => {
+      const res = await api.login({ userId, password });
+      return adoptLoginResult(res);
+    },
+    [adoptLoginResult],
+  );
+
+  const completeChallenge = useCallback(
+    async (challengeId: string, factor: string, payload: unknown) => {
+      const res = await api.completeAuthChallenge({ challengeId, factor, payload });
+      return adoptLoginResult(res);
+    },
+    [adoptLoginResult],
+  );
 
   const logout = useCallback(async () => {
     // Before the session ends: afterwards nothing pending could reach the account.
@@ -244,6 +258,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         uploadLimits,
         companyMode,
         login,
+        completeChallenge,
         logout,
         refresh,
         setUserInfo,

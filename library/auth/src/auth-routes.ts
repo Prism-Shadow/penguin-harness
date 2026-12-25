@@ -1,13 +1,13 @@
 /**
- * Auth routes: POST /api/auth/login | logout, GET /api/auth/claim.
+ * Auth routes: POST /api/auth/login | challenge | logout, GET /api/auth/claim.
  * No self-registration: users are created by an admin in the user backend (/api/admin/users).
- * Login and logout run through {@link Authenticator}; logout revokes sessions belonging to
- * this server and clears their cookies.
+ * Login and challenge completion run through {@link Authenticator}; logout revokes sessions
+ * belonging to this server and clears their cookies.
  *
  * `claim` is the one password-free entry, and answers a browser with no session yet: only the
  * server can set an HttpOnly cookie, hence a GET that redirects rather than a call.
  */
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { cookieOptions, sessionCookieName, sessionCookies } from "./middleware.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
@@ -15,7 +15,7 @@ import { readJson, requireString } from "@prismshadow/penguin-library-http/valid
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Auth, UserFinder, UserInfo } from "./auth.js";
-import type { Authenticator } from "./authenticator.js";
+import type { AuthOutcome, Authenticator } from "./authenticator.js";
 import { toUserInfo } from "./service.js";
 
 /** POST /api/auth/login's body. */
@@ -24,7 +24,7 @@ export interface AuthLoginRequest {
   password: string;
 }
 
-/** POST /api/auth/login response. */
+/** POST /api/auth/login and POST /api/auth/challenge authenticated response. */
 export interface AuthResponse {
   user: UserInfo;
 }
@@ -40,18 +40,18 @@ export interface AuthRouteDeps {
 export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  app.post("/login", async (c) => {
-    const body = await readJson(c);
-    const userId = requireString(body, "userId", { label: "userId" });
-    const password = requireString(body, "password", { label: "password" });
-    const outcome = await deps.authenticator.authenticate({
-      factor: "password",
-      payload: { userId, password },
-    });
+  const answerOutcome = (
+    c: Context<AppEnv>,
+    outcome: AuthOutcome,
+    missingError: { code: string; message: string },
+  ) => {
+    if (outcome.status === "challenge_required") {
+      return c.json(outcome, 202);
+    }
     const row = deps.users.findById(outcome.context.principalId);
     if (!row) {
       deps.authenticator.logout(outcome.token);
-      throw new HttpError(401, "invalid_credentials", "Incorrect username or password.");
+      throw new HttpError(401, missingError.code, missingError.message);
     }
     setCookie(
       c,
@@ -60,6 +60,34 @@ export function authRoutes(deps: AuthRouteDeps): Hono<AppEnv> {
       cookieOptions(c, deps.authenticator.sessionTtlMs, deps.config.trustProxy),
     );
     return c.json({ user: toUserInfo(row) } satisfies AuthResponse);
+  };
+
+  app.post("/login", async (c) => {
+    const body = await readJson(c);
+    const userId = requireString(body, "userId", { label: "userId" });
+    const password = requireString(body, "password", { label: "password" });
+    const outcome = await deps.authenticator.authenticate({
+      factor: "password",
+      payload: { userId, password },
+    });
+    return answerOutcome(c, outcome, {
+      code: "invalid_credentials",
+      message: "Incorrect username or password.",
+    });
+  });
+
+  app.post("/challenge", async (c) => {
+    const body = await readJson(c);
+    const challengeId = requireString(body, "challengeId", { label: "challengeId" });
+    const factor = requireString(body, "factor", { label: "factor" });
+    const outcome = await deps.authenticator.continueChallenge(challengeId, {
+      factor,
+      payload: body.payload,
+    });
+    return answerOutcome(c, outcome, {
+      code: "invalid_challenge",
+      message: "Account no longer exists.",
+    });
   });
 
   app.post("/logout", (c) => {
