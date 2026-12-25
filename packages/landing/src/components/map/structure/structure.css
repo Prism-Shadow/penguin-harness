@@ -23,11 +23,8 @@
 }
 
 /* ---------- What the tree is, and how big ---------- */
-.st-about {
-  padding: 1rem 0 1.25rem;
-}
-.st-about p {
-  text-wrap: pretty;
+.st-amount {
+  padding-bottom: 1.25rem;
 }
 .st-amount > * + * {
   margin-left: 0.75rem;
@@ -311,16 +308,14 @@
 }
 .st-repo-line {
   display: grid;
-  align-items: start;
-  gap: 0.25rem 2rem;
-  padding: 1rem 0;
+  align-items: baseline;
+  gap: 0.25rem 1.5rem;
+  padding: 0.75rem 0;
   font-size: 0.875rem;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.95fr) 9rem;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1fr) 9rem;
 }
 .st-repo-line:lang(en) {
-  grid-template-columns:
-    minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.95fr)
-    6.75rem;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, 1fr) 6.75rem;
 }
 .st-repo-line p {
   text-wrap: pretty;
@@ -364,7 +359,16 @@
   transform: rotate(90deg);
 }
 .st-repo-name + p {
-  padding-left: 1.25rem;
+  color: var(--map-muted);
+}
+.st-ways {
+  display: grid;
+  gap: 0.25rem 1rem;
+  padding: 0 0 0.75rem 1.25rem;
+  font-size: 0.875rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.st-ways dt {
   color: var(--map-muted);
 }
 .st-copy {
@@ -454,11 +458,17 @@
   }
   /* Its name and what it is; the rest once it is opened. */
   .st-repo-head,
-  .st-repos li:not([data-open]) .st-repo-line > :is(p, .st-copy) {
+  .st-repos li:not([data-open]) .st-repo-line > :is(p:not(.st-repo-name + p), .st-copy) {
     display: none;
   }
   .st-repo-line > :is(p, .st-copy) {
     margin: 0.625rem 0 0 1.25rem;
+  }
+  .st-repo-line > .st-repo-name + p {
+    margin-top: 0.125rem;
+  }
+  .st-ways {
+    grid-template-columns: minmax(0, 1fr);
   }
   .st-label {
     display: block;

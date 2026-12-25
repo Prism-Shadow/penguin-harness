@@ -1,6 +1,6 @@
 /**
  * How it runs: a switch with three routes, one of them always chosen, its drawing, and its steps
- * in plain words under the same numbers. A step opens where it stands, a box opens its place in the
+ * under the same numbers. A step says more where it stands, a box opens its place in the
  * drawer. The route and the open step are in the address (lib/map/address.ts).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -13,7 +13,6 @@ import { untilMoved } from "../../../lib/map/in-sight";
 import { RUN_ITEMS, RUN_ROUTES, routeOf, runKey } from "../../../lib/map/runs";
 import type { RunRoute } from "../../../lib/map/runs";
 import { S } from "../../../lib/strings";
-import { MapIcon } from "../map-icon";
 import { About, CodeList } from "../panel";
 import { PlaceLink } from "../place-link";
 import { Switch } from "../switch";
@@ -43,9 +42,10 @@ const addressOf = ({ route, step }: View) =>
 /** What a step has to add, for who wants more of it. */
 function More({ step, nodes }: { step: string; nodes: Nodes }) {
   const { locale } = useSiteLocale();
-  const { more, code, places } = RUN_ITEMS[step]!;
+  const { line, more, code, places } = RUN_ITEMS[step]!;
   return (
     <>
+      <p className="runs-line">{line[locale]}</p>
       <About text={more[locale]} whole />
       <ul className="map-names" aria-label={S.map.panel.connected}>
         {places
@@ -81,7 +81,7 @@ function Told({ view: { route, step: opened }, nodes, pointed, onPoint, onStep }
   return (
     <div className="runs-told">
       <ol className="runs-steps">
-        {route.steps.map(({ id, title, line }, index) => {
+        {route.steps.map(({ id, title }, index) => {
           const key = runKey(route.id, id);
           return (
             <li key={key}>
@@ -95,7 +95,6 @@ function Told({ view: { route, step: opened }, nodes, pointed, onPoint, onStep }
               >
                 <span className="runs-number">{index + 1}</span>
                 <b>{title[locale]}</b>
-                <span className="runs-line">{line[locale]}</span>
               </button>
               <Fold open={opened === key} bodyClassName="runs-more">
                 <More step={key} nodes={nodes} />
@@ -104,25 +103,7 @@ function Told({ view: { route, step: opened }, nodes, pointed, onPoint, onStep }
           );
         })}
       </ol>
-      <p className="runs-gist">
-        <b>{route.gist.main[locale]}</b> {route.gist.rest?.[locale]}
-      </p>
     </div>
-  );
-}
-
-/** What holds for every route: the computer can be another one. */
-function Elsewhere() {
-  const { before, name, after } = S.map.runs.elsewhere;
-  return (
-    <p className="runs-elsewhere">
-      <MapIcon name="server" />
-      <span>
-        {before}
-        <PlaceLink id="capabilities/machines">{name}</PlaceLink>
-        {after}
-      </span>
-    </p>
   );
 }
 
@@ -134,7 +115,6 @@ function Room({ route, nodes }: { route: RunRoute; nodes: Nodes }) {
       <div className="runs-picture">
         <div className="runs-wide" style={{ width: WIDE.width, height: WIDE.height }} />
         <div className="runs-narrow" style={{ width, height }} />
-        <Elsewhere />
       </div>
       <Told view={{ route, step: null }} nodes={nodes} />
     </div>
@@ -223,7 +203,6 @@ export function Runs({ nodes, selected, onSelect }: RunsProps) {
           <div className="runs-picture">
             <Drawing {...drawing} plan={WIDE} className="runs-wide" />
             <Drawing {...drawing} plan={narrow} className="runs-narrow" />
-            <Elsewhere />
           </div>
           <Told view={view} nodes={nodes} pointed={pointed} onPoint={setPointed} onStep={onStep} />
         </div>

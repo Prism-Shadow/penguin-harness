@@ -1,35 +1,43 @@
-/** The page's switches: names in one row, the chosen one underlined; they wrap, none is hidden. */
+/** The page's switches: one bar in the middle, the chosen name raised; they wrap, none is hidden. */
 .map .map-switch {
+  width: fit-content;
+  max-width: 100%;
   flex-wrap: wrap;
+  justify-content: center;
   overflow: visible;
-  gap: 0 1.75rem;
-  border-color: var(--map-line);
+  gap: 0.125rem;
+  margin: 0 auto 1.25rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 12px;
+  background: var(--map-hover);
 }
 .map .map-switch [role="tab"] {
   margin: 0;
-  padding: 0.625rem 0.125rem;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  padding: 0.4375rem 1rem;
+  border: 0;
+  border-radius: 8px;
   color: var(--map-muted);
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 500;
 }
 .map .map-switch [role="tab"]:hover {
   color: var(--map-ink);
 }
 .map .map-switch [role="tab"][aria-selected="true"] {
-  border-color: var(--map-lit);
+  background: var(--map-raised);
+  box-shadow: 0 1px 3px rgb(17 24 39 / 0.14);
   color: var(--map-ink);
+}
+:root.dark .map .map-switch [role="tab"][aria-selected="true"] {
+  background: #424242;
 }
 .map .map-switch [role="tab"]:focus-visible {
   outline-offset: -2px;
 }
 @media (max-width: 767px) {
-  .map .map-switch {
-    gap: 0 1.25rem;
-    border-bottom: 0;
-  }
   .map .map-switch [role="tab"] {
-    padding-block: 0.4375rem 0.3125rem;
+    padding-inline: 0.75rem;
+    font-size: 0.875rem;
   }
 }

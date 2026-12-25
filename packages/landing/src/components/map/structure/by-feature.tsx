@@ -1,7 +1,7 @@
 /**
- * What each feature is made of, how a person and an Agent use it, and what is written about it: a
- * table with a row to a feature, of which one at a time is open to its code, commands, Skills and
- * files, and to its documents.
+ * What each feature is made of and what is written about it: how the code divides among the groups,
+ * then a row to a feature with its four sizes as bars on common lines. One row at a time is open to
+ * its code, commands, Skills and files, to how it is used, and to its documents.
  */
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
@@ -11,14 +11,7 @@ import { siteHref } from "../../../lib/map/address";
 import { world } from "../../../lib/map/data";
 import type { NodeIndex } from "../../../lib/map/data";
 import { features, groups, wiring } from "../../../lib/map/drawn";
-import {
-  commandGroups,
-  inContext,
-  missingFor,
-  pathOf,
-  READERS,
-  short,
-} from "../../../lib/map/footprint";
+import { commandGroups, inContext, missingFor, pathOf, READERS } from "../../../lib/map/footprint";
 import { grouped } from "../../../lib/map/wiring";
 import { S } from "../../../lib/strings";
 import { MapIcon } from "../map-icon";
@@ -26,11 +19,36 @@ import { PlaceLink } from "../place-link";
 import { BrokenPath, sourceUrl } from "../source-link";
 import "./by-feature.css";
 
-const COLUMNS = 10;
 const printOf = (id: string): Footprint | undefined => world.footprints[id];
 const prints = features.flatMap(({ id }) => printOf(id) ?? []);
 const missing = missingFor(prints);
-const most = Math.max(1, ...prints.map(({ lines }) => lines));
+
+/** The four sizes of a feature, in the order of their columns. */
+const SIZES = {
+  code: ({ lines }: Footprint) => lines,
+  cli: ({ commands }: Footprint) => commands.length,
+  skills: ({ skills }: Footprint) => inContext(skills),
+  data: ({ data }: Footprint) => data.length,
+} as const;
+type Size = keyof typeof SIZES;
+const sizes = Object.keys(SIZES) as Size[];
+/** What a bar of full length stands for: the largest of its column. */
+const most = Object.fromEntries(
+  sizes.map((size) => [size, Math.max(1, ...prints.map(SIZES[size]))]),
+) as Record<Size, number>;
+/** Every column but the first, which holds the names of the groups. */
+const COLUMNS = 1 + sizes.length + READERS.length;
+
+/** How the code divides: the groups, and last what all features share. */
+const shares = [
+  ...groups.map((group) => ({
+    id: group.id,
+    lines: group.features.reduce((sum, { id }) => sum + (printOf(id)?.lines ?? 0), 0),
+  })),
+  { id: null, lines: world.lines.shared },
+];
+const colourOf = (index: number) =>
+  ({ "--g": index < groups.length ? `var(--wt-g${index})` : "var(--st-bar)" }) as CSSProperties;
 
 /** A line of the tree: a name, a few words behind it, and a size. */
 interface Leaf {
@@ -266,12 +284,48 @@ function Document({ print, reader }: { print: Footprint; reader: Reader }) {
   );
 }
 
-function Count({ value, label, children }: { value: number; label: string; children?: ReactNode }) {
+/** A size as a number and a bar: the numbers end, and the bars begin, on one line each. */
+function Measure({ size, print }: { size: Size; print: Footprint }) {
+  const value = SIZES[size](print);
   return (
-    <td role="cell" className="sf-number" data-none={value === 0 ? "" : undefined}>
-      {children ?? value}
-      <span className="sf-label">{label}</span>
+    <td
+      role="cell"
+      className="sf-measure"
+      data-size={size}
+      data-none={value === 0 ? "" : undefined}
+    >
+      <div>
+        <span>{grouped(value)}</span>
+        <span className="sf-label">{S.map.structure.byFeature.label[size]}</span>
+        <i style={{ "--share": value / most[size] } as CSSProperties} />
+      </div>
     </td>
+  );
+}
+
+/** All the code as one bar, and under it what each part of the bar is. */
+function Shares({ titleOf }: { titleOf(id: string): string }) {
+  const words = S.map.structure.byFeature;
+  return (
+    <div className="sf-shares">
+      <h3>{words.shares}</h3>
+      <div className="sf-whole" aria-hidden="true">
+        {shares.map(({ id, lines }, index) => (
+          <i key={id} style={{ ...colourOf(index), flexGrow: lines }} />
+        ))}
+      </div>
+      <dl>
+        {shares.map(({ id, lines }, index) => (
+          <div key={id} style={colourOf(index)}>
+            <dt>{id === null ? words.shared : titleOf(id)}</dt>
+            <dd>
+              <b>{((100 * lines) / world.lines.all).toFixed(1)}%</b>
+              <span>{words.lines(grouped(lines))}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
@@ -314,158 +368,125 @@ export function ByFeature({
   };
 
   return (
-    // The roles are written out: on a phone the rows are drawn as cards.
-    <table ref={root} className="sf" role="table" aria-label={words.table} onKeyDown={onKeyDown}>
-      <colgroup>
-        {["feature", "code", "cli", "skills", "data", "use", "use"].map((name, index) => (
-          <col key={index} className={`sf-col-${name}`} />
-        ))}
-        <col span={2} className="sf-col-reader" />
-        <col className="sf-col-developer" />
-      </colgroup>
-      <thead role="rowgroup">
-        <tr role="row" className="sf-heads">
-          <td role="cell" />
-          <th role="columnheader" colSpan={4}>
-            {words.made}
-          </th>
-          <th role="columnheader" colSpan={2}>
-            {words.use}
-          </th>
-          <th role="columnheader" colSpan={3}>
-            {words.documents}
-          </th>
-        </tr>
-        <tr role="row">
-          <th role="columnheader">{words.feature}</th>
-          {(["code", "cli", "skills", "data"] as const).map((part) => (
-            <th key={part} role="columnheader" className="sf-number">
-              {words[part]}
-              <small>{words.unit[part]}</small>
-            </th>
+    <>
+      <Shares titleOf={titleOf} />
+      {/* The roles are written out: on a phone the rows are drawn as cards. */}
+      <table ref={root} className="sf" role="table" aria-label={words.table} onKeyDown={onKeyDown}>
+        <colgroup>
+          {["group", "feature", ...sizes].map((name) => (
+            <col key={name} className={`sf-col-${name}`} />
           ))}
-          <th role="columnheader" className="sf-usage">
-            {words.users.person}
-          </th>
-          <th role="columnheader" className="sf-usage">
-            {words.users.agent}
-          </th>
           {READERS.map((reader) => (
-            <th key={reader} role="columnheader" className="sf-document">
-              {words.readers[reader]}
-              <small>{missing[reader] > 0 && words.missingCount(missing[reader])}</small>
-            </th>
+            <col key={reader} className="sf-col-reader" />
           ))}
-        </tr>
-      </thead>
-      {groups.map((group, index) => (
-        <tbody
-          key={group.id}
-          role="rowgroup"
-          style={{ "--g": `var(--wt-g${index})` } as CSSProperties}
-        >
-          <tr role="row" className="sf-group">
-            <th role="rowheader" colSpan={COLUMNS}>
-              {titleOf(group.id)}
+        </colgroup>
+        <thead role="rowgroup">
+          <tr role="row" className="sf-heads">
+            <td role="cell" colSpan={2 + sizes.length} />
+            <th role="columnheader" colSpan={READERS.length}>
+              {words.documents}
             </th>
           </tr>
-          {group.features.map(({ id }) => {
-            const print = printOf(id);
-            if (!print) return null;
-            const isOpen = id === open;
-            const characters = inContext(print.skills);
-            const detail = `sf-${id.slice(id.lastIndexOf("/") + 1)}`;
-            return (
-              <Fragment key={id}>
-                <tr
-                  role="row"
-                  className="sf-feature"
-                  data-row={id}
-                  data-open={isOpen ? "" : undefined}
-                  onClick={(event) => press(event.currentTarget, id)}
-                >
-                  <th role="rowheader">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      aria-controls={isOpen ? detail : undefined}
-                    >
-                      <MapIcon name="chevronRight" />
-                      {titleOf(id)}
-                    </button>
-                  </th>
-                  <Count value={print.lines} label={words.unit.code}>
-                    {grouped(print.lines)}
-                    <i style={{ "--share": print.lines / most } as CSSProperties} />
-                  </Count>
-                  <Count value={print.commands.length} label={words.label.cli} />
-                  <Count value={characters} label={words.label.skills}>
-                    {short(characters)}
-                  </Count>
-                  <Count value={print.data.length} label={words.label.data} />
-                  <td role="cell" className="sf-usage">
-                    <Usage print={print} user="person" locale={locale} />
-                  </td>
-                  <td
-                    role="cell"
-                    className="sf-usage"
-                    data-none={print.usage.agent === null ? "" : undefined}
-                  >
-                    <Usage print={print} user="agent" locale={locale} />
-                  </td>
-                  {READERS.map((reader) => (
-                    <Document key={reader} print={print} reader={reader} />
-                  ))}
-                </tr>
-                {isOpen && (
-                  <tr role="row" className="sf-detail" id={detail}>
-                    <td role="cell" colSpan={COLUMNS}>
-                      <div>
-                        <MadeOf print={print} locale={locale} />
-                        <div>
-                          {/* Where the row has no room for them. */}
-                          <dl className="sf-documents sf-uses">
-                            {(["person", "agent"] as const).map((user) => (
-                              <div key={user}>
-                                <dt>{words.usedBy[user]}</dt>
-                                <dd>
-                                  <Usage print={print} user={user} locale={locale} />
-                                </dd>
-                              </div>
-                            ))}
-                          </dl>
-                          <dl className="sf-documents">
-                            {READERS.map((reader) => (
-                              <DocumentsFor
-                                key={reader}
-                                reader={reader}
-                                print={print}
-                                locale={locale}
-                              />
-                            ))}
-                          </dl>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      ))}
-      <tfoot role="rowgroup">
-        {(["shared", "all"] as const).map((sum) => (
-          <tr key={sum} role="row">
-            <th role="rowheader">{words[sum]}</th>
-            <td role="cell" className="sf-number">
-              {grouped(world.lines[sum])}
-              <span className="sf-label">{words.unit.code}</span>
-            </td>
-            <td role="cell" colSpan={COLUMNS - 2} />
+          <tr role="row">
+            <th role="columnheader" colSpan={2}>
+              {words.feature}
+            </th>
+            {sizes.map((size) => (
+              <th key={size} role="columnheader" className="sf-measure" data-size={size}>
+                <div>
+                  <span>
+                    {words[size]} <small>{words.unit[size]}</small>
+                  </span>
+                </div>
+              </th>
+            ))}
+            {READERS.map((reader) => (
+              <th key={reader} role="columnheader" className="sf-document">
+                {words.readers[reader]}
+                <small>{words.written(prints.length - missing[reader], prints.length)}</small>
+              </th>
+            ))}
           </tr>
-        ))}
-      </tfoot>
-    </table>
+        </thead>
+        {groups.map((group, index) => {
+          const opened = group.features.some(({ id }) => id === open);
+          return (
+            <tbody key={group.id} role="rowgroup" style={colourOf(index)}>
+              {group.features.map(({ id }, at) => {
+                const print = printOf(id);
+                if (!print) return null;
+                const isOpen = id === open;
+                const detail = `sf-${id.slice(id.lastIndexOf("/") + 1)}`;
+                return (
+                  <Fragment key={id}>
+                    <tr
+                      role="row"
+                      className="sf-feature"
+                      data-row={id}
+                      data-open={isOpen ? "" : undefined}
+                      onClick={(event) => press(event.currentTarget, id)}
+                    >
+                      {at === 0 && (
+                        <th
+                          role="rowheader"
+                          className="sf-group"
+                          rowSpan={group.features.length + (opened ? 1 : 0)}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {titleOf(group.id)}
+                        </th>
+                      )}
+                      <th role="rowheader" className="sf-title">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-controls={isOpen ? detail : undefined}
+                        >
+                          <MapIcon name="chevronRight" />
+                          {titleOf(id)}
+                        </button>
+                      </th>
+                      {sizes.map((size) => (
+                        <Measure key={size} size={size} print={print} />
+                      ))}
+                      {READERS.map((reader) => (
+                        <Document key={reader} print={print} reader={reader} />
+                      ))}
+                    </tr>
+                    {isOpen && (
+                      <tr role="row" className="sf-detail" id={detail}>
+                        <td role="cell" colSpan={COLUMNS}>
+                          <div>
+                            <MadeOf print={print} locale={locale} />
+                            <dl className="sf-documents">
+                              {(["person", "agent"] as const).map((user) => (
+                                <div key={user}>
+                                  <dt>{words.usedBy[user]}</dt>
+                                  <dd>
+                                    <Usage print={print} user={user} locale={locale} />
+                                  </dd>
+                                </div>
+                              ))}
+                              {READERS.map((reader) => (
+                                <DocumentsFor
+                                  key={reader}
+                                  reader={reader}
+                                  print={print}
+                                  locale={locale}
+                                />
+                              ))}
+                            </dl>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          );
+        })}
+      </table>
+    </>
   );
 }

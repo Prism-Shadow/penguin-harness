@@ -138,7 +138,7 @@ for (const width of [1920, 1440, 1024, 390])
       expect(await untidy(page)).toEqual([]);
       // Each row, open with all it folds.
       const names = table(page).locator("[data-row] button");
-      for (let at = 1; at < 17; at++) {
+      for (let at = 0; at < 17; at++) {
         await names.nth(at).press("Enter");
         await expect(names.nth(at)).toHaveAttribute("aria-expanded", "true");
         const folds = table(page).locator('.sf-fold[aria-expanded="false"]');
@@ -148,38 +148,69 @@ for (const width of [1920, 1440, 1024, 390])
       }
     });
 
-test("the table says of each feature what it is made of, how it is used and what is missing", async ({
-  page,
-}) => {
+test("the table says how much each feature is made of, and what is missing", async ({ page }) => {
   await open(page, "/map/?tree=features");
-  const terminal = row(page, "Terminal").getByRole("cell");
-  await expect(terminal.nth(4)).toHaveText(/^Side panel/);
   // Written for people, and nothing for an Agent.
-  await expect(terminal.nth(6)).toHaveText(/yes$/);
-  await expect(terminal.nth(7)).toHaveText(/missing$/);
-  // The head counts what the rows show, and the code adds up to all there is.
-  const read = await table(page).evaluate((one) => {
+  const documents = row(page, "Terminal").locator(".sf-document");
+  await expect(documents.nth(0)).toHaveText(/yes$/);
+  await expect(documents.nth(1)).toHaveText(/missing$/);
+  // The heads count what the rows show, and the parts of the bar add up to all the code there is.
+  const read = await part(page).evaluate((one) => {
     const number = (text) => Number(text.replace(/\D/g, ""));
     const rows = [...one.querySelectorAll("[data-row]")];
-    const missing = [7, 8, 9].map(
-      (at) => rows.filter((row) => "missing" in row.children[at].dataset).length,
+    const cells = rows.map((row) => [...row.querySelectorAll(".sf-document")]);
+    const heads = [...one.querySelectorAll("thead .sf-document small")];
+    const parts = [...one.querySelectorAll(".sf-shares dd span")].map((it) =>
+      number(it.textContent),
     );
-    const heads = [...one.querySelectorAll("thead tr:last-child th")].slice(7);
-    const [shared, all] = [...one.querySelectorAll("tfoot tr")].map(({ children }) =>
-      number(children[1].textContent),
-    );
-    const own = rows.reduce((sum, row) => sum + number(row.children[1].textContent), 0);
-    return { missing, said: heads.map((head) => number(head.textContent)), own, shared, all };
+    const lines = rows.map((row) => number(row.querySelector("[data-size=code] span").textContent));
+    const sum = (all) => all.reduce((a, b) => a + b, 0);
+    return {
+      written: [0, 1, 2].map((at) => cells.filter((row) => !("missing" in row[at].dataset)).length),
+      said: heads.map((head) => Number(head.textContent.split("/")[0])),
+      features: [sum(lines), sum(parts.slice(0, -1))],
+      all: sum(parts),
+    };
   });
-  expect(read.said).toEqual(read.missing);
-  expect(read.own + read.shared).toBe(read.all);
+  expect(read.said).toEqual(read.written);
+  expect(read.features[0]).toBe(read.features[1]);
+  await expect(
+    page.locator(".ft-numbers").getByRole("link", { name: /lines of code/ }),
+  ).toContainText(read.all.toLocaleString("en-US"));
 });
 
-test("one row is open at a time, the first from the start, and the address says which", async ({
+test("in each column the numbers end and the bars begin on one line", async ({ page }) => {
+  for (const width of [1440, 1024]) {
+    await open(page, "/map/?tree=features", { width });
+    const spread = await table(page).evaluate((one) =>
+      ["code", "cli", "skills", "data"].map((size) => {
+        const cells = [...one.querySelectorAll(`tbody [data-size="${size}"]`)];
+        const ends = cells.map((cell) => {
+          const range = document.createRange();
+          range.selectNodeContents(cell.querySelector("span"));
+          return range.getBoundingClientRect().right;
+        });
+        const bars = cells.map((cell) => cell.querySelector("i").getBoundingClientRect());
+        const longest = Math.max(...bars.map((bar) => bar.width));
+        const wide = (all) => Math.max(...all) - Math.min(...all);
+        return { ends: wide(ends), starts: wide(bars.map((bar) => bar.left)), longest };
+      }),
+    );
+    for (const { ends, starts, longest } of spread) {
+      expect(ends).toBeLessThan(1);
+      expect(starts).toBeLessThan(1);
+      expect(longest).toBeGreaterThan(20);
+    }
+  }
+});
+
+test("rows are closed until one is asked for, one at a time, and the address says which", async ({
   page,
 }) => {
   await open(page, "/map/?tree=features");
   const open_ = () => table(page).locator('[aria-expanded="true"]:not(.sf-fold)');
+  await expect(open_()).toHaveCount(0);
+  await table(page).getByRole("button", { name: "Chat", exact: true }).click();
   await expect(open_()).toHaveText("Chat");
   // The row that is pressed stays where it is, though the one above it closes.
   const browser = table(page).getByRole("button", { name: "Browser", exact: true });
@@ -192,6 +223,8 @@ test("one row is open at a time, the first from the start, and the address says 
   const detail = table(page).locator(".sf-detail");
   await expect(detail).toContainText("penguin browser");
   await expect(detail).toContainText("plugins/browser-automation");
+  await expect(detail).toContainText("How a person uses it");
+  await expect(detail).toContainText("How an Agent uses it");
   await expect(detail.getByRole("link", { name: /browser-automation/ }).first()).toHaveAttribute(
     "href",
     /^https:\/\/github\.com\/Prism-Shadow\/penguin-harness\//,
@@ -319,7 +352,7 @@ test("the choice again, Escape, the empty ground or Show all lets go of it", asy
     () => page.keyboard.press("Escape"),
     () =>
       part(page)
-        .locator(".st-about")
+        .locator(".st-amount")
         .click({ position: { x: 900, y: 10 } }),
     () => part(page).getByRole("button", { name: "Show all" }).click(),
   ]) {
@@ -357,7 +390,7 @@ test("pointing marks for a moment, on a feature, an entry or a line", async ({ p
 test("the count of what has no feature shows which entries those are", async ({ page }) => {
   for (const tree of ["cli", "data", "skills"]) {
     await open(page, `/map/?tree=${tree}`);
-    const count = part(page).locator(".st-about").getByRole("button");
+    const count = part(page).locator(".st-amount").getByRole("button");
     const said = Number.parseInt(await count.textContent(), 10);
     await count.click();
     await expect(page).toHaveURL(/mark=unserved$/);
@@ -447,6 +480,7 @@ test("one repository opens at a time, and its prompt can be copied", async ({ pa
   await rows.nth(1).getByRole("button").first().click();
   await expect(page).toHaveURL(/tree=repositories&mark=penguin-harness-plugins$/);
   await expect(rows.nth(1).getByRole("link", { name: "CONTRIBUTING.md" })).toBeVisible();
+  await expect(rows.nth(1)).toContainText("How it reaches users");
   await rows.nth(2).getByRole("button").first().click();
   await expect(part(page).locator(".st-folders")).toHaveCount(1);
   await rows.nth(2).getByRole("button", { name: /Copy/ }).click();
