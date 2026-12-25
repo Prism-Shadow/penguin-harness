@@ -5455,6 +5455,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       input_subagent: "communicate",
     } as Record<string, string>,
     workRunning: "Running",
+    awaitingAnswer: "Waiting for the answer",
     workDone: "Done",
     workFailed: "Run failed",
     workStopped: "Stopped",

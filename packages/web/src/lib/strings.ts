@@ -5739,6 +5739,8 @@ export const zh = {
       input_subagent: "交流",
     } as Record<string, string>,
     workRunning: "运行中",
+    /** The row under a message the model has not answered yet; its time follows after a few seconds. */
+    awaitingAnswer: "等待回答",
     workDone: "运行完毕",
     workFailed: "运行失败",
     workStopped: "已停止",
