@@ -34,9 +34,10 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { ArrowDownIcon, MessageSquareDashedIcon } from "lucide-react";
-import { exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { useNavigate } from "react-router";
 import {
+  exceptionReport,
+  isReportable,
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
   FindRevealContext,

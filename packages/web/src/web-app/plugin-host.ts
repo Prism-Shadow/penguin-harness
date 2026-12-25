@@ -16,7 +16,7 @@ import { ApiError, apiFetch } from "../api/client";
 import { subscribeUserEvents } from "../lib/amsp/user-events";
 import { revealDownload, retryDownload, startDownload, useDownload } from "../lib/downloads";
 import { apiErrorText } from "../lib/api-error";
-import { failureNode, failureOf } from "../lib/failure";
+import { failureNode, failureOf, failureWords } from "../lib/failure";
 import {
   formatBytes,
   formatDateTime,
@@ -71,6 +71,7 @@ provideWebHost({
   apiErrorText,
   failureOf,
   failureNode,
+  failureWords,
   toastApiError,
   requestSettings: requestSettingsPage,
   navigate: navigateApp,

@@ -63,6 +63,7 @@ export * from "./lib/defer-after-paint";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/report";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/arrived";
@@ -76,7 +77,6 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
-export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
 export { useSidebarFolded } from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
@@ -95,7 +95,6 @@ export * from "./lib/running-apps";
 export * from "./lib/semantic-id";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
-export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
@@ -228,6 +227,7 @@ export {
   splitAttachments,
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
+export * from "./lib/brand-logo-image";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
@@ -302,7 +302,6 @@ export {
   DRAFTS_GROUP_KEY,
   DRAG_POINTER_QUERY,
   GROUP_DRAG_MIME,
-  NEW_CHAT_ICON,
   SESSION_DRAG_MIME,
   collapsedGroupsKey,
   isGroupDrag,
@@ -344,7 +343,6 @@ export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {
   BUILTIN_PRESETS,
-  PERMISSION_LEVEL_GLYPH,
   PERMISSION_LEVEL_TONE,
   UNCONFINED,
   approvalModePick,
