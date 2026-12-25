@@ -128,12 +128,7 @@ export function Repositories({
                   )}
                   {guide.skills.length > 1 && <> {words.more(guide.skills.length)}</>}
                 </p>
-                <CopyButton
-                  className="st-copy"
-                  icon={<MapIcon name="copy" />}
-                  label={words.copy}
-                  text={guide.prompt[locale]}
-                />
+                <CopyButton className="st-copy" label={words.copy} text={guide.prompt[locale]} />
               </div>
               {isOpen && <Folders guide={guide} />}
             </li>

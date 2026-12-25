@@ -816,39 +816,52 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   /** The Harness Map (/map). Its name is the same in every language. */
   map: {
     title: "Harness Map",
-    description:
-      "一页看懂 PenguinHarness：命令、代码、数据和 Skill 各为哪些功能而做，它怎样运行，有哪些仓库。",
-    /** Beside the title. */
-    lead: "左右是产品的四棵树，中间是功能。沿着线看，每一项是为哪个功能做的。",
-    /** The heads of the page's parts. */
-    parts: {
-      runs: { title: "怎么运行", line: "从入口到循环，远程机器和聊天软件接在哪里。" },
-      repos: { title: "仓库", line: "代码放在哪里，每个仓库收什么，怎样到用户手里。" },
-      skills: { title: "什么事用哪个 Skill", line: "按读者和任务分，容易混淆的写明区别。" },
-      know: { title: "值得知道", line: "依赖它之前看一眼。" },
-    },
-    trees: {
-      features: "功能",
-      names: { cli: "CLI 命令", repo: "代码仓库", data: "数据文件夹", skills: "插件与 Skill" },
-      unit: { cli: "子命令", repo: "代码行数", data: "", skills: "代码行数" },
-      count: (n: number) => `${n} 项`,
-      ofLimit: (n: number, limit: number) => `${n} / ${limit}`,
-      limit: "现有数量 / 上限。超过上限，CI 不通过。",
-      unservedCount: (n: number) => `${n} 项未对应功能`,
-      unserved: "未对应功能",
-      base: "所有功能共用",
-      rest: (n: number) => `还有 ${n} 项`,
-      open: (name: string, n: number) => `展开 ${name}，${n} 项`,
-      shut: (name: string) => `收起 ${name}`,
-      legend: {
-        lines: "线：四组功能",
-        greyName: "灰色",
-        grey: "所有功能共用",
-        dashedName: "虚线",
-        dashed: "未对应功能",
-        bar: "大小",
-        limit: "24 / 24 现有 / 上限",
+    description: "一页看懂 PenguinHarness：它会做什么、怎样运行、由什么组成，以及怎样参与开发。",
+    /** Beneath the title. */
+    lead: "PenguinHarness 是一个让 AI 替你干活的应用。这里能看到它会做什么、怎样运行、由什么组成。",
+    /** Part 1: the sixteen features. */
+    features: { title: "核心功能", line: "点开任意一个，看它能做什么、怎样开始。" },
+    /** Part 2: the drawing of how it runs. Its routes and steps are in lib/map/runs.ts. */
+    runs: {
+      title: "怎么运行",
+      line: "Agent 是替你做事的 AI 助手。选一种情形，看它在哪台电脑上、怎样一步步做完。",
+      routes: "选一种情形",
+      drawing: "这条路线经过哪里",
+      again: "做完为止",
+      encrypted: "加密连接",
+      stations: { think: "想", act: "动手", check: "看结果" },
+      computers: { here: "你的电脑", there: "远程机器" },
+      boxes: {
+        page: { title: "页面", note: "你和它对话" },
+        clock: { title: "定时任务", note: "几点、做什么" },
+        chat: { title: "飞书", note: "或 Telegram、QQ、微信" },
+        model: { title: "AI 模型", note: "由你选，一般在网上" },
       },
+      where: { phone: "你的手机", here: "你的电脑", there: "远程机器", model: "AI 模型" },
+    },
+    /** Part 4: how to take part, and which Skill for what. */
+    takePart: {
+      title: "参与开发",
+      line: "不用自己装环境，也不用先读懂代码：交给你的编程 Agent。",
+      steps: {
+        copy: { title: "复制这段 Prompt", line: "它写明了怎样搭好开发环境。" },
+        paste: {
+          title: "粘贴给编程 Agent",
+          line: "在一个空文件夹里打开 Claude Code 或别的编程 Agent，粘贴发送。",
+        },
+        say: {
+          title: "说说你想改什么",
+          line: "它装好、跑起来，再走通第一次改动，然后问你想做什么。",
+        },
+      },
+      copy: "复制开发安装 Prompt",
+      copied: "已复制",
+      preview: "看看里面写了什么",
+      tasks: "我想……",
+      tasksLine: "每件事都有一份写给 Agent 的说明，叫 Skill。你说出想做的事，它就照着做。",
+      readers: "谁来做",
+      similar: (name: string) => `${name} 容易和谁弄混`,
+      unlike: "容易弄混的",
     },
     /** Part 3: one tree at a time, wired to the features. */
     structure: {
@@ -923,6 +936,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       },
     },
     know: {
+      title: "值得知道",
+      line: "依赖它之前看一眼。",
       byHand: "人来做",
       defaults: { title: "需要留意的默认情况", line: "会花钱的、放开权限的、会丢数据的。" },
       versions: { title: "版本号与发布", line: "一次改动怎样到用户手里，路上有哪些版本号。" },
@@ -930,7 +945,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
     setup: "复制开发安装 Prompt",
     copied: "已复制",
-    repos: { all: "全部公开仓库", copy: "复制贡献 Prompt" },
     item: { runs: "运行中的一步", release: "发布中的一步" },
     status: { shipped: "已发布", experimental: "实验性", planned: "规划中" },
     kind: {
@@ -966,6 +980,10 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     panel: {
       label: "详情",
       close: "关闭",
+      can: "你可以用它做",
+      begin: "怎样开始",
+      developers: "给开发者看",
+      reference: "代码参考",
       facts: "数字",
       made: "为它做的",
       serves: "为哪些功能做的",
@@ -982,7 +1000,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       less: "收起",
     },
     search: {
-      button: "查找",
+      button: "查找功能、命令、文件……",
       label: "在地图上查找",
       placeholder: "功能、库、命令、文件、Skill……",
       start: "输入名字，直接打开它",

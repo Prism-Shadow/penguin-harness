@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { regionOf, splitAtlas } from "../src/chunks";
 import { fixtureAtlas } from "../src/fixture";
 import { REGION_IDS } from "../src/types";
+import type { NodeSummary } from "../src/types";
 
 describe("splitting an atlas for the page", () => {
   const { world, index, regions } = splitAtlas(fixtureAtlas);
@@ -14,8 +15,15 @@ describe("splitting an atlas for the page", () => {
     );
   });
 
-  it("keeps the deeper levels and the detail texts out of the first screen", () => {
-    expect(world.nodes.some((node) => node.weight > 1)).toBe(false);
+  it("puts the parts a tile shows on the first screen, and no deeper level besides", () => {
+    const deeper = (nodes: readonly NodeSummary[]) =>
+      nodes.filter((node) => node.weight > 1).map((node) => node.id);
+    const tiled = fixtureAtlas.nodes.filter((node) => node.kind === "part" && node.short);
+    expect(deeper(world.nodes)).toEqual(deeper(tiled));
+    expect(deeper(world.nodes)).not.toHaveLength(0);
+  });
+
+  it("keeps the detail texts out of the first screen", () => {
     expect(world.nodes.some((node) => "more" in node || "code" in node)).toBe(false);
   });
 

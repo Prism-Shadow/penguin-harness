@@ -1,20 +1,17 @@
 /** Copies a prompt whole, and says so for a moment. */
 import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
-import { writeSiteClipboard } from "@prismshadow/penguin-ui/site";
+import { CheckIcon, TerminalIcon, writeSiteClipboard } from "@prismshadow/penguin-ui/site";
 import { S } from "../../lib/strings";
 
 export function CopyButton({
   text,
   label,
-  icon,
   className,
 }: {
   /** null while it has not loaded. */
   text: string | null;
   label: string;
   /** Before the words. */
-  icon?: ReactNode;
   className: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -33,11 +30,13 @@ export function CopyButton({
         void writeSiteClipboard(text!).then(setCopied);
       }}
     >
-      {icon}
+      {copied ? <CheckIcon className="site-copy-done" /> : <TerminalIcon />}
       {/* Both texts keep their room, so nothing beside the button moves. */}
-      <span aria-hidden={copied}>{label}</span>
-      <span aria-hidden={!copied} aria-live="polite">
-        {copied && S.map.copied}
+      <span className="map-copy-text">
+        <span aria-hidden={copied}>{label}</span>
+        <span aria-hidden={!copied} aria-live="polite">
+          {copied && S.map.copied}
+        </span>
       </span>
     </button>
   );

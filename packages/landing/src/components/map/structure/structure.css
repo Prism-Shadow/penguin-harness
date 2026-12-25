@@ -427,12 +427,6 @@
   width: 0.875rem;
   height: 0.875rem;
 }
-.st-copy span {
-  grid-area: 1 / 2;
-}
-.st-copy span[aria-hidden="true"] {
-  visibility: hidden;
-}
 .st-label {
   display: none;
 }
