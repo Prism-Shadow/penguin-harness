@@ -35,19 +35,26 @@ export function passwordProblem(password: string): "required" | "invalid" | null
 /** The askpass helper for `platform`: its file name and its text. */
 export function askpassScript(platform: NodeJS.Platform): { name: string; text: string } {
   if (platform === "win32") {
-    // Delayed expansion prints the value as it is: `%VAR%` would let a `&` or a `|` in the
-    // password run as a command. `echo(` prints an empty or `on`/`off` value as itself.
+    // Delayed expansion reads `!cmdcmdline!` and prints `!PASSWORD_ENV!` verbatim: `%~1` or
+    // `%VAR%` would let quotes or `&`/`|` in a remote prompt or password run as a command.
+    // `chcp 65001` keeps non-ASCII passwords UTF-8 on stdout, `if defined question` avoids
+    // cmd's undefined-variable substitution quirk, and `exit /b 0` clears any prior errorlevel.
     return {
       name: "askpass.cmd",
       text: [
         "@echo off",
         "setlocal EnableDelayedExpansion",
+        "chcp 65001 >nul 2>&1",
         "if defined SSH_ASKPASS_PROMPT exit /b 1",
-        'set "question=%~1"',
-        'if not "!question:yes/no=!"=="!question!" exit /b 1',
-        `if not "!question:'yes'=!"=="!question!" exit /b 1`,
-        'if not "!question:assphrase=!"=="!question!" exit /b 1',
+        'set "question=!cmdcmdline!"',
+        'set "question=!question:*askpass.cmd=!"',
+        "if defined question (",
+        '  if not "!question:yes/no=!"=="!question!" exit /b 1',
+        `  if not "!question:'yes'=!"=="!question!" exit /b 1`,
+        '  if not "!question:assphrase=!"=="!question!" exit /b 1',
+        ")",
         `echo(!${PASSWORD_ENV}!`,
+        "exit /b 0",
         "",
       ].join("\r\n"),
     };
