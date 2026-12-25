@@ -735,6 +735,7 @@
 @source inline("rounded-[inherit]");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
+@source inline("rounded-lg");
 @source inline("rounded-md");
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
