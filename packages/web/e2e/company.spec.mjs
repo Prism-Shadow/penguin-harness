@@ -242,8 +242,38 @@ test("company mode: create the organization, meet the CEO, see the board and the
     data: { reason: "Two names are left, choose one", by: `user:${user.userId}` },
   });
   expect(block.ok(), "block the asking ticket").toBeTruthy();
+  // The choices stand above the columns from the first drawing on, so nothing moves when the
+  // tickets come: every place a column's top and a choice had, from the reload to the cards.
+  await page.addInitScript(() => {
+    const places = (window.boardPlaces = []);
+    let last = "";
+    new MutationObserver(() => {
+      const column = document.querySelector("[data-ticket-column]");
+      if (column === null) return;
+      const at = (el) => {
+        const { left, top } = el.getBoundingClientRect();
+        return [Math.round(left), Math.round(top)];
+      };
+      const place = {
+        waiting: column.getAttribute("aria-busy") === "true",
+        columns: at(column)[1],
+        choices: [...document.querySelectorAll("main [role=radio]")].map(at),
+      };
+      if (JSON.stringify(place) !== last) places.push(place);
+      last = JSON.stringify(place);
+    }).observe(document, { childList: true, subtree: true, attributes: true });
+  });
   await page.reload();
   await expect(card("Pick the site's name")).toContainText("Two names are left, choose one");
+  const places = await page.evaluate(() => window.boardPlaces);
+  const [before, after] = [places.find((p) => p.waiting), places.at(-1)];
+  expect(before, "the board was drawn before its tickets").toBeDefined();
+  expect(after.waiting).toBe(false);
+  expect({ columns: before.columns, choices: before.choices }).toEqual({
+    columns: after.columns,
+    choices: after.choices,
+  });
+  expect(after.choices).toHaveLength(4);
   await page.getByRole("radio", { name: /^等你处理/ }).click();
   await expect(page.locator("[data-ticket-card]")).toHaveCount(1);
   await page.getByRole("radio", { name: /^全部/ }).click();
