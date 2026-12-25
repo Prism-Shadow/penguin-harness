@@ -46,6 +46,9 @@ import {
   PromptInputTools,
   Segmented,
   SegmentedItem,
+  InsetGroup,
+  InsetGroupDescription,
+  InsetGroupLabel,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
@@ -58,7 +61,6 @@ import {
   toastApiError,
   useAgentLocation,
 } from "@prismshadow/penguin-web/internal";
-import { SettingsBlock, SettingsCard } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { Tip } from "./kit-parts";
 import { TryApproval, TryCaret } from "./api-try-parts";
 import {
@@ -341,8 +343,10 @@ export function ApiTryView(p: ApiTryViewProps) {
   const reason = p.disabled ? p.disabledReason : undefined;
 
   return (
-    <SettingsCard title={S.agent.apiTry} description={S.agent.apiTryHint}>
-      <SettingsBlock className="flex flex-col gap-3">
+    <InsetGroup>
+      <InsetGroupLabel>{S.agent.apiTry}</InsetGroupLabel>
+      <InsetGroupDescription>{S.agent.apiTryHint}</InsetGroupDescription>
+      <div className="flex flex-col gap-3">
         <PromptInput
           {...TEXT_ONLY_BOX}
           onSubmit={() => {
@@ -487,8 +491,8 @@ export function ApiTryView(p: ApiTryViewProps) {
             {S.agent.apiTryNewSession}
           </Button>
         )}
-      </SettingsBlock>
-    </SettingsCard>
+      </div>
+    </InsetGroup>
   );
 }
 

@@ -52,6 +52,8 @@ import {
   Field,
   FieldError,
   FieldLabel,
+  InsetGroup,
+  InsetGroupLabel,
   Input,
   Item,
   ItemActions,
@@ -62,6 +64,10 @@ import {
   Spinner,
   useFieldReturnFocus,
   useHighlightedCode,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from "@prismshadow/penguin-kit";
 import { PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { BotIcon, KeyRoundIcon, LinkIcon } from "kubai-icons-react/line";
@@ -85,7 +91,7 @@ import {
   SettingsBlock,
   SettingsCard,
   SettingsRow,
-  SettingsSelectRow,
+  ChoiceSelect,
   SettingsSwitchRow,
   type RowIcon,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
@@ -552,44 +558,61 @@ export function ApiTabView(p: ApiTabViewProps) {
           {p.sessionSettings}
 
           <SettingsCard title={S.agent.apiRunLimits}>
-            <SettingsSelectRow<ApprovalMode>
-              id={approvalId}
+            <SettingsRow
               label={S.agent.apiApprovalMode}
+              labelFor={approvalId}
               description={S.agent.apiApprovalModeHint}
-              value={p.settings.approvalMode}
-              disabled={!p.isOwner || p.busy}
-              options={APPROVAL_MODES.map((mode) => ({
-                value: mode,
-                label: S.chat.approvalModeNames[mode] ?? mode,
-              }))}
-              onChange={p.onApprovalMode}
-            />
+            >
+              <ChoiceSelect<ApprovalMode>
+                id={approvalId}
+                aria-label={S.agent.apiApprovalMode}
+                value={p.settings.approvalMode}
+                disabled={!p.isOwner || p.busy}
+                options={APPROVAL_MODES.map((mode) => ({
+                  value: mode,
+                  label: S.chat.approvalModeNames[mode] ?? mode,
+                }))}
+                onChange={p.onApprovalMode}
+              />
+            </SettingsRow>
             {p.concurrencySettings}
           </SettingsCard>
 
-          <SettingsCard title={S.agent.apiExamples}>
-            <SettingsBlock className="flex flex-col gap-3">
-              <ExampleCode language="bash" code={examples.curl} />
-              <ExampleCode language="typescript" code={examples.sdk} />
-            </SettingsBlock>
-            <SettingsBlock className="flex flex-wrap gap-2">
-              <CopyButton
-                variant="outline"
-                size="sm"
-                value={() => S.agent.apiAgentPrompt(AGENT_API_DOCS_URL, p.baseUrl, p.agentRef)}
-              >
-                {S.agent.apiCopyAgentPrompt}
-              </CopyButton>
-              <Button
-                variant="ghost"
-                size="sm"
-                nativeButton={false}
-                render={<a href={AGENT_API_DOCS_URL} target="_blank" rel="noopener noreferrer" />}
-              >
-                {S.agent.apiReadDocs}
-              </Button>
-            </SettingsBlock>
-          </SettingsCard>
+          {/* The code is boxes of its own: no card around them. */}
+          <InsetGroup>
+            <InsetGroupLabel>{S.agent.apiExamples}</InsetGroupLabel>
+            <div className="flex flex-col gap-3">
+              <Tabs defaultValue="bash">
+                <TabsList>
+                  <TabsTrigger value="bash">bash</TabsTrigger>
+                  <TabsTrigger value="typescript">TypeScript</TabsTrigger>
+                </TabsList>
+                <TabsContent value="bash">
+                  <ExampleCode language="bash" code={examples.curl} />
+                </TabsContent>
+                <TabsContent value="typescript">
+                  <ExampleCode language="typescript" code={examples.sdk} />
+                </TabsContent>
+              </Tabs>
+              <div className="flex flex-wrap gap-2">
+                <CopyButton
+                  variant="outline"
+                  size="sm"
+                  value={() => S.agent.apiAgentPrompt(AGENT_API_DOCS_URL, p.baseUrl, p.agentRef)}
+                >
+                  {S.agent.apiCopyAgentPrompt}
+                </CopyButton>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  nativeButton={false}
+                  render={<a href={AGENT_API_DOCS_URL} target="_blank" rel="noopener noreferrer" />}
+                >
+                  {S.agent.apiReadDocs}
+                </Button>
+              </div>
+            </div>
+          </InsetGroup>
 
           {p.isOwner && (
             <ApiTryPanel
