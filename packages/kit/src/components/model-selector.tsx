@@ -169,7 +169,7 @@ function ModelSelectorTrigger({
     >
       {children}
       <span className="sr-only">{t.modelSuffix}</span>
-      <ChevronDownIcon data-slot="model-selector-caret" className="pk-model-selector-caret" />
+      <ChevronDownIcon data-slot="model-selector-caret" className={cn("pk-model-selector-caret", variant === "outline" || variant === "field" ? "size-4" : "size-3.5")} />
     </PopoverTrigger>
   )
 }

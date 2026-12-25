@@ -315,7 +315,7 @@ function TreeItemLabel({
       {...props}
     >
       <span data-slot="tree-item-indicator" aria-hidden="true" className="pk-tree-item-indicator flex shrink-0 items-center justify-center">
-        {item.branch ? <ChevronRightIcon /> : null}
+        {item.branch ? <ChevronRightIcon className="size-3.5" /> : null}
       </span>
       {children}
     </div>

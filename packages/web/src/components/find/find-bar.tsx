@@ -817,7 +817,7 @@ export function FindBar() {
       onKeyDown={onPanelKeyDown}
       className={cn(OPENING, "relative w-full")}
     >
-      <Command {...command} className="h-auto overflow-visible rounded-none! bg-transparent p-0">
+      <Command {...command} className="h-auto overflow-visible rounded-none bg-transparent p-0">
         {row}
         {results && (
           <Card

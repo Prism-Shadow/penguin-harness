@@ -299,7 +299,7 @@ function Palette({ c, query }: { c: Copy; query?: string }) {
     )
   }
   return (
-    <Command className="max-w-md rounded-lg border">
+    <Command className="max-w-md border">
       <CommandInput placeholder={c.command.placeholder} value={value} onValueChange={setValue} />
       <CommandList>
         <CommandEmpty>{c.command.empty}</CommandEmpty>
