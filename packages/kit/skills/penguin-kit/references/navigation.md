@@ -341,7 +341,7 @@ NavigationMenu
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-- Exports: `SidebarContext`, `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
+- Exports: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
 
 ### Usage

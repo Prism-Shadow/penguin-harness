@@ -108,6 +108,8 @@ interface DockBounds {
   height: number;
   /** The app stands on the edge the dock is resized by, and covers the inside of its handle. */
   onEdge: boolean;
+  /** The dock is the right one, over the whole page or not. */
+  inRight: boolean;
   /** The conversation page whose panel this is. */
   host: string;
 }
@@ -225,6 +227,7 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
         width: rect.width,
         height: rect.height,
         onEdge: dock?.dataset.side === "right" && !dock.hasAttribute("data-fullscreen"),
+        inRight: dock?.dataset.side === "right",
         host: owner,
       };
       const before = bounds.get(id);
@@ -235,6 +238,7 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
         next.width === before.width &&
         next.height === before.height &&
         next.onEdge === before.onEdge &&
+        next.inRight === before.inRight &&
         next.host === before.host
       )
         return;

@@ -48,6 +48,7 @@ function budget(label, actual, limit) {
 // down again after kit/css-diet.
 // 900 bytes of the room moved from JavaScript to styles for kit/kit-insides and 200 for the fade a
 // reply arrives with (12-25); the sum is the same.
+// 100 more of styles for the dock on a window's top row (12-25), whose rules left the app's own sheet.
 // Then 586 of JavaScript over the limit for lists that are put in order by dragging (12-25): 279,470 in
 // use, and 30 because the count differs by some bytes from machine to machine. It goes down again.
 budget(
@@ -55,7 +56,7 @@ budget(
   js.reduce((sum, f) => sum + size(f.contents), 0),
   279_500,
 );
-budget("Kit CSS (gzip)", size(css), 78_582);
+budget("Kit CSS (gzip)", size(css), 78_682);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
 // same declarations in one file (build-workbench.mjs). 331,330 in use since lean-types.mjs leaves out
 // what says nothing to a reader (369,447 before), and 5 %.

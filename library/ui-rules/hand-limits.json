@@ -177,7 +177,8 @@
   "packages/web": {
     "box": 10,
     "color": 8,
-    "css": 74,
+    "css": 10,
+    "excused-css": 52,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,
