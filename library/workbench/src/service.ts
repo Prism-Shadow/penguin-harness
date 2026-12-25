@@ -149,6 +149,7 @@ import {
   listFolders,
   readFolder,
   readLoadedSource,
+  readSettledFolder,
   readState,
   isSourcePath,
   restoreSourceFromDir,
@@ -489,7 +490,9 @@ export class WorkbenchService implements Workbenches {
     const all = !(await isSwitchedOff(base));
     const out: WorkbenchInfo[] = [];
     for (const folder of folders) {
-      const { info, unloaded } = await this.settle(projectId, agentId, folder, all);
+      const settled = await this.settleIfThere(projectId, agentId, folder, all);
+      if (settled === null) continue;
+      const { info, unloaded } = settled;
       // A marker written by hand is only seen here: what it unloaded is news to open pages.
       if (unloaded) this.notify(projectId, agentId, info);
       out.push(info);
@@ -519,12 +522,14 @@ export class WorkbenchService implements Workbenches {
     if (id === null) return null;
     const folder = await readFolder(path.join(base, id), id);
     if (folder === null) return null;
-    const { info, unloaded } = await this.settle(
+    const settled = await this.settleIfThere(
       projectId,
       agentId,
       folder,
       !(await isSwitchedOff(base)),
     );
+    if (settled === null) return null;
+    const { info, unloaded } = settled;
     if (unloaded) this.notify(projectId, agentId, info);
     return info;
   }
@@ -645,7 +650,9 @@ export class WorkbenchService implements Workbenches {
       await writeSwitch(base, enabled);
       const workbenches: WorkbenchInfo[] = [];
       for (const folder of await listFolders(base)) {
-        const { info, loaded } = await this.settle(projectId, agentId, folder, enabled);
+        const settled = await this.settleIfThere(projectId, agentId, folder, enabled);
+        if (settled === null) continue;
+        const { info, loaded } = settled;
         if (!loaded) this.notify(projectId, agentId, info);
         workbenches.push(info);
       }
@@ -1359,6 +1366,18 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
+  /** {@link settle}, or null for a workbench that went away since its folder was read. */
+  private async settleIfThere(
+    ...args: Parameters<WorkbenchService["settle"]>
+  ): Promise<Awaited<ReturnType<WorkbenchService["settle"]>> | null> {
+    try {
+      return await this.settle(...args);
+    } catch (err) {
+      if (err instanceof WorkbenchNotFound) return null;
+      throw err;
+    }
+  }
+
   /**
    * Brings one workbench in line with its switches (`all` is the Agent's): when it runs, loaded
    * unless the loaded instance already has this revision; otherwise unloaded, after any load in
@@ -1453,7 +1472,7 @@ export class WorkbenchService implements Workbenches {
       .then(async () => {
         if (this.disposed) throw new Error("workbench service disposed");
         if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
-        const current = await readFolder(folder.dir, folder.id);
+        const current = await readSettledFolder(folder.dir, folder.id);
         if (current === null) throw new WorkbenchNotFound("no such workbench");
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
@@ -1815,7 +1834,11 @@ export class WorkbenchService implements Workbenches {
       const files = await readLoadedSource(folder);
       if (files === null) {
         this.log.line(
-          `[workbenches] ${k}@${folder.revision}: version not recorded: the files changed after they were read`,
+          `[workbenches] ${k}@${folder.revision}: version not recorded: ${
+            folder.unread.length > 0
+              ? `could not read ${folder.unread.join(", ")}`
+              : "the files changed after they were read"
+          }`,
         );
         return;
       }
