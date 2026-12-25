@@ -12,14 +12,24 @@ import { part } from "../lib/part"
 /** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
 const ItemGroupContext = React.createContext(false)
 
-function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * A list of Items. `flush` is for a list without a frame under a heading or a text: the rows' words
+ * and icons stand on that edge, and the ground under the pointer reaches out past it.
+ */
+function ItemGroup({
+  className,
+  flush = false,
+  ...props
+}: React.ComponentProps<"div"> & { flush?: boolean }) {
   return (
     <ItemGroupContext.Provider value={true}>
       <div
         role="list"
         data-slot="item-group"
+        data-flush={flush ? "" : undefined}
         className={cn(
-          "pk-item-group group/item-group flex w-full flex-col",
+          "pk-item-group group/item-group flex flex-col",
+          !flush && "w-full",
           className
         )}
         {...props}

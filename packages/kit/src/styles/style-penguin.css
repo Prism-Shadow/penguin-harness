@@ -1818,8 +1818,24 @@
     @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
+  /* As far out as an Item's own room at the sides, so its words land on the edge above. */
+  .pk-item-group[data-flush] {
+    --item-room: --spacing(3);
+    width: calc(100% + 2 * var(--item-room));
+    margin-inline: calc(-1 * var(--item-room));
+  }
+
+  .pk-item-group[data-flush]:has(> [data-size="xs"], > [data-slot="item-listitem"] > [data-size="xs"]) {
+    --item-room: --spacing(2.5);
+  }
+
   .pk-item-separator {
     @apply my-2 in-data-[slot=item-group]:my-0;
+  }
+
+  .pk-item-group[data-flush] .pk-item-separator {
+    max-width: calc(100% - 2 * var(--item-room));
+    margin-inline: var(--item-room);
   }
 
   /* MARK: Inset Group */

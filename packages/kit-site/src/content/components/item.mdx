@@ -110,6 +110,10 @@ Use `ItemGroup` to group related items together.
   previewClassName="h-96"
 />
 
+Set `flush` on a list without a frame that stands under a heading or a text. The rows' words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
+
+<ComponentPreview name="item-group-flush" />
+
 ## Header
 
 Use `ItemHeader` to add a header above the item content.
@@ -182,6 +186,11 @@ A container that groups related items together with consistent styling.
   <Item />
 </ItemGroup>
 ```
+
+| Prop        | Type      | Default |
+| ----------- | --------- | ------- |
+| `flush`     | `boolean` | `false` |
+| `className` | `string`  | -       |
 
 ### ItemSeparator
 

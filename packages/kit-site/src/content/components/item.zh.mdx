@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:dad4b1ac798f */}
+{/* en: sha256:bf71ee6bb902 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -112,6 +112,10 @@ ItemGroup
   previewClassName="h-96"
 />
 
+标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。
+
+<ComponentPreview name="item-group-flush" />
+
 ## 头部 \{#header\}
 
 用 `ItemHeader` 在条目内容上方加一个头部。
@@ -184,6 +188,11 @@ ItemGroup
   <Item />
 </ItemGroup>
 ```
+
+| 属性 | 类型 | 默认值 |
+| ----------- | --------- | ------- |
+| `flush` | `boolean` | `false` |
+| `className` | `string` | - |
 
 ### ItemSeparator
 
