@@ -13,7 +13,6 @@ What you had typed on one device could vanish when you typed a letter into the s
 - A message box now keeps what was written in the same draft on another device or in another window, and shows it. Where both wrote at the same place, the words that were saved first come first, and the others follow on a line of their own.
 - This holds in conversations, New chat, draft conversations in the sidebar and channels, also when a device was offline in between.
 - The server takes the words of a message out of its draft as soon as it accepts the message, also when the page is closed right after Send. A refused message stays in the box.
-- What you type while the page changes to a new conversation, right after its first message, stays in one piece, also in the middle of a word. So does a waiting message that you take back and whose conversation you leave before it is there.
 - Each draft in the sidebar is saved on its own. Parking, sending or deleting one no longer touches the others.
 - The box never changes while an input method is composing. The caret and the selection stay with their words. When words from elsewhere come in, undo starts anew: what you typed before that can no longer be undone.
 - If both sides changed the same word, both versions stay, one after the other.

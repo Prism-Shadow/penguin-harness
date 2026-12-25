@@ -41,7 +41,6 @@ import {
   usePageArrival,
 } from "@prismshadow/penguin-web/internal";
 import { focusHolder } from "./composer-focus-rule";
-import type { HeldDraft } from "./session-box-draft";
 
 /** The text boxes an input method is composing in. */
 const composing = new WeakSet<EventTarget>();
@@ -86,8 +85,8 @@ interface Along {
   /** What stood in it at the first Enter: the composer sends it. */
   message?: string;
   files: File[];
-  /** Given while the first message is sent from home: the Session's draft, which the text is. */
-  draft?: HeldDraft;
+  /** Given while the first message is sent from home: keeps the text as the Session's draft. */
+  save?: (text: string) => void;
 }
 const alongWith = new WeakMap<HTMLTextAreaElement, Along>();
 
@@ -98,15 +97,15 @@ const allWords = (box: HTMLTextAreaElement, { message = "" }: Along) =>
   [message, box.value].filter((text) => text !== "").join("\n");
 
 /** A stand-in for the composer of `sessionId`, not on the page yet ({@link show}). */
-function standIn(sessionId: string, draft?: HeldDraft): HTMLTextAreaElement {
+function standIn(sessionId: string, save?: Along["save"]): HTMLTextAreaElement {
   const box = document.createElement("textarea");
   box.dataset.nextMessage = sessionId;
   box.tabIndex = -1;
-  const along: Along = { files: [], ...(draft && { draft }) };
+  const along: Along = { files: [], ...(save && { save }) };
   alongWith.set(box, along);
   held.set(sessionId, box);
   followComposition(box);
-  box.addEventListener("input", () => draft?.save(allWords(box, along)));
+  box.addEventListener("input", () => save?.(allWords(box, along)));
   box.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -237,8 +236,8 @@ export function holdWords(sessionId: string): void {
 
 /**
  * Takes the keyboard from home's box `from` for the composer of `sessionId`, with `text`, what
- * `from` holds beyond the message sent. The text is saved as the Session's `draft` on every
- * change; the caller saves `text` itself. Does nothing when the person is not typing in `from`,
+ * `from` holds beyond the message sent. `save` keeps the text as the Session's draft on every
+ * change; the caller has kept `text` itself. Does nothing when the person is not typing in `from`,
  * nor where the primary pointer is a finger: there the on-screen keyboard closes with the page, as
  * it does on every change of page.
  */
@@ -246,11 +245,11 @@ export function holdTyping(
   from: HTMLTextAreaElement | null,
   sessionId: string,
   text: string,
-  draft: HeldDraft,
+  save: (text: string) => void,
 ): void {
   if (from === null || document.activeElement !== from) return;
   if (window.matchMedia(COARSE_POINTER_QUERY).matches) return;
-  const box = standIn(sessionId, draft);
+  const box = standIn(sessionId, save);
   box.value = text;
   // `text` is the end of what `from` holds, so the caret is counted from there.
   const caret = (at: number) => Math.max(0, text.length - (from.value.length - at));
@@ -278,19 +277,15 @@ export function endTyping(of: (sessionId: string) => boolean): void {
 /**
  * For a composer: follows the compositions in its box, and when it comes on screen as the one of
  * `sessionId`, takes over what was typed for it meanwhile. `put` sets its text, `draft` says as
- * last drawn whether it holds one, sends it and goes on with the one of a stand-in; the focus comes
- * along only when the person is still typing.
+ * last drawn whether it holds one and sends it; the focus comes along only when the person is still
+ * typing.
  */
 export function useTypeAhead(
   ref: RefObject<HTMLTextAreaElement | null>,
   rootRef: RefObject<HTMLElement | null>,
   sessionId: string | null,
   put: (text: string) => void,
-  draft: RefObject<{
-    isEmpty: boolean;
-    send(): unknown;
-    takeOver?: ((held: HeldDraft) => void) | undefined;
-  }>,
+  draft: RefObject<{ isEmpty: boolean; send(): unknown }>,
 ): void {
   const putRef = useRef(put);
   putRef.current = put;
@@ -304,19 +299,17 @@ export function useTypeAhead(
       const box = ref.current;
       if (!onScreen || box === null || held.get(sessionId) !== from) return;
       const typing = document.activeElement === from;
-      const { message, files, draft: typedAhead } = alongWith.get(from)!;
+      const { message, files, save } = alongWith.get(from)!;
       held.delete(sessionId);
-      // Before its words come into the box, and before one of them is sent.
-      if (typedAhead) draft.current.takeOver?.(typedAhead);
       const hasWords = Boolean(message) || from.value !== "";
       // The words join the box's own draft at the caret. What was typed at home is that draft: it
       // takes its place, in one step, for a box that is empty in between is a draft that was
       // deleted. With no words the selection stays as it was left.
-      if (typedAhead && !hasWords) flushSync(() => putRef.current(""));
+      if (save && !hasWords) flushSync(() => putRef.current(""));
       else if (hasWords)
         box.setSelectionRange(
-          typedAhead ? 0 : box.selectionEnd,
-          typedAhead ? box.value.length : box.selectionEnd,
+          save ? 0 : box.selectionEnd,
+          save ? box.value.length : box.selectionEnd,
         );
       const add = (text: string, back = 0) => {
         if (text === "") return;
@@ -335,7 +328,7 @@ export function useTypeAhead(
       }
       if (message !== undefined) {
         add(message);
-        if (isEmpty || typedAhead) draft.current.send();
+        if (isEmpty || save) draft.current.send();
       }
       add(from.value, from.value.length - from.selectionEnd);
       from.remove();
