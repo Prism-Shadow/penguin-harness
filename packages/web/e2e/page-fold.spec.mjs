@@ -258,7 +258,6 @@ function partsOfPage(STILL) {
       aboveRows = above;
       stood = standing();
       return stood.size;
-      return stood.size;
     },
     /** What stands higher or lower at rest than it did then: a way there may be even, and still be
      * one that nobody asked for. */
