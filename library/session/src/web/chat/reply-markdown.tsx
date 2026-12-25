@@ -222,8 +222,8 @@ export const ReplyMarkdown = memo(function ReplyMarkdown({
       className="my-3"
       data-reveal={revealAttr}
       onAnimationEnd={(event: AnimationEvent<HTMLDivElement>) => {
-        if (event.target !== event.currentTarget || event.animationName !== "pk-reply-arrival")
-          return;
+        // The reply's own box has one animation, its arrival; its words' are their own elements'.
+        if (event.target !== event.currentTarget) return;
         setBlockRevealed(true);
         writeRowDisclosure(uiCtx, persistKey, true);
       }}
