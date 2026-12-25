@@ -67,7 +67,7 @@ describe("work-group head focus ring (d8 K1-04)", () => {
 
   it("draws a stuck head's ring as an inset outline over its border-image fill", () => {
     const r = rule(".pk-trace-collapsible-trigger")
-    for (const c of ["data-stuck:focus-visible:ring-0", "data-stuck:focus-visible:outline-solid!", "data-stuck:focus-visible:-outline-offset-2", "data-stuck:focus-visible:outline-ring"]) {
+    for (const c of ["data-stuck:focus-visible:ring-0", "data-stuck:focus-visible:outline-solid", "data-stuck:focus-visible:-outline-offset-2", "data-stuck:focus-visible:outline-ring"]) {
       expect(r).toContain(c)
     }
   })
