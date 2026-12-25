@@ -1,9 +1,9 @@
 /**
  * Where the full-page workbench's exit ball rests: one browser preference, shared by every full-page workbench and never carried to the account
  * (lib/install-scope.ts registers the key as this browser's). The value is one JSON object,
- * `{"side":"right","ratio":1}` (`ratio` from 0 at the top of the page to 1 at the bottom: the kit
+ * `{"side":"left","ratio":0.8}` (`ratio` from 0 at the top of the page to 1 at the bottom: the kit
  * `FloatingBall`'s `y`). The ball could be put away once, and a value stored then also says
- * `tucked`: that is not read, as the ball is the way out and always in sight. Reading falls back to the corner on anything unusable, and
+ * `tucked`: that is not read, as the ball is the way out and always in sight. Reading falls back to its first place on anything unusable, and
  * neither reading nor writing ever throws: blocked or full storage only costs persistence.
  */
 /** Which edge the ball rests on, and how far down (0 top, 1 bottom). */
@@ -23,8 +23,11 @@ function coerceFloatingBallPlacement(value: unknown): FloatingBallPlacement | nu
 
 export const EXIT_BALL_KEY = "penguin.workbench.exitBall";
 
-/** The bottom-right corner, where the text button used to be. */
-export const DEFAULT_EXIT_BALL: FloatingBallPlacement = { side: "right", ratio: 1 };
+/**
+ * Low on the left edge. An app has its settings and the send button of its message box on the
+ * right, and in a narrow window that box fills the bottom from edge to edge.
+ */
+export const DEFAULT_EXIT_BALL: FloatingBallPlacement = { side: "left", ratio: 0.8 };
 
 /** The storage the ball reads and writes — localStorage, or a stub in tests. */
 export type ExitBallStorage = Pick<Storage, "getItem" | "setItem">;
@@ -47,7 +50,7 @@ export function parseExitBall(raw: string | null | undefined): FloatingBallPlace
   }
 }
 
-/** The stored placement, or the corner when nothing usable is stored. */
+/** The stored placement, or its first place when nothing usable is stored. */
 export function readExitBall(
   storage: ExitBallStorage | null = defaultStorage(),
 ): FloatingBallPlacement {

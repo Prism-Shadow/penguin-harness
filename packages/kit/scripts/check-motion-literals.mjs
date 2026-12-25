@@ -9,7 +9,8 @@
  *   - a literal curve: `ease-[cubic-bezier(…)]`, `ease-[linear(…)]`, or `cubic-bezier(` / `linear(`
  *     anywhere in a component (the curves live in tokens.css);
  *   - a time in a `transition` or `animation` value: `[transition:opacity_200ms…]`,
- *     `transition: opacity 200ms`, `transitionDuration: "200ms"`, `animation: x 1.2s`;
+ *     `transition: opacity 200ms`, `transitionDuration: "200ms"`, `animation: x 1.2s` (`0s`, no wait
+ *     at all in a list of them, is allowed);
  *   - a number in a `motion` transition: `duration: 0.2`, `stiffness: 300`, `damping: 30`,
  *     `mass: 1`, `bounce: 0.2`, `visualDuration: 0.3`, `delay: 0.1` (`duration: 0`, the
  *     reduced-motion transition, is allowed). Use a preset from `spring`;
@@ -36,8 +37,7 @@ const files = [
   "src/styles/style-penguin.css",
 ]
 
-// No time at all (`0s`) is no timing: `duration-0` is fine too.
-const TIME = String.raw`(?!0+m?s)\d*\.?\d+m?s(?![A-Za-z0-9])`
+const TIME = String.raw`(?!0m?s)\d*\.?\d+m?s(?![A-Za-z0-9])`
 const rules = [
   { name: "numeric duration utility", re: /(?<![\w-])duration-(?!0\b)\d+\b/g },
   { name: "literal duration utility", re: new RegExp(String.raw`duration-\[[^\]]*?(?<![A-Za-z0-9.-])${TIME}[^\]]*\]`, "g") },

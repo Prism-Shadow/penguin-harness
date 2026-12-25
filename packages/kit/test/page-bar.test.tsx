@@ -64,6 +64,13 @@ describe("PageBar", () => {
     expect(row().textContent).not.toContain("What each one does")
   })
 
+  it("drags the window only where it is told to", () => {
+    draw(<PageBar><Page /></PageBar>)
+    expect(row().hasAttribute("data-window-drag")).toBe(false)
+    draw(<PageBar windowDrag><Page /></PageBar>)
+    expect(row().hasAttribute("data-window-drag")).toBe(true)
+  })
+
   it("keeps a page that is out of sight, and mounts one that starts there", () => {
     const at = (mode: "visible" | "hidden") =>
       draw(<Activity mode={mode}><PageBar><Page /></PageBar></Activity>)

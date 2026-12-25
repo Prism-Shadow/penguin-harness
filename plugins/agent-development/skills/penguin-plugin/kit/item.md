@@ -8,9 +8,9 @@ Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `Item
 
 - **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`
 - **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
-- **ItemMedia** `variant?: "default" | "icon" | "image"`
+- **ItemMedia** `variant?: "default" | "icon" | "image"`, `align?: "center"`
 - **ItemActions** `beside?: boolean`
-- **ItemGroup** `variant?: "default" | "outline"`
+- **ItemGroup** `variant?: "default" | "outline"`, `flush?: boolean`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
 - **ItemTitle** `lines?: 1 | 2`
 

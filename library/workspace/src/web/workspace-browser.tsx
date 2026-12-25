@@ -72,10 +72,10 @@ import {
 
 import {
   Button,
+  CoveredPane,
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
-  CoveredPane,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,

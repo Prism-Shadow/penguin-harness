@@ -43,6 +43,7 @@ import {
   useEscapeLeaves,
   type SettingsCategoryKey,
   type SettingsPageKey,
+  windowDrag,
 } from "@prismshadow/penguin-web/internal";
 import { SettingsNavigationProvider, type SettingsNavigation } from "./settings-navigation";
 import { useSettingsModel, type SettingsModel } from "./settings-model";
@@ -258,6 +259,7 @@ function SettingsFrame({
             of it only drags. */}
         <div
           data-top-row="blank"
+          {...windowDrag()}
           className="group/bar @container/bar flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup

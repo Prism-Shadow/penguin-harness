@@ -33,6 +33,7 @@ import {
   MotionItem,
   SidebarMenuButton,
   SidebarMenuItem,
+  SortableDropLine,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -276,15 +277,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           className={cn(draggable && "cursor-grab", gone && "opacity-50")}
         >
           {/* The drop line: the edge a dragged row would land on. */}
-          {dropEdge !== null && (
-            <span
-              aria-hidden
-              className={cn(
-                "pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary",
-                dropEdge === "above" ? "-top-px" : "-bottom-px",
-              )}
-            />
-          )}
+          {dropEdge !== null && <SortableDropLine edge={dropEdge} />}
           <ContextMenuTrigger
             render={
               <SidebarMenuButton

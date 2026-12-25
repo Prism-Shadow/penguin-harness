@@ -558,6 +558,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "The composer switches a Session has on (hook package names), keyed by user and Session id: a new root has no such Session.",
   },
   {
+    kind: "family",
+    key: "penguin.libraryModes.",
+    scope: "install",
+    why: "The composer modes a server's library was last seen holding, per machine id: what the + menu lists until that server answers.",
+  },
+  {
     kind: "exact",
     key: "penguin.prefsImported",
     scope: "install",

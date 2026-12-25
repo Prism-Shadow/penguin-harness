@@ -16,20 +16,24 @@ const ItemGroupContext = React.createContext(false)
 /**
  * A list of Items. `variant="outline"` is one frame round the list with a rule between its rows,
  * for a section's list or for names listed in a dialog. Give it a `max-h-*` class and a long one
- * scrolls inside its frame.
+ * scrolls inside its frame. `flush`: with no frame, its icons and words stand on the edge of the
+ * heading above.
  */
 function ItemGroup({
   className,
   variant = "default",
+  flush = false,
   ...props
-}: React.ComponentProps<"div"> & { variant?: "default" | "outline" }) {
+}: React.ComponentProps<"div"> & { variant?: "default" | "outline"; flush?: boolean }) {
   return (
     <ItemGroupContext.Provider value={true}>
       <div
         role="list"
         data-slot="item-group"
+        data-flush={flush ? "" : undefined}
         className={cn(
-          "pk-item-group group/item-group flex w-full flex-col",
+          "pk-item-group group/item-group flex flex-col",
+          !flush && "w-full",
           variant === "outline" && "pk-item-group-variant-outline",
           className
         )}
@@ -205,11 +209,17 @@ const itemMediaVariants = cva(
 function ItemMedia({
   className,
   variant = "default",
+  align,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemMediaVariants>) {
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof itemMediaVariants> & {
+    /** In a row with a description it stands at the title's height; `"center"` keeps it in the middle, for a row whose description is its only line. */
+    align?: "center"
+  }) {
   return (
     <div
       data-slot="item-media"
+      data-align={align}
       data-variant={variant}
       className={cn(itemMediaVariants({ variant, className }))}
       {...props}

@@ -8,6 +8,7 @@ import remarkMath from "remark-math"
 import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly"
 import { type VariantProps } from "class-variance-authority"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
+import { beginsWith } from "../lib/begins-with"
 import { keepPictureSize, pictureAhead, pictureSize, placeOf, sizeOf, type PictureSize } from "../lib/picture-size"
 import { useNearViewport } from "../lib/scroll"
 import { cn } from "../lib/utils"
@@ -26,7 +27,7 @@ import {
   CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockHeader,
-  CodeBlockLine,
+  CodeBlockLines,
   CodeBlockTitle,
 } from "./code-block"
 import { useKitStrings } from "./kit-provider"
@@ -251,9 +252,6 @@ function textOf(children: unknown): string {
   return ""
 }
 
-/** A line that has not changed is not drawn again while its block grows. */
-const MarkdownCodeLine = React.memo(CodeBlockLine)
-
 function MarkdownCode({
   code,
   language,
@@ -275,9 +273,7 @@ function MarkdownCode({
         </CodeBlockActions>
       </CodeBlockHeader>
       <CodeBlockContent>
-        {lines.map((line, index) => (
-          <MarkdownCodeLine key={index}>{line}</MarkdownCodeLine>
-        ))}
+        <CodeBlockLines lines={lines} />
       </CodeBlockContent>
     </CodeBlock>
   )
@@ -535,6 +531,21 @@ function isFenceClosingLine(line: string, char: string, minLen: number, inList: 
 }
 
 /**
+ * Where the last split stood before its last line, inside an open fence: a long code block being
+ * written is split on from there.
+ */
+let openSplit: {
+  before: string
+  blocks: [number, number][]
+  blockStart: number
+  blockEnd: number
+  inList: boolean
+  fenceChar: string
+  fenceLen: number
+  fenceInList: boolean
+} | null = null
+
+/**
  * A top-level split of the source into blocks: paragraphs, lists, fences, tables. A message that
  * streams re-renders only its last block, so a long reply costs the same per delta as a short one.
  * Fences, `$$` / `\[...\]` display math, and CommonMark HTML type 1-5 blocks are never split; a
@@ -544,15 +555,19 @@ function isFenceClosingLine(line: string, char: string, minLen: number, inList: 
  * anywhere in it.
  */
 function splitBlocks(source: string): [number, number][] {
-  const lines = source.split("\n")
-  const blocks: [number, number][] = []
+  const goesOn = openSplit && beginsWith(source, openSplit.before) ? openSplit : null
+  const from = goesOn?.before.length ?? 0
+  const lines = source.slice(from).split("\n")
+  const blocks: [number, number][] = goesOn ? [...goesOn.blocks] : []
   const stripCr = (line: string) => (line.endsWith("\r") ? line.slice(0, -1) : line)
-  let blockStart = -1
-  let blockEnd = 0
-  let inList = false
-  let fenceChar = ""
-  let fenceLen = 0
-  let fenceInList = false
+  let { blockStart, blockEnd, inList, fenceChar, fenceLen, fenceInList } = goesOn ?? {
+    blockStart: -1,
+    blockEnd: 0,
+    inList: false,
+    fenceChar: "",
+    fenceLen: 0,
+    fenceInList: false,
+  }
   let closingMath: "$$" | "\\]" | null = null
 
   const flush = () => {
@@ -566,7 +581,11 @@ function splitBlocks(source: string): [number, number][] {
     inList = false
   }
 
-  for (let i = 0, offset = 0; i < lines.length; i++) {
+  for (let i = 0, offset = from; i < lines.length; i++) {
+    if (i === lines.length - 1 && fenceChar) {
+      const before = source.slice(0, offset)
+      openSplit = { before, blocks: [...blocks], blockStart, blockEnd, inList, fenceChar, fenceLen, fenceInList }
+    }
     const line = lines[i]!
     const cleanLine = stripCr(line)
     const lineEnd = offset + line.length
@@ -627,6 +646,9 @@ function splitBlocks(source: string): [number, number][] {
   return blocks
 }
 
+/** The last fence cut that was still open, and where its last line begins. */
+let openFence: { source: string; from: number; line: number } | null = null
+
 const FENCE_LINE = /^(`{3,}|~{3,})([^\n]*)\n/
 
 /**
@@ -637,24 +659,30 @@ const FENCE_LINE = /^(`{3,}|~{3,})([^\n]*)\n/
  */
 function cutFence(source: string) {
   const [first = "", fence = "", info = ""] = FENCE_LINE.exec(source) ?? []
+  if (!first || (fence[0] === "`" && info.includes("`"))) return null
+  // Nothing was found in the lines before `from`: a fence being written is searched on from there.
+  const { from, line } =
+    openFence && beginsWith(source, openFence.source) ? openFence : { from: first.length, line: 2 }
+  const rest = source.slice(from)
   // The last two end a line for the search below, not for Markdown.
-  if (!first || (fence[0] === "`" && info.includes("`")) || /[\r\0\u2028\u2029]/.test(source)) return null
-  const rest = source.slice(first.length)
+  if (/[\r\0\u2028\u2029]/.test(rest) || (from === first.length && /[\r\0\u2028\u2029]/.test(first))) return null
   const close = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`, "m").exec(rest)
   // What follows a closed fence is Markdown again.
   if (close && close.index + close[0].length < rest.length) return null
-  const code = rest.slice(0, close?.index).replace(/\n$/, "")
-  return code ? { short: `${first}x${close ? `\n${close[0]}` : ""}`, code } : null
+  const lines = line + rest.split("\n").length - 1
+  if (!close) openFence = { source, from: source.lastIndexOf("\n") + 1, line: lines }
+  const code = source.slice(first.length, close ? from + close.index : undefined).replace(/\n$/, "")
+  return code ? { short: `${first}x${close ? `\n${close[0]}` : ""}`, code, lines } : null
 }
 
-function restoreCode({ source, code }: { source: string; code: string }) {
+function restoreCode({ source, code, lines }: { source: string; code: string; lines: number }) {
   return (tree: MdNode, file: { value: unknown }) => {
     const node = tree.children?.[0]
     if (!node) return
     file.value = source
     node.value = code
     const at = source.lastIndexOf("\n") + 1
-    const end = { line: source.split("\n").length, column: source.length - at + 1, offset: source.length }
+    const end = { line: lines, column: source.length - at + 1, offset: source.length }
     for (const { position } of [tree, node]) if (position) position.end = { ...end }
   }
 }
@@ -754,7 +782,7 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
   )
   const cut = cutFence(source)
   const content = ReactMarkdown({
-    remarkPlugins: cut ? [[restoreCode, { source, code: cut.code }], ...remarkPlugins] : remarkPlugins,
+    remarkPlugins: cut ? [[restoreCode, { source, code: cut.code, lines: cut.lines }], ...remarkPlugins] : remarkPlugins,
     rehypePlugins: mergedRehype,
     components,
     children: cut ? cut.short : source,

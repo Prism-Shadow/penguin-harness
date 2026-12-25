@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:274fadf05d7b */}
+{/* en: sha256:fe4e67c9e256 */}
 
 <ComponentPreview
   name="code-block-demo"
@@ -407,6 +407,14 @@ const complete = index < parts.length - 1
 | 属性 | 类型 | 默认值 | 说明 |
 | ----------- | -------- | ------- | ---------------------------------------- |
 | `className` | `string` | - | 加到标记上的额外类名。 |
+
+### CodeBlockLines \{#codeblocklines\}
+
+大量的行，每 100 行一组。代码还在写时只重画最后一组，浏览器会跳过不在视野里的组。显示行号或自动换行时，每一行都会排版。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------- | ------------------- | ------- | ---------------------------------------------------------------------- |
+| `lines` | `React.ReactNode[]` | - | 每行一个节点。没有变化的行必须是同一个节点。 |
 
 ### CodeBlockFooter \{#codeblockfooter\}
 

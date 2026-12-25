@@ -254,6 +254,80 @@ function CodeBlockLine({
   )
 }
 
+/** How many lines share a group. */
+const GROUP = 100
+const WIDE = /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}/gu
+
+function textOf(node: React.ReactNode): string {
+  if (Array.isArray(node)) return node.map(textOf).join("")
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return textOf(node.props.children)
+  return node === null || node === undefined || typeof node === "boolean" ? "" : String(node)
+}
+
+/** The columns a line takes: a tab goes on to the next eighth, a wide character takes two. */
+function columnsOf(line: React.ReactNode) {
+  let columns = 0
+  textOf(line).split("\t").forEach((part, index) => {
+    if (index) columns += 8 - (columns % 8)
+    columns += part.length + (part.match(WIDE)?.filter((char) => char.length === 1).length ?? 0)
+  })
+  return columns
+}
+
+interface CodeRangeProps {
+  lines: readonly React.ReactNode[]
+  start: number
+}
+
+/** Whether the `size` lines from `start` on are the ones drawn before. */
+function isSameRange(size: number) {
+  return (before: CodeRangeProps, after: CodeRangeProps) => {
+    const end = Math.min(after.lines.length, after.start + size)
+    if (Math.min(before.lines.length, after.start + size) !== end) return false
+    for (let i = after.start; i < end; i++) if (before.lines[i] !== after.lines[i]) return false
+    return true
+  }
+}
+
+function startsOf(from: number, to: number, size: number) {
+  return Array.from({ length: Math.ceil((to - from) / size) }, (_, index) => from + index * size)
+}
+
+const CodeGroup = React.memo(function CodeGroup({ lines, start }: CodeRangeProps) {
+  const own = lines.slice(start, start + GROUP)
+  const columns = own.reduce<number>((most, line) => Math.max(most, columnsOf(line)), 0)
+  return (
+    <span
+      data-slot="code-block-group"
+      className="pk-code-block-group block [content-visibility:auto] in-data-numbered:contents in-data-wrap:contents"
+      style={{ containIntrinsicSize: `auto ${columns}ch auto ${own.length}lh` }}
+    >
+      {own.map((line, index) => (
+        <CodeGroupLine key={index}>{line}</CodeGroupLine>
+      ))}
+    </span>
+  )
+}, isSameRange(GROUP))
+
+/** Ten groups: for each part it skips, React goes up through all that is around it. */
+const CodeGroups = React.memo(function CodeGroups({ lines, start }: CodeRangeProps) {
+  return startsOf(start, Math.min(lines.length, start + 10 * GROUP), GROUP).map((from) => (
+    <CodeGroup key={from} lines={lines} start={from} />
+  ))
+}, isSameRange(10 * GROUP))
+
+/**
+ * Many lines, in groups. While a long code is written only its last group is drawn again, and the
+ * browser skips the groups out of view. Each of those holds its place: its lines' height, and the
+ * width of its longest line, so the block scrolls as far sideways as before.
+ */
+function CodeBlockLines({ lines }: { lines: readonly React.ReactNode[] }) {
+  return startsOf(0, lines.length, 10 * GROUP).map((start) => <CodeGroups key={start} lines={lines} start={start} />)
+}
+
+/** A line that has not changed is not drawn again while its group grows. */
+const CodeGroupLine = React.memo(CodeBlockLine)
+
 function CodeBlockFooter(allProps: React.ComponentProps<"div">) {
   const { className, ref, ...props } = allProps
   const localRef = React.useRef<HTMLDivElement>(null)
@@ -287,6 +361,7 @@ export {
   CodeBlockCopyButton,
   CodeBlockContent,
   CodeBlockLine,
+  CodeBlockLines,
   CodeBlockFooter,
   CodeBlockMark,
   codeBlockVariants,

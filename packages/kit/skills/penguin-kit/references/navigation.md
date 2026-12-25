@@ -798,6 +798,7 @@ A list of places and the chosen one beside it, or one of the two on a narrow pag
 ### Usage
 
 ```tsx
+import * as React from "react"
 import {
   ListDetail,
   ListDetailBack,
@@ -807,13 +808,21 @@ import {
 ```
 
 ```tsx
-<ListDetail open={open} onOpenChange={setOpen}>
-  <ListDetailList aria-label="Providers">…</ListDetailList>
-  <ListDetailContent>
-    <ListDetailBack>Providers</ListDetailBack>
-    …
-  </ListDetailContent>
-</ListDetail>
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* Choosing a row also calls setOpen(true). */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
 ```
 
 ### Composition
@@ -846,9 +855,9 @@ import { Button, CoveredPane } from "@prismshadow/penguin-kit"
 ```tsx fragment
 <CoveredPane
   className="h-64"
-  cover={offline ? <Button variant="outline">Reconnect</Button> : null}
+  cover={<Button variant="outline">Reconnect</Button>}
 >
-  <Terminal />
+  <p>3 files changed.</p>
 </CoveredPane>
 ```
 

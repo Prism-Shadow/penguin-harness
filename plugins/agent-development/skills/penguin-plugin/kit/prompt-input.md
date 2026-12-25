@@ -2,11 +2,12 @@
 
 A message field with attachments and a toolbar, whose send button turns into stop.
 
-Import from `@prismshadow/penguin-kit`: `PromptInput`, `PromptInputDock`, `PromptInputDetails`, `PromptInputDetailsHint`, `PromptInputExpand`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`.
+Import from `@prismshadow/penguin-kit`: `PromptInput`, `PromptInputCover`, `PromptInputDock`, `PromptInputDetails`, `PromptInputDetailsHint`, `PromptInputExpand`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`.
 
 ## Props
 
 - **PromptInput** `variant?: "filled" | "raised"`, `inline?: boolean`, `expanded?: boolean`, `defaultExpanded?: boolean`, `onExpandedChange?: (expanded: boolean) => void`, `globalDrop?: boolean`, `defaultFiles?: File[]`, `defaultHasText?: boolean`, `onSubmit?: (message: PromptInputMessage) => boolean | void | Promise<boolean | void>`, `accept?: string`, `multiple?: boolean`, `maxFiles?: number`, `onFilesRejected?: (files: File[]) => void`
+- **PromptInputCover** `cover?`, `returnFocus?: () => HTMLElement | null | undefined`
 - **PromptInputDetailsHint** `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`
 - **PromptInputExpand** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
 - **PromptInputTextarea** `hints?: readonly string[]`, `sends?: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean`

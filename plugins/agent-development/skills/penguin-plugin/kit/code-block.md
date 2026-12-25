@@ -2,7 +2,7 @@
 
 Code, terminal output or a diff, with an optional header, line numbers and copy button.
 
-Import from `@prismshadow/penguin-kit`: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockFooter`, `CodeBlockMark`, `codeBlockVariants`, `codeBlockLineVariants`.
+Import from `@prismshadow/penguin-kit`: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockLines`, `CodeBlockFooter`, `CodeBlockMark`, `codeBlockVariants`, `codeBlockLineVariants`.
 
 ## Props
 
@@ -10,6 +10,7 @@ Import from `@prismshadow/penguin-kit`: `CodeBlock`, `CodeBlockHeader`, `CodeBlo
 - **CodeBlockCopyButton** `focusableWhenDisabled?: boolean`, `value: readonly string[] & string | string`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
 - **CodeBlockContent** `wrap?: boolean`, `lineNumbers?: boolean`, `startLine?: number`
 - **CodeBlockLine** `variant?: "added" | "default" | "highlighted" | "removed"`
+- **CodeBlockLines** `lines: readonly ReactNode[]`
 
 ## Usage
 

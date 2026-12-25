@@ -14,7 +14,7 @@
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 
 /** Whether a cover slot was handed something to show. */
-export function hasCover(cover: ReactNode): boolean {
+function hasCover(cover: ReactNode): boolean {
   return cover !== undefined && cover !== null && cover !== false;
 }
 

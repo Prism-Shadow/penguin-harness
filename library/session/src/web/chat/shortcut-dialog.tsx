@@ -144,7 +144,7 @@ export function ShortcutDialog({
               maxLength={SHORTCUT_PROMPT_MAX}
               aria-invalid={promptError !== null || undefined}
               onChange={(e) => form.patch({ prompt: e.target.value })}
-              className="max-h-[50vh]"
+              className="max-h-80"
             />
             {promptError !== null ? (
               <FieldError>{promptError}</FieldError>
