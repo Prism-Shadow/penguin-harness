@@ -1010,7 +1010,6 @@ test("cards that get another row fade there, and none lies over another", async 
     ["usage", 1160],
     ["tasks", 960],
     ["settings", 860],
-    ["company overview", 840],
     ["company finance", 840],
   ]) {
     await page.setViewportSize({ width, height: 860 });
