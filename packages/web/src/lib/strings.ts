@@ -1774,6 +1774,8 @@ export const zh = {
     searchAgents: "搜索 Agent",
 
     reload: "重新加载",
+    /** An Agent changed the page while it holds words that aren't saved. */
+    newPageVersion: "页面有新版本",
     /**
      * 「用 AI 修复」's prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -2516,7 +2518,8 @@ export const zh = {
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "登出？",
-    logoutConfirmBody: "将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",

@@ -124,6 +124,118 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     expect(sound.out).toContain("Nothing found in the states it was seen in.");
   });
 
+  const CARDS = `.card{box-sizing:border-box;width:300px;max-width:100%;padding:12px;border:1px solid #888;border-radius:8px}
+    .scroll{overflow-x:auto} th,td{padding:6px 10px;text-align:left} .n{text-align:right;white-space:nowrap}
+    .low{height:60px} .cut{height:46px;overflow:hidden} .on{position:absolute;top:10px} button:focus-visible,[tabindex]:focus-visible{outline:2px solid #06c}`;
+  const LONG =
+    "Three lines of text stand here, and the box that they are in has a fixed height that is good for one and a half of them.";
+  /** An order's table: the longest name in one column, and the total under the last. */
+  const order = (item: string, sum: string) =>
+    `<div class="card scroll" style="width:460px"><table><thead><tr><th>Item<th class="n">Count<th class="n">Amount</thead>
+     <tbody><tr><td>Chair<td class="n">3<td class="n">$389.70<tr><td>${item}<td class="n">12<td class="n">$1,219.00</tbody>
+     <tfoot><tr><th>Total<td class="n" colspan="2">${sum}</tfoot></table></div>`;
+
+  // One page for each way in which a text goes missing, none of which moves the page's own edge.
+  it.each([
+    [
+      "a total behind a sideways scroll",
+      order("ErgonomicMeshOfficeChairWithHeadrestForTheHarbour", "$1,608.70"),
+      /<td\.n> “\$1,608\.70” is a total, and .* of it is out of sight/,
+    ],
+    [
+      "columns that one long name pushes out",
+      `<div class="scroll" style="width:560px;max-width:100%"><table><tr><th>Name<th>Date<th>State
+       <tr><td style="white-space:nowrap">A very long name of a harbour, with its pier and its lamp and its keeper<td class="n">2026-12-25<td>Open
+       <tr><td>Short<td class="n">2026-12-24<td>Closed</table></div>`,
+      /<table>.*last columns are out of sight, though it would fit: the column “Name” takes \d+ px/,
+    ],
+    [
+      "a sentence that never wraps",
+      `<div class="card scroll"><p style="white-space:nowrap">A sentence that is a good deal longer than its card, and does not wrap</p></div>`,
+      /<p> “A sentence.*is one line of \d+ px in a box of \d+ px/,
+    ],
+    [
+      "a word that leaves its card at the side",
+      `<div class="card"><p style="width:260px">HarbourMasterOfficeReference20261225</p></div>`,
+      /<p> “HarbourMaster.*reaches \d+ px out of the box it stands in, <div\.card>/,
+    ],
+    [
+      "the same inside a portal's wrapper, which has no height",
+      `<div style="position:absolute;top:90px;left:24px;width:80%"><div class="card" style="position:absolute"><p style="width:260px">HarbourMasterOfficeReference20261225</p></div></div>`,
+      /<p> “HarbourMaster.*reaches \d+ px out of the box/,
+    ],
+    [
+      "text under its card's lower edge",
+      `<div class="card low"><p>${LONG}</p></div>`,
+      /<p> “Three lines.*reaches \d+ px at the bottom out of the box/,
+    ],
+    [
+      "lines that a low box cuts off",
+      `<div class="card cut"><p style="margin:0">${LONG}</p></div>`,
+      /<p> “Three lines.*loses (its last lines|part of a line)/,
+    ],
+    [
+      "a cell that cuts its own text, inside a box that scrolls",
+      `<div class="scroll" style="width:300px"><div style="width:600px"><div class="cell" style="width:120px;overflow:hidden;white-space:nowrap">Name of a harbour, too long</div></div></div>`,
+      /<div\.cell>.*is cut \d+ px short/,
+    ],
+    [
+      "a text over another one, below the first window",
+      `<div style="height:1200px"></div><div style="position:relative;height:60px"><span class="on">Total of the order</span><span class="on" style="left:80px">$1,219.00</span></div>`,
+      /<span\.on> “Total of the order” and <span\.on> “\$1,219\.00” lie over each other/,
+    ],
+  ])("names %s", async (_, body, fault) => {
+    const { out } = await look(["--url", page(`<h1>Stock</h1>${body}`, CARDS)]);
+    const lines = out.split("\n").filter((line) => /^\d+\. /.test(line));
+    expect(lines, out).toEqual([expect.stringMatching(fault)]);
+    // On a phone a table may slide, as long as its total is in sight.
+    expect(lines[0]).toMatch(
+      body.includes("<table") && !body.includes("Total")
+        ? /^1\. \[wide; low;/
+        : /^1\. \[wide; narrow;/,
+    );
+  });
+
+  it("leaves what scrolls, shortens, folds or lies over something on purpose", async () => {
+    const column = (i: number) => `<td style="white-space:nowrap">${i % 3 ? `Words ${i}` : i * 10}`;
+    const wide = Array.from({ length: 24 }, (_, i) => column(i)).join("");
+    const months = Array.from({ length: 6 }, (_, i) => `<td class="n">1,2${i}0.00`).join("");
+    const at = (left: number, top: number, ground: string) =>
+      `position:absolute;left:${left}px;top:${top}px;width:240px;height:90px;padding:24px 16px;color:#fff;background:${ground}`;
+    const sound = [
+      // A sum under every column, and a name that only begins with the word.
+      `<div class="scroll" style="width:300px"><table><tr><td>Tea${months}<tr><td>Rope${months}<tr><td>Total${months}</table></div>`,
+      `<div class="scroll" style="width:200px"><table><tr><td class="n">TotalEnergies<td class="n">€61.20<td class="n">1.2%</table></div>`,
+      `<div style="position:relative;height:120px"><div style="${at(0, 0, "linear-gradient(#246,#357)")}">Everyday account 4412</div><div style="${at(10, 8, "linear-gradient(#642,#753)")}">Savings account 9920</div></div>`,
+      `<div class="card cut" style="padding:0"><div style="width:520px;padding:20px;transform:scale(0.5);transform-origin:0 0"><h2>Report</h2><p>${LONG}</p><p>${LONG}</p></div></div>`,
+      `<div class="card cut" style="position:relative"><p style="margin:0">${LONG}</p><div style="position:absolute;inset:auto 0 0;height:40px;background:linear-gradient(transparent,#fff)"></div></div>`,
+      `<div class="card scroll" style="font-family:monospace;white-space:nowrap"><div>2026-12-25 10:00 server request finished path=/api/orders status=200</div></div>`,
+      `<div style="display:grid;grid-template-columns:repeat(12,1fr);max-width:320px"><div style="grid-column:3/5;height:24px;background:#cde;white-space:nowrap">Design of the pier</div></div>`,
+      `<div style="width:300px;max-width:100%;box-sizing:border-box;height:28px;padding:3px;background:#eee"><div style="width:64px;height:22px;background:#9cf;white-space:nowrap">Storage, 12 of 64 GB</div></div>`,
+      `<div style="position:relative;height:60px;width:140px"><div style="position:absolute;inset:4px 0 auto;height:28px;overflow:hidden;background:#cde">Meeting with the harbour master about the pier</div></div>`,
+      `<div class="scroll"><table><tr>${wide}<tr>${wide}<tr>${wide}</table></div>`,
+      order("Chair with a headrest", "$1,608.70"),
+      `<div class="scroll" style="display:flex;gap:12px">${`<section class="card" style="flex:none"><h2>Open</h2><p>12 items</p></section>`.repeat(6)}</div>`,
+      `<pre class="card scroll">const value = "a line of code that is a good deal longer than its box";</pre>`,
+      `<div style="width:300px;max-width:100%;height:20px;background:#ddd"><div style="width:60px;height:20px;background:#cde;white-space:nowrap">Harbour master, 12 h</div></div>`,
+      `<div style="position:relative;width:120px"><button>Letters</button><span style="position:absolute;left:62px;top:-9px;padding:0 5px;border-radius:9px;background:#a00;color:#fff;font-size:12px">3</span></div>`,
+      `<div tabindex="0" style="height:200px;overflow:auto"><div style="position:sticky;top:0;height:24px;background:#fff">Head of the list</div>${"<p style='margin:0'>A row of the list</p>".repeat(30)}</div>`,
+      `<div class="card"><p style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${LONG}</p></div>`,
+      `<div class="card"><div style="height:44px;overflow:hidden"><p style="margin:0">${LONG}</p></div><button aria-expanded="false">Show all</button></div>`,
+      `<p>So<span style="position:absolute;width:1px;height:1px;overflow:hidden">${"<b>".repeat(8)}cosine, for a screen reader${"</b>".repeat(8)}</span> it is.</p>`,
+      `<h2 style="margin:0;line-height:1">A heading</h2><p style="margin:-3px 0 0;line-height:1.1">And the line under it</p>`,
+    ];
+    const seen = await look(["--url", page(`<h1>Stock</h1>${sound.join("")}`, CARDS)]);
+    expect(seen.out).toContain("Nothing found in the states it was seen in.");
+  });
+
+  it("doesn't take a faint watermark for a text over another one", async () => {
+    const body = `<div class="card" style="position:relative"><span style="position:absolute;top:4px;font-size:40px;opacity:0.06">DRAFT</span><p style="position:relative">Invoice for the harbour</p></div>`;
+    const { out } = await look(["--url", page(`<h1>Stock</h1>${body}`, CARDS)]);
+    expect(out).toContain("Looked at");
+    expect(out).not.toContain("[text-over-text]");
+  });
+
   it("runs the script it is given first, and waits for it", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {
