@@ -3,7 +3,7 @@
 - **Date:** 2026-12-26
 - **Type:** feature
 - **Scope:** `packages/ui`, `packages/floe`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2539](https://github.com/Prism-Shadow/penguin-harness/pull/2539)
 
 [English](2026-12-26-rsi-loop-card-words.md)
 
