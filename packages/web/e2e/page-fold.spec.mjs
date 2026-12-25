@@ -649,7 +649,8 @@ test("a panel that has just made room for the sidebar comes back from the edge",
 /**
  * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms, and tells
  * of each frame, as it was painted, where the card's edge stood, the panel's first tab and what its
- * body shows first, and whether the tab is seen there.
+ * body shows first, whether the tab is seen there, and where the panel and the last button of its
+ * header ended.
  */
 const foldBesideGrown = (page, side, turnAt) =>
   page.evaluate(
@@ -657,10 +658,12 @@ const foldBesideGrown = (page, side, turnAt) =>
       const dock = document.querySelector(`.pk-dock[data-side="${side}"]`);
       const shown = (el) => el.getClientRects().length > 0;
       const app = document.querySelector('[data-pane="right"] h1');
-      const [card, tab, body] = [
+      const [card, tab, body, box, last] = [
         document.querySelector(".shell-card"),
         dock.querySelector('[data-testid="dock-tab"]'),
         app ?? [...dock.querySelectorAll("[data-dock-body] button")].find(shown),
+        dock.querySelector("[data-dock-content]"),
+        [...dock.querySelectorAll('[data-slot="dock-header"] button')].findLast(shown),
       ];
       const press = () => document.querySelector('[data-slot="window-nav"] button').click();
       const frames = [];
@@ -669,12 +672,19 @@ const foldBesideGrown = (page, side, turnAt) =>
       const read = () => {
         const painted = new IntersectionObserver((entries) => {
           painted.disconnect();
-          const x = (el) => entries.find(({ target }) => target === el).boundingClientRect.x;
-          const at = tab.getBoundingClientRect();
-          const top = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
-          frames.push({ card: x(card), tab: x(tab), body: x(body), seen: tab.contains(top) });
+          const at = (el) => entries.find(({ target }) => target === el).boundingClientRect;
+          const { x, y, width, height } = tab.getBoundingClientRect();
+          const top = document.elementFromPoint(x + width / 2, y + height / 2);
+          frames.push({
+            card: at(card).x,
+            tab: at(tab).x,
+            body: at(body).x,
+            seen: tab.contains(top),
+            boxEnd: at(box).right,
+            lastEnd: at(last).right,
+          });
         });
-        for (const el of [card, tab, body]) painted.observe(el);
+        for (const el of [card, tab, body, box, last]) painted.observe(el);
       };
       read();
       await new Promise(requestAnimationFrame);
@@ -744,6 +754,8 @@ for (const [name, side, pick] of [
         tab: expect.closeTo(rest.tab, 0),
         body: expect.closeTo(rest.body, 0),
         seen: true,
+        boxEnd: expect.closeTo(1440, 0),
+        lastEnd: expect.closeTo(rest.lastEnd, 0),
       });
       // From the first frame to the last: no strip of nothing between them, nothing over the sidebar.
       const off = frames.map((frame) => frame.body - bodyAt(frame));
@@ -751,6 +763,16 @@ for (const [name, side, pick] of [
         .soft(
           off.filter((px) => Math.abs(px) > 1),
           `${way}: the body is off the edge, in px`,
+        )
+        .toEqual([]);
+      // Its far side is the window's: nothing of the page under it shows there.
+      expect
+        .soft(
+          frames.filter(
+            ({ boxEnd, lastEnd }) =>
+              Math.abs(boxEnd - 1440) > 1 || Math.abs(lastEnd - open.lastEnd) > 1,
+          ),
+          `${way}: the panel ends short of the window's end`,
         )
         .toEqual([]);
       // The tab is the window's top row: it goes with the edge itself, to the end of the buttons.

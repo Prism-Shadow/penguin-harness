@@ -66,8 +66,6 @@ const MEASURES = '.pk-dock[data-state="open"]';
 /** And a document its table of contents, once the pane it is in has measured itself; and a dock in
  * full screen the place of the app that lies over it (session-app-dock.tsx). */
 const MEASURES_LAST = '[data-slot="document-reader"], [data-fullscreen="full"] [aria-owns]';
-/** The page of an app over a dock. */
-const OVER_DOCK = '[data-pane="right"] [data-slot="page-bar-content"]';
 /** What stands in a row that says less as it gets narrower. The row takes its final words at once,
  * and an item that got longer or shorter by them opens or closes with the edge, as a box one sees. */
 const WORDS = '[data-slot="prompt-input-details"] > *';
@@ -402,9 +400,8 @@ function compare(
     if (inside) {
       let away: HTMLElement[] = [];
       let last = el;
-      // What covers the page can hold as much as a page does: it is laid out once.
-      const covers = el.matches(GROWN) || (grown !== undefined && el.matches(OVER_DOCK));
-      const within = live && !covers && !el.matches(TRANSCRIPT) && !tables.has(el);
+      // A dock in full screen can hold as much as a page does: it is laid out once.
+      const within = live && el !== grown && !el.matches(TRANSCRIPT) && !tables.has(el);
       for (const part of partsOf(el)) {
         const found = visit(part, x, y, within);
         if (found !== null) {
@@ -672,7 +669,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     const boxes = found.cutters.map(({ el }) => {
       const { paddingInlineStart, marginInlineStart, marginInlineEnd } = getComputedStyle(el);
       const margins = parseFloat(marginInlineStart) + parseFloat(marginInlineEnd);
-      return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px` };
+      // A dock in full screen has its width inline, which the stylesheet's would not change.
+      const wide = el.matches(GROWN) ? el.getBoundingClientRect().width : null;
+      return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px`, wide };
     });
     const own = found.moves.map(({ el, more = 0, round }) => ({
       way: ownWay(el),
@@ -729,7 +728,8 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         clipPath: `inset(-100vh -100vw -100vh ${Math.abs(back) * fold}px)`,
       }));
     found.cutters.forEach(({ el, back }, i) => {
-      const { inset, margin, over } = boxes[i]!;
+      const { inset, margin, over, wide } = boxes[i]!;
+      if (wide !== null) el.style.minWidth = `${wide + back}px`;
       el.style.setProperty("--fold-inset", inset);
       // A box that runs over its page's gutter goes on doing so.
       el.style.setProperty("--fold-margin", margin);
@@ -832,6 +832,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         el.style.removeProperty("--fold-margin");
         el.style.removeProperty("--fold-over");
         el.style.removeProperty("--fold-back");
+        if (el.matches("[data-dock-content]")) el.style.removeProperty("min-width");
       }
     },
   };
