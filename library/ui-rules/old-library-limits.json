@@ -1,8 +1,6 @@
 {
-  "ActivityDisplayMode": 1,
   "ClipboardWriterProvider": 1,
   "CodeHighlighterProvider": 1,
-  "DEFAULT_ACTIVITY_DISPLAY_MODE": 1,
   "ToastAction": 1,
   "ToastItem": 1,
   "UiStrings": 1,
@@ -33,7 +31,6 @@
   "useClipboardWriter": 1,
   "useFormDraft": 31,
   "useGuardedClose": 28,
-  "useMicrophoneLevels": 1,
   "useSaving": 8,
   "useUnsavedChanges": 7,
   "useUnsavedPrompt": 1,
