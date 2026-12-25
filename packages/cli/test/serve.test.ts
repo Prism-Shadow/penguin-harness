@@ -73,7 +73,7 @@ describe("registerServerCommand / registerWebCommand (command registration)", ()
     registerServerCommand(server, t);
     const web = program.command("web");
     registerWebCommand(web, t);
-    expect(server.options.map((o) => o.long)).toEqual(["--port", "--host"]);
+    expect(server.options.map((o) => o.long)).toEqual(["--port", "--host", "--bootstrap-stdin"]);
     expect(web.options.map((o) => o.long)).toContain("--no-open");
     expect(web.opts().open).toBe(true);
   });

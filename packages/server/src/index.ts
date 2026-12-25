@@ -8,8 +8,10 @@
  * `await import("@prismshadow/penguin-server")` and nothing else, so main() runs at module
  * scope rather than being exported.
  */
+import type { ServerOptions as HttpsServerOptions } from "node:https";
 import { config as loadDotenv } from "dotenv";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core/runtime-env";
+import type { SysAuthorizer } from "@prismshadow/penguin-library-sys/bootstrap";
 import { resolveListenOptions } from "./hmr/listen-options.js";
 import { bindServer, RootInUse, type BoundServer } from "./hmr/listener.js";
 import { startProgress, type StartProgress } from "./start-progress.js";
@@ -33,8 +35,25 @@ function enforceNodeFloor(): void {
   process.exit(EXIT_NODE_BELOW_FLOOR);
 }
 
+function notifyParent(message: Record<string, unknown>): void {
+  if (typeof process.send !== "function") return;
+  try {
+    process.send(message);
+  } catch {
+    // Parent already disconnected; keep running normally.
+  }
+  try {
+    process.disconnect?.();
+  } catch {
+    // Ignore already-disconnected IPC channel.
+  }
+}
+
 async function bindOrExit(
-  listen: ReturnType<typeof resolveListenOptions>,
+  listen: ReturnType<typeof resolveListenOptions> & {
+    tls?: HttpsServerOptions;
+    authorize?: SysAuthorizer;
+  },
   progress: StartProgress,
 ): Promise<BoundServer> {
   try {
@@ -43,6 +62,7 @@ async function bindOrExit(
   } catch (error) {
     progress.done();
     if (!(error instanceof RootInUse)) throw error;
+    notifyParent({ type: "already-running", owner: error.owner });
     console.error(error.message);
     if (error.owner !== null) {
       console.error(`Existing instance: http://localhost:${error.owner.port}/`);
@@ -102,13 +122,36 @@ async function cleanupStartupFailure(
   }
 }
 
+async function readBootstrapOptions(): Promise<{
+  tls?: HttpsServerOptions;
+  authorize?: SysAuthorizer;
+}> {
+  if (!process.argv.slice(2).includes("--bootstrap-stdin")) {
+    return {};
+  }
+  const { readSysBootstrapStdin, sysHttpsServerOptions, createSysAuthorizer } =
+    await import("@prismshadow/penguin-library-sys/bootstrap");
+  const bootstrap = await readSysBootstrapStdin();
+  return {
+    tls: sysHttpsServerOptions(bootstrap),
+    authorize: createSysAuthorizer(bootstrap),
+  };
+}
+
 async function main(): Promise<void> {
   enforceNodeFloor();
   loadDotenv({ quiet: true });
 
   const listen = resolveListenOptions();
+  const bootstrap = await readBootstrapOptions();
   const progress = startProgress({ enabled: Boolean(process.env.PENGUIN_PORT_FILE?.trim()) });
-  const server = await bindOrExit(listen, progress);
+  const server = await bindOrExit(
+    bootstrap.tls !== undefined
+      ? { ...listen, tls: bootstrap.tls, authorize: bootstrap.authorize }
+      : listen,
+    progress,
+  );
+  notifyParent({ type: "bound", pid: process.pid, port: server.port, tls: server.tls });
   const signals = installSignalShutdown(server, progress);
 
   try {

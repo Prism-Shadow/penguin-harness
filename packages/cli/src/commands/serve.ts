@@ -185,7 +185,7 @@ function supervise(cliEntry: string, host: string, port: number, t: CliMessages)
 }
 
 async function startServer(
-  opts: { port?: string; host?: string },
+  opts: { port?: string; host?: string; bootstrapStdin?: boolean },
   t: CliMessages,
 ): Promise<{ host: string; port: number }> {
   const port = resolvePort(opts.port, process.env.PORT);
@@ -201,9 +201,9 @@ async function startServer(
   if (cliEntry !== null) {
     process.env.PENGUIN_CLI_ENTRY = cliEntry;
   }
-  // The same re-runnable entry is what makes supervision possible: the child is exactly
-  // this command again, marked as the child so it does not supervise in turn.
-  if (cliEntry !== null && process.env[SERVE_CHILD_ENV] !== "1") {
+  // One-shot `--bootstrap-stdin` credentials live in memory only and cannot be replayed across
+  // supervisor respawns, so run the server directly in-process when `--bootstrap-stdin` is set.
+  if (cliEntry !== null && !opts.bootstrapStdin && process.env[SERVE_CHILD_ENV] !== "1") {
     supervise(cliEntry, host, port, t);
     return { host, port };
   }
@@ -352,7 +352,11 @@ export function registerServerCommand(server: Command, t: CliMessages): void {
   server
     .option("--port <port>", t.serve.port)
     .option("--host <host>", t.serve.host)
-    .action(async (opts: { port?: string; host?: string }) => {
+    .option(
+      "--bootstrap-stdin",
+      "Read one-shot TLS 1.3 bootstrap credentials JSON from stdin and enforce pre-auth",
+    )
+    .action(async (opts: { port?: string; host?: string; bootstrapStdin?: boolean }) => {
       const existing = await existingInstanceUrl(t);
       if (existing !== null) {
         process.stderr.write(t.serverAlreadyRunning(existing) + "\n");

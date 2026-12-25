@@ -7,10 +7,14 @@
  * sockets, and tears down listeners -> optional teardown -> root ownership on `close()`.
  */
 import { once } from "node:events";
-import type { Server as HttpServer } from "node:http";
+import { STATUS_CODES } from "node:http";
+import type { IncomingMessage, Server as HttpServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import type { ServerOptions as HttpsServerOptions } from "node:https";
 import type { AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 import { serve as serveHttp, type HttpBindings } from "@hono/node-server";
+import type { SysAuthorizer } from "@prismshadow/penguin-library-sys/bootstrap";
 import { acquireRootOwner, type ServerLock } from "../lock.js";
 import { answerStartingUpgrades, startingResponse } from "./starting.js";
 
@@ -49,6 +53,7 @@ export class RootInUse extends Error {
 
 export interface BoundServer {
   readonly port: number;
+  readonly tls: boolean;
   readonly listeners: readonly HttpServer[];
   serve(target: PlatformFetchTarget): void;
   close(teardown?: () => Promise<void>): Promise<void>;
@@ -57,17 +62,66 @@ export interface BoundServer {
 /** Active upgraded sockets per listener (`server.closeAllConnections()` skips upgraded sockets). */
 const upgradedSockets = new WeakMap<HttpServer, Set<Duplex>>();
 
+function refuseUpgrade(socket: Duplex, status: number): void {
+  const reason = STATUS_CODES[status] ?? "Error";
+  socket.on("error", () => {});
+  socket.once("finish", () => socket.destroy());
+  socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
+}
+
 function listenOnAddress(
   address: ListenAddress,
   current: () => PlatformFetchTarget | undefined,
+  tlsOptions?: HttpsServerOptions,
+  authorize?: SysAuthorizer,
 ): HttpServer {
   const server = serveHttp({
     // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-    fetch: (request, env) => current()?.fetch(request, env as HttpBindings) ?? startingResponse(),
+    fetch: (request, env) => {
+      if (authorize !== undefined) {
+        const check = authorize({
+          origin: request.headers.get("origin"),
+          host: request.headers.get("host"),
+          authorization: request.headers.get("authorization"),
+        });
+        if (!check.ok) {
+          return new Response(JSON.stringify({ error: check.code }), {
+            status: check.status,
+            headers: { "content-type": "application/json", "cache-control": "no-store" },
+          });
+        }
+      }
+      return current()?.fetch(request, env as HttpBindings) ?? startingResponse();
+    },
     hostname: address.host,
     port: address.port,
-    serverOptions: { requestTimeout: REQUEST_TIMEOUT_MS },
+    ...(tlsOptions !== undefined ? { createServer: createHttpsServer } : {}),
+    serverOptions: {
+      requestTimeout: REQUEST_TIMEOUT_MS,
+      ...(tlsOptions ?? {}),
+    },
   }) as unknown as HttpServer;
+  if (authorize !== undefined) {
+    const rawEmit = server.emit.bind(server) as (
+      event: string | symbol,
+      ...args: unknown[]
+    ) => boolean;
+    server.emit = ((event: string | symbol, ...args: unknown[]) => {
+      if (event === "upgrade") {
+        const [req, socket] = args as [IncomingMessage, Duplex];
+        const check = authorize({
+          origin: req.headers.origin,
+          host: req.headers.host,
+          authorization: req.headers.authorization,
+        });
+        if (!check.ok) {
+          refuseUpgrade(socket, check.status);
+          return true;
+        }
+      }
+      return rawEmit(event, ...args);
+    }) as typeof server.emit;
+  }
   const tracked = new Set<Duplex>();
   upgradedSockets.set(server, tracked);
   server.on("upgrade", (_req, socket) => {
@@ -94,8 +148,10 @@ async function closeListener(server: HttpServer): Promise<void> {
 async function bindIpv6Companion(
   port: number,
   current: () => PlatformFetchTarget | undefined,
+  tlsOptions?: HttpsServerOptions,
+  authorize?: SysAuthorizer,
 ): Promise<HttpServer | null> {
-  const companion = listenOnAddress({ host: "::1", port }, current);
+  const companion = listenOnAddress({ host: "::1", port }, current, tlsOptions, authorize);
   const bound = await new Promise<boolean>((resolve) => {
     const onError = (err: NodeJS.ErrnoException) => {
       companion.off("listening", onListening);
@@ -117,7 +173,13 @@ async function bindIpv6Companion(
   return bound ? companion : null;
 }
 
-export async function bindServer(options: ListenAddress & { root: string }): Promise<BoundServer> {
+export async function bindServer(
+  options: ListenAddress & {
+    root: string;
+    tls?: HttpsServerOptions;
+    authorize?: SysAuthorizer;
+  },
+): Promise<BoundServer> {
   const claim = await acquireRootOwner(options.root);
   if (!claim.ok) throw new RootInUse(claim.existing);
   const { owner } = claim;
@@ -127,13 +189,13 @@ export async function bindServer(options: ListenAddress & { root: string }): Pro
   const listeners: HttpServer[] = [];
   let port: number;
   try {
-    const primary = listenOnAddress(options, current);
+    const primary = listenOnAddress(options, current, options.tls, options.authorize);
     await once(primary, "listening");
     listeners.push(primary);
     port = (primary.address() as AddressInfo).port;
     owner.publish({ pid: process.pid, port, startedAt: new Date().toISOString() });
     if (options.host === "127.0.0.1" || options.host === "localhost") {
-      const companion = await bindIpv6Companion(port, current);
+      const companion = await bindIpv6Companion(port, current, options.tls, options.authorize);
       if (companion !== null) listeners.push(companion);
     }
   } catch (error) {
@@ -145,6 +207,7 @@ export async function bindServer(options: ListenAddress & { root: string }): Pro
   let closing: Promise<void> | undefined;
   return {
     port,
+    tls: options.tls !== undefined,
     listeners,
     serve(next: PlatformFetchTarget): void {
       target = next;

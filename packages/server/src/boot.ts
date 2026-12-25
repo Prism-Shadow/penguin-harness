@@ -163,7 +163,8 @@ class PenguinProduct {
   }
 
   private reportListening(): void {
-    console.log(`penguin-server started: http://${this.appHost()}:${this.server.port}`);
+    const scheme = this.server.tls ? "https" : "http";
+    console.log(`penguin-server started: ${scheme}://${this.appHost()}:${this.server.port}`);
     console.log(`Data root: ${this.config.root}`);
     console.log(`SQLite: ${this.config.dbPath}`);
     console.log(`Web dist: ${this.config.webDist}`);
@@ -293,8 +294,9 @@ class PenguinProduct {
     const link = this.auth!().mintFirstLogin();
     if (link === null) return;
     const token = encodeURIComponent(link);
+    const scheme = this.server.tls ? "https" : "http";
     console.log(
-      renderFirstLoginNotice(`http://${this.appHost()}:${port}/api/auth/claim?token=${token}`),
+      renderFirstLoginNotice(`${scheme}://${this.appHost()}:${port}/api/auth/claim?token=${token}`),
     );
   }
 
