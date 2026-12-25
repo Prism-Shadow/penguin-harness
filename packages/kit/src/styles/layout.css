@@ -534,6 +534,7 @@
 @source inline("has-disabled:opacity-50");
 @source inline("has-disabled:pointer-events-none");
 @source inline("hidden");
+@source inline("hover:bg-(--toggle-hover)");
 @source inline("hover:bg-muted");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
 @source inline("hover:text-foreground");

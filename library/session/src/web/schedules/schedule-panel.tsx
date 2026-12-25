@@ -1,15 +1,15 @@
 /**
- * The chat dock's scheduled-tasks panel: the tasks bound to the conversation on screen (the
- * Project's schedules filtered to this Session — new-Session tasks belong to the agent and live
- * on its settings tab), searchable and filtered by state, each row with its human schedule
- * line, an enable switch and an overflow menu (edit / delete); a suggestions list of everyday
- * schedules; and the two create buttons in the header — "Create with AI" composes the request
- * and prefills THIS conversation's composer with it (ScheduleAiModal), "Create manually" opens
- * the shared form pinned to this Session. This panel is the only place a task bound to a
- * conversation is created.
+ * The chat dock's scheduled-tasks panel: what will run from here, and when. First the tasks bound
+ * to the conversation on screen, then its Agent's others (those that open a new Session each time,
+ * or post into another one), each row with when it runs, its switch and its menu. While the
+ * conversation has none, everyday suggestions stand in their place. The two ways to add one stand
+ * beside the first heading: "Create with AI" composes the request and prefills THIS conversation's
+ * composer with it (ScheduleAiModal), "Create manually" opens the shared form pinned to this
+ * Session. This panel is the only place a task bound to a conversation is created. A search and the
+ * state filter come with a list too long to read at a glance (SEARCH_FROM).
  *
- * The list is the shared store's (schedule-store.ts), narrowed to this Session, so the chat
- * toolbar's alarm-clock mark counts exactly what is listed here. This panel adds the one
+ * The list is the shared store's (schedule-store.ts), so the chat toolbar's alarm-clock mark
+ * counts exactly what is listed under this conversation. This panel adds the one
  * refresh trigger the store cannot know about: a slow poll while the tab is actually on screen.
  *
  * Readable by any member; the switch, edit and delete are owner-only, like the settings tab,
@@ -18,19 +18,11 @@
  * A conversation on a machine runs that machine's Agent, and its tasks are files there: the list
  * is that machine's, and every switch, edit, delete and new task acts on the machine.
  */
-import { useEffect, useState, type ReactElement } from "react";
-import {
-  AlarmClockIcon,
-  CircleAlertIcon,
-  PencilIcon,
-  SearchXIcon,
-  WandSparklesIcon,
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
+import { CircleAlertIcon, MessageSquareIcon, SearchXIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type {
-  ProjectScheduleItem,
-  ScheduleItem,
-} from "@prismshadow/penguin-library-session/schedules";
+import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
 import {
   Alert,
   AlertDescription,
@@ -48,11 +40,14 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupDescription,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemTitle,
   SearchInput,
   Segmented,
@@ -69,54 +64,55 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   AgentLocationContext,
+  MENU_KEY,
   S,
+  agentDisplayName,
   toastApiError,
   useAgentsOn,
   useLocale,
   useProject,
+  useSessionTitle,
   ThingMenu,
   ThingMenuButton,
   deleteEntry,
   editEntry,
 } from "@prismshadow/penguin-web/internal";
-import { describeSchedule } from "./schedule-describe";
 import { ScheduleAiModal } from "./schedule-ai-modal";
+import { ScheduleCreate } from "./schedule-create";
 import { ScheduleFormModal } from "./schedule-form-modal";
 import {
   SCHEDULE_FILTERS,
+  SEARCH_FROM,
+  byNextRun,
   filterSchedules,
+  otherSchedules,
   scheduleTone,
   sessionSchedules,
   type ScheduleFilter,
 } from "./schedule-panel-state";
 
 import { refreshSchedules, useProjectSchedules } from "./schedule-store";
+import { ScheduleRow } from "./schedule-row";
 import { ScheduleSuggestions } from "./schedule-suggestions";
-import { toggleBody } from "./schedule-upsert";
+import { taskTitle, toggleBody } from "./schedule-upsert";
 
 /** How often the list refetches while on screen — about the server's own re-read cadence for the schedule directory. */
 const REFRESH_MS = 30_000;
 
-/** A name that may truncate, with the whole of it and the task's prompt (not on screen) in a tooltip. */
-function Tip({ text, children }: { text: string; children: ReactElement }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={children} />
-      <TooltipContent className="max-w-80 whitespace-pre-line">{text}</TooltipContent>
-    </Tooltip>
+/**
+ * The tasks in the order they stand in: the next to run first, settled as the panel comes to the
+ * front or a task comes or goes. A row doesn't walk away under the pointer that switches it off.
+ */
+function useStandingOrder(items: readonly ProjectScheduleItem[], active: boolean) {
+  const keyOf = (item: ProjectScheduleItem) => `${item.agentId}/${item.name}`;
+  const known = items.map(keyOf).sort().join("\n");
+  const place = useMemo(
+    () => new Map(byNextRun(items).map((item, i) => [keyOf(item), i])),
+    // The times inside `items` change on every read; the order waits for the two that count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [known, active],
   );
-}
-
-/** A row's facts line: the status (mark and word), then the schedule — or an invalid file's reason. */
-function RowFacts({ item, line }: { item: ScheduleItem; line: string }) {
-  return (
-    <ItemDescription className="flex min-w-0 items-center gap-2">
-      <Status variant="dot" status={scheduleTone(item.status)} className="shrink-0">
-        {S.schedule.statusNames[item.status] ?? item.status}
-      </Status>
-      <span className="min-w-0 truncate">{item.invalidReason ?? line}</span>
-    </ItemDescription>
-  );
+  return [...items].sort((a, b) => (place.get(keyOf(a)) ?? 0) - (place.get(keyOf(b)) ?? 0));
 }
 
 export interface SchedulePanelProps {
@@ -136,7 +132,6 @@ export function SchedulePanel({
   onPrefillComposer,
 }: SchedulePanelProps) {
   const { currentProject, reloadAgents } = useProject();
-  const { locale } = useLocale();
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Agents of the server the conversation runs on: the AI dialog names its Agent from them. */
@@ -148,15 +143,16 @@ export function SchedulePanel({
     session.sessionId,
     machineId,
   );
-  const items = projectItems === null ? null : sessionSchedules(projectItems, session.sessionId);
+  const items = useStandingOrder(projectItems ?? [], active);
+  const here = sessionSchedules(items, session.sessionId);
+  const others = otherSchedules(items, session.agentId, session.sessionId);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ScheduleFilter>("all");
   const [busy, setBusy] = useState(false);
   // Form dialog: non-null means open (editing a row, or null for a new task pinned to this Session).
   const [form, setForm] = useState<{ editing: ProjectScheduleItem | null } | null>(null);
-  // The task pending deletion confirmation, named by its file: the agent whose directory holds it
-  // and the file name, which is what the delete call takes.
-  const [deleting, setDeleting] = useState<{ agentId: string; name: string } | null>(null);
+  // The task pending deletion confirmation.
+  const [deleting, setDeleting] = useState<ProjectScheduleItem | null>(null);
   // AI dialog: non-null means open, seeded with a suggestion's prompt or nothing.
   const [ai, setAi] = useState<{ initial: string } | null>(null);
 
@@ -222,67 +218,48 @@ export function SchedulePanel({
   };
 
   const openAi = (initial: string) => setAi({ initial });
-  const visible = items === null ? [] : filterSchedules(items, filter, query);
+  const total = here.length + others.length;
   const searching = query.trim() !== "";
+  const narrowed = searching || filter !== "all";
+  const shownHere = filterSchedules(here, filter, query);
+  const shownOthers = filterSchedules(others, filter, query);
+  const shown = shownHere.length + shownOthers.length;
   const filterLabels: Record<ScheduleFilter, string> = {
     all: S.schedule.filterAll,
     active: S.schedule.filterActive,
     paused: S.schedule.filterPaused,
   };
+  const agent = agents.find((a) => a.agentId === session.agentId);
 
-  const narrowed = searching || filter !== "all";
+  // Asking the agent is a message, open to every member; the form writes files and stays with
+  // the owner.
+  const create = (
+    <ScheduleCreate
+      variant="outline"
+      onAi={() => openAi("")}
+      {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
+    />
+  );
+  const rows = (tasks: readonly ProjectScheduleItem[], areHere: boolean) => (
+    <InsetGroupContent>
+      {tasks.map((item) => (
+        <ScheduleRow
+          key={`${item.agentId}/${item.name}`}
+          item={item}
+          here={areHere}
+          owner={isOwner}
+          busy={busy}
+          onToggle={() => void toggle(item)}
+          onEdit={() => setForm({ editing: item })}
+          onDelete={() => setDeleting(item)}
+        />
+      ))}
+    </InsetGroupContent>
+  );
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto px-(--dock-gutter) py-4">
-      {/* The dock tab already names the panel, so the header is what it is for and the two ways
-          to add a task. Asking the agent is a message, open to every member; the form writes
-          files and stays with the owner. */}
-      <header className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">{S.schedule.panelSubtitle}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => openAi("")}>
-            <WandSparklesIcon data-icon="inline-start" />
-            {S.aiCreate.withAi}
-          </Button>
-          {isOwner && (
-            <Button size="sm" variant="outline" onClick={() => setForm({ editing: null })}>
-              <PencilIcon data-icon="inline-start" />
-              {S.aiCreate.manual}
-            </Button>
-          )}
-        </div>
-      </header>
-
-      {/* Search and the state filter narrow the list in place; while they do, a line says how
-          many of the conversation's tasks are shown. */}
-      <div className="flex flex-col gap-2">
-        <SearchInput
-          value={query}
-          placeholder={S.schedule.panelSearchPlaceholder}
-          aria-label={S.schedule.panelSearchPlaceholder}
-          onValueChange={setQuery}
-          onClear={() => setQuery("")}
-        />
-        <Segmented
-          value={filter}
-          onValueChange={(v) => setFilter(v as ScheduleFilter)}
-          aria-label={S.schedule.panelTitle}
-          className="w-full"
-        >
-          {SCHEDULE_FILTERS.map((value) => (
-            <SegmentedItem key={value} value={value} className="flex-1">
-              {filterLabels[value]}
-            </SegmentedItem>
-          ))}
-        </Segmented>
-        <span role="status" className="text-xs text-muted-foreground empty:hidden">
-          {items !== null && items.length > 0 && narrowed
-            ? S.schedule.panelMatchCount(visible.length, items.length)
-            : ""}
-        </span>
-      </div>
-
-      {items === null ? (
+    <div className="flex h-full flex-col gap-6 overflow-y-auto px-(--dock-gutter) py-4">
+      {projectItems === null ? (
         error !== null ? (
           <Alert variant="destructive">
             <CircleAlertIcon />
@@ -296,81 +273,93 @@ export function SchedulePanel({
             ))}
           </div>
         )
-      ) : items.length === 0 ? (
-        <Empty className="flex-none border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <AlarmClockIcon />
-            </EmptyMedia>
-            <EmptyTitle>{S.schedule.panelEmpty}</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
-      ) : visible.length === 0 ? (
-        <Empty className="flex-none border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <SearchXIcon />
-            </EmptyMedia>
-            <EmptyTitle>
-              {searching ? S.schedule.panelNoMatchFor(query.trim()) : S.schedule.panelNoMatch}
-            </EmptyTitle>
-          </EmptyHeader>
-          <EmptyContent className="flex-row justify-center">
-            {searching && (
-              <Button variant="outline" size="sm" onClick={() => setQuery("")}>
-                {S.schedule.clearSearch}
-              </Button>
-            )}
-            {filter !== "all" && (
-              <Button variant="outline" size="sm" onClick={() => setFilter("all")}>
-                {S.schedule.showAll}
-              </Button>
-            )}
-          </EmptyContent>
-        </Empty>
       ) : (
-        <ItemGroup className="gap-2">
-          {visible.map((item) => (
-            <ThingMenu
-              key={item.name}
-              getItems={() =>
-                isOwner
-                  ? [
-                      editEntry(() => setForm({ editing: item })),
-                      deleteEntry(() => setDeleting({ agentId: item.agentId, name: item.name })),
-                    ]
-                  : []
-              }
-              render={<Item variant="outline" size="sm" />}
-            >
-              <ItemContent className="min-w-0">
-                <ItemTitle className="w-full min-w-0">
-                  {/* The name leads the tooltip, then the prompt the row does not show: a task
-                      name is a file name and truncates in a dock this narrow. */}
-                  <Tip text={`${item.name}\n${item.prompt}`}>
-                    <span className="truncate">{item.name}</span>
-                  </Tip>
-                  {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
-                </ItemTitle>
-                <RowFacts item={item} line={describeSchedule(item, locale)} />
-              </ItemContent>
-              {isOwner && (
-                <ItemActions>
-                  <Switch
-                    checked={item.enabled}
-                    disabled={busy}
-                    aria-label={item.enabled ? S.schedule.disable : S.schedule.enable}
-                    onCheckedChange={() => void toggle(item)}
-                  />
-                  <ThingMenuButton label={S.schedule.rowActions} />
-                </ItemActions>
-              )}
-            </ThingMenu>
-          ))}
-        </ItemGroup>
-      )}
+        <>
+          {/* A handful is read at a glance; a longer list is searched and narrowed in place. */}
+          {(total >= SEARCH_FROM || narrowed) && (
+            <div className="flex flex-col gap-2">
+              <SearchInput
+                value={query}
+                placeholder={S.schedule.panelSearchPlaceholder}
+                aria-label={S.schedule.panelSearchPlaceholder}
+                onValueChange={setQuery}
+                onClear={() => setQuery("")}
+              />
+              <Segmented
+                value={filter}
+                onValueChange={(v) => setFilter(v as ScheduleFilter)}
+                aria-label={S.schedule.panelTitle}
+                className="w-full"
+              >
+                {SCHEDULE_FILTERS.map((value) => (
+                  <SegmentedItem key={value} value={value} className="flex-1">
+                    {filterLabels[value]}
+                  </SegmentedItem>
+                ))}
+              </Segmented>
+              <span role="status" className="text-xs text-muted-foreground empty:hidden">
+                {narrowed ? S.schedule.panelMatchCount(shown, total) : ""}
+              </span>
+            </div>
+          )}
 
-      {!searching && <ScheduleSuggestions mode="session" onPick={openAi} />}
+          {here.length === 0 && !narrowed ? (
+            <ScheduleSuggestions
+              mode="session"
+              title={S.schedule.panelHereNone}
+              action={create}
+              onPick={openAi}
+            />
+          ) : (
+            // The heading keeps its place, and the button with it, whatever a search leaves.
+            <InsetGroup>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <InsetGroupLabel>{S.schedule.panelHere}</InsetGroupLabel>
+                {create}
+              </div>
+              {shownHere.length > 0
+                ? rows(shownHere, true)
+                : shown > 0 && (
+                    <InsetGroupDescription>{S.schedule.panelNoMatch}</InsetGroupDescription>
+                  )}
+            </InsetGroup>
+          )}
+
+          {narrowed && shown === 0 && (
+            <Empty className="flex-none">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SearchXIcon />
+                </EmptyMedia>
+                <EmptyTitle>
+                  {searching ? S.schedule.panelNoMatchFor(query.trim()) : S.schedule.panelNoMatch}
+                </EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent className="flex-row justify-center">
+                {searching && (
+                  <Button variant="outline" size="sm" onClick={() => setQuery("")}>
+                    {S.schedule.clearSearch}
+                  </Button>
+                )}
+                {filter !== "all" && (
+                  <Button variant="outline" size="sm" onClick={() => setFilter("all")}>
+                    {S.schedule.showAll}
+                  </Button>
+                )}
+              </EmptyContent>
+            </Empty>
+          )}
+
+          {shownOthers.length > 0 && (
+            <InsetGroup>
+              <InsetGroupLabel>
+                {S.schedule.panelOthers(agent ? agentDisplayName(agent) : session.agentId)}
+              </InsetGroupLabel>
+              {rows(shownOthers, false)}
+            </InsetGroup>
+          )}
+        </>
+      )}
 
       {/* The form reads the Agent's location from context: a task of a conversation on a
           machine is written there, with that machine's models and Workspaces. */}
@@ -381,7 +370,11 @@ export function SchedulePanel({
           // conversation, which is this agent's.
           agentId={form?.editing?.agentId ?? session.agentId}
           editing={form?.editing ?? null}
-          lockedSessionId={session.sessionId}
+          // Only a task of this conversation is pinned to it: an edit of another one leaves it where
+          // it goes.
+          {...(!form?.editing || form.editing.sessionId === session.sessionId
+            ? { lockedSessionId: session.sessionId }
+            : {})}
           onClose={() => setForm(null)}
           onSaved={changed}
         />
@@ -406,7 +399,9 @@ export function SchedulePanel({
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {deleting !== null ? S.schedule.deleteConfirm(deleting.name) : S.schedule.deleteTitle}
+              {deleting !== null
+                ? S.schedule.deleteConfirm(taskTitle(deleting))
+                : S.schedule.deleteTitle}
             </AlertDialogTitle>
             <AlertDialogDescription>{S.schedule.deleteBody}</AlertDialogDescription>
           </AlertDialogHeader>

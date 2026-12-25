@@ -2968,6 +2968,25 @@
     @apply border-input hover:bg-muted border bg-transparent;
   }
 
+  /* On as a Switch is on (MARK: Switch): `primary` in light, the ink itself in dark, whatever a
+     pack's accent is, with the text in the opposite tone. */
+  .pk-toggle-variant-solid {
+    --toggle-on: var(--primary);
+    --toggle-on-text: var(--primary-foreground);
+    --toggle-hover: var(--muted);
+
+    @apply border-input text-muted-foreground border bg-transparent aria-pressed:border-transparent aria-pressed:bg-(--toggle-on) aria-pressed:text-(color:--toggle-on-text);
+
+    &[aria-pressed="true"] {
+      --toggle-hover: color-mix(in oklab, var(--toggle-on) 90%, transparent);
+    }
+
+    &:is(.dark *) {
+      --toggle-on: var(--foreground);
+      --toggle-on-text: var(--background);
+    }
+  }
+
   .pk-toggle-size-default {
     @apply h-8 min-w-8 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2;
   }
