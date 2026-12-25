@@ -651,6 +651,9 @@ test("a panel that has just made room for the sidebar comes back from the edge",
  * machine `busy` for as many ms in the frame that answers each. Tells of every frame, as it was
  * painted, where the card's edge stood, the panel's first tab and what its body shows first, whether
  * the tab is seen there, and where the panel and the last button of its header ended.
+ *
+ * These are the page's own places. What the compositor moves by itself can be a frame ahead of them
+ * on the screen, and no place read in the page tells of that: `filmBesideGrown` does.
  */
 const foldBesideGrown = (page, side, turnAt, busy = 0) =>
   page.evaluate(
@@ -715,6 +718,79 @@ const foldBesideGrown = (page, side, turnAt, busy = 0) =>
     },
     { side, turnAt, busy },
   );
+
+/**
+ * Films a press of the sidebar's button beside a panel in full screen, and reads from the pictures
+ * where the card's edge was and where what the body shows first ended. Both are painted over for it:
+ * a red line at the window's bottom is as long as the edge is far, and the body's first thing is blue.
+ */
+async function filmBesideGrown(page, side) {
+  const level = await page.evaluate((side) => {
+    const dock = document.querySelector(`.pk-dock[data-side="${side}"]`);
+    const shown = (el) => el.getClientRects().length > 0;
+    const body =
+      document.querySelector('[data-pane="right"] h1') ??
+      [...dock.querySelectorAll("[data-dock-body] button")].find(shown);
+    // At once: a button's colour fades, and the first picture has to have it.
+    body.style.transition = "none";
+    body.style.background = "#00f";
+    if (window.__edge === undefined) {
+      const line = (window.__edge = document.createElement("div"));
+      line.style.cssText = "position:fixed;left:0;bottom:0;height:6px;background:#f00;z-index:9999";
+      document.body.append(line);
+      const card = document.querySelector(".shell-card");
+      const follow = () => {
+        line.style.width = `${card.getBoundingClientRect().x}px`;
+        requestAnimationFrame(follow);
+      };
+      follow();
+    }
+    const { y, height } = body.getBoundingClientRect();
+    return y + height - 3;
+  }, side);
+  const film = await page.context().newCDPSession(page);
+  const pictures = [];
+  film.on("Page.screencastFrame", ({ data, sessionId }) => {
+    pictures.push(data);
+    film.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await film.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+  await page.waitForTimeout(1000);
+  await film.send("Page.stopScreencast");
+  await film.detach();
+  const reader = await page.context().newPage();
+  const read = await reader.evaluate(
+    async ({ pictures, level, width }) => {
+      const frames = [];
+      for (const data of pictures) {
+        const picture = new Image();
+        picture.src = `data:image/png;base64,${data}`;
+        await picture.decode();
+        const canvas = new OffscreenCanvas(picture.width, picture.height);
+        const context = canvas.getContext("2d");
+        context.drawImage(picture, 0, 0);
+        const scale = picture.width / width;
+        // The end of what is red, or blue, on one line of the picture.
+        const end = (y, isIt) => {
+          const { data: line } = context.getImageData(0, Math.round(y), picture.width, 1);
+          for (let x = picture.width - 1; x >= 0; x--)
+            if (isIt(...line.subarray(4 * x, 4 * x + 3))) return (x + 1) / scale;
+          return null;
+        };
+        frames.push({
+          card: end(picture.height - 3 * scale, (r, g, b) => r > 200 && g < 60 && b < 60),
+          bodyEnd: end(level * scale, (r, g, b) => b > 200 && r < 60 && g < 60),
+        });
+      }
+      return frames;
+    },
+    { pictures, level, width: 1440 },
+  );
+  await reader.close();
+  return read;
+}
 
 for (const [name, side, pick] of [
   ["files beside the conversation", "right", "dock-pick-workspace"],
@@ -803,6 +879,37 @@ for (const [name, side, pick] of [
         .soft(
           frames.filter(({ seen }) => !seen),
           `${way}: the tab is cut or covered`,
+        )
+        .toEqual([]);
+    }
+
+    // And on the screen, whoever moves it.
+    for (const [way, isFolded] of [
+      ["folding", false],
+      ["unfolding", true],
+    ]) {
+      const off = [];
+      for (let take = 0; take < 4; take++) {
+        await foldSidebar(page, isFolded);
+        await page.waitForTimeout(600);
+        const frames = await filmBesideGrown(page, side);
+        const [from, to] = [frames[0], frames.at(-1)];
+        for (const { card, bodyEnd } of [from, to])
+          expect([card, bodyEnd], `${way}, filmed: edge and body at rest`).not.toContain(null);
+        expect(Math.abs(to.card - from.card), `${way}, filmed: the edge's way`).toBeGreaterThan(
+          150,
+        );
+        for (const { card, bodyEnd } of frames) {
+          if ([from, to].some((rest) => Math.abs(card - rest.card) < 2)) continue;
+          const gone = (card - from.card) / (to.card - from.card);
+          off.push(bodyEnd - from.bodyEnd - gone * (to.bodyEnd - from.bodyEnd));
+        }
+      }
+      expect(off.length, `${way}, filmed: pictures of the way`).toBeGreaterThan(5);
+      expect
+        .soft(
+          off.filter((px) => Math.abs(px) > 2),
+          `${way}, filmed: the body is off the edge, in px`,
         )
         .toEqual([]);
     }

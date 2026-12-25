@@ -58,6 +58,9 @@ const BELOW = '.pk-dock[data-side="bottom"][data-state="open"]';
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
 /** A dock in full screen: its box covers the page and is one of its frames. */
 export const GROWN = '[data-fullscreen="full"] > [data-dock-content]';
+/** Moves nothing, and only the page can animate it: what has it beside its `translate` is moved by the
+ * page as well, not by the compositor. It has to change on the way: one that stays is passed over. */
+const byPage = (fold: number) => ({ scrollMarginTop: `${fold}px` });
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
 const PLACED = '[data-pane="right"]';
 const LATE_FRAMES = 6;
@@ -491,7 +494,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   /** The card's fold as it runs now: it may have turned. */
   let under = edge;
   let held = false;
-  const go = (el: HTMLElement, at: Path["at"], { bends = [], jumps }: Omit<Path, "at"> = {}) => {
+  // The page draws the edge, and the compositor is a frame ahead of the page. What a dock in full
+  // screen shows begins right at the edge: it would slip under it, or leave a strip beside it.
+  const besideEdge = [...before.keys()].some((el) => el.matches(GROWN));
+  const go = (el: HTMLElement, way: Path["at"], { bends = [], jumps }: Omit<Path, "at"> = {}) => {
+    const at = besideEdge ? (fold: number) => ({ ...way(fold), ...byPage(fold) }) : way;
     const path = { at, bends: [...bends, now], jumps };
     const running = run(el, path, under);
     if (held) running.effect!.updateTiming({ fill: "forwards" });
