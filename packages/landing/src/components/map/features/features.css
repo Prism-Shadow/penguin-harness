@@ -81,6 +81,7 @@
   margin-top: 0.125rem;
   color: var(--map-muted);
   line-height: 1.25rem;
+  text-wrap: balance;
 }
 
 /* ---------- The first steps, the examples ---------- */
@@ -156,12 +157,15 @@
     margin: 0 -0.75rem;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 960px) {
   .ft-group > ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 767px) {
+  .ft-group > ul {
+    gap: 0;
+  }
   .ft-row :is(ol, ul) {
     grid-template-columns: minmax(0, 1fr);
   }

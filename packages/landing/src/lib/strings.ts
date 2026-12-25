@@ -818,7 +818,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     title: "Harness Map",
     description: "一页看懂 PenguinHarness：它会做什么、怎样运行、由什么组成，以及怎样参与开发。",
     /** Beneath the title. */
-    lead: "让 AI 替你干活的应用",
+    lead: "一页看懂 PenguinHarness",
     /** Part 1: the sixteen features. */
     features: { title: "核心功能" },
     /** Part 2: the drawing of how it runs. Its routes and steps are in lib/map/runs.ts. */

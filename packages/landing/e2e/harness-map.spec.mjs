@@ -5,7 +5,7 @@ const features = (page) => page.locator("#features");
 const feature = (page, name) => features(page).getByRole("button", { name, exact: true });
 const drawer = (page) => page.getByRole("complementary", { name: "Details" });
 const title = (page) => drawer(page).getByRole("heading", { level: 2 });
-const examples = (page) => features(page).getByRole("region", { name: "Follow an example" });
+const examples = (page) => features(page).getByRole("region", { name: "Examples" });
 const searchField = (page) => page.getByRole("combobox", { name: "Find a place on the map" });
 
 async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
@@ -146,7 +146,7 @@ test("a screen reader finds the groups, and hears a feature's name and what it d
   page,
 }) => {
   await open(page);
-  for (const group of ["Talk", "Set up", "Hands on", "Keep running"])
+  for (const group of ["Talk", "Set up", "Hands on", "Run"])
     await expect(
       features(page).getByRole("region", { name: group }).getByRole("listitem"),
     ).toHaveCount(4);

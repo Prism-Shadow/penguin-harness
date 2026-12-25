@@ -811,7 +811,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     title: "Harness Map",
     description:
       "PenguinHarness on one page: what it does, how it runs, what it is made of, and how to take part.",
-    lead: "The app in which an AI does work for you",
+    lead: "PenguinHarness on one page",
     features: { title: "What it does" },
     runs: {
       title: "How it runs",
@@ -967,7 +967,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       repository: "Repository",
     },
     first: {
-      title: "First time here",
+      title: "Start",
       steps: [
         {
           title: "Download and open",
@@ -976,18 +976,18 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         },
         {
           title: "Connect a model",
-          line: "Sign in, or paste the key a model company gives you",
+          line: "Sign in, or paste a company's key",
           href: "/map/capabilities/model/",
         },
         {
           title: "Say the first thing",
-          line: "For example “Plan a weekend trip for me”",
+          line: 'Such as "Plan a weekend trip for me"',
           href: "/map/capabilities/chat/",
         },
       ],
     },
     example: {
-      menu: "Follow an example",
+      menu: "Examples",
       kind: "Example",
       close: "End",
       see: "You see:",
