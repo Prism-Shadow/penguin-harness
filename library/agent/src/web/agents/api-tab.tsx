@@ -56,9 +56,8 @@ import {
   Item,
   ItemActions,
   ItemContent,
+  ItemDescription,
   ItemTitle,
-  MetaLine,
-  MetaLineItem,
   Spinner,
   useFieldReturnFocus,
   useHighlightedCode,
@@ -340,11 +339,20 @@ export function OneTimeKey({ secret, onDone }: { secret: string; onDone: () => v
 }
 
 /** What happened to a key and on which day; the exact time is its hint. */
-function KeyDay({ at, say }: { at: string; say: (day: string) => string }) {
-  const { locale } = useLocale();
+function KeyDay({
+  at,
+  say,
+  locale,
+}: {
+  at: string;
+  say: (day: string) => string;
+  locale: "zh" | "en";
+}) {
   return (
     <Tip label={formatDateTime(at)}>
-      <time dateTime={at}>{say(memoryDate({ modifiedAt: at }, locale) ?? at)}</time>
+      <time dateTime={at} className="whitespace-nowrap">
+        {say(memoryDate({ modifiedAt: at }, locale) ?? at)}
+      </time>
     </Tip>
   );
 }
@@ -355,10 +363,12 @@ function KeyDay({ at, say }: { at: string; say: (day: string) => string }) {
  */
 function KeyRow({
   record,
+  locale,
   canDelete,
   onDelete,
 }: {
   record: AgentApiKeyInfo;
+  locale: "zh" | "en";
   canDelete: boolean;
   onDelete: (record: AgentApiKeyInfo) => void;
 }) {
@@ -371,25 +381,17 @@ function KeyRow({
     >
       <ItemContent className="min-w-0">
         <ItemTitle className="font-normal">{record.name}</ItemTitle>
-        {/* A MetaLine never wraps: each fact is its own line, side by side when there is room
-            and stacked on a phone, so Created and Last used are never cut. */}
-        <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-          <MetaLine>
-            <MetaLineItem className="font-mono">{record.prefix}…</MetaLineItem>
-          </MetaLine>
-          <MetaLine>
-            <MetaLineItem>
-              <KeyDay at={record.createdAt} say={S.agent.apiKeyCreated} />
-            </MetaLineItem>
-            <MetaLineItem>
-              {record.lastUsedAt === null ? (
-                S.agent.apiKeyNever
-              ) : (
-                <KeyDay at={record.lastUsedAt} say={S.agent.apiKeyUsed} />
-              )}
-            </MetaLineItem>
-          </MetaLine>
-        </div>
+        <ItemDescription>
+          <span className="font-mono">{record.prefix}…</span>
+          {" · "}
+          <KeyDay at={record.createdAt} say={S.agent.apiKeyCreated} locale={locale} />
+          {" · "}
+          {record.lastUsedAt === null ? (
+            S.agent.apiKeyNever
+          ) : (
+            <KeyDay at={record.lastUsedAt} say={S.agent.apiKeyUsed} locale={locale} />
+          )}
+        </ItemDescription>
       </ItemContent>
       {canDelete && (
         <ItemActions>
@@ -407,6 +409,7 @@ export interface ApiTabViewProps {
   /** The admin's server-wide switch, as the tab's own read reports it to every member. */
   serverEnabled: boolean;
   isOwner: boolean;
+  locale: "zh" | "en";
   busy: boolean;
   baseUrl: string;
   /** What the Base URL is called: by default plain; for a machine's Agent, where the URL is. */
@@ -485,6 +488,7 @@ export function ApiTabView(p: ApiTabViewProps) {
               <KeyRow
                 key={record.keyId}
                 record={record}
+                locale={p.locale}
                 canDelete={p.isOwner}
                 onDelete={p.onDeleteKey}
               />
@@ -631,6 +635,7 @@ export function ApiTab({
   agentId: string;
   isOwner: boolean;
 }) {
+  const { locale } = useLocale();
   /**
    * The machine the Agent lives on (null: this server). Its API is served by that machine's
    * server, on the port it listens on over there.
@@ -736,6 +741,7 @@ export function ApiTab({
         settings={settings}
         serverEnabled={serverEnabled}
         isOwner={isOwner}
+        locale={locale}
         busy={busy}
         baseUrl={agentApiBaseUrl(
           machineId === null

@@ -107,6 +107,7 @@ function props(over: Partial<ApiTabViewProps> = {}): ApiTabViewProps {
     settings: ON,
     serverEnabled: true,
     isOwner: true,
+    locale: "zh",
     busy: false,
     baseUrl: BASE,
     agentRef: "demo/coder",

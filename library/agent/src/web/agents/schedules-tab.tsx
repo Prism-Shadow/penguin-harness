@@ -186,6 +186,7 @@ export function SchedulesTab({
                 /* A member, who cannot write files here, asks the agent: that is a message, not a write. */
                 <ScheduleCreate
                   variant="outline"
+                  align="start"
                   onAi={() => openAi("")}
                   {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
                 />

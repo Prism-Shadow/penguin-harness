@@ -4117,7 +4117,7 @@ export const zh = {
     add: "添加",
     /** The two ways to add a key, in the menu of the add button. */
     create: {
-      own: "手动填写",
+      own: "自己填写",
       ownHint: "键名和值只保存在这里",
       ai: "让 AI 准备",
       aiHint: "先建好键名，值由你填写",

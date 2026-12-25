@@ -3838,7 +3838,7 @@ export const en: Strings = {
     valueMasked: "Value (masked)",
     add: "Add",
     create: {
-      own: "Enter it myself",
+      own: "Fill in the form",
       ownHint: "The name and value stay here",
       ai: "Have AI prepare it",
       aiHint: "It creates the names, you enter the values",

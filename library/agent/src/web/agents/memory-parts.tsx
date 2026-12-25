@@ -76,7 +76,7 @@ export function MemoryRow({
         {note !== undefined && <ItemDescription>{note}</ItemDescription>}
       </ItemContent>
       {date !== null && (
-        <ItemActions className="text-xs text-muted-foreground tabular-nums">
+        <ItemActions beside className="text-xs text-muted-foreground tabular-nums">
           <Tip label={dateInFull}>
             <span>{date}</span>
           </Tip>
