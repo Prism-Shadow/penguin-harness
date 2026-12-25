@@ -69,6 +69,11 @@ describe("buildAiDraft", () => {
     expect("handoffAgentId" in draft).toBe(false);
   });
 
+  it("starts without goal mode and its budget, which nobody chose for this prompt", () => {
+    const draft = buildAiDraft({ goal: { budget: "500k" } }, { agentId: "a", text: "t" });
+    expect("goal" in draft).toBe(false);
+  });
+
   it("marks the prompt as composed, so it is not kept or parked as text the user typed", () => {
     expect(buildAiDraft({ text: "typed" }, { agentId: "a", text: "t" }).aiPrefill).toBe(true);
   });

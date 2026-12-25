@@ -78,6 +78,7 @@ export function buildAiDraft(existing: DraftCache, req: AiChatRequest): DraftCac
   }
   if (req.modelRef !== undefined) draft.modelRef = req.modelRef;
   delete draft.handoffAgentId;
+  delete draft.goal;
   return draft;
 }
 

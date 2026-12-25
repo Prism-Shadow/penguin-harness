@@ -294,12 +294,18 @@ export function takeSentFromDraft(
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
-  const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
+  const { id: _id, sending: mark, skills, goal, ...draft } = stored.draft;
   const text = all ? "" : textAfterSend(draft.text ?? "", sent);
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];
-    const rest = { ...draft, text, ...(more.length > 0 ? { skills: more } : {}) };
+    const rest = {
+      ...draft,
+      text,
+      ...(more.length > 0 ? { skills: more } : {}),
+      // A goal that has gone ended goal mode.
+      ...(goal && !mark?.goal ? { goal } : {}),
+    };
     if (stored.id === null) saveDraft(key, rest, storage);
     else saveDraftSession(userId, projectId, stored.id, rest, storage);
   } else if (stored.id !== null) removeDraftSession(userId, projectId, stored.id, storage);
