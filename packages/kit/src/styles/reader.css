@@ -255,6 +255,17 @@
 .pk-markdown .math-nobreak > .math-inline {
   white-space: normal;
 }
+/* KaTeX's own faces hold no Chinese, and it only marks where some stands: it takes the text's face. */
+.pk-markdown .katex .cjk_fallback {
+  font-family: var(--font-sans);
+}
+/* A formula KaTeX can't read shows its source, and why it can't in the element's title. */
+.pk-markdown .katex-error {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: 3px;
+  cursor: help;
+}
 .pk-markdown a {
   overflow-wrap: anywhere;
 }

@@ -31,18 +31,26 @@ const ROLE: Readonly<Record<string, string>> = {
 };
 const TOKEN_STYLE = /style="([^"]*)"/g;
 const LIGHT_INK = /(?:^|;)color:(#[0-9a-f]{6})/i;
-const ANY_INK = /(color|--shiki-dark):#[0-9a-f]{6}/gi;
+const ANY_INK = /(^|;)(color|--shiki-dark):#[0-9a-f]{6}/gi;
+/** Bold, italic and underlined as the tokenizer names them for its light palette. */
+const LIGHT_FACE = /--shiki-light-(font-weight|font-style|text-decoration):/g;
 
-/** The tokenizer's HTML with every token in the kit's ink, the same in light and dark. */
+/**
+ * The tokenizer's HTML in the kit's ink, the same in light and dark: every token, and the block
+ * itself, whose ink a line has while it is typed and not tokenized yet.
+ */
 export function kitInk(html: string): string {
   return html.replace(TOKEN_STYLE, (whole, style: string) => {
     const light = LIGHT_INK.exec(style)?.[1]?.toLowerCase();
-    if (light === undefined || style.includes("background-color")) return whole;
+    if (light === undefined) return whole;
     // A Markdown heading is the tokenizer's constant colour set bold: the kit reads it as a tag.
     const heading = light === "#005cc5" && style.includes("font-weight:bold");
     const ink = heading ? "var(--code-tag)" : (ROLE[light] ?? "var(--code-foreground)");
     const weight = ink === KEYWORD ? ";font-weight:600;--shiki-dark-font-weight:600" : "";
-    return `style="${style.replace(ANY_INK, (_m, name: string) => `${name}:${ink}`)}${weight}"`;
+    const inked = style
+      .replace(ANY_INK, (_m, start: string, name: string) => `${start}${name}:${ink}`)
+      .replace(LIGHT_FACE, "$1:");
+    return `style="${inked}${weight}"`;
   });
 }
 

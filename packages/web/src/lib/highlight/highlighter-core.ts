@@ -19,8 +19,9 @@
  * into this same core, through the same one-load-per-language cache as a bundled chunk.
  *
  * Both themes of {@link CODE_THEMES} are baked into one pass: the light colours inline, the dark
- * ones as `--shiki-dark` variables that reader.css switches to under the dark mode, so switching
- * light/dark never re-highlights. Grammars load lazily and are cached per language, so a
+ * ones as `--shiki-dark` variables, so switching light/dark never re-highlights. The app's file
+ * preview puts the kit's inks, which know both modes, in place of the two; the old library's own
+ * sheet switches to the variables for the plugins drawn with it. Grammars load lazily and are cached per language, so a
  * conversation downloads only the languages it shows, once each.
  */
 import { createHighlighterCore, type HighlighterCore, type LanguageInput } from "shiki/core";
