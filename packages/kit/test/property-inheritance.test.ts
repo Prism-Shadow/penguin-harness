@@ -36,6 +36,10 @@ const ALLOWED_NON_INHERITED = new Set([
   // alone. Inherited, each value of a held slider would restyle the whole page.
   "--sidebar-held",
   "--sidebar-tint",
+  // How far an app shell's panes have folded: set on the page's surface and read by that box alone.
+  // Inherited, every frame of the fold would restyle the page in it.
+  "--fold",
+  "--fold-x",
 ])
 
 describe("kit @property registrations and outline-ring token contract", () => {

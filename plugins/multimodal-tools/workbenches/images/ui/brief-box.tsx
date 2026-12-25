@@ -44,12 +44,14 @@ export const BRIEF_FORM = "brief";
 export type Taken = { url: string };
 /**
  * What the box holds. `files` is null while its reference images are the brief's own, unchanged;
- * `taken` are those to come beside them that are not read yet.
+ * `added` are the files a person put beside them before they were read, `taken` the pictures to come
+ * beside them that are not read yet.
  */
 export type Draft = {
   prompt: string;
   ratio: Ratio;
   files: readonly File[] | null;
+  added: readonly File[];
   taken: readonly Taken[];
 };
 export type Sent = { prompt: string; ratio: Ratio; files: readonly File[] };
@@ -102,7 +104,7 @@ export function BriefBox({
         globalDrop
         accept={TYPES}
         maxFiles={MAX_REFERENCES}
-        defaultFiles={restored === null ? [] : [...restored]}
+        defaultFiles={[...(restored ?? draft.added)]}
         defaultHasText={draft.prompt !== ""}
         onFilesRejected={(files) =>
           setProblem(
@@ -145,9 +147,11 @@ export function BriefBox({
           onFiles={(files, staged) =>
             onChange(({ taken }) => ({
               files,
+              added: [],
               taken: taken.filter((one) => !staged.includes(one)),
             }))
           }
+          onAdded={(added) => onChange(() => ({ added }))}
           onProblem={(error) => setProblem(words(error))}
         />
         <PromptInputHeader>
@@ -224,6 +228,7 @@ function Staged({
   drawn,
   taken,
   onFiles,
+  onAdded,
   onProblem,
 }: {
   given: readonly string[];
@@ -234,13 +239,15 @@ function Staged({
   taken: readonly Taken[];
   /** `staged`: the taken ones that are among the files now, or could not be read. */
   onFiles: (files: readonly File[] | null, staged: readonly Taken[]) => void;
+  /** The files there are while the brief's own are still being read. */
+  onAdded: (files: readonly File[]) => void;
   onProblem: (error: unknown) => void;
 }) {
   const { files, addFiles } = usePromptInput();
   const [staged, setStaged] = useState<readonly Taken[]>([]);
-  const now = useRef({ files, addFiles, staged, onGiven, onFiles, onProblem });
+  const now = useRef({ files, addFiles, staged, onGiven, onFiles, onAdded, onProblem });
   useEffect(() => {
-    now.current = { files, addFiles, staged, onGiven, onFiles, onProblem };
+    now.current = { files, addFiles, staged, onGiven, onFiles, onAdded, onProblem };
   });
   const start = useRef(given);
   useEffect(() => {
@@ -279,8 +286,8 @@ function Staged({
     };
   }, [taken, ready]);
   useEffect(() => {
-    if (drawn === undefined) return;
     const all = files.map(({ file }) => file);
+    if (drawn === undefined) return now.current.onAdded(all);
     now.current.onFiles(same(all, drawn) ? null : all, staged);
   }, [files, drawn, staged]);
   return null;

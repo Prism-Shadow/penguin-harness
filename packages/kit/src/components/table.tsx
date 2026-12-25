@@ -95,12 +95,18 @@ function TableHead(p: React.ComponentProps<"th">) {
   )
 }
 
-function TableCell(p: React.ComponentProps<"td">) {
-  const { className, ...props } = p
+function TableCell(p: React.ComponentProps<"td"> & {
+  /**
+   * For what people type, a name or a title: it wraps, and a word longer than the column breaks, so
+   * the columns beside it stay in view. A cell without it keeps its content on one line.
+   */
+  wrap?: boolean | undefined
+}) {
+  const { className, wrap, ...props } = p
   return (
     <td
       data-slot="table-cell"
-      className={cn("pk-table-cell", className)}
+      className={cn("pk-table-cell", wrap && "min-w-20 whitespace-normal wrap-anywhere", className)}
       {...props}
     />
   )

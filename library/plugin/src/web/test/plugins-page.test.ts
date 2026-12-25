@@ -516,6 +516,17 @@ describe("pluginUpdatePlan", () => {
     expect(plan.plugins).toEqual(["shared"]);
     expect(plan.perAgent).toHaveLength(3);
   });
+
+  it("takes only the plugins it is told of: those a tab or a search shows", () => {
+    const agents = [
+      agent("alpha", { name: "vllm", version: "2" }, { name: "web-design", version: "2" }),
+      agent("beta", { name: "vllm", version: "2" }),
+    ];
+    expect(pluginUpdatePlan(agents, new Set(["web-design", "not-behind"]))).toEqual({
+      perAgent: [{ agentId: "alpha", names: ["web-design"] }],
+      plugins: ["web-design"],
+    });
+  });
 });
 
 function memoryStorage() {

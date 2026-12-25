@@ -17,18 +17,18 @@ describe("corner marks", () => {
 
   it("start a count at the icon's corner, so that a longer one grows away from the icon", () => {
     const html = renderToStaticMarkup(<CornerCount count={120} />)
-    expect(html).toContain("start-[calc(50%+var(--spacing))]")
+    expect(html).toContain("start-1/2 ms-1")
     expect(html).not.toMatch(/[ "]-?end-/)
   })
 
   it("sit in the corner that is asked for", () => {
-    expect(renderToStaticMarkup(<CornerMark corner="bottom-start" />)).toMatch(/start-0 bottom-0/)
+    expect(renderToStaticMarkup(<CornerMark corner="bottom-end" />)).toMatch(/end-0 bottom-0/)
   })
 })
 
 it("on a folded row, a mark and a dot stand at the icon's height, inside the row's corner", () => {
   for (const html of [renderToStaticMarkup(<CornerMark on="row" />), renderToStaticMarkup(<CornerDot on="row" />)]) {
-    expect(html).toContain("top-[calc(50%-var(--spacing)*2.75)]")
+    expect(html).toContain("top-1/2 -mt-2.75")
     expect(html).not.toContain("top-0 ")
   }
 })

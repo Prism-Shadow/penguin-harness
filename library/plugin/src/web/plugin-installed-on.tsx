@@ -113,7 +113,7 @@ export function InstalledOnSection({
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <span>{words.empty}</span>
             {onInstall !== undefined && (
-              <Button size="sm" variant="link" className="h-auto px-0" onClick={onInstall}>
+              <Button size="sm" variant="link" onClick={onInstall}>
                 {S.skills.install}
               </Button>
             )}

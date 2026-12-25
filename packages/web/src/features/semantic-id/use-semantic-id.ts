@@ -23,7 +23,8 @@ const refusesId = (e: unknown): boolean => e instanceof ApiError && ID_REFUSED.h
 /** How many made ids one press tries. */
 const TRIES = 6;
 
-const fourHex = () =>
+/** The tail of a neutral id, one for a dialog's life. */
+export const fourHex = () =>
   Math.floor(Math.random() * 0x10000)
     .toString(16)
     .padStart(4, "0");

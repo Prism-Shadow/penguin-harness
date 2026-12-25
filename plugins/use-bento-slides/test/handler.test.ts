@@ -18,6 +18,8 @@
  *   it and writes nothing through it.
  * - Given a file the page built for a download, it is kept in the cache folder, not the data
  *   folder, and downloads as it was sent.
+ * - Given decks, the list has each one's first slide for its picture, and none for a slide too big
+ *   to list.
  * - Given a host without data folders, the handler says so instead of failing.
  */
 import { mkdirSync } from "node:fs";
@@ -252,6 +254,67 @@ describe("a page listening for changes", () => {
   });
 });
 
+describe("two windows on one deck", () => {
+  it("tells the other window of a save, and keeps the version whose words were written over", async () => {
+    const { host } = await fakeHost();
+    const { call, dispose } = mount(host);
+    const first = (await call("POST", "/decks", { id: "q4", text: deckText("start") })).body.rev;
+    const streams = [];
+    for (let window = 0; window < 2; window++) {
+      const events = (await call("GET", "/events")).stream![Symbol.asyncIterator]();
+      expect((await events.next()).value).toBe(": open\n\n");
+      streams.push(events);
+    }
+    const save = (title: string, base: string, clashed = false) =>
+      call("PUT", "/decks/q4", { text: deckText(title), base, clashed });
+    const kept = async () => {
+      const { versions } = (await call("GET", "/decks/q4/history")).body;
+      const texts = versions.map(({ name }: { name: string }) =>
+        call("GET", `/decks/q4/history/${name}`).then(({ body }) => body.text),
+      );
+      return Promise.all(texts);
+    };
+
+    const one = await save("one's words", first);
+    for (const events of streams)
+      expect((await events.next()).value).toBe(
+        `event: decks\ndata: ${JSON.stringify({ changed: ["q4"], removed: [], rev: one.body.rev })}\n\n`,
+      );
+    expect(await kept()).toEqual([]);
+
+    const refused = await save("two's words", first);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toEqual({ rev: one.body.rev, text: deckText("one's words") });
+    expect((await save("two's words", refused.body.rev, true)).status).toBe(200);
+    expect(await kept()).toEqual([deckText("one's words")]);
+    for (const events of streams) await events.return?.();
+    dispose();
+  });
+
+  it("hears of a deck the Agent wrote just before a save of another one", async () => {
+    const { host, agentWrites } = await fakeHost();
+    const { call, dispose } = mount(host);
+    const mine = (await call("POST", "/decks", { id: "mine", text: deckText("start") })).body.rev;
+    await call("POST", "/decks", { id: "other", text: deckText("the page's") });
+    const events = (await call("GET", "/events")).stream![Symbol.asyncIterator]();
+    expect((await events.next()).value).toBe(": open\n\n");
+    await sleep(1_500);
+
+    await agentWrites("decks/other.bento.json", deckText("the Agent's"));
+    const saved = await call("PUT", "/decks/mine", { text: deckText("words"), base: mine });
+    const heard = [(await events.next()).value, (await events.next()).value];
+    expect(heard.map((event) => JSON.parse(event!.split("data: ")[1]!))).toEqual([
+      { changed: ["mine"], removed: [], rev: saved.body.rev },
+      // Without the page's own save, which it has heard of.
+      { changed: ["other"], removed: [] },
+    ]);
+    const { versions } = (await call("GET", "/decks/other/history")).body;
+    expect(versions.map((version: { by: string }) => version.by)).toEqual(["editor"]);
+    await events.return?.();
+    dispose();
+  });
+});
+
 describe("asking the Agent", () => {
   it("does not attach the previous abort to a retry while the host is admitting it", async () => {
     const { host, status } = await fakeHost();
@@ -447,6 +510,37 @@ describe("a link the Agent left in the data folder", () => {
     await expect(call("DELETE", "/decks/q4")).rejects.toThrow(/not a folder/);
     expect(await readdir(outside)).toEqual([]);
     expect(await text("decks/q4.bento.json")).toBe(deckText("mine"));
+  });
+});
+
+describe("the list of decks", () => {
+  it("has each deck's first slide, and none where that is too big to list", async () => {
+    const { host, agentWrites } = await fakeHost();
+    const { call } = mount(host);
+    const size = { width: 1280, height: 720 };
+    const deck = (title: string, slide: unknown, more = {}) =>
+      JSON.stringify({ title, size, theme: {}, slides: [slide, { id: "b" }], ...more });
+    const words = (html: unknown) => ({ id: "t", type: "text", x: 10, html });
+    const slide = (html: string) => ({ id: "a", notes: "Mine", elements: [words(html)] });
+    await agentWrites("decks/small.bento.json", deck("Small", slide("Tides")));
+    await agentWrites("decks/photo.bento.json", deck("Photo", slide("x".repeat(30_000))));
+    await agentWrites("decks/none.bento.json", deckText("None"));
+    // Written badly: what isn't of its kind is left out, and the rest is still a picture.
+    const odd = { id: "a", background: 7, elements: [null, "words", words(12), words("Tides")] };
+    await agentWrites("decks/odd.bento.json", deck("Odd", odd, { size: "wide", theme: [1] }));
+    await agentWrites("decks/object.bento.json", deck("Object", { id: "a", elements: { t: 1 } }));
+    const { decks } = (await call("GET", "/decks")).body;
+    const covers = Object.fromEntries(
+      decks.map((row: { id: string; cover: unknown }) => [row.id, row.cover]),
+    );
+    const tides = { type: "text", x: 10, html: "Tides" };
+    expect(covers).toEqual({
+      small: { size, theme: {}, slide: { id: "a", elements: [tides] } },
+      photo: null,
+      none: null,
+      odd: { theme: {}, slide: { id: "a", elements: [{}, {}, { type: "text", x: 10 }, tides] } },
+      object: { size, theme: {}, slide: { id: "a", elements: [] } },
+    });
   });
 });
 

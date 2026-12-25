@@ -5,6 +5,8 @@
 // - The row the trigger stands in never leaves the top: something taller than the scroller shows its
 //   beginning.
 // - A box that only scrolls sideways is passed over, and a page that is held is left alone.
+// - A box that had room at first, and has more in it only by what opens, goes along from there; the
+//   page behind a dialog never does.
 // - What fits scrolls nothing, folding scrolls nothing, and the person's own scroll ends it.
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -22,6 +24,9 @@ let lower = 0
 let grown = 0
 /** The content's height once open. */
 let full = 0
+/** What the scroller holds, and the page. */
+let inHost = 0
+let inPage = 0
 let grow: (height: number) => void
 let root: Root
 let host: HTMLElement
@@ -35,6 +40,8 @@ beforeEach(async () => {
   grown = 0
   lower = 0
   full = 80
+  inHost = HEIGHT + 1
+  inPage = HEIGHT
   const watching = new Set<() => void>()
   vi.stubGlobal(
     "ResizeObserver",
@@ -57,7 +64,8 @@ beforeEach(async () => {
   // Only the host has more in it than it shows; the box inside it scrolls sideways alone.
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
     if (this.dataset.slot === "fold-content") return full
-    return this === host ? HEIGHT + 1 : HEIGHT
+    if (this === document.documentElement) return inPage
+    return this === host ? inHost : HEIGHT
   })
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.dataset.slot === "fold-trigger") return box(at + lower, 30)
@@ -156,6 +164,7 @@ describe("a Fold at the lower edge", () => {
     ["hidden", 0],
     ["visible", 1],
   ])("with no box that scrolls, moves the page only if it can: %s", async (overflow, times) => {
+    inPage = HEIGHT + 1
     host.style.overflowY = "visible"
     document.documentElement.style.overflowY = overflow
     Object.defineProperty(document, "scrollingElement", { value: document.documentElement, configurable: true })
@@ -166,6 +175,26 @@ describe("a Fold at the lower edge", () => {
     expect(page).toHaveBeenCalledTimes(times)
     expect(scrolled).toEqual([])
     document.documentElement.style.overflowY = ""
+    Reflect.deleteProperty(document, "scrollingElement")
+  })
+
+  it.each([
+    ["on a page with nothing below", "static", HEIGHT],
+    ["in a dialog over a long page", "fixed", HEIGHT * 9],
+  ])("finds the box that has more in it only once it opens, %s", async (_, position, page) => {
+    host.style.position = position
+    Object.defineProperty(document, "scrollingElement", { value: document.documentElement, configurable: true })
+    const moved = (document.documentElement.scrollBy = vi.fn())
+    inHost = HEIGHT
+    inPage = page
+    at = 150
+    await press()
+    grow(20)
+    grow(30)
+    inHost = HEIGHT + 60
+    grow(80)
+    expect(scrolled).toEqual([60])
+    expect(moved).not.toHaveBeenCalled()
     Reflect.deleteProperty(document, "scrollingElement")
   })
 

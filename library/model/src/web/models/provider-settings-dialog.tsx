@@ -78,7 +78,7 @@ import {
   focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import { protocolPathForModel } from "./protocol-path";
-import { ProtocolSuffixMenu } from "./protocol-suffix";
+import { ProtocolSuffixMenu, useSuffixAlign } from "./protocol-suffix";
 import {
   DEFAULT_CUSTOM_CLIENT_TYPE,
   detectableBaseUrl,
@@ -347,6 +347,7 @@ export function ProviderSettingsDialog({
   const [detecting, setDetecting] = useState(false);
   /** Tints the protocol suffix amber after a probe that found nothing (its words go in a toast). */
   const [detectFailed, setDetectFailed] = useState(false);
+  const suffixAlign = useSuffixAlign();
   const [saving, setSaving] = useState(false);
   /** Run counter: a manual pick or an edited URL supersedes a probe still in flight. */
   const detectSeq = useRef(0);
@@ -375,6 +376,11 @@ export function ProviderSettingsDialog({
         ? S.models.apiKeyKeylessHint
         : S.models.apiKeyEnterHint;
   const required = providerBaseUrlRequired(id, rows);
+  // A built-in provider's own address brings its protocol: with neither chosen, nothing is missing.
+  const blankUrlHint =
+    !customLike && draft.clientType === null
+      ? S.models.baseUrlAndProtocolDefault
+      : S.models.baseUrlDefault;
   /**
    * Why the base URL as typed cannot be saved, or null; said under the field once Save was
    * pressed (the kit's Forms pattern), then as it changes.
@@ -389,14 +395,14 @@ export function ProviderSettingsDialog({
   // A fixed protocol is shown, never picked: the read-only suffix reads what the group stores,
   // or the fixed protocol where it stores none (its rows then carry it themselves).
   const fixed = fixedClientType(id);
-  // The suffix reads the path the group's models will be sent to: the picked protocol's. "Not
-  // set" names no path, since each model then decides (by its own protocol, or its id).
+  // The suffix reads the path the group's models will be sent to: the picked protocol's. With
+  // none it says what one can do there, as in the other forms: each model then decides.
   const suffix =
     fixed !== undefined
       ? protocolPathForModel("custom", draft.clientType ?? fixed)
       : draft.clientType !== null
         ? protocolPathForModel("custom", draft.clientType)
-        : S.models.protocolNone;
+        : S.models.protocolUnset;
   // Detect needs a URL to probe: the field's, else the one the group stores.
   const detectable = providerDetectRequest(id, group, draft) !== null;
 
@@ -611,9 +617,9 @@ export function ProviderSettingsDialog({
                     }}
                     className="font-mono"
                     // A required field cannot be saved blank: empty, it asks for a URL instead.
-                    placeholder={required ? S.models.baseUrlExample : S.models.baseUrlDefault}
+                    placeholder={required ? S.models.baseUrlExample : blankUrlHint}
                   />
-                  <InputGroupAddon align="inline-end">
+                  <InputGroupAddon align={suffixAlign}>
                     {fixed === undefined ? (
                       <ProtocolSuffixMenu
                         value={choice}

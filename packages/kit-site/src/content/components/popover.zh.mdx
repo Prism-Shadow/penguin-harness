@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/popover#api-reference
 ---
 
-{/* en: sha256:102ce7eac63a */}
+{/* en: sha256:325a53a2db6f */}
 
 <ComponentPreview name="popover-demo" />
 
@@ -78,6 +78,16 @@ Popover
 ## 初始焦点 \{#initial-focus\}
 
 **这里与 shadcn/ui 不同**：内含 `Calendar` 的弹出层打开时，焦点落在选中的日期上，没有选中则落在今天，方向键马上就能用。其他弹出层聚焦第一个控件。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
+
+## 关闭后的焦点 \{#focus-after-closing\}
+
+**这里与 shadcn/ui 不同**：弹出层一开始关闭，焦点就会移走，所以按下 Esc 后紧接着打的字不会丢。
+
+- 打开前正在某个输入框里写字：焦点回到那个输入框，可以接着写。
+- 用键盘从触发按钮打开：焦点回到触发按钮。
+- 用鼠标打开，之前也没有在写字：焦点不落在任何控件上，否则按空格会再次打开弹出层。
+
+因此，消息框旁边的选择器适合用弹出层。[Select](/docs/components/select) 会把焦点交给自己的触发器。要让焦点去别处，给 `finalFocus` 传一个 ref。
 
 ## 尺寸变化 \{#changing-size\}
 

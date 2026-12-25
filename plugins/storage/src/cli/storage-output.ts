@@ -112,6 +112,7 @@ function kindOf(item: StorageCleanupItem, t: StorageMessages): string {
  * Project, for an admin) as another user's chat.
  */
 function nameOf(item: StorageCleanupItem, t: StorageMessages): string {
+  if (item.is === "installImage") return t.storage.installImage;
   if (item.kind !== "scratchpad") return item.name;
   if (item.reason === "orphan") return t.storage.deletedChat;
   if (item.title === undefined) return t.storage.hiddenChat;

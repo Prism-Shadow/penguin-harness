@@ -5,7 +5,8 @@
  * - Given rows on screen, rows that arrive later — even ones the market's order would put first —
  *   join after them, and the rows already shown keep their positions.
  * - Given a row that leaves (a filter, a re-read), the rest close up in their order.
- * - Given the reader changes the tab, search or filter, the market's order decides again.
+ * - Given the reader changes the tab or a filter, or searches, the market's order decides again.
+ * - Given a search is cleared, the list is the one from before it, also where rows came meanwhile.
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,8 +14,16 @@ import { stableOrder, useStableOrder } from "@prismshadow/penguin-library-plugin
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 /** The list as a reader sees it: rows in the market's order (alphabetical, as the curation's fallback is). */
-function List({ names, reset }: { names: readonly string[]; reset: string }) {
-  const rows = useStableOrder([...names].sort(), (name) => name, reset);
+function List({
+  names,
+  reset,
+  search = "",
+}: {
+  names: readonly string[];
+  reset: string;
+  search?: string;
+}) {
+  const rows = useStableOrder([...names].sort(), (name) => name, reset, search);
   return h(
     "ul",
     null,
@@ -46,8 +55,23 @@ describe("the market list's order while it is read", () => {
     await page.rerender(h(List, { names: ["delta", "kilo", "alpha"], reset: "all" }));
     await page.rerender(h(List, { names: ["kilo", "alpha"], reset: "all" }));
     expect(shown()).toEqual(["kilo", "alpha"]);
-    await page.rerender(h(List, { names: ["kilo", "alpha"], reset: "search: a" }));
+    await page.rerender(h(List, { names: ["kilo", "alpha"], reset: "office" }));
     expect(shown()).toEqual(["alpha", "kilo"]);
+  });
+
+  it("is the list from before once a search is cleared, a row that came meanwhile at its end", async () => {
+    const page = await mount(h(List, { names: ["kilo", "papa"], reset: "all" }));
+    await page.rerender(h(List, { names: ["kilo", "papa", "alpha"], reset: "all" }));
+    await page.rerender(h(List, { names: ["papa", "alpha"], reset: "all", search: "p" }));
+    expect(shown()).toEqual(["alpha", "papa"]);
+    await page.rerender(h(List, { names: ["papa", "alpha", "ap"], reset: "all", search: "p" }));
+    expect(shown()).toEqual(["alpha", "papa", "ap"]);
+    await page.rerender(h(List, { names: ["kilo", "papa", "alpha", "ap"], reset: "all" }));
+    expect(shown()).toEqual(["kilo", "papa", "alpha", "ap"]);
+    // A category chosen during a search is a new list.
+    await page.rerender(h(List, { names: ["papa"], reset: "office", search: "p" }));
+    await page.rerender(h(List, { names: ["kilo", "papa", "alpha"], reset: "all" }));
+    expect(shown()).toEqual(["alpha", "kilo", "papa"]);
   });
 
   it("takes the market's order when nothing has been shown", () => {

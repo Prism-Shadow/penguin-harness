@@ -52,6 +52,18 @@ Only the handle drags, so buttons beside the label keep working.
 
 <ComponentPreview name="sortable-list-actions" />
 
+## Rows without a grip
+
+A list that is there to be read or opened, such as the conversations in a sidebar, is sorted without a grip: a press that moves takes the row. `useReorder` does that for any list you draw. A press that stays put is still a click.
+
+<ComponentPreview name="sortable-list-rows" />
+
+Give it the row a press lands on (`itemAt`), the rows it may change places with (`among`), and set the new order in `onReorder`, which says what the row now stands right before or after. The keyboard has no part in it, so the same moves belong in the row’s menu.
+
+For groups with a heading, name the heading (`pictureOf`) and what it holds (`bodyOf`). While a group is in the hand only the headings show, a few rows apart, and the one in the hand stays under the pointer. All of it shows again as it lands.
+
+With `elsewhere`, a row can also be let go outside the list, on something that takes it.
+
 ## Keyboard
 
 Focus an item's handle, then:
@@ -63,13 +75,20 @@ Focus an item's handle, then:
 | Home, End              | -                      | Moves it to the start or the end |
 | Escape, Tab            | -                      | Puts it back where it was        |
 
-## Drop Line
-
-When the rows stay where they are during a drag, such as rows that can also go to another list, `SortableDropLine` marks where the row lands. Put it in the `relative` row it stands beside.
-
-<ComponentPreview name="sortable-list-drop-line" />
-
 ## API Reference
+
+### useReorder
+
+Returns `props` for the element round the list.
+
+| Option      | Type                                      | Default | Description                                                              |
+| ----------- | ----------------------------------------- | ------- | ------------------------------------------------------------------------ |
+| `itemAt`    | `(target: Element) => HTMLElement \| null` | -       | The row a press on `target` takes.                                       |
+| `among`     | `(item) => Iterable<HTMLElement>`         | -       | The rows it changes places with, itself among them, in their order.      |
+| `onReorder` | `({ item, beside, after }) => void`       | -       | It was let go right after `beside`, or right before it.                  |
+| `pictureOf` | `(item) => HTMLElement \| null`           | -       | The part the hand takes, such as the heading of a group.                 |
+| `bodyOf`    | `(item) => HTMLElement \| null`           | -       | What a group holds: it folds away while a group is in the hand.          |
+| `elsewhere` | `{ onMove, onDrop, into, onEnd }`         | -       | What takes a row outside the list. `onMove` returns whether it would.     |
 
 ### SortableList
 
@@ -92,10 +111,3 @@ The grip button. Children replace the grip icon.
 ### SortableItemLabel
 
 The item's name. Truncates when the row is narrow.
-
-### SortableDropLine
-
-| Prop        | Type                   | Default | Description                                                  |
-| ----------- | ---------------------- | ------- | ------------------------------------------------------------ |
-| `edge`      | `"above" \| "below"`   | -       | The edge of its row the line stands on.                      |
-| `className` | `string`               | -       | Moves it into a wider gap between rows, such as `-top-2.5`.  |

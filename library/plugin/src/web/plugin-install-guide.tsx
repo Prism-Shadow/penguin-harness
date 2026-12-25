@@ -509,27 +509,17 @@ export function InstallGuide(props: InstallGuideProps) {
           >
             <span>{flow.failedHelp}</span>
             {props.onOpenSources !== undefined && (
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto px-0"
-                onClick={props.onOpenSources}
-              >
+              <Button variant="link" size="sm" onClick={props.onOpenSources}>
                 {flow.sourcesSettings}
               </Button>
             )}
             {props.onConfigureWithAi !== undefined && (
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto px-0"
-                onClick={props.onConfigureWithAi}
-              >
+              <Button variant="link" size="sm" onClick={props.onConfigureWithAi}>
                 {flow.configureWithAi}
               </Button>
             )}
             {props.onImportFile !== undefined && (
-              <Button variant="link" size="sm" className="h-auto px-0" onClick={props.onImportFile}>
+              <Button variant="link" size="sm" onClick={props.onImportFile}>
                 {flow.importFromFile}
               </Button>
             )}

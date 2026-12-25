@@ -1,97 +1,50 @@
 /**
- * Agent settings page "Schedule" tab over agent_state/schedule/*.toml, composed as a settings
- * page: the enable switch as a settings row and the template Alert, then a Section of tasks whose
- * header action is the split create button — "Create with AI" describes the task to the
- * Project's default agent in a new conversation (AiCreateModal), "Set up manually" opens the
- * shared form (library/session/src/web/schedules/schedule-form-modal.tsx, also the panel's) —
- * and whose content is an ItemGroup of tasks: each Item its name with a status Badge for any
- * state but active (the invalid reason as its tooltip) and a queued Badge, two labelled facts
- * (period, and the next fire, or the last with no next; the target and the last fire are its
- * hint), and for the owner an on/off Switch and a row
- * DropdownMenu (Edit, Delete). With no task, an Empty and the everyday-schedule suggestions
- * stand in its place; files that failed to parse are a destructive Alert under the list; the prompt FieldSet closes the tab.
- * Readable by any member; toggle/edit/delete are owner-only — PUT has whole-file
- * replace semantics, so toggling also resends every field and only flips `enabled`.
+ * An Agent's scheduled tasks (agent_state/schedule/*.toml): the tasks as in the chat's own panel
+ * (ScheduleRow), files that could not be read, then the switch that tells the model it may manage them, and folded at the end what it is told. With no
+ * task, everyday schedules to start from.
  *
- * Prompt-injection controls (usePromptInjection): the schedules.enabled switch, the
- * {{SCHEDULES}}-placeholder alert and the editable schedules.prompt section, mirroring the
- * Memory tab — owner-only, like the list edits. The prompt teaches the model to manage
- * task files itself; the toggle never stops the server from firing configured tasks.
+ * Any member reads them; only an owner changes one. A write replaces the whole file, so a switch on
+ * a row resends every field. The switch under them never stops the server from running a task.
  */
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type {
   ScheduleItem,
   SchedulesResponse,
-  ScheduleStatus,
 } from "@prismshadow/penguin-library-session/schedules";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Badge,
-  Empty,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemGroup,
-  ItemSeparator,
-  ItemTitle,
-  MetaLine,
-  MetaLineItem,
-  Section,
-  SectionAction,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
-  Switch,
+  InsetGroup,
+  InsetGroupFootnote,
+  toast,
 } from "@prismshadow/penguin-kit";
-import { CalendarClockIcon, TriangleAlertIcon } from "lucide-react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
-
+import { TriangleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
-  formatDateTime,
   useProject,
   useAgentLocation,
   useAgentsOn,
   toastApiError,
   ReadFailed,
-  ThingMenu,
-  ThingMenuButton,
-  deleteEntry,
-  editEntry,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
-  AiCreateButtons,
+  ScheduleCreate,
   ScheduleFormModal,
+  ScheduleRow,
   ScheduleSuggestions,
   scheduleExamples,
+  taskTitle,
   toggleBody,
 } from "@prismshadow/penguin-web/internal-hub";
-import { ConfirmDialog, HelpFold, Loading, Tip } from "./kit-parts";
+import { ConfirmDialog, Loading } from "./kit-parts";
+import { SettingsRow, sentences } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { PartAction } from "./part-action";
+import { PartGroup } from "./part-row";
 import { usePromptInjection } from "./prompt-injection-controls";
 import { useAgentListReload } from "./use-agent-list-reload";
-
-/**
- * Display status → badge: running work is quiet, what waits or failed takes its hue, a finished
- * one-off is settled (secondary, so it still reads).
- */
-const STATUS_BADGE: Record<
-  ScheduleStatus,
-  "success" | "outline" | "warning" | "secondary" | "destructive"
-> = {
-  active: "success",
-  disabled: "outline",
-  expired: "warning",
-  done: "secondary",
-  missed: "warning",
-  invalid: "destructive",
-};
 
 export function SchedulesTab({
   agentId,
@@ -125,8 +78,8 @@ export function SchedulesTab({
   const [form, setForm] = useState<{ editing: ScheduleItem | null } | null>(null);
   // AI dialog: non-null means open, seeded with a suggestion's prompt or nothing.
   const [ai, setAi] = useState<{ initial: string } | null>(null);
-  // Name of the task pending deletion confirmation (non-null shows the confirm modal).
-  const [deleting, setDeleting] = useState<string | null>(null);
+  // The task pending deletion confirmation (non-null shows the confirm modal).
+  const [deleting, setDeleting] = useState<ScheduleItem | null>(null);
 
   // A read after a change refreshes in place: the table on screen stays until the answer
   // replaces it, so a toggle or a delete never drops the tab back to its wait.
@@ -150,36 +103,6 @@ export function SchedulesTab({
     setFailed(null);
     void load();
   }, [load]);
-
-  // The chats the tasks post into, by title, for each row's hint. Asked only once the table
-  // says a task is bound to one, after the table itself (it never holds the table back); a
-  // failed read leaves the hint on the short id.
-  const bound = data?.schedules.some((item) => item.sessionId !== undefined) === true;
-  const [chats, setChats] = useState<Map<string, string> | null>(null);
-  useEffect(() => {
-    if (!projectId || !bound) return;
-    let cancelled = false;
-    api
-      .listSessions(projectId, agentId, undefined, machineId)
-      .then((res) => {
-        if (!cancelled)
-          setChats(
-            new Map(res.sessions.map((s) => [s.sessionId, s.title ?? S.chat.defaultSessionTitle])),
-          );
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, agentId, machineId, bound]);
-  /** Where a task posts: the chat's title; a chat that is gone is named so, with its short id. */
-  const targetChat = (sessionId: string): string => {
-    const title = chats?.get(sessionId);
-    if (title !== undefined && title !== "") return S.schedule.targetFact(title);
-    return chats === null
-      ? S.schedule.targetFact(sessionId.slice(-6))
-      : `${S.schedule.sessionMissing} ${sessionId.slice(-6)}`;
-  };
 
   /** After a create, update or delete: the table, and the agent card's schedule count. */
   const changed = () => {
@@ -207,7 +130,7 @@ export function SchedulesTab({
             schedules: now.schedules.map((one) => (one.name === saved.name ? saved : one)),
           },
       );
-      toastSuccess(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
+      toast.success(item.enabled ? S.schedule.toastDisabled : S.schedule.toastEnabled);
       await load();
     } catch (e) {
       toastApiError(e);
@@ -221,11 +144,12 @@ export function SchedulesTab({
     if (!projectId || deleting === null) return;
     setBusy(true);
     try {
-      await api.deleteSchedule(projectId, agentId, deleting, machineId);
+      await api.deleteSchedule(projectId, agentId, deleting.name, machineId);
       setData(
-        (now) => now && { ...now, schedules: now.schedules.filter((one) => one.name !== deleting) },
+        (now) =>
+          now && { ...now, schedules: now.schedules.filter((one) => one.name !== deleting.name) },
       );
-      if (form?.editing?.name === deleting) setForm(null);
+      if (form?.editing?.name === deleting.name) setForm(null);
       changed();
     } catch (e) {
       toastApiError(e);
@@ -243,12 +167,6 @@ export function SchedulesTab({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Tab-level description: the tab bar carries the title, so there is none to anchor a "?" to. */}
-      <HelpFold label={S.agent.tabSchedules}>
-        {S.schedule.desc}
-        {!isOwner && <span className="mt-1.5 block">{S.schedule.readOnlyHint}</span>}
-      </HelpFold>
-
       {failed !== null && (
         <ReadFailed
           title={data === null ? S.readFailed.schedules : S.readFailed.stale}
@@ -261,147 +179,54 @@ export function SchedulesTab({
         failed === null && <Loading rows={4} />
       ) : (
         <>
+          {/* A member, who cannot write files here, asks the agent: that is a message, not a write. */}
+          <PartAction>
+            <ScheduleCreate
+              variant="outline"
+              onAi={() => openAi("")}
+              {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
+            />
+          </PartAction>
+          <InsetGroup>
+            <PartGroup label={S.schedule.panelTitle}>
+              {schedules.length === 0 && <SettingsRow label={S.schedule.empty} />}
+              {schedules.map((item) => (
+                <ScheduleRow
+                  key={item.name}
+                  item={item}
+                  owner={isOwner}
+                  busy={busy}
+                  onToggle={() => void toggle(item)}
+                  onEdit={() => setForm({ editing: item })}
+                  onDelete={() => setDeleting(item)}
+                />
+              ))}
+            </PartGroup>
+            <InsetGroupFootnote>
+              {sentences(S.schedule.desc, !isOwner && S.schedule.readOnlyHint)}
+            </InsetGroupFootnote>
+          </InsetGroup>
+          {/* Nothing yet: the everyday schedules, each opening the AI dialog with its prompt filled in. */}
+          {schedules.length === 0 && <ScheduleSuggestions mode="agent" onPick={openAi} />}
+
+          {invalidFiles.length > 0 && (
+            <Alert variant="destructive">
+              <TriangleAlertIcon aria-hidden />
+              <AlertTitle>{S.schedule.invalidFiles}</AlertTitle>
+              <AlertDescription>
+                <ul className="flex flex-col gap-1 font-mono text-xs">
+                  {invalidFiles.map((f) => (
+                    <li key={f.name} className="break-all">
+                      {f.name}: {f.error}
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+
           {toggleCard}
           {alertStrip}
-
-          <Section>
-            <SectionHeader>
-              <SectionTitle render={<h2 />} className="gap-2">
-                {S.schedule.panelTitle}
-                {schedules.length > 0 && (
-                  <Badge variant="secondary" className="tabular-nums">
-                    {schedules.length}
-                  </Badge>
-                )}
-              </SectionTitle>
-              {/* The AI path and the form side by side; a member, who cannot write files here,
-                  gets the AI button alone — asking the agent is a message, not a write. */}
-              <SectionAction>
-                <AiCreateButtons
-                  size="sm"
-                  onAi={() => openAi("")}
-                  {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
-                />
-              </SectionAction>
-            </SectionHeader>
-            <SectionContent className="flex flex-col gap-4">
-              {schedules.length === 0 ? (
-                <>
-                  <Empty className="rounded-xl border">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <CalendarClockIcon aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>{S.schedule.empty}</EmptyTitle>
-                    </EmptyHeader>
-                  </Empty>
-                  {/* Nothing configured yet: the everyday schedules, each opening the AI dialog with its prompt filled in. */}
-                  <ScheduleSuggestions mode="agent" onPick={openAi} />
-                </>
-              ) : (
-                <ItemGroup className="rounded-xl border bg-card" aria-label={S.schedule.panelTitle}>
-                  {schedules.map((item, i) => (
-                    <Fragment key={item.name}>
-                      {i > 0 && <ItemSeparator />}
-                      <ThingMenu
-                        getItems={() =>
-                          isOwner && !busy
-                            ? [
-                                editEntry(() => setForm({ editing: item })),
-                                deleteEntry(() => setDeleting(item.name)),
-                              ]
-                            : []
-                        }
-                        render={<Item size="sm" />}
-                      >
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="flex-wrap">
-                            <span className="font-mono break-all">{item.name}</span>
-                            {/* A task that runs as set needs nothing from anyone, so it carries
-                                no badge; any other state is named (the invalid reason as the
-                                badge's hint). */}
-                            {item.status !== "active" && (
-                              <Tip label={item.invalidReason}>
-                                <Badge variant={STATUS_BADGE[item.status]}>
-                                  {S.schedule.statusNames[item.status] ?? item.status}
-                                </Badge>
-                              </Tip>
-                            )}
-                            {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
-                          </ItemTitle>
-                          {/* Two facts: how often, and when next (or, with no next fire, when
-                              last). The Session it posts into and the last fire are the hint on
-                              the second fact, and the target is in the task's Edit form. */}
-                          <MetaLine>
-                            <MetaLineItem>
-                              {item.period !== undefined
-                                ? S.schedule.periodFact(item.period)
-                                : S.schedule.once}
-                            </MetaLineItem>
-                            {(item.nextFireAt || item.lastFiredAt) && (
-                              <MetaLineItem className="tabular-nums">
-                                <Tip
-                                  label={[
-                                    item.sessionId !== undefined
-                                      ? targetChat(item.sessionId)
-                                      : S.schedule.targetNew,
-                                    item.nextFireAt && item.lastFiredAt
-                                      ? S.agent.scheduleLastFired(formatDateTime(item.lastFiredAt))
-                                      : null,
-                                  ]
-                                    .filter((part) => part !== null)
-                                    .join(" · ")}
-                                >
-                                  <span>
-                                    {item.nextFireAt
-                                      ? S.schedule.human.next(formatDateTime(item.nextFireAt))
-                                      : S.agent.scheduleLastFired(
-                                          formatDateTime(item.lastFiredAt!),
-                                        )}
-                                  </span>
-                                </Tip>
-                              </MetaLineItem>
-                            )}
-                          </MetaLine>
-                        </ItemContent>
-                        {isOwner && (
-                          <ItemActions>
-                            <Switch
-                              aria-label={S.agent.scheduleSwitch(item.name)}
-                              checked={item.enabled}
-                              disabled={busy}
-                              onCheckedChange={() => void toggle(item)}
-                            />
-                            <ThingMenuButton
-                              label={S.agent.scheduleRowActions(item.name)}
-                              disabled={busy}
-                            />
-                          </ItemActions>
-                        )}
-                      </ThingMenu>
-                    </Fragment>
-                  ))}
-                </ItemGroup>
-              )}
-
-              {invalidFiles.length > 0 && (
-                <Alert variant="destructive">
-                  <TriangleAlertIcon aria-hidden />
-                  <AlertTitle>{S.schedule.invalidFiles}</AlertTitle>
-                  <AlertDescription>
-                    <ul className="flex flex-col gap-1 font-mono text-xs">
-                      {invalidFiles.map((f) => (
-                        <li key={f.name} className="break-all">
-                          {f.name}: {f.error}
-                        </li>
-                      ))}
-                    </ul>
-                  </AlertDescription>
-                </Alert>
-              )}
-            </SectionContent>
-          </Section>
-
           {promptSection}
         </>
       )}
@@ -412,7 +237,19 @@ export function SchedulesTab({
         agentId={agentId}
         editing={form?.editing ?? null}
         onClose={() => setForm(null)}
-        onSaved={changed}
+        onSaved={(saved) => {
+          // As with the switch: the answer is the row's, at once.
+          setData(
+            (now) =>
+              now && {
+                ...now,
+                schedules: now.schedules.some((one) => one.name === saved.name)
+                  ? now.schedules.map((one) => (one.name === saved.name ? saved : one))
+                  : [...now.schedules, saved],
+              },
+          );
+          changed();
+        }}
       />
 
       {/* "Create with AI": the task is described to the Project's default agent in a new
@@ -438,7 +275,7 @@ export function SchedulesTab({
         onConfirm={() => void confirmRemove()}
         confirmLabel={S.common.delete}
       >
-        {deleting !== null ? S.schedule.deleteConfirm(deleting) : ""}
+        {deleting !== null ? S.schedule.deleteConfirm(taskTitle(deleting)) : ""}
       </ConfirmDialog>
     </div>
   );

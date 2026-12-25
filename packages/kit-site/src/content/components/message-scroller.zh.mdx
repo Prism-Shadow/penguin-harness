@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:cb0230608e75 */}
+{/* en: sha256:fcbe7d74b31f */}
 
 <ComponentPreview name="message-scroller-demo" frame="phone" />
 
@@ -296,7 +296,7 @@ const { start, end } = useMessageScrollerScrollable()
 
 从固定的行头收起一行时，内容向行头下方收拢，行头留在点击时的位置。
 
-把 `--message-scroller-sticky-top` 设为盖在滚动器顶部的元素（比如标题栏）的高度。给某一行传 `sticky={false}`，它的行头就不会固定。
+把 `--message-scroller-sticky-top` 设为盖在滚动器顶部的元素（比如标题栏）的高度。给某一行传 `sticky={false}`，它的行头就不会固定；窗格很矮时设 `--message-scroller-head-position: static`，所有行头都不固定。
 
 <ComponentPreview name="message-scroller-sticky" frame="phone" />
 
@@ -394,3 +394,5 @@ function VirtualizedTranscript({
 如果应用已经负责跟随流式输出和在补载历史消息时保持位置，可以用 `MessageScrollerFrame`。滚动位置由应用控制。应用让它停在末尾时，给它加上 `data-following`，下面的 `PromptInputDock` 变高时就会带着末尾一起移动。
 
 `ref`、`className`、标签和原生事件都传给视口。用 `contentClassName` 设置消息列表的样式，把跳转按钮或大纲传给 `overlay`，让它们留在滚动内容之外。跳转按钮用 `MessageScrollerFloatingButton`：外观和位置与 `MessageScrollerButton` 相同，但不带滚动行为，`onClick` 接到你自己的滚动上。
+
+`MessageScrollerNotice` 是浮在消息开头上方的一行提示，带一个操作，比如「未能加载最新消息」和「重试」。把它传给 `overlay`。它出现或消失时，消息的位置都不变。

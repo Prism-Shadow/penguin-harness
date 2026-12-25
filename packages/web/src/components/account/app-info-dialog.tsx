@@ -258,7 +258,6 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
           <Button
             variant="link"
             size="sm"
-            className="h-auto p-0"
             disabled={retrying}
             aria-busy={retrying || undefined}
             onClick={retryDesktopLink}

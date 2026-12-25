@@ -765,6 +765,42 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // The approval card's cases (approval-card.spec): an edit of forty lines with a character nobody
+    // sees far below the fold, then two commands at once whose cards are the same size.
+    if (flat.includes("approval card test") && !isTitle) {
+      const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`);
+      const calls = !flat.includes("toolu_card_edit")
+        ? [
+            [
+              "edit",
+              "edit_file",
+              {
+                file_path: "docs/plan.md",
+                old_string: lines.join("\n"),
+                new_string: lines.join("\n").replace("line 38", "li\u200bne 38"),
+              },
+            ],
+          ]
+        : !flat.includes("toolu_card_one")
+          ? [
+              ["one", "exec_command", { cmd: "printf card-1" }],
+              ["two", "exec_command", { cmd: "printf card-2" }],
+            ]
+          : [];
+      if (calls.length === 0) {
+        block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: "Cards done." }]);
+        messageStop(res, "end_turn", 12);
+        return;
+      }
+      calls.forEach(([id, name, args], i) =>
+        block(res, i, { type: "tool_use", id: `toolu_card_${id}`, name, input: {} }, [
+          { type: "input_json_delta", partial_json: JSON.stringify(args) },
+        ]),
+      );
+      messageStop(res, "tool_use", 24);
+      return;
+    }
+
     // Two approval gates let the real Session stay on each page until the browser advances it.
     if (flat.includes("activity pages test") && !isTitle) {
       if (flat.includes("toolu_activity_2")) {

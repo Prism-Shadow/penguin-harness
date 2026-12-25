@@ -556,14 +556,15 @@ export function useMessagingBinding(
     if (built === null) return null;
     setSubmitted(true);
     if (!built.ok) {
-      // The fields mark themselves invalid on this render; put the caret in the first.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(
-            `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
-          )
-          ?.focus(),
-      );
+      // The fields mark themselves invalid on this render; put the caret in the first, and show it
+      // with its label: the focus alone would leave the box cut at the panel's edge.
+      requestAnimationFrame(() => {
+        const first = document.querySelector<HTMLElement>(
+          `[data-messaging-form="${saveButtonId}"] [aria-invalid="true"]`,
+        );
+        first?.focus({ preventScroll: true });
+        first?.closest('[data-slot="field"]')?.scrollIntoView?.({ block: "center" });
+      });
       return null;
     }
     setBusy(true);
@@ -632,7 +633,7 @@ export function useMessagingBinding(
    * Connects or disconnects one channel with its stored credentials (the switch, Connect, a scan). Turning it
    * on asks this server first which servers already hold that bot: one other than the binding's
    * own refuses here, before anything is sent to it, and machines that could not be asked are
-   * named once the enable has gone through.
+   * named once the enable has gone through. The switch changes no field, so edits stay as typed.
    */
   const enable = async (channel: MessagingChannel, accountId: string | null, next: boolean) => {
     setToggling(true);
@@ -649,7 +650,7 @@ export function useMessagingBinding(
         unasked = found.unreachable;
       }
       const res = await api.setMessagingBindingState(sessionId, channel, next);
-      applyChannel(channel, res.binding, res.status);
+      noteAnswer(channel, res.binding, res.status);
       const unchecked = res.binding?.enabled === true ? holdersNote(unasked, machineId) : null;
       if (unchecked !== null) setNote({ channel, text: unchecked });
       onChanged?.(sessionId, next && res.binding?.enabled === true ? channel : null);

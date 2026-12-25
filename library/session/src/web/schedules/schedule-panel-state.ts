@@ -1,10 +1,14 @@
 /**
  * Pure state of the chat dock's scheduled-tasks panel: which of the Project's tasks belong to
- * the conversation on screen, how the filter chips bucket the server's display statuses,
+ * the conversation on screen and which to its Agent, in what order they stand, how the filter chips bucket the server's display statuses,
  * what the search box matches, and which state glyph a row wears. Kept apart from the panel
  * so the rules run in the node-only unit tests (test/schedule-panel-state.test.ts).
  */
-import type { ScheduleItem, ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import type {
+  ProjectScheduleItem,
+  ScheduleItem,
+  ScheduleStatus,
+} from "@prismshadow/penguin-library-session/schedules";
 
 export type ScheduleFilter = "all" | "active" | "paused";
 
@@ -40,6 +44,29 @@ export function sessionSchedules<T extends Pick<ScheduleItem, "sessionId">>(
   sessionId: string,
 ): T[] {
   return items.filter((item) => item.sessionId === sessionId);
+}
+
+/** An Agent's tasks that are not bound to this Session: the ones that open a new Session, or post into another. */
+export function otherSchedules<T extends Pick<ProjectScheduleItem, "agentId" | "sessionId">>(
+  items: readonly T[],
+  agentId: string,
+  sessionId: string,
+): T[] {
+  return items.filter((item) => item.agentId === agentId && item.sessionId !== sessionId);
+}
+
+/** From how many tasks on the panel offers a search and the state filter: fewer are read at a glance. */
+export const SEARCH_FROM = 10;
+
+/** The next to run first; those with no next run (paused, settled, invalid) after them, by name. */
+export function byNextRun<T extends Pick<ScheduleItem, "name" | "nextFireAt">>(
+  items: readonly T[],
+): T[] {
+  const at = (item: T) => (item.nextFireAt === undefined ? Infinity : Date.parse(item.nextFireAt));
+  return [...items].sort((a, b) => {
+    const [x, y] = [at(a), at(b)];
+    return x === y ? a.name.localeCompare(b.name) : x < y ? -1 : 1;
+  });
 }
 
 /**

@@ -21,6 +21,22 @@ import { Button } from "@prismshadow/penguin-kit"
 <Button variant="outline">Button</Button>
 ```
 
+### Link
+
+A link button is its words alone: no padding at the sides, so it lines up with the text around it. Its height is that of its `size`, and a short word can still be hit. This differs from shadcn/ui, so take no padding off yourself:
+
+```tsx
+<Button variant="link" size="sm">Change the limit</Button>
+```
+
+### Rounded
+
+Use `shape="pill"` for a button with round ends. With an `icon` size it is a circle. This differs from shadcn/ui, which takes a class for it.
+
+```tsx
+<Button shape="pill">Get started</Button>
+```
+
 ## Button Group
 
 Related buttons joined into one control, such as a split button.

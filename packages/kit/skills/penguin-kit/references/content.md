@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 Code, terminal output or a diff, with an optional header, line numbers and copy button.
 
-- Exports: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockFooter`, `CodeBlockMark`, `codeBlockVariants`, `codeBlockLineVariants`
+- Exports: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockLines`, `CodeBlockFooter`, `CodeBlockMark`, `codeBlockVariants`, `codeBlockLineVariants`
 - Full page, every example's source inline: `/docs/components/code-block.md` on the kit site
 
 ### Usage
@@ -84,7 +84,8 @@ Raw HTML in the source shows as text, so a reply can't inject markup. Links to o
 
 Two versions of a file, or a patch, with changed lines and words marked.
 
-- Exports: `Diff`, `DiffHeader`, `DiffTitle`, `DiffActions`, `DiffStat`, `DiffContent`
+- Exports: `Diff`, `DiffHeader`, `DiffTitle`, `DiffActions`, `DiffStat`, `DiffContent`, `DiffFooter`
+- Types: `DrawDiffText`
 - Full page, every example's source inline: `/docs/components/diff.md` on the kit site
 
 ### Usage
@@ -118,7 +119,8 @@ Diff
 │   ├── DiffTitle
 │   ├── DiffStat
 │   └── DiffActions
-└── DiffContent
+├── DiffContent
+└── DiffFooter
 ```
 
 ## Log View

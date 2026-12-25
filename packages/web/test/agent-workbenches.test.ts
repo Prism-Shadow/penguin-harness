@@ -167,13 +167,22 @@ it("offers management, Enable and Open without making visibility changes for a h
   expect(server.writes().filter((r) => r.path.endsWith("/app-center"))).toHaveLength(0);
 });
 const row = () => rowOf("Support");
-// The row's icon is the App Center's own (TileIcon): a monochrome icon is a white mask over a hidden
-// <img> of the same URL on the tile the app's id picks; without one, the default app icon.
+// The row's icon is the App Center's own (TileIcon): a monochrome icon is a white mask on the tile the
+// app's id picks, once the hidden <img> that asks for it has it; until then, and without one, the
+// default app icon.
 const rowIcon = () => row().querySelector(".pk-app-icon")!;
 it("leads the row with the workbench's own monochrome icon, masked on the app tile", async () => {
   await open([], { icon: { url: "/api/icons/support.svg?rev=1", tint: true } });
-  expect(rowIcon().innerHTML).toContain("/api/icons/support.svg?rev=1");
-  expect(rowIcon().querySelector(":scope > img")).toBeNull();
+  const seen = () => [...rowIcon().querySelectorAll("img:not([hidden])")];
+  expect(seen().map((img) => img.getAttribute("src"))).toEqual([
+    expect.stringMatching(/default\.svg/),
+  ]);
+  const asking = rowIcon().querySelector("img[hidden]")!;
+  expect(asking.getAttribute("src")).toBe("/api/icons/support.svg?rev=1");
+  await run(() => void asking.dispatchEvent(new Event("load")));
+  expect(seen()).toEqual([]);
+  expect(rowIcon().getAttribute("data-form")).not.toBe("drawing");
+  expect(rowIcon().querySelector(":scope > span")).not.toBeNull();
 });
 it("leads the row with the default app icon when the workbench's icon is a coloured picture", async () => {
   await open([], { icon: { url: "/api/icons/support.png?rev=1", tint: false } });

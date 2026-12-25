@@ -25,7 +25,6 @@ import {
   RotateCwIcon,
   ServerIcon,
   UnplugIcon,
-  UsersIcon,
 } from "lucide-react";
 import {
   Badge,
@@ -133,32 +132,6 @@ export function PluginStatusMark({
       wordless={wordless}
       testId="plugin-status"
     />
-  );
-}
-
-/**
- * How many Agents of this Project use a plugin, as the cover card draws it: the people glyph and
- * the count, the sentence ("used by 2 agents") on hover and as the accessible text — the count
- * alone does not say what it counts.
- */
-export function PluginUsedByMark({ count }: { count: number }) {
-  const sentence = S.plugins.usedByAgents(count);
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            className="inline-flex shrink-0 items-center gap-1 tabular-nums [&>svg]:size-3.5"
-            data-testid="plugin-used-by"
-          />
-        }
-      >
-        <UsersIcon aria-hidden />
-        <span aria-hidden>{count}</span>
-        <span className="sr-only">{sentence}</span>
-      </TooltipTrigger>
-      <TooltipContent>{sentence}</TooltipContent>
-    </Tooltip>
   );
 }
 
@@ -354,6 +327,19 @@ export function rowNote(row: PluginRow): string | undefined {
   if (mod?.unsatisfied === undefined) return undefined;
   const why = reasonWords(mod.unsatisfied);
   return mod.state === "disabled" ? S.plugins.reason.disabled(why) : S.plugins.reason.partly(why);
+}
+
+const PLATFORMS: Readonly<Record<string, string>> = {
+  linux: "Linux",
+  darwin: "macOS",
+  win32: "Windows",
+};
+
+/** That the row's machine is not one the plugin runs on, and which are; undefined when it is. */
+export function rowElsewhere(row: PluginRow): string | undefined {
+  const on = row.module?.entry?.onlyOn;
+  if (on === undefined) return undefined;
+  return S.plugins.market.onlyOn(on.map((os) => PLATFORMS[os] ?? os).join(S.todo.listSeparator));
 }
 
 /** The loader's own text behind {@link rowNote}, for a disclosure under it; undefined when it runs whole. */

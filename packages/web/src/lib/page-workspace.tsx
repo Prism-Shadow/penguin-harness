@@ -62,7 +62,7 @@ import {
   dockPageKey,
   dockPageId,
 } from "./session-app-dock";
-import { confirmClose } from "./dock-close-guard";
+import { confirmClose, endWhenAllowed } from "./dock-close-guard";
 import { commandKeyHeld } from "./shortcuts/mod-held";
 import { returnToHostEntry } from "./host-history";
 
@@ -913,7 +913,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       void confirmClose([dockPageKey(id)]).then((allowed) => {
         if (allowed && lastScope.current === lifetime) dismiss(id, false);
       });
-    } else dismiss(id, page.kind === "session");
+    } else if (page.kind === "session") dismiss(id, true);
+    else endWhenAllowed(dockPageKey(id), () => dismiss(id, false));
   };
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);
@@ -937,7 +938,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     }
     go(visitPage(ref.current, page));
   };
-  const reorder = (id: string, before: string) => publish(reorderPage(ref.current, id, before));
+  const reorder = (id: string, beside: string, after: boolean) =>
+    publish(reorderPage(ref.current, id, beside, after));
   const openAppCenterBesideSession = (id: string, source?: SessionLocation, asked?: PageAskedBy) =>
     openBesideSession(id, { ...catalog, catalogDock: true }, source, asked);
   function openFromAppCenter(page: OpenPage, replace = false) {

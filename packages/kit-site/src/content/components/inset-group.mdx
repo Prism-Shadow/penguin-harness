@@ -74,6 +74,12 @@ InsetGroup
 
 <ComponentPreview name="inset-group-scope" />
 
+### Rows that open
+
+A row can open its details and have a control of its own: render its `ItemTitle` as a button or a link, and it covers the row.
+
+<ComponentPreview name="inset-group-links" />
+
 ### Actions
 
 `InsetGroupHeader` puts a section's controls beside its heading: the words in a `div`, then an `InsetGroupAction`. Leave it out where the section has no controls.
@@ -110,7 +116,7 @@ One muted line under the heading.
 
 ### InsetGroupContent
 
-The card. Its children are rows, with a hairline between each two.
+The card. Its children are rows, with a hairline between each two. For rows that are things of one kind (plugins, keys) rather than settings, give it `role="list"` and an `aria-label`: each Item is a list item then, and a row that adds one goes in a `div` with `role="listitem"`.
 
 ### InsetGroupFootnote
 

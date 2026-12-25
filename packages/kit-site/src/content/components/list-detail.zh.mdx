@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:745a80d5b2b8 */}
+{/* en: sha256:a2711fb57216 */}
 
 <ComponentPreview name="list-detail-demo" previewClassName="h-80" />
 
@@ -19,6 +19,7 @@ component: true
 ## 用法 \{#usage\}
 
 ```tsx showLineNumbers
+import * as React from "react"
 import {
   ListDetail,
   ListDetailBack,
@@ -28,13 +29,21 @@ import {
 ```
 
 ```tsx showLineNumbers
-<ListDetail open={open} onOpenChange={setOpen}>
-  <ListDetailList aria-label="Providers">…</ListDetailList>
-  <ListDetailContent>
-    <ListDetailBack>Providers</ListDetailBack>
-    …
-  </ListDetailContent>
-</ListDetail>
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* 选中一行时，同时调用 setOpen(true)。 */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
 ```
 
 ## 结构 \{#composition\}
@@ -47,9 +56,9 @@ ListDetail
     └── ListDetailBack
 ```
 
-是否分成两栏取决于组件自己的宽度，而不是窗口宽度。达到 48rem 时两栏并排，页面滚动时列表一直可见。
+是否分成两栏取决于组件自己的宽度，而不是窗口宽度。达到 32rem 时两栏并排，页面滚动时列表一直可见。
 
-更窄时，选中一行会用它的内容替换列表，`ListDetailBack` 返回列表。焦点也跟着走：先到返回按钮，返回后回到原来那一行。
+更窄时，选中一行会用它的内容替换列表，`ListDetailBack` 返回列表。焦点也跟着走：先到返回按钮，返回后回到原来那一行。页面自己变窄或变宽时也一样，例如侧边栏展开后，持有焦点的那一行或返回按钮被隐藏，焦点就移到另一个上。
 
 ## API 参考 \{#api-reference\}
 
@@ -60,11 +69,11 @@ ListDetail
 | `open` | `boolean` | `false` | 页面窄时，显示详情而不是列表。 |
 | `onOpenChange` | `(open: boolean) => void` | | 按下 `ListDetailBack` 时以 `false` 调用。 |
 
-选中一行时就设置 `open`，页面宽时也一样：窗口变窄后，详情仍留在屏幕上。
+用户选中一行时就设置 `open`，页面宽时也一样；如果页面记住了上次的选择，一开始就设置。页面变窄后，打开的内容仍留在屏幕上；只有没选过时才显示列表。
 
 ### ListDetailList
 
-一个 `nav`，与详情并排时宽 13rem。用 `aria-label` 给它命名。里面的行是 [SidebarMenu](/docs/components/sidebar)。
+一个 `nav`，与详情并排时宽 13rem，组件不足 40rem 时宽 10rem。用 `aria-label` 给它命名。里面的行是 [SidebarMenu](/docs/components/sidebar)。
 
 ### ListDetailContent
 

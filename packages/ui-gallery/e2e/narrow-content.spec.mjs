@@ -380,26 +380,130 @@ test("a long name in a sidebar row leaves what follows it on the row", async ({ 
   expect(last).toBeLessThanOrEqual(end);
 });
 
-test("tabs come to rest at the same place however late the font arrives", async ({ page }) => {
-  const rest = async (late) => {
+/** Whether the chosen tab is whole, with the room that keeps it out of the fade at either edge. */
+const standsClear = (list) =>
+  list.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const tab = el.querySelector('[aria-selected="true"]').getBoundingClientRect();
+    return tab.left - box.left >= 31 && box.right - tab.right >= 31;
+  });
+
+test("the chosen tab comes to rest clear of the list's edges however late the font arrives", async ({
+  page,
+}) => {
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  // Not the same place to the pixel: the page's categories arrive in steps, so its chosen tab may
+  // change as it loads, and a tab in view then stays where it is.
+  for (const late of [0, 1500]) {
     await page.route(/\.woff2/, async (route) => {
       await new Promise((done) => setTimeout(done, late));
       await route.continue();
     });
-    await open(page, "/agents/docs-expert?tab=schedules", 390, "m");
-    const list = page.locator('main [data-slot="tabs-list"]').first();
-    await expect(list.locator('[aria-selected="true"]')).toBeInViewport({ ratio: 1 });
+    await open(page, "/plugins?tab=ai-app-development", 390, "m");
+    await expect(list.getByRole("tab", { selected: true })).toHaveText("AI app development");
     await page.waitForTimeout(300);
+    expect(await standsClear(list), `a font ${late} ms late`).toBe(true);
+    expect(await list.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
     await page.unroute(/\.woff2/);
-    return list.evaluate((el) => el.scrollLeft);
-  };
-  const soon = await rest(0);
-  expect(soon).toBeGreaterThan(0);
-  expect(await rest(1500)).toBe(soon);
+  }
 });
 
+test("the chosen tab stands clear of the list's edges when another tab arrives later", async ({
+  page,
+}) => {
+  await open(page, "/plugins?tab=ai-app-development", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  await expect.poll(() => standsClear(list)).toBe(true);
+  await list.evaluate((el) => {
+    const first = el.querySelector('[role="tab"]');
+    const late = first.cloneNode(true);
+    late.setAttribute("aria-selected", "false");
+    late.textContent = "A category that came later";
+    first.before(late);
+  });
+  await expect.poll(() => standsClear(list)).toBe(true);
+});
+
+test("a tab that was chosen stays clear of the list's edges when one before it gets wider", async ({
+  page,
+}) => {
+  await open(page, "/plugins", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  const tab = list.getByRole("tab", { name: "AI app development" });
+  await tab.evaluate((el) => el.click());
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => standsClear(list)).toBe(true);
+  // The glide has come to its end.
+  await page.waitForTimeout(600);
+  await list.evaluate((el) => el.querySelector('[role="tab"]').append(" and what came later"));
+  await expect.poll(() => standsClear(list)).toBe(true);
+});
+
+test("a tab that gets wider on the way does not cut the glide to a chosen one short", async ({
+  page,
+}) => {
+  await open(page, "/plugins", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  await expect(list.getByRole("tab", { name: "AI app development" })).toBeAttached();
+  const steps = await list.evaluate(async (el) => {
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    const tabs = [...el.querySelectorAll('[role="tab"]')];
+    const seen = [el.scrollLeft];
+    tabs.find((tab) => tab.textContent === "AI app development").click();
+    const start = performance.now();
+    let wider = false;
+    while (performance.now() - start < 1500) {
+      await frame();
+      seen.push(el.scrollLeft);
+      // On its way, however long the page took to draw the choice.
+      if (!wider && el.scrollLeft - seen[0] > 1) {
+        wider = true;
+        tabs[0].append(" and what came later");
+      }
+    }
+    return wider ? seen : [];
+  });
+  expect(steps.length, "the list glided").toBeGreaterThan(0);
+  const way = steps.at(-1) - steps[0];
+  expect(way).toBeGreaterThan(200);
+  const longest = Math.max(...steps.slice(1).map((left, i) => left - steps[i]));
+  expect(longest / way, "the longest step, of the whole way").toBeLessThan(0.6);
+  expect(await standsClear(list)).toBe(true);
+});
+
+for (const choice of [false, true]) {
+  const when = choice ? " after a choice" : "";
+  test(`tabs that someone has moved${when} stay there when another arrives`, async ({ page }) => {
+    await open(page, "/plugins", 390, "m");
+    const list = page.locator('main [data-slot="tabs-list"]').first();
+    await expect(list).toBeVisible();
+    if (choice) {
+      const tab = list.getByRole("tab", { name: "AI app development" });
+      await tab.evaluate((el) => el.click());
+      await expect.poll(() => standsClear(list)).toBe(true);
+      await page.waitForTimeout(600);
+    }
+    const [moved, after] = await list.evaluate(async (el, back) => {
+      const drawn = () =>
+        new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      await drawn();
+      el.scrollLeft = back ? 20 : el.scrollWidth;
+      await drawn();
+      const moved = el.scrollLeft;
+      const late = el.querySelector('[role="tab"]').cloneNode(true);
+      late.setAttribute("aria-selected", "false");
+      late.textContent = "A category that came later";
+      el.querySelector('[role="tab"]').after(late);
+      await drawn();
+      return [moved, el.scrollLeft];
+    }, choice);
+    expect(moved).toBeGreaterThan(0);
+    expect(after).toBe(moved);
+  });
+}
+
 test("tabs that someone has moved stay there when one gets wider", async ({ page }) => {
-  await open(page, "/agents/docs-expert?tab=overview", 390, "m");
+  await open(page, "/plugins", 390, "m");
   const list = page.locator('main [data-slot="tabs-list"]').first();
   await expect(list).toBeVisible();
   const [moved, after] = await list.evaluate(async (el) => {
@@ -416,3 +520,58 @@ test("tabs that someone has moved stay there when one gets wider", async ({ page
   expect(moved).toBeGreaterThan(0);
   expect(after).toBe(moved);
 });
+
+// Beside the columns of figures it was cut to "Write…" while the name of the app stood whole.
+for (const { width, size, lang } of [
+  { width: 1440, size: "m", lang: "en" },
+  { width: 1440, size: "m", lang: "zh" },
+  { width: 1280, size: "m", lang: "en" },
+  { width: 1280, size: "xl", lang: "en" },
+  { width: 1024, size: "m", lang: "en" },
+  { width: 900, size: "m", lang: "zh" },
+  { width: 390, size: "m", lang: "en" },
+]) {
+  test(`what a task is doing is whole at ${width}px, size ${size}, in ${lang}`, async ({
+    page,
+  }) => {
+    await open(page, "/tasks", width, size, lang);
+    const doing = page.getByTestId("task-doing");
+    await expect(doing).toHaveCount(4);
+    expect(await cutOff(doing)).toEqual([]);
+    // And nothing stands over the column beside it.
+    const facts = page.getByTestId("task-facts");
+    expect(
+      await facts.evaluateAll((els) =>
+        els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent),
+      ),
+    ).toEqual([]);
+  });
+}
+
+for (const width of [1440, 1280, 390]) {
+  test(`a row keeps its height whatever its task does at ${width}px`, async ({ page }) => {
+    await open(page, "/tasks", width, "m");
+    const rows = page.getByTestId("task-session-row");
+    await expect(rows).toHaveCount(4);
+    // The page reads the tasks every few seconds: a taller row moved every Stop button under it.
+    const at = (words) =>
+      rows.evaluateAll((els, said) => {
+        for (const el of said === null ? [] : els) {
+          const text = document.createTreeWalker(
+            el.querySelector('[data-testid="task-doing"]'),
+            NodeFilter.SHOW_TEXT,
+          );
+          text.nextNode().data = said;
+        }
+        return els.map((el) => {
+          const { top, height } = el.getBoundingClientRect();
+          return [Math.round(top), Math.round(height)];
+        });
+      }, words);
+    const before = await at(null);
+    expect(await at("Replying")).toEqual(before);
+    expect(
+      await at("Run pnpm --filter @prismshadow/penguin-ui-gallery exec playwright test e2e"),
+    ).toEqual(before);
+  });
+}

@@ -2,13 +2,13 @@
 
 A chat scroll container that keeps the reader’s place while replies stream.
 
-Import from `@prismshadow/penguin-kit`: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `MessageScrollerFloatingButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`.
+Import from `@prismshadow/penguin-kit`: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `MessageScrollerFloatingButton`, `MessageScrollerNotice`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`, `MessageScrollerFrame`.
 
 ## Props
 
 - **MessageScrollerItem** `enter?: boolean`
 - **MessageScrollerButton** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`
-- **MessageScrollerFloatingButton** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
+- **MessageScrollerFloatingButton** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
 - **MessageScrollerFrame** `contentClassName?: string`, `overlay?`
 
 ## Usage

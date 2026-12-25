@@ -207,12 +207,7 @@ function BackupLine({ id, view }: { id: string; view: DownloadView }) {
           {view.revealable && (
             <>
               {" "}
-              <Button
-                variant="link"
-                size="xs"
-                className="h-auto p-0"
-                onClick={() => revealDownload(id)}
-              >
+              <Button variant="link" size="xs" onClick={() => revealDownload(id)}>
                 {b.showInFolder}
               </Button>
             </>
@@ -223,12 +218,7 @@ function BackupLine({ id, view }: { id: string; view: DownloadView }) {
       return (
         <p role="status" className="text-xs text-destructive">
           {b.failed(view.failure ?? "")}{" "}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => void retryDownload(id)}
-          >
+          <Button variant="link" size="xs" onClick={() => void retryDownload(id)}>
             {b.retry}
           </Button>
         </p>
@@ -305,12 +295,7 @@ function ResultLine({
         0 && (
         <p>
           {r.reloadHint}{" "}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => window.location.reload()}
-          >
+          <Button variant="link" size="xs" onClick={() => window.location.reload()}>
             {r.reload}
           </Button>
         </p>
@@ -321,12 +306,7 @@ function ResultLine({
       {result.added.sessions > 0 && (
         <p>
           {r.archived}{" "}
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => openPage("archived")}
-          >
+          <Button variant="link" size="xs" onClick={() => openPage("archived")}>
             {r.openArchived}
           </Button>
         </p>

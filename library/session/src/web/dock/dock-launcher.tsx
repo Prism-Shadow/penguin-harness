@@ -317,7 +317,7 @@ function FloatingLauncher({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem data-testid="dock-launcher-hide" onClick={hide.choose}>
                   {/* A command, not a tool: a line glyph, in the middle of the tools' icon column. */}
-                  <span aria-hidden className="flex size-[1.25rem] items-center justify-center">
+                  <span aria-hidden className="flex size-4.5 items-center justify-center">
                     <HideIcon />
                   </span>
                   {hide.label}

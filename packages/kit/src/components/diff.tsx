@@ -40,6 +40,7 @@ function Diff({
   patch,
   language,
   context = 3,
+  exact = false,
   ...props
 }: React.ComponentProps<"div"> & {
   /** The old text. */
@@ -50,12 +51,18 @@ function Diff({
   patch?: string
   /** A language from the highlighter's list (`ts`, `css`, `json`…). Plain text without one. */
   language?: string
-  /** Unchanged lines kept around each change. */
+  /** Unchanged lines kept around each change; `Infinity` folds none. */
   context?: number
+  /**
+   * For a change a person has to approve. Every line end counts: a carriage return stays in its
+   * line, and a final newline that only one text has is a line of its own. Every character keeps
+   * its own shape and width, and a wrapped line breaks wherever the edge falls.
+   */
+  exact?: boolean
 }) {
   const value = React.useMemo<DiffContextValue>(() => {
     const model =
-      patch !== undefined ? parsePatch(patch) : diffTexts(before ?? "", after ?? "", context)
+      patch !== undefined ? parsePatch(patch) : diffTexts(before ?? "", after ?? "", context, exact)
     let added = 0
     let removed = 0
     for (const hunk of model.hunks)
@@ -71,12 +78,13 @@ function Diff({
       added,
       removed,
     }
-  }, [before, after, patch, language, context])
+  }, [before, after, patch, language, context, exact])
 
   return (
     <DiffContext.Provider value={value}>
       <div
         data-slot="diff"
+        data-exact={exact || undefined}
         className={cn("pk-diff group/diff relative flex w-full min-w-0 flex-col overflow-hidden", className)}
         {...props}
       />
@@ -102,6 +110,13 @@ function DiffTitle({ className, ref, children, ...props }: React.ComponentProps<
     </div>
   )
 }
+
+/** A line under the diff: how much of it is out of sight, and the button that opens it. */
+const DiffFooter = part(
+  "div",
+  "pk-diff-footer",
+  "flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-1.5 text-xs text-foreground"
+)
 
 const DiffActions = part("div", "pk-diff-actions", "ms-auto flex shrink-0 items-center")
 
@@ -163,10 +178,17 @@ function useSideTokens(model: DiffModel, language: string | undefined) {
   return tokens?.model === model ? tokens : null
 }
 
+/**
+ * Draws the characters `from` to `to` of a line. A line comes in pieces, cut where a changed word or
+ * a colour begins; `line` is whole, for what a character looks like may depend on where it stands.
+ */
+type DrawDiffText = (line: string, from: number, to: number) => React.ReactNode
+
 /** A line's text as highlighted pieces, with its changed words in `mark`s. */
-function renderText(line: DiffLine, tokens: Token[] | undefined) {
+function renderText(line: DiffLine, tokens: Token[] | undefined, draw?: DrawDiffText) {
   const pieces: Token[] = tokens?.length ? tokens : [{ content: line.text }]
   if (line.text === "") return "\n"
+  if (draw && line.words.length === 0 && !tokens?.length) return draw(line.text, 0, line.text.length)
   const out: React.ReactNode[] = []
   let at = 0
   let key = 0
@@ -209,7 +231,7 @@ function renderText(line: DiffLine, tokens: Token[] | undefined) {
       // the code fills, not on the stronger word mark (F1-a11y-005).
       const span = (
         <span key={key++} style={range ? { ...style(token), color: undefined } : style(token)}>
-          {text}
+          {draw ? draw(line.text, from, to) : text}
         </span>
       )
       if (!range) {
@@ -284,10 +306,17 @@ function DiffContent({
   className,
   view = "unified",
   wrap = false,
+  rows: rowsInSight,
+  renderText: draw,
+  style,
   ref,
   ...props
 }: React.ComponentProps<"div"> & {
   view?: "unified" | "split"
+  /** How many lines are in sight; the rest scrolls. Say what is left in a `DiffFooter`. */
+  rows?: number
+  /** Draws a line's characters in your own way, marks for those nobody would see, say. */
+  renderText?: DrawDiffText
   /** Wrap long lines instead of scrolling sideways. The split view always wraps. */
   wrap?: boolean
 }) {
@@ -303,8 +332,8 @@ function DiffContent({
     tokens ? (line.kind === "del" ? tokens.old : tokens.new)[line.at] : undefined
 
   const code = (line: DiffLine) => (
-    <span data-slot="diff-code" className="pk-diff-code min-w-0">
-      {renderText(line, lineTokens(line))}
+    <span data-slot="diff-code" className="pk-diff-code min-w-0 group-data-exact/diff:break-all group-data-exact/diff:whitespace-break-spaces group-data-exact/diff:[font-variant-ligatures:none]">
+      {renderText(line, lineTokens(line), draw)}
     </span>
   )
 
@@ -394,6 +423,7 @@ function DiffContent({
         "pk-diff-content min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto text-start font-mono",
         className
       )}
+      style={rowsInSight === undefined ? style : { maxHeight: `calc(${rowsInSight} * 1lh + 0.375rem)`, ...style }}
       {...props}
     >
       {model.hunks.length === 0 ? (
@@ -419,4 +449,4 @@ function DiffContent({
   )
 }
 
-export { Diff, DiffHeader, DiffTitle, DiffActions, DiffStat, DiffContent }
+export { Diff, DiffHeader, DiffTitle, DiffActions, DiffStat, DiffContent, DiffFooter, type DrawDiffText }

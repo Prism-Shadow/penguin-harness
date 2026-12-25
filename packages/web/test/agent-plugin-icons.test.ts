@@ -16,6 +16,7 @@ import {
   NOTES_KIT,
   openAgentPlugins,
   pluginRow,
+  searchPlugins,
   subPageButton,
 } from "./helpers/agent-plugins";
 import { click, unmountAll, waitFor } from "./helpers/dom";
@@ -43,8 +44,9 @@ afterEach(async () => {
 
 it("draws a plugin as the market does, and one with no picture by the one fallback", async () => {
   await openAgentPlugins({ library: [THEIRS, GOAL] });
-  expect(iconOf(pluginRow("Goal mode"))).toMatch(/@penguinharness--goal\.svg/);
   expect(iconOf(pluginRow("Charts"))).toMatch(/default\.svg/);
+  await searchPlugins("goal");
+  expect(iconOf(pluginRow("Goal mode"))).toMatch(/@penguinharness--goal\.svg/);
   expect(document.querySelector(".lucide-puzzle")).toBeNull();
 });
 

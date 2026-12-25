@@ -18,7 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createElement as h } from "react";
 import { DEFAULT_COMMAND_POLICY_RULES } from "@prismshadow/penguin-core";
 import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
-import { FACTORY_RULE_GROUPS } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/command-policy-table";
+import { FACTORY_RULE_GROUPS } from "../projects/project-dialogs/command-policy-table";
 import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
 import {
   setActiveStrings,

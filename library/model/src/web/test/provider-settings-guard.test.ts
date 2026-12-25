@@ -237,9 +237,9 @@ describe("what the group settings dialog shows", () => {
     }
   });
 
-  it("says a blank base URL uses the default without naming it, where the group may leave it blank", async () => {
+  it("says a blank base URL uses the default and its protocol, without naming it, where the group may leave it blank", async () => {
     const shown = await dialog("deepseek", undefined);
-    expect(baseUrl().placeholder).toBe(S.models.baseUrlDefault);
+    expect(baseUrl().placeholder).toBe(S.models.baseUrlAndProtocolDefault);
     expect(shown.innerHTML).not.toContain("api.deepseek.com");
   });
 

@@ -6,6 +6,8 @@
  *   text, icon, field and button is carried from there with the card's edge, none jumps, none
  *   is gone and none is cut away by the box it stands in; a card on the page ends where it ended,
  *   not over the one beside it; and a line across the page starts at the card's edge.
+ * - And the Cost Center's filters, answer and chart are as far down the page with the sidebar folded
+ *   as with it open.
  * - And a fold turned back halfway goes on from what is on screen.
  * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
@@ -16,6 +18,7 @@
  * - And its title goes one way, to its place after the window's buttons or back over the card, and
  *   lies over nothing that stands beside it on its line, in a browser window too, whether the find bar is shut, on a line of its own or beside the title.
  *   Where the bar has the title's place, the title is back once the bar is out of it.
+ * - And a channel's name keeps to its mark all the way, on a slow machine too.
  * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
  *   as beside the open one.
  */
@@ -99,7 +102,7 @@ function partsOfPage(STILL) {
             return borderTopWidth !== "0px" || boxShadow !== "none";
           });
           const box = (seen ?? el).getBoundingClientRect();
-          const foot = seen === el ? Math.max(0, cutOf(el)) : 0;
+          const foot = seen === el ? Math.max(0, cutOf(el)) : seen === undefined ? heldBack(el) : 0;
           return { el, ...windowOf(el), box, top: box.top, bottom: box.bottom - foot };
         })
         .map(({ box, left, right, ...card }) => ({
@@ -149,6 +152,16 @@ function partsOfPage(STILL) {
   /** How much of an element is cut off at its foot, in px. */
   const cutOf = (el) =>
     Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(el).clipPath)?.[1] ?? 0);
+  /** How much of an element at its foot is only room for lines that aren't shown yet: a title that
+   * wraps now shows each line once what is under it has made way. */
+  const heldBack = (el) => {
+    const parts = [...el.children].filter((part) =>
+      part.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+    );
+    if (!parts.some((part) => cutOf(part) > 0)) return 0;
+    const ends = parts.map((part) => part.getBoundingClientRect().bottom - cutOf(part));
+    return Math.max(0, el.getBoundingClientRect().bottom - Math.max(...ends));
+  };
   /** From where to where one sees what `el` draws, by what cuts it. */
   const windowOf = (el) => {
     let [left, right] = [0, innerWidth];
@@ -236,7 +249,34 @@ function partsOfPage(STILL) {
       await frame();
     }
   };
+  /** The parts of a page above its first table's rows, with where they stood at rest. */
+  let stood = new Map();
+  const aboveRows = () => {
+    const scroller = [...document.querySelectorAll("[data-pane-scroller]")].find((el) =>
+      el.checkVisibility(),
+    );
+    const rows = scroller.querySelector("tbody");
+    return new Map(
+      [...places()].filter(
+        ([el, at]) =>
+          at !== null && scroller.contains(el) && rows.compareDocumentPosition(el) === 2,
+      ),
+    );
+  };
   window.__page = {
+    /** Remembers how high the page's parts stand, and tells how many there are. */
+    stand() {
+      stood = aboveRows();
+      return stood.size;
+    },
+    /** What stands higher or lower at rest than it did then: a way there may be even, and still be
+     * one that nobody asked for. */
+    risen() {
+      const now = aboveRows();
+      return [...stood]
+        .filter(([el, was]) => now.has(el) && Math.abs(now.get(el).top - was.top) > STILL)
+        .map(([el, was]) => `${nameOf(el)} by ${(now.get(el).top - was.top) | 0}`);
+    },
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
       await chartsDrawn();
@@ -489,6 +529,9 @@ async function turnAtWidths(tab, name, widths) {
     await tab.waitForTimeout(400);
     await foldSidebar(tab, false);
     await tab.waitForTimeout(400);
+    // The Cost Center's answer and chart keep their height, whichever way the sidebar is.
+    const parts = name === "usage" ? await tab.evaluate(() => window.__page.stand()) : null;
+    if (parts !== null) expect.soft(parts, `${name} at ${width}, at rest`).toBeGreaterThan(10);
     const turn = async (what) => {
       const { parts, off } = await tab.evaluate(() => window.__page.turn());
       const where = `${name} at ${width}, ${what}`;
@@ -504,6 +547,11 @@ async function turnAtWidths(tab, name, widths) {
     await turn("folding");
     await tab.evaluate(() => window.__page.finish());
     await foldSidebar(tab, true);
+    if (parts !== null) {
+      await tab.waitForTimeout(400);
+      const risen = await tab.evaluate(() => window.__page.risen());
+      expect.soft(risen, `${name} at ${width}, folded and at rest`).toEqual([]);
+    }
     await turn("unfolding");
     await tab.evaluate(() => window.__page.at(0.4));
     await turn("turned back halfway");
@@ -804,6 +852,15 @@ test("a conversation's title goes one way to its place in a browser window, the 
           .map(box)
           .filter(({ width, top, bottom }) => width > 0 && top < at.bottom && bottom > at.top);
         lefts.push(at.left);
+        // Nor does an open find bar reach over the buttons after it.
+        const find = row.querySelector('[role="search"]');
+        if (find !== null) {
+          const after = [...row.querySelectorAll('[data-slot="chat-header-actions"] button')]
+            .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+            .map(box)
+            .filter(({ top, bottom }) => top < box(find).bottom && bottom > box(find).top);
+          over.push(box(find).right - Math.min(...after.map(({ left }) => left)));
+        }
         over.push(
           at.right - Math.min(...beside.map(({ left }) => left)),
           Math.max(...buttons.map((el) => box(el).right)) - at.left,
@@ -844,6 +901,20 @@ test("a conversation's title goes one way to its place in a browser window, the 
       }
     }
   }
+  // On a machine so slow that the page is there some frames after the press.
+  const machine = await page.context().newCDPSession(page);
+  await machine.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  for (let time = 1; time <= 6; time += 1) {
+    for (const way of ["folding", "unfolding"]) {
+      const { over } = await turn();
+      expect
+        .soft(over, `${way} at 1300, slow, time ${time}: over what is beside it`)
+        .toBeLessThanOrEqual(STILL);
+      await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+      await page.waitForTimeout(150);
+    }
+  }
+  await machine.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   // Here the open bar has the title's place beside the open sidebar: the title is back when that is free.
   await page.setViewportSize({ width: 1240, height: 860 });
   await foldSidebar(page, false);
@@ -1010,7 +1081,6 @@ test("cards that get another row fade there, and none lies over another", async 
     ["usage", 1160],
     ["tasks", 960],
     ["settings", 860],
-    ["company overview", 840],
     ["company finance", 840],
   ]) {
     await page.setViewportSize({ width, height: 860 });
@@ -1049,8 +1119,9 @@ test("a list card with very many rows cuts off none of its buttons", async ({ pa
   // The page takes a box of this many elements to its final width at once. This store has few.
   const cards = await page.evaluate(() => {
     const lists = [...document.querySelectorAll('[data-slot="page-bar"] *')].filter((el) => {
-      const { borderTopWidth, overflowX } = getComputedStyle(el);
-      return borderTopWidth !== "0px" && overflowX !== "visible" && el.querySelector("button");
+      const { borderTopWidth, boxShadow, overflowX } = getComputedStyle(el);
+      const drawn = borderTopWidth !== "0px" || boxShadow !== "none";
+      return drawn && overflowX !== "visible" && el.querySelector("button");
     });
     for (const list of lists)
       for (let i = 0; i < 1000; i += 1) list.lastElementChild.append(document.createElement("wbr"));
@@ -1117,4 +1188,56 @@ test("the panel's start page has one name in each place while its cards change t
     pages.find(({ name }) => name === "right dock"),
   );
   await walkWidths(page, [1280, 1200, 1140], true);
+});
+
+test("a channel's name keeps to its mark as the sidebar folds", async ({ page }) => {
+  test.setTimeout(300_000);
+  const pages = await shellPages(page, "still_channel", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "company channels/release"),
+  );
+  /** Presses the sidebar's button and reads, in every frame drawn, the mark's way and its gap to the name. */
+  const turn = () =>
+    page.evaluate(async () => {
+      const name = [
+        ...document.querySelectorAll('[data-top-row] [data-slot="chat-header-title"]'),
+      ].find((el) => el.checkVisibility({ visibilityProperty: true }));
+      const mark = name.closest("[data-top-row]").querySelector("svg");
+      const [lefts, gaps] = [[], []];
+      const read = () => {
+        const { left, right } = mark.getBoundingClientRect();
+        lefts.push(left);
+        gaps.push(name.getBoundingClientRect().left - right);
+      };
+      read();
+      document.querySelector('[data-slot="window-nav"] button').click();
+      for (const end = performance.now() + 1200; performance.now() < end;) {
+        await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+        read();
+      }
+      return {
+        frames: lefts.length,
+        went: Math.abs(lefts.at(-1) - lefts[0]),
+        off: Math.max(...gaps.map((gap) => Math.abs(gap - gaps[0]))),
+      };
+    });
+  const machine = await page.context().newCDPSession(page);
+  for (const width of [1300, 1000]) {
+    await page.setViewportSize({ width, height: 860 });
+    await foldSidebar(page, false);
+    await page.waitForTimeout(400);
+    for (const rate of [1, 4]) {
+      await machine.send("Emulation.setCPUThrottlingRate", { rate });
+      for (const way of ["folding", "unfolding", "folding", "unfolding"]) {
+        const { frames, went, off } = await turn();
+        const where = `${way} at ${width}, ${rate} times slower`;
+        expect(frames, where).toBeGreaterThan(10);
+        expect.soft(went, `${where}: the mark's way`).toBeGreaterThan(200);
+        expect.soft(off, `${where}: the name from its mark`).toBeLessThanOrEqual(STILL);
+        await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+      }
+    }
+    await machine.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  }
 });

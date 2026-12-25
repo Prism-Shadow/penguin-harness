@@ -4,14 +4,15 @@
  * detail dialog (agent-plugin-detail.tsx), status marks, tags (the category named as that page
  * names it, `pluginCategories`), one-line descriptions and search (`rowMatches`).
  *
- * Two sections, each a kit `Fold` headed by its name and a count over a bordered `ItemGroup` of
- * rows (both open; both open while the search box holds anything):
+ * It lists what the Agent carries a part of: whole, behind the library, missing a part, or gone from
+ * the library (features/plugins/agent-plugin-groups.ts). Others are added from the plugin market,
+ * which the button beside the title opens with this Agent chosen. What the library holds for an
+ * Agent and this one lacks is listed here in two cases, each with its Install:
  *
- * - **Installed**: every plugin the Agent carries a part of — whole, behind the library,
- *   missing a part, or gone from the library (features/plugins/agent-plugin-groups.ts).
- * - **Available**: the library's plugins the Agent carries nothing of and could take — those that
- *   ship a Skill, a hook package, an MCP server or a workbench; a package of server modules alone
- *   is the Plugins page's.
+ * - while the search box holds something, which looks through both;
+ * - for an Agent on another machine, folded: the market chooses among this server's Agents.
+ *
+ * A package of server modules alone is the market's.
  *
  * A plugin the Agent carries that also ships server modules reads how its module stands on the
  * Agent's server, from the same answer as the Agent's lists (`modules`), with what the viewer can
@@ -19,17 +20,13 @@
  * does not run there, and always on its detail's line. An available plugin says nothing of it:
  * its install is what brings the module along.
  *
- * Inside a section the rows are in name order, one per plugin. A section the search leaves empty is
- * not drawn; nothing installed says so above Available, and a library with nothing for an Agent
- * beside nothing installed is one sentence. While the first read is out, placeholder rows stand
- * where the rows will be. The Agent's own parts are not listed here: they are rows on the kind
- * sub-pages.
+ * Rows are in name order, one per plugin. While the first read is out, placeholder rows stand where
+ * the rows will be. The Agent's own parts are not listed here: they are rows on the kind sub-pages.
  *
  * A row's name, or a click anywhere else on the row that is not one of its controls, opens its
  * detail, and the address names it (`&plugin=<name>`), so a detail can be linked to; closing it,
  * or switching sub-page, drops the name. A part's puzzle on another sub-page opens this one with
- * the plugin's row `marked`: the page mounts afresh on every switch, so both sections are open
- * and the row is there to bring into view.
+ * the plugin's row `marked`.
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -37,6 +34,7 @@ import type {
   AgentPluginsInstallResponse,
   PluginGroupItem,
 } from "@prismshadow/penguin-library-plugin/types";
+import { Button, InsetGroup, InsetGroupLabel } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   agentModuleMark,
@@ -56,11 +54,9 @@ import { AgentPluginRow, type AgentModule } from "./agent-plugin-row";
 import { AgentPluginDetail } from "./agent-plugin-detail";
 import type { PluginsSubPage } from "./plugins-subpages";
 import { Loading } from "./kit-parts";
+import { PartAction } from "./part-action";
 import { FoldSection, ListEmpty, PartGroup } from "./part-row";
-import { PuzzleIcon, SearchXIcon } from "lucide-react";
-
-/** The two sections a row can be in. */
-type Section = "installed" | "available";
+import { PlusIcon, PuzzleIcon, SearchXIcon } from "lucide-react";
 
 export function AgentPluginsPage({
   readOnly = false,
@@ -79,6 +75,7 @@ export function AgentPluginsPage({
   onOpen,
   onClose,
   onManage,
+  onMarket,
   onChanged,
   onReload,
 }: {
@@ -107,12 +104,14 @@ export function AgentPluginsPage({
   onClose: () => void;
   /** Goes where a kind of part is managed, which closes the detail. */
   onManage: (to: PluginsSubPage | "tools") => void;
+  /** Opens the plugin market for this Agent. */
+  onMarket: () => void;
   /** Reads the lists again after a write, and the Agent list whose marks moved. */
   onChanged: () => Promise<void>;
   /** Reads the lists again. */
   onReload: () => void;
 }) {
-  const [folded, setFolded] = useState<ReadonlySet<Section>>(new Set());
+  const [availableOpen, setAvailableOpen] = useState(false);
   const installs = installed === null ? undefined : installsOf(installed);
   const registry = useLocalPluginIndex(isAdmin && target.machineId === null);
   const releaseFor = (entry: AgentPluginGroup) =>
@@ -146,19 +145,9 @@ export function AgentPluginsPage({
       ? entry.name.toLowerCase().includes(query.trim().toLowerCase())
       : rowMatches(row, query);
   };
-  const sections: Array<{ id: Section; title: string; entries: AgentPluginGroup[] }> = [
-    {
-      id: "installed",
-      title: S.agentPlugins.installedSection,
-      entries: catalog.groups.filter(matches),
-    },
-    {
-      id: "available",
-      title: S.agentPlugins.availableSection,
-      entries: readOnly ? [] : catalog.available.filter(matches),
-    },
-  ];
-  const shown = sections.filter((section) => section.entries.length > 0);
+  const carried = catalog.groups.filter(matches);
+  const available = readOnly ? [] : catalog.available.filter(matches);
+  const onMachine = target.machineId !== null;
 
   /** The server module of a plugin the Agent carries, when the plugin ships one and the server says. */
   const moduleOf = (entry: AgentPluginGroup): AgentModule | undefined => {
@@ -166,7 +155,6 @@ export function AgentPluginsPage({
       return undefined;
     const status = installed?.modules?.find((m) => m.plugin === entry.name);
     if (status === undefined) return undefined;
-    const onMachine = target.machineId !== null;
     return { status, mark: agentModuleMark(status, { isAdmin, onMachine }), onMachine };
   };
 
@@ -196,42 +184,58 @@ export function AgentPluginsPage({
         );
 
   let body: ReactNode;
-  if (readOnly && catalog.groups.length === 0) {
-    body = <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.installedEmpty}</ListEmpty>;
-  } else if (catalog.groups.length === 0 && catalog.available.length === 0) {
-    body = <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.libraryEmpty}</ListEmpty>;
-  } else if (shown.length === 0) {
-    body = <ListEmpty icon={SearchXIcon}>{S.plugins.noMatch}</ListEmpty>;
+  if (searching) {
+    body =
+      carried.length + available.length === 0 ? (
+        <ListEmpty icon={SearchXIcon}>{S.plugins.noMatch}</ListEmpty>
+      ) : (
+        <>
+          {carried.length > 0 && (
+            <InsetGroup>
+              <InsetGroupLabel>{S.agentPlugins.installedSection}</InsetGroupLabel>
+              <PartGroup label={S.agentPlugins.installedSection}>{carried.map(rowOf)}</PartGroup>
+            </InsetGroup>
+          )}
+          {available.length > 0 && (
+            <InsetGroup>
+              <InsetGroupLabel>{S.agentPlugins.availableSection}</InsetGroupLabel>
+              <PartGroup label={S.agentPlugins.availableSection}>{available.map(rowOf)}</PartGroup>
+            </InsetGroup>
+          )}
+        </>
+      );
   } else {
     body = (
-      <div className="flex flex-col gap-4">
-        {!searching && catalog.groups.length === 0 && (
+      <>
+        {carried.length === 0 ? (
           <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.installedEmpty}</ListEmpty>
+        ) : (
+          <PartGroup label={S.agentPlugins.installedSection}>{carried.map(rowOf)}</PartGroup>
         )}
-        {shown.map((section) => (
+        {onMachine && available.length > 0 && (
           <FoldSection
-            key={section.id}
-            title={section.title}
-            meta={S.plugins.pluginCount(section.entries.length)}
-            open={searching || !folded.has(section.id)}
-            onOpenChange={() =>
-              setFolded((prev) => {
-                const next = new Set(prev);
-                if (next.has(section.id)) next.delete(section.id);
-                else next.add(section.id);
-                return next;
-              })
-            }
+            title={S.agentPlugins.availableSection}
+            meta={S.plugins.pluginCount(available.length)}
+            open={availableOpen}
+            onOpenChange={setAvailableOpen}
           >
-            <PartGroup label={section.title}>{section.entries.map(rowOf)}</PartGroup>
+            <PartGroup label={S.agentPlugins.availableSection}>{available.map(rowOf)}</PartGroup>
           </FoldSection>
-        ))}
-      </div>
+        )}
+      </>
     );
   }
 
   return (
     <>
+      {!readOnly && (
+        <PartAction>
+          <Button size="sm" variant="outline" onClick={onMarket}>
+            <PlusIcon data-icon="inline-start" aria-hidden />
+            {S.agentPlugins.addFromMarket}
+          </Button>
+        </PartAction>
+      )}
       {body}
       {open !== undefined && (
         <AgentPluginDetail

@@ -96,6 +96,7 @@ const indexes = createCatalogStore<StoredIndex>(
         categories,
         compatible,
         localInstall,
+        onlyOn,
       }) => ({
         name,
         title,
@@ -110,6 +111,7 @@ const indexes = createCatalogStore<StoredIndex>(
         categories,
         ...(compatible !== undefined ? { compatible } : {}),
         localInstall,
+        ...(onlyOn !== undefined ? { onlyOn } : {}),
       }),
     ),
   }),

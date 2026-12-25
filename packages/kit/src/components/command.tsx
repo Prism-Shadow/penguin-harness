@@ -134,7 +134,7 @@ function CommandDialog({
         tabIndex={-1}
         className={cn(
           "pk-command-dialog overflow-hidden p-0",
-          variant === "search" ? "w-[calc(100%-2rem)]" : "top-1/3 translate-y-0",
+          variant !== "search" && "top-1/3 translate-y-0",
           className
         )}
         showCloseButton={showCloseButton}
@@ -332,10 +332,14 @@ function CommandSeparator({
 
 function CommandItem({
   className,
+  indicator = true,
   children,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Item>) {
+}: React.ComponentProps<typeof CommandPrimitive.Item> & {
+  /** `false` for an item that acts and is never checked: its words take the check mark's room. */
+  indicator?: boolean
+}) {
   const setRef = React.useMemo(() => mergeRefs<HTMLDivElement>(scrollOnlyWhenFocused, ref), [ref])
   const hasShortcut = hasChildElement(children, (el) => el.type === CommandShortcut, true)
   return (
@@ -350,7 +354,9 @@ function CommandItem({
       {...props}
     >
       {children}
-      <CheckIcon className="pk-command-item-indicator ml-auto opacity-0 group-data-[has-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
+      {indicator && (
+        <CheckIcon className="pk-command-item-indicator ml-auto opacity-0 group-data-[has-shortcut]/command-item:hidden group-data-[checked=true]/command-item:opacity-100" />
+      )}
     </CommandPrimitive.Item>
   )
 }

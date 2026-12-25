@@ -124,7 +124,11 @@ A call in `approval-requested` waits for a person. Put a [Confirmation](/docs/co
 
 ### Actions
 
-Put a `ToolAction` in the header for a control on the call, such as Cancel on a slow call. It takes a line of its own under the row, outside the line's button, so the duration and the chevron stay in the list's column. A cancelled call takes `output-cancelled`; the run goes on without it.
+Put a `ToolAction` in the header for a control on the call, such as Cancel on a slow call. It takes a line of its own under the row, outside the line's button, so the duration and the chevron stay in the list's column.
+
+A cancelled call takes `output-cancelled`; the run goes on without it.
+
+A command that ran but ended with a code other than 0 takes `output-exited`: no tick, and no failure either, since `grep` ends with 1 when nothing matches. Say the code in a `ToolMeta`.
 
 <ComponentPreview
   name="tool-action"
@@ -153,7 +157,7 @@ A `TraceCollapsible`, with its props, such as `sticky`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied" \| "output-cancelled"` | `"output-available"` | Where the call is. Wins over `ToolHeader`'s `state`. |
+| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied" \| "output-cancelled" \| "output-exited"` | `"output-available"` | Where the call is. Wins over `ToolHeader`'s `state`. |
 
 ### ToolHeader
 

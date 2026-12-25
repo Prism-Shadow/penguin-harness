@@ -10,7 +10,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { BudgetEditor } from "@prismshadow/penguin-library-organization/web/company/finance-page";
 import { field, mount, type, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";

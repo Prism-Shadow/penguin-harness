@@ -67,6 +67,7 @@ Confirmation
 ├── ConfirmationCaption
 ├── ConfirmationTitle
 ├── ConfirmationDescription
+├── ConfirmationWarning
 ├── ConfirmationRequest
 ├── ConfirmationScope
 │   └── ConfirmationScopeItem
@@ -102,6 +103,15 @@ ConfirmationQueue
 
 To show which commands the rule would match, put a [Permission Rule](/docs/components/permission-rule) in `ConfirmationRequest`.
 
+### Warning
+
+`ConfirmationWarning` says what the person has to know before they decide, such as a path outside the workspace. Put it right under the title, over the call. To approve an edit, show it once, as a [Diff](/docs/components/diff#exact) with `exact`.
+
+<ComponentPreview
+  name="confirmation-warning"
+  previewClassName="h-auto"
+/>
+
 ### Queue
 
 When an agent asks several times in a row, wrap the confirmations in `ConfirmationQueue`. Press J and K to move between the ones still waiting, and Y or N to decide. `ConfirmationQueueNext` is a button that jumps to the next one.
@@ -113,11 +123,15 @@ When an agent asks several times in a row, wrap the confirmations in `Confirmati
 
 ### Keys From Anywhere
 
-For keys that work from anywhere, bind them in your app and pass them to the actions as `shortcut`, each key by itself (`["⌃", "⌘", "Y"]`). Give them a modifier, such as ⌃⌘Y, so typing never decides. Where several confirmations wait, set `shortcutsLive` only on the one the keys answer.
+For keys that work from anywhere, bind them in your app and pass them to the actions as `shortcut`, each key by itself (`["⌃", "⌘", "Y"]`). They stand in the button’s tooltip.
+
+Give them a modifier, such as ⌃⌘Y, so typing never decides. Where several confirmations wait, set `shortcutsLive` only on the one the keys answer.
 
 ### With a Tool Call
 
-Put the confirmation under the tool call, outside its collapsible part. Name the tool in a `ConfirmationCaption` over the title, such as “Run command”, and let the title say what is being approved. See [Tool](/docs/components/tool#approval).
+Put the confirmation under the tool call, outside its collapsible part. Let the title ask the question in the person’s terms: “Edit release-plan.md?”. Where that does not name the tool, a `ConfirmationCaption` over the title does.
+
+See [Tool](/docs/components/tool#approval).
 
 ## Behavior
 
@@ -135,7 +149,7 @@ Put the confirmation under the tool call, outside its collapsible part. Name the
 | --- | --- | --- | --- |
 | `state` | Tool state | `"approval-requested"` | The tool call's state. |
 | `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | The AI SDK's approval record. |
-| `shortcutsLive` | `boolean` | `true` | Whether the keys answer this confirmation now: the actions' `shortcut`s, and the letters with the focus inside. When they don't, the buttons show the `shortcut`s dimmed. |
+| `shortcutsLive` | `boolean` | `true` | Whether the keys answer this confirmation now: the actions' `shortcut`s, and the letters with the focus inside. When they don't, the tooltips show the `shortcut`s dimmed. |
 
 ### ConfirmationRequest, ConfirmationActions
 
@@ -148,7 +162,7 @@ A `Button`, `size="sm"`. Its `onClick` may return a promise.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `decision` | `"allow" \| "deny"` | | Binds Y (allow) or N (deny) and shows the key in the button while it works. Deny defaults to `variant="outline"`. |
-| `shortcut` | `readonly string[] \| null` | | The keys your app binds to this answer, one by one as it writes them (`["⌃", "⌘", "Y"]`). Shown in place of the letter, and hidden on a touch screen. |
+| `shortcut` | `readonly string[] \| null` | | The keys your app binds to this answer, one by one as it writes them (`["⌃", "⌘", "Y"]`). Shown in the button’s tooltip, in place of the letter. |
 
 ### ConfirmationScope
 
@@ -173,6 +187,10 @@ A `Button` that focuses the next confirmation still waiting and says how many wa
 ### ConfirmationCaption
 
 A small muted line over the title that names the tool asking, such as “Run command” or “Push”. With it, the title says what is being approved in the person’s terms instead of repeating the tool’s name.
+
+### ConfirmationWarning
+
+One sentence beside a warning mark, shown only while the call waits.
 
 ### ConfirmationTitle, ConfirmationDescription, ConfirmationAccepted, ConfirmationRejected
 

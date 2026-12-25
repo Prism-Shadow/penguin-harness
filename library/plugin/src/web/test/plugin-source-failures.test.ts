@@ -43,7 +43,7 @@ describe("the market's failed-source notice", () => {
   });
 
   it("says how many sources could not be read, their reasons folded behind Details", async () => {
-    await mount(h(SourceFailuresNotice, { failures: FAILURES }));
+    await mount(h(SourceFailuresNotice, { failures: FAILURES, onRetry: () => {} }));
     expect(document.body.textContent).toContain(en.pluginRegistry.sourceUnavailable(2));
     const details = button(en.pluginRegistry.sourceDetails);
     expect(details.getAttribute("aria-expanded")).toBe("false");
@@ -51,7 +51,7 @@ describe("the market's failed-source notice", () => {
   });
 
   it("opened, lists each source with the server's own reason, the press keeping its word", async () => {
-    await mount(h(SourceFailuresNotice, { failures: FAILURES }));
+    await mount(h(SourceFailuresNotice, { failures: FAILURES, onRetry: () => {} }));
     await click(button(en.pluginRegistry.sourceDetails));
     expect(panel().hidden).toBe(false);
     const items = [...list().querySelectorAll("li")].map((li) => li.textContent ?? "");
@@ -66,7 +66,7 @@ describe("the market's failed-source notice", () => {
   });
 
   it("offers a report for each reason, carrying its source and its words", async () => {
-    await mount(h(SourceFailuresNotice, { failures: FAILURES }));
+    await mount(h(SourceFailuresNotice, { failures: FAILURES, onRetry: () => {} }));
     await click(button(en.pluginRegistry.sourceDetails));
     const second = list().querySelectorAll("li")[1]!;
     await click(second.querySelector("[data-report-issue]")!);

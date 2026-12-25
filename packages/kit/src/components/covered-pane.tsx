@@ -39,14 +39,15 @@ function CoveredPane({
   const coverRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(rootRef, ref)
   const focus = useCoverFocus(covered, paneRef, coverRef, returnFocus)
-  useSwapAnimation(rootRef, covered)
   const fit = variant === "fit"
+  // A pane that keeps its height swaps in place; a box of the page's flow changes at once.
+  useSwapAnimation(rootRef, covered, { fade: !fit })
   return (
     <div
       ref={composedRef}
       data-slot="covered-pane"
       data-covered={covered ? "" : undefined}
-      className={cn("relative rounded-[inherit]", fit && "grid", className)}
+      className={cn("rounded-[inherit]", fit ? "grid" : "relative", className)}
       {...props}
     >
       <div
@@ -65,11 +66,12 @@ function CoveredPane({
         className={cn(
           "flex items-center justify-center rounded-[inherit] outline-none",
           fit ? "col-start-1 row-start-1 min-w-0" : "absolute inset-0",
-          covered ? "overflow-y-auto bg-background px-4 py-6" : "pointer-events-none",
+          covered && !fit && "overflow-y-auto",
+          covered ? "bg-background px-4 py-6" : "pointer-events-none",
           covered && coverClassName
         )}
       >
-        {covered && <div className="m-auto w-full max-w-xl">{cover}</div>}
+        {covered && (fit ? cover : <div className="m-auto w-full max-w-xl">{cover}</div>)}
       </div>
     </div>
   )

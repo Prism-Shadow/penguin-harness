@@ -90,6 +90,8 @@ Use `variant="success"`, `"warning"` or `"info"` to color the icon. The backgrou
 
 Use `AlertBanner` for a notice across the top of an app or a column, such as a lost connection or a read-only mode. It takes the same variants and parts as `Alert`. To let people dismiss it, put a close button in its `AlertAction`.
 
+A banner that comes while somebody works in the area goes to its foot, with `side="bottom"`: the page above it doesn't move under their hand.
+
 <ComponentPreview name="alert-banner" frame="strip" previewClassName="h-auto p-6" />
 
 ## API Reference
@@ -102,7 +104,7 @@ Use `AlertBanner` for a notice across the top of an app or a column, such as a l
 
 ### AlertBanner
 
-Takes the same props as `Alert`. It has `role="status"`; pass `role="alert"` when the banner appears because something just went wrong.
+Takes the same props as `Alert`, and `side`: `"top"` (default) or `"bottom"`, the edge of the area it stands at. It has `role="status"`; pass `role="alert"` when the banner appears because something just went wrong.
 
 ### AlertTitle
 

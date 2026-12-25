@@ -110,7 +110,7 @@ function Sessions() {
       <CardContent>
         <ItemGroup className="gap-1">
           {c.sessions.items[tab].map((s) => (
-            <Item key={s.title} size="sm" className="px-2">
+            <Item key={s.title} size="sm">
               <ItemMedia variant="icon">
                 <StatusIcon status={sessionStatus[s.state]} aria-label={c.sessions.states[s.state]} />
               </ItemMedia>
@@ -263,7 +263,7 @@ function Machines() {
       <CardContent>
         <ItemGroup className="gap-1">
           {c.machines.items.map((m) => (
-            <Item key={m.name} size="sm" className="px-2">
+            <Item key={m.name} size="sm">
               <ItemMedia variant="icon">{m.local ? <CpuIcon /> : <ServerIcon />}</ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="w-full">
@@ -367,12 +367,11 @@ function Workspace() {
         <CardTitle className="text-muted-foreground text-sm font-normal">{c.title}</CardTitle>
       </CardHeader>
       <CardContent>
-        {/* The rows' fill bleeds 8px past the card's text edge, so icons and labels stay on it. */}
-        <ItemGroup className="-mx-2 w-auto gap-0.5">
+        <ItemGroup className="gap-0.5">
           {c.items.map((label, i) => {
             const Icon = icons[i]
             return (
-              <Item key={label} size="xs" className={i === 0 ? "bg-accent px-2" : "px-2"} render={<a href="#" onClick={(e) => e.preventDefault()} />}>
+              <Item key={label} size="xs" className={i === 0 ? "bg-accent" : undefined} render={<a href="#" onClick={(e) => e.preventDefault()} />}>
                 <ItemMedia variant="icon">
                   <NavIcon icon={Icon} />
                 </ItemMedia>
@@ -427,7 +426,7 @@ function Changes() {
             const name = f.path.split("/").pop() ?? f.path
             const dir = f.path.slice(0, f.path.length - name.length - 1)
             return (
-              <Item key={f.path} size="xs" className="px-0">
+              <Item key={f.path} size="xs">
                 <ItemContent className="min-w-0">
                   <ItemTitle className="w-full font-mono text-[13px]">
                     <span className="truncate" title={f.path}>

@@ -74,6 +74,7 @@ import {
   useProject,
   Truncated,
   toastApiError,
+  windowDrag,
 } from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar, FACE_PX, PersonAvatar, personAvatarKind } from "./employee-avatar";
@@ -88,9 +89,9 @@ export const DESK_ICON = DoorOpenIcon;
 
 /**
  * In a short header the name keeps 5rem. For that the row first says less, then Invite and the members
- * go into the menu, and in the shortest the channel's mark goes, which keeps its box: a fold moves by
- * it. Its place closes with the row, pixel by pixel, so the name doesn't jump into it. The row is
- * measured without the window's own buttons (window-chrome.css).
+ * go into the menu, and in the shortest the channel's mark goes. Its place closes with the row, pixel
+ * by pixel, so the name doesn't jump into it. The row is measured without the window's own buttons
+ * (window-chrome.css).
  */
 const INVITE_ON_ROW = "@max-2xs/channel:hidden";
 const MEMBERS_ON_ROW = "@max-3xs/channel:hidden";
@@ -434,7 +435,7 @@ export function ChannelHeader({
   }, [channelId]);
 
   if (detail === null) {
-    return <ChatHeader data-top-row="padded" className="shrink-0 px-3 md:px-4" />;
+    return <ChatHeader data-top-row="padded" {...windowDrag()} className="shrink-0 px-3 md:px-4" />;
   }
 
   const allHands = isAllHands(detail.channelId);
@@ -522,31 +523,31 @@ export function ChannelHeader({
       <ChatHeader
         ref={row}
         data-top-row="padded"
+        {...windowDrag()}
         className="@container/channel shrink-0 px-3 md:px-4"
       >
-        <Glyph
-          aria-hidden
-          data-fold-title=""
-          className={`h-4 shrink-0 text-muted-foreground ${MARK}`}
-        />
-        {/* One line in the window's thin bar, the topic after the name and the first to give way; a
-            phone's bar has room for two. */}
-        <ChatHeaderContent className="flex-row items-center gap-2 max-md:pointer-coarse:flex-col max-md:pointer-coarse:items-start max-md:pointer-coarse:gap-0">
-          {/* The page's one heading, at a header row's size; the bar's title truncates and
-              carries the whole name in its tooltip (the server caps a name at 100 characters). */}
-          <div className="flex min-w-0 items-center gap-1.5">
-            <ChatHeaderTitle aria-level={1}>{label}</ChatHeaderTitle>
-            {/* The one fact the header lacks: who is in the channel and whether it can be left. */}
-            <InfoPopover subject={label}>
-              {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
-            </InfoPopover>
-          </div>
-          {purpose !== null && (
-            <ChatHeaderDescription className="min-w-0 shrink-[9999] max-md:pointer-coarse:max-w-full pointer-fine:@max-lg/channel:hidden">
-              {purpose}
-            </ChatHeaderDescription>
-          )}
-        </ChatHeaderContent>
+        {/* The mark and the name are one title: as the sidebar folds, the row moves both as one. */}
+        <div data-fold-title="" className="flex min-w-0 flex-1 items-center gap-2">
+          <Glyph aria-hidden className={`h-4 shrink-0 text-muted-foreground ${MARK}`} />
+          {/* One line in the window's thin bar, the topic after the name and the first to give way; a
+              phone's bar has room for two. */}
+          <ChatHeaderContent className="flex-row items-center gap-2 max-md:pointer-coarse:flex-col max-md:pointer-coarse:items-start max-md:pointer-coarse:gap-0">
+            {/* The page's one heading, at a header row's size; the bar's title truncates and
+                carries the whole name in its tooltip (the server caps a name at 100 characters). */}
+            <div className="flex min-w-0 items-center gap-1.5">
+              <ChatHeaderTitle aria-level={1}>{label}</ChatHeaderTitle>
+              {/* The one fact the header lacks: who is in the channel and whether it can be left. */}
+              <InfoPopover subject={label}>
+                {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
+              </InfoPopover>
+            </div>
+            {purpose !== null && (
+              <ChatHeaderDescription className="min-w-0 shrink-[9999] max-md:pointer-coarse:max-w-full pointer-fine:@max-lg/channel:hidden">
+                {purpose}
+              </ChatHeaderDescription>
+            )}
+          </ChatHeaderContent>
+        </div>
         <ChatHeaderActions className="gap-1.5">
           <MemberPopover
             members={detail.members}

@@ -46,6 +46,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  IconText,
   Image,
   ImageLightbox,
   ImageLightboxContent,
@@ -167,8 +168,8 @@ export function DurationText({ duration }: { duration: RowDuration | undefined }
 // ---------------------------------------------------------------------------------------------
 // Marks
 
-/** The run states a transcript row shows. */
-export type RunState = "running" | "waiting" | "done" | "failed" | "stopped" | "denied";
+/** The run states a transcript row shows. `exited`: done, but its command ended with an error code. */
+export type RunState = "running" | "waiting" | "done" | "exited" | "failed" | "stopped" | "denied";
 
 /**
  * A row's state as one Lucide mark: running is quiet (a muted spinner), a wait and a failure take
@@ -190,6 +191,8 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
       <CircleStopIcon />
     ) : state === "denied" ? (
       <CircleSlashIcon />
+    ) : state === "exited" ? (
+      <CircleAlertIcon />
     ) : (
       <CircleCheckIcon />
     );
@@ -225,14 +228,15 @@ export function LineAction({
   onClick: () => void;
   disabled?: boolean;
   busy?: boolean;
-  tone?: "default" | "danger";
+  /** `quiet`: beside the line's own presses, one that only tells more. */
+  tone?: "default" | "danger" | "quiet";
   children: ReactNode;
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant={tone === "quiet" ? "ghost" : "outline"}
       disabled={disabled || busy}
       focusableWhenDisabled={busy}
       onClick={onClick}
@@ -378,7 +382,7 @@ export function NoticeLine({
   if (tone === "neutral") {
     return (
       <div data-slot="notice-line" className={cn("flex flex-wrap items-center gap-2", className)}>
-        <Marker className="min-w-0">
+        <Marker className="w-auto min-w-0">
           <MarkerIcon>
             <CircleStopIcon />
           </MarkerIcon>
@@ -512,7 +516,7 @@ export function RetryRow({
     >
       <Marker
         role="status"
-        className={cn("min-w-0", size === "sm" && "text-sm", centered && "w-fit max-w-full")}
+        className={cn("w-auto min-w-0", size === "sm" && "text-sm", centered && "max-w-full")}
       >
         <MarkerIcon>{mark}</MarkerIcon>
         <MarkerContent className="wrap-break-word">
@@ -570,9 +574,10 @@ export function TransferLine({
         className,
       )}
     >
-      <ProgressLabel className="flex min-w-0 items-center gap-1.5 font-normal text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
-        {mark}
-        <span className="min-w-0 wrap-break-word">{label}</span>
+      <ProgressLabel className="min-w-0 font-normal text-muted-foreground">
+        <IconText icon={mark} className="gap-1.5 wrap-break-word">
+          {label}
+        </IconText>
       </ProgressLabel>
       {amount !== null && (
         <ProgressValue className="whitespace-pre text-muted-foreground">
@@ -905,7 +910,7 @@ export function ImageTile({ src, alt, size }: { src: string; alt: string; size: 
           alt={alt}
           loading="lazy"
           variant="outline"
-          className={cn("[&_img]:object-cover", size === "md" ? "h-36 w-48 max-w-full" : "size-14")}
+          className={size === "md" ? "h-36 w-48 max-w-full" : "size-14"}
         />
       </ImageLightboxTrigger>
       <ImageLightboxContent src={src} alt={alt} />

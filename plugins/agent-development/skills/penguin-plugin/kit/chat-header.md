@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `ChatHeader`, `ChatHeaderContent`, `Chat
 
 ## Props
 
-- **ChatHeaderStats** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`, `icon?`, `label: string`
+- **ChatHeaderStats** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`, `icon?`, `label: string`
 
 ## Usage
 
@@ -78,7 +78,7 @@ const facts = [
 
 export function ChatHeaderStatsDemo() {
   return (
-    <div className="w-full max-w-2xl">
+    <div className="w-full max-w-xl">
       <ChatHeader>
         <ChatHeaderContent>
           <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>

@@ -38,6 +38,11 @@ export interface RankedRow {
 /** Columns past the first figure from the end step under the name where the page is narrow. */
 const NARROW_HIDDEN = "@max-4xl/main:hidden";
 
+/** On the name's line, not in the middle of the row: a row gets its second line back and loses it as
+ * the sidebar folds, and its figures would go half a line up or down with that. By the top and not by
+ * the baseline, which is the lower edge of the picture before a name. */
+const FIGURE = "text-end align-top tabular-nums";
+
 export function CostRanking({
   title,
   head,
@@ -98,10 +103,13 @@ export function CostRanking({
                   </TableRow>
                 )}
                 <TableRow>
-                  <TableCell>
+                  <TableCell className="align-top">
                     <span className="flex min-w-0 items-center gap-2">
                       {row.mark}
-                      <Truncate className="min-w-0">{row.name}</Truncate>
+                      {/* Two versions of a model often differ in the last characters only. */}
+                      <Truncate position="middle" tail={8} className="min-w-0">
+                        {row.name}
+                      </Truncate>
                     </span>
                     {row.figures.slice(0, last).some(Boolean) && (
                       <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @4xl/main:hidden">
@@ -116,29 +124,29 @@ export function CostRanking({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell>
-                    <UsageBar
-                      size="sm"
-                      label={row.name}
-                      max={largest}
-                      items={[
-                        {
-                          key: row.key,
-                          label: S.usage.share,
-                          value: row.value,
-                          display: row.figures[last],
-                          color: row.color,
-                        },
-                      ]}
-                    />
+                  <TableCell className="align-top">
+                    <div className="flex h-lh flex-col justify-center">
+                      <UsageBar
+                        size="sm"
+                        label={row.name}
+                        max={largest}
+                        items={[
+                          {
+                            key: row.key,
+                            label: S.usage.share,
+                            value: row.value,
+                            display: row.figures[last],
+                            color: row.color,
+                          },
+                        ]}
+                      />
+                    </div>
                   </TableCell>
                   {row.figures.map((figure, i) => (
                     <TableCell
                       key={columns[i]}
                       className={
-                        i === last
-                          ? "text-end tabular-nums"
-                          : `text-end text-muted-foreground tabular-nums ${NARROW_HIDDEN}`
+                        i === last ? FIGURE : `${FIGURE} text-muted-foreground ${NARROW_HIDDEN}`
                       }
                     >
                       {figure}

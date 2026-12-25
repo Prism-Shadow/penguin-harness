@@ -33,6 +33,7 @@ export {
   MemoryRow,
   defaultPicks,
   memoryDate,
+  memoryDateInFull,
   memorySentence,
   useMemoryActions,
 } from "@prismshadow/penguin-library-agent/web";

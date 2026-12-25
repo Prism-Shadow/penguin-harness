@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Card`, `CardHeader`, `CardFooter`, `Car
 
 ## Props
 
-- **Card** `size?: "default" | "sm"`, `variant?: "default" | "floating"`, `interactive?: boolean`
+- **Card** `size?: "default" | "sm"`, `variant?: "default" | "floating"`, `interactive?: boolean`, `flush?: boolean`
 
 ## Usage
 
@@ -50,6 +50,14 @@ Card
 │   └── CardAction
 ├── CardContent
 └── CardFooter
+```
+
+## Flush
+
+Use `flush` for a list or a table that reaches the card’s edges. This differs from shadcn/ui: the card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room and gets a line under it.
+
+```tsx
+<Card flush>…</Card>
 ```
 
 ## A whole example
