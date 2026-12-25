@@ -4,9 +4,8 @@
  *
  * - W1-01 The Agent in the row under the message box: as the row narrows its name leaves and the
  *   avatar stays, and the button keeps the Agent's name as its accessible name.
- * - W1-02 Framed lists that sit on the sheet take the card plane with their border, level with the
- *   Alert above them and the Settings cards beside them. The API keys list sits inside a Card and
- *   keeps no fill of its own.
+ * - W1-02 The Agents list takes the card plane with its border, level with the Alert above it. The
+ *   lists of an Agent's page are the kit's InsetGroup, which draws its own card.
  * - W1-03 The plugin update action reads 'Update 3 Agents' / '更新 3 个 Agent', with no status
  *   prefix and no '(s)'.
  */
@@ -53,18 +52,9 @@ describe("the Agent in the row under the message box", () => {
   });
 });
 
-describe("framed lists on the sheet", () => {
-  it("take the card fill with their border", () => {
+describe("the framed Agents list", () => {
+  it("takes the card fill with its border", () => {
     expect(source("../agents/agents-page.tsx")).toContain('framed && "rounded-xl border bg-card"');
-    // The scheduled tasks stand in the kit's InsetGroup, which draws its own card.
-    for (const file of ["vault-tab", "memory-tab"]) {
-      expect(source(`../agents/${file}.tsx`)).toMatch(
-        /<ItemGroup className="rounded-xl border bg-card"/,
-      );
-    }
-  });
-  it("leaves the API keys list, which sits inside a Card, without a fill", () => {
-    expect(source("../agents/api-tab.tsx")).toContain('<ItemGroup className="rounded-xl border">');
   });
 });
 

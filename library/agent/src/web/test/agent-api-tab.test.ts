@@ -37,8 +37,11 @@ import type {
   AgentApiResponse,
   AgentApiSettings,
 } from "@prismshadow/penguin-server/api";
-import { Button, CopyButton, Select } from "@prismshadow/penguin-kit";
-import { SwitchRow } from "../agents/kit-parts";
+import { Button, CopyButton } from "@prismshadow/penguin-kit";
+import {
+  ChoiceSelect,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   AgentApiOffConfirm,
   KeylessOnConfirm,
@@ -104,6 +107,7 @@ function props(over: Partial<ApiTabViewProps> = {}): ApiTabViewProps {
     settings: ON,
     serverEnabled: true,
     isOwner: true,
+    locale: "zh",
     busy: false,
     baseUrl: BASE,
     agentRef: "demo/coder",
@@ -201,7 +205,7 @@ describe("the API tab", () => {
   });
 
   it("disables the switch and tells any member why when the admin has the API off server-wide", () => {
-    const [toggle] = find(ApiTabView(props({ serverEnabled: false })), SwitchRow);
+    const [toggle] = find(ApiTabView(props({ serverEnabled: false })), SettingsSwitchRow);
     expect(toggle!.props.disabled).toBe(true);
     expect(render({ serverEnabled: false })).toContain(S.agent.apiAdminOff);
     expect(render({ serverEnabled: false, isOwner: false })).toContain(S.agent.apiAdminOff);
@@ -234,10 +238,10 @@ describe("the API tab", () => {
 
   it("leaves a member who is not the owner every control disabled and no key action", () => {
     const tree = ApiTabView(props({ isOwner: false }));
-    const toggles = find(tree, SwitchRow);
+    const toggles = find(tree, SettingsSwitchRow);
     expect(toggles).toHaveLength(2);
     expect(toggles.every((t) => t.props.disabled === true)).toBe(true);
-    expect(find(tree, Select)[0]!.props.disabled).toBe(true);
+    expect(find(tree, ChoiceSelect)[0]!.props.disabled).toBe(true);
     const html = render({ isOwner: false });
     expect(html).toContain(S.agent.apiOwnerOnly);
     expect(html).not.toContain(S.agent.apiNewKey);

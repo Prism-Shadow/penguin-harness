@@ -11,7 +11,6 @@
  */
 import {
   Children,
-  Fragment,
   useCallback,
   useEffect,
   useId,
@@ -32,13 +31,12 @@ import {
   Fold,
   FoldContent,
   FoldTrigger,
+  InsetGroupContent,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
   ItemMedia,
-  ItemSeparator,
   ItemTitle,
   Status,
   cn,
@@ -86,12 +84,6 @@ export interface PartRowProps {
   /** A quiet fact before the actions: a version. */
   meta?: ReactNode;
   trailing?: ReactNode;
-  /**
-   * A minimum width for the trailing actions, end-aligned inside it (a class such as `min-w-30`):
-   * a list whose rows carry different action sets passes the widest common set, so every row's
-   * `meta` ends on one x.
-   */
-  trailingSlot?: string;
   /** The title's button: opens what the row stands for. */
   onClick?: () => void;
   /** A press on the row's body, outside its controls. */
@@ -116,7 +108,6 @@ export function PartRow({
   description,
   meta,
   trailing,
-  trailingSlot,
   onClick,
   onBodyClick,
   getItems = NO_ITEMS,
@@ -153,7 +144,7 @@ export function PartRow({
               ref={buttonRef}
               variant="link"
               onClick={onClick}
-              className="h-auto max-w-full p-0 text-start whitespace-normal text-foreground"
+              className="h-auto min-h-0 max-w-full p-0 text-start whitespace-normal text-foreground"
               {...(hasDescription ? { "aria-describedby": descriptionId } : {})}
             >
               <span className="min-w-0 wrap-break-word">{title}</span>
@@ -170,15 +161,9 @@ export function PartRow({
         )}
       </ItemContent>
       {(shown(meta) || shown(trailing)) && (
-        <ItemActions className="ms-auto flex-wrap justify-end">
+        <ItemActions beside>
           {shown(meta) && <span className="font-mono text-xs text-muted-foreground">{meta}</span>}
-          {trailingSlot === undefined ? (
-            trailing
-          ) : (
-            <span className={cn("flex items-center justify-end gap-2", trailingSlot)}>
-              {trailing}
-            </span>
-          )}
+          {trailing}
         </ItemActions>
       )}
     </ThingMenu>
@@ -186,48 +171,41 @@ export function PartRow({
 }
 
 /**
- * What a list says when it has nothing: the kit's `Empty`, its title, and (when there is one)
- * what to do next.
+ * What a list says when it has nothing: the kit's `Empty` with its title. What adds something is
+ * beside the page's title (part-action.tsx).
  */
 export function ListEmpty({
   icon: Icon,
   description,
-  action,
   children,
 }: {
   icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }> | undefined;
   description?: ReactNode;
-  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <Empty className="flex-none border">
-      <EmptyHeader>
-        {Icon !== undefined && (
-          <EmptyMedia variant="icon">
-            <Icon aria-hidden />
-          </EmptyMedia>
-        )}
-        <EmptyTitle>{children}</EmptyTitle>
-        {shown(description) && <EmptyDescription>{description}</EmptyDescription>}
-      </EmptyHeader>
-      {shown(action) && action}
-    </Empty>
+    <InsetGroupContent>
+      <Empty className="flex-none">
+        <EmptyHeader>
+          {Icon !== undefined && (
+            <EmptyMedia variant="icon">
+              <Icon aria-hidden />
+            </EmptyMedia>
+          )}
+          <EmptyTitle>{children}</EmptyTitle>
+          {shown(description) && <EmptyDescription>{description}</EmptyDescription>}
+        </EmptyHeader>
+      </Empty>
+    </InsetGroupContent>
   );
 }
 
-/** Rows in a bordered `ItemGroup`, ruled between, named for assistive technology. */
+/** Rows in a card, ruled between, named for assistive technology. */
 export function PartGroup({ label, children }: { label: string; children: ReactNode }) {
-  const rows = Children.toArray(children);
   return (
-    <ItemGroup aria-label={label} className="rounded-xl border bg-card">
-      {rows.map((row, i) => (
-        <Fragment key={(row as { key?: string | null }).key ?? i}>
-          {i > 0 && <ItemSeparator />}
-          {row}
-        </Fragment>
-      ))}
-    </ItemGroup>
+    <InsetGroupContent role="list" aria-label={label}>
+      {children}
+    </InsetGroupContent>
   );
 }
 
@@ -277,8 +255,8 @@ export function FoldSection({
       onOpenChange={onOpenChange}
       render={<section aria-label={title} className="flex flex-col gap-2" />}
     >
-      {/* The trigger fills while open, so its edge sits on the column line, not outside it. */}
-      <FoldTrigger className="ms-0 self-start">
+      {/* The chevron stands under the first letter of the cards' headings, as Settings' folds do. */}
+      <FoldTrigger className="ms-2.5 self-start">
         <span>{title}</span>
         {meta !== undefined && meta !== null && (
           <Badge variant="secondary" className="font-normal">
@@ -306,14 +284,15 @@ export function StatusWord({
   label: string;
   hint?: string | undefined;
 }) {
-  const mark = (
-    <Status
-      status={tone === undefined ? "idle" : TONE_STATUS[tone]}
-      className="shrink-0 text-xs font-normal"
-    >
-      {label}
-    </Status>
-  );
+  // Without a tone it is a plain fact: a mark before it would say that something is up.
+  const mark =
+    tone === undefined ? (
+      <span className="shrink-0 text-xs font-normal">{label}</span>
+    ) : (
+      <Status status={TONE_STATUS[tone]} className="shrink-0 text-xs font-normal">
+        {label}
+      </Status>
+    );
   return hint !== undefined ? <Tip label={hint}>{mark}</Tip> : mark;
 }
 

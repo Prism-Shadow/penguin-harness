@@ -1,7 +1,6 @@
 /**
- * The API tab's settings sections, on the settings page's FieldSet idiom: the defaults a new API
- * Session starts with (each picker writes at once), and the concurrency limit, a typed field that
- * Save writes and Reset drops.
+ * Two parts of the API page: the card of what a new API Session starts with (each choice is written
+ * at once), and the row of the concurrency limit with its Save and Reset, for a card's end.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 import type {
@@ -10,20 +9,13 @@ import type {
   AgentApiUpdateRequest,
   ModelsResponse,
 } from "@prismshadow/penguin-server/api";
-import {
-  Button,
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-  FieldTitle,
-  Input,
-  Spinner,
-} from "@prismshadow/penguin-kit";
+import { Button, Input } from "@prismshadow/penguin-kit";
 import { useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import {
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useInstantSetting,
@@ -94,60 +86,46 @@ export function ApiConcurrencySettings({
     }
   };
   return (
-    <form
-      noValidate
-      className="min-w-0"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <Field data-invalid={error ? true : undefined}>
-        <FieldLabel htmlFor={id} info={S.agent.apiConcurrencyHint}>
-          {S.agent.apiConcurrency}
-        </FieldLabel>
-        {/* The field's own Save: it writes this number alone (the pickers above write at once,
-            so a form foot would claim them too). It stays on the field's row, the field's height,
-            and only while there is an edit to write or drop. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            id={id}
-            type="number"
-            min={1}
-            step={1}
-            className="min-w-0 flex-1 tabular-nums sm:max-w-sm"
-            value={form.draft.limit}
-            disabled={disabled || busy}
-            aria-invalid={error ? true : undefined}
-            {...(error ? { "aria-describedby": `${id}-error` } : {})}
-            onChange={(e) => {
-              form.patch({ limit: e.target.value });
-              setSaveError(null);
-            }}
-          />
-          {(form.dirty || busy) && (
-            <>
-              <Button
-                variant="outline"
-                disabled={disabled || busy}
-                onClick={() => {
-                  form.reset();
-                  setSaveError(null);
-                  setSubmitted(false);
-                }}
-              >
-                {S.common.reset}
-              </Button>
-              <Button type="submit" disabled={disabled || busy}>
-                {busy && <Spinner data-icon="inline-start" />}
-                {S.common.save}
-              </Button>
-            </>
-          )}
-        </div>
-        <FieldError id={`${id}-error`}>{error}</FieldError>
-      </Field>
-    </form>
+    <>
+      <SettingsRow
+        label={S.agent.apiConcurrency}
+        labelFor={id}
+        description={S.agent.apiConcurrencyHint}
+        error={error || undefined}
+      >
+        {(describedBy) => (
+          <div data-field className="w-32 max-w-full @max-lg:w-full">
+            <Input
+              id={id}
+              inputMode="numeric"
+              value={form.draft.limit}
+              disabled={disabled || busy}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={describedBy}
+              onChange={(e) => {
+                form.patch({ limit: e.target.value });
+                setSaveError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) void save();
+              }}
+            />
+          </div>
+        )}
+      </SettingsRow>
+      <SettingsFormFooter
+        dirty={form.dirty}
+        busy={busy}
+        onReset={() => {
+          form.reset();
+          setSaveError(null);
+          setSubmitted(false);
+        }}
+        onSave={() => void save()}
+        saveLabel={S.common.save}
+        resetLabel={S.common.reset}
+      />
+    </>
   );
 }
 
@@ -216,80 +194,60 @@ export function ApiSessionSettings({
       ? null
       : effectiveThinkingLevel(inherited.agent, inherited.project, thinkingRow);
   return (
-    <FieldSet>
-      <FieldLegend>{S.agent.apiSessionSettings}</FieldLegend>
-      <FieldDescription>{S.agent.apiSessionSettingsHint}</FieldDescription>
-      <FieldGroup>
-        {/* The pickers are buttons that open panels, so each is named by a title, not a label. */}
-        <Field data-invalid={loadError !== null ? true : undefined}>
-          <FieldTitle>{S.chat.model}</FieldTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="min-w-0 flex-1 sm:max-w-sm">
-              <ModelCatalogSelect
-                models={models?.models ?? []}
-                value={value.model}
-                {...(models?.defaultModel !== undefined
-                  ? { defaultModel: models.defaultModel }
-                  : {})}
-                onChange={(model) => void write.set({ model })}
-                disabled={locked || models === null}
-                variant="form"
-                emptyLabel={S.company.modelProjectDefault}
-              />
-            </div>
-            {value.model !== null && (
-              <Button
-                variant="ghost"
-                disabled={locked}
-                onClick={() => void write.set({ model: null })}
-              >
-                {S.company.modelClear}
-              </Button>
-            )}
-          </div>
-          <FieldError>{loadError}</FieldError>
-        </Field>
-        {/* The level applies to the model above (the Project default when none is set): that
-            model's levels, and no field at all for a model with nothing to choose. There is no
-            "unset": the server stores a level on every write (the one shown until then is the
-            level a run starts from), and converts it when the model changes. */}
-        {offersThinkingChoice(pickerLevels(thinkingRow)) && (
-          <Field>
-            <FieldTitle>{S.chat.thinkingLevel}</FieldTitle>
-            <div className="min-w-0 sm:max-w-sm">
-              <ThinkingLevelSelect
-                variant="form"
-                value={value.thinkingLevel ?? defaultThinking}
-                disabled={locked}
-                row={thinkingRow}
-                {...(settings.thinkingLevel !== null
-                  ? { storedLevel: settings.thinkingLevel }
-                  : {})}
-                onChange={(level) =>
-                  void write.set({
-                    thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
-                  })
-                }
-              />
-            </div>
-          </Field>
+    <SettingsCard title={S.agent.apiSessionSettings} footnote={S.agent.apiSessionSettingsHint}>
+      <SettingsRow label={S.chat.model} error={loadError ?? undefined}>
+        {value.model !== null && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={locked}
+            onClick={() => void write.set({ model: null })}
+          >
+            {S.company.modelClear}
+          </Button>
         )}
-        <Field>
-          <FieldTitle>{S.chat.workspace}</FieldTitle>
-          <div className="min-w-0 sm:max-w-sm">
-            <WorkspaceSelect
-              projectId={projectId}
-              agentId={agentId}
-              workspace={value.workspace ?? ""}
-              onChange={(workspace) => void write.set({ workspace: workspace || null })}
-              // A machine's Agent runs its API sessions there: the Workspace is browsed on it alone.
-              {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
-              variant="form"
-              disabled={locked}
-            />
-          </div>
-        </Field>
-      </FieldGroup>
-    </FieldSet>
+        <ModelCatalogSelect
+          models={models?.models ?? []}
+          value={value.model}
+          {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
+          onChange={(model) => void write.set({ model })}
+          disabled={locked || models === null}
+          variant="form"
+          emptyLabel={S.company.modelProjectDefault}
+        />
+      </SettingsRow>
+      {/* The level applies to the model above (the Project default when none is set): that
+          model's levels, and no row at all for a model with nothing to choose. There is no
+          "unset": the server stores a level on every write (the one shown until then is the
+          level a run starts from), and converts it when the model changes. */}
+      {offersThinkingChoice(pickerLevels(thinkingRow)) && (
+        <SettingsRow label={S.chat.thinkingLevel}>
+          <ThinkingLevelSelect
+            variant="form"
+            value={value.thinkingLevel ?? defaultThinking}
+            disabled={locked}
+            row={thinkingRow}
+            {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
+            onChange={(level) =>
+              void write.set({
+                thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
+              })
+            }
+          />
+        </SettingsRow>
+      )}
+      <SettingsRow label={S.chat.workspace}>
+        <WorkspaceSelect
+          projectId={projectId}
+          agentId={agentId}
+          workspace={value.workspace ?? ""}
+          onChange={(workspace) => void write.set({ workspace: workspace || null })}
+          // A machine's Agent runs its API sessions there: the Workspace is browsed on it alone.
+          {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
+          variant="form"
+          disabled={locked}
+        />
+      </SettingsRow>
+    </SettingsCard>
   );
 }

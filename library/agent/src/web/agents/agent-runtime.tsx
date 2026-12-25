@@ -22,7 +22,7 @@ import {
   SettingsBlock,
   SettingsCard,
   SettingsRow,
-  SettingsSelectRow,
+  ChoiceSelect,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { CardFormFooter, useCardForm } from "./agent-forms";
 import { PromptArea } from "./prompt-area";
@@ -218,20 +218,25 @@ export function AgentRuntime({
             label={S.agent.maxSessionTurns}
             description={S.agent.maxSessionTurnsHint}
           />
-          <SettingsSelectRow<string>
+          <SettingsRow
             label={S.agent.compactionMode}
             description={
               S.agent.compactionModeOptions.find(
                 ([mode]) => mode === (context.form.draft.mode || "summarize"),
               )?.[1]
             }
-            value={context.form.draft.mode || "summarize"}
-            options={S.agent.compactionModeOptions.map(([value]) => ({
-              value,
-              label: S.agent.compactionModeNames[value] ?? value,
-            }))}
-            onChange={(mode) => context.form.patch({ mode })}
-          />
+          >
+            <ChoiceSelect<string>
+              aria-label={S.agent.compactionMode}
+              className="@max-lg:w-full"
+              value={context.form.draft.mode || "summarize"}
+              options={S.agent.compactionModeOptions.map(([value]) => ({
+                value,
+                label: S.agent.compactionModeNames[value] ?? value,
+              }))}
+              onChange={(mode) => context.form.patch({ mode })}
+            />
+          </SettingsRow>
           {/* A machine on an older server reports none of the three below: an edit would be dropped. */}
           {compaction?.maxRounds !== undefined && (
             <NumberRow

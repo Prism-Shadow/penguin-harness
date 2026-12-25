@@ -237,9 +237,7 @@ describe("API Session settings", () => {
     )!;
     expect(link.href).toMatch(/^https:\/\//);
     expect(link.target).toBe("_blank");
-    const copy = button(en.agent.apiCopyAgentPrompt);
-    expect(link.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    await click(copy);
+    await click(button(en.agent.apiCopyAgentPrompt));
     expect(copied).toHaveLength(1);
     expect(copied[0]).toContain(link.href);
     expect(copied[0]).toContain(`${window.location.origin}/api/amsp/v1`);
@@ -256,7 +254,7 @@ describe("API Session settings", () => {
     expect(button(`${en.chat.workspaceAuto}, ${en.chat.workspace}`).disabled).toBe(true);
     expect(field(en.agent.apiConcurrency).disabled).toBe(true);
     // The concurrency field's Save shows only while there is an edit, and none can be typed.
-    expect(() => button(en.common.save)).toThrow();
+    expect(button(en.common.save).closest("[hidden]")).not.toBeNull();
     expect(server.writes("/api")).toEqual([]);
   });
 });

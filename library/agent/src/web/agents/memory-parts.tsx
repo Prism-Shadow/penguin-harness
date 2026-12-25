@@ -36,7 +36,8 @@ import {
   type Locale,
 } from "@prismshadow/penguin-web/internal";
 import type { MemoryFileInfo, MemoryFolderFile } from "../../types";
-import { memoryDate } from "./memory-date";
+import { Tip } from "./kit-parts";
+import { memoryDate, memoryDateInFull } from "./memory-date";
 import { memoryParts, memorySentence } from "./memory-text";
 
 /** A row of a list of memories, for an InsetGroupContent: a press opens it, a right-click has the rest. */
@@ -44,6 +45,7 @@ export function MemoryRow({
   title,
   note,
   date,
+  dateInFull,
   onOpen,
   onEdit,
   onDelete,
@@ -53,6 +55,8 @@ export function MemoryRow({
   /** What sets this one apart, on a line of its own: changed in this conversation, keeps files. */
   note?: ReactNode;
   date: string | null;
+  /** The date in full, as the hint on it. */
+  dateInFull?: string | undefined;
   onOpen: () => void;
   /** Absent for a reader who may not, and for a kept file, which is the Agent's own code. */
   onEdit?: () => void;
@@ -72,7 +76,11 @@ export function MemoryRow({
         {note !== undefined && <ItemDescription>{note}</ItemDescription>}
       </ItemContent>
       {date !== null && (
-        <ItemActions className="text-xs text-muted-foreground tabular-nums">{date}</ItemActions>
+        <ItemActions beside className="text-xs text-muted-foreground tabular-nums">
+          <Tip label={dateInFull}>
+            <span>{date}</span>
+          </Tip>
+        </ItemActions>
       )}
     </ThingMenu>
   );
@@ -140,6 +148,7 @@ export function MemoryDetail({
                 title={file.path.slice(file.path.indexOf("/") + 1)}
                 note={formatBytes(file.size)}
                 date={memoryDate(file, locale)}
+                dateInFull={memoryDateInFull(file, locale)}
                 onOpen={() => onOpenFile(file)}
               />
             ))}
