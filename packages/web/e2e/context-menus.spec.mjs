@@ -628,16 +628,20 @@ test("the menu of a conversation just clicked stays as the conversation comes on
     .locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`)
     .first();
   const row = chat(page, QUIET);
-  // Right-clicked in the moment after the click, before the conversation is there.
+  // Right-clicked when the conversation has been asked for and is not there yet.
   await row.evaluate((el, id) => {
     const { x, y } = el.getBoundingClientRect();
     const init = { bubbles: true, cancelable: true, button: 2, clientX: x + 60, clientY: y + 12 };
-    const open = () => {
-      const there = `[data-workspace-page="chat:${id}"][data-pane]`;
-      window.__isEarly = document.querySelector(there) === null;
-      el.dispatchEvent(new MouseEvent("contextmenu", init));
+    const { pushState } = history;
+    history.pushState = function (...args) {
+      history.pushState = pushState;
+      pushState.apply(this, args);
+      setTimeout(() => {
+        const there = `[data-workspace-page="chat:${id}"][data-pane]`;
+        window.__isEarly = document.querySelector(there) === null;
+        el.dispatchEvent(new MouseEvent("contextmenu", init));
+      });
     };
-    window.addEventListener("click", () => setTimeout(open), { once: true });
   }, ids[QUIET]);
   await row.click();
   await expect(box).toBeVisible();
