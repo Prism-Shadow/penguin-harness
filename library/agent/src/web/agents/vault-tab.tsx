@@ -39,6 +39,7 @@ import {
 import { AiCreateModal } from "@prismshadow/penguin-web/internal-hub";
 import { SettingsRow, sentences } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { ConfirmDialog, Loading } from "./kit-parts";
+import { PartAction } from "./part-action";
 import { PartGroup } from "./part-row";
 import { usePromptInjection } from "./prompt-injection-controls";
 
@@ -159,34 +160,31 @@ export function VaultTab({
         )
       ) : (
         <>
+          {isOwner && (
+            <PartAction>
+              <CreateMenu
+                variant="outline"
+                label={S.vault.add}
+                disabled={busy}
+                ways={[
+                  {
+                    key: "own",
+                    title: S.vault.create.own,
+                    hint: S.vault.create.ownHint,
+                    onSelect: () => setAdding(true),
+                  },
+                  {
+                    key: "ai",
+                    title: S.vault.create.ai,
+                    hint: S.vault.create.aiHint,
+                    onSelect: () => setAiAdding(true),
+                  },
+                ]}
+              />
+            </PartAction>
+          )}
           <InsetGroup>
-            <PartGroup
-              label={S.agent.tabVault}
-              foot={
-                isOwner && (
-                  <CreateMenu
-                    variant="outline"
-                    align="start"
-                    label={S.vault.add}
-                    disabled={busy}
-                    ways={[
-                      {
-                        key: "own",
-                        title: S.vault.create.own,
-                        hint: S.vault.create.ownHint,
-                        onSelect: () => setAdding(true),
-                      },
-                      {
-                        key: "ai",
-                        title: S.vault.create.ai,
-                        hint: S.vault.create.aiHint,
-                        onSelect: () => setAiAdding(true),
-                      },
-                    ]}
-                  />
-                )
-              }
-            >
+            <PartGroup label={S.agent.tabVault}>
               {entries.length === 0 && <SettingsRow label={S.vault.empty} />}
               {entries.map((entry) => (
                 <ThingMenu

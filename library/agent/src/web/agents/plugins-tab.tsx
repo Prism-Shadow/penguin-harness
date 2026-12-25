@@ -100,6 +100,7 @@ import {
   SettingsSwitchRow,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { usePromptInjection } from "./prompt-injection-controls";
+import { PartAction } from "./part-action";
 import { ListEmpty, PartList, useMarkedRow } from "./part-row";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
@@ -423,23 +424,28 @@ export function PluginsTab({
   };
   /** A sub-page's Import: the dialog of its kind, once the lists are in. */
   const importButton = (kind: ImportKind, label: string) => (
-    <Button variant="outline" disabled={lists === null} onClick={() => setImporting(kind)}>
-      <UploadIcon aria-hidden />
-      {label}
-    </Button>
+    <PartAction>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={lists === null}
+        onClick={() => setImporting(kind)}
+      >
+        <UploadIcon aria-hidden />
+        {label}
+      </Button>
+    </PartAction>
   );
   const barActions: Record<PluginsSubPage, ReactNode> = {
     plugins: (
-      <>
-        {/* A line of its own on a phone, so the placeholder is never cut (p4-r1-edge-A016). */}
-        <SearchInput
-          className="min-w-0 basis-full sm:w-56 sm:basis-auto"
-          value={query}
-          placeholder={S.plugins.searchPlaceholder}
-          aria-label={S.plugins.searchPlaceholder}
-          onValueChange={setQuery}
-        />
-      </>
+      // A line of its own on a phone, so the placeholder is never cut (p4-r1-edge-A016).
+      <SearchInput
+        className="min-w-0 basis-full sm:w-56 sm:basis-auto"
+        value={query}
+        placeholder={S.plugins.searchPlaceholder}
+        aria-label={S.plugins.searchPlaceholder}
+        onValueChange={setQuery}
+      />
     ),
     skills: importButton("skill", S.skills.importSkill),
     hooks: importButton("hook", S.hooks.importHook),

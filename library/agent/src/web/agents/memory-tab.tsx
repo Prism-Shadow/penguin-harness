@@ -445,6 +445,28 @@ export function MemoryTab({
     const card = (
       <SettingsCard
         title={title}
+        action={
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={S.memory.exportScopeLabel(title)}
+              onClick={() => void exportScope(scope)}
+            >
+              {S.memory.exportScope}
+            </Button>
+            {isOwner && <ImportButton label={S.memory.importScopeLabel(title)} />}
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label={S.memory.addScopeLabel(title)}
+              onClick={() => openAdd(scope)}
+            >
+              <PlusIcon data-icon="inline-start" aria-hidden />
+              {S.memory.add}
+            </Button>
+          </>
+        }
         {...(scope.workspacePath !== undefined
           ? { description: <span className="font-mono break-all">{scope.workspacePath}</span> }
           : {})}
@@ -492,30 +514,11 @@ export function MemoryTab({
             }
           />
         ))}
-        <SettingsBlock className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={S.memory.addScopeLabel(title)}
-            onClick={() => openAdd(scope)}
-          >
-            <PlusIcon data-icon="inline-start" aria-hidden />
-            {S.memory.add}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={S.memory.exportScopeLabel(title)}
-            onClick={() => void exportScope(scope)}
-          >
-            {S.memory.exportScope}
-          </Button>
-          {isOwner && <ImportButton label={S.memory.importScopeLabel(title)} />}
-          {files.length > FIRST && (
+        {files.length > FIRST && (
+          <SettingsBlock>
             <Button
               size="sm"
               variant="ghost"
-              className="ms-auto"
               aria-expanded={all}
               onClick={() =>
                 setWhole((prev) => {
@@ -527,8 +530,8 @@ export function MemoryTab({
             >
               {all ? S.agent.home.showFewer : S.agent.home.showAll(files.length)}
             </Button>
-          )}
-        </SettingsBlock>
+          </SettingsBlock>
+        )}
       </SettingsCard>
     );
     // The owner may drop an exported zip on the group to import it; its Import browses for one.

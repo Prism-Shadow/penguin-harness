@@ -6,7 +6,7 @@
  *
  * It lists what the Agent carries a part of: whole, behind the library, missing a part, or gone from
  * the library (features/plugins/agent-plugin-groups.ts). Others are added from the plugin market,
- * which the button at the foot of the card opens with this Agent chosen. What the library holds for an
+ * which the button beside the title opens with this Agent chosen. What the library holds for an
  * Agent and this one lacks is listed here in two cases, each with its Install:
  *
  * - while the search box holds something, which looks through both;
@@ -54,6 +54,7 @@ import { AgentPluginRow, type AgentModule } from "./agent-plugin-row";
 import { AgentPluginDetail } from "./agent-plugin-detail";
 import type { PluginsSubPage } from "./plugins-subpages";
 import { Loading } from "./kit-parts";
+import { PartAction } from "./part-action";
 import { FoldSection, ListEmpty, PartGroup } from "./part-row";
 import { PlusIcon, PuzzleIcon, SearchXIcon } from "lucide-react";
 
@@ -182,13 +183,6 @@ export function AgentPluginsPage({
           (entry) => entry.name === openName,
         );
 
-  const market = !readOnly && (
-    <Button size="sm" variant="outline" onClick={onMarket}>
-      <PlusIcon data-icon="inline-start" aria-hidden />
-      {S.agentPlugins.addFromMarket}
-    </Button>
-  );
-
   let body: ReactNode;
   if (searching) {
     body =
@@ -214,13 +208,9 @@ export function AgentPluginsPage({
     body = (
       <>
         {carried.length === 0 ? (
-          <ListEmpty icon={PuzzleIcon} action={market}>
-            {S.agentPlugins.installedEmpty}
-          </ListEmpty>
+          <ListEmpty icon={PuzzleIcon}>{S.agentPlugins.installedEmpty}</ListEmpty>
         ) : (
-          <PartGroup label={S.agentPlugins.installedSection} foot={market}>
-            {carried.map(rowOf)}
-          </PartGroup>
+          <PartGroup label={S.agentPlugins.installedSection}>{carried.map(rowOf)}</PartGroup>
         )}
         {onMachine && available.length > 0 && (
           <FoldSection
@@ -238,6 +228,14 @@ export function AgentPluginsPage({
 
   return (
     <>
+      {!readOnly && (
+        <PartAction>
+          <Button size="sm" variant="outline" onClick={onMarket}>
+            <PlusIcon data-icon="inline-start" aria-hidden />
+            {S.agentPlugins.addFromMarket}
+          </Button>
+        </PartAction>
+      )}
       {body}
       {open !== undefined && (
         <AgentPluginDetail

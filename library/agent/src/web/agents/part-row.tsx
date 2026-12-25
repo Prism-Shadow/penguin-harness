@@ -51,7 +51,6 @@ import {
   deleteEntry,
   type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
-import { SettingsBlock } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { Loading, Tip } from "./kit-parts";
 import type { PartSource } from "./plugins-subpages";
 
@@ -172,18 +171,16 @@ export function PartRow({
 }
 
 /**
- * What a list says when it has nothing: the kit's `Empty`, its title, and (when there is one)
- * what to do next.
+ * What a list says when it has nothing: the kit's `Empty` with its title. What adds something is
+ * beside the page's title (part-action.tsx).
  */
 export function ListEmpty({
   icon: Icon,
   description,
-  action,
   children,
 }: {
   icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }> | undefined;
   description?: ReactNode;
-  action?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -198,30 +195,16 @@ export function ListEmpty({
           <EmptyTitle>{children}</EmptyTitle>
           {shown(description) && <EmptyDescription>{description}</EmptyDescription>}
         </EmptyHeader>
-        {shown(action) && action}
       </Empty>
     </InsetGroupContent>
   );
 }
 
-/** Rows in a card, ruled between, named for assistive technology; `foot` is what adds one to them. */
-export function PartGroup({
-  label,
-  foot,
-  children,
-}: {
-  label: string;
-  foot?: ReactNode;
-  children: ReactNode;
-}) {
+/** Rows in a card, ruled between, named for assistive technology. */
+export function PartGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <InsetGroupContent role="list" aria-label={label}>
       {children}
-      {shown(foot) && (
-        <div role="listitem">
-          <SettingsBlock>{foot}</SettingsBlock>
-        </div>
-      )}
     </InsetGroupContent>
   );
 }

@@ -1,7 +1,6 @@
 /**
  * An Agent's scheduled tasks (agent_state/schedule/*.toml): the tasks as in the chat's own panel
- * (ScheduleRow) with the button that makes one at their foot, files that could not be read, then the
- * switch that tells the model it may manage them, and folded at the end what it is told. With no
+ * (ScheduleRow), files that could not be read, then the switch that tells the model it may manage them, and folded at the end what it is told. With no
  * task, everyday schedules to start from.
  *
  * Any member reads them; only an owner changes one. A write replaces the whole file, so a switch on
@@ -42,6 +41,7 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import { ConfirmDialog, Loading } from "./kit-parts";
 import { SettingsRow, sentences } from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { PartAction } from "./part-action";
 import { PartGroup } from "./part-row";
 import { usePromptInjection } from "./prompt-injection-controls";
 import { useAgentListReload } from "./use-agent-list-reload";
@@ -179,19 +179,16 @@ export function SchedulesTab({
         failed === null && <Loading rows={4} />
       ) : (
         <>
+          {/* A member, who cannot write files here, asks the agent: that is a message, not a write. */}
+          <PartAction>
+            <ScheduleCreate
+              variant="outline"
+              onAi={() => openAi("")}
+              {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
+            />
+          </PartAction>
           <InsetGroup>
-            <PartGroup
-              label={S.schedule.panelTitle}
-              foot={
-                /* A member, who cannot write files here, asks the agent: that is a message, not a write. */
-                <ScheduleCreate
-                  variant="outline"
-                  align="start"
-                  onAi={() => openAi("")}
-                  {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
-                />
-              }
-            >
+            <PartGroup label={S.schedule.panelTitle}>
               {schedules.length === 0 && <SettingsRow label={S.schedule.empty} />}
               {schedules.map((item) => (
                 <ScheduleRow

@@ -7,14 +7,11 @@ import { S } from "@prismshadow/penguin-web/internal";
 
 export function ScheduleCreate({
   variant = "default",
-  align = "end",
   onAi,
   onManual,
 }: {
   /** `outline` beside a conversation, whose main action is sending a message. */
   variant?: "default" | "outline";
-  /** `start` where the button stands at the start of its row. */
-  align?: "start" | "end";
   onAi: () => void;
   onManual?: () => void;
 }) {
@@ -29,7 +26,6 @@ export function ScheduleCreate({
     <CreateMenu
       label={S.schedule.addTitle}
       variant={variant}
-      align={align}
       ways={[
         { key: "ai", title: ai, hint: aiHint, onSelect: onAi },
         { key: "own", title: own, hint: ownHint, onSelect: onManual },

@@ -482,7 +482,22 @@ export function ApiTabView(p: ApiTabViewProps) {
             <ConnectionRow label={S.agent.apiAgentId} value={p.agentRef} />
           </SettingsCard>
 
-          <SettingsCard title={S.agent.apiKeys}>
+          <SettingsCard
+            title={S.agent.apiKeys}
+            action={
+              p.isOwner && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={p.busy || p.draftName !== null}
+                  onClick={p.onStartKey}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden />
+                  {S.agent.apiNewKey}
+                </Button>
+              )
+            }
+          >
             {p.settings.keys.length === 0 && <SettingsRow label={S.agent.apiKeysEmpty} />}
             {p.settings.keys.map((record) => (
               <KeyRow
@@ -532,14 +547,6 @@ export function ApiTabView(p: ApiTabViewProps) {
                     <FieldError>{p.draftError}</FieldError>
                   </Field>
                 </form>
-              </SettingsBlock>
-            )}
-            {p.isOwner && p.draftName === null && (
-              <SettingsBlock>
-                <Button size="sm" variant="outline" disabled={p.busy} onClick={p.onStartKey}>
-                  <PlusIcon data-icon="inline-start" aria-hidden />
-                  {S.agent.apiNewKey}
-                </Button>
               </SettingsBlock>
             )}
             <SettingsSwitchRow
