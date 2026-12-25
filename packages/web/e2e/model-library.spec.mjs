@@ -81,7 +81,9 @@ test("a provider added by its address joins the list", async ({ page }) => {
   await page.getByRole("button", { name: "Add provider", exact: true }).click();
   await page.getByRole("menuitem").first().click();
   const form = page.getByRole("dialog", { name: "Add provider" });
-  await form.getByRole("textbox", { name: "Provider name" }).fill("test-import");
+  await form.getByRole("textbox", { name: "Provider name" }).fill("Test import");
+  // Any words do: the field says what the provider is called in the lists.
+  await expect(form.getByText("Shown as test_import")).toBeVisible();
   await form
     .getByRole("textbox", { name: "Custom base URL" })
     .fill(`http://127.0.0.1:${endpoint.address().port}/v1`);
@@ -91,8 +93,8 @@ test("a provider added by its address joins the list", async ({ page }) => {
   await form.getByRole("button", { name: "Fetch model list" }).click();
   await form.getByRole("button", { name: "Import 1 model" }).click();
   await expect(form).toBeHidden();
-  await entry(page, "test-import").click();
-  const imported = pane(page, "test-import");
+  await entry(page, "test_import").click();
+  const imported = pane(page, "test_import");
   await expect(imported.locator("[data-model]")).toHaveCount(1);
   // Deleted while it is open on a narrow page, it leaves the list, not a provider nobody opened.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -106,7 +108,7 @@ test("a provider added by its address joins the list", async ({ page }) => {
   for (const again of [false, true]) {
     if (again) await page.reload();
     await expect(entry(page, "deepseek")).toBeVisible();
-    await expect(entry(page, "test-import")).toHaveCount(0);
+    await expect(entry(page, "test_import")).toHaveCount(0);
     await expect(page.locator("section[data-provider]")).toBeHidden();
   }
 });
@@ -121,6 +123,13 @@ test("what is open stays when the page gets narrow, with the words typed in it",
   await entry(page, "openai").click();
   const key = pane(page, "openai").getByLabel("API key", { exact: true });
   await key.fill("made-up-key-0000");
+  // Hidden by the width, the row that has the keyboard hands it to the way back, and gets it again.
+  const back = page.locator('[data-slot="list-detail-back"]');
+  await entry(page, "openai").focus();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(back).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(entry(page, "openai")).toBeFocused();
   // Beside the open sidebar there is room for both at 900 px.
   await page.setViewportSize({ width: 900, height: 900 });
   await expect(entry(page, "openai")).toBeVisible();
@@ -128,10 +137,10 @@ test("what is open stays when the page gets narrow, with the words typed in it",
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(entry(page, "openai")).toBeHidden();
   await expect(key).toHaveValue("made-up-key-0000");
-  await expect(page.locator('[data-slot="list-detail-back"]')).toBeVisible();
+  await expect(back).toBeVisible();
   await page.reload();
   await expect(pane(page, "openai")).toBeVisible();
-  await page.locator('[data-slot="list-detail-back"]').click();
+  await back.click();
   await expect(entry(page, "openai")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(entry(page, "openai")).toHaveAttribute("aria-current", "true");

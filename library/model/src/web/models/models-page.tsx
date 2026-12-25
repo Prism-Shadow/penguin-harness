@@ -203,6 +203,8 @@ import {
   AiCreateModal,
   clearDraftModelRef,
   dispatchChatDefaultsChanged,
+  fourHex,
+  idFromName,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
   MODEL_PROVIDERS,
@@ -2425,7 +2427,14 @@ function AddGroupDialog({
   /** Detection run counter: a manual pick or an edited URL supersedes an in-flight run (same convention as the model dialog). */
   const detectSeq = useRef(0);
 
-  const trimmed = name.trim();
+  // A provider has no name beside its id: the id is the table its connection is stored under and half
+  // of every reference to its models. So any words are taken, and the field says what they become.
+  const [tail] = useState(fourHex);
+  const typedName = name.trim();
+  const takenIds = [...MODEL_PROVIDERS.map((p) => p.id), ...rows.map((r) => r.provider)];
+  const isId = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(typedName);
+  const providerId =
+    typedName === "" || isId ? typedName : idFromName(typedName, "provider", tail, takenIds);
   /**
    * Checked when a verb is pressed (the kit's Forms pattern): Confirm, Fetch or Import; after
    * that, as the fields change.
@@ -2433,13 +2442,11 @@ function AddGroupDialog({
   const [submitted, setSubmitted] = useState(false);
   /** What is wrong with the name. */
   const nameProblem =
-    trimmed === ""
+    providerId === ""
       ? S.models.groupNameRequired
-      : !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(trimmed)
-        ? S.models.groupNameInvalid
-        : MODEL_PROVIDERS.some((p) => p.id === trimmed) || rows.some((r) => r.provider === trimmed)
-          ? S.models.groupNameExists
-          : null;
+      : takenIds.includes(providerId)
+        ? S.models.groupNameExists
+        : null;
   const nameValid = nameProblem === null;
   const nameError = submitted ? nameProblem : null;
   /** Says what is wrong on this render and puts the caret in the first wrong field. */
@@ -2449,7 +2456,7 @@ function AddGroupDialog({
   };
 
   const confirmCreate = () => {
-    if (nameValid) onManual(trimmed);
+    if (nameValid) onManual(providerId);
     else flagWrong();
   };
 
@@ -2582,7 +2589,7 @@ function AddGroupDialog({
     setSubmitted(true);
     if (!nameValid) return flagWrong();
     if (list.picked.size === 0) return;
-    const n = trimmed;
+    const n = providerId;
     const chosen = list.ids.filter((id) => list.picked.has(id));
     const built = buildImportedRows(rows, n, chosen);
     setError(null);
@@ -2615,13 +2622,13 @@ function AddGroupDialog({
       setError(S.models.groupImportNeedUrl);
       return;
     }
-    const built = buildImportedRows(rows, trimmed, typed.ids);
+    const built = buildImportedRows(rows, providerId, typed.ids);
     setError(null);
     setImporting(S.models.groupManualSaving(built.added));
     try {
       await onImport(
         [...rows, ...built.rows],
-        trimmed,
+        providerId,
         groupImportConnection({ baseUrl: url, clientType, apiKey: apiKey.trim() }),
         S.models.groupManualAdded(built.added, typed.dropped + built.skipped),
       );
@@ -2653,7 +2660,7 @@ function AddGroupDialog({
         toastFailure(
           toldFailure(text, {
             what: "a model test failed",
-            facts: [["Model", `${trimmed}/${modelId}`]],
+            facts: [["Model", `${providerId}/${modelId}`]],
             detail: message === "" ? null : message,
           }),
         );
@@ -2662,7 +2669,7 @@ function AddGroupDialog({
     try {
       const key = apiKey.trim();
       const res = await api.testModel(projectId, {
-        provider: trimmed,
+        provider: providerId,
         modelId,
         baseUrl: url,
         clientType,
@@ -2695,7 +2702,7 @@ function AddGroupDialog({
     submitted && list !== null && list.picked.size === 0 ? S.models.groupImportPickNone : null;
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   const suffixLabel =
-    clientType === null ? S.models.protocolUnset : protocolPathForModel(trimmed, clientType);
+    clientType === null ? S.models.protocolUnset : protocolPathForModel(providerId, clientType);
 
   const ids = useId();
   const nameId = `${ids}-name`;
@@ -2741,14 +2748,15 @@ function AddGroupDialog({
                   aria-invalid={nameError !== null || undefined}
                   aria-describedby={nameUnder}
                   onChange={(e) => form.patch({ name: e.target.value })}
-                  className="font-mono"
                   autoComplete="off"
                   autoFocus
                 />
                 {nameError !== null ? (
                   <FieldError id={nameUnder}>{nameError}</FieldError>
                 ) : (
-                  <FieldDescription id={nameUnder}>{S.models.groupNameHint}</FieldDescription>
+                  <FieldDescription id={nameUnder}>
+                    {S.models.groupNameShown(providerId)}
+                  </FieldDescription>
                 )}
               </Field>
               {mode === "import" && (

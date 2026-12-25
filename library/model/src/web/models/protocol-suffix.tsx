@@ -97,7 +97,9 @@ export function ProtocolSuffixMenu({
   // is something to follow, which is then what null chose.
   const name =
     value === null
-      ? (follow?.label ?? S.models.protocolUnset)
+      ? path === S.models.protocolUnset
+        ? path
+        : (follow?.label ?? S.models.protocolUnset)
       : (S.models.protocolNames[value] ?? value);
   // With nothing chosen and nothing to follow, no row is checked.
   const checked = value === null ? (follow !== undefined ? FOLLOW : "") : value;
