@@ -442,6 +442,12 @@ describe("a drag of the panel's edge", () => {
         }
       });
     await drag(700);
+    // The reader still settles once after its text is there (its outline); the drag begins after that.
+    let before: number;
+    do {
+      before = commits;
+      await drag(700);
+    } while (commits !== before);
     commits = 0;
     for (let px = 699; px >= 640; px -= 1) await drag(px);
     expect(commits).toBe(0);
