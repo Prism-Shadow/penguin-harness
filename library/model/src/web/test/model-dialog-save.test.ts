@@ -105,6 +105,7 @@ import {
   type,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const PROJECT: ProjectSummary = {
@@ -355,13 +356,23 @@ async function pressEscape() {
   );
 }
 
-/** Picks `protocol` from the base URL field's protocol menu. */
+/**
+ * Picks `protocol` from the base URL field's protocol menu. The menu is pressed as a mouse presses it,
+ * `pointerdown` first: it then opens once, a frame later. Without it the `click` opens it at once and
+ * the frame opens it a second time, after the row was picked, so the next press closes it.
+ */
 async function pickProtocol(protocol: string) {
-  await click(protocolMenu());
-  const row = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((r) =>
-    r.textContent?.startsWith(en.models.protocolNames[protocol]!),
-  );
-  await click(row!);
+  const menu = protocolMenu();
+  const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
+  Object.defineProperty(down, "pointerType", { value: "mouse" });
+  await run(() => menu.dispatchEvent(down));
+  await click(menu);
+  const row = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((r) =>
+      r.textContent?.startsWith(en.models.protocolNames[protocol]!),
+    );
+  await waitForMotion(() => row() !== undefined);
+  await click(row()!);
 }
 
 /** Leaves the search for one provider of the list, which is unfolded where it is not in view. */
