@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** process
 - **Scope:** `scripts`, `packages`, `library`, `plugins`
-- **PR:** [#2379](https://github.com/Prism-Shadow/penguin-harness/pull/2379)
+- **PR:** [#2521](https://github.com/Prism-Shadow/penguin-harness/pull/2521), [#2379](https://github.com/Prism-Shadow/penguin-harness/pull/2379)
 
 [English](2026-12-22-javascript-only-builds.md)
 

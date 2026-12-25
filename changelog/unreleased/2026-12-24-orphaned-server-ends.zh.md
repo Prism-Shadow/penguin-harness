@@ -3,7 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `server`
-- **PR:** [#2471](https://github.com/Prism-Shadow/penguin-harness/pull/2471)
+- **PR:** [#2521](https://github.com/Prism-Shadow/penguin-harness/pull/2521), [#2471](https://github.com/Prism-Shadow/penguin-harness/pull/2471)
 
 [English](2026-12-24-orphaned-server-ends.md)
 

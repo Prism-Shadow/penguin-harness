@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** process
 - **Scope:** `scripts`
-- **PR:** [#2335](https://github.com/Prism-Shadow/penguin-harness/pull/2335)
+- **PR:** [#2521](https://github.com/Prism-Shadow/penguin-harness/pull/2521), [#2335](https://github.com/Prism-Shadow/penguin-harness/pull/2335)
 
 [中文版](2026-12-22-ci-plan-test-in-a-hook.zh.md)
 

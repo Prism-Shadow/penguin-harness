@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** process
 - **Scope:** `scripts`, `server`, `cli`, `desktop`, `plugins`
-- **PR:** [#2379](https://github.com/Prism-Shadow/penguin-harness/pull/2379)
+- **PR:** [#2521](https://github.com/Prism-Shadow/penguin-harness/pull/2521), [#2379](https://github.com/Prism-Shadow/penguin-harness/pull/2379)
 
 [中文版](2026-12-23-build-only-what-changed.zh.md)
 
