@@ -123,19 +123,16 @@ export default function SystemCheck() {
               <SectionTitle>{t.marks[state]}</SectionTitle>
             </SectionHeader>
             <SectionContent>
-              {/* Out by a row's own padding, so that names stand under the title. */}
-              <div className="-mx-3">
-                <ItemGroup>
-                  {t.checks
-                    .filter((c) => c.state === state)
-                    .map((c, i) => (
-                      <React.Fragment key={c.title}>
-                        {i > 0 ? <ItemSeparator /> : null}
-                        <CheckRow check={c} />
-                      </React.Fragment>
-                    ))}
-                </ItemGroup>
-              </div>
+              <ItemGroup flush>
+                {t.checks
+                  .filter((c) => c.state === state)
+                  .map((c, i) => (
+                    <React.Fragment key={c.title}>
+                      {i > 0 ? <ItemSeparator /> : null}
+                      <CheckRow check={c} />
+                    </React.Fragment>
+                  ))}
+              </ItemGroup>
             </SectionContent>
           </Section>
         ))}

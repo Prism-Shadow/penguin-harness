@@ -656,6 +656,14 @@
   color: var(--_ink, inherit);
 }
 
+/* On paper nothing scrolls: a table that fades at its edge on the screen is printed whole. */
+@media print {
+  [data-overflow] {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-shimmer] {
     display: contents;
