@@ -12,8 +12,13 @@ function rule(selector: string) {
 
 // What takes the click is 24px or more, however small the mark is drawn (DESIGN.md §Focus and state).
 describe("click targets of 24px", () => {
+  it("names the 24px in pixels, so no spacing unit makes them less", () => {
+    const tokens = readFileSync(fileURLToPath(new URL("../src/styles/tokens.css", import.meta.url)), "utf8")
+    expect(tokens).toContain("--spacing-click: 24px;")
+  })
+
   it("lays a 24px square around the middle of the info popover's mark, out of the flow", () => {
-    expect(rule(".pk-info-popover-trigger")).toMatch(/@apply relative after:absolute after:inset-\[calc\(50%-12px\)\] /)
+    expect(rule(".pk-info-popover-trigger")).toMatch(/@apply relative after:absolute after:inset-\[calc\(50%-var\(--spacing-click\)\/2\)\] /)
   })
 
   it("pads a work row to 24px and takes the padding back as margin, so no row moves", () => {
@@ -25,18 +30,18 @@ describe("click targets of 24px", () => {
   })
 
   it("draws the floating ball's handle 24px wide at any spacing unit", () => {
-    expect(rule(".pk-floating-ball-handle")).toContain(" min-w-[24px] ")
+    expect(rule(".pk-floating-ball-handle")).toContain(" min-w-click ")
   })
 
   it("draws the floating ball's hide button 24px each way at any spacing unit", () => {
-    expect(rule(".pk-floating-ball-tuck")).toContain(" min-h-[24px] min-w-[24px] ")
+    expect(rule(".pk-floating-ball-tuck")).toContain(" min-h-click min-w-click ")
   })
 
   // At size-5 they are drawn 22.4px; between two of them stand 9px, so neither reaches the other.
   it("lays a 24px square around the middle of a sidebar row's and a group's action", () => {
     const source = readFileSync(fileURLToPath(new URL("../src/components/sidebar.tsx", import.meta.url)), "utf8")
     for (const action of ["menu", "group"]) {
-      expect(source).toMatch(new RegExp(`"pk-sidebar-${action}-action [^"]* (?:md:)?after:inset-\\[calc\\(50%-12px\\)\\]`))
+      expect(source).toMatch(new RegExp(`"pk-sidebar-${action}-action [^"]* (?:md:)?after:inset-\\[calc\\(50%-var\\(--spacing-click\\)/2\\)\\]`))
     }
   })
 

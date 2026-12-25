@@ -108,7 +108,8 @@ export const zh = {
     paneHintMember: "只有 Project 所有者可以更改",
     done: "完成",
     /** Text generation with nothing bound: it runs on the default chat model. */
-    followsDefault: (model: string) => `跟随默认对话模型（${model}）`,
+    followsDefault: "跟随默认对话模型",
+    /** What the picker offers in its place. */
     followDefault: "跟随默认对话模型",
     /** The first-run guide, before any chat model has a key. */
     guideTitle: "先连接一个模型 Provider",
@@ -1773,6 +1774,8 @@ export const zh = {
     searchAgents: "搜索 Agent",
 
     reload: "重新加载",
+    /** An Agent changed the page while it holds words that aren't saved. */
+    newPageVersion: "页面有新版本",
     /**
      * 「用 AI 修复」's prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -2515,7 +2518,8 @@ export const zh = {
     logout: "登出",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "登出？",
-    logoutConfirmBody: "将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `将退出当前账户并回到登录页；进行中的对话会在服务端继续运行。${unsaved ? "有内容还没保存，登出后将丢失。" : ""}`,
     admin: "管理员",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "忘记管理员密码？停止服务后执行：",
@@ -3456,8 +3460,9 @@ export const zh = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}：连通正常（${ms} ms）`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}：连通失败：${msg}`,
     groupNameLabel: "名称",
-    groupNameHint: "小写字母 / 数字开头，可含 - 与 _",
-    groupNameInvalid: "名称只能用小写字母、数字、- 与 _（首字符为字母或数字），长度不超过 32",
+    /** Under the name: what the provider will be called in the lists, as its id is its name. */
+    groupNameShown: (id: string): string =>
+      id === "" ? "显示为 id，例如 my-gateway" : `显示为 ${id}`,
     groupNameExists: "这个名称已被占用",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "请填写名称，例如 my-gateway。",
@@ -3599,7 +3604,7 @@ export const zh = {
     } satisfies Record<ProtocolClientType, string> as Record<string, string | undefined>,
     /** Hover title on the in-field protocol picker (the base URL field's right-edge suffix). */
     protocolTriggerTitle: (name: string): string => `接口协议：${name}。点击可更换。`,
-    /** Suffix placeholder while no protocol is selected — 不显示任何协议名，避免看起来已选好。 */
+    /** The picker's word in every form while no protocol is chosen: what one can do, never a protocol's name. */
     protocolUnset: "选择协议",
     /** Detect button at the base URL field's top-right. */
     detectProtocol: "检测协议",
@@ -3786,12 +3791,14 @@ export const zh = {
     clearGroupKey: "清除 Provider 密钥",
     /** The base URL placeholder where no group setting fills a blank field and none is required; it names no URL. */
     baseUrlDefault: "留空使用默认 base URL",
+    /** The same in a built-in provider's settings while no protocol is chosen: its own address brings one. */
+    baseUrlAndProtocolDefault: "留空使用默认 base URL 和协议",
     /** The base URL placeholder where the field is required and empty: an example of the form, since a blank one cannot be saved. */
     baseUrlExample: "https://api.example.com/v1",
     /** The group settings' Detect while neither the field nor the group holds a base URL. */
     detectNeedsBaseUrl: "先填写 base URL",
-    /** The protocol menu's first row in the group settings: the group sets none. */
-    protocolNone: "未设置",
+    /** The protocol menu's first row in the group settings, checked while the group sets none. */
+    protocolNone: "由模型决定",
     /** Its second line on a built-in group: a model with no protocol of its own is routed by its id. */
     protocolRoutedById: "按模型 id 路由",
     /** Its second line on custom and user-defined groups, where each model keeps its own. */
@@ -4213,22 +4220,19 @@ export const zh = {
     enable: "启用",
     disable: "停用",
     addTitle: "新建定时任务",
-    editTitle: (name: string): string => `编辑定时任务「${name}」`,
-    nameHint: "即文件名（不含 .toml），创建后不可改",
-    nameInvalid: "只能用字母、数字、_ 和 -",
-    periodInvalid: "数字加 m、h 或 d，至少 5m（如 30m、12h、7d）",
+    create: {
+      ai: "让 AI 创建",
+      aiHint: "用一句话说要做什么、什么时候做",
+      own: "自己填写",
+      ownHint: "写下要做的事，再选时间",
+    },
+    editTitle: "编辑定时任务",
     /** Under an empty required field, after Create or Save: what to put there. */
-    nameRequired: "请填写任务名称，例如 daily_report。",
-    promptRequired: "请填写每次运行时发给 Agent 的提示词。",
-    startRequired: "请选择第一次运行的时间。",
+    promptRequired: "请写下每次要 Agent 做什么。",
     sessionRequired: "请选择要绑定的对话。",
-    prompt: "提示词",
-    enabled: "启用",
-    startAt: "开始时间",
-    endAt: "结束时间",
-    period: "周期",
-    periodPlaceholder: "30m / 12h / 7d，留空为一次性",
-    target: "目标",
+    prompt: "做什么",
+    promptPlaceholder: "例如：看看昨天的构建结果，把失败的列出来",
+    target: "发到哪里",
     targetNew: "每次新建对话",
     targetSession: "绑定已有对话",
     sessionId: "对话",
@@ -4250,15 +4254,21 @@ export const zh = {
     toastEnabled: "已启用定时任务",
     toastDisabled: "已停用定时任务",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "本对话",
+    targetThisSession: "发到这段对话",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
-    panelSubtitle: "让 Agent 按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
     filterAll: "全部",
     filterActive: "生效中",
     filterPaused: "已暂停",
-    panelEmpty: "这段对话还没有定时任务",
+    /** 面板的分组标题：这段对话的任务；一个都没有时，标题下面是建议。 */
+    panelHere: "这段对话",
+    panelHereNone: "为这段对话安排",
+    /** 同一个 Agent 的其他任务：每次新建对话的，或发往别的对话的。 */
+    panelOthers: (agent: string): string => cjk`${agent} 的其他定时任务`,
+    /** 发往别的对话、但那段对话已读不到标题时。 */
+    targetOther: "发往另一段对话",
+    openChat: "打开对话",
     panelNoMatch: "没有匹配的定时任务",
     /** 筛选或搜索时的“n / 总数”行。 */
     panelMatchCount: (n: number, total: number): string => `${total} 个定时任务中的 ${n} 个`,
@@ -4269,16 +4279,45 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
-    useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "更多操作",
-    /** The human schedule line under a task's name (schedule-describe.ts). */
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "什么时候",
+      repeats: {
+        once: "一次",
+        daily: "每天",
+        workdays: "工作日",
+        weekly: "每周",
+        every: "每隔一段时间",
+      },
+      at: "日期和时间",
+      time: "时间",
+      days: "星期几",
+      count: "间隔",
+      unit: "间隔的单位",
+      units: { m: "分钟", h: "小时", d: "天" },
+      first: "第一次",
+      from: "从哪天开始",
+      until: "到哪天为止",
+      untilNone: "一直重复",
+      noNext: "按这样设置，不会再运行",
+      problems: {
+        start: "请选择日期和时间。",
+        past: "这个时间已经过去了，请选择之后的时间。",
+        period: "请填写间隔，至少 5 分钟。",
+        end: "结束的日期要在第一次运行之后。",
+      },
+    },
+    /** The human schedule line under a task's name (lib/schedule-when.ts). */
     human: {
       everyDay: (time: string): string => `每天 ${time}`,
-      /** `weekday` is the locale's short weekday name (周一 / Monday). */
+      everyWorkday: (time: string): string => `每个工作日 ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => names.join("、"),
+      /** `weekday` is the locale's short weekday name (周一 / Monday), or a list of them. */
       everyWeek: (weekday: string, time: string): string => `每${weekday} ${time}`,
       everyDays: (n: number, time: string): string => `每 ${n} 天 ${time}`,
       everyHours: (n: number): string => (n === 1 ? "每小时" : `每 ${n} 小时`),
@@ -4319,7 +4358,7 @@ export const zh = {
     suggestions: {
       dailyBrief: {
         name: "每日简报",
-        hint: "每个工作日 08:00",
+        hint: "每个工作日 8:00",
         description: "汇总昨天的进展与今天的待办",
         prompt: "每个工作日早上 8 点给我一份简报：昨天这段对话里的进展与今天的待办",
         agentPrompt: "每个工作日早上 8 点生成一份简报：昨天的进展与今天的待办",
@@ -5929,18 +5968,74 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "允许读取这个文件？",
+        write_file: "允许写入这个文件？",
+        edit_file: "允许修改这个文件？",
+        exec_command: "允许运行这条命令？",
+        input_command: "允许跟进这条正在运行的命令？",
+        run_subagent: "允许启动一个子 Agent？",
+        input_subagent: "允许给这个子 Agent 发消息？",
+      } as Record<string, string>,
+      file: {
+        read_file: ["允许读取 ", "？"],
+        write_file: ["允许写入 ", "？"],
+        edit_file: ["允许修改 ", "？"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "允许结束这条正在运行的命令？",
+        input_subagent: "允许停止这个子 Agent？",
+      } as Record<string, string>,
+      other: (name: string) => `允许使用「${name}」？`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "路径",
+      content: "内容",
+      old_string: "原文",
+      new_string: "改为",
+      replace_all: "替换所有相同的地方",
+      offset: "从第几行开始",
+      limit: "读取行数",
+      cmd: "命令",
+      command: "命令",
+      workdir: "运行目录",
+      yield_time_ms: "最多等待（毫秒）",
+      run_in_background: "在后台运行",
+      process_id: "进程",
+      chars: "输入",
+      kill: "结束进程",
+      prompt: "任务",
+      agent_id: "Agent",
+      model_id: "模型",
+      provider: "Provider",
+      thinking_level: "思考等级",
+      subagent_id: "子 Agent",
+      abort: "停止运行",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "是", false: "否" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
     approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "这个路径在工作区之外",
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
     /** Arguments the call names more than once, `names` separated by commas. */
     approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
     approvalSaid: "Agent 的说明：",
-    /** The line over the buttons when characters of the call are drawn as marks. */
-    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    /** Under the question, when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示`,
     /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
     approvalStart: "开头在上方",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "上方有提醒",
     approvalNoArguments: "调用时没有参数",
     /** The name of the arguments when they are no JSON object, shown as they were sent. */
     approvalRaw: "参数原文",
@@ -5966,15 +6061,16 @@ export const zh = {
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "已停止：已达到单次任务最大轮数";
+      // The line under the stopped steps, which say that they were stopped: this says why.
       const cause =
         item?.errorCode === "user_abort"
           ? "你停止了这次运行"
           : item?.errorCode === "backoff_interrupted"
-            ? "在等待重试时停止"
+            ? "你在等待重试时停止了这次运行"
             : item?.errorCode === "compaction_interrupted"
-              ? "在压缩过程中停止"
+              ? "这次运行在压缩过程中停止了"
               : item?.errorCode === "server_shutdown"
-                ? "PenguinHarness 关闭或重启了"
+                ? "PenguinHarness 关闭或重启了，这次运行因此停止"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5982,7 +6078,7 @@ export const zh = {
       const text = cause
         ? `${cause}${item?.errorMessage ? `：${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `已中断${text ? `：${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `已停止${text ? `：${text}` : ""}`;
     },
     /**
      * A model request's retry ladder, one line per ladder, in the shape of the stop marker
@@ -5998,13 +6094,10 @@ export const zh = {
        * the wait the provider asks for (`failure.asksToWait`), or nothing.
        */
       waiting: (what: string, seconds: number, n: number, asks: string) =>
-        `${what}。${asks}第 ${n} 次尝试将在 ${waitOf(seconds)}后开始。`,
-      trying: (what: string, n: number) => `${what}。第 ${n} 次尝试正在进行。`,
+        `${what}${asks === "" ? "，" : `。${asks}`}${waitOf(seconds)}后再试（第 ${n} 次尝试）`,
+      trying: (what: string, n: number) => `${what}，正在再试（第 ${n} 次尝试）`,
       /** The line once something has followed it: the record of a ladder that recovered. */
-      retried: (what: string, n: number) => `${what}。已重新发送，这是第 ${n} 次尝试。`,
-      /** The line's title, over its sentence: where the ladder stands, in a word or two. */
-      titleRetrying: "正在重试",
-      titleRetried: "已重试",
+      retried: (what: string, n: number) => `${what}，已重新发送（第 ${n} 次尝试）`,
       /**
        * Why, in short, for a compaction that failed (compaction-degraded-hint.ts): the cause in
        * words, and the HTTP status when the provider's message names one.
@@ -8168,20 +8261,14 @@ export const zh = {
       createTitle: "新建日程",
       editTitle: (title: string): string => `编辑日程「${title}」`,
       employee: "员工",
-      name: "文件名",
-      nameHint: "即文件名（不含 .toml），创建后不可改",
-      prompt: "提示词",
+      name: "文件",
+      titlePlaceholder: "例如：早潮核对",
+      prompt: "要做什么",
       enabled: "启用",
-      startAt: "开始时间",
-      endAt: "结束时间",
-      period: "周期",
-      periodHint: "30m / 12h / 7d，留空为一次性；最短 5m",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "请选择日程所属的员工。",
-      errName: "请使用字母、数字、_ 或 -，以字母或数字开头（最多 64 位）。",
+      errTitle: "请填写日程名称。",
       errPrompt: "请填写员工到点要做的事。",
-      errStart: "请选择开始时间。",
-      errPeriod: "请写数字加 m、h 或 d，最短 5m，如 30m、12h、7d。",
       delete: "删除日程",
       deleteConfirm: (name: string): string => `确认删除日程「${name}」？`,
       outcome: "结果",
@@ -8192,8 +8279,7 @@ export const zh = {
       disabledNote: "已停用",
       invalidFiles: "解析失败的日程文件",
       empty: "还没有日程",
-      emptyHint:
-        "日程驱动员工的工位会话按时巡检看板、推进工单，点右上角「新建日程」为某位员工安排一条。",
+      emptyHint: "到了日程的时间，员工会自己开始工作，例如每天早上检查看板。",
       moreEvents: (n: number): string => `还有 ${n} 项`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `还有 ${n} 项，展开`,
@@ -8203,30 +8289,11 @@ export const zh = {
       openDay: "查看当天",
       weekdays: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] as readonly string[],
       allDay: "全天",
-      promptHint: "写下你希望员工在这一刻做的巡检，例如：检查看板、推进自己的工单、在频道汇报",
+      promptHint: "例如：检查看板，推进自己的工单，在频道里汇报",
       monthTitle: (year: number, month: number): string => `${year} 年 ${month} 月`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "一次性",
-        minutes: (n: number): string => `每 ${n} 分钟`,
-        hours: (n: number): string => `每 ${n} 小时`,
-        daily: (time: string): string => `每天 ${time}`,
-        days: (n: number, time: string): string => `每 ${n} 天 ${time}`,
-        weekly: (time: string): string => `每周 ${time}`,
-        weeks: (n: number, time: string): string => `每 ${n} 周 ${time}`,
-        invalid: "周期无效",
-      },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string => `${title}（${cadence}）`,
-      legendSeparator: "、",
-      legendEmpty: "还没有日程",
-      legendFilter: (name: string): string => `只看 ${name} 的日程`,
       createAt: (label: string): string => `在 ${label} 新建日程`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "知道了",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "错峰安排：给每位员工各自的时刻，不要让多位员工在同一分钟触发，避免争抢预算与工单。",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "排班提醒",
     },

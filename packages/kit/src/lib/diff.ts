@@ -52,6 +52,19 @@ export function splitLines(text: string): string[] {
   return lines
 }
 
+// Both texts' lines as they are: only a line feed ends one, so a carriage return stays in its line, and
+// a final newline that only one side has shows as an empty line of that side.
+function exactLines(before: string, after: string): [string[], string[]] {
+  const both = before.endsWith("\n") && after.endsWith("\n")
+  const lines = (text: string) => {
+    if (text === "") return []
+    const out = text.split("\n")
+    if (both) out.pop()
+    return out
+  }
+  return [lines(before), lines(after)]
+}
+
 type Edit = "equal" | "insert" | "delete"
 
 const run = (length: number, edit: Edit): Edit[] => Array<Edit>(length).fill(edit)
@@ -256,9 +269,9 @@ function withSides(hunks: { header: string; lines: DiffLine[] }[]): DiffModel {
 
 // The diff of two texts, in hunks with `context` unchanged lines around each change (two changes
 // closer than twice that share a hunk). Identical texts have no hunks.
-export function diffTexts(before: string, after: string, context = 3): DiffModel {
-  const a = splitLines(before)
-  const b = splitLines(after)
+// `exact`: every line end counts (exactLines).
+export function diffTexts(before: string, after: string, context = 3, exact = false): DiffModel {
+  const [a, b] = exact ? exactLines(before, after) : [splitLines(before), splitLines(after)]
   const script = editScript(a, b) ?? []
   const all: DiffLine[] = []
   let i = 0

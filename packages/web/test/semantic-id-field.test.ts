@@ -38,6 +38,8 @@ describe("idFromName", () => {
     ["公司", "org", "co_gs"],
     ["Night shift", "channel", "ch_night_shift"],
     ["x", "project", "project_x"],
+    ["科研网关", "provider", "kywg"],
+    ["！", "provider", "provider_3f2a"],
     ["🐧🐧", "agent", "agent_3f2a"],
     ["！", "channel", "ch_3f2a"],
     ["A name that goes on and on for far too long", "project", "a_name_that_goes_on_and_on_f"],

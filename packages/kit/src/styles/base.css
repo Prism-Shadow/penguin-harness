@@ -130,6 +130,18 @@
    start fade at the end, so a cut line always reads as cut. Driven by passive scroll + ResizeObserver
    unitless factors (`--_sf-t/b/s/e`) instead of always-running scroll-timeline animations so idle
    pages incur zero compositor/main-thread animation ticks. */
+/* The way of an `AppShell variant="panes"` as its sidebar collapses (1 open, 0 collapsed), and the start
+   of the page's surface. */
+@property --fold {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --fold-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 @property --scroll-fade-t {
   syntax: "<length-percentage>";
   inherits: false;

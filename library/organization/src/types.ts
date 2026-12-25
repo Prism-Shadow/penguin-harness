@@ -7,6 +7,7 @@
  */
 import type { AgentDeletionInfo } from "@prismshadow/penguin-library-agent/types";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
+import type { ScheduleDay } from "@prismshadow/penguin-library-session/schedule-file";
 import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
 import type { SessionStatus } from "@prismshadow/penguin-library-session/session";
 import type { OrgCalendarOutcome, OrgChannelMessage } from "./organization.js";
@@ -196,6 +197,8 @@ export interface OrgCalendarItem {
   enabled: boolean;
   startAt: string;
   period?: string;
+  /** The days of the week an event with `period: "1d"` is kept to. */
+  days?: ScheduleDay[];
   endAt?: string;
   status: ScheduleStatus;
   invalidReason?: string;
@@ -209,6 +212,8 @@ export interface OrgCalendarItem {
 
 export interface OrgCalendarResponse {
   events: OrgCalendarItem[];
+  /** This server keeps `days`; an older one would run such an event every day. */
+  knowsDays?: true;
   invalidFiles: Array<{ agentId: string; name: string; error: string }>;
 }
 
@@ -620,6 +625,8 @@ export interface OrgCalendarUpsertRequest {
   enabled: boolean;
   startAt: string;
   period?: string;
+  /** Only with `period: "1d"`. `[]` takes the stored days away; left out, a daily event keeps them. */
+  days?: ScheduleDay[];
   endAt?: string;
 }
 

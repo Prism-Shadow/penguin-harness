@@ -168,8 +168,8 @@ export function DurationText({ duration }: { duration: RowDuration | undefined }
 // ---------------------------------------------------------------------------------------------
 // Marks
 
-/** The run states a transcript row shows. */
-export type RunState = "running" | "waiting" | "done" | "failed" | "stopped" | "denied";
+/** The run states a transcript row shows. `exited`: done, but its command ended with an error code. */
+export type RunState = "running" | "waiting" | "done" | "exited" | "failed" | "stopped" | "denied";
 
 /**
  * A row's state as one Lucide mark: running is quiet (a muted spinner), a wait and a failure take
@@ -191,6 +191,8 @@ export function RunMark({ state, label }: { state: RunState; label?: string | un
       <CircleStopIcon />
     ) : state === "denied" ? (
       <CircleSlashIcon />
+    ) : state === "exited" ? (
+      <CircleAlertIcon />
     ) : (
       <CircleCheckIcon />
     );
@@ -226,14 +228,15 @@ export function LineAction({
   onClick: () => void;
   disabled?: boolean;
   busy?: boolean;
-  tone?: "default" | "danger";
+  /** `quiet`: beside the line's own presses, one that only tells more. */
+  tone?: "default" | "danger" | "quiet";
   children: ReactNode;
 } & Record<`data-${string}`, string | undefined>) {
   return (
     <Button
       type="button"
       size="xs"
-      variant="outline"
+      variant={tone === "quiet" ? "ghost" : "outline"}
       disabled={disabled || busy}
       focusableWhenDisabled={busy}
       onClick={onClick}
@@ -379,7 +382,7 @@ export function NoticeLine({
   if (tone === "neutral") {
     return (
       <div data-slot="notice-line" className={cn("flex flex-wrap items-center gap-2", className)}>
-        <Marker className="min-w-0">
+        <Marker className="w-auto min-w-0">
           <MarkerIcon>
             <CircleStopIcon />
           </MarkerIcon>
@@ -504,7 +507,7 @@ export function RetryRow({
       data-retry-phase={phase}
       className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1", className)}
     >
-      <Marker role="status" className={cn("min-w-0", size === "sm" && "text-sm")}>
+      <Marker role="status" className={cn("w-auto min-w-0", size === "sm" && "text-sm")}>
         <MarkerIcon>{mark}</MarkerIcon>
         <MarkerContent className="wrap-break-word">
           {counting ? (

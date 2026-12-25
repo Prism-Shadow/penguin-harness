@@ -7,7 +7,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7e7ea04dc92c */}
+{/* en: sha256:32bfac8e9a59 */}
 
 <ComponentPreview name="button-demo" />
 
@@ -59,6 +59,12 @@ import { Button } from "@prismshadow/penguin-kit"
 
 ## `link` \{#link\}
 
+链接按钮只有文字，两侧没有内边距，所以能和周围的文字对齐。高度由 `size` 决定，很短的词也点得到。这一点和 shadcn/ui 不同，不需要自己去掉内边距：
+
+```tsx
+<Button variant="link" size="sm">修改上限</Button>
+```
+
 <ComponentPreview name="button-link" />
 
 ## 图标 \{#icon\}
@@ -73,7 +79,11 @@ import { Button } from "@prismshadow/penguin-kit"
 
 ## 圆角 \{#rounded\}
 
-加 `rounded-full`，做出圆形图标按钮或胶囊形的主操作。
+`shape="pill"` 让按钮两端变圆；配合 `icon` 尺寸就是圆形。这一点和 shadcn/ui 不同，那里要自己加 class。
+
+```tsx
+<Button shape="pill">开始使用</Button>
+```
 
 <ComponentPreview name="button-rounded" />
 
@@ -107,4 +117,5 @@ import { Button } from "@prismshadow/penguin-kit"
 | --------- | ------------------------------------------------------------------------------------ | ----------- |
 | `variant` | `"default" \| "outline" \| "ghost" \| "destructive" \| "secondary" \| "link"` | `"default"` |
 | `size` | `"default" \| "xs" \| "sm" \| "lg" \| "icon" \| "icon-xs" \| "icon-sm" \| "icon-lg"` | `"default"` |
+| `shape` | `"default" \| "pill"` | `"default"` |
 | `unchanged` | `boolean`：用于「保存」和「重置」，表单有修改之前不能点，不受 `disabled` 影响。见[未保存的修改](/docs/components/unsaved-changes) | `false` |

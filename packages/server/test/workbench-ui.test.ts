@@ -23,8 +23,9 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { agentStateDir } from "@prismshadow/penguin-core";
+import { WorkbenchBuilds } from "@prismshadow/penguin-library-workbench/builds";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { addKit, webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { apiClient, createTestApp, makeTempRoot, pageAsWritten, provisionUser } from "./helpers.js";
@@ -407,6 +408,17 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
       .poll(() => read("status.json"), { timeout: 10_000 })
       .toMatchObject({ error: null, pageHints });
     expect(await read(`${revision}/ui/__hints__.json`)).toMatchObject({ hints: pageHints });
+
+    // Where nobody could look, it says so: no hints would pass for a page with nothing to mend.
+    const looks = vi
+      .spyOn(WorkbenchBuilds.prototype as unknown as { hints(): Promise<string[]> }, "hints")
+      .mockRejectedValueOnce(new Error("it took too long"));
+    await reload(owner, "byhand");
+    await expect
+      .poll(async () => (await at()).pageHints, { timeout: 90_000 })
+      .toEqual([expect.stringMatching(/^Not looked for: it took too long\..* Reload/)]);
+    expect(looks).toHaveBeenCalledOnce();
+    looks.mockRestore();
   }, 120_000);
 
   it("refuses a prop the kit does not have, by file and line", async () => {

@@ -33,7 +33,7 @@ describe("the sm control contract", () => {
   it("gives Toggle sm the text size and radius of Button sm", () => {
     const button = applied(".pk-button-size-sm")
     const toggle = applied(".pk-toggle-size-sm")
-    for (const cls of ["text-[0.8125rem]", "rounded-[min(var(--radius-md),10px)]"]) {
+    for (const cls of ["text-13", "rounded-[min(var(--radius-md),10px)]"]) {
       expect(button).toContain(cls)
       expect(toggle).toContain(cls)
     }

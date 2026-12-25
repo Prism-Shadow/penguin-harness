@@ -96,7 +96,7 @@ export const en: Strings = {
     withoutTool: (tool: string): string => `${tool} can’t be used yet`,
     paneHintMember: "Only the Project’s owner can change these",
     done: "Done",
-    followsDefault: (model: string) => `Follows the default chat model (${model})`,
+    followsDefault: "Follows the default chat model",
     followDefault: "Follow the default chat model",
     guideTitle: "Connect a model provider first",
     guideBody: "This Project has no model it can use yet. Connect one to start chatting.",
@@ -1609,6 +1609,7 @@ export const en: Strings = {
     searchAgents: "Search agents",
 
     reload: "Reload",
+    newPageVersion: "This page has a new version",
     /**
      * "Fix with AI"'s prompt for a workbench whose files do not load, written into the new chat's
      * composer; the user reads and sends it. `machine` is null on this server, else the machine
@@ -2335,8 +2336,8 @@ export const en: Strings = {
     logout: "Sign out",
     /** The sign-out confirmation: dialog name and body. */
     logoutConfirmTitle: "Sign out?",
-    logoutConfirmBody:
-      "This ends your session here and returns to the login page. Running conversations keep going on the server.",
+    logoutConfirmBody: (unsaved: boolean): string =>
+      `This ends your session here and returns to the login page. Running conversations keep going on the server.${unsaved ? " Some changes aren't saved and will be lost." : ""}`,
     admin: "Admin",
     /** Login footer: the offline rescue for a forgotten admin password (other users ask the admin instead); the command follows on a line of its own. */
     forgotAdminNote: "Forgot the admin password? Stop the server, then run:",
@@ -3258,9 +3259,8 @@ export const en: Strings = {
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}: Connected (${ms} ms)`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}: Failed: ${msg}`,
     groupNameLabel: "Provider name",
-    groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
-    groupNameInvalid:
-      "Provider names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
+    groupNameShown: (id: string): string =>
+      id === "" ? "Shown as an ID, such as my-gateway" : `Shown as ${id}`,
     groupNameExists: "This name is taken by a built-in provider or an existing entry",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
     groupNameRequired: "Enter a name for the provider, such as my-gateway.",
@@ -3539,9 +3539,10 @@ export const en: Strings = {
     groupSettingsTitle: (label: string): string => `${label} settings`,
     clearGroupKey: "Clear the provider key",
     baseUrlDefault: "Leave blank to use the default base URL",
+    baseUrlAndProtocolDefault: "Leave blank for the default base URL and protocol",
     baseUrlExample: "https://api.example.com/v1",
     detectNeedsBaseUrl: "Enter a base URL first",
-    protocolNone: "Not set",
+    protocolNone: "Up to the model",
     protocolRoutedById: "Routed by model ID",
     protocolEachModel: "Each model sets its own",
     protocolFollowGroup: "Follow provider",
@@ -3942,22 +3943,19 @@ export const en: Strings = {
     enable: "Enable",
     disable: "Disable",
     addTitle: "New scheduled task",
-    editTitle: (name: string): string => `Edit scheduled task "${name}"`,
-    nameHint: "The file name (without .toml); cannot be changed later",
-    nameInvalid: "Use only letters, digits, _ and -",
-    periodInvalid: "A number and m, h or d, at least 5m (30m, 12h, 7d)",
+    create: {
+      ai: "Let AI create it",
+      aiHint: "Say in a sentence what to do and when",
+      own: "Fill in the form",
+      ownHint: "Write what to do, then choose a time",
+    },
+    editTitle: "Edit scheduled task",
     /** Under an empty required field, after Create or Save: what to put there. */
-    nameRequired: "Enter a name for the task, such as daily_report.",
-    promptRequired: "Enter the prompt the Agent gets on each run.",
-    startRequired: "Choose when the task first runs.",
+    promptRequired: "Write what the Agent does on each run.",
     sessionRequired: "Choose the chat to bind the task to.",
-    prompt: "Prompt",
-    enabled: "Enabled",
-    startAt: "Start at",
-    endAt: "End at",
-    period: "Period",
-    periodPlaceholder: "30m / 12h / 7d; leave empty for a one-off task",
-    target: "Target",
+    prompt: "What to do",
+    promptPlaceholder: "For example: check yesterday’s builds and list the failures",
+    target: "Where",
     targetNew: "New chat each time",
     targetSession: "An existing chat",
     sessionId: "Chat",
@@ -3979,16 +3977,21 @@ export const en: Strings = {
     toastEnabled: "Scheduled task enabled",
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
-    targetThisSession: "This chat",
+    targetThisSession: "Posts to this chat",
     /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
-    panelSubtitle:
-      "Ask the Agent to run tasks, send reminders or monitor for updates on a schedule",
     panelSearchPlaceholder: "Search scheduled tasks",
     filterAll: "All",
     filterActive: "Active",
     filterPaused: "Paused",
-    panelEmpty: "No scheduled tasks in this chat yet",
+    /** The panel's group headings: this chat's tasks, or, while it has none, suggestions under it. */
+    panelHere: "This chat",
+    panelHereNone: "Schedule something in this chat",
+    /** The same Agent's other tasks: those that open a new chat each time, or post into another one. */
+    panelOthers: (agent: string): string => `Other tasks of ${agent}`,
+    /** A task that posts into another chat whose title can't be read. */
+    targetOther: "Posts to another chat",
+    openChat: "Open the chat",
     panelNoMatch: "No matching scheduled tasks",
     /** The panel's "n of total" line while a search or a filter narrows the list. */
     panelMatchCount: (n: number, total: number): string => `${n} of ${total} scheduled tasks`,
@@ -3999,15 +4002,44 @@ export const en: Strings = {
     showAll: "Show all",
     /** The delete confirmation's line on what is lost. */
     deleteBody: "Its file is deleted and it won't fire again. This can't be undone.",
-    /** How a suggestion card's accessible name begins ("Use: Daily brief"): a press opens the AI dialog with its prompt. */
-    useSuggestion: "Use",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "Send the first message, then schedule tasks for this chat",
     /** Accessible name of a row's overflow menu (edit / delete). */
     rowActions: "More actions",
-    /** The human schedule line under a task's name (schedule-describe.ts). */
+    /** When a task or a calendar event runs, as a form asks it (components/ui/when-field.tsx). */
+    when: {
+      label: "When",
+      repeats: {
+        once: "Once",
+        daily: "Every day",
+        workdays: "Weekdays",
+        weekly: "Every week",
+        every: "At an interval",
+      },
+      at: "Date and time",
+      time: "Time",
+      days: "Days of the week",
+      count: "Interval",
+      unit: "Unit of the interval",
+      units: { m: "minutes", h: "hours", d: "days" },
+      first: "First run",
+      from: "Starts on",
+      until: "Ends on",
+      untilNone: "Never",
+      noNext: "It won’t run again with these settings",
+      problems: {
+        start: "Choose a date and a time.",
+        past: "This time has passed. Choose a later one.",
+        period: "Enter an interval of at least 5 minutes.",
+        end: "Choose an end after the first run.",
+      },
+    },
+    /** The human schedule line under a task's name (lib/schedule-when.ts). */
     human: {
       everyDay: (time: string): string => `Every day at ${time}`,
+      everyWorkday: (time: string): string => `Every weekday at ${time}`,
+      /** Several days of a week as one list, for `everyWeek`. */
+      weekdays: (names: string[]): string => new Intl.ListFormat("en-US").format(names),
       /** `weekday` is the locale's short weekday name (周一 / Monday). */
       everyWeek: (weekday: string, time: string): string => `Every ${weekday} at ${time}`,
       everyDays: (n: number, time: string): string => `Every ${n} days at ${time}`,
@@ -4051,7 +4083,7 @@ export const en: Strings = {
     suggestions: {
       dailyBrief: {
         name: "Daily brief",
-        hint: "Weekdays at 08:00",
+        hint: "Every weekday at 8:00 AM",
         description: "Yesterday's progress and today's to-dos, summarized",
         prompt:
           "Every weekday at 8:00 AM, give me a brief: yesterday's progress in this conversation and today's to-dos",
@@ -4060,7 +4092,7 @@ export const en: Strings = {
       },
       weeklyReview: {
         name: "Weekly review",
-        hint: "Fridays at 16:00",
+        hint: "Every Friday at 4:00 PM",
         description: "Turn the week's work into a status update",
         prompt: "Every Friday at 16:00, turn this week's work into a status update",
         agentPrompt: "Every Friday at 16:00, turn this week's work into a status update",
@@ -5681,8 +5713,62 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    /**
+     * The question over the approval card. `file`: before and after the file's name; `ends`: a call that
+     * stops the work it names; `other`: a plugin's or an MCP server's tool, by its name.
+     */
+    approvalAsk: {
+      tool: {
+        read_file: "Read this file?",
+        write_file: "Write this file?",
+        edit_file: "Edit this file?",
+        exec_command: "Run this command?",
+        input_command: "Follow up on this running command?",
+        run_subagent: "Start a subagent?",
+        input_subagent: "Send this subagent a message?",
+      } as Record<string, string>,
+      file: {
+        read_file: ["Read ", "?"],
+        write_file: ["Write ", "?"],
+        edit_file: ["Edit ", "?"],
+      } as Record<string, [string, string]>,
+      ends: {
+        input_command: "End this running command?",
+        input_subagent: "Stop this subagent?",
+      } as Record<string, string>,
+      other: (name: string) => `Use “${name}”?`,
+    },
+    /** The built-in tools' arguments on the approval card, by their own names. */
+    approvalArguments: {
+      file_path: "Path",
+      content: "Content",
+      old_string: "Text",
+      new_string: "Becomes",
+      replace_all: "Replace every match",
+      offset: "From line",
+      limit: "Lines to read",
+      cmd: "Command",
+      command: "Command",
+      workdir: "Runs in",
+      yield_time_ms: "Waits at most (ms)",
+      run_in_background: "In the background",
+      process_id: "Process",
+      chars: "Input",
+      kill: "End the process",
+      prompt: "Task",
+      agent_id: "Agent",
+      model_id: "Model",
+      provider: "Provider",
+      thinking_level: "Thinking level",
+      subagent_id: "Subagent",
+      abort: "Stop it",
+    } as Record<string, string>,
+    /** What such an argument says where it is yes or no. */
+    approvalAnswers: { true: "Yes", false: "No" } as Record<string, string>,
+    /** Under the question: a path leads out of the Session's workspace, and where to. */
     approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same where that is the path the card shows already. */
+    approvalOutsideNamed: "This path is outside the workspace",
     /** The same for a path that has come to lead there since the person allowed the call. */
     approvalMoved: (path: string) =>
       `Asked again: this path now leads outside the workspace, to ${path}`,
@@ -5690,13 +5776,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalRepeated: (names: string) =>
       `Unusual: given more than once, only the last counts: ${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
-    approvalSaid: "The agent says:",
-    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalSaid: "The agent says: ",
+    /** Under the question, when characters of the call are drawn as marks. */
     approvalHidden: (count: number) =>
       count === 1
         ? "1 character here would not be seen. It is shown as a mark."
         : `${count} characters here would not be seen. They are shown as marks.`,
     approvalStart: "Starts above",
+    /** The same where the card warns of something there. */
+    approvalStartWarns: "Warning above",
     approvalNoArguments: "Called without arguments",
     /** The name of the arguments when they are no JSON object, shown as they were sent. */
     approvalRaw: "arguments, as sent",
@@ -5724,13 +5812,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
       const cause =
         item?.errorCode === "user_abort"
-          ? "you stopped this run"
+          ? "You stopped this run"
           : item?.errorCode === "backoff_interrupted"
-            ? "stopped while waiting to retry"
+            ? "You stopped this run while it waited to retry"
             : item?.errorCode === "compaction_interrupted"
-              ? "stopped during compaction"
+              ? "This run stopped during compaction"
               : item?.errorCode === "server_shutdown"
-                ? "PenguinHarness was closed or restarted"
+                ? "This run stopped: PenguinHarness was closed or restarted"
                 : item?.errorCode === undefined
                   ? (item?.reason ?? "")
                   : "";
@@ -5738,15 +5826,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
       const text = cause
         ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
         : (item?.errorMessage ?? "");
-      return `Interrupted${text ? `: ${text}` : ""}`;
+      return cause && item?.errorCode !== undefined ? text : `Stopped${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
       waiting: (what, seconds, n, asks) =>
-        `${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
-      trying: (what, n) => `${what}. Attempt ${n} is running.`,
-      retried: (what, n) => `${what}. It was sent again, as attempt ${n}.`,
-      titleRetrying: "Retrying",
-      titleRetried: "Retried",
+        `${what}. ${asks}Trying again in ${waitOf(seconds)} (attempt ${n})`,
+      trying: (what, n) => `${what}. Trying again (attempt ${n})`,
+      retried: (what, n) => `${what}. Sent again (attempt ${n})`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
@@ -7802,20 +7888,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New calendar event",
       editTitle: (title: string): string => `Edit “${title}”`,
       employee: "Employee",
-      name: "File name",
-      nameHint: "The file name (without .toml); fixed once created",
-      prompt: "Prompt",
+      name: "File",
+      titlePlaceholder: "For example: Morning tide check",
+      prompt: "What to do",
       enabled: "Enabled",
-      startAt: "Start",
-      endAt: "End",
-      period: "Period",
-      periodHint: "30m / 12h / 7d, empty for a one-off; 5m at the shortest",
       /** The editor's checks on Save, each with its fix (the kit's Forms pattern). */
       errEmployee: "Choose the employee the event belongs to.",
-      errName: "Use letters, digits, _ or -, starting with a letter or digit (up to 64).",
+      errTitle: "Give the event a name.",
       errPrompt: "Enter what the employee should do at this time.",
-      errStart: "Pick when the event starts.",
-      errPeriod: "Use a number with m, h or d, at least 5m: 30m, 12h or 7d.",
       delete: "Delete event",
       deleteConfirm: (name: string): string => `Delete event “${name}”?`,
       outcome: "Outcome",
@@ -7827,7 +7907,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       invalidFiles: "Calendar files that failed to parse",
       empty: "No events yet",
       emptyHint:
-        "Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
+        "At an event’s time the employee starts work by itself, such as checking the board every morning.",
       moreEvents: (n: number): string => `${n} more`,
       /** The month cell's "+N more" is a button: its accessible name, and the day panel it opens. */
       moreEventsExpand: (n: number): string => `${n} more, expand`,
@@ -7839,8 +7919,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       openDay: "Open the day",
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as readonly string[],
       allDay: "All day",
-      promptHint:
-        "What the employee should sweep at this moment, e.g. check the board, push its tickets, report in a channel",
+      promptHint: "For example: check the board, push your tickets, report in the channel",
       monthTitle: (year: number, month: number): string =>
         `${
           [
@@ -7858,29 +7937,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
             "December",
           ][month - 1] ?? month
         } ${year}`,
-      /** How an event recurs, for the legend: the period read as a cadence with the time of day. */
-      cadence: {
-        once: "One-off",
-        minutes: (n: number): string => `Every ${n} min`,
-        hours: (n: number): string => `Every ${n} h`,
-        daily: (time: string): string => `Daily ${time}`,
-        days: (n: number, time: string): string => `Every ${n} days ${time}`,
-        weekly: (time: string): string => `Weekly ${time}`,
-        weeks: (n: number, time: string): string => `Every ${n} weeks ${time}`,
-        invalid: "Invalid period",
-      },
-      /** A legend entry: the event and its schedule, and what parts two entries. */
-      legendEntry: (title: string, cadence: string): string =>
-        `${title} (${cadence.toLowerCase()})`,
-      legendSeparator: ", ",
-      legendEmpty: "No events yet",
-      legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
-      /** Behind the start time's "?": why two employees should not share one minute. */
-      staggerHint:
-        "Stagger the rota: give every employee its own minute; desks that fire together compete for the same budget and tickets.",
       /** Heads the advisory lines a calendar write answers with (the lines themselves come from the server, in English). */
       warningsPrefix: "Rota notice",
     },
