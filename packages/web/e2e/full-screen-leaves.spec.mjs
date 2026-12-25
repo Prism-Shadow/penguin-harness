@@ -215,7 +215,7 @@ test("with the caret in a field of the app, it has the keyboard in its panel aga
   await page.goto(`/models?beside=${sessionId}`);
   await expect(slot(page, id)).toHaveAttribute("data-pane", "right");
   await fullScreen(page, "system_agent/models");
-  const field = slot(page, id).getByPlaceholder("ID, name, provider");
+  const field = slot(page, id).getByPlaceholder("Search models");
   await field.click();
   await expect(field).toBeFocused();
   await ball(page).click();
