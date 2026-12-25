@@ -77,7 +77,7 @@ function DocLinks({ links }: { links: readonly MapLink[] }) {
       {RULE_WORDS.see[locale]}
       {links.map(({ href, label }, index) => (
         <span key={href}>
-          {index > 0 && " · "}
+          {index > 0 && S.map.comma}
           <a href={siteHref(href)}>{label[locale]}</a>
         </span>
       ))}

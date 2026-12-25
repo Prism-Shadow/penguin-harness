@@ -55,7 +55,8 @@ function Folders({ guide }: { guide: Guide }) {
                 <span className="st-note">
                   # {line.skill && <b>Skill </b>}
                   {note[locale]}
-                  {github !== guide.github && ` · ${words.elsewhere(github.split("/")[1]!)}`}
+                  {github !== guide.github &&
+                    `${S.map.comma}${words.elsewhere(github.split("/")[1]!)}`}
                 </span>
               </span>
             </li>

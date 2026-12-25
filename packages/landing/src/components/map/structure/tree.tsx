@@ -166,7 +166,7 @@ export function TreeView(props: TreeProps) {
                     </button>
                   )}
                 </span>
-                {about.length > 0 && <span className="st-note"># {about.join(" · ")}</span>}
+                {about.length > 0 && <span className="st-note"># {about.join(S.map.comma)}</span>}
                 {((base && shared === undefined) || unserved.has(id)) && (
                   <span className="sr-only">{base ? words.base : words.none}</span>
                 )}

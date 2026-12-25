@@ -133,7 +133,7 @@ function MadeOf({ print, locale }: { print: Footprint; locale: SiteLocale }) {
       leaves: commandGroups(print.commands).map(({ name, rest }) => ({
         key: name,
         name: `penguin ${name}`,
-        note: rest.join(" · "),
+        note: rest.join(", "),
       })),
     },
     {

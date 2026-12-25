@@ -809,6 +809,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
 
   map: {
     title: "Harness Map",
+    comma: ", ",
     description:
       "PenguinHarness on one page: what it does, how it runs, what it is made of, and how to take part.",
     lead: "PenguinHarness on one page",
@@ -929,7 +930,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         lines: (n) => `${n} lines`,
         characters: (n) => `${n} characters`,
         skill: (always, used, further) =>
-          `always ${always} · when used ${used}${further ? ` · extra files ${further}` : ""} characters`,
+          `always ${always}, when used ${used}${further ? `, extra files ${further}` : ""} characters`,
         shared: "Shared by all",
         all: "All code",
       },

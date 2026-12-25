@@ -816,6 +816,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   /** The Harness Map (/map). Its name is the same in every language. */
   map: {
     title: "Harness Map",
+    /** Between items on one line. */
+    comma: "，",
     description: "一页看懂 PenguinHarness：它会做什么、怎样运行、由什么组成，以及怎样参与开发。",
     /** Beneath the title. */
     lead: "一页看懂 PenguinHarness",
@@ -942,7 +944,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         lines: (n: string) => `${n} 行`,
         characters: (n: string) => `${n} 字符`,
         skill: (always: string, used: string, further: string | null) =>
-          `始终占 ${always} · 用到时读 ${used}${further ? ` · 附加文件 ${further}` : ""} 字符`,
+          `始终占 ${always}，用到时读 ${used}${further ? `，附加文件 ${further}` : ""} 字符`,
         shared: "所有功能共用",
         all: "全部代码",
       },
