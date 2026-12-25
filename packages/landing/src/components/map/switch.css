@@ -1,0 +1,35 @@
+/** The page's switches: names in one row, the chosen one underlined; they wrap, none is hidden. */
+.map .map-switch {
+  flex-wrap: wrap;
+  overflow: visible;
+  gap: 0 1.75rem;
+  border-color: var(--map-line);
+}
+.map .map-switch [role="tab"] {
+  margin: 0;
+  padding: 0.625rem 0.125rem;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--map-muted);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.map .map-switch [role="tab"]:hover {
+  color: var(--map-ink);
+}
+.map .map-switch [role="tab"][aria-selected="true"] {
+  border-color: var(--map-lit);
+  color: var(--map-ink);
+}
+.map .map-switch [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 767px) {
+  .map .map-switch {
+    gap: 0 1.25rem;
+    border-bottom: 0;
+  }
+  .map .map-switch [role="tab"] {
+    padding-block: 0.4375rem 0.3125rem;
+  }
+}

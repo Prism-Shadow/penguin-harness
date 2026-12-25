@@ -10,30 +10,6 @@
   color: var(--map-ink);
 }
 
-/* ---------- The switch ---------- */
-.runs .runs-routes {
-  gap: 0.25rem 1.75rem;
-  border-color: var(--map-line);
-}
-.runs .runs-routes [role="tab"] {
-  margin: 0;
-  padding: 0.625rem 0.125rem;
-  border-bottom: 2px solid transparent;
-  color: var(--map-muted);
-  font-size: 1rem;
-  font-weight: 500;
-}
-.runs .runs-routes [role="tab"]:hover {
-  color: var(--map-ink);
-}
-.runs .runs-routes [role="tab"][aria-selected="true"] {
-  border-color: var(--runs-accent);
-  color: var(--map-ink);
-}
-.runs .runs-routes [role="tab"]:focus-visible {
-  outline-offset: -2px;
-}
-
 /* ---------- Drawing and steps ---------- */
 .runs-body {
   display: grid;
@@ -83,10 +59,21 @@
 .runs-drawing > * {
   position: absolute;
 }
+.runs-drawing [data-state] {
+  transition:
+    opacity 200ms ease-out,
+    background-color 200ms ease-out,
+    border-color 200ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .runs-drawing [data-state] {
+    transition: none;
+  }
+}
 .runs-drawing [data-state="off"] {
   opacity: var(--runs-off);
 }
-.runs-drawing button:not(:disabled):hover {
+.runs-drawing button:not(:disabled, .runs-number):hover {
   color: var(--runs-accent);
 }
 
@@ -125,7 +112,7 @@
 .runs-box[data-state="on"] {
   border-color: var(--map-muted);
 }
-.runs-box button {
+.runs-box button:not(.runs-number) {
   display: flex;
   width: 100%;
   height: 100%;
@@ -154,10 +141,11 @@
   font-size: 0.75rem;
   line-height: 1.35;
 }
+/* On the upper edge, where no line ends. */
 .runs-box .runs-number {
   position: absolute;
-  top: -0.6875rem;
-  left: -0.6875rem;
+  top: -0.75rem;
+  left: 0.875rem;
 }
 
 /* ---------- The Agent and its circle ---------- */
@@ -318,29 +306,18 @@
   text-wrap: pretty;
 }
 .runs-gist {
-  margin: 0.75rem 0.625rem 0;
-  padding-top: 0.875rem;
-  border-top: 1px solid var(--map-line);
+  margin-top: 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: 10px;
+  background: var(--runs-tint);
+  color: var(--map-muted);
   font-size: 0.9375rem;
   line-height: 1.6;
   text-wrap: pretty;
 }
-
-/* ---------- A phone: all five under each other, none out of sight ---------- */
-@container (max-width: 699px) {
-  .runs .runs-routes {
-    display: grid;
-    overflow: visible;
-    border: 0;
-    gap: 0;
-  }
-  .runs .runs-routes [role="tab"] {
-    padding: 0.5rem 0.875rem;
-    border: 0;
-    border-left: 2px solid var(--map-line);
-    text-align: left;
-  }
-  .runs-body {
-    margin-top: 1.5rem;
-  }
+.runs-gist b {
+  display: block;
+  color: var(--map-ink);
+  font-size: 1.0625rem;
+  font-weight: 600;
 }

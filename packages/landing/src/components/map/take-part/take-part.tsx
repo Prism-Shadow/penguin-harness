@@ -5,15 +5,16 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { Fold, useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../../../ui/src/primitives/tabs";
 import type { GuideSkill, SkillGuide } from "../../../../../docs/map/src/types";
 import { S } from "../../../lib/strings";
 import { CopyButton } from "../copy-button";
 import { MapIcon } from "../map-icon";
 import { useMapState } from "../state";
+import { Switch } from "../switch";
 import "./take-part.css";
 
 export interface TakePartProps {
+  /** Empty while it has not loaded. */
   guide: readonly SkillGuide[];
   /** The setup prompt in the page's language; null while it has not loaded. */
   prompt: string | null;
@@ -77,8 +78,7 @@ export function TakePart({ guide, prompt }: TakePartProps) {
   const { locale } = useSiteLocale();
   const words = S.map.takePart;
   const [preview, setPreview] = useState(false);
-  const [reader, setReader] = useState("0");
-  const shown = useId();
+  const [chosen, setChosen] = useState(0);
   const title = useId();
   const step = (
     number: number,
@@ -96,61 +96,63 @@ export function TakePart({ guide, prompt }: TakePartProps) {
       </div>
     </li>
   );
+  const shown = guide[chosen];
+  const skills = shown?.skills ?? [];
+  const half = Math.ceil(skills.length / 2);
   return (
     <div className="take">
       <ol className="take-steps">
         {step(
           1,
           words.steps.copy,
-          <CopyButton className="take-copy" label={words.copy} text={prompt} />,
+          <>
+            <CopyButton className="map-copy take-copy" label={words.copy} text={prompt} />
+            <button
+              type="button"
+              className="take-preview"
+              aria-expanded={preview}
+              disabled={prompt === null}
+              onClick={() => setPreview(!preview)}
+            >
+              {words.preview}
+              <MapIcon name="chevronDown" />
+            </button>
+          </>,
+        )}
+        {preview && (
+          <li className="take-prompt">
+            <pre>{prompt}</pre>
+          </li>
         )}
         {step(2, words.steps.paste)}
         {step(3, words.steps.say)}
       </ol>
-      <button
-        type="button"
-        className="take-preview"
-        aria-expanded={preview}
-        aria-controls={shown}
-        disabled={prompt === null}
-        onClick={() => setPreview(!preview)}
-      >
-        {words.preview}
-        <MapIcon name="chevronDown" />
-      </button>
-      <Fold open={preview}>
-        <pre id={shown} className="take-prompt">
-          {prompt}
-        </pre>
-      </Fold>
 
-      <section aria-labelledby={title} className="take-skills">
-        <h3 id={title}>{words.tasks}</h3>
-        <p>{words.tasksLine}</p>
-        <Tabs value={reader} onValueChange={setReader}>
-          <TabsList className="take-readers" aria-label={words.readers}>
-            {guide.map(({ reader: one }, index) => (
-              <TabsTrigger
-                key={one.en}
-                value={`${index}`}
-                tabIndex={reader === `${index}` ? 0 : -1}
-              >
-                {one[locale]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {guide.map(({ reader: one, line, skills }, index) => (
-            <TabsContent key={one.en} value={`${index}`} tabIndex={-1}>
-              <p>{line[locale]}</p>
-              <ul className="take-tasks">
-                {skills.map((skill) => (
-                  <Task key={skill.name} skill={skill} />
-                ))}
-              </ul>
-            </TabsContent>
-          ))}
-        </Tabs>
-      </section>
+      {shown && (
+        <section aria-labelledby={title} className="take-skills">
+          <h3 id={title}>{words.tasks}</h3>
+          <p>{words.tasksLine}</p>
+          <Switch
+            label={words.readers}
+            options={guide.map(({ reader }, index) => ({ id: `${index}`, title: reader[locale] }))}
+            value={`${chosen}`}
+            onChange={(index) => setChosen(Number(index))}
+            className="take-reader"
+          >
+            <p>{shown.line[locale]}</p>
+            {/* Two lists, so that a row that opens moves only what is below it. */}
+            <div className="take-tasks" key={chosen}>
+              {[skills.slice(0, half), skills.slice(half)].map((part, index) => (
+                <ul key={index}>
+                  {part.map((skill) => (
+                    <Task key={skill.name} skill={skill} />
+                  ))}
+                </ul>
+              ))}
+            </div>
+          </Switch>
+        </section>
+      )}
     </div>
   );
 }

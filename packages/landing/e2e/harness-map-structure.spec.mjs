@@ -15,7 +15,7 @@ async function open(page, path, { locale = "en", width = 1440, height = 900 } = 
   await expect(part(page).getByRole("tabpanel")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   // The late chunk brings the repositories and moves what is below it.
-  await expect(page.locator("#skills")).toBeAttached();
+  await expect(page.locator(".ft-examples li")).toHaveCount(3);
   if (path.includes("tree=")) await expect(part(page).getByRole("tablist")).toBeInViewport();
 }
 

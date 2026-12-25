@@ -4,10 +4,10 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../../../ui/src/primitives/tabs";
 import type { NodeSummary } from "../../../../../docs/map/src/types";
 import { RUN_ROUTES, routeOf, runKey } from "../../../lib/map/runs";
 import { S } from "../../../lib/strings";
+import { Switch } from "../switch";
 import { Drawing } from "./drawing";
 import { WIDE, narrowPlan } from "./plan";
 import "./runs.css";
@@ -44,50 +44,46 @@ export function Runs({ nodes, selected, onSelect }: RunsProps) {
 
   return (
     <div className="runs">
-      <Tabs
+      <Switch
+        label={words.routes}
+        options={RUN_ROUTES.map(({ id, title }) => ({ id, title: title[locale] }))}
         value={route.id}
-        onValueChange={(id) => {
+        onChange={(id) => {
           setPicked(RUN_ROUTES.find((one) => one.id === id)!);
           setPointed(null);
           if (named) onSelect(null);
         }}
+        className="runs-body"
       >
-        <TabsList className="runs-routes" aria-label={words.routes}>
-          {RUN_ROUTES.map(({ id, title }) => (
-            <TabsTrigger key={id} value={id} tabIndex={id === route.id ? 0 : -1}>
-              {title[locale]}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={route.id} tabIndex={-1} className="runs-body">
-          <Drawing {...drawing} plan={WIDE} className="runs-wide" />
-          <Drawing {...drawing} plan={narrow} className="runs-narrow" />
-          <div className="runs-told">
-            <ol className="runs-steps">
-              {route.steps.map(({ id, title, line, where }, index) => (
-                <li key={id}>
-                  <button
-                    type="button"
-                    aria-pressed={selected === runKey(route.id, id)}
-                    data-pointed={pointed === id ? "" : undefined}
-                    onClick={() => choose(runKey(route.id, id))}
-                    onPointerEnter={() => setPointed(id)}
-                    onPointerLeave={() => setPointed(null)}
-                  >
-                    <span className="runs-number">{index + 1}</span>
-                    <span className="runs-title">
-                      <b>{title[locale]}</b>
-                      <small>{words.where[where]}</small>
-                    </span>
-                    <span className="runs-line">{line[locale]}</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <p className="runs-gist">{route.gist[locale]}</p>
-          </div>
-        </TabsContent>
-      </Tabs>
+        <Drawing {...drawing} plan={WIDE} className="runs-wide" />
+        <Drawing {...drawing} plan={narrow} className="runs-narrow" />
+        <div className="runs-told">
+          <ol className="runs-steps">
+            {route.steps.map(({ id, title, line, where }, index) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  aria-pressed={selected === runKey(route.id, id)}
+                  data-pointed={pointed === id ? "" : undefined}
+                  onClick={() => choose(runKey(route.id, id))}
+                  onPointerEnter={() => setPointed(id)}
+                  onPointerLeave={() => setPointed(null)}
+                >
+                  <span className="runs-number">{index + 1}</span>
+                  <span className="runs-title">
+                    <b>{title[locale]}</b>
+                    <small>{words.where[where]}</small>
+                  </span>
+                  <span className="runs-line">{line[locale]}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className="runs-gist">
+            <b>{route.gist.main[locale]}</b> {route.gist.rest[locale]}
+          </p>
+        </div>
+      </Switch>
     </div>
   );
 }

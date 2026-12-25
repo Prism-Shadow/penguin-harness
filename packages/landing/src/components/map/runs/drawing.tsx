@@ -66,7 +66,9 @@ export function Drawing({
   /** A step's number; the list says the same to a keyboard and a screen reader. */
   const number = (step: (typeof steps)[number] | undefined, style?: Point) =>
     step && (
-      <span
+      <button
+        type="button"
+        tabIndex={-1}
         aria-hidden="true"
         className="runs-number"
         data-pointed={pointed === step.id ? "" : undefined}
@@ -76,7 +78,7 @@ export function Drawing({
         onClick={() => onStep(step.id)}
       >
         {step.number}
-      </span>
+      </button>
     );
   const opens = (place: string, name: string, body: ReactNode, cls: string) => (
     <button
@@ -146,7 +148,7 @@ export function Drawing({
             </svg>
             <p>
               <b>Agent</b>
-              <small>{words.again}</small>
+              <small>{words.agent}</small>
             </p>
             {LOOP.map((name, index) => {
               const { x, y } = onRing({ x: plan.radius, y: plan.radius }, ring, -90 + index * 120);
