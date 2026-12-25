@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c7a27ea1b162 */}
+{/* en: sha256:b8a13b4f7a83 */}
 
 <ComponentPreview
   name="find-bar-demo" frame="window"
@@ -70,6 +70,8 @@ FindBar
 ### 自己实现搜索 \{#your-own-search\}
 
 不用 `useFind` 时，自己传入 `query`、`index`、`count` 和各个处理函数。搜索还没结束时传入 `searching`。
+
+用 `paintFind(owner, ranges, current)` 给匹配项上色，颜色与 `useFind` 相同。`owner` 是你自己的一个对象，例如某个 ref 的值：同一页上的多个搜索各自保留自己的标记。传入空列表就会清除。
 
 <ComponentPreview
   name="find-bar-custom"
@@ -165,3 +167,17 @@ const find = useFind(ref, { open })
 | -------- | ------------------------------- | --------------------------------------------------- |
 | `ref`    | `RefObject<HTMLElement \| null>` | 要搜索其文本的元素。 |
 | `open`   | `boolean`                       | 仅在为 `true` 时高亮。默认 `true`。 |
+
+### paintFind
+
+```tsx fragment
+paintFind(owner, ranges, current)
+```
+
+画出你自己搜索到的匹配项。浏览器没有 CSS Custom Highlight API 时什么也不画。
+
+| 参数 | 类型 | 说明 |
+| --------- | ------------------ | -------------------------------------------------------- |
+| `owner`   | `object`           | 这些匹配项属于谁。它的下一次调用会替换它们。 |
+| `ranges`  | `readonly Range[]` | 匹配项。传入空列表会清除它们。 |
+| `current` | `number`           | 当前匹配项的序号，没有时为 `-1`。 |

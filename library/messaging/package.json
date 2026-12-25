@@ -15,6 +15,7 @@
   "files": [
     "dist",
     "LICENSE",
+    "src/chat-markdown",
     "src/web",
     "tsconfig.web.json"
   ],
@@ -174,6 +175,7 @@
       "types": "./dist/wechat-scan.d.ts",
       "import": "./dist/wechat-scan.js"
     },
+    "./chat-markdown": "./src/chat-markdown/index.ts",
     "./web": "./src/web/index.ts",
     "./web/channels/channel-ids": "./src/web/channels/channel-ids.ts",
     "./web/channels/feishu/form": "./src/web/channels/feishu/form.ts",
@@ -215,6 +217,15 @@
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "mdast-util-gfm-footnote": "^2.1.0",
+    "mdast-util-gfm-strikethrough": "^2.0.0",
+    "mdast-util-gfm-table": "^2.0.0",
+    "mdast-util-gfm-task-list-item": "^2.0.0",
+    "micromark-extension-cjk-friendly": "^2.0.2",
+    "micromark-extension-gfm-footnote": "^2.1.0",
+    "micromark-extension-gfm-strikethrough": "^2.1.0",
+    "micromark-extension-gfm-table": "^2.1.1",
+    "micromark-extension-gfm-task-list-item": "^2.1.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router": "^8.5.3",

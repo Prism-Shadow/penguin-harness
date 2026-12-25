@@ -10,8 +10,8 @@
  * leaving withdraws the question.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { toastError, toastInfo, useEscLayer } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { toastError, toastInfo } from "@prismshadow/penguin-ui";
+import { S, useEscLayer } from "@prismshadow/penguin-web/internal";
 import { RECORDING_MAX_SECONDS, recordingFileName } from "../audio-clips";
 import { silenceClips } from "../audio-tile";
 import { canRecordSpeech, captureSpeech, recordsPcm } from "./recording";

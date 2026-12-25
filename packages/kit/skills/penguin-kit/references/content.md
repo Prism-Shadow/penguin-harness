@@ -286,7 +286,7 @@ It fills the height of its parent and is at least 24rem tall.
 
 Find text on a page, with a match counter and previous and next.
 
-- Exports: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `FindBarRow`, `FindBarAction`, `FindBarExtra`, `useFind`
+- Exports: `paintFind`, `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `FindBarRow`, `FindBarAction`, `FindBarExtra`, `useFind`
 - Full page, every example's source inline: `/docs/components/find-bar.md` on the kit site
 
 ### Usage

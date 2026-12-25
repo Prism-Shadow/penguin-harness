@@ -23,17 +23,17 @@ import {
   useHighlightedCode,
 } from "@prismshadow/penguin-kit";
 import { DownloadIcon } from "lucide-react";
-import {
-  bodyWithoutFrontmatter,
-  languageForFileName,
-  useMarkdownReader,
-} from "@prismshadow/penguin-ui";
 
 import { FileTree, type FileTreeRow } from "./file-tree";
 import { FilesAction, FilesPath } from "./frame";
 import { MediaPreview } from "./media-preview";
 import { PREVIEW_IMAGE } from "./preview-pane";
 import { FileDocument, ReaderFindBar, ReaderTools } from "./reader-tools";
+import {
+  bodyWithoutFrontmatter,
+  languageForFileName,
+  useMarkdownReader,
+} from "@prismshadow/penguin-web/internal";
 import { TreeSkeleton } from "./tree-pane";
 
 /** A reference naming a scheme of its own (`https:`, `mailto:`) points outside the browsed files. */

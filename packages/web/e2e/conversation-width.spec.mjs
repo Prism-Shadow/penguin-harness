@@ -252,7 +252,7 @@ test("the whole conversation can be taken along while the edge is held", async (
   await page.keyboard.press("Enter");
   const hit = () =>
     transcript(page).evaluate((box) => {
-      const [range] = CSS.highlights.get("penguin-find-current") ?? [];
+      const [range] = CSS.highlights.get("pk-find-current") ?? [];
       if (range === undefined) return -1;
       const { top, height } = box.getBoundingClientRect();
       return (range.getBoundingClientRect().top - top) / height;

@@ -34,7 +34,6 @@ import {
   EmptyTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { useWindowShown } from "@prismshadow/penguin-ui";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { showWorkbenchGroup } from "./dock-scope";
 import { ManagedBrowserPages } from "./managed-browser-pages";
@@ -131,15 +130,13 @@ export function BuiltinBrowserPanel({
   if (active) drawn.current = now;
   const live =
     !active && drawn.current !== null && drawn.current.scope !== now.scope ? drawn.current : now;
-  const windowShown = useWindowShown();
   const desktop = live.backends?.some((entry) => entry.backend === "builtin" && entry.available);
   const native = scope !== undefined && desktop && live.supported && live.backend === "builtin";
   const sessionId = scope?.sessionId,
     projectId = scope?.projectId;
   useLayoutEffect(() => {
-    if (native && active && windowShown && sessionId && projectId)
-      return showWorkbenchGroup(sessionId, projectId);
-  }, [native, active, windowShown, sessionId, projectId]);
+    if (native && active && sessionId && projectId) return showWorkbenchGroup(sessionId, projectId);
+  }, [native, active, sessionId, projectId]);
   // A group needs the server's desktop capability before reading native tabs; standalone servers
   // use the account's Chrome surface below. A window that hosts no pages lists a local group's.
   if (scope !== undefined && desktop === undefined)
@@ -230,21 +227,17 @@ function BrowserSurface({
   const addressRef = useRef<HTMLInputElement | null>(null);
 
   // The slot is where the layer puts the page on screen; it says so only while this panel is
-  // the tab its dock shows and its window is on screen (a hidden dock, another tab in front, or a
-  // workbench tab shown over the Chat window parks the page instead: the page is laid over the
-  // slot from outside the window, so hiding the window does not hide it).
+  // the tab its dock shows (a hidden dock or another tab in front parks the page instead). The page
+  // is laid over the slot from outside the conversation, so hiding the conversation does not hide
+  // it: the app hides one with React's `Activity`, which takes this slot away with it.
   const slotRef = useRef<HTMLDivElement | null>(null);
   const slotSize = useBoxSize(slotRef);
   const [slotId] = useState(() => Symbol("builtin-browser-slot"));
-  const windowShown = useWindowShown();
   useLayoutEffect(() => {
     const element = slotRef.current;
     return element === null ? undefined : registerSlot(slotId, element);
   }, [slotId]);
-  useLayoutEffect(
-    () => setSlotVisible(slotId, active && windowShown),
-    [slotId, active, windowShown],
-  );
+  useLayoutEffect(() => setSlotVisible(slotId, active), [slotId, active]);
 
   // A blank tab coming on screen waits for an address, so the address bar takes the focus,
   // unless the user is typing somewhere else. It is decided once this window hosts the tab's
@@ -260,10 +253,10 @@ function BrowserSurface({
   }, [blankOnScreen]);
   const firstTabAvailable = canOfferFirstTab(state, {
     conversation: state.scope,
-    browserShown: active && windowShown,
+    browserShown: active,
   });
   const newTab = () => void openBrowserTab(undefined, state, group);
-  useAutoFirstTab(firstTabAvailable, active && windowShown, state.scope, newTab);
+  useAutoFirstTab(firstTabAvailable, active, state.scope, newTab);
 
   const navigate = (url: string) => {
     if (tabId === null) {

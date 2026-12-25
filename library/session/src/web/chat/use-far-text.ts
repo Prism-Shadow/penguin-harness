@@ -10,8 +10,8 @@
  * its end by whoever hears its height change, and in one that is read further up the browser holds
  * the text. Where a browser can't, all of it is laid out at every width.
  */
+import { leaveFarTextOut } from "@prismshadow/penguin-web/internal";
 import { useLayoutEffect, type RefObject } from "react";
-import { leaveFarTextOut } from "@prismshadow/penguin-ui";
 
 const BLOCKS = '[data-stream-block] [data-slot="markdown"] > :not(:first-child):not(:last-child)';
 
