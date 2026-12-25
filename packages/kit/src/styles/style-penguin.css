@@ -666,7 +666,7 @@
     @apply hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50;
   }
 
-  .pk-badge-variant-link {
+  :is(.pk-badge-variant-link, .pk-button-variant-link) {
     @apply text-primary underline-offset-4 hover:underline;
   }
 
@@ -753,10 +753,6 @@
     /* The deeper the fill, the further the label steps toward ink (snow in dark), so that it keeps
        4.5:1 on a page, card, dialog, muted fill and popup in every pack (packages/web/test/danger-words.test.ts). */
     @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/15 text-destructive-label hover:text-destructive-label-hover dark:hover:bg-destructive/24;
-  }
-
-  .pk-button-variant-link {
-    @apply text-primary underline-offset-4 hover:underline;
   }
 
   .pk-button-size-xs {
@@ -1065,7 +1061,6 @@
     }
   }
 
-
   .pk-combobox-label {
     @apply text-muted-foreground px-2 py-1.5 text-xs;
   }
@@ -1092,11 +1087,11 @@
     @apply flex flex-1 gap-2;
   }
 
-  .pk-combobox-separator {
+  :is(.pk-combobox-separator, .pk-context-menu-separator, .pk-dropdown-menu-separator, .pk-select-separator) {
     @apply bg-border -mx-1 my-1 h-px;
   }
 
-  .pk-combobox-trigger {
+  :is(.pk-combobox-trigger, .pk-input-otp-separator, .pk-item-media-variant-icon) {
     @apply [&_svg:not([class*='size-'])]:size-4;
   }
 
@@ -1107,7 +1102,7 @@
     @apply text-base/5 md:text-sm;
   }
 
-  .pk-combobox-trigger-icon {
+  :is(.pk-combobox-trigger-icon, .pk-select-trigger-icon) {
     @apply text-muted-foreground size-4;
   }
 
@@ -1244,13 +1239,12 @@
     }
   }
 
-
   .pk-context-menu-item {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-checkbox-item,
-  .pk-context-menu-radio-item {
+  :is(.pk-context-menu-radio-item, .pk-dropdown-menu-radio-item) {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
@@ -1258,19 +1252,15 @@
     @apply absolute right-2;
   }
 
-  .pk-context-menu-label {
+  :is(.pk-context-menu-label, .pk-dropdown-menu-label) {
     @apply text-muted-foreground px-1.5 py-1 text-xs font-medium data-inset:pl-7;
-  }
-
-  .pk-context-menu-separator {
-    @apply bg-border -mx-1 my-1 h-px;
   }
 
   .pk-context-menu-shortcut {
     @apply shrink-0 text-muted-foreground group-focus/context-menu-item:text-accent-foreground ml-auto ps-6 text-xs tracking-widest;
   }
 
-  .pk-context-menu-sub-trigger {
+  :is(.pk-context-menu-sub-trigger, .pk-menubar-sub-trigger) {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
@@ -1406,7 +1396,6 @@
     }
   }
 
-
   /* The header keeps clear of the close button in the corner. The title's 24px line adds 4px of
      half-leading under its text, which the gap gives back, so title to description still reads 8
      units apart. */
@@ -1476,7 +1465,6 @@
   .pk-drawer-overlay {
     @apply bg-overlay;
   }
-
 
   .pk-drawer-popup {
     @apply bg-popover text-popover-foreground text-sm shadow-28 dark:shadow-64;
@@ -1574,7 +1562,6 @@
     }
   }
 
-
   .pk-drawer-swipe-handle {
     @apply after:block after:shrink-0 after:rounded-full after:bg-muted group-data-[swipe-axis=y]/drawer-popup:h-3 group-data-[swipe-axis=y]/drawer-popup:w-full group-data-[swipe-axis=y]/drawer-popup:justify-center group-data-[swipe-axis=y]/drawer-popup:after:h-1 group-data-[swipe-axis=y]/drawer-popup:after:w-24 group-data-[swipe-direction=down]/drawer-popup:items-end group-data-[swipe-direction=up]/drawer-popup:items-start group-data-[swipe-axis=x]/drawer-popup:h-full group-data-[swipe-axis=x]/drawer-popup:w-3 group-data-[swipe-axis=x]/drawer-popup:items-center group-data-[swipe-axis=x]/drawer-popup:after:h-24 group-data-[swipe-axis=x]/drawer-popup:after:w-1 group-data-[swipe-direction=left]/drawer-popup:justify-start group-data-[swipe-direction=right]/drawer-popup:justify-end;
   }
@@ -1587,7 +1574,7 @@
     @apply text-foreground font-heading text-base leading-6 font-medium;
   }
 
-  .pk-drawer-description {
+  :is(.pk-drawer-description, .pk-sheet-description, .pk-questionnaire-description) {
     @apply text-muted-foreground text-sm;
   }
 
@@ -1615,7 +1602,6 @@
     min-width: max(var(--anchor-width, 0px), calc(var(--spacing) * 44));
   }
 
-
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
   .pk-dropdown-menu-item {
@@ -1623,9 +1609,6 @@
   }
 
   .pk-dropdown-menu-checkbox-item,
-  .pk-dropdown-menu-radio-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
-  }
   /* Two selectors, not one variant on the pair: an `:is()` list before `*` is tried in full on
      every element in the page. */
   .pk-dropdown-menu-checkbox-item:focus *,
@@ -1635,14 +1618,6 @@
 
   .pk-dropdown-menu-item-indicator {
     @apply absolute right-2 flex items-center justify-center;
-  }
-
-  .pk-dropdown-menu-label {
-    @apply text-muted-foreground px-1.5 py-1 text-xs font-medium data-inset:pl-7;
-  }
-
-  .pk-dropdown-menu-separator {
-    @apply bg-border -mx-1 my-1 h-px;
   }
 
   /* A shortcut keeps a 24px gutter from the longest label (the menu is at least 11rem wide), so
@@ -1844,7 +1819,6 @@
     @apply ring-1 ring-foreground/10 shadow-16 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm;
   }
 
-
   /* MARK: Input */
    .pk-input {
     @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 text-base file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
@@ -1873,10 +1847,6 @@
 
   .pk-input-otp-caret-line {
     @apply animate-caret-blink bg-foreground h-4 w-px duration-(--duration-caret-blink);
-  }
-
-  .pk-input-otp-separator {
-    @apply [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* MARK: Item */
@@ -1973,10 +1943,6 @@
 
   .pk-item-media-variant-default {
     @apply bg-transparent;
-  }
-
-  .pk-item-media-variant-icon {
-    @apply [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-item-media-variant-image {
@@ -2308,7 +2274,6 @@
     @apply min-w-44;
   }
 
-
   .pk-menubar-item {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
@@ -2317,16 +2282,12 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-inset:pl-7;
   }
 
-  .pk-menubar-checkbox-item-indicator {
+  :is(.pk-menubar-checkbox-item-indicator, .pk-menubar-radio-item-indicator) {
     @apply left-1.5 size-4 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-radio-item {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
-  }
-
-  .pk-menubar-radio-item-indicator {
-    @apply left-1.5 size-4 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-label {
@@ -2339,10 +2300,6 @@
 
   .pk-menubar-shortcut {
     @apply shrink-0 text-muted-foreground group-focus/menubar-item:text-accent-foreground ps-6 text-xs tracking-widest;
-  }
-
-  .pk-menubar-sub-trigger {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-sub-content {
@@ -2738,10 +2695,6 @@
     @apply flex-1 text-left [&>svg]:me-1.5 [&>svg]:inline-block [&>svg]:align-[-0.125em];
   }
 
-  .pk-select-trigger-icon {
-    @apply text-muted-foreground size-4;
-  }
-
   /* The plain trigger of a settings row: no edge and no fill at rest, the value at the end edge
      in the row's ink, the hover wash under it as on a ghost button. The wash hangs over the row's
      edges by its padding, so what is seen at rest, the words and the arrows, stands on them. */
@@ -2773,7 +2726,6 @@
     @apply scroll-py-6;
   }
 
-
   .pk-select-label {
     @apply text-muted-foreground px-1.5 py-1 text-xs;
   }
@@ -2783,14 +2735,8 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-base md:text-sm [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2;
   }
 
-
   .pk-select-group {
     @apply scroll-my-1 p-1;
-  }
-
-
-  .pk-select-separator {
-    @apply bg-border -mx-1 my-1 h-px;
   }
 
   /* The arrows span the popup's inner width (inset-x-0, inside the 1px transparent border) and are
@@ -2835,7 +2781,7 @@
     transition-property: translate, filter;
   }
 
-  .pk-sheet-close {
+  :is(.pk-sheet-close, .pk-floating-panel-close) {
     @apply absolute top-3 right-3;
   }
 
@@ -2867,10 +2813,6 @@
 
   .pk-sheet-title {
     @apply text-pretty wrap-break-word text-foreground font-heading text-base leading-normal font-medium;
-  }
-
-  .pk-sheet-description {
-    @apply text-muted-foreground text-sm;
   }
 
   /* MARK: Sidebar */
@@ -3469,7 +3411,6 @@
     @apply inline-flex items-center gap-1.5 rounded-md shadow-8 px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm;
   }
 
-
   .pk-hinted {
     @apply rounded-sm outline-none;
   }
@@ -3636,7 +3577,6 @@
     @apply *:data-[slot=bubble-content]:bg-background *:data-[slot=bubble-content]:border-border *:data-[slot=bubble-content]:text-destructive [&>[data-slot=bubble-content]:is(button,a):hover]:bg-muted;
   }
 
-
   .pk-bubble-reactions {
     @apply rounded-full ring-3 ring-card bg-muted shrink-0 gap-1 px-1.5 py-0.5 has-[button]:p-0 text-sm;
   }
@@ -3773,10 +3713,6 @@
 
   .pk-questionnaire-title {
     @apply text-base leading-snug font-medium [&:not(:has(~[data-slot=questionnaire-description]))]:mb-4;
-  }
-
-  .pk-questionnaire-description {
-    @apply text-muted-foreground text-sm;
   }
 
   .pk-questionnaire-choices {
@@ -4159,11 +4095,7 @@
     @apply gap-2.5 group-data-[align=end]/message:*:data-slot:self-end;
   }
 
-  .pk-message-header {
-    @apply text-xs font-medium text-muted-foreground px-3 group-data-[has-ghost]/message:px-0;
-  }
-
-  .pk-message-footer {
+  :is(.pk-message-header, .pk-message-footer) {
     @apply text-xs font-medium text-muted-foreground px-3 group-data-[has-ghost]/message:px-0;
   }
 
@@ -4480,7 +4412,7 @@
     @apply bg-[linear-gradient(to_top,black,transparent)] inset-ring inset-ring-border;
   }
 
-  .pk-color-picker-area-thumb {
+  :is(.pk-color-picker-area-thumb, .pk-color-picker-hue-thumb) {
     @apply size-4 rounded-full border-2 border-picker-handle shadow-handle;
   }
 
@@ -4490,10 +4422,6 @@
 
   .pk-color-picker-hue-track {
     @apply h-3 rounded-full bg-[image:var(--picker-hue-gradient)] inset-ring inset-ring-border;
-  }
-
-  .pk-color-picker-hue-thumb {
-    @apply size-4 rounded-full border-2 border-picker-handle shadow-handle;
   }
 
   .pk-color-picker-input {
@@ -5074,7 +5002,7 @@
     transition: height var(--duration-press) var(--ease-out);
   }
 
-  .pk-prompt-input-microphone-meter-text {
+  :is(.pk-prompt-input-microphone-meter-text, .pk-permission-rule-meta, .pk-subagent-chip-tag, .pk-subagent-chip-meta, .pk-emoji-picker-footer-label) {
     @apply text-xs text-muted-foreground;
   }
 
@@ -5214,7 +5142,7 @@
     @apply text-sm font-medium;
   }
 
-  .pk-context-figures {
+  :is(.pk-context-figures, .pk-text-variant-muted, .pk-emoji-picker-empty) {
     @apply text-sm text-muted-foreground;
   }
 
@@ -5408,10 +5336,6 @@
     @apply inline-block max-w-full wrap-anywhere;
   }
 
-  .pk-permission-rule-meta {
-    @apply text-xs text-muted-foreground;
-  }
-
   .pk-permission-rule-actions {
     @apply gap-1;
   }
@@ -5502,10 +5426,6 @@
     @apply max-w-3/5 shrink-0 font-medium;
   }
 
-  .pk-subagent-chip-tag {
-    @apply text-xs text-muted-foreground;
-  }
-
   /* In a narrow chip a description beside the name would be cut to a stub ("Readi…"): it goes
      under the name instead, after the status, indented past the avatar (size-5 + gap-2). */
   .pk-subagent-chip-description {
@@ -5513,9 +5433,6 @@
   }
 
   /* Figures before the status (a duration, a cost): the row's trailing meta. */
-  .pk-subagent-chip-meta {
-    @apply text-xs text-muted-foreground;
-  }
 
   /* The status at the chip's end: a mark and a word. */
   .pk-subagent-chip-status {
@@ -6760,10 +6677,6 @@
     @apply bg-popover text-popover-foreground h-(--container-md) max-h-[calc(100dvh-(--spacing(8)))] min-h-48 w-96 max-w-[calc(100vw-(--spacing(8)))] min-w-72 overflow-hidden rounded-xl border border-transparent ring-1 ring-foreground/10 text-sm shadow-28 dark:shadow-64 data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none;
   }
 
-  .pk-floating-panel-close {
-    @apply absolute top-3 right-3;
-  }
-
   /* One surface, as a dialog: no rule under the header, no band or rule at the footer. */
   .pk-floating-panel-header {
     @apply gap-0.5 px-4 pt-4 in-[[data-slot=floating-panel-content][data-has-close]]:pr-11;
@@ -6899,7 +6812,7 @@
   }
 
   /* MARK: Meta Line */
-  .pk-meta-line {
+  :is(.pk-meta-line, .pk-timeline-time, .pk-stepper-description) {
     @apply text-muted-foreground text-xs;
   }
 
@@ -7200,10 +7113,6 @@
 
   .pk-timeline-title {
     @apply font-medium;
-  }
-
-  .pk-timeline-time {
-    @apply text-muted-foreground text-xs;
   }
 
   .pk-timeline-description {
@@ -7567,10 +7476,6 @@
 
   .pk-stepper-item[data-status='upcoming'] .pk-stepper-title {
     @apply text-muted-foreground font-normal;
-  }
-
-  .pk-stepper-description {
-    @apply text-muted-foreground text-xs;
   }
 
   /* The line to the next step: across in a row, down in a column. Done steps draw it in ink. */
@@ -7965,10 +7870,6 @@
     @apply text-sm leading-none font-medium;
   }
 
-  .pk-text-variant-muted {
-    @apply text-sm text-muted-foreground;
-  }
-
   .pk-text-variant-caption {
     @apply text-xs leading-snug text-muted-foreground;
   }
@@ -8090,7 +7991,7 @@
     @apply rounded-lg border border-border text-sm text-foreground dark:bg-input-fill/30;
   }
 
-  .pk-diff-header {
+  :is(.pk-diff-header, .pk-log-view-header, .pk-html-preview-header) {
     @apply gap-2 border-b px-3 py-2 text-muted-foreground;
   }
 
@@ -8187,15 +8088,11 @@
   /* MARK: Log View */
   /* The code-block surface, dense: 12px lines on a fixed 20px rhythm, so an unwrapped log needs
      no measuring. Earlier lines are muted; the line a running job is on can stand out in ink. */
-  .pk-log-view {
+  :is(.pk-log-view, .pk-html-preview) {
     @apply rounded-lg border border-border text-foreground dark:bg-input-fill/30;
   }
 
-  .pk-log-view-header {
-    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
-  }
-
-  .pk-log-view-title {
+  :is(.pk-log-view-title, .pk-html-preview-title) {
     @apply text-sm font-medium text-foreground;
   }
 
@@ -8358,17 +8255,6 @@
   }
 
   /* MARK: Html Preview */
-  .pk-html-preview {
-    @apply rounded-lg border border-border text-foreground dark:bg-input-fill/30;
-  }
-
-  .pk-html-preview-header {
-    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
-  }
-
-  .pk-html-preview-title {
-    @apply text-sm font-medium text-foreground;
-  }
 
   .pk-html-preview-actions {
     @apply -my-1 -me-1.5 gap-1;
@@ -8471,16 +8357,9 @@
   }
 
   .pk-emoji-picker-loading,
-  .pk-emoji-picker-empty {
-    @apply text-sm text-muted-foreground;
-  }
 
   .pk-emoji-picker-footer {
     @apply min-h-11 gap-2 border-t p-2;
-  }
-
-  .pk-emoji-picker-footer-label {
-    @apply text-xs text-muted-foreground;
   }
 
   .pk-emoji-picker-skin-tone {
