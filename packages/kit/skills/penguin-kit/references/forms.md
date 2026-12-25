@@ -251,6 +251,10 @@ Use `variant="code"` for a prompt, a rule file or JSON: small text, every letter
 <Textarea variant="code" aria-label="Allowed commands" />
 ```
 
+### Small
+
+Use `size="sm"` in the cell of a table: small text, as high as one line until there is more. This differs from shadcn/ui.
+
 ## Number Input
 
 A number box with minus and plus buttons, keyboard stepping and an optional unit.

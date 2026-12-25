@@ -131,6 +131,8 @@ Use `ItemGroup` to group related items together. This differs from shadcn/ui: di
 
 `variant="outline"` puts one frame round the list and a rule between its rows, for a section’s list or for the names a dialog lists. With a `max-h-*` class, a long list scrolls inside the frame.
 
+`variant="muted"` is a frame on a quiet ground, for what a delete or a change takes along.
+
 Set `flush` on a list without a frame that stands under a heading or a text. The rows’ words and icons then stand on that edge, and the ground under the pointer reaches out past it. Leave it off for `outline` and `muted` Items, whose own edge stands under the heading, and for a group with a border.
 
 Directly in a card a list stands on the text’s edge without it.
@@ -325,6 +327,12 @@ import { Badge } from "@prismshadow/penguin-kit"
 ```tsx
 <Badge variant="secondary">Badge</Badge>
 ```
+
+### Size
+
+`sm` fits in a dense row. `lg` holds a button at its end, for a filter that can be taken away: put an `icon-xs` ghost button last in it, and the badge makes it round.
+
+`shape="circle"` is for one or two digits, such as a day. This differs from shadcn/ui.
 
 ## Corner Mark
 
@@ -910,6 +918,25 @@ import { UsersIcon } from "lucide-react"
 A figure alone does not say what it counts. Give it a `label`: it shows in a tooltip, and a screen reader reads it after the figure.
 
 For several facts on one line, use [Meta Line](data-display.md#meta-line).
+
+## Icon Tile
+
+The small square that an icon or a maker’s mark stands on, before a name.
+
+- Exports: `IconTile`
+- Full page, every example's source inline: `/docs/components/icon-tile.md` on the kit site
+
+### Usage
+
+```tsx
+import { IconTile } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<IconTile size={28}>
+  <BlocksIcon />
+</IconTile>
+```
 
 ## App Icon
 
