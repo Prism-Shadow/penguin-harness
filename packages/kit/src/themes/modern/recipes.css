@@ -1,0 +1,18 @@
+/**
+ * What Frost says beside its values: the ground of the window and of the floating dock.
+ */
+:root[data-theme-base="modern"] {
+  /* MiSans has its own weights; a made-up bold is never drawn. */
+  font-synthesis-weight: none;
+}
+:root[data-theme-base="modern"] .ui-shell {
+  background-color: var(--ui-shell-field);
+}
+:root[data-theme-base="modern"] .ui-shell > [data-slot="dock"] {
+  margin: var(--ui-shell-gap);
+  border-radius: var(--ui-shell-radius);
+  border-color: transparent;
+  background-color: var(--ui-shell-main-bg);
+  box-shadow: var(--ui-shell-shadow);
+  overflow: clip;
+}

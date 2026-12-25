@@ -358,26 +358,4 @@ function SortableItemHandle({
   )
 }
 
-/**
- * The line where a dragged row would land, for a list whose rows keep their places during a drag
- * (rows that carry data to another list, a table). Put it in the row it stands beside, which is
- * `relative`: on its upper or lower edge. A list with a gap between its rows moves it into the
- * middle of the gap with a class such as `-top-2.5`.
- */
-function SortableDropLine({ className, edge, ...props }: React.ComponentProps<"span"> & { edge: "above" | "below" }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-slot="sortable-drop-line"
-      data-edge={edge}
-      className={cn(
-        "pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-primary",
-        edge === "above" ? "-top-px" : "-bottom-px",
-        className
-      )}
-      {...props}
-    />
-  )
-}
-
-export { SortableList, SortableItem, SortableItemLabel, SortableItemHandle, SortableDropLine }
+export { SortableList, SortableItem, SortableItemLabel, SortableItemHandle }

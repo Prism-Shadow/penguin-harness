@@ -1,9 +1,9 @@
 {
   "library/agent": {
     "box": 3,
-    "frame": 17,
+    "frame": 9,
     "reach": 3,
-    "resized": 5,
+    "resized": 2,
     "size": 2,
     "twin": 1
   },
@@ -32,14 +32,13 @@
     "twin": 1
   },
   "library/plugin": {
-    "box": 8,
+    "box": 4,
     "forced": 1,
-    "frame": 7,
-    "reach": 6,
-    "resized": 6,
+    "frame": 5,
+    "reach": 4,
+    "resized": 3,
     "size": 3,
-    "svg": 1,
-    "twin": 2
+    "twin": 1
   },
   "library/session": {
     "box": 1,
@@ -54,7 +53,7 @@
     "twin": 3
   },
   "library/setting": {
-    "box": 3,
+    "box": 2,
     "excused-box": 9,
     "excused-color": 1,
     "excused-frame": 3,
@@ -176,7 +175,7 @@
     "width": 4
   },
   "packages/web": {
-    "box": 11,
+    "box": 10,
     "color": 8,
     "css": 11,
     "excused-css": 52,

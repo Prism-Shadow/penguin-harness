@@ -9,7 +9,7 @@ import {
   OWN_FONT_KINDS,
   ownFontFace,
   type OwnFonts,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 
 export function syncOwnFonts(doc: Document, fonts: OwnFonts): void {
   const css = OWN_FONT_KINDS.map((kind) => {

@@ -27,10 +27,9 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
     pinnedGroups,
     workspaceGroupCounts,
     orderedWorkspaceGroups,
-    workspaceGroupSequence,
     searching,
     filterRows,
-    groupDragProps,
+    canDragGroups,
     machineNameOf,
     groupBody,
     rowsFrom,
@@ -65,7 +64,6 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
         group.fullPath !== null
           ? nameOnMachine(group.fullPath, machineNameOf(group.machineId))
           : null;
-      const { header, dropEdge } = groupDragProps(group.key, workspaceGroupSequence);
       /** This group's exact server share (per-Workspace fold) and its fetch fan-out. */
       const counts = workspaceGroupCounts.get(group.key);
       // A workspace group can span Agents: opening it whole asks the Agents whose share of THIS
@@ -85,8 +83,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
             title: qualifiedPath,
             agent: null,
             pinned: pinnedGroups.has(group.key),
-            draggable: header.draggable === true,
-            dropEdge,
+            movable: canDragGroups,
             menuLabel: S.chat.workspaceMenu,
             body: collapsed
               ? null

@@ -1,4 +1,10 @@
-import { formatMonthDay, formatRelativeDays, localYmd } from "@prismshadow/penguin-web/internal";
+import {
+  formatDateTime,
+  formatMonthDay,
+  formatRelativeDays,
+  formatYearMonthDay,
+  localYmd,
+} from "@prismshadow/penguin-web/internal";
 
 /**
  * A memory's date as the rest of the app writes one: today / yesterday when recent, otherwise the
@@ -31,4 +37,17 @@ export function memoryDate(
     return formatRelativeDays(new Date(y, m - 1, d).toISOString(), locale);
   }
   return formatMonthDay(ymd, locale);
+}
+
+/** The same date in full, for the hint on it: with its time where one is known. */
+export function memoryDateInFull(
+  row: { updatedAt?: string; modifiedAt?: string },
+  locale: "zh" | "en",
+): string | undefined {
+  if (row.updatedAt !== undefined) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(row.updatedAt)
+      ? formatYearMonthDay(row.updatedAt, locale)
+      : formatDateTime(row.updatedAt);
+  }
+  return row.modifiedAt === undefined ? undefined : formatDateTime(row.modifiedAt);
 }

@@ -26,7 +26,7 @@ import {
   prefersReducedMotion,
   timingOf,
 } from "@prismshadow/penguin-kit";
-import { layer } from "@prismshadow/penguin-ui";
+import { layer } from "@prismshadow/penguin-kit/themes";
 
 import { glideGroups, groupsWillMove } from "./gliding-groups";
 import { makeWay, meets } from "./make-way";

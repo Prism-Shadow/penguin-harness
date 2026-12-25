@@ -10,7 +10,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import { PageBar, PageOverlays, PageOverlaysProvider, useIsMobile } from "@prismshadow/penguin-kit";
-import { layer } from "@prismshadow/penguin-ui";
+import { layer } from "@prismshadow/penguin-kit/themes";
 import {
   DockAppEdge,
   useDockBounds,

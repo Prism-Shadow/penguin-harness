@@ -34,9 +34,9 @@ import {
   FileUpload,
   FileUploadTrigger,
   Spinner,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { UploadIcon } from "lucide-react";
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -107,7 +107,7 @@ export function TraceImportCard() {
             setOpen(true);
           }}
           onFileReject={(_file, reason) =>
-            toastError(reason === "size" ? S.settings.importTraceTooLarge : S.common.unknownError)
+            toast.error(reason === "size" ? S.settings.importTraceTooLarge : S.common.unknownError)
           }
         >
           <FileUploadTrigger
@@ -183,7 +183,7 @@ function ImportDialog({ file, open, onClose }: { file: File; open: boolean; onCl
       // Only the open Project's conversation list is on screen; refresh it so the imported
       // Session is there, and let the toast name the destination either way.
       if (projectId === currentProject?.projectId) await sessions?.reload();
-      toastSuccess(S.settings.importTraceDone(target));
+      toast.success(S.settings.importTraceDone(target));
       onClose();
     } catch (e: unknown) {
       // Transient action failure → toast (the app's one notification rule); the dialog stays, so

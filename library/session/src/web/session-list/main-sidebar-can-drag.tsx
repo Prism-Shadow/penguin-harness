@@ -29,7 +29,7 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
 
   /**
    * Whether a pointer that can drag is present (the outline rail's HOVER_QUERY idiom).
-   * HTML5 drag-and-drop never fires from touch, and the sort mode is one GLOBAL
+   * A finger on the list scrolls it, and the sort mode is one GLOBAL
    * preference: offering 手动排序 in the mobile drawer would freeze that list in an
    * order the phone has no gesture to change — and flip the desktop too. The option is
    * hidden there; an already-stored "manual" degrades to recency on such a device.
@@ -41,12 +41,6 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
-  /** Row being dragged (manual sort only) and the current drop hint (target row + which edge). */
-  const [dragSession, setDragSession] = useState<{ scope: string; id: string } | null>(null);
-  const [dropHint, setDropHint] = useState<{ id: string; after: boolean } | null>(null);
-  /** Group header being dragged (its key) and the current group drop hint (target group + which edge). */
-  const [dragGroup, setDragGroup] = useState<string | null>(null);
-  const [groupDropHint, setGroupDropHint] = useState<{ key: string; after: boolean } | null>(null);
   /** Lists with a fetch in flight, by list key (a group's, or time mode's): the reveal row disables and reads "loading". */
   const [pendingLoads, setPendingLoads] = useState<ReadonlySet<string>>(new Set());
   /** The lists opened to their end by their reveal row, by list key; the others show their first page (revealPlan). */
@@ -85,14 +79,6 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     ...scope,
     canDrag,
     setCanDrag,
-    dragSession,
-    setDragSession,
-    dropHint,
-    setDropHint,
-    dragGroup,
-    setDragGroup,
-    groupDropHint,
-    setGroupDropHint,
     pendingLoads,
     setPendingLoads,
     openLists,

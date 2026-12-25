@@ -19,7 +19,7 @@
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { layer } from "@prismshadow/penguin-ui";
+import { layer } from "@prismshadow/penguin-kit/themes";
 import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { askForPages } from "../src/lib/page-asked";
 import { usePageArrival } from "../src/lib/page-focus";

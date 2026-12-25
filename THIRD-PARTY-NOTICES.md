@@ -4,17 +4,17 @@ PenguinHarness itself is licensed under Apache-2.0 (see [LICENSE](LICENSE)). Som
 release artifacts** additionally bundle third-party programs and files, which keep their own
 licenses. This file records those, and how to obtain their source.
 
-The MiSans font files committed to this repository under `packages/ui/src/fonts/misans/` are not
-covered by its Apache-2.0 license; like every other work listed here, they keep their own. The
-programs below are downloaded by the release workflow (`.github/workflows/release.yml`) and placed
-alongside the application inside the release archives. The fonts are part of the built web assets:
-the build takes the MiSans files from this repository and copies every other font out of an npm
-dependency. The web assets ship wherever the Web App does, and that includes npm:
-`@prismshadow/penguin-cli` depends on `@prismshadow/penguin-server`, whose package carries them as
-`web-dist/`. Installing from npm therefore bundles the fonts, but none of those programs. The UI
-package, `@prismshadow/penguin-ui`, carries the same font files on npm too: KaTeX's in
-`dist/assets/` beside its stylesheet, the others in `dist/fonts/` for its optional `fonts.css`,
-each with its licence text in a `LICENSES/` directory beside it.
+The MiSans font files committed to this repository under `packages/kit/src/fonts/misans/` and
+`packages/ui/src/fonts/misans/` are not covered by its Apache-2.0 license; like every other work
+listed here, they keep their own. The programs below are downloaded by the release workflow
+(`.github/workflows/release.yml`) and placed alongside the application inside the release archives.
+The fonts are part of the built web assets: the build takes the MiSans files from this repository
+and copies every other font out of an npm dependency. The web assets ship wherever the Web App does,
+and that includes npm: `@prismshadow/penguin-cli` depends on `@prismshadow/penguin-server`, whose
+package carries them as `web-dist/`. Installing from npm therefore bundles the fonts, but none of
+those programs. The UI package, `@prismshadow/penguin-ui`, carries the same font files on npm too:
+KaTeX's in `dist/assets/` beside its stylesheet, the others in `dist/fonts/` for its optional
+`fonts.css`, each with its licence text in a `LICENSES/` directory beside it.
 
 What earns an entry is a third-party work redistributed **as its own file**, or third-party code
 **adapted into this repository's own source**, whose license asks for its notice to go with every
@@ -135,7 +135,7 @@ Mona Sans Variable, latin and latin-ext. The web build copies the files unmodifi
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/mona-sans.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/mona-sans.txt`.
+`packages/kit/src/fonts/LICENSES/mona-sans.txt`.
 
 Source: <https://fontsource.org/fonts/mona-sans> — the `@fontsource-variable/mona-sans` version
 resolved in `pnpm-lock.yaml`.
@@ -150,7 +150,7 @@ JetBrains Mono Variable, latin and latin-ext. The web build copies the files unm
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/jetbrains-mono.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/jetbrains-mono.txt`.
+`packages/kit/src/fonts/LICENSES/jetbrains-mono.txt`.
 
 Source: <https://fontsource.org/fonts/jetbrains-mono> — the `@fontsource-variable/jetbrains-mono`
 version resolved in `pnpm-lock.yaml`.
@@ -165,7 +165,7 @@ IBM Plex Sans Variable, latin and latin-ext. The web build copies the files unmo
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/ibm-plex-sans.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/ibm-plex-sans.txt`.
+`packages/kit/src/fonts/LICENSES/ibm-plex-sans.txt`.
 
 Source: <https://fontsource.org/fonts/ibm-plex-sans> — the `@fontsource-variable/ibm-plex-sans`
 version resolved in `pnpm-lock.yaml`.
@@ -180,7 +180,7 @@ unmodified out of the `@fontsource/ibm-plex-sans-condensed` npm package.
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/ibm-plex-sans-condensed.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/ibm-plex-sans-condensed.txt`.
+`packages/kit/src/fonts/LICENSES/ibm-plex-sans-condensed.txt`.
 
 Source: <https://fontsource.org/fonts/ibm-plex-sans-condensed> — the
 `@fontsource/ibm-plex-sans-condensed` version resolved in `pnpm-lock.yaml`.
@@ -195,7 +195,7 @@ build copies the files unmodified out of the `@fontsource-variable/noto-sans-sc`
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/noto-sans-sc.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/noto-sans-sc.txt`.
+`packages/kit/src/fonts/LICENSES/noto-sans-sc.txt`.
 
 Source: <https://fontsource.org/fonts/noto-sans-sc> — the `@fontsource-variable/noto-sans-sc`
 version resolved in `pnpm-lock.yaml`.
@@ -204,7 +204,7 @@ version resolved in `pnpm-lock.yaml`.
 
 Present wherever the Web App ships: every release archive, the desktop application, the assets the
 server serves, and the npm server package's `web-dist/`. The files are also committed to this
-repository, under `packages/ui/src/fonts/misans/`.
+repository, under `packages/kit/src/fonts/misans/` and `packages/ui/src/fonts/misans/`.
 
 [MiSans](https://hyperos.mi.com/font/) is a typeface licensed by Xiaomi Inc. (小米科技有限责任公司).
 The Frost theme sets its Latin and Chinese text in MiSans Regular (400) and Medium (500), and only a
@@ -224,7 +224,7 @@ Copyright © 2020-2025 Beijing Xiaomi Mobile Software Co.,Ltd. All Rights Reserv
 **License: MiSans Font Intellectual Property License Agreement (MiSans 字体知识产权许可协议).** The
 full text, in Chinese and English, ships beside the fonts in every build as
 `fonts-licenses/misans.txt`, so every copy keeps both the copyright notice and the Agreement
-(condition 4). The canonical copy of the text is `packages/ui/src/fonts/LICENSES/misans.txt`,
+(condition 4). The canonical copy of the text is `packages/kit/src/fonts/LICENSES/misans.txt`,
 transcribed from the licensor's PDF; the text below repeats it, and the two must be updated
 together.
 
