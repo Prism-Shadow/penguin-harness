@@ -119,8 +119,8 @@ function SubagentTreeItem({
 }
 
 // The status is a column of one width on every row (empty when done), so the figures before it
-// share one right edge. When the row is short of room the tag goes first (whole), then the name
-// truncates; the figures and the status never give way.
+// share one right edge. When the row is short of room the description is cut first, then the tag
+// goes (whole), then the name truncates; the figures and the status never give way.
 /**
  * The agent's row: SubagentChip's parts (avatar, name, tag, description), then `SubagentTreeMeta`,
  * then the status at the end as a mark and a word (nothing when it is done). `statusLabel` replaces

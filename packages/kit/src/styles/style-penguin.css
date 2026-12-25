@@ -5318,6 +5318,11 @@
     @apply max-w-none shrink;
   }
 
+  /* What the agent does takes the room the name leaves, so only it is cut, at its end. */
+  .pk-subagent-tree-row .pk-subagent-chip-description {
+    @apply grow basis-0;
+  }
+
   /* Figures and the status sit at the row's end: whichever comes first takes the free space. */
   .pk-subagent-tree-meta {
     @apply ms-auto ps-2 text-end text-xs text-muted-foreground;

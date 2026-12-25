@@ -12,7 +12,7 @@ import {
   SubagentTreeMeta,
   SubagentTreeRow,
 } from "../src/components/subagent-tree"
-import { SubagentChip, SubagentChipMeta } from "../src/components/subagent-chip"
+import { SubagentChip, SubagentChipDescription, SubagentChipMeta, SubagentChipName } from "../src/components/subagent-chip"
 import { Status, StatusIcon } from "../src/components/status"
 import { TreeGroup } from "../src/components/tree"
 
@@ -130,6 +130,31 @@ describe("SubagentTree", () => {
     // Done shows nothing, and is still read out.
     expect(items[2].querySelector('[data-slot="subagent-tree-status"] svg')).toBeNull()
     expect(items[2].textContent).toContain("B, Completed")
+  })
+
+  it("stays open with no chevron, so pressing a parent only selects it", () => {
+    const onValueChange = vi.fn()
+    const el = render(
+      <SubagentTree onValueChange={onValueChange}>
+        <SubagentTreeItem value="lead" branch={false}>
+          <SubagentTreeRow>
+            <SubagentChipName>Lead</SubagentChipName>
+            <SubagentChipDescription>Plan the trip</SubagentChipDescription>
+          </SubagentTreeRow>
+          <TreeGroup open>
+            <SubagentTreeItem value="fixer">
+              <SubagentTreeRow>Fixer</SubagentTreeRow>
+            </SubagentTreeItem>
+          </TreeGroup>
+        </SubagentTreeItem>
+      </SubagentTree>
+    )
+    const lead = el.querySelector<HTMLElement>('[role="treeitem"]')!
+    expect(lead.hasAttribute("aria-expanded")).toBe(false)
+    expect(lead.querySelector(".lucide-chevron-right")).toBeNull()
+    act(() => el.querySelector<HTMLElement>('[data-slot="subagent-tree-row"]')!.click())
+    expect(onValueChange).toHaveBeenCalledWith("lead")
+    expect(el.querySelectorAll('[role="treeitem"]')).toHaveLength(2)
   })
 
   it("drills in: Enter on a row selects that agent", () => {

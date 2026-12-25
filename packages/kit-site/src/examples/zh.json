@@ -2822,5 +2822,11 @@
  "Mara": "Mara",
  "The build machine is offline": "构建机器已离线",
  "Build machine": "构建机器",
- "3 files changed.": "改动了 3 个文件。"
+ "3 files changed.": "改动了 3 个文件。",
+ "Find where the tide tables come from": "查找潮汐表的数据来源",
+ "1m 4s": "1m 4s",
+ "Load the harbour map in layers": "把港口地图改成分层加载",
+ "42s": "42s",
+ "Correct the reading of buoy 4": "修正 4 号浮标的读数",
+ "18s": "18s"
 }

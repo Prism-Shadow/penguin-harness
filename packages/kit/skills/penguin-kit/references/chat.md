@@ -1130,7 +1130,7 @@ import {
 SubagentTree
 └── SubagentTreeItem
     ├── SubagentTreeRow
-    │   ├── SubagentChipAvatar, SubagentChipName, SubagentChipTag
+    │   ├── SubagentChipAvatar, SubagentChipName, SubagentChipTag, SubagentChipDescription
     │   └── SubagentTreeMeta
     └── TreeGroup
         └── SubagentTreeItem
