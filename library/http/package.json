@@ -183,6 +183,7 @@
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "hono": "4.13.24",
     "fflate": "^0.8.3"
   },

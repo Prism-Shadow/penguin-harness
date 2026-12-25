@@ -83,7 +83,7 @@ import {
 import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { Users, UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
@@ -249,7 +249,6 @@ import {
   Admin,
   Auth,
   AuthSessions,
-  Users,
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";

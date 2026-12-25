@@ -18,7 +18,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-principal";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";

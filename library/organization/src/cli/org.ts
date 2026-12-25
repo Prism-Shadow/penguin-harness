@@ -80,7 +80,7 @@ import {
 } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { formatUsd, renderTable } from "@prismshadow/penguin-library-cli/table";
-import type { UserInfo } from "@prismshadow/penguin-library-auth";
+import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import { dim, getSessionInfo } from "@prismshadow/penguin-library-session/cli";
 import type { OrgMessages } from "./org.messages.js";
 

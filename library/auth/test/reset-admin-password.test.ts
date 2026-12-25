@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "../src/password.js";
 import { ADMIN_USER_ID } from "../src/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { UsersRepo } from "../src/repos/users.js";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { initialAdminPasswordPath } from "../src/initial-password.js";
 import { serverLockPath } from "@prismshadow/penguin-library-cli/server-lock";

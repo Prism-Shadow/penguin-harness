@@ -23,13 +23,14 @@
  * preview-target resolver — arrive as injected ports on {@link MeRouteDeps}, wired by that
  * component: this package cannot depend on theirs.
  */
-import type { Auth, UserInfo, Users } from "./auth.js";
+import type { Auth } from "./auth.js";
+import { toUserInfo } from "@prismshadow/penguin-library-principal";
+import type { UserInfo, Users } from "@prismshadow/penguin-library-principal";
 import type { BackgroundImageStore, DraftWrite, UserDraftsStore } from "./account-data.js";
 import { Hono } from "hono";
 import { setCookie } from "hono/cookie";
 import { createHash } from "node:crypto";
 import { AVATAR_MAX_CHARS } from "@prismshadow/penguin-library-http/avatar-limits";
-import { toUserInfo } from "./service.js";
 import { cookieOptions, sessionCookieName } from "./middleware.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { badRequest, readJson, requireString } from "@prismshadow/penguin-library-http/validate";

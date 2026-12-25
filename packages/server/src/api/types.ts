@@ -436,7 +436,7 @@ export type {
   AgentDeletionResponse,
   PluginUpdateRef,
 } from "@prismshadow/penguin-library-agent/types";
-import type { UserInfo } from "@prismshadow/penguin-library-auth";
+import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import type {
   BrowserBackend,
   BrowserExtensionRecord,

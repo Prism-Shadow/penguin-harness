@@ -7,7 +7,7 @@
  * channel lookup over its own channel hub and the user channel key, and calls the factory.
  */
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,

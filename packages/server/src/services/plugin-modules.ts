@@ -25,7 +25,7 @@ import type {
   PluginModuleRequests,
 } from "@prismshadow/penguin-library-setting";
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
-import type { Users } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-principal";
 
 export * from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 
