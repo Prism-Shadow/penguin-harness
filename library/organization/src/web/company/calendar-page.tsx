@@ -52,8 +52,8 @@ import {
   Button,
   ButtonGroup,
   Card,
-  Item,
   ItemActions,
+  ItemButton,
   ItemContent,
   ItemDescription,
   ItemGroup,
@@ -683,10 +683,9 @@ export function CalendarPage() {
                         const Mark = i.outcome !== null ? OUTCOME_ICON[i.outcome] : null;
                         const struck = !i.event.enabled || i.event.paused === true;
                         return (
-                          <Item
+                          <ItemButton
                             key={i.key}
                             size="sm"
-                            render={<button type="button" />}
                             aria-label={eventSummary(i)}
                             onClick={() => {
                               close();
@@ -714,7 +713,7 @@ export function CalendarPage() {
                                 <Mark aria-hidden className={OUTCOME_INK[i.outcome]} />
                               </ItemActions>
                             )}
-                          </Item>
+                          </ItemButton>
                         );
                       })
                     }

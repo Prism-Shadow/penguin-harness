@@ -413,6 +413,12 @@ describe("the calendar event dialog", () => {
     );
   });
 
+  it("takes nothing more while it is written: a write that lands closes the form", async () => {
+    await open({ busy: true });
+    expect(field(en.common.name).closest("[inert]")).not.toBeNull();
+    expect(button(en.common.saving).disabled).toBe(true);
+  });
+
   const WORKDAYS: OrgCalendarItem = {
     agentId: "writer",
     name: "standup",

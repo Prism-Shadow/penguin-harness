@@ -33,6 +33,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Spinner,
   Switch,
   Textarea,
   useFormDraft,
@@ -208,7 +209,8 @@ export function CalendarEventDialog({
               <AlertDescription>{S.company.calendar.pausedNote}</AlertDescription>
             </Alert>
           )}
-          <FieldGroup id={id("fields")}>
+          {/* While it is written nothing can be typed: a write that lands closes the form. */}
+          <FieldGroup id={id("fields")} inert={busy}>
             <Field data-invalid={errors.title ? true : undefined}>
               <FieldLabel htmlFor={id("title")}>{S.common.name}</FieldLabel>
               <Input
@@ -339,7 +341,8 @@ export function CalendarEventDialog({
             {S.common.cancel}
           </Button>
           <Button disabled={busy} onClick={save}>
-            {draft.editing !== null ? S.common.save : S.common.create}
+            {busy && <Spinner />}
+            {busy ? S.common.saving : draft.editing !== null ? S.common.save : S.common.create}
           </Button>
         </DialogFooter>
       </DialogContent>
