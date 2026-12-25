@@ -6434,6 +6434,21 @@
     @apply gap-x-3 text-4xl leading-10 @max-3xs/stat:text-3xl;
   }
 
+  /* The action stands on the label's line and leaves the value the whole width, so what is under
+     that line stays where it is while the stat widens or narrows. A narrow stat (a phone) has the
+     action under everything else. */
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-label] {
+    @apply self-center @max-[31rem]/stat:col-span-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-value] {
+    @apply col-span-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-action] {
+    @apply row-span-1 flex-wrap gap-2 @max-[31rem]/stat:order-last @max-[31rem]/stat:col-span-full @max-[31rem]/stat:col-start-1 @max-[31rem]/stat:row-start-auto @max-[31rem]/stat:mt-3;
+  }
+
   .pk-stat-unit {
     @apply text-muted-foreground font-sans text-sm font-normal;
   }
