@@ -50,7 +50,8 @@ test("the examples of a dialog stand with their drawings", async ({ page }) => {
     if (/\/drawings-.*\.js/.test(request.url())) scripts.push(request.url());
   });
   await page.goto("/chat/new");
-  await expect(page.getByRole("textbox").first()).toBeVisible();
+  // Somebody new is asked for a model first.
+  await page.getByRole("dialog").getByRole("button", { name: "稍后", exact: true }).click();
   await expect.poll(() => scripts.length).toBe(1);
   await page.waitForLoadState("networkidle");
   await page.locator('a[href="/agents"]').first().click();
