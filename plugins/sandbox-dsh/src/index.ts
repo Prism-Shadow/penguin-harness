@@ -237,14 +237,32 @@ export async function loadDshAdaptor(host: DshLoadHost = {}): Promise<SandboxPro
         mode: policy.mode,
         workspaceRoot: policy.workspaceRoot,
       });
+      const env = dshRunnerEnv(confined.argv, process.execPath, platform);
       return {
         argv: confined.argv,
+        ...(env !== undefined ? { env } : {}),
         enforcement: confined.enforcement,
         denialSignatures: confined.denialSignatures,
         runnerFailureRules: confined.runnerFailureRules,
       };
     },
   };
+}
+
+/**
+ * When DSH wraps a command with this process's own executable (as its Windows ACL runner
+ * does), an Electron host's `process.execPath` runs a script only with `ELECTRON_RUN_AS_NODE=1`.
+ */
+export function dshRunnerEnv(
+  confinedArgv: readonly string[],
+  execPath: string = process.execPath,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, string> | undefined {
+  const runner = confinedArgv[0];
+  if (runner === undefined) return undefined;
+  const same =
+    platform === "win32" ? runner.toLowerCase() === execPath.toLowerCase() : runner === execPath;
+  return same ? { ELECTRON_RUN_AS_NODE: "1" } : undefined;
 }
 
 /**
