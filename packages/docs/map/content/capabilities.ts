@@ -564,7 +564,7 @@ const talk: MapNodeInput[] = [
       "Feishu, Telegram, QQ and WeChat. The last two can connect by QR code.",
     ),
     {
-      short: t("连接机器人", "Connect a bot"),
+      short: t("连接机器人", "Use a bot"),
       code: [
         at("library/messaging/src/feishu-connector.ts", "飞书与 Lark", "Feishu and Lark"),
         at("library/messaging/src/telegram-connector.ts", "Telegram", "Telegram"),
@@ -699,7 +699,7 @@ const setup: MapNodeInput[] = [
       "Say which commands must ask you first and which are refused. Off by default.",
     ),
     {
-      short: t("安全规则", "Safety rules"),
+      short: t("安全规则", "Rules"),
       more: t(
         "它比对话里的设置更优先：即使那里选了全部放行，碰到规则里的命令也会停下。",
         "It outranks the setting in a chat: even one that approves everything stops at a command on the list.",
@@ -1227,8 +1227,8 @@ const hands: MapNodeInput[] = [
     {
       short: t("工作文件夹", "Working folder"),
       more: t(
-        "开始对话前选好文件夹：资料放在那里，做出的文件也在那里。没想好可以不选，会给它一个临时的。对话开始后就不能换了。\n\nAI 也能动到文件夹以外的地方。要管得更严，请打开沙箱。",
-        "Choose the folder before the chat starts. Your material goes there, and so does what the AI makes. If you choose none, it gets a temporary one. It cannot be changed once the chat has begun.\n\nThe AI can also reach places outside the folder. To hold it tighter, switch on the sandbox.",
+        "开始对话前选好文件夹：资料放在那里，做出的文件也在那里。没想好可以不选，会给它一个临时的。对话开始后就不能换了。\n\nAI 也能动到文件夹以外的地方。要管得更严，可以由管理员打开沙箱。",
+        "Choose the folder before the chat starts. Your material goes there, and so does what the AI makes. If you choose none, it gets a temporary one. It cannot be changed once the chat has begun.\n\nThe AI can also reach places outside the folder. To hold it tighter, an admin can switch on the sandbox.",
       ),
       code: [
         at(
@@ -1562,7 +1562,7 @@ const hands: MapNodeInput[] = [
       "Part of the desktop app, with sign-ins apart from your usual browser.",
     ),
     {
-      short: t("自带浏览器", "Built in"),
+      short: t("桌面自带", "Built in"),
       code: [
         at(
           "packages/desktop/src/builtin-browser.ts",
@@ -1580,7 +1580,7 @@ const hands: MapNodeInput[] = [
       "With an extension the AI works in your Chrome, only in the tabs you give it.",
     ),
     {
-      short: t("你的 Chrome", "Your Chrome"),
+      short: t("你的 Chrome", "Chrome"),
       code: [
         at("packages/browser-extension", "Chrome 扩展", "The Chrome extension"),
         at(
@@ -1663,7 +1663,7 @@ const run: MapNodeInput[] = [
       "Enter the login, and PenguinHarness installs itself on the other computer.",
     ),
     {
-      short: t("自动装好", "Installs itself"),
+      short: t("自动装好", "Easy setup"),
       more: t(
         "装之前可以先检查那台电脑缺什么。它不用对外开放端口。",
         "You can check first what the other computer lacks. It does not have to open a port.",
@@ -1771,7 +1771,7 @@ const run: MapNodeInput[] = [
       "Ask the Agent in a sentence, or fill in the time and the task yourself.",
     ),
     {
-      short: t("说一句就行", "Just ask"),
+      short: t("一句话建", "Just ask"),
       code: [
         at(
           "library/session/src/web/schedules/schedule-ai-modal.tsx",
@@ -1794,7 +1794,7 @@ const run: MapNodeInput[] = [
       "Go on in the same chat, or start a new one each time.",
     ),
     {
-      short: t("接着聊或新开", "Same or new chat"),
+      short: t("接着聊或新开", "Same or new"),
       code: [
         at("library/session/src/schedule-file.ts", "任务文件的格式", "The format of a task's file"),
       ],
