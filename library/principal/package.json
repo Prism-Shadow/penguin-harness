@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-principal",
   "version": "0.2.23",
-  "description": "L1 principal identity and directory contracts: durable user records, lookup contracts, and public user view projection over Db.",
+  "description": "Durable user identity records, directory contract, and public user view projection over Db.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -24,10 +24,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./repos/users": {
-      "types": "./dist/repos/users.d.ts",
-      "import": "./dist/repos/users.js"
     }
   },
   "scripts": {

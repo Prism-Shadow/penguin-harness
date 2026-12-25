@@ -60,7 +60,6 @@
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-organization": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*",
-    "@prismshadow/penguin-library-principal": "workspace:*",
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-sandbox": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
@@ -72,6 +71,7 @@
     "hono": "4.13.24"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-principal": "workspace:*",
     "@types/node": "^24",
     "tsup": "^8",
     "typescript": "^5.9.3",

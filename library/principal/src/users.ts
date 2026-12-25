@@ -1,8 +1,5 @@
 /**
- * Principal directory contracts and public user projection for L1+.
- *
- * Extracted from `@prismshadow/penguin-library-auth` so durable identity records and lookup
- * contracts sit beside `@prismshadow/penguin-library-db` without authentication dependencies.
+ * Principal directory contract and public user projection over `@prismshadow/penguin-library-db`.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { UserRow } from "./repos/users.js";
@@ -20,16 +17,6 @@ export abstract class Users {
     patch: { displayName?: string | null; avatar?: string | null },
   ): void;
   abstract delete(userId: string): void;
-}
-
-/**
- * UserFinder: the narrow read contract route layers ask of the users store — who a session's user
- * id names. Avoids requiring the whole {@link Users} repository interface; {@link UsersRepo}
- * implements both.
- */
-@Interface()
-export abstract class UserFinder {
-  abstract findById(userId: string): UserRow | null;
 }
 
 /** UserInfo DTO: public view of a user row (omits passwordHash and unset profile fields). */
