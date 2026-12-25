@@ -173,11 +173,21 @@ The main component for displaying content with media, title, description, and ac
 An `Item` that is one button as a whole. It takes `variant` and `size` from `Item` and all props of a `button`. For a row that leads to a page, render an `Item` as a link.
 
 ```tsx
-<ItemButton onClick={open}>
-  <ItemContent>
-    <ItemTitle>Fix the sign-in page</ItemTitle>
-  </ItemContent>
-</ItemButton>
+import {
+  ItemButton,
+  ItemContent,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
+
+export function TicketRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ItemButton onClick={onOpen}>
+      <ItemContent>
+        <ItemTitle>Fix the sign-in page</ItemTitle>
+      </ItemContent>
+    </ItemButton>
+  )
+}
 ```
 
 ### ItemGroup
