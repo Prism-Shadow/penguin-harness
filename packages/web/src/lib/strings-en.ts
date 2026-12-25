@@ -2475,10 +2475,10 @@ export const en: Strings = {
     /** Security-policy page (Project settings): disclosed by the "?" beside the tab heading. */
     commandPolicyInfo:
       "The command text is normalized for whitespace and quoting, then matched against each enabled rule's regular expression. A hit on a Deny rule is refused outright and a hit on an Ask rule waits for a person's go-ahead, whatever the approval mode allows; a Deny hit wins over an Ask hit. It is an accident guardrail: a command assembled at run time is not covered.",
-    commandPolicyEnable: "Enable policy",
-    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnable: "Stop risky commands first",
+    /** Off unless the Project's config turns it on: what it does, under its name. */
     commandPolicyEnableInfo:
-      "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+      "Commands that delete folders, format disks or force-push wait for your OK or are refused, whatever the approval mode.",
     /** Keys of the tab's block in the Project's config file that this version does not know. */
     configUnknownKeys: (keys: readonly string[]): string =>
       `The Project's config file has settings this version does not know, so they have no effect: ${keys.join(", ")}. Saving removes them.`,
@@ -2489,17 +2489,39 @@ export const en: Strings = {
       `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
       `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
+    /** The rules' cards: the person's own, then the factory ones by subject. */
+    commandPolicyOwnRules: "Your rules",
+    commandPolicyGroups: {
+      files: "Files and disks",
+      publish: "Pushing and publishing",
+      windows: "Windows",
+    },
+    /** Each factory rule, by its name in the Project's config, as the commands it holds. */
+    commandPolicySentences: {
+      "rm-recursive-force": "Force-delete a folder",
+      mkfs: "Format a disk",
+      "dd-to-block-device": "Write straight to a disk with dd",
+      "overwrite-block-device": "Send output straight to a disk",
+      "fork-bomb": "Commands that copy themselves until the system hangs",
+      "git-push-force": "Force-push, which rewrites shared history",
+      "git-push-default-branch": "Push to main or master",
+      "gh-pr-merge-close": "Merge or close a pull request",
+      "gh-release": "Create, edit or delete a GitHub release",
+      "package-publish": "Publish an npm package",
+      "windows-recursive-delete": "Force-delete a folder",
+      "windows-format-volume": "Format a volume",
+      "windows-disk-overwrite": "Overwrite or clear a whole disk",
+      "windows-fork-bomb": "Commands that copy themselves until the system hangs",
+    } as Readonly<Record<string, string>>,
+    commandPolicyDeleteRule: "Delete rule",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
     commandPolicyRestoreConfirm:
       "Restore the default rules? Every rule in the list, custom ones included, is replaced once you save.",
     commandPolicyAddRule: "Add rule",
-    commandPolicyEditRule: "Edit",
     commandPolicyApplyRule: "Apply",
     commandPolicyEmpty: "No rules.",
-    commandPolicyOn: "Enabled",
-    commandPolicyOff: "Disabled",
     commandPolicyRuleName: "Name",
     commandPolicyRulePattern: "Regular expression",
     /** Under an empty rule field, after Apply. */
@@ -2509,26 +2531,17 @@ export const en: Strings = {
     commandPolicyRuleAction: "On a match",
     commandPolicyActionDeny: "Deny",
     commandPolicyActionAsk: "Ask",
-    commandPolicyAskPill: "Asks first",
-    commandPolicyAskPillHint:
-      "A matching command runs only after a person allows it, whatever the approval mode.",
     commandPolicyInvalidPattern: "Invalid regular expression",
-    /** The rule table's column titles where the editor's field labels would not fit. */
-    commandPolicyColPattern: "Pattern",
-    commandPolicyColEnabled: "Enabled",
     commandPolicyRuleSwitch: (name: string) => `Enable rule ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `Edit rule ${name}`,
-    commandPolicyDeleteRuleNamed: (name: string) => `Delete rule ${name}`,
     /** Save refused because the server cannot compile one rule's pattern; `reason` is the engine's own words. */
     commandPolicyPatternRejected: (name: string, reason: string) =>
-      `Rule ${name}'s regular expression does not compile on the server (${reason}); its page is shown.`,
+      `Rule ${name}'s regular expression does not compile on the server (${reason}).`,
     commandPolicyPatternRejectedHint: (reason: string) =>
       `The server cannot compile this rule's regular expression: ${reason}. Edit or delete it, then save.`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
     commandPolicyRuleSkipped: (reason: string) =>
       `This server cannot compile this rule's regular expression (${reason}), so matching skips it and it blocks nothing. Edit or delete it.`,
-    /** The row mark beside such a rule's name, as read aloud. */
-    commandPolicyPatternMark: "Pattern does not compile",
     deleteProject: "Delete Project",
     deleteConfirm:
       "Delete this Project? Its directory will be removed recursively and cannot be recovered.",

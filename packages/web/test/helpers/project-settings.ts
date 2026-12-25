@@ -50,12 +50,16 @@ export function projectSettingsServer(
     unreadPolicy?: CommandPolicyDto["unread"];
     unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
+    /** The factory rules the server names; the one factory rule here by default. */
+    defaultRules?: CommandPolicyRuleDto[];
+    /** The master switch as stored; on by default. */
+    enabled?: boolean;
   } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
-    enabled: true,
+    enabled: stored.enabled ?? true,
     rules,
-    defaultRules: [FACTORY_RULE],
+    defaultRules: stored.defaultRules ?? [FACTORY_RULE],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
     ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
