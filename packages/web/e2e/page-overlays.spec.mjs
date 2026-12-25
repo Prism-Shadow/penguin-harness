@@ -70,10 +70,11 @@ const chat = async (page, model = MODEL) =>
 const pane = (page, id) => page.locator(`[data-workspace-page="${id}"][data-pane]`);
 const POPUPS =
   '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-slot="popover-content"]';
-/** What the kit has open that can be seen. */
+/** What the kit has open that can be seen. The list inside a picker is a part of it. */
 const over = (page) =>
   page.evaluate((popups) => {
-    const seen = (e) => e.matches("[data-slot]") && e.checkVisibility();
+    const seen = (e) =>
+      e.matches("[data-slot]") && e.checkVisibility() && !e.parentElement.closest(popups);
     return [...document.querySelectorAll(popups)].filter(seen).map((e) => e.dataset.slot);
   }, POPUPS);
 const dialog = (page) =>
