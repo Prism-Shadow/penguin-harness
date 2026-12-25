@@ -17,6 +17,8 @@ import {
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const told = vi.hoisted(() => new Map<string, unknown>());
+/** The rows whose place in the motion was worked out. */
+const placed = vi.hoisted(() => new Set<string>());
 vi.mock("@prismshadow/penguin-kit", async (original) => {
   const kit = await original<typeof import("@prismshadow/penguin-kit")>();
   return {
@@ -25,7 +27,10 @@ vi.mock("@prismshadow/penguin-kit", async (original) => {
       const row = JSON.stringify(props.children, (key, value) =>
         key.startsWith("_") ? undefined : (value as unknown),
       ).match(/"data-session-id":"(\w+)"/)?.[1];
-      if (row !== undefined) told.set(row, props.layoutDependency);
+      if (row !== undefined) {
+        told.set(row, props.layoutDependency);
+        placed.add(row);
+      }
       return kit.MotionItem(props);
     },
   };
@@ -40,6 +45,7 @@ beforeEach(() =>
 );
 afterEach(async () => {
   told.clear();
+  placed.clear();
   await unmountAll();
   vi.unstubAllGlobals();
 });
@@ -84,6 +90,7 @@ async function list(first: LaidOutSession[]) {
   const view = await mount(of(first));
   return async (rows: LaidOutSession[]) => {
     drawn.length = 0;
+    placed.clear();
     await view.rerender(of(rows));
     return [...new Set(drawn)];
   };
@@ -109,4 +116,14 @@ it("draws no row for one that leaves, nor for another order, which the rows' mot
   expect(told.get("b")).toBe(before);
   expect(await show([d!, c!, a!])).toEqual(["d"]);
   expect(told.get("b")).toBe(before);
+});
+
+it("leaves the others alone, their motion too, when one says something new or the order changes", async () => {
+  const show = await list([a!, b!, c!]);
+  expect(await show([a!, { ...b!, title: "renamed" }, c!])).toEqual(["b"]);
+  expect([...placed]).toEqual(["b"]);
+  const renamed = { ...b!, title: "renamed" };
+  await show([c!, a!, renamed]);
+  expect(placed.has("a")).toBe(false);
+  expect(placed.has("c")).toBe(false);
 });

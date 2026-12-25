@@ -119,6 +119,9 @@ export const SessionRows = memo(
     const { rows, withAgentHint, drag } = shown;
     const { dragSession, dropHint, pinnedSessions } = from;
     const order = rows.map((s) => s.sessionId);
+    const set = rowSet(order);
+    // What one row says anew, or another order, is nothing to the motion of the others.
+    const ofList = useMemo(() => ({ ids: new Set(order), set }), [set]);
     const dragging = drag !== undefined && dragSession?.scope === drag.scope ? dragSession : null;
     if (drag !== undefined) {
       for (const s of rows) {
@@ -126,7 +129,7 @@ export const SessionRows = memo(
       }
     }
     return (
-      <RowsOfList value={{ order, set: rowSet(order) }}>
+      <RowsOfList value={ofList}>
         {/* A search filters instantly: no motion on what the person is typing. */}
         <GradualRows order={order} instant={from.searching}>
           {rows.map((s) => {

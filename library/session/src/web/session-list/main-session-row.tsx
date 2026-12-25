@@ -150,8 +150,8 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
  */
 const MARKED_ACTION = "md:right-8 pointer-coarse:right-0";
 
-/** The rows of one list: their order, and the set of them (`rowSet`). */
-export const RowsOfList = createContext<{ order: readonly string[]; set: string } | null>(null);
+/** Which rows one list has, and the same as one value (`rowSet`): a new object only for other rows. */
+export const RowsOfList = createContext<{ ids: ReadonlySet<string>; set: string } | null>(null);
 
 /**
  * The row's place in its list's MotionList, which moves the row only as the set of rows changes, an
@@ -162,7 +162,7 @@ export const RowsOfList = createContext<{ order: readonly string[]; set: string 
 function RowMotion({ id, ...item }: ComponentProps<typeof MotionItem> & { id: string }) {
   const rows = useContext(RowsOfList);
   const set = useRef(rows?.set);
-  if (rows?.order.includes(id)) set.current = rows.set;
+  if (rows?.ids.has(id)) set.current = rows.set;
   return <MotionItem layoutDependency={set.current} {...item} />;
 }
 
