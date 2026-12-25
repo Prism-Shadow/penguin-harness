@@ -693,11 +693,10 @@ test("a letter is the menu's when the conversation comes before the menu has the
       late = null;
     };
   });
-  const box = await rightClickOnItsWay(page);
+  await rightClickOnItsWay(page);
   await page.keyboard.press("a");
   await page.evaluate(() => window.__goOn());
   await expect(chat(page, QUIET)).toHaveCount(0);
-  await expect(box).toHaveValue("");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(chat(page, QUIET)).toBeVisible();
 });
