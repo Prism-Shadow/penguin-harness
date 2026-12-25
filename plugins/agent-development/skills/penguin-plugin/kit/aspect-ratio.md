@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `AspectRatio`.
 
 ## Props
 
-- **AspectRatio** `ratio: number`
+- **AspectRatio** `ratio: number`, `framed?: boolean`
 
 ## Usage
 

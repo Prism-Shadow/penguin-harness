@@ -7,8 +7,13 @@ const BASE = process.env.BASE_URL;
 /** Opens the chat beside the slides, which a narrow page keeps behind its button. */
 async function openChat(app) {
   const chat = app.locator('[data-press="rail-toggle"]');
-  await expect(chat).toBeVisible({ timeout: 30_000 });
-  if ((await chat.getAttribute("aria-pressed")) !== "true") await chat.click();
+  await expect(chat).toBeAttached({ timeout: 30_000 });
+  // Where the page's buttons stand on the window's top row, its own are there and hidden.
+  if ((await chat.getAttribute("aria-pressed")) !== "true") {
+    const row = app.owner().page().locator('[data-slot="page-bar-row"]').filter({ visible: true });
+    const onRow = row.getByRole("button", { name: /^(AI 对话|AI chat)$/ });
+    await ((await chat.isVisible()) ? chat : onRow).click();
+  }
   await expect(app.locator("#prompt")).toBeVisible();
 }
 

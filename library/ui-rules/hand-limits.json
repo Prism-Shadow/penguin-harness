@@ -281,6 +281,8 @@
     "reach": 1
   },
   "plugins/use-bento-slides": {
-    "css": 17
+    "css": 17,
+    "excused-color": 2,
+    "excused-size": 1
   }
 }

@@ -71,13 +71,15 @@ function Player({ html, token, onClose }: { html: string; token: string; onClose
         className="size-full"
       />
       {bar && (
-        <ChatHeader className="absolute inset-x-0 top-0 bg-background">
-          <Button variant="ghost" size="sm" data-press="end-show" onClick={onClose}>
-            <ArrowLeftIcon />
-            {S.backToEdit}
-          </Button>
-          <ChatHeaderTitle>{title}</ChatHeaderTitle>
-        </ChatHeader>
+        <div className="absolute inset-x-0 top-0 bg-background">
+          <ChatHeader>
+            <Button variant="ghost" size="sm" data-press="end-show" onClick={onClose}>
+              <ArrowLeftIcon />
+              {S.backToEdit}
+            </Button>
+            <ChatHeaderTitle>{title}</ChatHeaderTitle>
+          </ChatHeader>
+        </div>
       )}
     </div>
   );
