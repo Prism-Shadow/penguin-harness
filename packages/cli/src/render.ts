@@ -753,6 +753,14 @@ export class StreamRenderer {
     redraw?.();
   }
 
+  /**
+   * Before a call is asked about again on a screen of its own, so that its new decision prints, too.
+   * Where the run is rendered, the decision's own record does this.
+   */
+  forgetDecision(toolCall: AmspRecord<ToolCallPayload>): void {
+    this.renderedDecisions.delete(this.callLineKey(toolCall.payload.tool_call_id, toolCall.origin));
+  }
+
   /** A question was taken back: the cursor stands behind it, and what comes next goes below. */
   leaveQuestion(): void {
     this.out.write("\n");

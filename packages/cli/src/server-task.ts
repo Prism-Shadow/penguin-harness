@@ -411,7 +411,10 @@ export async function watchTask(
       let shown = false;
       const show = (): void => {
         shown = true;
-        if (asker !== renderer) renderer?.setInputHold(true);
+        if (asker !== renderer) {
+          renderer?.setInputHold(true);
+          asker?.forgetDecision(tc);
+        }
         asker?.beginUserPrompt(tc, ev.outside);
       };
       try {

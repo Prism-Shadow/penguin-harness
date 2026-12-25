@@ -22,7 +22,9 @@
  *   without a person; an organization's Session denies what would wait for a person, while a
  *   development Session under the same mode still waits; a mode PATCHed mid-run applies to the
  *   next decision; an abort collapses pending approvals to deny before the signal fires.
- * - A subagent that works on after a reload replaced its runtime still asks through the Session.
+ * - A subagent that works on after a reload replaced its runtime still asks through the Session: an
+ *   answer that does not say which of two questions it means decides nothing, also with a reload
+ *   between them, and the question of a subagent that is stopped is closed on every page.
  * - A sub-session inherits its parent's organization stamp and persists its session_meta.
  *
  * Lifecycle:
@@ -1661,6 +1663,46 @@ describe("session-manager", () => {
     expect(manager.pendingApprovalCount("session-1")).toBe(1);
     expect(manager.decideApproval("session-1", "call-1", "allow")).toBe(true);
     expect(await answer).toBe("allow");
+  });
+
+  it("keeps what was asked before a reload: an unnamed answer decides nothing, a stop closes the question", async () => {
+    const manager = makeManager(loaderOf(approvalFakeSession("session-1")));
+    const onOwnPage = capture("session-1");
+    const onChildPage = capture("session-child");
+    let ask!: ApproveFn;
+    manager.adopt(ROW, {
+      ...approvalFakeSession("session-1"),
+      hasRunningBackgroundSubagents: () => true,
+      setSubagentApprovalFallback: (approve) => (ask = approve),
+    });
+    const call = (args: string) =>
+      withOrigin(
+        toolCall({ name: "exec_command", arguments: args, toolCallId: "call-1" }),
+        "session-child",
+      );
+    const first = ask(call('{"cmd":"ls"}'));
+    expect(manager.decideApproval("session-1", "call-1", "deny")).toBe(true);
+    expect(await first).toBe("deny");
+
+    manager.invalidateProjectRuntimes("p1");
+    await manager.preload("session-1");
+    const stop = new AbortController();
+    const second = ask(call('{"cmd":"rm x"}'), { signal: stop.signal });
+    // Whoever answers without an id may have seen the first question.
+    expect(() => manager.decideApproval("session-1", "call-1", "allow")).toThrow(
+      /more than one question/,
+    );
+    const [question] = manager.pendingApprovals("session-1");
+    expect(question?.toolCall.payload.arguments).toBe('{"cmd":"rm x"}');
+
+    stop.abort();
+    expect(await second).toBe("deny");
+    expect(manager.decideApproval("session-1", "call-1", "allow", question!.id)).toBe(false);
+    const closed = (events: ChannelEvent[]) =>
+      serverEvents(events).filter((e) => e.type === "approval_closed");
+    const gone = { type: "approval_closed", id: question!.id, toolCallId: "call-1" };
+    expect(closed(onOwnPage)).toEqual([{ ...gone, origin: ["session-child"] }]);
+    expect(closed(onChildPage)).toEqual([gone]);
   });
 
   it("sweepIdle: entries that are running / have pending approvals are not evicted", async () => {

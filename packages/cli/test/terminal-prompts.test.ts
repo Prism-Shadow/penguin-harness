@@ -30,7 +30,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IPty } from "node-pty";
-import { toolCall } from "@prismshadow/penguin-core";
+import { approvalDecision, toolCall } from "@prismshadow/penguin-core";
 import { getMessages, SETTLE_MS } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
@@ -424,6 +424,62 @@ describe("the CLI's prompts in a terminal", () => {
   );
 
   it.skipIf(windows)(
+    "run >log takes a question back on the screen, where it asked, and shows each decision there",
+    async () => {
+      // A subagent is stopped at its question; the next one's call is asked about twice.
+      server.hangTasks = true;
+      let say = (_event: Record<string, unknown>): void => {};
+      const ask = (id: string, origin: string[]): void =>
+        say({
+          type: "approval_request",
+          id,
+          toolCall: toolCall({
+            name: "exec_command",
+            arguments: '{"cmd":"ls"}',
+            toolCallId: "c1",
+          }),
+          origin,
+        });
+      server.onTask = (session) => {
+        say = (event) => server.emitServerEvent(session.sessionId, event);
+        ask("of first", ["first"]);
+        ask("of second", ["second"]);
+        return [];
+      };
+      server.onApproval = (session, _callId, body) => {
+        server.emit(session.sessionId, {
+          ...approvalDecision(body!.decision as "allow" | "deny", "c1"),
+          origin: ["second"],
+        });
+        if (body!.id === "of second") ask("again", ["second"]);
+        else server.finishRun(session.sessionId);
+      };
+      const args = ["run", "--approve", "always-ask", "-m", "go", "--server", url];
+      const line = [process.execPath, entry, ...args].map((arg) => `'${arg}'`).join(" ");
+      const run = (running = startInTerminal("/bin/sh", ["-c", `${line} >log`], dir, home));
+      await run.shows(t.approvePrompt());
+      say({ type: "approval_closed", toolCallId: "c1", origin: ["first"] });
+      await run.shows(t.approveStopped());
+      await run.shows(t.approvePrompt("ask"));
+      await delay(SETTLE_MS + 300);
+      run.type("y\r");
+      await run.shows(t.approvalDecision("allow"));
+      await run.shows(t.approvePrompt(), 2);
+      run.type("n\r");
+      expect(await run.exited).toBe(0);
+      expect(run.screen()).toContain(t.approvalDecision("deny"));
+      expect(answers()).toEqual([
+        { decision: "allow", id: "of second" },
+        { decision: "deny", id: "again" },
+      ]);
+      const log = fs.readFileSync(path.join(dir, "log"), "utf8");
+      expect(log).not.toContain(t.approveStopped());
+      expect(log).not.toContain(t.approvePrompt());
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it.skipIf(windows)(
     "run denies the call, unasked, when it reads a terminal that it cannot write to",
     async () => {
       // In a session of its own: `/dev/tty` leads nowhere, while the input still is the terminal.
@@ -437,7 +493,7 @@ describe("the CLI's prompts in a terminal", () => {
         asking(),
       );
       await run.exited;
-      expect(answers()).toEqual([{ decision: "deny" }]);
+      expect(answers()).toEqual([{ decision: "deny", id: "question-1" }]);
       expect(fs.readFileSync(path.join(dir, "log"), "utf8")).not.toContain(t.approvePrompt());
     },
     PROCESS_TIMEOUT,
