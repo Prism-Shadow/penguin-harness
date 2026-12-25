@@ -210,7 +210,6 @@
     "undici": "^7.29.1",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
-    "@prismshadow/penguin-ui": "workspace:*",
     "@larksuiteoapi/node-sdk": "^1.73.0"
   },
   "devDependencies": {

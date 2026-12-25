@@ -97,7 +97,6 @@
   },
   "devDependencies": {
     "@prismshadow/penguin-library-setting": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "commander": "^13.0.0",

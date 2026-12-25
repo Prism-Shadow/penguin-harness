@@ -146,7 +146,6 @@
     "hono": "^4.13.24"
   },
   "devDependencies": {
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",
