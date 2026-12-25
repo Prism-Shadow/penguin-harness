@@ -145,47 +145,47 @@ export function AiCreatePanel({
     <div className="space-y-3">
       {intro !== undefined && <div className="text-sm text-muted-foreground">{intro}</div>}
 
-      {agentsFailed}
-      <div
-        className={cn(
-          "flex flex-wrap items-center gap-2 text-sm text-muted-foreground",
-          // The line's place, so that nothing moves when it comes.
-          byLine === undefined && listed === null && !agentsFailed && "min-h-5",
-        )}
-      >
-        {byLine !== undefined ? (
-          byLine !== null && <span>{byLine}</span>
-        ) : agent !== null ? (
-          <span>{S.aiCreate.byAgent(agentDisplayName(agent))}</span>
-        ) : listed?.length === 0 ? (
-          <span className="text-foreground">{S.aiCreate.noAgent}</span>
-        ) : null}
-        {picker && (
-          <div className="ms-auto w-44">
-            <Select
-              items={agents
-                .filter(isConversationAgent)
-                .map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
-              value={agentId ?? ""}
-              disabled={disabled}
-              onValueChange={(next) => {
-                if (next) onAgentChange(next);
-              }}
-            >
-              <SelectTrigger size="sm" className="w-full" aria-label={S.aiCreate.chooseAgent}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {agents.filter(isConversationAgent).map((a) => (
-                  <SelectItem key={a.agentId} value={a.agentId}>
-                    {agentDisplayName(a)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      </div>
+      {agentsFailed ? (
+        agentsFailed
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {byLine !== undefined ? (
+            byLine !== null && <span>{byLine}</span>
+          ) : agent !== null ? (
+            <span>{S.aiCreate.byAgent(agentDisplayName(agent))}</span>
+          ) : listed?.length === 0 ? (
+            <span className="text-foreground">{S.aiCreate.noAgent}</span>
+          ) : listed === null ? (
+            // The line's place, so that nothing moves when it comes.
+            <span aria-hidden>{"\u00a0"}</span>
+          ) : null}
+          {picker && (
+            <div className="ms-auto w-44">
+              <Select
+                items={agents
+                  .filter(isConversationAgent)
+                  .map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
+                value={agentId ?? ""}
+                disabled={disabled}
+                onValueChange={(next) => {
+                  if (next) onAgentChange(next);
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full" aria-label={S.aiCreate.chooseAgent}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {agents.filter(isConversationAgent).map((a) => (
+                    <SelectItem key={a.agentId} value={a.agentId}>
+                      {agentDisplayName(a)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+      )}
 
       <Textarea
         ref={textareaRef}
