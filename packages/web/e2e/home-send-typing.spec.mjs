@@ -7,6 +7,8 @@
  *   the conversation loads, every key is in its composer, once, and the next keys go there too.
  * - Given one long word typed over the change, whose drafts take a while to be saved, it stays one
  *   word, whichever letter the conversation's composer takes over at.
+ * - Given words typed right behind the message, without a space, and an account that is slow to save
+ *   them, they are in the conversation alone: none stays in New chat or in the sidebar.
  * - Given a Chinese word being composed when the Session is ready, home stays until the word is
  *   committed. Given another one being composed when the conversation is drawn, it is committed
  *   whole, and both words are in the composer with the focus.
@@ -50,7 +52,7 @@ async function sendFromHome(page, user, { savingMs = 0 } = {}) {
   frames.slowDown(async (call) => {
     if (isTask(call)) await task.promise;
     if (isHistory(call) && !call.path.includes(earlier)) await history.promise;
-    return call.path.startsWith("/api/me/drafts") ? savingMs : 0;
+    return call.method === "PATCH" && call.path === "/api/me/drafts" ? savingMs : 0;
   });
   await page.goto("/chat/new");
   await expect(composer(page)).toBeFocused();
@@ -60,6 +62,12 @@ async function sendFromHome(page, user, { savingMs = 0 } = {}) {
   await page.keyboard.press("Enter");
   await posted;
   return { frames, task, history };
+}
+
+/** The conversation's page is up, and its message box has the keyboard. */
+async function conversationThere(page) {
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(composer(page).filter({ visible: true })).toBeFocused();
 }
 
 /** The conversation's page is up with its message box, and its history not in yet. */
@@ -109,6 +117,39 @@ test("a word typed over the change of page stays one word", async ({ page }) => 
   // Longer than the page and the account take to save it.
   await page.waitForTimeout(1_500);
   await expect(box).toHaveValue(`${word}123`);
+});
+
+test("words typed right behind the message leave nothing in New chat", async ({ page }) => {
+  test.slow();
+  // The account has them long after the page has changed.
+  const { frames, task, history } = await sendFromHome(page, "homesendleft", { savingMs: 15_000 });
+  await page.keyboard.type("and mo");
+  // Saved in the browser, and typed on from there: what is stored is behind the box.
+  await page.waitForTimeout(600);
+  await page.keyboard.type("re a");
+  task.resolve();
+  history.resolve();
+  await conversationThere(page);
+  await page.keyboard.type("nd more");
+  const words = "and more and more";
+  await expect(composer(page).filter({ visible: true })).toHaveValue(words);
+
+  /** Every draft of the account, those in the sidebar too. */
+  const texts = async () => {
+    const { drafts } = await (await page.request.get("/api/me/drafts")).json();
+    return Object.values(drafts)
+      .flat()
+      .map((value) => (value.draft ?? value).text ?? "")
+      .filter(Boolean);
+  };
+  await expect.poll(texts, { timeout: 60_000 }).toContain(words);
+  // With the answers to all that was still to be saved.
+  frames.slowDown(() => 0);
+  await page.waitForTimeout(17_000);
+  expect(await texts()).toEqual([words]);
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await expect(page).toHaveURL(/\/chat\/new/);
+  await expect(composer(page).filter({ visible: true })).toHaveValue("");
 });
 
 /** The two ways to another page that leave the focus where it was, or give it back there. */
