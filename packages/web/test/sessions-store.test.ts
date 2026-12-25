@@ -2450,10 +2450,11 @@ describe("a conversation created elsewhere", () => {
     expect(store.getState().countsByAgent.get("a1")?.active).toBe(SIDEBAR_PAGE_SIZE + 6);
   });
 
-  it("has the list read once more when a read of it is under way", async () => {
+  it("has the list read once more when a read of it is under way, however many join", async () => {
     const rows = older(SIDEBAR_PAGE_SIZE + 5);
     const store = await open(rows);
-    // Read before the conversation was there, and still on its way as it joins.
+    const news = ["new", "new-2", "new-3"].map((id) => made(id));
+    // Read before the conversations were there, and still on its way as they join.
     let answer = () => {};
     const late = new Promise<void>((resolve) => (answer = resolve));
     fetch.answer(async (request) => {
@@ -2464,15 +2465,15 @@ describe("a conversation created elsewhere", () => {
     const before = store.getState().reload();
     await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
     fetch.answer(serve);
-    rows.push(made());
-    says(store, notice(made()));
+    rows.push(...news);
+    for (const row of news) says(store, notice(row));
     await joined();
-    expect(ids(store)).toContain("new");
+    expect(ids(store)).toEqual(expect.arrayContaining(news.map((s) => s.sessionId)));
     answer();
     await before;
     await vi.waitFor(() => expect(fetch.requests).toHaveLength(2));
     await vi.waitFor(() => expect(store.getState().listRound).toBeGreaterThan(1));
-    expect(ids(store)).toContain("new");
+    expect(ids(store)).toEqual(expect.arrayContaining(news.map((s) => s.sessionId)));
     await asRead(store);
   });
 

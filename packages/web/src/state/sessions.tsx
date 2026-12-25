@@ -993,7 +993,7 @@ export function createSessionsStore() {
     };
 
     /** Puts one conversation in the list that a notice said was created (addCreated). */
-    const joinCreated = (given: SessionInfo, source: string | null) => {
+    const joinCreated = (given: SessionInfo, source: string | null, readAgain: () => void) => {
       const { sessionId, agentId } = given;
       const { projectId, agentIds, agentIdsByMachine, deletedSessionIds } = get();
       // The row is as it was at its creation: whatever was heard of it is newer, also what
@@ -1012,7 +1012,7 @@ export function createSessionsStore() {
         (source !== null && (agentIdsByMachine[source] ?? []).includes(agentId));
       if (!listed) return;
       // One on its way may have been read before this: read again.
-      if (reloadsInFlight > 0) void get().reload();
+      if (reloadsInFlight > 0) readAgain();
       if (get().loading) return;
       rememberSessionMachine(sessionId, source);
       declined.delete(sessionId);
@@ -1046,7 +1046,12 @@ export function createSessionsStore() {
       createdTimer = null;
       const joining = [...created.values()];
       created.clear();
-      for (const { session, source } of joining) joinCreated(session, source);
+      let asked = false;
+      const readAgain = () => {
+        if (!asked) void get().reload();
+        asked = true;
+      };
+      for (const { session, source } of joining) joinCreated(session, source, readAgain);
     };
 
     /** Remembers an id as not this list's (DECLINED_IDS_MAX bounds the set, oldest out first). */
