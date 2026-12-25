@@ -62,6 +62,8 @@ export interface EvolveRun {
   at?: number;
   /** The step whose answer the person has in the end; the first answer is "base". */
   best?: string;
+  /** What went wrong in the mode's own scripts, also where the run got over it. */
+  faults?: { error: string }[];
   cases: {
     base?: string;
     first?: { score: Score };
@@ -296,8 +298,9 @@ export function missingCheck(
   id: string,
   checked: string | undefined,
   gain: Gain | undefined,
-  { language, request }: Pick<EvolveRun, "language" | "request">,
+  { language, request, faults }: Pick<EvolveRun, "language" | "request" | "faults">,
 ): string | undefined {
+  if (faults?.length) return "the mode's own scripts failed in this run: it is no recording";
   const asked = createHash("sha256").update(request.trim()).digest("hex");
   if (asked !== REQUESTS[`${id}.${language}`])
     return `a recording on the page has to be made with the present text of "${id}"`;

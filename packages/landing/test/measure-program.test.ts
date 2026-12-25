@@ -34,17 +34,18 @@ const answering = (of: Pool, right: [Program, number, number][]): Outputs =>
       ),
     ]),
   );
-const gain = (a: [number, number], b: [number, number], modeOff: [number, number] = [30, 33]) =>
+const gain = (a: [number, number], b: [number, number], bar?: number) =>
   judge(
     pool(),
     { first, final },
     answering(pool(), [
       [first, ...a],
       [final, ...b],
-      [off, modeOff[0], 0],
-      [off2, modeOff[1], 0],
+      [off, 30, 0],
+      [off2, 33, 0],
     ]),
     [],
+    bar,
   );
 
 describe("a program counts as really better", () => {
@@ -62,6 +63,15 @@ describe("a program counts as really better", () => {
   ])("and not with %s", (_, { refused }, why) => {
     expect(refused).toHaveLength(1);
     expect(refused[0]).toContain(why);
+  });
+
+  it("and not with fewer than an earlier mode off passed, though the pool's own programs pass less", () => {
+    expect(gain([20, 7], [40, 7], 0.8).refused).toEqual([]);
+    expect(gain([20, 7], [39, 7], 0.8).refused).toEqual([
+      expect.stringContaining("39 of 50 fixed trials, programs made with the mode off 40.0"),
+    ]);
+    // What the pool's own programs pass still counts where that is more.
+    expect(gain([20, 7], [31, 7], 0.5).refused).toHaveLength(1);
   });
 
   it("counts no trial that the run had itself, however its blanks stand", () => {

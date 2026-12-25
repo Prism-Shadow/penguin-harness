@@ -25,11 +25,21 @@ import { parseArgs } from "node:util";
 /** The final program has to pass this many of 100 trials more than the first one. */
 const LEAST_GAIN = 8;
 
+/** SHA-256 of each pool file, frozen before the first run it is used for. */
+const FROZEN: Readonly<Record<string, string>> = {
+  "refund-bot.zh": "a2123902261a10b982952f24c568471fa2101faca665898821ae34126fda82ba",
+  "refund-bot.en": "7ac552f77f7b800cb5b0b4390e1f93c07a2678af522cbfec5d042f100682857f",
+};
+
 /**
- * SHA-256 of each pool file, frozen before the first run it is used for. None is frozen yet with
- * programs made for the present text of the case, so every run is refused until one is.
+ * The share of the trials that programs made with the mode off pass on average, with the sentence
+ * that asks for short code or without it, whichever is more. The sentence costs a Chinese program
+ * trials (88.0 on average), and a run must not get an easier bar by it.
  */
-const FROZEN: Readonly<Record<string, string>> = {};
+const MODE_OFF_BAR: Readonly<Record<string, number>> = {
+  "refund-bot.zh": 103 / 134,
+  "refund-bot.en": 103.5 / 134,
+};
 
 /**
  * SHA-256 of the request that a pool's programs with the mode off were made for. They say nothing
@@ -91,6 +101,8 @@ export interface Gain {
   first: number;
   final: number;
   mode_off: number[];
+  /** What the final program has to pass at least, for programs made with the mode off do so, too. */
+  mode_off_bar: number;
   hidden: { first: number; final: number; total: number };
   /** Why this is no real gain; empty when it is one. */
   refused: string[];
@@ -130,12 +142,16 @@ function passes(trial: Trial, output: Output): boolean {
 const inputKey = ({ command, stdin }: Omit<Input, "id">) =>
   JSON.stringify([command, ...stdin].map(plain));
 
-/** `own` are the trials of the run itself: they do not count. */
+/**
+ * `own` are the trials of the run itself: they do not count. `bar` is the share of the trials that
+ * the final program has to pass even where the pool's own programs with the mode off pass fewer.
+ */
 export function judge(
   pool: Pool,
   programs: { first: Program; final: Program },
   outputs: Outputs,
   own: readonly Omit<Input, "id">[],
+  bar = 0,
 ): Gain {
   const seen = new Set(own.map(inputKey));
   const trials = pool.trials.filter((t) => !seen.has(inputKey(t)));
@@ -156,15 +172,16 @@ export function judge(
     total: pool.hidden.length,
   };
   const average = mode_off.reduce((a, b) => a + b, 0) / mode_off.length;
+  const mode_off_bar = Math.max(average, bar * trials.length);
   const refused = [
     ...((final - first) * 100 < LEAST_GAIN * trials.length
       ? [
           `the final program passes ${final} of ${trials.length} fixed trials, the first one ${first}: less than ${LEAST_GAIN} of 100 more`,
         ]
       : []),
-    ...(final < average
+    ...(final < mode_off_bar
       ? [
-          `the final program passes ${final} of ${trials.length} fixed trials, programs made with the mode off ${average.toFixed(1)} on average`,
+          `the final program passes ${final} of ${trials.length} fixed trials, programs made with the mode off ${mode_off_bar.toFixed(1)} on average`,
         ]
       : []),
     ...(hidden.final < hidden.first
@@ -180,6 +197,7 @@ export function judge(
     first,
     final,
     mode_off,
+    mode_off_bar,
     hidden,
     refused,
   };
@@ -226,11 +244,17 @@ function readPool(file: string, { language: lang, request }: ProgramRun): Pool {
   return pool;
 }
 
+/** What is said of a run, with the run and the pool it is said of. */
+export type Measured = { run: string; pool: string } & Gain;
+
 /** Reads the pool, the run and the outputs, and says how the run's programs did. */
-export function measure(files: { pool: string; run: string; outputs: string }): Gain {
+export function measure(files: { pool: string; run: string; outputs: string }): Measured {
   const { run, own, programs } = readRun(files.run);
   const outputs = JSON.parse(readFileSync(files.outputs, "utf8")) as Outputs;
-  return judge(readPool(files.pool, run), programs, outputs, own);
+  const pool = readPool(files.pool, run);
+  const id = `${pool.case}.${pool.lang}`;
+  const gain = judge(pool, programs, outputs, own, MODE_OFF_BAR[id]);
+  return { run: run.run, pool: FROZEN[id]!, ...gain };
 }
 
 // ---------------------------------------------------------------- running the programs

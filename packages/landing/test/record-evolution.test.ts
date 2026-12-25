@@ -221,10 +221,13 @@ describe("recording a run", () => {
     expect(missing("by script")).toContain("--outputs");
     const gain = (...refused: string[]) => ({
       ...{ case: "refund-bot", trials: 100, left_out: 0, first: 60, final: 70, mode_off: [65] },
+      mode_off_bar: 65,
       ...{ hidden: { first: 8, final: 9, total: 12 }, refused },
     });
     expect(missing("by script", gain())).toBeUndefined();
     expect(missing("by script", gain("too few trials"))).toContain("too few");
+    const broken = { ...asked, faults: [{ error: "TypeError" }] };
+    expect(missingCheck("refund-bot", "by script", gain(), broken)).toContain("own scripts failed");
   });
 
   it("goes onto the page only when it was made with the case's present text", () => {
