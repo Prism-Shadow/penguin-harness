@@ -198,7 +198,8 @@ function DayNumber({ ms, today, quiet = false }: { ms: number; today: boolean; q
  * How many lines a month's day has room for: a week's share of the page's height over a line's, both
  * read from the page (the window, the theme and the text size decide them), before the paint. Not
  * the height of a drawn week: its events stretch it, and it would keep room for them that isn't
- * there. `day` holds a day's number, then one event with the gap under it.
+ * there. Never less than an event and the count of the others: a lower window scrolls. `day` holds
+ * a day's number, then one event with the gap under it.
  */
 function useDayLines(
   scroll: RefObject<HTMLElement | null>,
@@ -215,7 +216,7 @@ function useDayLines(
     const measure = () => {
       const one = line.offsetHeight;
       const room = page.clientHeight / weeks - (sample.offsetHeight - one);
-      if (one > 0) setLines(Math.max(1, Math.floor(room / one)));
+      if (one > 0) setLines(Math.max(2, Math.floor(room / one)));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -859,7 +860,7 @@ export function CalendarPage() {
   const grid =
     view === "month" ? (
       // The weekday row is the frame's fixed first row; the weeks under it share its height, and
-      // scroll only in a window too low to give each one a line. The seven columns always share the
+      // scroll only in a window too low to give each one two lines. The seven columns always share the
       // width, so the month never scrolls sideways.
       <Card className="@container/month h-full gap-0 overflow-hidden py-0">
         <div className="grid shrink-0 grid-cols-7 border-b border-border text-xs font-medium text-muted-foreground">

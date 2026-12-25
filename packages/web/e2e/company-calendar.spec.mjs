@@ -89,6 +89,8 @@ test("a month with more than fits, at the largest text, shows all its weeks", as
   }
   await setAccountPrefs(page.request, { lang: "zh", textSize: "xl" });
   await page.setViewportSize({ width: 1440, height: 900 });
+  // A month of five weeks, whenever this runs.
+  await page.clock.setFixedTime("2027-01-15T09:00:00+08:00");
   await openShellPage(page, calendar);
   await expect(page.getByText(/^还有 \d+ 项$/).first()).toBeVisible();
   const cut = await page
