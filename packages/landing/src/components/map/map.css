@@ -91,7 +91,7 @@
   margin: 0;
   background: var(--map-raised);
 }
-@media (max-width: 1023px) {
+@media (max-width: 1100px) {
   .map-top {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -99,21 +99,35 @@
     flex-wrap: wrap;
     order: 1;
   }
+  .map-tools .map-copy {
+    order: 1;
+  }
 }
-.map-copy {
+.map-copy,
+.map-download {
   display: inline-flex;
   height: 2.75rem;
   align-items: center;
   gap: 0.5rem;
   padding: 0 1.25rem;
-  border: 1px solid var(--map-line-strong);
   border-radius: 8px;
-  background: var(--map-raised);
   font-weight: 500;
   transition: background-color 150ms ease-out;
 }
+.map-copy {
+  padding: 0 0.75rem;
+  color: var(--map-muted);
+}
 .map-copy:hover {
-  background: var(--map-tile);
+  background: var(--map-hover);
+  color: var(--map-ink);
+}
+.map-download {
+  background: var(--map-ink);
+  color: var(--map-land);
+}
+.map-download:hover {
+  background: color-mix(in srgb, var(--map-ink) 88%, var(--map-land));
 }
 .map-copy-text {
   display: inline-grid;
@@ -179,6 +193,39 @@
   animation: map-drawer 180ms ease-out;
   box-shadow: 0 0 2.5rem rgb(17 24 39 / 0.12);
   overscroll-behavior: contain;
+}
+/* Something lies below the edge: its text fades out over an arrow that leads there. */
+.map-below {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  height: 6rem;
+  margin-top: -6rem;
+  padding-bottom: 0.75rem;
+  place-items: end center;
+  background: linear-gradient(transparent, var(--map-raised) 75%);
+  pointer-events: none;
+}
+.map-below[hidden] {
+  display: none;
+}
+.map-below button {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 50%;
+  background: var(--map-raised);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.map-below button:hover {
+  background: var(--map-hover);
+}
+.map-below svg {
+  width: 1.125rem;
+  height: 1.125rem;
 }
 @keyframes map-drawer {
   from {

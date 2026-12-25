@@ -2,6 +2,7 @@
  * What it does: the sixteen features, four to a group, each with its sentence and the words of its
  * parts. A tile opens the feature's details. Below them, the worked examples.
  */
+import { Link } from "react-router";
 import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import type { Journey, NodeSummary } from "../../../../../docs/map/src/types";
 import { groups } from "../../../lib/map/drawn";
@@ -89,7 +90,23 @@ export function Features({
           </section>
         );
       })}
-      <section className="ft-examples" aria-labelledby="ft-examples">
+      <section className="ft-row" aria-labelledby="ft-first">
+        <h3 id="ft-first">{S.map.first.title}</h3>
+        <ol>
+          {S.map.first.steps.map(({ title, line, href }, index) => (
+            <li key={title}>
+              <strong>
+                <span className="ft-number" aria-hidden="true">
+                  {index + 1}
+                </span>
+                {href ? <Link to={href}>{title}</Link> : title}
+              </strong>
+              <span>{line}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+      <section className="ft-row ft-examples" aria-labelledby="ft-examples">
         <h3 id="ft-examples">{S.map.example.menu}</h3>
         <ul>
           {journeys.map(({ id, title, line }) => (

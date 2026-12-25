@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import {
   SiteSearchButton,
   SiteSearchDialog,
@@ -210,6 +210,9 @@ export function MapPage() {
               label={S.map.setup}
               text={atlas?.repositories?.setupPrompt[locale] ?? null}
             />
+            <Link className="map-download" to="/download/">
+              {S.map.download}
+            </Link>
           </div>
           <p>{S.map.lead}</p>
         </header>
