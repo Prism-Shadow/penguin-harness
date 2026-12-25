@@ -12,7 +12,7 @@ Import from `@prismshadow/penguin-kit`: `Dock`, `DockHeader`, `DockTabList`, `Do
 - **DockTabAction** `label: string`
 - **DockSubBar** `size?: "default" | "sm"`
 - **DockContent** `value: any`, `keepMounted?: boolean`
-- **DockClose** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
+- **DockClose** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
 - **DockResizeHandle** `min?: number`, `max?: number`, `step?: number`, `onValueChange?: (size: number) => void`, `onValueCommitted?: (size: number) => void`
 - **DockDropTarget** `box: { left: number; top: number; width: number; height: number; }`, `over?: boolean`
 

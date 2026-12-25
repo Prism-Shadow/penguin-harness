@@ -249,7 +249,7 @@ function ToastAction({
       data-slot="toast-action"
       render={render}
       onMouseDown={keepFocus}
-      className={cn("max-w-1/2 shrink-0 @max-[20rem]/toast:order-last @max-[20rem]/toast:max-w-full group-data-[has-icon]/toast:@max-[20rem]/toast:ml-7", className)}
+      className={cn("max-w-1/2 shrink-0 @max-xs/toast:order-last @max-xs/toast:max-w-full group-data-[has-icon]/toast:@max-xs/toast:ml-7", className)}
       {...props}
     />
   )
@@ -341,7 +341,7 @@ function ToastText({ title }: { title?: React.ReactNode }) {
   const titleRef = useOverflowTitle<HTMLHeadingElement>({ lines: true })
   const descriptionRef = useOverflowTitle<HTMLParagraphElement>({ lines: true })
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1 py-1 @max-[20rem]/toast:basis-[calc(100%-5rem)]">
+    <div className="flex min-w-0 flex-1 flex-col gap-1 py-1 @max-xs/toast:basis-[calc(100%-(--spacing(20)))]">
       <ToastTitle ref={titleRef} className="line-clamp-3">
         {title}
       </ToastTitle>

@@ -18,7 +18,7 @@ Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarCont
 - **SidebarSearch** `defaultValue?: string`, `value?: string`, `icon?`, `onValueChange?: (value: string) => void`, `onClear?: () => void`
 - **SidebarSeparator** `orientation?: "horizontal" | "vertical"`
 - **SidebarSplitRow** `actions`
-- **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
+- **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
 - **SidebarResizeHandle** `onReset?: ReactEventHandler<HTMLDivElement> & (() => void)`, `min?: number`, `max?: number`, `step?: number`, `defaultWidth?: number`, `onValueChange?: (width: number) => void`, `onValueCommitted?: (width: number) => void`
 
 ## Usage

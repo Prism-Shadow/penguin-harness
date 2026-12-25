@@ -87,7 +87,7 @@ function CitationContent({ className, side = "top", ...props }: React.ComponentP
       data-slot="citation-content"
       aria-label={index != null ? fill(t.citationSource, { index }) : t.citation}
       side={side}
-      className={cn("pk-citation-content w-80 max-w-[calc(100vw-2rem)]", className)}
+      className={cn("pk-citation-content w-80 max-w-[calc(100vw-(--spacing(8)))]", className)}
       {...props}
     />
   )

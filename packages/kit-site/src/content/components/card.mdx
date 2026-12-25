@@ -84,6 +84,16 @@ Use negative margins with `-mx-(--card-spacing)` to make content go edge to edge
   previewClassName="h-96"
 />
 
+## Flush
+
+Use `flush` for a list or a table that reaches the card's edges. This differs from shadcn/ui: the card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room and gets a line under it.
+
+```tsx
+<Card flush>…</Card>
+```
+
+<ComponentPreview name="card-flush" />
+
 ## Image
 
 Add an image before the card header to create a card with an image.
@@ -114,6 +124,7 @@ An interactive card has its hairline and no shadow. Under the pointer its ground
 | ------------- | ------------------- | ----------- |
 | `size`        | `"default" \| "sm"` | `"default"` |
 | `interactive` | `boolean`           | `false`     |
+| `flush`       | `boolean`           | `false`     |
 | `className` | `string`            | -           |
 
 ### CardHeader
