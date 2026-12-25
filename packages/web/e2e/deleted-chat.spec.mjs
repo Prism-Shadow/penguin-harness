@@ -76,7 +76,7 @@ async function seed(page, name) {
   const sent = [];
   page.on("websocket", (socket) =>
     socket.on("framesent", ({ payload }) => {
-      const task = /"method":"POST","path":"([^"?]+\/tasks)[^"]*"/.exec(String(payload));
+      const task = /"method":"POST","path":"([^"]+\/tasks)"/.exec(String(payload));
       if (task) sent.push(task[1]);
     }),
   );

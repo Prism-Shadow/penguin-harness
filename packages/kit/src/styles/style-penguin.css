@@ -2290,7 +2290,7 @@
   }
 
   /* MARK: List Detail */
-  @container list-detail (width >= 48rem) {
+  @container list-detail (width >= 32rem) {
     .pk-list-detail-list {
       /* The window less a page's header and its edges. */
       max-height: calc(100dvh - --spacing(24));
@@ -3111,7 +3111,7 @@
     @apply rounded-[min(var(--radius-md),10px)];
 
     &:not([data-has-textarea], [data-has-block]) {
-      @apply h-7;
+      height: var(--bar-field, calc(var(--spacing) * 7));
     }
 
     & > .pk-input-group-input {
@@ -5621,6 +5621,11 @@
       width: auto;
     }
 
+    /* A row's own rows end inside the row: its width less the list's margins. */
+    & [data-only="open"].pk-sidebar-menu-sub {
+      width: calc(max(100%, var(--sidebar-row-width)) - var(--spacing) * 7);
+    }
+
     /* A long list has no such rows, and there can be thousands of elements: the length stops here,
        or the start and the end of a drag of the edge would restyle them all. */
     & [data-list] {
@@ -5652,6 +5657,18 @@
 
   [data-slot="sidebar-wrapper"][data-resizing] [data-slot="sidebar-column"] {
     --sidebar-row-width: 0px;
+  }
+
+  /* What stands at a row's end beside it, an action or a count, in a `SidebarOpenOnly`: on the row's
+     line. */
+  [data-icon-cell] ~ [data-only="open"] > :is(.pk-sidebar-menu-action, .pk-sidebar-menu-badge) {
+    top: calc(var(--spacing) * 0.75);
+  }
+
+  /* A row without an icon there starts its text where the others' labels do. */
+  [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
+    gap: calc(var(--spacing) * 4.25 - 0.5rem);
+    padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
   }
 
   /* On a phone the sidebar is a sheet, which is never folded. */

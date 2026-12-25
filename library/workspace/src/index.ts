@@ -35,26 +35,15 @@ export { assertWorkspaceAllowed } from "./workspace-guard.js";
 export { archiveWorkspaceGroup, countWorkspaceGroup } from "./workspace-archive.js";
 export type { WorkspaceArchiveDeps } from "./workspace-archive.js";
 export { DRAFT_KINDS, DRAFT_VALUE_MAX_CHARS, DRAFTS_PATCH_MAX_ENTRIES } from "./drafts.js";
-export type {
-  DraftAt,
-  DraftKind,
-  DraftSave,
-  DraftSaved,
-  DraftSend,
-  DraftShortcut,
-  DraftState,
-  DraftsPatchRequest,
-  DraftsPatchResponse,
-  DraftsResponse,
-} from "./drafts.js";
+export type { DraftKind, DraftShortcut } from "./drafts.js";
 export {
   DRAFTS_MAX_COUNT,
   DRAFTS_MAX_TOTAL_CHARS,
   draftOwnerOf,
-  parseDraftSend,
   parseDraftsPatch,
 } from "./user-drafts.js";
-export { accountDrafts } from "./account-drafts.js";
+export type { DraftOwner } from "./user-drafts.js";
+export type { DraftWrite } from "@prismshadow/penguin-library-auth";
 export {
   DRAFT_SHORTCUT_MAX_COUNT,
   DRAFT_SHORTCUT_TITLE_MAX,

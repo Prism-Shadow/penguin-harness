@@ -16,23 +16,24 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
 /**
  * The room a page's scrollbar takes: none where scrollbars lie over the page, else as wide as
- * the theme's. CSS cannot tell, so every frame reads its own once it is laid out, before it is
- * painted, and the next one starts from what the last one read.
+ * the theme's. CSS cannot tell. The first frame reads its own as it mounts: read from the observer
+ * alone, the page was painted once without that room, and its lines broke again a frame later. The
+ * next frames start from what the last one read.
  */
-let scrollbarRoom = "0px"
+let scrollbarRoom: string | undefined
+function readRoom({ style, offsetWidth, clientWidth }: HTMLElement) {
+  // Hidden, a frame has no width to read.
+  if (!offsetWidth) return
+  // Not its content box: a frame that is padded has no wider scrollbar.
+  scrollbarRoom = `${offsetWidth - clientWidth}px`
+  if (style.getPropertyValue("--frame-scrollbar") !== scrollbarRoom)
+    style.setProperty("--frame-scrollbar", scrollbarRoom)
+}
 const frameSizes =
   typeof ResizeObserver === "undefined"
     ? undefined
     : new ResizeObserver((entries) => {
-        for (const { target } of entries) {
-          const { style, offsetWidth, clientWidth } = target as HTMLElement
-          // Not its content box: a frame that is padded has no wider scrollbar.
-          const room = `${offsetWidth - clientWidth}px`
-          // Hidden, a frame has no width to read.
-          if (!offsetWidth || style.getPropertyValue("--frame-scrollbar") === room) continue
-          scrollbarRoom = room
-          style.setProperty("--frame-scrollbar", room)
-        }
+        for (const { target } of entries) readRoom(target as HTMLElement)
       })
 
 /**
@@ -56,6 +57,7 @@ function PageFrame({
   const frame = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     const el = frame.current!
+    if (scrollbarRoom === undefined) readRoom(el)
     frameSizes?.observe(el)
     return () => frameSizes?.unobserve(el)
   }, [])
@@ -65,7 +67,7 @@ function PageFrame({
       data-slot="page-frame"
       data-width={width}
       className={cn("pk-page-frame", className)}
-      style={{ "--frame-scrollbar": scrollbarRoom, ...style } as React.CSSProperties}
+      style={{ "--frame-scrollbar": scrollbarRoom ?? "0px", ...style } as React.CSSProperties}
       {...props}
     >
       <div data-slot="page-frame-content" className={cn("pk-page-frame-content", contentClassName)}>

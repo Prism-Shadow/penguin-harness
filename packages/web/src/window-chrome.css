@@ -706,15 +706,6 @@ body {
   .ui-shell[data-sidebar="collapsed"] .main-lists[data-keep-rows] {
     margin-block-end: var(--rail-foot);
   }
-  /* On the way the buttons of the open foot are seen going there, so they don't fade, and either
-     set takes the press. */
-  .sidebar-foot-rail {
-    pointer-events: auto;
-    position: absolute;
-    inset-block-end: calc(100% - var(--spacing) * 1.5);
-    inset-inline-start: calc(var(--spacing) * 2);
-    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
-  }
   /* In a low window a company's channels and desks need the room of the three icons, which the
      account's menu has as well. Below 32rem of column, so it follows the text's size, and asked as
      a number: a query of the column's own height costs layout in every frame of the slide. */
@@ -728,10 +719,6 @@ body {
     .ui-shell[data-sidebar="collapsed"] .main-lists[data-keep-rows] {
       margin-block-end: 0;
     }
-  }
-  .ui-shell[data-folding] .sidebar-search {
-    overflow: clip;
-    border-radius: var(--radius-md);
   }
   /* The notices lie under the top row, over the page, whose header keeps their height free. So does
      the strip about the whole app where a page has no air for it (web-app/page-strip.tsx). */
@@ -751,67 +738,6 @@ body {
     --shell-strip: 0px;
   }
 }
-/* The account's row ends where the three buttons after it begin, and the edge passes over both. */
-.sidebar-foot {
-  --foot-buttons: calc(var(--spacing) * 24);
-  position: relative;
-}
-.sidebar-foot > [data-icon-cell] {
-  width: calc(100% - var(--foot-buttons));
-}
-.sidebar-foot > [data-only="open"] {
-  opacity: 1;
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  display: flex;
-  gap: var(--spacing);
-  align-items: center;
-}
-.ui-shell [data-slot="sidebar-container"] .sidebar-foot {
-  --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
-  > [data-icon-cell] {
-    --sidebar-row-width: var(--foot-row);
-    width: min(100%, var(--foot-row));
-  }
-  > [data-only="open"] {
-    inset-inline: calc(var(--foot-row) + var(--spacing)) auto;
-    width: auto;
-  }
-}
-/* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
-   goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
-[data-icon-cell]
-  ~ [data-only="open"]
-  > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
-  inset-block-start: calc(var(--spacing) * 0.75);
-}
-/* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
-   the icon column, is a row's icon that stays. */
-.sidebar-search,
-.sidebar-search [data-slot="search-input"] {
-  height: calc(var(--spacing) * 6.5);
-}
-.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-only="open"] {
-  width: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-.sidebar-search [data-slot="input-group-addon"]:first-child {
-  display: none;
-}
-.sidebar-search [data-slot="input-group-control"] {
-  padding-inline-start: calc(var(--spacing) * 7.5 - 1px);
-}
-[data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
-  gap: calc(var(--spacing) * 4.25 - 0.5rem);
-  padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
-}
-
-@media (width < 48rem) {
-  .sidebar-search [data-slot="input-group-control"] {
-    padding-inline-start: calc(var(--spacing) * 4 + 1rem - 1px);
-  }
-}
-
 /* The keyboard's way past the sidebar (the kit's skip link) starts where the row does: the system
    draws the traffic lights over the page, and over its words. */
 :root[data-window-controls] .pk-app-shell-skip-link:focus {
