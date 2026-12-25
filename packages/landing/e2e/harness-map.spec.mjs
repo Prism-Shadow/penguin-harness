@@ -172,6 +172,7 @@ test("a link to a feature brings its tile into sight", async ({ page }) => {
 test("finds a place by name, and marks what holds it", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Control+k");
+  await expect(page.getByRole("combobox", { name: "Find a place on the map" })).toBeFocused();
   await page.keyboard.type("compaction");
   await expect(page.getByRole("option").first()).toContainText(/compaction/i);
   await page.keyboard.press("Enter");
