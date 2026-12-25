@@ -1021,7 +1021,7 @@ function ApprovalThumb() {
   return (
     <ThumbCard>
       <span className="flex items-center gap-1.5">
-        <ShieldAlertIcon aria-hidden="true" className="text-warning size-3" />
+        <ShieldAlertIcon aria-hidden="true" className="text-warning-mark size-3" />
         <Line className="w-3/4" />
       </span>
       <span className="bg-code ring-foreground/10 flex h-5 items-center rounded-md px-2 ring-1">
@@ -1053,7 +1053,7 @@ function NotificationsThumb() {
   return (
     <ThumbCard flush>
       <span className="bg-muted flex h-4 items-center gap-1 border-b px-2">
-        <WifiOffIcon aria-hidden="true" className="text-warning size-2.5" />
+        <WifiOffIcon aria-hidden="true" className="text-warning-mark size-2.5" />
         <Line className="w-1/2" />
       </span>
       <span className="flex flex-col gap-1.5 p-2">

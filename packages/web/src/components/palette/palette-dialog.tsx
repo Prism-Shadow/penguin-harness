@@ -1134,10 +1134,11 @@ const TabButton = memo(function TabButton({
   return (
     <Toggle
       size="sm"
+      touch
       tabIndex={-1}
       pressed={pressed}
       data-palette-tab=""
-      className="shrink-0 font-normal text-muted-foreground aria-pressed:text-foreground pointer-coarse:h-11"
+      className="shrink-0 font-normal text-muted-foreground aria-pressed:text-foreground"
       onPressedChange={() => onTab(tab)}
     >
       {S.commandPalette.tabs[tab]}
@@ -1260,13 +1261,7 @@ function PaletteEmpty({
         <EmptyDescription className="max-w-md text-xs break-keep">{hint}</EmptyDescription>
       </EmptyHeader>
       {act !== undefined && (
-        <Button
-          variant="outline"
-          size="sm"
-          tabIndex={-1}
-          className="pointer-coarse:h-11"
-          onClick={act}
-        >
+        <Button variant="outline" size="sm" touch tabIndex={-1} onClick={act}>
           {label}
         </Button>
       )}

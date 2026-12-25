@@ -1345,6 +1345,9 @@ test("a cross and Stop leave the keyboard with the message", async ({ page }) =>
   await page.getByRole("menuitemcheckbox", { name: /goal|目标/i }).click();
   const chip = box.locator(".pk-badge").filter({ hasText: /goal|目标/i });
   await expect(chip).toBeVisible();
+  // The budget in the chip is a button with words, not one of the chip's round ones.
+  const budget = await chip.getByRole("button").first().locator("span").boundingBox();
+  expect(budget.width).toBeGreaterThan(40);
   await page.keyboard.press("Escape");
   await chip.getByRole("button").last().click();
   await expect(chip).toBeHidden();

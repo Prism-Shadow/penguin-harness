@@ -83,7 +83,7 @@ function BoardCard({ className, render, ...props }: useRender.ComponentProps<"bu
 }
 
 /** What holds the card up, under its title, so that all titles stand at one height: an icon and the reason in words. */
-const BoardCardNotice = part("span", "pk-board-card-notice", "flex gap-1.5 text-xs wrap-anywhere [&>svg]:h-4 [&>svg]:w-3.5 [&>svg]:flex-none [&>svg]:text-warning")
+const BoardCardNotice = part("span", "pk-board-card-notice", "flex gap-1.5 text-xs wrap-anywhere [&>svg]:h-4 [&>svg]:w-3.5 [&>svg]:flex-none [&>svg]:text-warning-mark")
 const BoardCardTitle = part("span", "pk-board-card-title", "font-medium wrap-break-word")
 const BoardCardDescription = part("span", "pk-board-card-description", "text-xs text-muted-foreground")
 

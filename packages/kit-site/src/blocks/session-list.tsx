@@ -161,7 +161,7 @@ function LiveMark({ live, t }: { live?: Live; t: (typeof copy)["en"] }) {
         <NavIcon icon={LoaderCircleIcon} data-slot="spinner" role="status" aria-hidden={false} aria-label={t.running} box={14} className="animate-spin" />
       ) : live === "waiting" ? (
         <>
-          <NavIcon icon={HourglassIcon} box={14} className="text-warning" />
+          <NavIcon icon={HourglassIcon} box={14} className="text-warning-mark" />
           <span className="sr-only">{t.waiting}</span>
         </>
       ) : live === "unread" ? (

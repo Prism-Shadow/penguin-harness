@@ -100,6 +100,7 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
   const create =
     newEntity === "agent" ? (
       <ListIconButton
+        touch
         label={newEntityLabel}
         onClick={() => {
           navigate("/agents", { state: { create: true } });
@@ -109,7 +110,7 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
         <LineIcon icon={PlusIcon} />
       </ListIconButton>
     ) : newEntity === "chat" ? (
-      <ListIconButton label={newEntityLabel} onClick={() => newChat()}>
+      <ListIconButton touch label={newEntityLabel} onClick={() => newChat()}>
         <LineIcon icon={SquarePenIcon} />
       </ListIconButton>
     ) : (
@@ -125,6 +126,7 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
         clearable={false}
         trigger={(finderOpen, toggle) => (
           <ListIconButton
+            touch
             label={newEntityLabel}
             aria-haspopup="dialog"
             aria-expanded={finderOpen}
@@ -159,7 +161,8 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
             ref={searchInputRef}
             autoFocus
             size="sm"
-            className="min-w-0 flex-1 pointer-coarse:h-10"
+            touch
+            className="min-w-0 flex-1"
             value={searchQuery}
             onValueChange={setSearchQuery}
             onClear={closeSearch}
@@ -183,7 +186,7 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
       {create}
       {/* It keeps its open state itself: held in the sidebar's, opening it renders the whole list. */}
       <DropdownMenu>
-        <DropdownMenuTrigger render={<ListIconButton label={S.chat.listSettings} />}>
+        <DropdownMenuTrigger render={<ListIconButton touch label={S.chat.listSettings} />}>
           <LineIcon icon={SlidersIcon} />
         </DropdownMenuTrigger>
         {/* Closing on the search row hands the focus to the field it opened, not back to this

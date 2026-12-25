@@ -120,7 +120,7 @@ function RewindMenu() {
         </span>
       ))}
       <span className="mt-1 flex items-start gap-2 border-t px-2 pt-2 pb-1 text-xs">
-        <TriangleAlertIcon aria-hidden="true" className="text-warning mt-px size-3.5 shrink-0" />
+        <TriangleAlertIcon aria-hidden="true" className="text-warning-mark mt-px size-3.5 shrink-0" />
         <span className="break-keep text-pretty">
           {t("Can’t be undone: ", "无法撤销：")}
           <C>git push origin fix/refresh</C>
@@ -162,7 +162,7 @@ function RewindResult({ warn = true }: { warn?: boolean }) {
       </Pane>
       <div className={cn(floating, "flex items-start gap-2.5 rounded-2xl px-3 py-2.5 shadow-lg")}>
         {warn ? (
-          <TriangleAlertIcon aria-hidden="true" className="text-warning mt-0.5 size-4 shrink-0" />
+          <TriangleAlertIcon aria-hidden="true" className="text-warning-mark mt-0.5 size-4 shrink-0" />
         ) : (
           <CircleCheckIcon aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
         )}

@@ -1,7 +1,7 @@
 /** Every rule, worst first. */
 import type { Rule, Surface } from "../types.js";
 import { clickableBox } from "./clicks.js";
-import { colorPair, fixedColor, warningWords } from "./color.js";
+import { colorPair, fixedColor, warningIcon, warningWords } from "./color.js";
 import {
   browserDialog,
   focusHidden,
@@ -21,6 +21,7 @@ export const RULES: readonly Rule[] = [
   colorPair,
   fixedColor,
   warningWords,
+  warningIcon,
   browserDialog,
   rawError,
   clickableBox,

@@ -522,7 +522,8 @@ function ContextPanel({
             {rows.map((r) => (
               <li key={r.key}>
                 <Toggle
-                  size="sm"
+                  size="xs"
+                  align="start"
                   pressed={pinned === r.key}
                   onPressedChange={() => togglePinned(r.key)}
                   onMouseEnter={() => setHovered(r.key)}
@@ -534,10 +535,7 @@ function ContextPanel({
                   onBlur={() => setHovered(null)}
                   // Lit from the bar too: hovering a piece lights its row.
                   data-highlighted={lit === r.key ? "" : undefined}
-                  className={cn(
-                    ROW,
-                    "h-auto min-h-0 w-[calc(100%+--spacing(3))] justify-start text-xs font-normal whitespace-normal",
-                  )}
+                  className="-mx-1.5 w-[calc(100%+--spacing(3))] gap-2 tabular-nums"
                 >
                   <span aria-hidden className={cn("size-3 shrink-0 rounded-xs", r.fill)} />
                   {/* Wraps where a narrow window and large text leave no room; never cut. */}

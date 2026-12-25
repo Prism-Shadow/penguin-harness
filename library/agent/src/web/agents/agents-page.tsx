@@ -610,7 +610,7 @@ export function AgentsPage() {
     const plug =
       outOfReach && offReason !== null ? (
         <Tip label={offReason}>
-          <span role="img" aria-label={offReason} className="inline-flex text-warning">
+          <span role="img" aria-label={offReason} className="inline-flex text-warning-mark">
             <UnplugIcon aria-hidden className="size-3.5" />
           </span>
         </Tip>

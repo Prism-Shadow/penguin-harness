@@ -517,7 +517,7 @@ export function ChannelView() {
             aria-label={S.company.channels.unreadDivider}
             className="text-xs"
           >
-            <MarkerIcon className="text-warning">
+            <MarkerIcon className="text-warning-mark">
               <BellDotIcon />
             </MarkerIcon>
             <MarkerContent>{S.company.channels.unreadDivider}</MarkerContent>

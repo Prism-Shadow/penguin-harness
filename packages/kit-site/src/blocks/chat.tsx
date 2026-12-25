@@ -258,7 +258,7 @@ function SessionList({ label, items, running, waiting }: { label: string; items:
                 {s.running ? <NavIcon icon={LoaderCircleIcon} data-slot="spinner" role="status" aria-hidden={false} aria-label={running} className="mt-0.5 animate-spin" /> : null}
                 {s.waiting ? (
                   <>
-                    <NavIcon icon={HourglassIcon} className="text-warning mt-0.5" />
+                    <NavIcon icon={HourglassIcon} className="text-warning-mark mt-0.5" />
                     <span className="sr-only">{waiting}</span>
                   </>
                 ) : null}

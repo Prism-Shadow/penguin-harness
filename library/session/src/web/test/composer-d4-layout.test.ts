@@ -22,14 +22,15 @@ const classOf = (text: string, marker: string) => {
 
 describe("context popover lists on one grid", () => {
   const gauge = source("../chat/context-gauge.tsx");
-  it("draws the parts, the ranking and the room it waits in with the same row", () => {
+  it("draws the ranking and the room it waits in with one row", () => {
     expect(gauge).toContain('const ROW = "-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1');
-    expect(gauge.match(/\bROW\b/g)).toHaveLength(4);
+    expect(gauge.match(/\bROW\b/g)).toHaveLength(3);
   });
-  it("takes a toggle's own height and face off the parts' rows", () => {
-    const legend = classOf(gauge, "<Toggle");
-    for (const token of ["h-auto", "min-h-0", "text-xs", "font-normal"])
-      expect(legend).toContain(token);
+  it("draws the parts as the kit's small toggle, on the same edges as those rows", () => {
+    const toggle = gauge.slice(gauge.indexOf("<Toggle"), gauge.indexOf("</Toggle>"));
+    expect(toggle).toContain('size="xs"');
+    expect(toggle).toContain('align="start"');
+    expect(classOf(gauge, "<Toggle")).toContain("-mx-1.5");
   });
 });
 

@@ -172,7 +172,7 @@ function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
   return (
     <DestinationCardBadge ref={ref} aria-hidden data-tile-badge={shown}>
       {shown === "failed" ? (
-        <TriangleAlertIcon className="text-warning" />
+        <TriangleAlertIcon className="text-warning-mark" />
       ) : (
         <StatusIcon status="running" />
       )}

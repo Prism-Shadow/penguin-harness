@@ -194,7 +194,7 @@ function MemberPopover({
                   variant="ghost"
                   size="sm"
                   aria-label={label}
-                  className={`shrink-0 gap-1.5 px-1.5 text-muted-foreground ${MEMBERS_ON_ROW}`}
+                  className={`shrink-0 gap-1.5 text-muted-foreground ${MEMBERS_ON_ROW}`}
                 />
               }
             >

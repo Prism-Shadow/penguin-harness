@@ -188,7 +188,8 @@ export function storeGroupMode(mode: GroupMode): void {
 
 /**
  * An icon-only control on a list's or a group's header: a ghost icon button named by its
- * tooltip (the words are not on screen). Spread extra props (a menu trigger's) onto it.
+ * tooltip (the words are not on screen). Spread extra props (a menu trigger's) onto it; in the
+ * sidebar's list it takes `touch`, so a finger finds it as easily as the rows.
  */
 export function ListIconButton({
   label,
@@ -211,12 +212,7 @@ export function ListIconButton({
             variant="ghost"
             size="icon-xs"
             aria-label={label}
-            className={cn(
-              "text-muted-foreground hover:text-foreground",
-              // A finger's size in the sidebar's list, as its rows have it.
-              "in-data-[sidebar=content]:pointer-coarse:size-10",
-              className,
-            )}
+            className={cn("text-muted-foreground hover:text-foreground", className)}
             {...props}
           />
         }

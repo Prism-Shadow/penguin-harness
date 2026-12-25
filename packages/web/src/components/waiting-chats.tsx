@@ -67,7 +67,7 @@ export function WaitingChats({
   } as const;
   const body = (menu: boolean) => (
     <>
-      <HourglassIcon className="text-warning" />
+      <HourglassIcon className="text-warning-mark" />
       <span className="shrink-0 font-medium">{label}</span>
       <span aria-hidden className="flex shrink-0">
         {avatar(first)}

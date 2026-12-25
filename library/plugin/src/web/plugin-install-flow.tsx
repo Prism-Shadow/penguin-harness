@@ -107,7 +107,10 @@ export function InstallFailureNote({
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-testid="install-failure">
       <span className="inline-flex min-w-0 items-baseline gap-1 text-muted-foreground">
-        <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 self-center text-warning" />
+        <TriangleAlertIcon
+          aria-hidden
+          className="size-3.5 shrink-0 self-center text-warning-mark"
+        />
         <span className="min-w-0 break-words">
           {failureWords({ ...failure, text: words.failedNote(failure.text) })}
         </span>

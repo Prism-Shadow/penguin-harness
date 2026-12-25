@@ -1272,7 +1272,7 @@ function useDotStates() {
 
 const toneText: Record<Run["status"], string> = {
   running: "text-info",
-  pending: "text-warning",
+  pending: "text-warning-mark",
   error: "text-destructive",
   success: "text-success",
 }
@@ -2045,7 +2045,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
   "degraded-service": () => (
     <ThumbCard flush>
       <span className="bg-muted flex h-4 items-center gap-1 border-b px-2">
-        <WifiOffIcon aria-hidden="true" className="text-warning size-2.5" />
+        <WifiOffIcon aria-hidden="true" className="text-warning-mark size-2.5" />
         <Line className="w-1/2" />
       </span>
       <span className="flex flex-col gap-1.5 p-2.5">

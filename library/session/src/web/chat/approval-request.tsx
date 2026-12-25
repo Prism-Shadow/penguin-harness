@@ -205,7 +205,7 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
         (box ?? window).scrollBy({ top: by - (box?.getBoundingClientRect().top ?? 0) });
       }}
     >
-      {warns ? <TriangleAlertIcon className="text-warning" /> : <ArrowUpIcon />}
+      {warns ? <TriangleAlertIcon className="text-warning-mark" /> : <ArrowUpIcon />}
       {/* A phone's card has room for the mark alone: the two answers stay in one row. */}
       <span className="@max-sm:sr-only">
         {warns ? S.chat.approvalStartWarns : S.chat.approvalStart}

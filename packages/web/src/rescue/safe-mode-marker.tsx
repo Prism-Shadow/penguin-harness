@@ -16,13 +16,16 @@ export function SafeModeMarker() {
     // On the `menu` layer: above the page, below a dialog's overlay.
     <Card
       variant="floating"
+      flush
       role="status"
-      className="fixed bottom-3 left-1/2 z-menu -translate-x-1/2 flex-row flex-wrap items-center justify-center gap-2 p-1"
+      className="fixed bottom-3 left-1/2 z-menu -translate-x-1/2"
     >
-      <Badge variant="warning">{S.rescue.marker}</Badge>
-      <Button variant="ghost" size="xs" onClick={() => setSafeMode(false)}>
-        {S.rescue.leave}
-      </Button>
+      <div className="flex flex-wrap items-center justify-center gap-2 p-1">
+        <Badge variant="warning">{S.rescue.marker}</Badge>
+        <Button variant="ghost" size="xs" onClick={() => setSafeMode(false)}>
+          {S.rescue.leave}
+        </Button>
+      </div>
     </Card>
   );
 }

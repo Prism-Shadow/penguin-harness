@@ -165,7 +165,7 @@ const MENU_VERBS: ReadonlyMap<ToolbarVerb, string> = new Map([
 /** A tone's ink on the kit's tokens, for a mark beside words that say the same. */
 export const TONE_INK: Record<Tone, string> = {
   busy: "text-muted-foreground",
-  attention: "text-warning",
+  attention: "text-warning-mark",
   success: "text-success",
   link: "text-info",
   danger: "text-destructive",
@@ -612,7 +612,7 @@ export function MachineDetailBody({
             {/* The version on offer is Details' to say, beside the installed one. */}
             {machine.installed !== null && (
               <Badge variant="outline">
-                {behind && <TriangleAlertIcon className="text-warning" />}v
+                {behind && <TriangleAlertIcon className="text-warning-mark" />}v
                 {machine.installed.version}
               </Badge>
             )}

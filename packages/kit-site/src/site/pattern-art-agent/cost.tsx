@@ -28,7 +28,7 @@ function CostMeter({ value }: { value: number }) {
   return (
     <span className="text-muted-foreground me-1 flex shrink-0 items-center gap-1.5 text-xs tabular-nums" lang="en">
       {near ? (
-        <TriangleAlertIcon role="img" aria-label={t("Near the limit", "接近上限")} className="text-warning size-3.5" />
+        <TriangleAlertIcon role="img" aria-label={t("Near the limit", "接近上限")} className="text-warning-mark size-3.5" />
       ) : null}
       <span>
         <span className={cn(near && "text-foreground")}>${value.toFixed(2)}</span> / ${limit.toFixed(2)}
@@ -75,7 +75,7 @@ function AtLimit() {
     <div className="flex w-full min-w-0 flex-col gap-3 text-sm">
       <Edits />
       <Alert>
-        <CirclePauseIcon className="text-warning" />
+        <CirclePauseIcon className="text-warning-mark" />
         <AlertTitle>{t("Paused at your $2.00 limit", "已在 $2.00 上限处暂停")}</AlertTitle>
         <AlertDescription className="break-keep text-pretty">
           {t(

@@ -77,9 +77,12 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
         <TooltipTrigger
           render={
             // ui-allow raw-control: a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose
+            // ui-allow hand-box: a capsule inside running text, at the sentence's size and on its baseline; no kit control sits inline in prose
             <button
               type="button"
-              aria-label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)}
+              aria-label={
+                opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)
+              }
               onClick={() =>
                 opens ? open({ path, ...(label !== undefined ? { label } : {}) }) : void copy(path)
               }
@@ -92,9 +95,7 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
             </button>
           }
         />
-        <TooltipContent>
-          {copied ? S.common.copied : hint}
-        </TooltipContent>
+        <TooltipContent>{copied ? S.common.copied : hint}</TooltipContent>
       </Tooltip>
       <span aria-live="polite" aria-atomic="true" className="sr-only">
         {copied ? S.common.copied : ""}

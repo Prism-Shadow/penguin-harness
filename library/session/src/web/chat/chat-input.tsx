@@ -350,7 +350,7 @@ function ComposerChip({ chip }: { chip: StagedChip }) {
     <span className={cn("min-w-0 truncate", chip.mono && "font-mono")}>{chip.label}</span>
   );
   return (
-    <Badge variant="outline" className="h-6 max-w-full gap-1 pr-0.5">
+    <Badge variant="outline" size="lg">
       {chip.icon}
       {chip.tooltip !== undefined ? (
         <Tooltip>
@@ -360,17 +360,16 @@ function ComposerChip({ chip }: { chip: StagedChip }) {
       ) : (
         name
       )}
-      {chip.control}
+      {/* Not a direct child: the badge makes such a button the round one that takes the chip away. */}
+      {chip.control !== undefined && <span className="flex min-w-0">{chip.control}</span>}
       <Tooltip>
         <TooltipTrigger
           render={
             <Button
               variant="ghost"
               size="icon-xs"
-              shape="pill"
               aria-label={chip.removeLabel}
               onClick={chip.onRemove}
-              className="size-5"
             />
           }
         >
@@ -3402,7 +3401,7 @@ export function ChatInput({
               aria-describedby="goal-budget-hint"
               autoComplete="off"
               spellCheck={false}
-              className="h-8 font-mono text-xs"
+              className="font-mono"
             />
             <Tooltip>
               <TooltipTrigger
