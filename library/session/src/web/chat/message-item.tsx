@@ -19,6 +19,7 @@ import {
   Bubble,
   BubbleContent,
   CopyButton,
+  KeepRoom,
   Marker,
   MarkerContent,
   Message,
@@ -388,18 +389,15 @@ function ReconnectLine({
         }
       >
         {/* As tall as its longest sentence so far, so no attempt moves anything below. */}
-        <span
-          data-room={notice.longest === null ? undefined : (room ?? undefined)}
-          className="grid grid-cols-1 *:[grid-area:1/1] data-room:before:invisible data-room:before:[grid-area:1/1] data-room:before:content-[attr(data-room)]"
-        >
+        <KeepRoom room={notice.longest === null ? null : room}>
           {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
             <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
+          ) : notice.help === null || due ? (
+            notice.text
           ) : (
-            <span>
-              {notice.help === null || due ? notice.text : S.chat.failure.tried(item.attempt)}
-            </span>
+            S.chat.failure.tried(item.attempt)
           )}
-        </span>
+        </KeepRoom>
       </NoticeLine>
     </div>
   );
