@@ -92,7 +92,7 @@ export function PromptFold({ text }: { text: string }) {
       <FoldTrigger size="xs">{S.aiCreate.fullPrompt}</FoldTrigger>
       <FoldContent keepMounted className="relative pt-1">
         <CodeBlock size="sm">
-          <CodeBlockContent wrap className="max-h-48 pe-9">
+          <CodeBlockContent prose className="max-h-48 pe-9">
             {text}
           </CodeBlockContent>
         </CodeBlock>

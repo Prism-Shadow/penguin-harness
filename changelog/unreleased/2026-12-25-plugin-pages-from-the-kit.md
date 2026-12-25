@@ -12,5 +12,5 @@ Lists, empty lists, links and small text boxes on these pages now use the compon
 
 - In the install guide, the list of Agents has a rule between its rows, and a row answers the pointer and the keyboard.
 - The lists in the update confirmations are as roomy as the other lists.
-- The full prompt, when you create something with AI, stands in a code box that fades where it goes on.
+- The full prompt, when you create something with AI, stands in the kit's text box with a copy button, which fades where it goes on.
 - The prompt editors have letters of 16 px under a finger, so a phone no longer zooms into them.
