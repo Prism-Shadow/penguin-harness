@@ -7,7 +7,7 @@
  * Runs in the runtime's upgrade handler as well as in the platform, so it imports nothing of
  * the platform's.
  */
-import { profileFromEnv } from "../machines/layout.js";
+import { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";
 
 /** The extension's id, as its pinned manifest key fixes it. */
 export const PENGUIN_EXTENSION_ID = "dodgfhpcbmkjfcbgnoidablfgjjhhmgp";
