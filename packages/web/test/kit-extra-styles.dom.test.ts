@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import { verifyKitExtraCascade } from "../scripts/optimize-web-css.mjs";
+import { BUILT_WEB } from "./helpers/built-web";
 import { mount, run, unmountAll } from "./helpers/dom";
 import {
   KIT_EXTRA_LINK_ATTR,
@@ -353,40 +353,39 @@ describe("kit-extra-styles lazy loader", () => {
     expect(document.head.querySelector(`link[${KIT_EXTRA_LINK_ATTR}]`)).toBeNull();
   });
 
-  it("when dist/ exists, index.html records kit-extra metadata without linking it and the emitted pair passes verifyKitExtraCascade", () => {
-    const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-    const distDir = path.join(webDir, "dist");
-    const htmlPath = path.join(distDir, "index.html");
-    if (!fs.existsSync(htmlPath)) return;
+  it.skipIf(!BUILT_WEB.there)(
+    "the build's index.html records kit-extra metadata without linking it and the emitted pair passes verifyKitExtraCascade",
+    () => {
+      const distDir = BUILT_WEB.dir;
+      const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
+      const parsed = new DOMParser().parseFromString(html, "text/html");
+      const href = kitExtraStylesHref(parsed);
+      expect(href).toMatch(/^\/assets\/kit-extra-[0-9a-f]{8}\.css$/);
 
-    const html = fs.readFileSync(htmlPath, "utf8");
-    const parsed = new DOMParser().parseFromString(html, "text/html");
-    const href = kitExtraStylesHref(parsed);
-    expect(href).toMatch(/^\/assets\/kit-extra-[0-9a-f]{8}\.css$/);
+      // Host index.html must never eagerly link kit-extra.css
+      const linkedHrefs = Array.from(parsed.querySelectorAll('link[rel="stylesheet"]')).map((el) =>
+        el.getAttribute("href"),
+      );
+      expect(linkedHrefs.some((u) => u?.includes("kit-extra-"))).toBe(false);
 
-    // Host index.html must never eagerly link kit-extra.css
-    const linkedHrefs = Array.from(parsed.querySelectorAll('link[rel="stylesheet"]')).map((el) =>
-      el.getAttribute("href"),
-    );
-    expect(linkedHrefs.some((u) => u?.includes("kit-extra-"))).toBe(false);
+      const kitExtraPath = path.join(distDir, href!.replace(/^\//, ""));
+      expect(fs.existsSync(kitExtraPath), kitExtraPath).toBe(true);
+      const kitExtraCss = fs.readFileSync(kitExtraPath, "utf8");
+      const mainHref = linkedHrefs.findLast((u) => u?.includes("/assets/index-"));
+      expect(mainHref).toBeDefined();
+      const mainCss = fs.readFileSync(path.join(distDir, mainHref!.replace(/^\//, "")), "utf8");
 
-    const kitExtraPath = path.join(distDir, href!.replace(/^\//, ""));
-    expect(fs.existsSync(kitExtraPath), kitExtraPath).toBe(true);
-    const kitExtraCss = fs.readFileSync(kitExtraPath, "utf8");
-    const mainHref = linkedHrefs.findLast((u) => u?.includes("/assets/index-"));
-    expect(mainHref).toBeDefined();
-    const mainCss = fs.readFileSync(path.join(distDir, mainHref!.replace(/^\//, "")), "utf8");
+      expect(kitExtraCss).toMatch(/\.pk-suggestion(?![A-Za-z0-9_-])/);
+      expect(kitExtraCss).toMatch(/\.pk-context-menu-checkbox-item(?![A-Za-z0-9_-])/);
+      expect(kitExtraCss).toContain("@keyframes pk-loading-dot");
+      expect(kitExtraCss).not.toContain("@layer utilities");
+      expect(mainCss).not.toMatch(/\.pk-suggestion(?![A-Za-z0-9_-])/);
+      expect(mainCss).not.toMatch(/\.pk-context-menu-checkbox-item(?![A-Za-z0-9_-])/);
+      expect(mainCss).not.toContain("@keyframes pk-loading-dot");
 
-    expect(kitExtraCss).toMatch(/\.pk-suggestion(?![A-Za-z0-9_-])/);
-    expect(kitExtraCss).toMatch(/\.pk-context-menu-checkbox-item(?![A-Za-z0-9_-])/);
-    expect(kitExtraCss).toContain("@keyframes pk-loading-dot");
-    expect(kitExtraCss).not.toContain("@layer utilities");
-    expect(mainCss).not.toMatch(/\.pk-suggestion(?![A-Za-z0-9_-])/);
-    expect(mainCss).not.toMatch(/\.pk-context-menu-checkbox-item(?![A-Za-z0-9_-])/);
-    expect(mainCss).not.toContain("@keyframes pk-loading-dot");
-
-    const report = verifyKitExtraCascade(mainCss, kitExtraCss);
-    expect(report.ok).toBe(true);
-    expect(report.checkedExtraBranches).toBeGreaterThan(500);
-  });
+      const report = verifyKitExtraCascade(mainCss, kitExtraCss);
+      expect(report.ok).toBe(true);
+      expect(report.checkedExtraBranches).toBeGreaterThan(500);
+    },
+  );
 });

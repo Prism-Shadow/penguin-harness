@@ -16,9 +16,11 @@ const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgDir, "..", "..");
 
 describe("staged release installers", () => {
-  it.each(["install.sh", "install.ps1"])("%s is copied into dist at build time", (name) => {
+  // Skipped where the app isn't built.
+  it
+    .skipIf(!fs.existsSync(path.join(pkgDir, "dist", "main.js")))
+    .each(["install.sh", "install.ps1"])("%s is copied into dist at build time", (name) => {
     const built = path.join(pkgDir, "dist", name);
-    if (!fs.existsSync(built)) return; // Not built in this run; `pnpm build` covers it in CI.
     expect(fs.readFileSync(built, "utf8")).toBe(fs.readFileSync(path.join(repoRoot, name), "utf8"));
   });
 });
