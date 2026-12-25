@@ -145,7 +145,10 @@ test("a row's name and what it says stand apart at the largest text", async ({ p
               return [...document.querySelectorAll('main a[href*="tab="][data-slot="item"]')]
                 .filter((el) => {
                   const value = words(el.querySelector('[data-slot="item-next"]'));
-                  return words(el.querySelector('[data-slot="item-title"]')).right > value.left;
+                  return (
+                    words(el.querySelector('[data-slot="item-title"]')).right > value.left ||
+                    value.right > el.getBoundingClientRect().right
+                  );
                 })
                 .map((el) => el.textContent);
             }),
