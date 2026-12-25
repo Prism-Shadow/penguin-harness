@@ -78,8 +78,9 @@ const REVEAL_MARGIN = 32
  * Keeps the active tab in view in a list that scrolls sideways: at once on mount and while the
  * list is resized, and with a glide when the selection changes (a click on a half-hidden tab, an
  * arrow key, a route change). Only the list scrolls, never the page, and a tab already in view
- * stays where it is. Until someone moves the list, each new width of it or of a tab counts from its
- * start: where the tabs come to rest must not depend on whether the font arrived before or after.
+ * stays where it is. Until someone moves the list, each new width of it or of a tab, and each tab
+ * that arrives later, counts from its start: where the tabs come to rest must not depend on whether
+ * the font or the last tab arrived before or after.
  */
 function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
   React.useEffect(() => {
@@ -139,10 +140,18 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
       scheduleReveal(true)
     })
     observer.observe(list, { attributes: true, attributeFilter: ["aria-selected"], subtree: true })
+    // A tab that arrives later moves the others or gives the list more room to scroll: its first
+    // size is told like any new width.
+    const added = new MutationObserver((records) => {
+      for (const { addedNodes } of records)
+        for (const node of addedNodes) if (node instanceof Element) sized?.observe(node)
+    })
+    if (sized) added.observe(list, { childList: true })
     return () => {
       if (raf) cancelAnimationFrame(raf)
       sized?.disconnect()
       observer.disconnect()
+      added.disconnect()
     }
   }, [ref])
 }
