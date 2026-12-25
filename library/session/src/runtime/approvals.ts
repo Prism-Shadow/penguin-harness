@@ -80,7 +80,7 @@ const asPending = (entry: PendingApproval): PendingApproval => {
   };
 };
 
-/** Pending approval registry (see `callKey`), one per Session runtime. */
+/** Pending approval registry (see `callKey`), one per loaded Session: a reload keeps it. */
 export class ApprovalRegistry implements Approvals {
   private readonly pending = new Map<string, PendingEntry>();
   /** Per `tool_call_id`, whose call each question was about, the ones that ended included. */
