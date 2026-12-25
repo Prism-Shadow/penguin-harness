@@ -114,7 +114,8 @@ describe("a media file in the Files panel", () => {
 
     const video = player()!;
     expect(video.tagName).toBe("VIDEO");
-    expect(video.controls).toBe(true);
+    // The kit's Video draws the controls itself.
+    expect(document.querySelector("[data-slot=video-play-button]")).not.toBeNull();
     expect(contentPath(video.getAttribute("src"))).toBe("teaser.mp4");
     expect(files.contentReads()).toEqual([]);
   });

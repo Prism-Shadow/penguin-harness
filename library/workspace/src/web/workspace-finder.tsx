@@ -94,7 +94,6 @@ import {
   AlertTitle,
   BreadcrumbTrail,
   Button,
-  buttonVariants,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -123,14 +122,17 @@ import {
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
+  Separator,
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
+  SidebarMenuButton,
   Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  buttonVariants,
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
@@ -1183,25 +1185,20 @@ export function WorkspaceFinder({
     onRemove?: () => void;
   }) => {
     const button = (
-      <Button
-        variant="ghost"
-        size="sm"
+      <SidebarMenuButton
+        isActive={active}
         disabled={disabled}
         aria-current={active ? "true" : undefined}
         onClick={() => {
           setSidebarOpen(false);
           onClick();
         }}
-        className={cn(
-          "w-full justify-start font-normal",
-          active && "bg-accent font-medium",
-          onRemove !== undefined && "pe-8",
-        )}
+        className={onRemove !== undefined ? "pe-8" : undefined}
       >
         <Icon className="text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate text-start">{label}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
         {extra}
-      </Button>
+      </SidebarMenuButton>
     );
     return (
       <li
@@ -1859,10 +1856,7 @@ export function WorkspaceFinder({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent
-        ref={onMenuPopup}
-        className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}
-      >
+      <ContextMenuContent ref={onMenuPopup} className={ROW_MENU_WIDTH}>
         {menuTarget !== null && <RowMenuItems kind="context" items={menuEntries(menuTarget)} />}
       </ContextMenuContent>
     </ContextMenu>
@@ -1922,7 +1916,8 @@ export function WorkspaceFinder({
       }}
       label={title}
       onKeyDown={onListKeyDown}
-      className="min-h-0 min-w-0 flex-1 rounded-none bg-transparent"
+      variant="plain"
+      className="min-h-0 min-w-0 flex-1 p-1"
     >
       <CommandInput
         ref={filterRef}
@@ -1990,13 +1985,14 @@ export function WorkspaceFinder({
         finalFocus={finalFocus}
         // Full screen on a phone; a fixed-height window from sm up, so a long folder scrolls
         // inside the list instead of growing the dialog.
-        className="flex h-dvh max-h-dvh max-w-full flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-[min(40rem,calc(100dvh-2rem))] sm:max-w-4xl sm:rounded-xl"
+        className="flex h-dvh max-w-full max-sm:max-h-dvh flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-142 sm:max-w-4xl sm:rounded-xl"
       >
         {/* What the folder is being chosen for, in words: the toolbar under it is any file
             manager's, and says nothing about what the choice does. */}
-        <DialogHeader className="shrink-0 border-b px-4 py-3">
+        <DialogHeader className="shrink-0 px-4 py-3">
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
+        <Separator />
         <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
           {toolbar}
           <div className="flex min-h-0 flex-1">
@@ -2028,7 +2024,8 @@ export function WorkspaceFinder({
         {/* Its panes run to the edges, so a hairline ends them here; every other dialog has none.
             The key map reaches the footer's buttons too, so F5 from Choose refreshes rather
             than reloading the app. */}
-        <DialogFooter onKeyDown={onKeyDown} className="m-0 border-t px-4 py-3">
+        <Separator />
+        <DialogFooter onKeyDown={onKeyDown} className="m-0 px-4 py-3">
           {/* The host's "no folder" choice; the folder a temporary Workspace would get is its
               tooltip. */}
           {clear !== null &&

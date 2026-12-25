@@ -19,18 +19,6 @@ import { WorkspaceFinder } from "./workspace-finder";
 import { baseName } from "./workspace-finder-model";
 
 /**
- * The look of the draft page's pill triggers (a small capsule: icon, short name, collapse arrow),
- * for a host that draws its own pill button beside this one (the Agent picker): the kit's outline
- * button at its `xs` size, rounded as the composer toolbar's controls are.
- */
-export const pillClass =
-  "inline-flex h-6 min-w-0 max-w-[min(16rem,100%)] shrink-0 items-center gap-1.5 rounded-full border " +
-  "border-input bg-background px-2 text-xs font-medium text-muted-foreground outline-none " +
-  "transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring " +
-  "focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none " +
-  "disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0";
-
-/**
  * Workspace selection: the trigger shows the selected directory's name (empty = a temporary
  * workspace, or the host's `emptyLabel`) and opens the finder. Callers get `onChange(path,
  * machineId)` on Choose, and `onChange("", machineId)` from the finder's no-folder button.

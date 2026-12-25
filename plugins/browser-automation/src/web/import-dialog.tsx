@@ -33,6 +33,7 @@ import {
   RadioGroup,
   RadioGroupItem,
   Spinner,
+  Status,
 } from "@prismshadow/penguin-kit";
 import * as api from "./api";
 import { apiErrorText, failureNode } from "@prismshadow/penguin-web-plugin";
@@ -193,10 +194,9 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         ) : loadError !== null ? (
           <FieldError>{loadError}</FieldError>
         ) : sources === null ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Spinner aria-hidden />
+          <Status role="status" status="running">
             {S.builtinBrowser.importLoading}
-          </p>
+          </Status>
         ) : sources.length === 0 ? (
           <p className="text-sm text-muted-foreground">{S.builtinBrowser.importNone}</p>
         ) : (

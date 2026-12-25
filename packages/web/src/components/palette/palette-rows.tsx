@@ -23,9 +23,9 @@ import {
   type Ref,
 } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "@prismshadow/penguin-kit";
+import { Button, Listbox, ListboxLabel, ListboxOption, MatchText } from "@prismshadow/penguin-kit";
 import { afterPaint } from "../../lib/palette/frames";
-import { clipToMatch, litParts, type MatchRange } from "../../lib/palette/palette-match";
+import { clipToMatch, litParts } from "../../lib/palette/palette-match";
 import {
   ASIDE,
   firstDrawn,
@@ -298,11 +298,11 @@ export function PaletteRows({
 
   const listed = view.rows.length > 0;
   return (
-    <div
+    <Listbox
       ref={box}
       id={id}
-      // An empty listbox is an invalid one: with nothing to choose it is a plain box of text.
-      {...(listed ? { role: "listbox", "aria-label": label } : {})}
+      empty={!listed}
+      aria-label={label}
       data-palette-list=""
       className={className}
       onPointerMove={onPointerMove}
@@ -337,7 +337,7 @@ export function PaletteRows({
       ) : (
         empty
       )}
-    </div>
+    </Listbox>
   );
 }
 
@@ -354,20 +354,20 @@ const PaletteLine = memo(function PaletteLine({
 }) {
   if (entry.kind === "note")
     return (
-      <p
-        role="presentation"
-        className="absolute inset-x-5 flex items-center truncate text-xs text-muted-foreground"
-        style={{ top: `${top}rem`, height: `${height}rem` }}
+      <ListboxLabel
+        top={`${top}rem`}
+        height={`${height}rem`}
+        className="inset-x-2.5 items-center pb-0 font-normal"
       >
-        {entry.text}
-      </p>
+        <span className="truncate">{entry.text}</span>
+      </ListboxLabel>
     );
   return (
-    <div
-      role="presentation"
+    <ListboxLabel
       data-palette-heading=""
-      className="absolute inset-x-5 flex items-end gap-3 pb-1.5 text-xs font-medium text-muted-foreground"
-      style={{ top: `${top}rem`, height: `${HEADING_REM}rem` }}
+      top={`${top}rem`}
+      height={`${HEADING_REM}rem`}
+      className="inset-x-2.5"
     >
       <span className="min-w-0 truncate">{entry.label}</span>
       {/* For the pointer: a listbox holds options alone, and the keys have the filter tabs and each
@@ -387,7 +387,7 @@ const PaletteLine = memo(function PaletteLine({
       {/* The last child with an action and without: the name before it is never restyled for
           becoming it. */}
       <span hidden />
-    </div>
+    </ListboxLabel>
   );
 });
 
@@ -426,20 +426,17 @@ const PaletteRow = memo(function PaletteRow({
     wide ? DETAIL_ROOM.wide : DETAIL_ROOM.narrow,
   );
   return (
-    <div
+    <ListboxOption
       id={id}
-      // ui-allow raw-control: the kit's command items move the highlight among mounted rows; these are the few on screen
-      role="option"
-      aria-selected="false"
+      place={place}
+      of={of}
+      top={`${top}rem`}
+      height={`${height}rem`}
       // Its name is all it says; the group's may be scrolled away.
       aria-describedby={section}
-      // Only the rows on screen are in the page: these say where each stands among them all.
-      aria-posinset={place}
-      aria-setsize={of}
       data-at={at}
       data-value={item.id}
-      className="group absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg ps-2.5 pe-3 text-sm select-none contain-strict aria-selected:bg-highlight"
-      style={{ top: `${top}rem`, height: `${height}rem` }}
+      className="group inset-x-2"
     >
       <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
         {item.icon}
@@ -451,14 +448,14 @@ const PaletteRow = memo(function PaletteRow({
         <span
           className={inDetail ? "max-w-9/20 truncate leading-5" : "max-w-full truncate leading-5"}
         >
-          <Lit text={item.title} ranges={lit.title} />
+          <MatchText ranges={lit.title}>{item.title}</MatchText>
         </span>
         {/* Both stand there empty too: a row keeps its shape as it goes from one item to another. */}
         <span
           // On the highlight the muted ink is too pale for small print in one of the themes.
           className="min-w-0 grow basis-10 truncate text-xs text-muted-foreground group-aria-selected:text-foreground/75"
         >
-          <Lit text={detail.text} ranges={detail.ranges} />
+          <MatchText ranges={detail.ranges}>{detail.text}</MatchText>
         </span>
       </span>
       <span
@@ -469,24 +466,6 @@ const PaletteRow = memo(function PaletteRow({
         {wide ? item.state?.label : (item.state?.short ?? item.state?.label)}
       </span>
       {item.shortcut && <ChordKbd chord={item.shortcut} className="shrink-0" />}
-    </div>
+    </ListboxOption>
   );
 });
-
-/** Words with the matched spans set apart: weight, the full ink and a wash. */
-function Lit({ text, ranges }: { text: string; ranges: readonly MatchRange[] }) {
-  if (ranges.length === 0) return text;
-  const parts: ReactNode[] = [];
-  let at = 0;
-  ranges.forEach(([start, end], i) => {
-    if (start > at) parts.push(text.slice(at, start));
-    parts.push(
-      <mark key={i} className="rounded-xs bg-ring/15 font-medium text-foreground">
-        {text.slice(start, end)}
-      </mark>,
-    );
-    at = end;
-  });
-  if (at < text.length) parts.push(text.slice(at));
-  return parts;
-}

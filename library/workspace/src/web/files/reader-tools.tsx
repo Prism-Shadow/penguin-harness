@@ -10,7 +10,6 @@
 import { useMemo, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   DocumentReader,
-  type DocumentReaderProps,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -23,6 +22,7 @@ import {
   FindBarPrevious,
   InputGroupText,
   cn,
+  type DocumentReaderProps,
 } from "@prismshadow/penguin-kit";
 import { ListTreeIcon, SearchIcon } from "lucide-react";
 
@@ -37,31 +37,36 @@ import { FilesAction, FilesMenuAction, FilesToggle } from "./frame";
 /** An outline row's indent, by heading depth. */
 const INDENT: Record<number, string> = { 0: "", 1: "ps-3", 2: "ps-6", 3: "ps-9" };
 
+/** The outline of the file being read, in a menu: a row for each heading. */
+function OutlineMenu({ reader }: { reader: MarkdownReaderState }) {
+  return (
+    <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
+      <FilesMenuAction label={S.find.outline} trigger={DropdownMenuTrigger} fits>
+        <ListTreeIcon />
+      </FilesMenuAction>
+      <DropdownMenuContent align="end" className="w-64">
+        {reader.outline.map((entry, index) => (
+          <DropdownMenuItem
+            key={index}
+            aria-current={index === reader.active ? "location" : undefined}
+            onSelect={() => reader.goTo(index)}
+            className={cn(index === reader.active && "font-medium")}
+          >
+            <span className={cn("min-w-0 truncate", INDENT[entry.depth])}>{entry.text}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function ReaderTools({ reader }: { reader: MarkdownReaderState }) {
   if (!reader.attached) return null;
   const outline = reader.hasOutline && !reader.rail;
   if (!outline && reader.findOpen) return null;
   return (
     <span className="flex shrink-0 items-center gap-1">
-      {outline && (
-        <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
-          <FilesMenuAction label={S.find.outline} trigger={DropdownMenuTrigger} fits>
-            <ListTreeIcon />
-          </FilesMenuAction>
-          <DropdownMenuContent align="end" className="max-h-[60vh] w-64">
-            {reader.outline.map((entry, index) => (
-              <DropdownMenuItem
-                key={index}
-                aria-current={index === reader.active ? "location" : undefined}
-                onSelect={() => reader.goTo(index)}
-                className={cn(index === reader.active && "font-medium")}
-              >
-                <span className={cn("min-w-0 truncate", INDENT[entry.depth])}>{entry.text}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      {outline && <OutlineMenu reader={reader} />}
       {!reader.findOpen && (
         <FilesAction
           label={S.find.inDocument}
@@ -93,25 +98,7 @@ export function ReaderOutline({
   expected?: boolean;
 }) {
   if (!expected && (!reader.attached || !reader.hasOutline || reader.rail)) return null;
-  return (
-    <DropdownMenu open={reader.outlineOpen} onOpenChange={reader.setOutlineOpen}>
-      <FilesMenuAction label={S.find.outline} trigger={DropdownMenuTrigger} fits>
-        <ListTreeIcon />
-      </FilesMenuAction>
-      <DropdownMenuContent align="end" className="max-h-[60vh] w-64">
-        {reader.outline.map((entry, index) => (
-          <DropdownMenuItem
-            key={index}
-            aria-current={index === reader.active ? "location" : undefined}
-            onSelect={() => reader.goTo(index)}
-            className={cn(index === reader.active && "font-medium")}
-          >
-            <span className={cn("min-w-0 truncate", INDENT[entry.depth])}>{entry.text}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  return <OutlineMenu reader={reader} />;
 }
 
 /**

@@ -159,13 +159,13 @@ function LinkRetry({
   alias,
   onRetryNow,
   size,
-  className = "",
+  centered = false,
 }: {
   waiting: NonNullable<HistoryProgress["waiting"]>;
   alias: string | null;
   onRetryNow?: () => void;
   size: "xs" | "sm";
-  className?: string;
+  centered?: boolean;
 }) {
   const words = S.chat.historyTransfer;
   const said = waitingWords(waiting, alias);
@@ -182,7 +182,7 @@ function LinkRetry({
           : { label: words.retryNow, onClick: onRetryNow }
       }
       size={size}
-      className={className}
+      centered={centered}
     />
   );
 }
@@ -231,7 +231,7 @@ export function HistoryLoading({
               alias={alias}
               onRetryNow={onRetryNow}
               size="sm"
-              className="justify-center text-left"
+              centered
             />
           ) : null}
         </div>
