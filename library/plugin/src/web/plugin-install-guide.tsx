@@ -33,7 +33,7 @@
  * `Stepper` with the log folded under a `Collapsible` (run-parts.tsx); the actions in the footer.
  * The dialog's accessible name stays 「安装 <plugin>」 whatever page it is on.
  */
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
 import {
   AgentAvatar,
@@ -44,13 +44,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  IconTile,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
   ItemGroup,
   ItemMedia,
-  ItemSeparator,
   ItemTitle,
   RadioGroup,
   RadioGroupItem,
@@ -640,13 +640,9 @@ export function InstallGuide(props: InstallGuideProps) {
 /** The new blank Agent's mark, where an Agent's avatar would be: a plus in a dashed tile. */
 function NewAgentMark({ size }: { size: number }) {
   return (
-    <span
-      aria-hidden
-      className="flex shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground [&_svg]:size-3.5"
-      style={{ width: size, height: size }}
-    >
-      <PlusIcon />
-    </span>
+    <IconTile variant="dashed" size={size}>
+      <PlusIcon className="size-3.5" />
+    </IconTile>
   );
 }
 
@@ -709,7 +705,7 @@ function GuideLocationList({
       onValueChange={(next) => onChoose(next as string)}
     >
       <ItemGroup variant="outline" className="max-h-52">
-        {targets.map((t, i) => {
+        {targets.map((t) => {
           const label = targetLabel(t, targets);
           const off = t.installed || t.held !== null;
           // Namesakes (another Agent of the same name, not this one on another machine) show their id.
@@ -717,51 +713,45 @@ function GuideLocationList({
             (other) => other.agentId !== t.agentId && other.name === t.name,
           );
           return (
-            <Fragment key={t.key}>
-              {i > 0 && <ItemSeparator />}
-              <Item
-                size="sm"
-                render={<label />}
-                className={cn(
-                  off ? "cursor-not-allowed" : "cursor-pointer",
-                  t.held !== null && t.machine !== null && "opacity-60",
-                )}
-              >
-                <RadioGroupItem value={t.key} disabled={off} aria-label={label} />
-                <ItemMedia>
-                  <AgentAvatar id={t.agentId} size={22} src={t.avatarSrc} />
-                </ItemMedia>
-                <ItemContent className="gap-0">
-                  <ItemTitle className="w-full">
-                    <span className="truncate">{t.name}</span>
-                    {twin && (
-                      <span className="text-xs font-normal text-muted-foreground">{t.agentId}</span>
-                    )}
-                  </ItemTitle>
-                  {t.machine !== null && (
-                    <ItemDescription className="truncate">
-                      {S.chat.machineTag(t.machine)}
-                    </ItemDescription>
+            <Item
+              key={t.key}
+              size="sm"
+              render={<label />}
+              className={cn("rounded-none", t.held !== null && t.machine !== null && "opacity-60")}
+            >
+              <RadioGroupItem value={t.key} disabled={off} aria-label={label} />
+              <ItemMedia>
+                <AgentAvatar id={t.agentId} size={22} src={t.avatarSrc} />
+              </ItemMedia>
+              <ItemContent className="gap-0">
+                <ItemTitle className="w-full">
+                  <span className="truncate">{t.name}</span>
+                  {twin && (
+                    <span className="text-xs font-normal text-muted-foreground">{t.agentId}</span>
                   )}
-                </ItemContent>
-                {t.installed ? (
-                  <ItemActions className="text-xs text-muted-foreground">
-                    {words.alreadyInstalled}
-                  </ItemActions>
-                ) : (
-                  t.held !== null && (
-                    <ItemActions className="max-w-2/5 text-xs text-muted-foreground">
-                      <Truncate>{t.held}</Truncate>
-                    </ItemActions>
-                  )
+                </ItemTitle>
+                {t.machine !== null && (
+                  <ItemDescription className="truncate">
+                    {S.chat.machineTag(t.machine)}
+                  </ItemDescription>
                 )}
-              </Item>
-            </Fragment>
+              </ItemContent>
+              {t.installed ? (
+                <ItemActions className="text-xs text-muted-foreground">
+                  {words.alreadyInstalled}
+                </ItemActions>
+              ) : (
+                t.held !== null && (
+                  <ItemActions className="max-w-2/5 text-xs text-muted-foreground">
+                    <Truncate>{t.held}</Truncate>
+                  </ItemActions>
+                )
+              )}
+            </Item>
           );
         })}
-        {newAgentName !== null && targets.length > 0 && <ItemSeparator />}
         {newAgentName !== null && (
-          <Item size="sm" render={<label />} className="cursor-pointer">
+          <Item size="sm" render={<label />} className="rounded-none">
             <RadioGroupItem value={NEW_AGENT} aria-label={S.plugins.blankAgent} />
             <ItemMedia>
               <NewAgentMark size={22} />

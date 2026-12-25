@@ -42,13 +42,7 @@ export function EnumCell({
         aria-label={`${label}: ${current?.title ?? value}`}
         disabled={disabled}
         // Text that wraps in its column.
-        render={
-          <Button
-            variant="ghost"
-            size="xs"
-            className="h-auto w-full justify-start px-1.5 py-1 text-start leading-snug font-normal wrap-break-word whitespace-normal"
-          />
-        }
+        render={<Button variant="ghost" size="xs" align="start" />}
       >
         {current?.title ?? value}
       </DropdownMenuTrigger>

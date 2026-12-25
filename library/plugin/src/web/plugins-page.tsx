@@ -50,7 +50,6 @@
  * card's status and "used by" are placeholders (plugin-card.tsx).
  */
 import {
-  Fragment,
   Activity,
   memo,
   useCallback,
@@ -113,7 +112,6 @@ import {
   ItemContent,
   ItemGroup,
   ItemMedia,
-  ItemSeparator,
   ItemTitle,
   PageFrame,
   PageHeader,
@@ -2663,15 +2661,12 @@ function Market({
                 <p className="text-sm">{S.todo.pluginsConfirmBody}</p>
                 <p className="text-xs text-muted-foreground">{S.todo.willTouch}</p>
                 <ItemGroup variant="outline" className="max-h-60">
-                  {pendingBulk.plugins.map((name, i) => (
-                    <Fragment key={name}>
-                      {i > 0 && <ItemSeparator />}
-                      <Item size="xs">
-                        <ItemContent>
-                          <ItemTitle className="font-normal">{titleOf(name)}</ItemTitle>
-                        </ItemContent>
-                      </Item>
-                    </Fragment>
+                  {pendingBulk.plugins.map((name) => (
+                    <Item key={name} size="xs">
+                      <ItemContent>
+                        <ItemTitle className="font-normal">{titleOf(name)}</ItemTitle>
+                      </ItemContent>
+                    </Item>
                   ))}
                 </ItemGroup>
                 {/* The reinstalls write each plugin's stdio servers again: what they run here is
@@ -3144,7 +3139,7 @@ function ImpactList({
   const named = items.slice(0, limit);
   const rest = items.length - named.length;
   return (
-    <ItemGroup data-testid="impact-list" className="rounded-lg border bg-muted/50 p-1">
+    <ItemGroup variant="muted" data-testid="impact-list">
       {named.map((item) => (
         <Item key={item.key} size="xs" className="px-2">
           <ItemMedia variant="icon">

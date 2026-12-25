@@ -233,9 +233,10 @@ export function AiExamples({
               key={ex.key}
               variant="outline"
               size="xs"
+              selected={selected}
               className={cn(
                 "min-w-0 flex-nowrap text-start disabled:pointer-events-none disabled:opacity-50 sm:odd:last:col-span-2",
-                selected ? "border-foreground bg-accent" : "hover:bg-muted",
+                selected && "border-foreground",
               )}
               render={
                 <button

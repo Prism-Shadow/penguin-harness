@@ -489,7 +489,7 @@ export function PluginDetailSections({
           }}
           className="flex min-h-0 flex-1 flex-col gap-0"
         >
-          <TabsList variant="line" className="w-full justify-start border-b px-4">
+          <TabsList variant="line" ruled className="px-4">
             <TabsTrigger value="overview">{S.plugins.detailOverview}</TabsTrigger>
             <TabsTrigger value="files">{S.plugins.detailFiles}</TabsTrigger>
           </TabsList>
@@ -975,7 +975,7 @@ function ReaderControls({ reader }: { reader: Reader }) {
                   key={i}
                   variant="ghost"
                   size="sm"
-                  className="h-auto justify-start py-1 text-start font-normal whitespace-normal"
+                  align="start"
                   style={{ paddingInlineStart: `${0.5 + (heading.depth - 1) * 0.75}rem` }}
                   onClick={() => {
                     heading.el.scrollIntoView({ block: "start" });

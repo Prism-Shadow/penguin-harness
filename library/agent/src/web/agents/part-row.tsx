@@ -132,7 +132,8 @@ export function PartRow({
           size="sm"
           onClick={onBodyClick}
           {...(marked ? { "data-marked": "" } : {})}
-          className={cn(marked && "bg-accent", onBodyClick !== undefined && "cursor-pointer")}
+          selected={marked}
+          className={cn(onBodyClick !== undefined && "cursor-pointer")}
         />
       }
     >

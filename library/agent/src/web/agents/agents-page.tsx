@@ -831,9 +831,12 @@ export function AgentsPage() {
       <ItemGroup variant={framed ? "outline" : "default"} className="gap-0 overflow-hidden">
         {groups.map(({ head, copies }, i) => (
           <Fragment key={agentKey(head.on?.machine.machineId ?? null, head.agent.agentId)}>
-            {i > 0 && <ItemSeparator />}
-            {renderCard(head)}
-            {copies.map((copy) => renderCard(copy, true))}
+            {!framed && i > 0 && <ItemSeparator />}
+            {/* One child of the frame, which draws a rule between them. */}
+            <div role="none">
+              {renderCard(head)}
+              {copies.map((copy) => renderCard(copy, true))}
+            </div>
           </Fragment>
         ))}
       </ItemGroup>
@@ -1108,19 +1111,16 @@ export function AgentsPage() {
           <p>{S.agent.kernelUpdateConfirmBody}</p>
           <p>{S.todo.willTouch}</p>
           <ItemGroup variant="outline" className="max-h-60">
-            {(kernelTodo?.items ?? []).map((id, i) => {
+            {(kernelTodo?.items ?? []).map((id) => {
               const agent = agents.find((a) => a.agentId === id);
               return (
-                <Fragment key={id}>
-                  {i > 0 && <ItemSeparator />}
-                  <Item size="xs">
-                    <ItemContent>
-                      <ItemTitle className="font-normal">
-                        {agent ? agentDisplayName(agent) : id}
-                      </ItemTitle>
-                    </ItemContent>
-                  </Item>
-                </Fragment>
+                <Item key={id} size="xs">
+                  <ItemContent>
+                    <ItemTitle className="font-normal">
+                      {agent ? agentDisplayName(agent) : id}
+                    </ItemTitle>
+                  </ItemContent>
+                </Item>
               );
             })}
           </ItemGroup>
