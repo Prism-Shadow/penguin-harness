@@ -365,7 +365,7 @@
  "Backup, finished": "备份已完成",
  "Build cache": "构建缓存",
  "Disk, nearly full": "磁盘快满了",
- "Memory, too full": "内存太满",
+ "Queue, too full": "队列太满",
  "No server to run, fine for one machine.": "不用运行服务，一台机器够用。",
  "Old logs": "旧日志",
  "One file": "一个文件",

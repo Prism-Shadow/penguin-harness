@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3b138b033059 */}
+{/* en: sha256:c00642aae3c0 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -171,11 +171,21 @@ ItemGroup
 整行就是一个按钮的 `Item`。它接受 `Item` 的 `variant` 和 `size`，以及 `button` 的所有属性。如果这一行通向另一个页面，请把 `Item` 渲染成链接。
 
 ```tsx
-<ItemButton onClick={open}>
-  <ItemContent>
-    <ItemTitle>Fix the sign-in page</ItemTitle>
-  </ItemContent>
-</ItemButton>
+import {
+  ItemButton,
+  ItemContent,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
+
+export function TicketRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ItemButton onClick={onOpen}>
+      <ItemContent>
+        <ItemTitle>Fix the sign-in page</ItemTitle>
+      </ItemContent>
+    </ItemButton>
+  )
+}
 ```
 
 ### ItemGroup
