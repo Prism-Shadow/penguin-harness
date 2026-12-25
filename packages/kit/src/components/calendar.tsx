@@ -343,6 +343,7 @@ function CalendarDayButton({
   }, [modifiers.focused])
 
   return (
+    // ui-allow hand-resized: one day of a range joins its neighbours, and fills its cell
     <Button
       ref={ref}
       variant="ghost"
@@ -360,7 +361,6 @@ function CalendarDayButton({
       data-range-start={modifiers.range_start && !modifiers.outside}
       data-range-end={modifiers.range_end && !modifiers.outside}
       data-range-middle={modifiers.range_middle && !modifiers.outside}
-      // ui-allow hand-resized: one day of a range joins its neighbours, and fills its cell
       className={cn(
         "pk-calendar-day-button relative isolate z-10 focus-visible:z-20 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-muted data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground dark:hover:text-foreground [&>span]:text-xs [&>span]:opacity-70",
         defaultClassNames.day,

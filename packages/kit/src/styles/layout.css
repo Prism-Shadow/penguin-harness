@@ -123,7 +123,7 @@
 @source inline("[&>svg]:w-3.5");
 @source inline("[&[aria-orientation=horizontal]>div]:rotate-90");
 @source inline("[&[hidden]]:opacity-0");
-@source inline("[&_.pk-button-variant-ghost:not([aria-selected=true])]:hover:bg-sidebar-accent/50");
+@source inline("[&_.pk-button-variant-ghost:not([aria-selected=true],[aria-current])]:hover:bg-sidebar-accent/50");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
 @source inline("[&_.recharts-curve.recharts-tooltip-cursor]:stroke-border");
 @source inline("[&_.recharts-dot[stroke='#fff']]:stroke-transparent");
@@ -153,6 +153,7 @@
 @source inline("[&_svg]:size-4");
 @source inline("[&_svg]:size-full");
 @source inline("[&_svg]:transition-[fill]");
+@source inline("[--accent:var(--sidebar-accent)]");
 @source inline("[--bar-field:--spacing(6.5)]");
 @source inline("[--muted-foreground:var(--sidebar-muted-foreground)]");
 @source inline("[--search-input-start:calc(--spacing(7.5)-1px)]");

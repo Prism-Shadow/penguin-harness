@@ -483,8 +483,7 @@ export function kitUse(
       const end = own_[i + 1]?.at ?? source.text.length;
       const within = source.elements.filter((e) => e.at >= at && e.at < end);
       const drawsIt = shaped.some((e) => e.at >= at && e.at < end);
-      if (drawsIt && !within.some((e) => names.has(e.tag)))
-        put("twin", at, name, twin);
+      if (drawsIt && !within.some((e) => names.has(e.tag))) put("twin", at, name, twin);
     });
   }
 
