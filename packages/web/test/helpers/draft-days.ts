@@ -554,9 +554,6 @@ export async function day(
       live.delete(word);
       gone.add(word);
     });
-  // Parked on one device and rubbed out on another that has not heard of it: the words may stay.
-  const movedOut = new Set<string>();
-  const rubbedOut = new Set<string>();
   const onAccount = () => {
     const { drafts } = account.read("u", { browser: "x" }) as { drafts: Record<string, unknown> };
     return Object.values(drafts).flatMap((value) => {
@@ -603,12 +600,6 @@ export async function day(
       one.act.x(what);
     } else if (act === "p" || act === "n") {
       if (one.text().trim() === "" || one.openId() !== undefined) act = "n";
-      if (act === "p") {
-        for (const word of words(one.text())) {
-          movedOut.add(word);
-          if (rubbedOut.has(word)) gone.delete(word);
-        }
-      }
       one.act[act]();
     } else if (act === "o" || act === "d") {
       const parked = one.parked();
@@ -619,14 +610,7 @@ export async function day(
       one.act[act](id);
     } else if (act === "e" || act === "s") {
       if (one.text().trim() === "") continue;
-      if (act === "e") {
-        const isNew = one.openId() === undefined;
-        for (const word of words(one.text())) {
-          if (isNew) rubbedOut.add(word);
-          if (isNew && movedOut.has(word)) live.delete(word);
-          else drop([word]);
-        }
-      }
+      if (act === "e") drop(words(one.text()));
       one.act[act]();
     } else if (act === "r" || act === "k") {
       if (act === "k" || chance() < 0.5) await pass(1_000);

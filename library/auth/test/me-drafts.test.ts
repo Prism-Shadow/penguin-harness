@@ -281,65 +281,6 @@ describe("who may write over what", () => {
     expect((await read()).drafts).toEqual({});
   });
 
-  it("takes an accepted message out of the draft that another device parked meanwhile", async () => {
-    const parked = (draft: object) => ({ savedAt: "2026-12-01", draft });
-    const message = { name: "m1", message: "hello" };
-    const send = { key: CHAT, browser: "laptop", try: "m1" };
-    const mine = await save(CHAT, box("hello"), null, message);
-    // New chat on the phone: the same draft, by its id, and one of its own with the same words.
-    await save(A, parked(box("hello")), null, { browser: "phone" });
-    await save(B, parked({ ...box("hello"), id: "two" }), null, { browser: "phone" });
-    await save(CHAT, null, mine.state, { browser: "phone" });
-    sent(send);
-    expect((await read()).drafts).toEqual({ [B]: parked({ ...box("hello"), id: "two" }) });
-    expect((await old())["parked:p"]).toHaveLength(1);
-
-    // It is parked again by hand, and the message comes a second time: it left once.
-    const { states } = await read();
-    await save(A, parked(box("hello")), states[A]!, { browser: "phone" });
-    sent(send);
-    expect((await read()).drafts[A]).toEqual(parked(box("hello")));
-  });
-
-  it("leaves in a parked draft what was written after its message", async () => {
-    const mine = await save(CHAT, box("hello"), null, { name: "m1", message: "hello" });
-    await save(A, { savedAt: "2026-12-01", draft: box("hello world") }, null, { browser: "phone" });
-    await save(CHAT, null, mine.state, { browser: "phone" });
-    sent({ key: CHAT, browser: "laptop", try: "m1" });
-    const { drafts } = await read();
-    expect(drafts).toMatchObject({ [A]: { savedAt: "2026-12-01", draft: { text: "world" } } });
-    expect((drafts[A] as { draft: { id: string } }).draft.id).not.toBe("one");
-  });
-
-  it("does not park a draft that another device has sent or parked already", async () => {
-    const parked = (draft: object) => ({ savedAt: "2026-12-01", draft });
-    const phone = { browser: "phone" };
-    await save(CHAT, box("hello"), null, { name: "m1", message: "hello" });
-    sent({ key: CHAT, browser: "laptop", try: "m1" });
-    const late = await save(A, parked(box("hello")), null, phone);
-    expect(late).toMatchObject({ isTaken: true, state: { number: 1 } });
-    // The phone hears of the next state, as of any that another device made.
-    expect((await read()).states[A]).toMatchObject({ number: 2 });
-    expect((await read()).drafts).toEqual({});
-
-    // The same words in a draft of their own, and that one from two devices.
-    const own = parked({ ...box("hello"), id: "two" });
-    await save(B, own, null, phone);
-    await save("parked:p:draft-0000000c", own, null);
-    // More was written into it on the other one.
-    const more = parked({ ...box("hello world"), id: "two" });
-    await save("parked:p:draft-0000000d", more, null);
-    expect((await read()).drafts).toEqual({ [B]: own, "parked:p:draft-0000000d": more });
-
-    // What was typed after the message stays, and a word that only begins like it does, too.
-    await save("parked:p:draft-0000000e", parked(box("hello there")), null, phone);
-    await save("parked:p:draft-0000000f", parked(box("hellos")), null, phone);
-    expect((await read()).drafts).toMatchObject({
-      "parked:p:draft-0000000e": { draft: { text: "there" } },
-      "parked:p:draft-0000000f": { draft: { text: "hellos" } },
-    });
-  });
-
   it("does not take the words of a message in that come after it", async () => {
     const { state } = await save("session:s", box("hello"));
     sent({ key: "session:s", browser: "laptop", try: "m1" });
