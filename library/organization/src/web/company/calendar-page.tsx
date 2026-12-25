@@ -662,7 +662,7 @@ export function CalendarPage() {
           </Tooltip>
           <div className="pointer-events-none relative p-1">
             <DayNumber ms={day.dayStartMs} today={day.key === todayKey} quiet={!day.inMonth} />
-            <div className="mt-0.5 flex flex-col gap-0.5">
+            <div className="mt-1 flex flex-col gap-1">
               {shown.map((i) => (
                 <div key={i.key} className="pointer-events-auto">
                   {chip(i)}
@@ -870,7 +870,7 @@ export function CalendarPage() {
         </div>
         <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {/* One event and its gap, never seen: what a line of a day measures (useDayLines). */}
-          <div ref={lineRef} aria-hidden className="invisible absolute pb-0.5">
+          <div ref={lineRef} aria-hidden className="invisible absolute pb-1">
             <Button size="xs" tabIndex={-1}>
               0
             </Button>
