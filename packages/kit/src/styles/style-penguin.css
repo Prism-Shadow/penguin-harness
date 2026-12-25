@@ -6612,18 +6612,23 @@
   }
 
   /* The action stands on the label's line and leaves the value the whole width, so what is under
-     that line stays where it is while the stat widens or narrows. A narrow stat (a phone) has the
+     that line stays where it is while the stat widens or narrows. Where the two don't fit, the
+     action takes the next line: the label is never cut for it. A narrow stat (a phone) has the
      action under everything else. */
-  .pk-stat-size-lg[data-has-action] > [data-slot=stat-label] {
-    @apply self-center @max-[31rem]/stat:col-span-full;
+  .pk-stat-size-lg[data-has-action] {
+    @apply flex flex-row flex-wrap items-center;
   }
 
-  .pk-stat-size-lg[data-has-action] > [data-slot=stat-value] {
-    @apply col-span-full;
+  .pk-stat-size-lg[data-has-action] > * {
+    @apply min-w-0 basis-full;
+  }
+
+  .pk-stat-size-lg[data-has-action] > [data-slot=stat-label] {
+    @apply -order-2 max-w-full shrink-0 grow basis-auto;
   }
 
   .pk-stat-size-lg[data-has-action] > [data-slot=stat-action] {
-    @apply row-span-1 flex-wrap gap-2 @max-[31rem]/stat:order-last @max-[31rem]/stat:col-span-full @max-[31rem]/stat:col-start-1 @max-[31rem]/stat:row-start-auto @max-[31rem]/stat:mt-3;
+    @apply -order-1 basis-auto flex-wrap gap-2 @max-md/stat:order-last @max-md/stat:mt-3 @max-md/stat:basis-full;
   }
 
   .pk-stat-unit {

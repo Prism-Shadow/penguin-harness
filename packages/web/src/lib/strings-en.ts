@@ -96,7 +96,7 @@ export const en: Strings = {
     withoutTool: (tool: string): string => `${tool} can’t be used yet`,
     paneHintMember: "Only the Project’s owner can change these",
     done: "Done",
-    followsDefault: (model: string) => `Follows the default chat model (${model})`,
+    followsDefault: "Follows the default chat model",
     followDefault: "Follow the default chat model",
     guideTitle: "Connect a model provider first",
     guideBody: "This Project has no model it can use yet. Connect one to start chatting.",
