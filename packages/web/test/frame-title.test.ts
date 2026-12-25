@@ -2,7 +2,6 @@
  * What the window's top row takes from an app's page (lib/frame-title.ts): the row as the page says
  * it, without the parts that are wrong, and never a second thing with the same id.
  */
-import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { titleRowOf } from "../src/lib/frame-title";
 

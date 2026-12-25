@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `fitPageHeaders`, `PageBar`, `PageFrame`
 
 ## Props
 
-- **PageBar** `disabled?: boolean`
+- **PageBar** `disabled?: boolean`, `windowDrag?: boolean`
 - **PageFrame** `width?: "default" | "full"`, `contentClassName?: string`
 - **PageHeader** `size?: "default" | "sm"`
 

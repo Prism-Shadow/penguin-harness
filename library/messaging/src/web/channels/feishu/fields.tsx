@@ -34,8 +34,12 @@ export function FeishuFields({
   const known = (["feishu", "lark"] as const).find((name) => DOMAIN[name] === fields.baseDomain);
   const platform: Platform = own || known === undefined ? "own" : known;
   const choose = (next: Platform) => {
+    if (next === platform) return;
     setOwn(next === "own");
-    patch({ baseDomain: next === "own" ? "" : DOMAIN[next] });
+    patch({
+      baseDomain: next === "own" ? fields.ownDomain : DOMAIN[next],
+      ...(platform === "own" ? { ownDomain: fields.baseDomain } : {}),
+    });
   };
   return (
     <>

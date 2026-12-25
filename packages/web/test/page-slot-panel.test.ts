@@ -13,12 +13,18 @@
  * When the edge between them is pressed to size them,
  * Then the app stays the page at work; a press in the conversation makes that the one.
  *
+ * Given an app in one panel of a conversation, and App Center in the other,
+ * When App Center is being prepared to be the page at work,
+ * Then the app takes a press and the keyboard all the while; for another conversation it is left,
+ * and takes neither.
+ *
  * Given App Center in the bottom panel,
  * When the panel grows or shrinks by its transition,
  * Then App Center is at the panel's body in every frame of it.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { askForPages } from "../src/lib/page-asked";
 import type { OpenPage, PageLayout } from "../src/lib/page-layout";
 import { PageSlot } from "../src/lib/page-slot";
 import { PageWorkspaceContext, type Workspace } from "../src/lib/page-workspace-context";
@@ -174,6 +180,25 @@ it("keeps the page at work when the edge between two is pressed", async () => {
   expect(worksIn).not.toHaveBeenCalled();
   slot(chat).dispatchEvent(new Event("pointerdown", { bubbles: true }));
   expect(worksIn).toHaveBeenCalledWith(chat);
+});
+
+it("takes a press while the page in the other panel is prepared to be the one at work", async () => {
+  await mount(area(board));
+  const box = document.createElement("input");
+  slot(board).append(box);
+  const takes = async (visible: string[]) => {
+    const asked = { pages, visible, focus: visible.at(-1)!, recent: [], minimized: [] };
+    await act(async () => askForPages(asked));
+    const press = new Event("mousedown", { bubbles: true, cancelable: true });
+    box.dispatchEvent(press);
+    box.focus();
+    const held = document.activeElement === box;
+    box.blur();
+    await act(async () => askForPages(null));
+    return { press: !press.defaultPrevented, keyboard: held };
+  };
+  expect(await takes([chat.id, apps.id])).toEqual({ press: true, keyboard: true });
+  expect(await takes(["chat:2"])).toEqual({ press: false, keyboard: false });
 });
 
 it("goes with the panel in every frame of its transition", async () => {

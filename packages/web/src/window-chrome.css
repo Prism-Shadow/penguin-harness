@@ -947,47 +947,6 @@ body {
   }
 }
 
-/* What drags the window: the row's height across every page (index.html's strip), the row
-   (`data-window-drag`) and the page's top bar, minus every control on them. Electron folds the
-   page's app regions in document order, a later region over an earlier one, whatever paints on
-   top; the page's bar starts after the row's buttons, so it never takes their clicks. A drag region
-   swallows the pointer, so anything floating over one is marked no-drag too: a menu, a popover or
-   a dialog opened over the row stays usable. The window's own buttons on Windows and Linux are kept
-   by the kit (pk-title-bar-controls). A dock's header is dragged itself, to move the dock. */
-:root[data-window-controls]
-  .ui-shell
-  :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {
-  -webkit-app-region: drag;
-  app-region: drag;
-}
-:root[data-window-controls]
-  :is([data-window-drag], [data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header)
-  :is(
-    button,
-    a,
-    input,
-    select,
-    textarea,
-    [role="button"],
-    [role="tab"],
-    [role="separator"],
-    [tabindex],
-    [data-no-drag]
-  ),
-:root[data-window-controls] .ui-shell :is(.pk-dock-header, [data-no-drag]),
-:root[data-window-controls]
-  :is(
-    [role="dialog"],
-    [role="alertdialog"],
-    [role="menu"],
-    [role="listbox"],
-    [role="tooltip"],
-    [data-slot="popover-content"]
-  ) {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
 /* macOS's sidebar material behind the chrome (web-app/window-material.ts sets `data-vibrancy` only
    once the shell says the material is there, for a theme pack that asks for it). The kit clears
    the page down to the shell and lays the chrome's translucent fill there; the theme's own recipe
