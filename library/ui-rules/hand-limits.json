@@ -51,15 +51,13 @@
     "twin": 3
   },
   "library/setting": {
-    "box": 2,
     "excused-box": 9,
     "excused-color": 1,
     "excused-frame": 3,
-    "excused-role": 2,
     "excused-size": 13,
     "excused-width": 5,
-    "frame": 4,
-    "resized": 5
+    "frame": 1,
+    "resized": 3
   },
   "library/terminal": {
     "frame": 2
@@ -184,9 +182,6 @@
     "frame": 1,
     "excused-box": 1,
     "excused-svg": 1
-  },
-  "plugins/storage": {
-    "frame": 2
   },
   "plugins/use-bento-slides": {
     "css": 17,
