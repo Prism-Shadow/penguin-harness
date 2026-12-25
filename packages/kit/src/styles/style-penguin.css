@@ -5262,6 +5262,13 @@
     app-region: no-drag;
   }
 
+  /* What floats over such a box stays usable: a region of the page counts in the document's order,
+     whatever paints on top. A dock's header is dragged itself, to move the dock. */
+  :is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"], [data-slot="popover-content"], .pk-dock-header, [data-no-drag]) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
   /* macOS: the system's traffic lights sit at the start. */
   .pk-title-bar[data-platform="mac"] {
     padding-inline-start: calc(env(titlebar-area-x, 4.5rem) + --spacing(2));

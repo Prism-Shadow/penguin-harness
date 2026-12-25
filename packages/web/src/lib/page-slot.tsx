@@ -25,6 +25,7 @@ import { followPage, placeOf, settleOverlays } from "./page-overlays";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
 import { TitleRowContext } from "./title-row";
+import { windowBridge } from "./window-bridge";
 
 const narrowQuery = "(max-width: 767px)";
 let narrowMatchMedia: typeof window.matchMedia | null = null;
@@ -101,6 +102,12 @@ const TAKES_NOTHING = {
 };
 
 /**
+ * What a box on the window's top row takes to drag the window, every control on it left out (the
+ * kit's `data-window-drag`). Nothing in a browser.
+ */
+export const windowDrag = () => (windowBridge() === null ? {} : { "data-window-drag": "" });
+
+/**
  * A page under the window's top row, with its header on that row (the kit's `PageBar`, placed by
  * window-chrome.css). On a phone, or `off`, the header stays in the page.
  */
@@ -109,7 +116,7 @@ export function PageUnderRow({ off = false, children }: { off?: boolean; childre
   const inPage = off || phone;
   return (
     <TitleRowContext value={!inPage}>
-      <PageBar disabled={inPage} data-beside-sidebar="">
+      <PageBar disabled={inPage} windowDrag={windowBridge() !== null} data-beside-sidebar="">
         {children}
       </PageBar>
     </TitleRowContext>
