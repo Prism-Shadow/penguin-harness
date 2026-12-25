@@ -17,6 +17,8 @@
  * - A row that leaves with the keyboard's focus in it hands the focus to the next row, or to the
  *   idle ones' fold when it was the last.
  * - A row that waits for an approval opens with a click, at the question.
+ * - The head, a row and the question before an archive count the same processes: those that still
+ *   work or wait, not the ones that have ended.
  * - Session and process ids are copied from the menu, never written on a row.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
@@ -358,6 +360,26 @@ describe("the Task Manager's rows", () => {
     const { page } = await open({ ...tree, users: [{ ...tree.users[0]!, sessions: [waiting] }] });
     await click(sessionRow(page, "session-a"));
     expect(window.location.pathname + window.location.hash).toBe("/chat/session-a#question");
+  });
+
+  it("counts the processes that still work, in the head and in the row alike", async () => {
+    const other: TaskProcessInfo = { ...subagentCall, id: "call-2", status: "pending" };
+    const ended: TaskProcessInfo = { ...subagentCall, id: "call-3", status: "exited" };
+    const sessions = [
+      session("session-a", [ended, subagentCall, other]),
+      session("session-b", [ended, subagentCall]),
+      session("session-c", [ended, { ...ended, id: "call-4" }]),
+    ];
+    const { page } = await open({ ...tree, users: [{ ...tree.users[0]!, sessions }] });
+    await unfoldIdle(page);
+    const said = S.tasks.processCount(2);
+    expect(page.querySelector('[data-testid="task-readings"]')!.textContent).toContain(
+      S.tasks.processCount(3),
+    );
+    expect(sessionRow(page, "session-a").textContent).toContain(said);
+    // One is named by what it does, and what has ended is no process any more.
+    expect(sessionRow(page, "session-b").textContent).not.toContain(said);
+    expect(sessionRow(page, "session-c").textContent).not.toContain(said);
   });
 
   it("writes no id and no pid on a row", async () => {
