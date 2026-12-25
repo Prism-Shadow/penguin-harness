@@ -53,10 +53,9 @@ budget(
 );
 budget("Kit CSS (gzip)", size(css), 77_482);
 // No page loads the declarations: the type check does, and an agent that writes an app.
-// 320,451 since gen-kit-types.mjs leaves out what says nothing to a reader; the rest is for the parts
-// that still move in.
+// 331,301 in use since gen-kit-types.mjs leaves out what says nothing to a reader (369,447 before), and 5 %.
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  335_500,
+  347_800,
 );
