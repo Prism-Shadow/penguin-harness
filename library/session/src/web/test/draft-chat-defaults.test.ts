@@ -17,6 +17,9 @@
  *   to try again; the message sent after that starts in the Project's Workspace.
  * - Given the page left before they arrived, the next visit still starts in the Project's
  *   Workspace.
+ * - Given defaults still on their way, the Agent's Skills are not read for the Workspace that is
+ *   about to be replaced, only for the Project's; given defaults that cannot be read, the Agent's
+ *   Skills are offered all the same.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -66,6 +69,12 @@ const page = () => document.body.textContent;
 /** Each create so far: the Workspace it named. */
 const creates = (world: DraftWorld) =>
   world.creates().map((r) => (r.body as { workspace?: string }).workspace);
+
+/** Each read of the Agent's Skills so far: the Workspace it named. */
+const skillReads = (world: DraftWorld) =>
+  world.fetch.requests
+    .filter((r) => r.path.endsWith(`/agents/${AGENT_ID}/skills`))
+    .map((r) => r.query.get("workspace"));
 
 /** Defaults that arrive when the test says so. */
 function late() {
@@ -223,5 +232,26 @@ describe("a new conversation and its Project's defaults", () => {
     await click(button(S.chat.send));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(creates(world)).toEqual(["/srv/default"]);
+  });
+
+  it("reads the Agent's Skills for the Project's Workspace, never for the one it replaces", async () => {
+    const { defaults, arrive } = late();
+    const world = draftWorld({ chatDefaults: () => defaults });
+    await draftReady();
+    await settle();
+    expect(skillReads(world)).toEqual([]);
+
+    await run(arrive);
+    await waitFor(() => skillReads(world).length > 0, 40);
+    await settle();
+    expect(skillReads(world)).toEqual(["/srv/default"]);
+  });
+
+  it("offers the Agent's Skills while the defaults cannot be read", async () => {
+    const world = draftWorld({ chatDefaults: () => apiError(503, "server_unavailable") });
+    fakeClock();
+    await draftReady();
+    await pass(12_000);
+    expect(skillReads(world)).toHaveLength(1);
   });
 });

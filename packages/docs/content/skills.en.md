@@ -8,6 +8,7 @@ A **Skill** is a set of reusable instructions that an agent reads when a task ca
 - **Looking for new abilities?** See [Browse plugins](#browse-plugins) and [Install a plugin on an agent](#install-a-plugin-on-an-agent).
 - **An update is waiting?** See [Update installed plugins](#update-installed-plugins).
 - **Want the agent to use a specific Skill?** See [Use a Skill in a chat](#use-a-skill-in-a-chat).
+- **Keeping Skills inside a repository?** See [Project Skills](#project-skills).
 - **Managing one agent's Skills and hooks?** See [Manage an agent's Skills](#manage-an-agents-skills) and [Hook packages](#hook-packages).
 - **Adding a sandbox backend or another server plugin?** See [Server plugins](#server-plugins).
 - **Writing your own Skill?** See [Write a Skill](#write-a-skill).
@@ -90,24 +91,64 @@ To update:
 
 ## Use a Skill in a chat
 
-An agent sees the name and description of every installed Skill, and reads a Skill's full instructions when a task calls for it. To make sure it uses a particular Skill:
+An agent sees the name and description of every discovered Skill (project Skills in the Workspace, any explicit SDK user-home Skills, and installed Skills) except manual-only Skills marked `disable-model-invocation: true`, and reads a Skill's full instructions when a task calls for it. To make sure it uses a particular Skill:
 
 1. In the message box, select **Skills**, then select one or more Skills. You can also type `/` followed by the Skill's name to select it.
 2. Type your task and send the message.
 
 The selected Skills appear as chips above the text, and the sent message shows "Using skill: *name*". If you send the Skills without any text, the message becomes "use the *name* skill". When a message names a Skill but gives no task, the agent asks what you need before it starts.
 
-The **Skills** menu lists only the Skills installed on the current agent, and it is unavailable while a Task is running.
+The **Skills** menu and `/` picker list the current agent's installed Skills together with project Skills discovered for the active Workspace, including manual-only `disable-model-invocation: true` Skills. They are unavailable while a Task is running.
 
 **Quick start** on a plugin's card does the same in one step: it opens a new chat draft with the Skill selected and "use the *name* skill" filled in, without sending it.
 
+### Project Skills
+
+Skills placed inside a repository are discovered automatically when a Session runs in a persistent Workspace — no installation or copying into `agent_state/skills/` is required. Inside a Git repository (including worktrees and submodules), discovery starts at the Workspace directory and walks up through ancestor directories to the Git root; outside Git, only the Workspace directory is scanned. Temporary Workspaces skip project discovery.
+
+Precedence runs from highest to lowest, with higher tiers winning name collisions and symlinked directories deduplicated by canonical path:
+
+1. Within the Workspace directory: `.agents/skills`, then `.claude/skills`.
+2. Each parent directory in turn up to the Git root: `.agents/skills`, then `.claude/skills`.
+3. User-level `~/.agents/skills`, only when `userHomeDir` is explicitly passed to the SDK via `createAgent({ userHomeDir })`. The server never reads an ambient home directory.
+4. Skills installed on the agent under `agent_state/skills/`.
+
+Discovered external Skills stay on disk in place and are never copied into `agent_state/skills/`. Their entries in `{{SKILL_METADATA}}` carry the absolute `SKILL.md` path so the agent reads that file directly. Setting `disable-model-invocation: true` in `SKILL.md` frontmatter omits a Skill from automatic `{{SKILL_METADATA}}` injection while keeping it available in the Web composer's **Skills** / `/` picker and explicit `[use_skills]` blocks, where the harness sends its exact absolute `SKILL.md` path and tells the model to resolve relative resources there.
+
+In the HTTP API, `GET /api/projects/:projectId/agents/:agentId/skills?workspace=<absPath>` runs discovery for that existing absolute directory (without an ambient home) for composer pickers, while calling the route without `?workspace=` returns only installed Skills for agent management.
+
+For example, in a repository with root Skills and a package-local manual Skill:
+
+```text
+my-repo/
+├── .git/
+├── .agents/skills/repo-conventions/SKILL.md
+├── .claude/skills/legacy-lint/SKILL.md
+└── apps/web/
+    └── .agents/skills/deploy-preview/SKILL.md
+```
+
+```md
+---
+name: deploy-preview
+description: Deploy the current branch to a staging preview URL.
+disable-model-invocation: true
+---
+
+# Deploy Preview
+
+Run `pnpm build` and publish the staging preview...
+```
+
+A Session opened in `/path/to/my-repo/apps/web` injects `repo-conventions` and `legacy-lint` into `{{SKILL_METADATA}}` with their absolute `SKILL.md` paths (if `apps/web/.agents/skills/` also defines `repo-conventions`, that nearer copy wins). `deploy-preview` stays out of automatic prompt metadata, yet shows up in the Web composer and resolves via `/deploy-preview` or `[use_skills]`, reading `/path/to/my-repo/apps/web/.agents/skills/deploy-preview/SKILL.md` in place.
+
 ## Manage an agent's Skills
 
-To see the Skills installed on one agent, open **Agents**, select the agent, and open the **Skills** sub-page of the **Plugins** tab. Every Skill is listed there; select one to read its files read-only. One from a plugin shows a puzzle icon after its name, which names the plugin and highlights its row on the **Plugins** sub-page.
+To see the Skills installed on one agent, open **Agents**, select the agent, and open the **Skills** sub-page of the **Plugins** tab. Every installed Skill is listed there (project Skills live in their Workspace and are managed as repository files); select one to read its files read-only. One from a plugin shows a puzzle icon after its name, which names the plugin and highlights its row on the **Plugins** sub-page.
 
 - Each row shows a Skill's name, short description and version, with two actions: **Export** downloads the Skill as a zip file, and **Uninstall** deletes its directory.
-- **Enable skills** controls whether the agent's system prompt lists the installed Skills. With it off, the agent is not told which Skills exist, but Skills you select in a chat still work. Only the Project owner can change it and the **Skills prompt**.
-- **Skills prompt** is the text that introduces the Skill list in the system prompt. Its `{{SKILL_METADATA}}` placeholder becomes one line per installed Skill.
+- **Enable skills** controls whether the agent's system prompt lists discovered Skills. With it off, the agent is not told which Skills exist, yet Skills you select in a chat still work. Only the Project owner can change it and the **Skills prompt**.
+- **Skills prompt** is the text that introduces the Skill list in the system prompt. Its `{{SKILL_METADATA}}` placeholder becomes one line per discovered Skill that allows model invocation, with the absolute `SKILL.md` path appended for external Skills.
 
 To update a plugin's Skills, select **Update** on the plugin's row on the **Plugins** sub-page, or update it on the **Plugins** page. Install plugins from the library on either of them.
 
@@ -209,10 +250,10 @@ The confirmation shows the total size of the workbench data. Each agent keeps it
 
 ## Write a Skill
 
-A Skill is a directory under the agent's `agent_state/skills/` that contains a `SKILL.md` file and any other files the `SKILL.md` refers to.
+A Skill is a directory containing a `SKILL.md` file and any other files the `SKILL.md` refers to. It can live under the agent's `agent_state/skills/` (installed) or in a Workspace under `.agents/skills/` or `.claude/skills/` (discovered automatically as a [Project Skill](#project-skills)).
 
-1. Create the directory `agent_state/skills/<name>/`. The directory name is the Skill's name and must match `^[A-Za-z0-9_-]+$`.
-2. In the directory, create `SKILL.md`: a frontmatter block with `name` and `description`, followed by the instructions. See the example below.
+1. Create `<name>/` under `agent_state/skills/` for an installed Skill (the name must match `^[A-Za-z0-9_-]+$`), or under `.agents/skills/` or `.claude/skills/` in your repository for a project Skill.
+2. In the directory, create `SKILL.md`: a frontmatter block with `name` and `description` (plus optional `disable-model-invocation: true` for manual-only Skills), followed by the instructions. See the example below.
 3. Add any other files the `SKILL.md` refers to, such as a `reference/` directory it links to.
 
 ```md
@@ -226,7 +267,7 @@ description: One-line English description injected into the system prompt.
 Concrete steps, boundaries and acceptance criteria...
 ```
 
-The agent picks up the Skill the next time its system prompt is assembled. A directory without a `SKILL.md` is not a Skill. Because every read goes straight to the files, you can also edit an installed Skill in place.
+The agent picks up the Skill the next time its system prompt is assembled. A directory without a `SKILL.md` is not a Skill. Because every read goes straight to the files, you can edit any Skill in place.
 
 A Skill has no icon of its own. An installed Skill or hook package shows the icon of the plugin it came from. One with no plugin icon, such as a Skill you wrote yourself, shows a book for a Skill or a hook for a hook package.
 
@@ -441,6 +482,8 @@ A library `SKILL.md` has three frontmatter fields. The short descriptions live o
 | `description` | English one-liner injected into the system prompt |
 | `version` | The Skill's own date version, `YYYY.MM.DD.N` |
 
+Any `SKILL.md` may also set `disable-model-invocation: true` to exclude the Skill from automatic `{{SKILL_METADATA}}` prompt injection while keeping it selectable in the Web composer and `[use_skills]`.
+
 The installed copy describes itself. At load time the library regenerates each Skill's frontmatter with the card's `shortDescription` and `shortDescriptionZh` added, as `short_description` and `short_description_zh`, the Skill's own `version` kept, and the plugin's npm version added as `plugin_version`, the same way an installed hook package's `hooks.json` is generated from its hooks contribution, and writes that into `agent_state/skills/`. Update checks read the installed frontmatter's `version`, and the Web App reads its short descriptions and, from `plugin_version`, which release of the plugin the copy came from.
 
 Parsing is tolerant: only `key: value` scalar lines inside the first `---` block count. A `version` that is neither `YYYY.MM.DD.N` nor the legacy `YYYY-MM-DD.N` of an older installed copy reads as empty. An empty version is older than any library version, so the library's copy counts as an update. A Skill of a plugin an admin installed may carry no `version` at all; it reads as unversioned, and its installed copy is never offered an update.
@@ -480,13 +523,13 @@ A package is not only what an installer writes, so a manifest is read tolerantly
 
 Skills load in two steps: the index first, the body on demand.
 
-- The system prompt's `{{SKILLS}}` placeholder expands to the **Skills prompt**, whose `{{SKILL_METADATA}}` placeholder lists each installed Skill's name and description. Nothing is injected when **Enable skills** is off or the template has no `{{SKILLS}}` placeholder.
-- The prompt tells the model to read the matching `SKILL.md` in full before it follows the Skill. There is no dedicated Skill tool: reading the body is one `read_file` or shell call; see [Tools & Approval](/tools).
-- When you select Skills in a chat, the message starts with a `[use_skills]` block that lists their names. The earlier `<use_skills>` form is still recognized when old Traces are displayed.
+- The system prompt's `{{SKILLS}}` placeholder expands to the **Skills prompt**, whose `{{SKILL_METADATA}}` placeholder lists each discovered model-invocable Skill (project, explicit SDK user-home, and installed, excluding `disable-model-invocation: true`). External Skills include their absolute `SKILL.md` path in parentheses. Nothing is injected when **Enable skills** is off or the template has no `{{SKILLS}}` placeholder.
+- The prompt tells the model to read the matching `SKILL.md` in full before it follows the Skill — at its absolute path for external Skills, without copying files into `agent_state/skills/`. There is no dedicated Skill tool: reading the body is one `read_file` or shell call; see [Tools & Approval](/tools).
+- When you select Skills in a chat, the message starts with a `[use_skills]` block that lists their names. If any selected Skill comes from outside `agent_state/skills/` or sets `disable-model-invocation: true`, the harness appends a resolution note with each selected Skill's exact absolute `SKILL.md` path and tells the model to resolve relative resources there. The earlier `<use_skills>` form is still recognized when old Traces are displayed.
 
 ### Installation and storage
 
-Installed Skills live under `agent_state/skills/<name>/`, and hook packages under `agent_state/hooks/<name>/`. The files are the source of truth: every read goes straight to disk with no cache.
+Installed Skills live under `agent_state/skills/<name>/`, and hook packages under `agent_state/hooks/<name>/`. Discovered project and SDK user-home Skills stay in their original directories and are never copied into `agent_state/skills/`. The files are the source of truth: every read goes straight to disk with no cache.
 
 - Installing a Skill writes its installable `SKILL.md` (with the regenerated frontmatter), the plugin's `icon.svg`, and the other files in the Skill directory, keeping subdirectories. A Skill you write or import may include its own `icon.svg`, which is copied instead.
 - Installing a hook package writes `hooks.json`, the plugin's `icon.svg`, and every file under the plugin's `hooks/`.

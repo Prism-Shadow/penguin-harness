@@ -808,6 +808,32 @@ describe("skills api", () => {
     );
   });
 
+  it("GET ?workspace= includes workspace skills without changing management", async () => {
+    await createPlainAgent("ws_agent");
+    const url = base("ws_agent");
+    const archive = zipB64({ "SKILL.md": strToU8(ZIP_SKILL_MD) });
+    expect((await member.post(`${url}/archive`, { dataBase64: archive })).status).toBe(201);
+    const ws = await fs.mkdtemp(path.join(t.root, "ws space-"));
+    try {
+      await fs.mkdir(path.join(ws, ".agents", "skills", "demo"), { recursive: true });
+      await fs.writeFile(
+        path.join(ws, ".agents", "skills", "demo", "SKILL.md"),
+        "---\nname: demo\ndescription: Workspace demo\n---\nbody\n",
+      );
+      const installed = (await (await member.get(url)).json()) as AgentSkillsResponse;
+      expect(installed.skills.map((s) => s.name)).toEqual(["zip-skill"]);
+      const res = await member.get(`${url}?workspace=${encodeURIComponent(ws)}`);
+      expect(res.status).toBe(200);
+      const discovered = (await res.json()) as AgentSkillsResponse;
+      expect(discovered.skills.map((s) => s.name)).toEqual(["demo", "zip-skill"]);
+      expect(discovered.skills[0]).toMatchObject({ name: "demo", description: "Workspace demo" });
+      expect((await member.delete(`${url}/demo`)).status).toBe(404);
+      expect(await fs.readdir(skillsDir(t.root, projectId, "ws_agent"))).toEqual(["zip-skill"]);
+    } finally {
+      await fs.rm(ws, { recursive: true, force: true });
+    }
+  });
+
   /**
    * The Skill-library badge gate. It is computed from the files on disk against the bundled
    * library, so the cases that matter are the three ways a directory can fail to be an update:

@@ -617,13 +617,27 @@ export function DraftView({
     [projectId, agentId, workspaceMachine],
   );
 
-  // Skills installed on the selected Agent, on the picked folder's machine (candidates for the
-  // input area's skills dropdown). `skillsLoaded` gates the example task, so its `[use_skills]`
-  // pinning does not depend on network timing.
+  // Wait while route state or mount-time project defaults are about to replace the Workspace,
+  // so Skills are never queried against a stale cached folder on entry or navigation.
+  const routeWorkspacePending =
+    stateWorkspace !== undefined &&
+    appliedWorkspaceKey.current !== location.key &&
+    loadAppliedRouteKey("workspace") !== location.key &&
+    (workspace !== stateWorkspace || workspaceMachine !== (stateMachineId ?? null));
+  // After a failed read the Agent's own Skills are still offered: nothing is about to replace the
+  // Workspace until the defaults are read once more.
+  const defaultWorkspacePending =
+    !workspaceNamed && !touchedRef.current.workspace && !defaultsApplied && !defaultsFailed;
+  const skillsAgentId = routeWorkspacePending || defaultWorkspacePending ? null : resolvedAgentId;
+
+  // Skills offered by the selected Agent (plus any discovered in the picked Workspace), on the
+  // picked folder's machine (candidates for the input area's skills dropdown). `skillsLoaded`
+  // gates the example task, so its `[use_skills]` pinning does not depend on network timing.
   const { skills: agentSkills, loaded: skillsLoaded } = useAgentSkills(
     projectId,
-    resolvedAgentId,
+    skillsAgentId,
     workspaceMachine,
+    workspace,
   );
 
   // —— Auto-cache ——

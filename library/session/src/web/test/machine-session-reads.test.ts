@@ -195,8 +195,10 @@ describe("a Session's Skills on a machine", () => {
       const where = request.machine ?? "here";
       if (holding) await new Promise<void>((resolve) => waiting.set(where, resolve));
       if (failing) return apiError(500, "internal_error");
+      const ws = request.query.get("workspace");
+      const name = `${where}${ws ? `:${ws}` : ""}-skill`;
       return request.path === SKILLS
-        ? json({ skills: [{ name: `${where}-skill`, description: "", version: "" }] })
+        ? json({ skills: [{ name, description: "", version: "" }] })
         : apiError(404, "not_found");
     });
     return {
@@ -216,21 +218,21 @@ describe("a Session's Skills on a machine", () => {
   }
 
   /** A composer on `sessionId`'s Agent, printing the Skills it offers and whether the read settled. */
-  async function visit(sessionId: string) {
-    function Probe({ session }: { session: string }) {
-      const { skills, loaded } = useAgentSkills(PROJECT, AGENT, machineForSession(session));
+  async function visit(sessionId: string, workspace?: string | null) {
+    function Probe({ session, ws }: { session: string; ws?: string | null }) {
+      const { skills, loaded } = useAgentSkills(PROJECT, AGENT, machineForSession(session), ws);
       return h(
         "p",
         null,
         `${skills.map((s) => s.name).join(",")}|${loaded ? "settled" : "reading"}`,
       );
     }
-    const mounted = await mount(h(Probe, { session: sessionId }));
+    const mounted = await mount(h(Probe, { session: sessionId, ws: workspace }));
     await settle();
     return {
       text: () => mounted.container.textContent,
-      open: async (session: string) => {
-        await mounted.rerender(h(Probe, { session }));
+      open: async (session: string, ws?: string | null) => {
+        await mounted.rerender(h(Probe, { session, ws }));
         await settle();
       },
     };
@@ -270,6 +272,22 @@ describe("a Session's Skills on a machine", () => {
     rememberSessionMachine("s-far", MACHINE);
     const page = await visit("s-far");
     expect(page.text()).toBe("|settled");
+  });
+
+  it("forwards workspace in the query and refetches when the workspace changes", async () => {
+    const server = skillsServer();
+    rememberSessionMachine("s-far", MACHINE);
+    const page = await visit("s-far", "/repo/a");
+    expect(page.text()).toBe(`${MACHINE}:/repo/a-skill|settled`);
+    server.hold();
+    await page.open("s-far", "/repo/b");
+    expect(page.text()).toBe("|reading");
+    await server.answer(MACHINE);
+    expect(page.text()).toBe(`${MACHINE}:/repo/b-skill|settled`);
+    expect(server.fetch.requests.map((r) => [r.machine, r.query.get("workspace")])).toEqual([
+      [MACHINE, "/repo/a"],
+      [MACHINE, "/repo/b"],
+    ]);
   });
 });
 

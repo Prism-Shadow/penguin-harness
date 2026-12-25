@@ -216,9 +216,15 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSessionId, streamSessionId, taskCount, liveSpawn]);
 
-  // Skills installed on the session's Agent, on its machine (candidates for the input area's
-  // skill dropdown); a switch clears them, which also clears the input area's selection.
-  const { skills: agentSkills } = useAgentSkills(projectId, selectedAgentId, selectedAgentMachine);
+  // Skills offered by the session's Agent (plus any discovered in its Workspace), on its machine
+  // (candidates for the input area's skill dropdown); a switch clears them, which also clears the
+  // input area's selection.
+  const { skills: agentSkills } = useAgentSkills(
+    projectId,
+    selectedAgentId,
+    selectedAgentMachine,
+    selected?.workspace ?? null,
+  );
 
   // Two readouts come off the session Agent's config, via the same agent-config endpoint the
   // draft picker uses. The configured thinking level ("" = unset/loading) is what the in-session

@@ -25,6 +25,12 @@ export interface SkillMetadata {
    * skill the user wrote.
    */
   pluginVersion?: string;
+  /**
+   * Frontmatter `disable-model-invocation: true`: hides the skill from automatic model discovery
+   * in `{{SKILL_METADATA}}`, while keeping it discoverable for listing and explicit `[use_skills]`
+   * selection. Omitted when false or absent.
+   */
+  disableModelInvocation?: boolean;
 }
 
 /**
@@ -38,7 +44,10 @@ export interface SkillMetadata {
  * mapping; a version in neither the current `YYYY.MM.DD.N` nor the legacy `YYYY-MM-DD.N`
  * spelling reads as "".
  */
-export function parseSkillFrontmatter(content: string): SkillMetadata | null {
+export function parseSkillFrontmatter(
+  content: string,
+  fallbackName?: string,
+): SkillMetadata | null {
   // Strip a possible UTF-8 BOM (may be introduced by editors when manually editing an installed SKILL.md).
   const text = content.replace(/^﻿/, "");
   let fields: Record<string, string> | null;
@@ -48,12 +57,14 @@ export function parseSkillFrontmatter(content: string): SkillMetadata | null {
     fields = readLegacyFrontmatter(text);
   }
   if (!fields) return null;
-  const name = fields["name"];
+  const name = fields["name"] || fallbackName;
   if (!name) return null;
   const version = fields["version"] ?? "";
   const shortDescription = fields["short_description"];
   const shortDescriptionZh = fields["short_description_zh"];
   const pluginVersion = fields["plugin_version"];
+  const disableModelInvocation =
+    fields["disable-model-invocation"]?.trim().toLowerCase() === "true";
   return {
     name,
     description: fields["description"] ?? "",
@@ -63,6 +74,7 @@ export function parseSkillFrontmatter(content: string): SkillMetadata | null {
     // An installed copy may carry either spelling; both are real versions (see parsePluginVersion).
     version: parsePluginVersion(version) !== null ? version : "",
     ...(pluginVersion !== undefined && pluginVersion !== "" ? { pluginVersion } : {}),
+    ...(disableModelInvocation ? { disableModelInvocation: true } : {}),
   };
 }
 

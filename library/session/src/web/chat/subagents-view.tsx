@@ -423,6 +423,7 @@ export function SubagentsView({
               controlRef={childComposerRef}
               sessionId={session.sessionId}
               childSessionId={active.sessionId}
+              workspace={session.workspace}
               running={activeRunning}
               meta={activeModel.meta}
               contextNow={activeModel.stats.contextNow}
@@ -468,6 +469,7 @@ function SubagentComposer({
   controlRef,
   sessionId,
   childSessionId,
+  workspace,
   running,
   meta,
   contextNow,
@@ -484,6 +486,7 @@ function SubagentComposer({
   controlRef: RefObject<ComposerControl | null>;
   sessionId: string;
   childSessionId: string;
+  workspace?: string | null;
   running: boolean;
   meta: NestedSessionMeta | null;
   contextNow: number;
@@ -501,10 +504,15 @@ function SubagentComposer({
 }) {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
-  // Skills of the CHILD's agent (it may differ from the parent's): candidates for the
-  // toolbar dropdown and the slash menu. A child shares its parent's Workspace, so its Agent
-  // is the one on the parent Session's machine.
-  const { skills } = useAgentSkills(projectId, meta?.agentId ?? null, machineForSession(sessionId));
+  // Skills of the CHILD's agent (plus any discovered in the shared Workspace; the child's agent
+  // may differ from the parent's): candidates for the toolbar dropdown and the slash menu. A child
+  // shares its parent's Workspace, so its Agent is the one on the parent Session's machine.
+  const { skills } = useAgentSkills(
+    projectId,
+    meta?.agentId ?? null,
+    machineForSession(sessionId),
+    workspace,
+  );
   // The child runs on its parent's machine: while that machine is out of reach, the box says so
   // over what is typed, as the conversation's own box does.
   const cover = useListedAwayCover(projectId, machineForSession(sessionId));

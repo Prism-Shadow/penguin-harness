@@ -322,6 +322,7 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
     "hono": "^4.13.24",

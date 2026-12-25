@@ -30,6 +30,7 @@ import {
 import {
   buildBackgroundTaskDoneMessage,
   buildModelSwitchMessage,
+  parseSkillsMessage,
   stripLeadingMarkerBlocks,
 } from "@prismshadow/amsp/markers";
 import type {
@@ -212,6 +213,13 @@ export interface SessionConfig {
    * policy without the key applies no rule. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
+  /**
+   * Resolves skill names from a leading `[use_skills]` block against the Session's discoverable
+   * skills (project, optional bound user home, and agent-installed), returning a harness context
+   * note carrying exact absolute paths when any selected skill is external or marked
+   * `disable-model-invocation: true`, or null when nothing extra is needed.
+   */
+  resolveExplicitSkills?: (names: readonly string[]) => Promise<string | null>;
 }
 
 /** `Session.run` options: the engine's per-call options. */
@@ -457,6 +465,7 @@ export class Session {
   private userPromptHooks: readonly UserPromptHook[] = [];
   private spawnSubagent: HookSubagentSpawner | undefined;
   private readonly commandPolicy?: CommandPolicySource;
+  private readonly resolveExplicitSkills?: (names: readonly string[]) => Promise<string | null>;
   private metaWritten = false;
   /**
    * The image fold, bound to this Session's scratchpad — Session is the layer that knows both
@@ -513,6 +522,7 @@ export class Session {
     this.modelSwitch = config.modelSwitch;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
+    if (config.resolveExplicitSkills) this.resolveExplicitSkills = config.resolveExplicitSkills;
     this.bootstrap = config.bootstrap;
     this.cancelBootstrap = config.cancelBootstrap;
     // The engine itself is built by ensureReady() on the first run, once the bootstrap has
@@ -611,18 +621,20 @@ export class Session {
   }
 
   /**
-   * The user-prompt consult of one Prompt (the engine's `RunOptions.userPrompt` seam): runs
-   * the hooks due on every Prompt against the text of the user's own in `input`, and
-   * returns their records. Null — nothing to consult — when no such hook is installed or
-   * the input carries no user text without a sender: an input the harness, the server or a
-   * parent agent wrote is not a Prompt the user submitted.
+   * The user-prompt consult of one Prompt (the engine's `RunOptions.userPrompt` seam): resolves
+   * explicit `[use_skills]` selections against the Session's discoverable skills (when any
+   * resolved skill is external or marked `disable-model-invocation: true`), then runs the
+   * user-prompt hooks due on every Prompt against the user's own text in `input`. Returns null
+   * when nothing has records to add.
    */
   private async consultUserPromptHooks(
     input: AmspRecord[],
     signal?: AbortSignal,
   ): Promise<{ records: AmspRecord[] } | null> {
+    if (signal?.aborted) return null;
     const hooks = this.userPromptHooks.filter((h) => h.trigger !== "host");
-    if (hooks.length === 0) return null;
+    const resolveSkills = this.resolveExplicitSkills;
+    if (hooks.length === 0 && !resolveSkills) return null;
     const texts: string[] = [];
     for (const msg of input) {
       if (msg.type !== "model_msg" || (msg.origin && msg.origin.length > 0)) continue;
@@ -633,16 +645,30 @@ export class Session {
     }
     if (texts.length === 0) return null;
     const text = texts.join("\n");
-    const tracePath = this.trace?.currentPath?.();
-    return runUserPromptHooks(hooks, {
-      sessionId: this.sessionId,
-      ...(tracePath !== undefined ? { tracePath } : {}),
-      scratchpadDir: this.imagesDir,
-      // The user's own words: a skill invocation or an origin note in front of them is the
-      // host's framing, the same reading the goal start gives its objective.
-      prompt: stripLeadingMarkerBlocks(text).trim() || text,
-      ...(signal ? { signal } : {}),
-    });
+    const records: AmspRecord[] = [];
+    if (resolveSkills) {
+      const parsed = parseSkillsMessage(text);
+      if (parsed) {
+        const resolved = await resolveSkills(parsed.skills);
+        if (resolved !== null && resolved.trim() !== "" && !signal?.aborted) {
+          records.push(userText(resolved, "harness"));
+        }
+      }
+    }
+    if (hooks.length > 0 && !signal?.aborted) {
+      const tracePath = this.trace?.currentPath?.();
+      const hookOutcome = await runUserPromptHooks(hooks, {
+        sessionId: this.sessionId,
+        ...(tracePath !== undefined ? { tracePath } : {}),
+        scratchpadDir: this.imagesDir,
+        // The user's own words: a skill invocation or an origin note in front of them is the
+        // host's framing, the same reading the goal start gives its objective.
+        prompt: stripLeadingMarkerBlocks(text).trim() || text,
+        ...(signal ? { signal } : {}),
+      });
+      records.push(...hookOutcome.records);
+    }
+    return records.length > 0 ? { records } : null;
   }
 
   /**
