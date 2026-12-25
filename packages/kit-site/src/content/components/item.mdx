@@ -25,6 +25,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -62,6 +63,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -121,7 +123,7 @@ Use `ItemHeader` to add a header above the item content.
 
 ## Link
 
-Use the `render` prop to render the item as a link. The hover and focus states will be applied to the anchor element.
+Use the `render` prop to render the item as a link, or as a `<button>` when it opens something in place. Its hover, press and focus states come with it: add no `hover:bg-…` of your own.
 
 <ComponentPreview name="item-link" />
 
@@ -136,6 +138,12 @@ Use the `render` prop to render the item as a link. The hover and focus states w
   </ItemContent>
 </Item>
 ```
+
+## Button
+
+Use `ItemButton` for a row that opens what it names, over the page or beside it. In a list, put the rows into a [`GlideHighlight`](/docs/components/glide-highlight) for the hover fill.
+
+<ComponentPreview name="item-button" />
 
 ## Dropdown
 
@@ -153,6 +161,20 @@ The main component for displaying content with media, title, description, and ac
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
+
+`data-disabled` dims the row's text. Set `data-highlight` for a moment to ring the row that a link or a search result led to.
+
+### ItemButton
+
+An `Item` that is one button as a whole. It takes `variant` and `size` from `Item` and all props of a `button`. For a row that leads to a page, render an `Item` as a link.
+
+```tsx
+<ItemButton onClick={open}>
+  <ItemContent>
+    <ItemTitle>Fix the sign-in page</ItemTitle>
+  </ItemContent>
+</ItemButton>
+```
 
 ### ItemGroup
 
@@ -233,15 +255,26 @@ Displays the description of the item.
 
 Container for action buttons or other interactive elements. When the actions wrap under the text, they keep the trailing edge.
 
+In a narrow [Inset Group](/docs/components/inset-group) the controls go under the text. Set `beside` on a short button to keep it at the row's end; in a row with an icon it still goes under the text where large type leaves too little room.
+
 ```tsx
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
 ```
 
-| Prop | Type | Default | Description |
-| --- | --- | --- | --- |
-| `compact` | `boolean` | `false` | For a word or two, in an [Inset Group](/docs/components/inset-group): on a phone the actions stay beside the text, and go under it only at a large text size. |
+### ItemNext
+
+The end of a row that only leads somewhere: an arrow, with a count or a date before it. The whole Item is the link, so the row has no button.
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
+```
 
 ### ItemHeader
 

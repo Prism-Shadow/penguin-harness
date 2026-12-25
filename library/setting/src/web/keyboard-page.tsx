@@ -22,6 +22,7 @@ import {
   ItemDescription,
   ItemTitle,
   Hinted,
+  KeepRoom,
   cn,
 } from "@prismshadow/penguin-kit";
 import { RotateCcwIcon } from "kubai-icons-react/line";
@@ -57,9 +58,8 @@ import {
 function Room({ of, className }: { of: string; className?: string }) {
   return (
     <ItemDescription
-      aria-hidden
       data-room={of}
-      className={cn("invisible line-clamp-none before:content-[attr(data-room)]", className)}
+      className={cn("line-clamp-none before:content-[attr(data-room)]", className)}
     />
   );
 }
@@ -78,8 +78,10 @@ function ClaimGlyph({ attention }: { attention: boolean }) {
  * card (a phone's) each row is as tall as what it says: one with long keys has them on a line of
  * their own.
  */
-const EVEN_ROWS =
-  "@container/keys @md/keys:*:data-[slot=inset-group-content]:grid @md/keys:*:data-[slot=inset-group-content]:auto-rows-fr @md/keys:*:data-[slot=inset-group-content]:grid-cols-[minmax(0,1fr)]";
+const EVEN_ROWS = {
+  className: "@container/keys",
+  contentClassName: "@md/keys:grid @md/keys:auto-rows-fr @md/keys:grid-cols-1",
+};
 
 /**
  * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
@@ -114,7 +116,7 @@ function KeyRow({
         if (window.matchMedia(COARSE_POINTER_QUERY).matches) onTap?.();
       }}
       data-settings-anchor={anchor}
-      className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
+      className="scroll-mt-6"
     >
       <RowMedia icon={icon} />
       <ItemContent className="min-w-min min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
@@ -211,12 +213,16 @@ function ShortcutRow({
           shown, and in every row, so none moves under the pointer that has just set a key. A narrow
           card is a phone's, where the lines kept for a warning made each row twice as high: there
           the rows grow when one comes. */}
-      <div className="grid *:col-start-1 *:row-start-1">
-        {warned ? <Room of={does} /> : <ItemDescription>{does}</ItemDescription>}
-        {longestWarnings().map((text) => (
-          <Room key={text} of={text} className="hidden indent-4.5 @md:block" />
-        ))}
-        {warned && (
+      <KeepRoom
+        render={<div />}
+        room={[
+          warned && <Room key="does" of={does} />,
+          ...longestWarnings().map((text) => (
+            <Room key={text} of={text} className="hidden indent-4.5 @md:block" />
+          )),
+        ]}
+      >
+        {warned ? (
           <ItemDescription className="line-clamp-none">
             <TriangleAlertIcon
               aria-hidden
@@ -224,8 +230,10 @@ function ShortcutRow({
             />
             {hint.text}
           </ItemDescription>
+        ) : (
+          <ItemDescription>{does}</ItemDescription>
         )}
-      </div>
+      </KeepRoom>
     </KeyRow>
   );
 }
@@ -285,7 +293,7 @@ export function KeyboardPage() {
         {sentences(S.settings.shortcutsInfo, marked && S.shortcuts.browserMarks)}
       </p>
       {general.map(({ group, commands }) => (
-        <SettingsCard key={group} className={EVEN_ROWS} title={S.shortcuts.groups[group]}>
+        <SettingsCard key={group} {...EVEN_ROWS} title={S.shortcuts.groups[group]}>
           {rows(commands)}
         </SettingsCard>
       ))}
@@ -295,7 +303,7 @@ export function KeyboardPage() {
         holds={taken ? S.shortcuts.groupConflict(more.length) : S.shortcuts.more}
       >
         {folded.map(({ group, commands }) => (
-          <SettingsCard key={group} className={EVEN_ROWS} title={S.shortcuts.groups[group]}>
+          <SettingsCard key={group} {...EVEN_ROWS} title={S.shortcuts.groups[group]}>
             {rows(commands)}
           </SettingsCard>
         ))}

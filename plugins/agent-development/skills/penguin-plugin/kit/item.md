@@ -2,13 +2,14 @@
 
 A row with media, a title, a description and actions.
 
-Import from `@prismshadow/penguin-kit`: `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`.
+Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemNext`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`.
 
 ## Props
 
 - **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`
+- **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
 - **ItemMedia** `variant?: "default" | "icon" | "image"`
-- **ItemActions** `compact?: boolean`
+- **ItemActions** `beside?: boolean`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
 - **ItemTitle** `lines?: 1 | 2`
 
@@ -23,6 +24,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -60,66 +62,45 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
 ## A whole example
 
 ```tsx
+import { CircleDotIcon, CircleSlashIcon } from "lucide-react"
+
 import {
-  Item,
+  GlideHighlight,
+  ItemActions,
+  ItemButton,
   ItemContent,
-  ItemDescription,
   ItemGroup,
   ItemMedia,
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
-const attachments = [
-  {
-    name: "e2e-failure.png",
-    session: "Fix flaky e2e in session list",
-    size: "184 KB",
-    src: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=120&auto=format&fit=crop&q=80",
-  },
-  {
-    name: "settings-before.png",
-    session: "Migrate settings forms to Field",
-    size: "1.2 MB",
-    src: "https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=120&auto=format&fit=crop&q=80",
-  },
-  {
-    name: "whiteboard.jpg",
-    session: "Draft release notes for 0.3",
-    size: "640 KB",
-    src: "https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=120&auto=format&fit=crop&q=80",
-  },
+const issues = [
+  { title: "Fix the sign-in page", state: "In progress", icon: CircleDotIcon },
+  { title: "Renew the certificate", state: "Blocked", icon: CircleSlashIcon },
 ]
 
-export function ItemImage() {
+export function ItemButtonDemo() {
   return (
-    <div className="flex w-full max-w-md flex-col gap-6">
-      <ItemGroup className="gap-4">
-        {attachments.map((file) => (
-          <Item
-            key={file.name}
-            variant="outline"
-            render={<a href="#" />}
-          >
-            <ItemMedia variant="image">
-              <img src={file.src} alt="" width={32} height={32} className="object-cover" />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle className="font-mono">{file.name}</ItemTitle>
-              <ItemDescription>{file.session}</ItemDescription>
-            </ItemContent>
-            <ItemContent className="flex-none text-center">
-              <ItemDescription>{file.size}</ItemDescription>
-            </ItemContent>
-          </Item>
-        ))}
-      </ItemGroup>
-    </div>
+    <GlideHighlight render={<ItemGroup className="w-full max-w-md gap-1" />}>
+      {issues.map(({ title, state, icon: Icon }) => (
+        <ItemButton key={title} size="sm">
+          <ItemMedia variant="icon">
+            <Icon />
+          </ItemMedia>
+          <ItemContent>
+            <ItemTitle>{title}</ItemTitle>
+          </ItemContent>
+          <ItemActions className="text-muted-foreground">{state}</ItemActions>
+        </ItemButton>
+      ))}
+    </GlideHighlight>
   )
 }
 ```

@@ -27,8 +27,9 @@
 import type { Auth, UserInfo, Users } from "./auth.js";
 import type {
   BackgroundImageStore,
-  AccountDrafts,
+  DraftWrite,
   StoredFont,
+  UserDraftsStore,
   UserFontsStore,
 } from "./account-data.js";
 import { FONT_MAX_BYTES, FONTS_MAX_BYTES, fontName } from "./font-facts.js";
@@ -202,6 +203,20 @@ export interface PrefsResponse {
   prefs: UiPrefs;
 }
 
+/** GET /api/me/drafts: every draft the account keeps, by key, as the JSON each was written with. */
+export interface DraftsResponse {
+  drafts: Record<string, unknown>;
+}
+
+/**
+ * PATCH /api/me/drafts: drafts to write, by key; `null` removes one. Applied together. When the
+ * account then holds more than its bound, its least recently written drafts outside this patch
+ * are dropped.
+ */
+export interface DraftsPatchRequest {
+  drafts: Record<string, unknown>;
+}
+
 /** GET /api/me/background-image. */
 export interface BackgroundImageResponse {
   /** A PNG / JPEG / WebP data URL, or null when the account holds no image. */
@@ -360,7 +375,7 @@ export interface MeRouteDeps {
   authService: Auth;
   config: Pick<Config, "host" | "port" | "previewOrigin" | "trustProxy">;
   prefsRepo: UiPrefsStore;
-  drafts: AccountDrafts;
+  draftsRepo: UserDraftsStore;
   backgroundImages: BackgroundImageStore;
   fonts: UserFontsStore;
   serverSettingsRepo: Settings;
@@ -373,6 +388,10 @@ export interface MeRouteDeps {
   validateDraftShortcuts: (value: unknown) => DraftShortcut[];
   /** The setting domain's keybinding validator. */
   validateKeybindings: (value: unknown) => StoredKeybindings;
+  /** The workspace domain's drafts parser and the account's bounds on them. */
+  parseDraftsPatch: (body: Record<string, unknown>) => readonly DraftWrite[];
+  draftsMaxCount: number;
+  draftsMaxTotalChars: number;
   /** The fixed upload-limit constants (the setting domain's attachment-limits file owns the numbers). */
   fixedUploadLimits: FixedUploadLimits;
   /** The server's preview-target resolver. */
@@ -713,15 +732,27 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
     return c.body(null, 204);
   });
 
-  /** Every draft the account keeps; `?browser=` with the state each is in, `?key=` one alone. */
+  /** Every draft the account keeps. A row whose JSON no longer parses is left out, not served broken. */
   app.get("/drafts", (c) => {
-    const { browser, key } = c.req.query();
-    return c.json(deps.drafts.read(c.var.user.userId, { browser, key }));
+    const drafts: Record<string, unknown> = {};
+    for (const row of deps.draftsRepo.list(c.var.user.userId)) {
+      try {
+        drafts[row.key] = JSON.parse(row.valueJson) as unknown;
+      } catch {
+        // Never written by this route (it stores JSON.stringify's output): a hand-edited row.
+      }
+    }
+    return c.json({ drafts } satisfies DraftsResponse);
   });
 
+  /** Writes and removes drafts together; past the account's bound, its oldest other drafts go. */
   app.patch("/drafts", async (c) => {
-    const answer = deps.drafts.patch(c.var.user.userId, await readJson(c));
-    return answer === null ? c.body(null, 204) : c.json(answer);
+    const writes = deps.parseDraftsPatch(await readJson(c));
+    deps.draftsRepo.apply(c.var.user.userId, writes, {
+      maxCount: deps.draftsMaxCount,
+      maxChars: deps.draftsMaxTotalChars,
+    });
+    return c.body(null, 204);
   });
 
   return app;

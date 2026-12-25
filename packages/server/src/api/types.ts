@@ -140,7 +140,7 @@ import type {
   OwnThemeDto,
 } from "@prismshadow/penguin-library-auth/account-settings";
 import type { PinnedBalance } from "@prismshadow/penguin-library-auth/me-routes";
-import type { DraftAt, DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
+import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
 // The vocabulary whose ownership moved to the domain libraries (the contracts name it):
 // the server's own API DTOs reference these, and the Web App reads them through this
 // module's exports, so each is imported and re-exported — the server→library direction
@@ -635,12 +635,6 @@ type HostServerEvent =
    */
   | { type: "themes_changed" }
   /**
-   * Unsent drafts of this user changed on the account: the state each is in now, by its key. A page
-   * that shows one and knows of another state reads it (`GET /api/me/drafts?browser=&key=`). On
-   * that user's channel alone.
-   */
-  | { type: "drafts_changed"; drafts: Record<string, DraftAt> }
-  /**
    * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
    * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
    * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
@@ -1093,6 +1087,8 @@ export type {
   BackgroundImagePutResponse,
   BackgroundImageRequest,
   BackgroundImageResponse,
+  DraftsPatchRequest,
+  DraftsResponse,
   MeResponse,
   PasswordChangeRequest,
   PinnedBalance,
@@ -1317,20 +1313,7 @@ export type {
   DirectorySkillsResponse,
 } from "@prismshadow/penguin-library-workspace/directory-skills-routes";
 
-export type {
-  DraftAt,
-  DraftKind,
-  DraftSave,
-  DraftSaved,
-  DraftSend,
-  DraftShortcut,
-  DraftState,
-  DraftsPatchRequest,
-  DraftsPatchResponse,
-  DraftsResponse,
-} from "@prismshadow/penguin-library-workspace/drafts";
-export { joinText, joinUnknown } from "@prismshadow/penguin-library-workspace/join-text";
-export type { JoinedText, Place } from "@prismshadow/penguin-library-workspace/join-text";
+export type { DraftKind, DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
 export {
   DRAFTS_PATCH_MAX_ENTRIES,
   DRAFT_KINDS,

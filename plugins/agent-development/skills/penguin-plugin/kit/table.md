@@ -2,12 +2,13 @@
 
 Rows and columns of data, with an optional caption and footer.
 
-Import from `@prismshadow/penguin-kit`: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`.
+Import from `@prismshadow/penguin-kit`: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableRowButton`, `TableCaption`.
 
 ## Props
 
 - **Table** `getScrollLabel?: (container: HTMLDivElement) => string`
 - **TableBody** `swapKey?: unknown`
+- **TableRow** `drop?: "after" | "before"`, `dragBy?: number`
 
 ## Usage
 

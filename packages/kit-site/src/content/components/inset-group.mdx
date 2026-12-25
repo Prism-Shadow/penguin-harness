@@ -55,8 +55,10 @@ import {
 
 ```text
 InsetGroup
-├── InsetGroupLabel
-├── InsetGroupDescription
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -74,9 +76,15 @@ InsetGroup
 
 ### Rows that open
 
-A row can open its details and have a control of its own: render its `ItemTitle` as a button or a link, and it covers the row. A control for the whole section stands beside the heading, in `InsetGroupHeader`.
+A row can open its details and have a control of its own: render its `ItemTitle` as a button or a link, and it covers the row.
 
 <ComponentPreview name="inset-group-links" />
+
+### Actions
+
+`InsetGroupHeader` puts a section's controls beside its heading: the words in a `div`, then an `InsetGroupAction`. Leave it out where the section has no controls.
+
+<ComponentPreview name="inset-group-actions" />
 
 ### Save and Reset
 
@@ -92,11 +100,15 @@ Takes the props of a `div`.
 
 ### InsetGroupHeader
 
-The heading's line when the section has a control of its own: `InsetGroupLabel` first, the control at the end.
+The heading with an `InsetGroupAction` at its end, which moves under the words where both don't fit on one line.
+
+### InsetGroupAction
+
+The section's controls: small buttons, a menu, a balance.
 
 ### InsetGroupLabel
 
-The section's heading over the card, an `h2` (under the page's `h1`).
+The section's heading over the card, an `h2` (under the page's `h1`). For a section inside another one, set `render={<h3 />}`.
 
 ### InsetGroupDescription
 

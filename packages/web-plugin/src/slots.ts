@@ -34,7 +34,7 @@ export interface DockPanelData {
   /** The panel's name on its tab and in the docks' menus, in English and in Chinese. */
   title: string;
   titleZh: string;
-  /** Its mark: a key of the UI package's icon registry (`ICONS`). */
+  /** Its icon, by name (`packages/web/src/lib/named-icons.ts`). */
   icon: string;
   /** Its place in the docks' menus, ascending. */
   order: number;
@@ -118,7 +118,7 @@ export interface SettingsSectionData {
   /** Who sees it: every signed-in viewer, or admins alone. */
   visibility: "everyone" | "admin";
   /**
-   * Its icon: a key of the UI package's icon registry (`ICONS`). In a plugin's page, the
+   * Its icon, by name (`packages/web/src/lib/named-icons.ts`). In a plugin's page, the
    * page's glyph when the plugin library has no icon for the plugin.
    */
   icon: string;
@@ -219,8 +219,10 @@ export type SessionHandover = (fromScope: string, toSessionId: string) => Promis
 
 /** One row of a web link's context menu. */
 export interface LinkRow {
-  /** Its glyph's path (an `ICONS` value). */
-  glyph: string;
+  /** Its icon's name, as a page names its own (`PageData.icon`). */
+  icon?: string;
+  /** Older plugins hand over the path data of a 24×24 line drawing instead. */
+  glyph?: string;
   label: string;
   onSelect: () => void;
 }

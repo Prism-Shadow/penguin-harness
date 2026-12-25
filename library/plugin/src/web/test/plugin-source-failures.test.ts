@@ -11,8 +11,13 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { closeReport, reportStore } from "@prismshadow/penguin-ui";
-import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import {
+  closeReport,
+  reportStore,
+  setActiveStrings,
+  zh,
+  en,
+} from "@prismshadow/penguin-web/internal";
 import { SourceFailuresNotice } from "@prismshadow/penguin-library-plugin/web/source-failures-notice";
 import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 

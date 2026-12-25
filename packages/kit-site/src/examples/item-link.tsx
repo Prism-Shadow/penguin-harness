@@ -1,10 +1,11 @@
-import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react"
+import { ExternalLinkIcon } from "lucide-react"
 
 import {
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
+  ItemNext,
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -16,11 +17,8 @@ export function ItemLink() {
       <Item render={<a href="#" />}>
         <ItemContent>
           <ItemTitle>Chat history</ItemTitle>
-          <ItemDescription>{`${month.sessions.toLocaleString("en-US")} chats this month`}</ItemDescription>
         </ItemContent>
-        <ItemActions>
-          <ChevronRightIcon className="size-4" />
-        </ItemActions>
+        <ItemNext>{month.sessions.toLocaleString("en-US")}</ItemNext>
       </Item>
       <Item
         variant="outline"

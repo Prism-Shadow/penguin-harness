@@ -31,11 +31,11 @@ it("a focused row has no hairline over its ring", () => {
   expect(away).toBeGreaterThan(line)
 })
 
-it("compact actions stay beside the text on a phone, down to the width large type leaves", () => {
+it("`beside` actions stay beside the text on a phone, down to the width large type leaves", () => {
   const phone = css.slice(css.indexOf("@container (width < 28rem)"), css.indexOf("@container (width < 20rem)"))
   const large = css.slice(css.indexOf("@container (width < 20rem)")).slice(0, 700)
   const rows = phone.split("\n").filter((line) => line.includes(".pk-item-actions:") && line.includes(":has("))
   expect(rows.length).toBeGreaterThan(0)
-  for (const line of rows) expect(line).toContain(":not([data-compact])")
-  expect(large).toMatch(/\.pk-item-actions\[data-compact\] \{\s*flex-basis: 100%;/)
+  for (const line of rows) expect(line).toContain(":not([data-beside])")
+  expect(large).toMatch(/\.pk-item-actions\[data-beside\] \{\s*flex-basis: 100%;/)
 })

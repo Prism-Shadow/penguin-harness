@@ -226,6 +226,8 @@ export function writeLoadStatus(
     error: string | null;
     tabs: string[];
     hints: string[];
+    /** The hints about its pages (./page-hints.ts); null while they are looked for. */
+    pageHints?: string[] | null;
   },
 ): void {
   try {

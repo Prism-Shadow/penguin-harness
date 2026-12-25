@@ -66,6 +66,8 @@ it("draws a glyph, never a letter, for a person, a group and a provider with no 
       <Avatar><AvatarFallback><HandIcon /></AvatarFallback></Avatar>
       <ModelSelectorLogo provider="OpenAI" />
       <ModelSelectorLogo provider="Acme"><svg data-own="" /></ModelSelectorLogo>
+      <ModelSelectorLogo provider="Buoy" mark={{ path: "M4 4h16v16H4z", color: "#0a7ea4" }} />
+      <ModelSelectorLogo provider="Reef" mark={null} />
     </>
   )
   expect(host.textContent).toBe("")
@@ -78,6 +80,8 @@ it("draws a glyph, never a letter, for a person, a group and a provider with no 
   expect(logos[0]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
   expect(logos[1]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeNull()
   expect(logos[1]!.querySelector("[data-own]")).toBeTruthy()
+  expect(logos[2]!.innerHTML).toBe('<svg viewBox="0 0 24 24" fill="#0a7ea4"><path d="M4 4h16v16H4z"></path></svg>')
+  expect(logos[3]!.querySelector('[data-slot="model-selector-logo-glyph"]')).toBeTruthy()
 })
 
 it("keeps a custom status glyph in the surrounding status tone", () => {

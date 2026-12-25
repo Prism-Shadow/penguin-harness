@@ -117,6 +117,7 @@ export function ShortcutRecorder({
       <Tooltip open={recording || hinted} onOpenChange={setHinted}>
         <TooltipTrigger
           render={
+            // ui-allow hand-frame: the focus ring of a field, on what takes keys like one
             <Button
               ref={buttonRef}
               size="sm"

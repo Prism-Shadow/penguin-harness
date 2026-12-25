@@ -3,6 +3,7 @@ import { MapIcon, NotebookPenIcon } from "lucide-react"
 import {
   Button,
   InsetGroup,
+  InsetGroupAction,
   InsetGroupContent,
   InsetGroupHeader,
   InsetGroupLabel,
@@ -24,9 +25,11 @@ export function InsetGroupLinks() {
     <InsetGroup className="w-full max-w-lg">
       <InsetGroupHeader>
         <InsetGroupLabel>Updates</InsetGroupLabel>
-        <Button size="sm" variant="outline">
-          Update all
-        </Button>
+        <InsetGroupAction className="pe-4">
+          <Button size="sm" variant="outline">
+            Update all
+          </Button>
+        </InsetGroupAction>
       </InsetGroupHeader>
       <InsetGroupContent>
         {updates.map(({ icon: Icon, name, line }) => (
@@ -38,7 +41,7 @@ export function InsetGroupLinks() {
               <ItemTitle render={<button type="button" />}>{name}</ItemTitle>
               <ItemDescription>{line}</ItemDescription>
             </ItemContent>
-            <ItemActions compact>
+            <ItemActions beside>
               <Button size="sm" variant="outline" aria-label={`Update ${name}`}>
                 Update
               </Button>

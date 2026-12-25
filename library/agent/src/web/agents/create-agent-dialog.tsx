@@ -1,6 +1,6 @@
 /**
- * The Agents page's "Create Agent" dialog (agents-page.tsx): name + id + description, and what
- * the new Agent starts with — plugins from the library (each one's skills, hook package and MCP
+ * The Agents page's "Create Agent" dialog (agents-page.tsx): name and description, and what the
+ * new Agent starts with — plugins from the library (each one's skills, hook package and MCP
  * servers), and Skills from a project directory's .agents/skills or .claude/skills — through
  * form-variant dropdowns over the shared multi-select panel, with select all / select none. A
  * plain new Agent otherwise starts with none; one from an exported file is the page's "Import
@@ -9,12 +9,14 @@
  * it runs on this server.
  *
  * A record dialog under the settings commit model: the dialog is one form. Create is always
- * pressable (the kit's Forms pattern): pressing it without an id that keeps the naming rule says
- * so under the id and puts the caret there; the name, the description and the directory's
- * Skills are marked optional. Closing it with anything filled in (Cancel, Esc, the ×, a press
+ * pressable (the kit's Forms pattern): pressing it without a name says so under the name and puts
+ * the caret there. The id is made from the name; it stands folded away at the end for who wants a
+ * certain one, and a typed one is checked against the naming rule. The description and the
+ * directory's Skills are marked optional. Closing it with anything filled in (Cancel, Esc, the ×, a press
  * outside) asks before it is thrown away. The form is mounted
  * only while the dialog is open, so every opening starts empty — the spec's 「创建弹窗不留草稿」.
- * A rejection from the server lands under the id, and the dialog stays open as it was.
+ * A refusal of the id lands under the id, unfolded, any other at the end of the form, and the dialog
+ * stays open as it was.
  *
  * Where a machine is connected, the first field is where the Agent is created: this server, or
  * that machine — where it then lives (lib/agent-location.ts). On a machine the whole create runs
@@ -29,7 +31,7 @@
  *
  * A caller may open the form prefilled (`initial`): the plugin market's 「新建空白 Agent」 starts
  * it with the plugin's title as the name and the plugin ticked beside the defaults. The prefill is the form's baseline,
- * not something the user typed, so closing it untouched asks nothing; Create still checks the id.
+ * not something the user typed, so closing it untouched asks nothing.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
@@ -62,6 +64,7 @@ import {
   SelectValue,
   Spinner,
   Textarea,
+  toast,
 } from "@prismshadow/penguin-kit";
 import { SquareTerminalIcon } from "lucide-react";
 import { ConfirmDialog, PickerField } from "./kit-parts";
@@ -71,6 +74,7 @@ import {
   SEMANTIC_ID_PATTERN,
   failureNode,
   focusFirstInvalid,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
 import {
   SkillPickList,
@@ -80,7 +84,10 @@ import {
   type PickableItem,
 } from "../skills";
 import {
-  SemanticIdField,
+  SemanticIdDetails,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
   WorkspaceSelect,
   StdioDisclosure,
   stdioServers,
@@ -169,7 +176,13 @@ export interface CreateAgentDialogProps {
    * The Agents page closes the dialog and goes to it; the plugin market closes it and keeps its
    * manage-installs list open.
    */
-  onCreated: (agentId: string, machineId: string | null, agent: AgentSummary) => Promise<void>;
+  onCreated: (
+    agentId: string,
+    machineId: string | null,
+    agent: AgentSummary,
+    /** The person closed the dialog before the answer came, so nobody goes to the Agent. */
+    away: boolean,
+  ) => Promise<void>;
 }
 
 export function CreateAgentDialog(props: CreateAgentDialogProps) {
@@ -265,12 +278,17 @@ function CreateAgentForm({
   /** The picked machine's name, for the words that say where a command runs. */
   const machineLabel =
     location === null ? undefined : machines.find((m) => m.value === location)?.label;
-  /** What the server refused, under the id. Cleared by the next edit of the id. */
+  /** What the server refused about the id, under it. Cleared by the next edit of the id. */
   const [refused, setRefused] = useState<ReactNode>(undefined);
-  const [busy, setBusy] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
+  /** Any other failure of the create. */
+  const [failed, setFailed] = useState<ReactNode>(undefined);
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
+  const askClose = useGuardedClose(onClose, form.scope);
+  const requestClose = () => run.leave(askClose, onClose);
   /** Over to the import dialog: what was filled in here goes nowhere with it, so it asks first. */
-  const requestImport = useGuardedClose(onImport ?? onClose, form.scope, { locked: busy });
+  const askImport = useGuardedClose(onImport ?? onClose, form.scope);
+  const requestImport = () => run.leave(askImport, onImport ?? onClose);
   const [pluginsOpen, setPluginsOpen] = useState(false);
   /** The Skills the picked directory carries (null while none is picked or it is being read). */
   const [dirSkills, setDirSkills] = useState<SkillMetadataItem[] | null>(null);
@@ -282,12 +300,21 @@ function CreateAgentForm({
   const locations = [{ value: HERE, label: S.agent.createLocationHere }, ...machines];
 
   const id = agentId.trim();
-  const idValid = SEMANTIC_ID_PATTERN.test(id);
+  const { agents } = useProject();
+  // On a machine its own Agents decide what is taken; the server there says so.
+  const ids = useSemanticId({
+    typed: agentId,
+    name,
+    kind: "agent",
+    taken: location === null ? agents.map((a) => a.agentId) : [],
+  });
+  // The id is made from the name; a typed one is checked.
+  const idBroken = id !== "" && !SEMANTIC_ID_PATTERN.test(id);
+  const nameMissing = name.trim() === "" && id === "";
   // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
   const [submitted, setSubmitted] = useState(false);
-  const idError =
-    refused ??
-    (submitted && !idValid ? (id === "" ? S.agent.idRequired : S.agent.idHint) : undefined);
+  const idError = refused ?? (submitted && idBroken ? S.agent.idHint : undefined);
+  const nameError = submitted && nameMissing ? S.agent.nameRequired : undefined;
 
   // Re-read whenever the picked directory changes. A directory that carries no Skills answers with
   // an empty list, which the field states in place of its hint rather than treating as a failure.
@@ -339,8 +366,8 @@ function CreateAgentForm({
   const create = async (confirmed = false) => {
     if (!projectId || busy) return;
     setSubmitted(true);
-    if (!idValid) {
-      // The id field marks itself invalid on this render; put the caret in it.
+    if (nameMissing || idBroken) {
+      // The field marks itself invalid on this render; put the caret in it.
       focusFirstInvalid();
       return;
     }
@@ -351,12 +378,13 @@ function CreateAgentForm({
       setStdioConfirmOpen(true);
       return;
     }
-    setBusy(true);
+    const current = run.start();
     setRefused(undefined);
+    setFailed(undefined);
     try {
-      // Name defaults to the id (leave blank to let the server fill it in from the id). A person
-      // fills this dialog, so the new Agent's author is `user`.
-      const body: AgentCreateRequest = { agentId: id, author: "user" };
+      // Without a name the server takes the id for it. A person fills this dialog, so the new
+      // Agent's author is `user`.
+      const body: Omit<AgentCreateRequest, "agentId"> = { author: "user" };
       if (name.trim()) body.name = name.trim();
       if (description.trim()) body.description = description.trim();
       // Picked plugins are seeded server-side inside the same create call, so a failure leaves
@@ -370,16 +398,26 @@ function CreateAgentForm({
         body.skillsDirectory = skillsDir;
         body.directorySkills = pickedDirSkills;
       }
-      const res = await api.createAgent(projectId, body, location);
+      const res = await ids.create(
+        (made) => api.createAgent(projectId, { agentId: made, ...body }, location),
+        current,
+      );
       // Created: nothing typed is unsaved any more. Forgotten now rather than when the dialog
       // unmounts, since the page navigates to the new Agent right after and the leave guard
       // would otherwise ask about a form that was just saved.
-      discardUnsaved(form.scope);
-      await onCreated(res.agent.agentId, location, res.agent);
+      if (!current.left) discardUnsaved(form.scope);
+      else toast.success(S.semanticId.createdAnyway(name.trim() || res.agent.agentId));
+      await onCreated(res.agent.agentId, location, res.agent, current.left);
     } catch (e) {
-      setRefused(failureNode(e, { what: "an Agent could not be created" }));
+      if (current.left) {
+        sayNotCreated(name.trim() || ids.value, e, "an Agent could not be created");
+        return;
+      }
+      (ids.refusesTyped(e) ? setRefused : setFailed)(
+        failureNode(e, { what: "an Agent could not be created" }),
+      );
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
@@ -389,7 +427,7 @@ function CreateAgentForm({
         open={open}
         onOpenChangeComplete={onOpenChangeComplete}
         onOpenChange={(open) => {
-          if (!open) requestClose();
+          if (!open) run.leave(askClose, onClose);
         }}
       >
         <DialogContent className="sm:max-w-lg" initialFocus={nameRef}>
@@ -448,36 +486,21 @@ function CreateAgentForm({
                   </Select>
                 </Field>
               )}
-              {/* The name comes first and the id is derived from it: an id is the harder half to
-                  invent, and naming the Agent is where anyone starts anyway. */}
-              <Field>
-                <FieldLabel htmlFor={`${fieldId}-name`} optional>
-                  {S.common.name}
-                </FieldLabel>
+              {/* The name is all it takes: the id is made from it, and stands folded away at the end. */}
+              <Field data-invalid={nameError !== undefined || undefined}>
+                <FieldLabel htmlFor={`${fieldId}-name`}>{S.common.name}</FieldLabel>
                 <Input
                   id={`${fieldId}-name`}
                   value={name}
-                  aria-describedby={`${fieldId}-name-hint`}
+                  aria-invalid={nameError !== undefined || undefined}
+                  {...(nameError !== undefined
+                    ? { "aria-describedby": `${fieldId}-name-error` }
+                    : {})}
                   onChange={(e) => form.patch({ name: e.target.value })}
                   ref={nameRef}
                 />
-                <FieldDescription id={`${fieldId}-name-hint`}>{S.agent.nameHint}</FieldDescription>
+                <FieldError id={`${fieldId}-name-error`}>{nameError}</FieldError>
               </Field>
-              <SemanticIdField
-                projectId={projectId}
-                kind="agent"
-                label={S.agent.id}
-                hint={S.agent.idHint}
-                generateHint={S.agent.idGenerateHint}
-                value={agentId}
-                source={name.trim() || description}
-                error={idError}
-                disabled={busy}
-                onChange={(next) => {
-                  form.patch({ agentId: next });
-                  setRefused(undefined);
-                }}
-              />
               <Field>
                 <FieldLabel htmlFor={`${fieldId}-description`} optional>
                   {S.agent.description}
@@ -608,6 +631,22 @@ function CreateAgentForm({
                   </FieldDescription>
                 )}
               </Field>
+              <SemanticIdDetails
+                projectId={projectId}
+                kind="agent"
+                label={S.agent.id}
+                hint={S.agent.idHint}
+                value={agentId}
+                made={ids.value}
+                source={name.trim() || description}
+                error={idError}
+                disabled={busy}
+                onChange={(next) => {
+                  form.patch({ agentId: next });
+                  setRefused(undefined);
+                }}
+              />
+              <FieldError>{failed}</FieldError>
             </FieldGroup>
           </DialogBody>
           <DialogFooter>
@@ -625,7 +664,7 @@ function CreateAgentForm({
           Agent exists. */}
       <ConfirmDialog
         open={stdioConfirmOpen}
-        title={S.agent.createStdioQuestion(name.trim() || id)}
+        title={S.agent.createStdioQuestion(name.trim() || ids.value)}
         tone="primary"
         icon={SquareTerminalIcon}
         confirmLabel={S.common.create}

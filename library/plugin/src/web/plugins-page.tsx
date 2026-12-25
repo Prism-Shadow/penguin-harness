@@ -104,6 +104,7 @@ import {
   EmptyMedia,
   InfoPopover,
   InsetGroup,
+  InsetGroupAction,
   InsetGroupContent,
   InsetGroupHeader,
   InsetGroupLabel,
@@ -2004,31 +2005,33 @@ function Market({
       <InsetGroup key={id} data-market-group={id}>
         <InsetGroupHeader>
           <InsetGroupLabel>{S.plugins.market.groups[id]}</InsetGroupLabel>
-          {/* It takes the count off the navigation. The updates stay, and so do their buttons. */}
-          {id === "updates" && todo && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={bulkRunning}
-              onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
-            >
-              {S.todo.dismiss}
-            </Button>
-          )}
-          {/* With one to take, its row's button is this one. */}
-          {together !== null && together.plugins.length > 1 && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={bulkRunning}
-              onClick={() => setPendingBulk(together)}
-            >
-              {bulkRunning && <Spinner />}
-              {leavesSome
-                ? S.plugins.market.updateAgents(together.plugins.length)
-                : S.plugins.market.updateAll}
-            </Button>
-          )}
+          <InsetGroupAction className="pe-4">
+            {/* It takes the count off the navigation. The updates stay, and so do their buttons. */}
+            {id === "updates" && todo && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={bulkRunning}
+                onClick={() => dismissTodo(projectId, "plugins", todo.signature)}
+              >
+                {S.todo.dismiss}
+              </Button>
+            )}
+            {/* With one to take, its row's button is this one. */}
+            {together !== null && together.plugins.length > 1 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={bulkRunning}
+                onClick={() => setPendingBulk(together)}
+              >
+                {bulkRunning && <Spinner />}
+                {leavesSome
+                  ? S.plugins.market.updateAgents(together.plugins.length)
+                  : S.plugins.market.updateAll}
+              </Button>
+            )}
+          </InsetGroupAction>
         </InsetGroupHeader>
         {id === "featured" ? (
           <div className="@container">

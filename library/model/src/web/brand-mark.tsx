@@ -221,6 +221,18 @@ function makerFor(name: string, modelId: string): Mark | null | undefined {
   return maker === undefined ? makerOf(modelId.slice(modelId.lastIndexOf("/") + 1)) : maker;
 }
 
+/** Whether every one of these models would wear the same mark: it then says nothing about them. */
+export function oneMark(
+  models: readonly { provider: string; modelId: string; name: string }[],
+): boolean {
+  const drawnFor = ({ provider, modelId, name }: (typeof models)[number]) => {
+    const maker = makerFor(name, modelId);
+    if (maker !== undefined) return maker?.path ?? null;
+    return Object.hasOwn(MARKS, provider) ? MARKS[provider]!.path : provider;
+  };
+  return models.every((model) => drawnFor(model) === drawnFor(models[0]!));
+}
+
 /** A mark as data, for a page that can't import this: a 24 by 24 path, and its colour or the text's. */
 export interface ModelMarkData {
   path: string;

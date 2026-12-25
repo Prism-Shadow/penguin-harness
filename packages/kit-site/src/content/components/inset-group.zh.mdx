@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:96b3114c0db9 */}
+{/* en: sha256:fee8ff40cbda */}
 
 <ComponentPreview name="inset-group-demo" />
 
@@ -57,8 +57,10 @@ import {
 
 ```text
 InsetGroup
-├── InsetGroupLabel
-├── InsetGroupDescription
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -76,9 +78,15 @@ InsetGroup
 
 ### 可以打开的行 \{#rows-that-open\}
 
-一行可以打开详情，同时带自己的操作：把 `ItemTitle` 渲染成按钮或链接，它就覆盖整行。整个分区的操作放在 `InsetGroupHeader` 里，与标题同一行。
+一行可以打开详情，同时带自己的操作：把 `ItemTitle` 渲染成按钮或链接，它就覆盖整行。
 
 <ComponentPreview name="inset-group-links" />
+
+### 操作 \{#actions\}
+
+`InsetGroupHeader` 把分区的控件放在标题旁：文字放在一个 `div` 里，后面是 `InsetGroupAction`。分区没有控件时不用它。
+
+<ComponentPreview name="inset-group-actions" />
 
 ### 保存与重置 \{#save-and-reset\}
 
@@ -94,11 +102,15 @@ InsetGroup
 
 ### InsetGroupHeader
 
-分区自带操作时的标题行：先写 `InsetGroupLabel`，操作在行尾。
+标题，行尾是 `InsetGroupAction`；一行放不下时，控件移到文字下方。
+
+### InsetGroupAction
+
+分区的控件：小按钮、菜单或余额。
 
 ### InsetGroupLabel
 
-卡片上方的分区标题，渲染为 `h2`（在页面的 `h1` 之下）。
+卡片上方的分区标题，渲染为 `h2`（在页面的 `h1` 之下）。分区里还有分区时，设置 `render={<h3 />}`。
 
 ### InsetGroupDescription
 

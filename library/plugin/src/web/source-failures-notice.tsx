@@ -23,8 +23,7 @@ import {
   FoldContent,
   FoldTrigger,
 } from "@prismshadow/penguin-kit";
-import { ReportIssueAction, toldReport } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { ReportIssueAction, toldReport, S } from "@prismshadow/penguin-web/internal";
 
 type Failures = PluginIndexResponse["failures"];
 

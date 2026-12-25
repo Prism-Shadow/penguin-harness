@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7e0760f24ef7 */}
+{/* en: sha256:948758a2fbcb */}
 
 <ComponentPreview name="search-input-demo" />
 
@@ -47,3 +47,4 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 | `onValueChange` | `(value: string) => void` | - | 每次变化时调用；清空时以 `""` 调用。 |
 | `onClear` | `() => void` | - | 清除按钮或 Esc 清空输入框时调用。 |
 | `size` | `"sm" \| "default"` | `"default"` | 它的 `InputGroup` 的尺寸。`"sm"` 是工具栏用的 28px 高度。 |
+| `icon` | `React.ReactNode` | 放大镜 | 文字前面的图标。所在的行自己画了放大镜时传 `null`，文字从 `--search-input-start` 开始。 |

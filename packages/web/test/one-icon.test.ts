@@ -49,6 +49,7 @@ const SIGNS: Readonly<Record<string, Listed>> = {
   Anvil: {
     "library/agent/src/web/agents/agents-page.tsx": "how many workbenches an Agent has",
     "library/agent/src/web/agents/plugins-tab.tsx": "an empty workbench list",
+    "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",
     "packages/web/src/lib/session-source-mark.ts": "a chat some workbench started",
   },
   Plug: {
@@ -63,6 +64,7 @@ const SIGNS: Readonly<Record<string, Listed>> = {
     "library/setting/src/web/settings-kit.tsx": "a contributed page about a connection",
     "library/trace/src/web/traces/trace-event-row.tsx": "an MCP server connecting",
     "library/workspace/src/web/workspace-finder.tsx": "a removable disk",
+    "packages/web/src/lib/named-icons.ts": "the registry names of glyphs",
     "packages/web/src/lib/session-source-mark.ts": "a chat the API started",
     "plugins/browser-automation/src/web/browser-section.tsx": "the browser's connection",
     "plugins/browser-automation/src/web/chrome-status-row.tsx": "the browser's connection",
