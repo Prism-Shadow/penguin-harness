@@ -14,6 +14,8 @@
  *   and nulls when there is none. A session's own figures sum its processes'.
  * - The order is the monitor's: sessions that work first, then the recently active; processes
  *   running first, then pending, then exited.
+ * - A Session at rest whose command or subagent works on in the background is one that runs: it is
+ *   in no count of the idle ones, and no limit on them leaves it out.
  */
 import { describe, expect, it } from "vitest";
 import { taskRoutes, type TaskRouteDeps } from "../src/server/routes.js";
@@ -418,6 +420,82 @@ describe("buildTree", () => {
     expect(tree.users[0]!.apps[0]!.sessions.map((s) => s.sessionId)).toEqual(["s-run"]);
     expect(tree.users[0]!.sessions.map((s) => s.sessionId)).toEqual(["s-idle-new"]);
   });
+
+  it("counts an idle session whose background command runs as one that runs", () => {
+    const tree = buildTree(
+      input({
+        idleLimit: 1,
+        sessions: [
+          session("s-served", "user", {
+            status: "idle",
+            lastActiveAt: "2026-11-23T14:00:00.000Z",
+          }),
+          session("s-exited", "user", {
+            status: "idle",
+            lastActiveAt: "2026-11-23T14:30:00.000Z",
+          }),
+          session("s-idle", "user", { status: "idle", lastActiveAt: "2026-11-23T15:20:00.000Z" }),
+        ],
+        processes: new Map([
+          [
+            "s-served",
+            [
+              {
+                processId: "proc-1",
+                pid: 4821,
+                cmd: "npm run dev",
+                cwd: "/w",
+                startedAt: AT.getTime(),
+                running: true,
+              },
+            ],
+          ],
+          [
+            "s-exited",
+            [
+              {
+                processId: "proc-2",
+                pid: 4821,
+                cmd: "npm run dev",
+                cwd: "/w",
+                startedAt: AT.getTime(),
+                running: false,
+              },
+            ],
+          ],
+        ]),
+      }),
+    );
+    expect(tree.idleTotal).toBe(2);
+    expect(tree.users[0]!.sessions.map((s) => s.sessionId).sort()).toEqual(["s-idle", "s-served"]);
+  });
+
+  it("counts an idle session whose subagent works on as one that runs", () => {
+    const tree = buildTree(
+      input({
+        idleLimit: 0,
+        sessions: [
+          session("s-parent", "user", { status: "idle" }),
+          session("s-idle", "user", { status: "idle" }),
+        ],
+        toolCalls: new Map([
+          [
+            "s-parent",
+            [
+              {
+                toolCallId: "sub-1",
+                name: "run_subagent",
+                startedAtMs: AT.getTime(),
+                subagentSessionId: "s-child",
+              },
+            ],
+          ],
+        ]),
+      }),
+    );
+    expect(tree.idleTotal).toBe(1);
+    expect(tree.users[0]!.sessions.map((s) => s.sessionId)).toEqual(["s-parent"]);
+  });
 });
 
 describe("tokensBySession", () => {
@@ -726,6 +804,43 @@ describe("taskRoutes actions (kill session & signal process)", () => {
     expect(sessionsById.get("s-child")?.processes.map((p) => p.id)).toEqual([
       "tc-child-exec",
       "tc-child-pending",
+    ]);
+  });
+
+  it("lists a session at rest whose subagent works on beside the limit on the idle ones", async () => {
+    const app = taskRoutes(
+      makeDeps({
+        projectsOf: async () => [{ projectId: "demo", name: "Demo", ownerUserId: "u-1" }],
+        agentsOf: async () => [{ agentId: "docs", name: "Docs" }],
+        sessionsOf: async () => [
+          session("s-parent", "user", {
+            status: "idle",
+            lastActiveAt: "2026-11-23T10:00:00.000Z",
+          }),
+          session("s-idle-new", "user", { status: "idle" }),
+          session("s-idle-old", "user", {
+            status: "idle",
+            lastActiveAt: "2026-11-23T12:00:00.000Z",
+          }),
+        ],
+        toolCallsOf: (sessionId) =>
+          sessionId === "s-parent"
+            ? [
+                {
+                  toolCallId: "sub-1",
+                  name: "run_subagent",
+                  startedAtMs: AT.getTime(),
+                  subagentSessionId: "s-child",
+                },
+              ]
+            : [],
+      }),
+    );
+    const body = (await (await app.request("/?idleLimit=1")).json()) as TaskTreeResponse;
+    expect(body.idleTotal).toBe(2);
+    expect(body.users[0]!.sessions.map((s) => s.sessionId).sort()).toEqual([
+      "s-idle-new",
+      "s-parent",
     ]);
   });
 

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3e0e97527dbe */}
+{/* en: sha256:0a83836c2d34 */}
 
 
 <ComponentPreview name="stat-demo" />
@@ -54,7 +54,7 @@ StatGroup
 
 `StatGroup` 尽量多放几列，每列至少 12rem 宽。设置 `--stat-min` 可以修改这个宽度。
 
-设了 `columns` 后，各个 Stat 平分这一行：最多这么多等宽的列，某一列会窄于 `--stat-min`（这时为 9rem）时就减少列数。这样四个方块在手机上排成 2 乘 2 的网格。
+设了 `columns` 后，各个 Stat 平分这一行：最多这么多等宽的列，某一列会窄于 `--stat-min`（这时为 9rem）时就减少列数。这样四个方块在手机上排成 2 乘 2 的网格，六个则每行两个。
 
 间距是 `--stat-gap`，默认 16px。要改间距就设这个变量，不要用 `gap-*` class，列宽才会跟着变。
 
@@ -69,6 +69,12 @@ StatGroup
 不设变体时，Stat 没有边框。用于卡片或页头里的一排数值。
 
 <ComponentPreview name="stat-plain" />
+
+## 大号 \{#large\}
+
+`size="lg"` 用在页面要回答的那一个数字上，例如近 7 天花了多少钱。一个页面只用一次。和什么相比，可以用 `StatUnit` 写在数字后面。
+
+<ComponentPreview name="stat-large" />
 
 ## 状态色 \{#status-color\}
 
@@ -93,6 +99,7 @@ StatGroup
 | 属性        | 类型                     | 默认值     | 说明                                  |
 | ----------- | ------------------------ | ----------- | -------------------------------------------- |
 | `variant`   | `"default" \| "outline"` | `"default"` | `outline` 把 Stat 放进单独的方块。     |
+| `size` | `"default" \| "lg"` | `"default"` | `lg` 用在页面要回答的那一个数字上。 |
 | `className` | `string`                 | -           | 加在 Stat 上的额外 class。     |
 
 ### StatGroup

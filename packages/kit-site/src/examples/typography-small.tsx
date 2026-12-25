@@ -1,5 +1,5 @@
+import { Text } from "@prismshadow/penguin-kit"
+
 export function TypographySmall() {
-  return (
-    <small className="text-sm leading-none font-medium">Approval mode</small>
-  )
+  return <Text variant="small">Approval mode</Text>
 }

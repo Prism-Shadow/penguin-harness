@@ -4,7 +4,7 @@
  * place stands after the page's own cards (pages/body.tsx), so none is lost.
  */
 import { cn } from "@prismshadow/penguin-kit";
-import { NEW_SETTINGS, type SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
+import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
 import type { ContributedSection } from "../contributed-sections";
 import { useSectionProps } from "../section-props";
 import { LIT_ROWS } from "../settings-kit";
@@ -22,7 +22,7 @@ function ContributedCards({
   return (
     <div
       data-settings-anchor={data.key}
-      className={cn("flex scroll-mt-6 flex-col gap-6", NEW_SETTINGS && "empty:hidden", LIT_ROWS)}
+      className={cn("flex scroll-mt-6 flex-col gap-6 empty:hidden", LIT_ROWS)}
     >
       <code.Body {...props} />
     </div>

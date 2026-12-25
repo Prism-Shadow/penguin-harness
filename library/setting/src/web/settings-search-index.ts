@@ -12,7 +12,6 @@ import type {
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  NEW_SETTINGS,
   en,
   newPlace,
   pageOfPart,
@@ -45,7 +44,7 @@ import {
 
 /** The address of a plugin's page: a sandbox backend's is under the sandbox. */
 const pluginPlace = (pkg: string): { category: SettingsCategoryKey; sub: readonly string[] } => ({
-  category: isSandboxBackend(pkg) ? "sandbox" : "plugins",
+  category: isSandboxBackend(pkg) ? "access" : "plugins",
   sub: [pkg],
 });
 
@@ -95,7 +94,7 @@ export function contributedRows(
         }
         const old = data.category as SettingsCategoryKey;
         // Its old page left Settings, the part did not: the row is where the part stands now.
-        const left = NEW_SETTINGS && "outside" in newPlace({ category: old });
+        const left = "outside" in newPlace({ category: old });
         const category = left ? (pageOfPart(old, data.key) as SettingsCategoryKey) : old;
         return entry.page === undefined
           ? { ...named, category, anchor }
@@ -154,22 +153,31 @@ export function pluginRows(
 
 /**
  * What a setting is found by. The sandbox's switch goes by the sandbox's name: its own ("Enable")
- * says nothing away from the card it heads. A plugin's result names its plugin already.
+ * says nothing away from the card it heads. While it is off, it stands for the settings it hides:
+ * it is what brings them back. A plugin's result names its plugin already.
  */
 function namesOf(
-  { name: group, configuration }: PluginConfigEntry,
+  entry: PluginConfigEntry,
   name: string,
   field: PluginConfigField,
 ): Pick<SearchRow, "label" | "also"> {
+  const { name: group, configuration } = entry;
   const own = { en: field.title ?? name, zh: field.titleZh ?? field.title ?? name };
   const { title } = configuration;
   if (group !== SANDBOX_GROUP || name !== configuration.switch || title === undefined)
     return { label: own, also: [name] };
   return {
     label: { en: title, zh: configuration.titleZh ?? title },
-    also: [name, own.en, own.zh],
+    also: [name, own.en, own.zh, ...(switchedOff(entry, entry.values) ? hiddenNames(entry) : [])],
   };
 }
+
+/** The names of the settings that a switch hides while it is off. */
+const hiddenNames = ({ configuration }: PluginConfigEntry): string[] =>
+  Object.entries(configuration.properties)
+    .filter(([name]) => name !== configuration.switch)
+    .flatMap(([, { title, titleZh }]) => [title, titleZh])
+    .filter((name) => name !== undefined);
 
 /** Searches this viewer's settings; `active` once there is something to search for. */
 export function useSettingsSearch(active: boolean): (query: string) => SearchResult[] {

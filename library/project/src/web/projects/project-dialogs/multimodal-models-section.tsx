@@ -4,7 +4,6 @@ import {
   GlobeIcon,
   ImageIcon,
   MicIcon,
-  PuzzleIcon,
   SearchIcon,
   TypeIcon,
   VideoIcon,
@@ -18,10 +17,13 @@ import {
   S,
   modelLabel,
   MissingModels,
+  PluginIcon,
   VISION_ROW,
   type DefaultModelSection,
+  type PluginIconSource,
   useDefaultModelRows,
 } from "@prismshadow/penguin-web/internal";
+import { usePluginLibrary } from "@prismshadow/penguin-web/internal-hub";
 import {
   SettingsCard,
   SettingsRow,
@@ -59,6 +61,20 @@ export function MultimodalModelsSection({
     },
   );
   useSaving(saving, PROJECT_SETTINGS_SCOPE);
+  // Whose tool a row without a drawing of its own is; the library knows that plugin's picture.
+  const others = new Map(
+    (bindings ?? []).flatMap((b) =>
+      Object.hasOwn(ROW_ICONS, b.key) ? [] : [[b.key, b.package] as const],
+    ),
+  );
+  const library = usePluginLibrary(null, others.size > 0).value;
+  const pluginOf = (key: string): PluginIconSource | undefined => {
+    const name = others.get(key);
+    if (name === undefined) return undefined;
+    return (
+      library?.groups.flatMap((g) => g.plugins).find((p) => p.package === name) ?? { package: name }
+    );
+  };
 
   const error = toolsError || tableError;
   const loadError = error && (
@@ -93,7 +109,7 @@ export function MultimodalModelsSection({
       {loadError}
       <MissingModels sections={shown} onOpenModels={openModels} />
       {shown.map((section) => (
-        <ModelRows key={section.key} section={section} />
+        <ModelRows key={section.key} section={section} pluginOf={pluginOf} />
       ))}
       {dictation && (
         <DictationPolishSettings
@@ -110,7 +126,7 @@ export function MultimodalModelsSection({
   );
 }
 
-/** Each row's drawing by its key; a tool another plugin adds takes the puzzle piece. */
+/** Each row's drawing by its key; a tool another plugin adds has that plugin's icon. */
 const ROW_ICONS: Readonly<Record<string, RowIcon>> = {
   t2t: TypeIcon,
   t2i: ImageIcon,
@@ -123,22 +139,35 @@ const ROW_ICONS: Readonly<Record<string, RowIcon>> = {
 };
 
 /** One section as a card of rows: what the model is for, then its picker, or that there is none. */
-function ModelRows({ section }: { section: DefaultModelSection }) {
+function ModelRows({
+  section,
+  pluginOf,
+}: {
+  section: DefaultModelSection;
+  pluginOf: (key: string) => PluginIconSource | undefined;
+}) {
   return (
     <div data-default-section={section.key}>
       <SettingsCard title={section.title}>
-        {section.rows.map((row) => (
-          <SettingsRow
-            key={row.key}
-            icon={ROW_ICONS[row.key] ?? PuzzleIcon}
-            label={row.title}
-            description={row.hint}
-          >
-            {row.control ?? (
-              <span className="text-sm text-muted-foreground">{S.defaultModels.none}</span>
-            )}
-          </SettingsRow>
-        ))}
+        {section.rows.map((row) => {
+          const icon = ROW_ICONS[row.key];
+          const plugin = pluginOf(row.key);
+          return (
+            <SettingsRow
+              key={row.key}
+              {...(icon !== undefined ? { icon } : {})}
+              {...(plugin !== undefined
+                ? { media: <PluginIcon plugin={plugin} size="fill" /> }
+                : {})}
+              label={row.title}
+              description={row.hint}
+            >
+              {row.control ?? (
+                <span className="text-sm text-muted-foreground">{S.defaultModels.none}</span>
+              )}
+            </SettingsRow>
+          );
+        })}
       </SettingsCard>
     </div>
   );

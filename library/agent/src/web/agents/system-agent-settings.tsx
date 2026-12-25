@@ -1,7 +1,19 @@
-import { AgentOverviewField, AgentStateSection } from "./agent-overview-fields";
 import { useNavigate } from "react-router";
-import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
-import { Button } from "@prismshadow/penguin-kit";
+import type { AgentConfigResponse, AgentSummary } from "@prismshadow/penguin-library-agent/types";
+import {
+  AgentAvatar,
+  Button,
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "@prismshadow/penguin-kit";
+import { AppWindowIcon, BlocksIcon } from "kubai-icons-react/line";
+import {
+  SettingsCard,
+  SettingsLinkRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { AgentIdentityCard } from "./agent-overview-fields";
 import {
   localizedText,
   S,
@@ -14,15 +26,49 @@ import {
 import { TileIcon, systemShortcutsOf } from "@prismshadow/penguin-web/internal-hub";
 import { PartList, PartRow } from "./part-row";
 
-/** The overview: who the system Agent is, and where its State lives. */
-export function SystemAgentOverview({ data }: { data: AgentConfigResponse }) {
+/** The system Agent's own page: who it is, its parts, read-only, and where its folder is. */
+export function SystemAgentOverview({
+  data,
+  agentId,
+  picture,
+  summary,
+  partPath,
+}: {
+  data: AgentConfigResponse;
+  agentId: string;
+  picture: string | undefined;
+  /** The list's row: the counts. */
+  summary: AgentSummary | undefined;
+  partPath: (tab: string) => string;
+}) {
+  const T = S.agent.home;
+  const apps = useSystemApps().length;
   return (
-    <div className="flex flex-col gap-4">
-      <AgentOverviewField label={S.common.name}>{S.agent.systemName}</AgentOverviewField>
-      <AgentOverviewField label={S.agent.description}>
-        {S.agent.systemDescription}
-      </AgentOverviewField>
-      <AgentStateSection data={data} />
+    <div className="flex flex-col gap-6">
+      <SettingsHero>
+        <SettingsHeroMedia>
+          <AgentAvatar id={agentId} src={picture} size="lg" />
+        </SettingsHeroMedia>
+        <SettingsHeroTitle>{S.agent.systemName}</SettingsHeroTitle>
+        <SettingsHeroDescription>{S.agent.systemDescription}</SettingsHeroDescription>
+      </SettingsHero>
+      <SettingsCard>
+        <SettingsLinkRow
+          icon={BlocksIcon}
+          label={S.agent.tabPlugins}
+          value={summary && T.pluginsHint(summary.pluginCount, summary.skillCount, 0, 0, 0)}
+          to={partPath("plugins")}
+          chevron
+        />
+        <SettingsLinkRow
+          icon={AppWindowIcon}
+          label={S.agentPlugins.subPages.workbenches}
+          value={T.appsHint(apps)}
+          to={partPath("workbenches")}
+          chevron
+        />
+      </SettingsCard>
+      <AgentIdentityCard data={data} agentId={agentId} />
     </div>
   );
 }

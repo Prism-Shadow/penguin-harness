@@ -53,7 +53,13 @@
  * markup and read back as a tree (test/helpers/markup.ts). The dialog's verbs are found by their `data-verb`,
  * its steps by their `data-step`, the card's buttons by their `data-action`, never by their words.
  */
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  createElement,
+  isValidElement,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -63,21 +69,19 @@ import type {
   MachinesResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
-import { ReportIssueAction } from "@prismshadow/penguin-ui";
 import * as kit from "@prismshadow/penguin-kit";
-import { Button } from "@prismshadow/penguin-kit";
+import { Button, LogFold } from "@prismshadow/penguin-kit";
 import {
   JobBar,
-  MachineCard,
+  MachineRow,
   machineMark,
   retryStatus,
-  type MachineCardProps,
+  type MachineRowProps,
 } from "@prismshadow/penguin-library-machine/web/machine-card";
 import { RetryRow } from "@prismshadow/penguin-library-machine/web/retry-row";
 import {
   DetailSection,
   JobSteps,
-  LogFold,
   MachineDetailBody,
   type MachineDetailBodyProps,
   type MachineVerb,
@@ -86,6 +90,7 @@ import {
 import { machineChip } from "@prismshadow/penguin-library-machine/web/machine-detail-view";
 import { readMachine, updateNotice } from "@prismshadow/penguin-library-machine/web/machines-view";
 import {
+  ReportIssueAction,
   formatShortDateTime,
   S,
   ThingMenu,
@@ -349,7 +354,9 @@ function section(tree: AnyElement[], title: string): AnyElement[] | null {
 function fold(tree: AnyElement[]): { open: boolean; copy: boolean } | null {
   const found = tree.find((el) => el.type === LogFold);
   if (found === undefined) return null;
-  const html = renderToStaticMarkup(createElement(LogFold, found.props as { job: MachineJob }));
+  const html = renderToStaticMarkup(
+    createElement(LogFold, found.props as ComponentProps<typeof LogFold>),
+  );
   return {
     open: /aria-expanded="true"/.test(html),
     copy: elementsOf(readMarkup(html)).some(
@@ -359,7 +366,7 @@ function fold(tree: AnyElement[]): { open: boolean; copy: boolean } | null {
 }
 
 function card(machine: MachineInfo, job: MachineJob | null = null, busy = false) {
-  const props: MachineCardProps = {
+  const props: MachineRowProps = {
     machine,
     job,
     imageVersion: IMAGE,
@@ -367,12 +374,14 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     busy,
     onOpen: vi.fn(),
     onUse: vi.fn(),
+    onStart: vi.fn(),
+    onEnable: vi.fn(),
     onSyncConfig: vi.fn(),
     onDelete: vi.fn(),
     onRetry: vi.fn(async () => {}),
     onStopRetry: vi.fn(async () => {}),
   };
-  const tree = drawn(MachineCard(props) as AnyElement);
+  const tree = drawn(MachineRow(props) as AnyElement);
   // The row's menu goes around the kit row, which takes a click anywhere on its body.
   const thing = tree.find((el) => el.type === ThingMenu)!.props as {
     render: AnyElement;
@@ -400,9 +409,7 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
           ] as const,
       ),
   ]);
-  /** The press that opens the Machine sheet: Settings. */
-  const main = tree.find((el) => el.type === Button && el.props["aria-haspopup"] === "dialog");
-  const html = renderToStaticMarkup(createElement(MachineCard, props));
+  const html = renderToStaticMarkup(createElement(MachineRow, props));
   const waits = elementsOf(readMarkup(html)).find((el) => "data-use-waits" in el.attrs);
   return {
     props,
@@ -410,7 +417,6 @@ function card(machine: MachineInfo, job: MachineJob | null = null, busy = false)
     tree,
     buttons,
     html,
-    main: main!,
     waits: waits === undefined ? null : seenText(waits).trim(),
     /** The retry row in the card's middle, as the card hands it over. */
     retry: tree.find((el) => el.type === RetryRow)?.props as RetryProps | undefined,
@@ -458,19 +464,25 @@ describe("a machine's card", () => {
     expect(card(ready).html).not.toContain(S.machines.card.updateNeeded);
   });
 
-  it("shows its data directory on a line of its own, with a way to copy it", () => {
-    expect(card(ready).html).toContain(`data-machine-root="${ready.root}"`);
-    expect(card(ready).html).toContain(S.machines.card.copyRoot);
+  it("keeps its data directory out of the row and copies it from the row's menu, on every machine", () => {
+    for (const machine of [ready, stopped, here]) {
+      const { html, buttons, tree } = card(machine);
+      expect(html, machine.alias).not.toContain(machine.root);
+      expect(buttons.has("copy-root"), machine.alias).toBe(true);
+      expect(
+        tree.some((el) => el.type === ThingMenuButton),
+        machine.alias,
+      ).toBe(true);
+    }
   });
 
-  it("a click anywhere on its body opens its sheet, and so does Settings", () => {
-    const { element, props, main, buttons } = card(stopped);
+  it("a click anywhere on its body opens its sheet, and so does Settings in its menu", () => {
+    const { element, props, buttons } = card(stopped);
     const { box, rootLine } = layout();
     const onClick = element.props.onClick as (event: never) => void;
     onClick(clickOn(rootLine, box));
     onClick(clickOn(box, box));
-    expect(main.props.onClick).toBe(buttons.get("settings")!.props.onClick);
-    (main.props.onClick as () => void)();
+    (buttons.get("machine-settings")!.props.onClick as () => void)();
     expect(props.onOpen).toHaveBeenCalledTimes(3);
   });
 
@@ -486,17 +498,25 @@ describe("a machine's card", () => {
     expect(waits).toBeNull();
   });
 
-  it("Use waits on a machine that is not connected, and the card says why in words", () => {
+  it("offers what brings a machine that is not connected there in place of Use, and says why once", () => {
     const why = S.machines.card.why;
-    const cases: [MachineInfo, MachineJob | null, string][] = [
-      [stopped, null, why.stopped],
-      [unreachable, null, why.notConnected],
-      [added, null, why.notInstalled],
-      [stopped, failedJob(stopped, true), why.failed],
+    const cases: [MachineInfo, MachineJob | null, string | null, "start" | "enable"][] = [
+      // The word beside the name says it.
+      [stopped, null, null, "start"],
+      [unreachable, null, null, "start"],
+      [added, null, null, "enable"],
+      [stopped, failedJob(stopped, true), null, "start"],
+      // "New version" does not say that nothing is connected.
+      [behind, null, why.notConnected, "start"],
     ];
-    for (const [machine, job, line] of cases) {
+    for (const [machine, job, line, verb] of cases) {
       const shown = card(machine, job);
-      expect(shown.buttons.get("use")!.props.disabled, machine.alias).toBe(true);
+      expect(shown.buttons.has("use"), machine.alias).toBe(false);
+      (shown.buttons.get(verb)!.props.onClick as () => void)();
+      expect(
+        shown.props[verb === "start" ? "onStart" : "onEnable"],
+        machine.alias,
+      ).toHaveBeenCalledOnce();
       expect(shown.waits, machine.alias).toBe(line);
     }
   });
@@ -512,7 +532,8 @@ describe("a machine's card", () => {
     // The failure is on the card's line, not behind a hover.
     expect(seenText(readMarkup(shown.html))).toContain(S.machines.check.ssh.refused("mini"));
     expect(shown.waits).toBeNull();
-    expect(shown.buttons.get("use")!.props.disabled).toBe(true);
+    // Retry now is the press: no second one stands beside it.
+    for (const verb of ["use", "start", "enable"]) expect(shown.buttons.has(verb)).toBe(false);
     expect(shown.retry?.retry?.label).toBe(S.machines.retry.retryNow);
     expect(shown.retry?.secondary?.label).toBe(S.machines.retry.stop);
     void shown.retry!.retry!.onClick();
@@ -545,11 +566,11 @@ describe("a machine's card", () => {
     expect(refused.html).not.toContain("data-retry-action");
   });
 
-  it("while a job moves there, shows its stepper in place of a reason, and holds Use and Delete", () => {
+  it("while a job moves there, shows its stepper in place of a reason, and holds Delete and offers no other press", () => {
     const updating = card(behind, runningJob(behind));
     expect(updating.tree.some((el) => el.type === JobBar)).toBe(true);
     expect(updating.waits).toBeNull();
-    expect(updating.buttons.get("use")!.props.disabled).toBe(true);
+    for (const verb of ["use", "start", "enable"]) expect(updating.buttons.has(verb)).toBe(false);
     expect(updating.buttons.get("delete")!.props.disabled).toBe(true);
     expect(card(behind).tree.some((el) => el.type === JobBar)).toBe(false);
   });
@@ -581,7 +602,6 @@ describe("a machine's card", () => {
     const { buttons, props } = card(here);
     expect([...buttons.keys()]).toEqual([
       "use",
-      "settings",
       // Its menu, without a Delete.
       "use-machine",
       "machine-settings",
@@ -893,9 +913,7 @@ describe("every state", () => {
     (_, machine, job) => {
       const reading = machine.local ? null : readMachine(machine, job, IMAGE);
       const mark = machineMark(reading);
-      const html = renderToStaticMarkup(
-        createElement(MachineCard, { ...card(machine, job).props }),
-      );
+      const html = renderToStaticMarkup(createElement(MachineRow, { ...card(machine, job).props }));
       expect(html).toContain(machine.alias);
       const markup = readMarkup(html);
       expect(seenText(markup)).toContain(mark.word);

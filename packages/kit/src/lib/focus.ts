@@ -10,7 +10,8 @@ const TABBABLE =
 // Enter right after opening confirms (DESIGN.md principle 1: step in quickly, and safely). A
 // section list is where the dialog already is, so focus on it says nothing and draws a ring on
 // the selected row; a scroll region made tabbable for the keyboard is passed over for the first
-// control inside it.
+// control inside it. So is a "?" (InfoPopover): it explains the title or a label beside it, and a
+// window that opens on it seems to ask for help first.
 export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElement | true {
   if (!popup) return true
   const all = popup.querySelectorAll<HTMLElement>(TABBABLE)
@@ -21,7 +22,7 @@ export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElemen
   const closes: HTMLElement[] = []
   for (let i = 0; i < all.length; i++) {
     const el = all[i]!
-    if (el.closest('[data-slot$="-footer"]')) continue
+    if (el.closest('[data-slot$="-footer"]') || el.matches('[data-slot="info-popover-trigger"]')) continue
     if (el.matches('[data-slot$="-close"]')) {
       closes.push(el)
       continue

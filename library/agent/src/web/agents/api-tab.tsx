@@ -94,7 +94,6 @@ import * as api from "@prismshadow/penguin-web/internal";
 import {
   formatDateTime,
   S,
-  useProject,
   useAgentLocation,
   useMachineInfo,
   toastApiError,
@@ -108,6 +107,7 @@ import { APPROVAL_MODES } from "@prismshadow/penguin-web/internal-hub";
 import { ApiSessionSettings, ApiConcurrencySettings } from "./api-session-settings";
 import { ApiTryPanel } from "./api-try-panel";
 import { ConfirmDialog, Loading, SwitchRow, Tip } from "./kit-parts";
+import { useAgentListReload } from "./use-agent-list-reload";
 export const AGENT_API_DOCS_URL = "https://penguin.ooo/docs/agent-api";
 
 /** One example, highlighted, with its language as the title and a copy button. */
@@ -664,17 +664,13 @@ export function ApiTab({
   agentId: string;
   isOwner: boolean;
 }) {
-  const { reloadAgents: reloadHere } = useProject();
   /**
    * The machine the Agent lives on (null: this server). Its API is served by that machine's
    * server, on the port it listens on over there.
    */
   const machineId = useAgentLocation();
   const machine = useMachineInfo(machineId);
-  const reloadAgents = useCallback(
-    () => (machineId === null ? reloadHere() : Promise.resolve()),
-    [machineId, reloadHere],
-  );
+  const reloadAgents = useAgentListReload(machineId);
   const [settings, setSettings] = useState<AgentApiSettings | null>(null);
   // Only the initial load failure renders inline; writes report via toast.
   const [failed, setFailed] = useState<{ cause: unknown } | null>(null);

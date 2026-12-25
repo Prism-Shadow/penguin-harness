@@ -1,5 +1,5 @@
 /**
- * Clean up temporary files (Settings › Conversations & storage): the review of what the server says
+ * Clean up temporary files (Settings › Storage & backup): the review of what the server says
  * can be removed safely now, then the removal. A page of its own (settings-page.ts) in the reviews'
  * frame (storage-review-body.tsx), which goes back to the Storage page when it is done.
  *

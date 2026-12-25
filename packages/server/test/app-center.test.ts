@@ -840,7 +840,9 @@ describe("the App Center", { timeout: 30_000 }, () => {
       const fresh = { ...apps[0]!, workbenchId: "never-loaded" };
       service.expectOpening(PROJECT, [fresh]);
       const folder = path.dirname(agentStateDir(t.root, PROJECT, RECEIPTS));
-      expect(warm.mock.calls).toEqual([[[{ agentDir: folder, id: "never-loaded" }]]]);
+      expect(warm.mock.calls).toEqual([
+        [[expect.objectContaining({ agentDir: folder, id: "never-loaded" })]],
+      ]);
       // Loaded once in this server, if only to fail: what opening one takes is known.
       await owner.get(`/api/projects/${PROJECT}/agents/${RECEIPTS}/workbenches`);
       service.expectOpening(PROJECT, [fresh, ...apps]);

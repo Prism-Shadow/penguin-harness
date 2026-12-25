@@ -76,7 +76,7 @@ Put an icon, a [Status](/docs/components/status) icon or an avatar in `TimelineI
 
 Each `TimelineLane` has a label and a track. Place `TimelineBar`s on the track with `start` and `end`, from 0 to 1, and give each an `aria-label` and a `title`, such as "Read file, 1.2 s". A lane with an empty label and `TimelineTick`s is the axis.
 
-A bar's `variant` marks its kind or outcome; `live` marks a span still running. Set `--timeline-width` to a width wider than the card, such as `60rem`, to make the lanes scroll sideways under their labels. A bar fades out as it slides under the label column.
+A bar's `variant` marks its kind or outcome; `live` marks a span still running, and `range` the part of the axis someone is framing by dragging. Set `--timeline-width` to a width wider than the card, such as `60rem`, to make the lanes scroll sideways under their labels. A bar fades out as it slides under the label column.
 
 Inside a card, set `--timeline-surface` to `var(--card)` so the labels match the card.
 
@@ -94,7 +94,7 @@ An `<ol>`. `TimelineItem` is its `<li>`, `TimelineTime` a `<time>`; the other pa
 | ------------ | ------------------------------------------------------------------------------------------ | ----------- | -------------------------------------- |
 | `start`      | `number`                                                                                   | -           | Where the span starts, from 0 to 1.    |
 | `end`        | `number`                                                                                   | -           | Where it ends, from 0 to 1.            |
-| `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live"`            | `"default"` | The bar's color.                       |
+| `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live" \| "range"` | `"default"` | The bar's color.                       |
 | `aria-label` | `string`                                                                                   | -           | What the span is, for screen readers. |
 
 It also accepts the props of a `<div>`, such as `title`.

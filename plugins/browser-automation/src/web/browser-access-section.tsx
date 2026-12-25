@@ -1,5 +1,5 @@
 /**
- * Settings › Agent permissions, the browser: which one the Agents use, chosen by name where there
+ * Settings › Agent access, the browser: which one the Agents use, chosen by name where there
  * is a choice (the desktop app) and only named where there is none; whether the user may click while an Agent
  * drives it; and the Chromes they paired. All of it is the user's own. The parts keep the names the
  * older pages gave them (`browserBackend`, `browser`), so a link to one lands on it here.

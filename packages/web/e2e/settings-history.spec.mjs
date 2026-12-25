@@ -1,8 +1,8 @@
 /**
  * Back and forward through Settings, in a browser and in the desktop window's top row.
  *
- * - Given Settings opened from a page, walking categories, the browser's back and forward step
- *   through them, back past the first category returns to the page Settings was opened from, and
+ * - Given Settings opened from a page, walking its pages, the browser's back and forward step
+ *   through them, back past the first page returns to the page Settings was opened from, and
  *   forward goes back into Settings.
  * - Given Settings open, "Back to app" returns to that page, and so does Esc.
  * - Given the desktop window's top row (the shell's bridge, stood in for here), every button of
@@ -13,8 +13,8 @@
  *   with WindowNav, open or folded, and its buttons keep their place in the window. Then
  *   WindowNav's back and forward walk Settings and leave it, with the sidebar open and folded, on
  *   macOS and on Windows.
- * - Given a link to a card under a card whose rows load late (the limits under the proxy probe),
- *   the card is still on screen once the page has settled.
+ * - Given a link to a card far down the page, in a fold and under cards whose rows load late (the
+ *   limits on Server), the fold is open and the card on screen once the page has settled.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -44,10 +44,10 @@ function standInBridge(platform) {
 /** Opens Settings the way a person does: the gear at the sidebar's foot. */
 async function openSettings(page) {
   await page.getByRole("complementary").getByRole("button", { name: "设置", exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
 }
 
-/** A category in the Settings sidebar, by its address. */
+/** A page in the Settings sidebar, by its address. */
 async function openCategory(page, category) {
   await page.locator(`nav a[href="/settings/${category}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/settings/${category}$`));
@@ -61,16 +61,16 @@ test("the browser's back and forward walk Settings, leave it and come back", asy
   await page.goto(`${BASE}/agents`);
   await openSettings(page);
   await openCategory(page, "general");
-  await openCategory(page, "appearance");
+  await openCategory(page, "keyboard");
 
   await page.goBack();
   await expect(page).toHaveURL(/\/settings\/general$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/agents$/);
   await page.goForward();
-  await expect(page).toHaveURL(/\/settings\/account$/);
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
   await page.goForward();
   await expect(page).toHaveURL(/\/settings\/general$/);
 
@@ -139,15 +139,15 @@ for (const platform of ["darwin", "win32"]) {
     await allHoles();
 
     await back.click();
-    await expect(page).toHaveURL(/\/settings\/account$/);
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
     await back.click();
     await expect(page).toHaveURL(/\/agents$/);
     await forward.click();
-    await expect(page).toHaveURL(/\/settings\/account$/);
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
     await forward.click();
     await expect(page).toHaveURL(/\/settings\/general$/);
 
-    // Folded, WindowNav is where it was, on the chrome, and the content card starts below it.
+    // Folded, WindowNav is where it was, and the page is drawn under its buttons, not behind them.
     const pane = page.locator(".shell-card");
     const open = await nav
       .getByRole("button")
@@ -156,7 +156,8 @@ for (const platform of ["darwin", "win32"]) {
     expect((await pane.boundingBox()).x).toBeGreaterThan(last.right);
     await fold.click();
     await expect(page.locator('[data-slot="app-shell"][data-sidebar="collapsed"]')).toHaveCount(1);
-    await expect.poll(async () => (await pane.boundingBox()).y).toBeGreaterThan(last.bottom);
+    const title = page.locator("h1:not(:is([inert], [data-leaving]) *)");
+    await expect.poll(async () => (await title.boundingBox()).y).toBeGreaterThan(last.bottom);
     expect(
       await nav
         .getByRole("button")
@@ -164,7 +165,7 @@ for (const platform of ["darwin", "win32"]) {
     ).toEqual(open);
     await allHoles();
     await back.click();
-    await expect(page).toHaveURL(/\/settings\/account$/);
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
     await forward.click();
     await expect(page).toHaveURL(/\/settings\/general$/);
     await fold.click();
@@ -179,11 +180,13 @@ const inView = (page, selector) =>
     return r !== undefined && r.top >= 0 && r.bottom <= window.innerHeight;
   }, selector);
 
-test("a link to a card under a card that loads late still lands on it", async ({ page }) => {
+test("a link to a card in a fold, under cards that load late, still lands on it", async ({
+  page,
+}) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "zh" });
-  // The proxy probe's rows arrive after the page draws, above the limits card.
-  await page.goto(`${BASE}/settings/network#limits`);
+  // The proxy's rows arrive after the page draws, above the fold that has the limits.
+  await page.goto(`${BASE}/settings/server#limits`);
   await expect(page.locator('[data-settings-anchor="limits"]')).toBeVisible();
   await page.waitForTimeout(2500);
   expect(await inView(page, '[data-settings-anchor="limits"]')).toBe(true);

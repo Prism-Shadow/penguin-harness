@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:667e3ab1ecdf */}
+{/* en: sha256:93c68ca47b8b */}
 
 <ComponentPreview name="item-demo" />
 
@@ -27,6 +27,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -64,6 +65,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -123,7 +125,7 @@ ItemGroup
 
 ## 链接 \{#link\}
 
-用 `render` 属性把条目渲染成链接，悬停和焦点状态会作用在链接元素上。
+用 `render` 属性把条目渲染成链接；在原处打开内容时渲染成 `<button>`。悬停、按下和焦点状态都是自带的，不用自己再加 `hover:bg-…`。
 
 <ComponentPreview name="item-link" />
 
@@ -138,6 +140,12 @@ ItemGroup
   </ItemContent>
 </Item>
 ```
+
+## 按钮 \{#button\}
+
+点一下就在当前页面上方或旁边打开内容的行，用 `ItemButton`。在列表里，把这些行放进 [`GlideHighlight`](/docs/components/glide-highlight)，悬停时就有底色。
+
+<ComponentPreview name="item-button" />
 
 ## 下拉菜单 \{#dropdown\}
 
@@ -155,6 +163,18 @@ ItemGroup
 | `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
+
+### ItemButton
+
+整行就是一个按钮的 `Item`。它接受 `Item` 的 `variant` 和 `size`，以及 `button` 的所有属性。如果这一行通向另一个页面，请把 `Item` 渲染成链接。
+
+```tsx
+<ItemButton onClick={open}>
+  <ItemContent>
+    <ItemTitle>Fix the sign-in page</ItemTitle>
+  </ItemContent>
+</ItemButton>
+```
 
 ### ItemGroup
 
@@ -218,6 +238,10 @@ ItemGroup
 <ItemTitle>Item Title</ItemTitle>
 ```
 
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `lines` | `1 \| 2` | `1` | 标题最多显示几行，超出后截断。标题是一句话时用 `2`。 |
+
 ### ItemDescription
 
 显示条目的描述。
@@ -234,6 +258,19 @@ ItemGroup
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
+```
+
+### ItemNext
+
+只负责跳转的行的末端：一个箭头，箭头前可放数量或日期。整个 Item 就是链接，行里不再放按钮。
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
 ```
 
 ### ItemHeader

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Switching tabs on the Agent settings page (the agents feature's agent-settings-page.tsx): one rule
- * for every tab, and no placeholder for data the page already has.
+ * Going from an Agent's own page to its parts and back (the agents feature's
+ * agent-settings-page.tsx): one rule for every part, and no placeholder for data the page already
+ * has.
  *
- * - Given the page holds the Agent's config, the tabs drawn from it — Overview, System Prompt,
- *   Runtime and Tools — switch in without any waiting state, there and back.
+ * - Given the page holds the Agent's config, the parts drawn from it (Instructions, Runtime and
+ *   Tools) and the Agent's own page come without any waiting state, there and back.
  * - Given a tab that reads its own data (the Vault), while that read is out the tab holds one
  *   waiting state under its description and nothing of what the read brings; when it answers,
  *   the switch, the keys and the prompt arrive together and the wait is gone.
@@ -23,13 +24,7 @@ import {
   agentServer,
   mountAgentApp,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import {
-  button,
-  click,
-  field,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, field, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const PAGE = `/agents/${AGENT_ID}`;
 
@@ -45,6 +40,9 @@ const NIGHTLY: ScheduleItem = {
 
 /** The tab's waiting state: kit-parts' Loading, a status region that is pending or shown. */
 const WAIT = '[role="status"][data-state="pending"], [role="status"][data-state="shown"]';
+/** The part on screen, as the trail names it last. */
+const here = () => document.querySelector('[data-slot="breadcrumb-page"]')?.textContent;
+const link = (tab: string) => document.querySelector<HTMLElement>(`a[href$="tab=${tab}"]`)!;
 const waits = () => document.querySelectorAll(WAIT);
 const switches = () => document.querySelectorAll('[role="switch"]');
 
@@ -81,39 +79,40 @@ function watchWaits() {
   };
 }
 
-describe("switching Agent settings tabs", () => {
+describe("going between an Agent's page and its parts", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
     await unmountAll();
   });
 
-  it("shows no waiting state for the tabs drawn from the config the page holds", async () => {
+  it("shows no waiting state for the parts drawn from the config the page holds", async () => {
     agentServer();
     await mountAgentApp(h(AgentSettingsPage), { at: `${PAGE}?tab=overview` });
-    await waitFor(() => document.querySelector('[role="tablist"]') !== null);
+    await waitFor(() => link("prompt") !== null);
     const entered = watchWaits();
-    for (const tab of [
-      en.agent.tabPrompt,
-      en.agent.tabRuntime,
-      en.agent.tabTools,
-      en.agent.tabOverview,
-      en.agent.tabPrompt,
-    ]) {
-      await click(button(tab));
-      await waitFor(() => document.querySelector('[aria-selected="true"]')?.textContent === tab);
+    for (const [tab, name] of [
+      ["prompt", en.agent.tabPrompt],
+      ["runtime", en.agent.tabRuntime],
+      ["tools", en.agent.tabTools],
+      ["prompt", en.agent.tabPrompt],
+    ] as const) {
+      await click(link(tab));
+      await waitFor(() => here() === name);
+      if (tab === "prompt") expect(field(en.agent.home.systemPromptLabel)).toBeDefined();
+      await click(link("overview"));
+      await waitFor(() => link("prompt") !== null);
     }
-    expect(field(en.agent.systemPrompt)).toBeDefined();
     expect(entered()).toBe(0);
   });
 
   it("holds one wait while the Vault is read, then brings its switch, keys and prompt together", async () => {
     const server = agentServer();
     await mountAgentApp(h(AgentSettingsPage), { at: `${PAGE}?tab=overview` });
-    await waitFor(() => document.querySelector('[role="tablist"]') !== null);
+    await waitFor(() => link("vault") !== null);
     const read = server.holdNext(null, /\/vault$/);
 
-    await click(button(en.agent.tabVault));
+    await click(link("vault"));
     expect(waits()).toHaveLength(1);
     expect(switches()).toHaveLength(0);
     expect(document.body.textContent).not.toContain("GITHUB_TOKEN");

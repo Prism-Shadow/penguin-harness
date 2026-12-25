@@ -222,6 +222,7 @@
     "./web/chat/draft-cache": "./src/web/chat/draft-cache.ts",
     "./web/chat/draft-sessions": "./src/web/chat/draft-sessions.ts",
     "./web/chat/elided-body": "./src/web/chat/elided-body.tsx",
+    "./web/chat/empty-desk": "./src/web/chat/empty-desk.tsx",
     "./web/chat/example-fill": "./src/web/chat/example-fill.ts",
     "./web/chat/example-tasks": "./src/web/chat/example-tasks.ts",
     "./web/chat/goal-plugin-gate": "./src/web/chat/goal-plugin-gate.ts",

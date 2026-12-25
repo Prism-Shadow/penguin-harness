@@ -37,7 +37,7 @@ const AGENTS = new RegExp(`^/api/projects/${PROJECT_ID}/agents$`);
 
 /** The tab drew its lists: no waiting state is left on the page. */
 const settled = () =>
-  document.querySelector('[role="tablist"]') !== null &&
+  document.querySelector("h1")?.textContent === en.agent.tabPlugins &&
   document.querySelectorAll(".ui-waiting").length === 0;
 
 /** The server says one of the Agent's workbenches loaded. */
@@ -59,7 +59,7 @@ describe("workbench news on the Plugins tab", () => {
     const server = agentServer(agentConfig());
     const first = server.holdNext(null, WORKBENCHES);
     await mountAgentApp(h(AgentSettingsPage), { at: `${PAGE}?tab=plugins` });
-    await waitFor(() => document.querySelector('[role="tablist"]') !== null);
+    await waitFor(() => server.fetch.requests.some((r) => WORKBENCHES.test(r.path)));
 
     for (let i = 0; i < 5; i++) loaded();
     first.release();

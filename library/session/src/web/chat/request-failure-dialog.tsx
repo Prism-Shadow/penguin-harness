@@ -1,6 +1,6 @@
 /**
  * The details of a failed model request — what 「[详情]」 on its line in the conversation opens:
- * the UI package's report dialog (`ErrorReportDialog`) for the request's report
+ * the report dialog (`ErrorReportDialog`) for the request's report
  * (request-failure-report.ts), with Copy and the button that helps.
  *
  * The version and how PenguinHarness is installed are the app's own (the report store's
@@ -14,9 +14,14 @@
  * offered only where the failure may be a fault of ours.
  */
 import { useEffect, useState } from "react";
-import { ErrorReportDialog, osName } from "@prismshadow/penguin-ui";
 import type { VersionResponse } from "@prismshadow/penguin-server/api";
-import { S, api, machineForSession } from "@prismshadow/penguin-web/internal";
+import {
+  ErrorReportDialog,
+  osName,
+  S,
+  api,
+  machineForSession,
+} from "@prismshadow/penguin-web/internal";
 
 import { failureHelp } from "./failure-help";
 import type { FailureHelp } from "./failure-help";

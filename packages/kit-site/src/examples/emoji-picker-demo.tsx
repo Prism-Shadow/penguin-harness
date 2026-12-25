@@ -4,7 +4,7 @@ import { EmojiPicker, EmojiPickerContent, EmojiPickerFooter, EmojiPickerSearch }
 
 export function EmojiPickerDemo() {
   return (
-    <EmojiPicker className="border">
+    <EmojiPicker>
       <EmojiPickerSearch />
       <EmojiPickerContent />
       <EmojiPickerFooter />
