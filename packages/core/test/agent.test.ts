@@ -31,6 +31,7 @@ import type {
 import {
   agentsMdPath,
   hooksDir,
+  memoryScopeDir,
   projectConfigPath,
   sessionScratchpadDir,
   skillsDir,
@@ -62,6 +63,7 @@ import {
   userText,
 } from "../src/index.js";
 import { metaMaxTokens } from "../src/agent.js";
+import { workspaceMemoryKey } from "../src/state/memory.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
@@ -809,6 +811,12 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
         arguments: JSON.stringify({ description: "where", cmd: "pwd" }),
         toolCallId: "c1",
       });
+      // What the Agent remembers of the parent's Workspace goes with it; the folder gets no Memory.
+      const { system_prompt } = (meta.value as AmspRecord).payload as { system_prompt: string };
+      const key = await workspaceMemoryKey(ws);
+      expect(system_prompt).toContain(
+        memoryScopeDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, key),
+      );
       const child = capturedEnvServices.instances.at(-1) as unknown as Environment;
       for await (const _ of child.executeTool({ toolCall: call }));
       expect(new Set(scopes)).toEqual(new Set([real]));
