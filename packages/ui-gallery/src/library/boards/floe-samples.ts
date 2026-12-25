@@ -9,10 +9,14 @@ type FloeStringsTable = GalleryStrings["library"]["floe"];
 const js = (value: unknown): string => JSON.stringify(value);
 
 /** The button pair a report ends with, as the evolution script prints them. */
-const reportButtons = (t: FloeStringsTable, undo: boolean): string =>
+const reportButtons = (
+  t: FloeStringsTable,
+  undo: boolean,
+  [label, send] = [t.missed, t.missedSend],
+): string =>
   [
     // As the script writes it: a label for each language, and the reader's is taken.
-    `<Button label={${js({ en: t.missed, zh: t.missed })}} send=${js(t.missedSend)} />`,
+    `<Button label={${js({ en: label, zh: label })}} send=${js(send)} />`,
     ...(undo ? [`<Button label=${js(t.undo)} send=${js(t.undoSend)} anytime />`] : []),
   ].join("\n\n");
 
@@ -302,6 +306,46 @@ ${reportButtons(t, true)}`,
   scores={${scores([[100], [40], [40], [20]])}} />
 
 ${reportButtons(t, false)}`,
+    },
+    {
+      id: "situations-gain",
+      caption: t.situationsGain,
+      reply: `<Evolution phase="verify" agent={{ from: 4, to: 4 }} versions={["${t.round(0)}", "${t.round(1)}"]} best="${t.round(1)}"
+  situations={{ passed: [58, 73], total: 80 }} better={${js(t.better)}} causes={${js(t.situationsCauses)}} />`,
+    },
+    {
+      id: "situations-tie",
+      caption: t.situationsTie,
+      reply: `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["${t.round(0)}", "${t.round(1)}"]} best="${t.round(0)}"
+  situations={{ passed: [58, 60], total: 80 }} rejected={[{ version: "${t.round(1)}", reason: ${js(t.situationsReason)} }]}
+  causes={${js(t.situationsCauses)}} />
+
+${reportButtons(t, false, [t.situationMissing, t.situationSend])}`,
+    },
+    {
+      id: "situations-later",
+      caption: t.situationsLater,
+      reply: `<Evolution phase="done" outcome="improved" agent={{ from: 4, to: 5 }} versions={["${t.round(0)}", "${t.round(1)}", "${t.round(2)}"]} best="${t.round(2)}"
+  situations={{ passed: [58, 60, 73], total: 80 }} rejected={[{ version: "${t.round(1)}", reason: ${js(t.situationsReason)} }]}
+  better={${js(t.better)}} causes={${js(t.situationsCauses)}} ${check(70, 85)} ${lesson} />
+
+${reportButtons(t, true, [t.situationMissing, t.situationSend])}`,
+    },
+    {
+      id: "situations-corrected",
+      caption: t.situationsCorrected,
+      reply: `<Evolution phase="done" outcome="kept" agent={{ from: 4, to: 4 }} versions={["${t.round(0)}"]} best="${t.round(0)}"
+  situations={{ passed: [57], total: 60 }} better={${js(t.situationsMended)}} causes={${js(t.situationsLeft)}} />
+
+${reportButtons(t, false, [t.situationMissing, t.situationSend])}`,
+    },
+    {
+      id: "situations-kept",
+      caption: t.situationsKept,
+      reply: `<Evolution phase="done" outcome="kept" agent={{ from: 4, to: 4 }} versions={["${t.round(0)}"]} best="${t.round(0)}"
+  situations={{ passed: [58], total: 60 }} causes={${js(t.situationsLeft)}} />
+
+${reportButtons(t, false, [t.situationMissing, t.situationSend])}`,
     },
     {
       id: "running-review",

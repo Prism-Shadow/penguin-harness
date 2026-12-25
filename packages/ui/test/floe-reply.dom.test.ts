@@ -388,6 +388,48 @@ describe("what a self-evolution report says about its scores", () => {
     expect(page().textContent).not.toContain("Passed");
   });
 
+  it("draws situations handled, without a word of points or judges", async () => {
+    await reply(
+      `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["First", "Round 1"]} best="First" situations={{ passed: [58, 60], total: 80 }} rejected={[{ version: "Round 1", reason: "Not enough" }]} causes={["No name is given."]} />`,
+    );
+    expect(page().textContent).toContain("Situations handled58of 80");
+    await openDetails();
+    expect(page().textContent).toContain("Round 1Not enough");
+    expect(page().textContent).toContain("Situations the first result did not handle");
+    expect(page().textContent).not.toMatch(/points|judge|score/i);
+  });
+
+  it("tells the points of another task apart from the situations beside them", async () => {
+    await reply(
+      `<Evolution phase="done" outcome="improved" versions={["First", "Round 1"]} best="Round 1" situations={{ passed: [58, 73], total: 80 }} check={{ from: 70, to: 85, max: 100, kind: "sibling" }} />`,
+    );
+    await openDetails();
+    expect(page().textContent).toContain("of 80");
+    expect(page().textContent).toContain("70→85 of 100 points");
+  });
+
+  it("says of a result that was good already what was put right in it, and what was left", async () => {
+    const good = (rest: string) =>
+      `<Evolution phase="done" outcome="kept" agent={{ from: 4, to: 4 }} versions={["First"]} best="First" situations={{ passed: [57], total: 60 }} ${rest} />`;
+    const left = `causes={["No name is given."]}`;
+    await reply(
+      good(
+        `better={[{ what: "She asks when the money arrives", before: "In a week.", after: "In 14 days." }]} ${left}`,
+      ),
+    );
+    const text = page().textContent!;
+    expect(text).toContain("Corrected");
+    expect(text).toContain("What was corrected");
+    expect(text).toContain("In 14 days.");
+    expect(text).toContain("Situations still not handled");
+    expect(text).toContain("No name is given.");
+    expect(text).not.toContain("Unchanged");
+    await unmountAll();
+    await reply(good(left));
+    expect(page().textContent).toContain("Unchanged");
+    expect(page().textContent).toContain("No name is given.");
+  });
+
   it("keeps what trials measured apart from what judges decided", async () => {
     await reply(report(`trials={{ passed: [9, 12, 14], total: 16 }}`));
     expect(page().textContent).toContain("14 of 16 trials passed, 9 before");
@@ -452,7 +494,7 @@ describe("the chart of a self-evolution report", () => {
   const REPORT = `<Evolution phase="done" outcome="improved" agent={{ from: 4, to: 5 }} versions={["V1", "V2", "V3"]} scores={${JSON.stringify(SCORES)}} />`;
 
   /** The height a drawn point stands at, read off the plot's own axis: 0 to 100. */
-  function drawnShares(name: string): number[] {
+  function drawnShares(name: string, top = "100"): number[] {
     const tick = (value: string) => {
       const label = [...page().querySelectorAll('[data-part="axis"]')].find(
         (el) =>
@@ -460,7 +502,7 @@ describe("the chart of a self-evolution report", () => {
       )!;
       return Number(label.previousElementSibling!.getAttribute("y1"));
     };
-    const [zero, full] = [tick("0"), tick("100")];
+    const [zero, full] = [tick("0"), tick(top)];
     const line = page().querySelector(`[data-score="${name}"]`)!;
     return [...line.querySelectorAll('[data-part="point"]')].map((point) => {
       // A square of the point's size, or a path that starts straight above or beside its centre.
@@ -470,6 +512,15 @@ describe("the chart of a self-evolution report", () => {
       return ((zero - y) / (zero - full)) * 100;
     });
   }
+
+  /** The heights a drawn line goes through. */
+  const lineOf = (name: string): number[] =>
+    [
+      ...page()
+        .querySelector(`[data-score="${name}"] [data-part="series"]`)!
+        .getAttribute("d")!
+        .matchAll(/[ML][\d.]+,([\d.]+)/g),
+    ].map((match) => Number(match[1]));
 
   /** The centre of a point's outline: a diamond and a triangle start at the top, a circle beside. */
   function centreOf(d: string): number {
@@ -500,6 +551,27 @@ describe("the chart of a self-evolution report", () => {
         expect(drawn).toHaveLength(values.length);
         drawn.forEach((share, i) => expect(share).toBeCloseTo((values[i]! / max) * 100, 5));
       }
+    } finally {
+      box.mockRestore();
+    }
+  });
+
+  it("marks the axis of situations in situations, the unit of the values in it", async () => {
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 600, 200));
+    try {
+      await reply(
+        `<Evolution phase="done" outcome="rolled_back" versions={["First", "Round 1"]} best="First" situations={{ passed: [58, 60], total: 80 }} rejected={["Round 1"]} />`,
+      );
+      expect(page().textContent).toContain("Situations handled, of 80");
+      const axis = [...page().querySelectorAll('[data-part="axis"][text-anchor="end"]')];
+      expect(axis.map((el) => el.textContent)).toEqual(["0", "20", "40", "60", "80"]);
+      drawnShares("Situations handled", "80").forEach((share, i) =>
+        expect((share * 80) / 100).toBeCloseTo([58, 60][i]!, 5),
+      );
+      // The refused round is a point of its own: no line leads there.
+      expect(lineOf("Situations handled")).toHaveLength(1);
     } finally {
       box.mockRestore();
     }
