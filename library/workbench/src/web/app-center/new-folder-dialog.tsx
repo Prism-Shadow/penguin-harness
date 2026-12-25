@@ -180,7 +180,7 @@ function NewFolderForm({
             submit();
           }}
         >
-          <DialogBody className="flex max-h-120 flex-col gap-6">
+          <DialogBody className="flex max-h-108 flex-col gap-6">
             <Field data-invalid={nameError !== undefined || undefined}>
               <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
               <Input

@@ -47,6 +47,7 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
