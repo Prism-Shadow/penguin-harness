@@ -2,7 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { ItemListContext } from "../lib/item-list"
-import { part } from "../lib/part"
+import { part, type Part } from "../lib/part"
 import { cn } from "../lib/utils"
 
 /** A settings section: its heading and line, a rounded card of Item rows with hairlines, a footnote. */
@@ -35,7 +35,7 @@ const InsetGroupDescription = part("p", "pk-inset-group-description")
  * The card. Each child is a row (an Item); a hairline runs between them. For rows that are things of
  * one kind, not settings, give it `role="list"` and an `aria-label`: its Items are list items then.
  */
-function InsetGroupContent({ className, ...props }: React.ComponentProps<"div">) {
+const InsetGroupContent: Part<"div"> = ({ className, ...props }) => {
   const card = <div data-slot="inset-group-content" className={cn("pk-inset-group-content", className)} {...props} />
   return props.role === "list" ? <ItemListContext.Provider value={true}>{card}</ItemListContext.Provider> : card
 }
