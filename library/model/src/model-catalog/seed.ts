@@ -11,7 +11,13 @@ import {
   sameClientType,
   sameEndpoint,
 } from "@prismshadow/penguin-core/model-connection";
-import { MODEL_CATALOG, MODEL_PROVIDERS, providerClientType, providerInfo } from "./catalog.js";
+import {
+  MODEL_CATALOG,
+  MODEL_PROVIDERS,
+  discountAt,
+  providerClientType,
+  providerInfo,
+} from "./catalog.js";
 import type { ModelCatalogEntry } from "./catalog.js";
 
 /**
@@ -162,14 +168,18 @@ function catalogModelEntry(
 }
 
 /**
- * The catalog's flat promotions, as a new Project is seeded with them: every row whose `discount`
- * is a fraction in (0, 1). A retired row is skipped like it is in presetModelEntries: a new
- * Project never carries it, so there is nothing for its promotion to apply to.
+ * The catalog's flat promotions running at `now`, as a new Project is seeded with them: every row
+ * whose `discount` is a fraction in (0, 1) and not over (discountAt). A retired row is skipped like
+ * it is in presetModelEntries: a new Project never carries it, so there is nothing for its
+ * promotion to apply to.
  */
-export function presetPromotions(): Array<{ provider: string; modelId: string; discount: number }> {
-  return MODEL_CATALOG.flatMap((m) =>
-    m.retired !== true && m.discount !== undefined && m.discount > 0 && m.discount < 1
-      ? [{ provider: m.provider, modelId: m.modelId, discount: m.discount }]
-      : [],
-  );
+export function presetPromotions(
+  now: Date = new Date(),
+): Array<{ provider: string; modelId: string; discount: number }> {
+  return MODEL_CATALOG.flatMap((m) => {
+    const discount = discountAt(m, now);
+    return m.retired !== true && discount !== undefined && discount > 0 && discount < 1
+      ? [{ provider: m.provider, modelId: m.modelId, discount }]
+      : [];
+  });
 }
