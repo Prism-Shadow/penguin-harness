@@ -80,8 +80,13 @@ const idField = () => {
 const heading = () =>
   document.querySelector('[data-slot="paged-dialog"] header h2')?.textContent ?? "";
 const nameField = () => field(en.project.displayName);
-/** The security page's delete button for the one stored rule. */
-const deleteRule = en.project.commandPolicyDeleteRuleNamed(FACTORY_RULE.name);
+/** Takes the one stored rule off the security page's list, from its editor. */
+const deleteRule = async () => {
+  const edit = en.project.commandPolicyEditRuleNamed(FACTORY_RULE.name);
+  await waitFor(() => hasButton(edit));
+  await click(button(edit));
+  await click(button(en.project.commandPolicyDeleteRule));
+};
 
 describe("the Project settings dialog", () => {
   beforeAll(() => setActiveStrings(en));
@@ -134,8 +139,7 @@ describe("the Project settings dialog", () => {
   it("holds every close while a page's Save is in flight, and closes once it has answered", async () => {
     const { server, onClose } = await openSettings();
     await click(button(en.project.settingsTabSecurity));
-    await waitFor(() => hasButton(deleteRule));
-    await click(button(deleteRule));
+    await deleteRule();
     server.hold();
     await click(button(en.common.save));
     // One close at a time: a prompt opened by one would be answered by a later press on its scrim.
@@ -157,8 +161,7 @@ describe("the Project settings dialog", () => {
   it("keeps the tab while a page's Save is in flight, and the tab rail switches once it has answered", async () => {
     const { server } = await openSettings();
     await click(button(en.project.settingsTabSecurity));
-    await waitFor(() => hasButton(deleteRule));
-    await click(button(deleteRule));
+    await deleteRule();
     server.hold();
     await click(button(en.common.save));
     await click(button(en.project.settingsTabGeneral));

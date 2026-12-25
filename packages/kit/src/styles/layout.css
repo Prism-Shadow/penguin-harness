@@ -13,6 +13,8 @@
 @source inline("*:data-[slot=select-value]:truncate");
 @source inline("*:data-slot:rounded-b-none");
 @source inline("*:data-slot:rounded-r-none");
+@source inline("*:first:flex-1");
+@source inline("*:first:min-w-40");
 @source inline("*:flex-1");
 @source inline("*:focus-visible:relative");
 @source inline("*:focus-visible:z-10");
@@ -20,8 +22,10 @@
 @source inline("*:min-w-0");
 @source inline("*:w-full");
 @source inline("-bottom-12");
+@source inline("-bottom-px");
 @source inline("-left-12");
 @source inline("-ml-4");
+@source inline("-ms-2");
 @source inline("-mt-1");
 @source inline("-mt-4");
 @source inline("-mx-1");
@@ -30,16 +34,28 @@
 @source inline("-space-x-1.5");
 @source inline("-top-1");
 @source inline("-top-12");
+@source inline("-top-px");
 @source inline("-translate-x-1/2");
 @source inline("-translate-x-full");
 @source inline("-translate-x-px");
 @source inline("-translate-y-1/2");
+@source inline("@3xl/list-detail:-m-0.5");
+@source inline("@3xl/list-detail:block");
+@source inline("@3xl/list-detail:hidden");
+@source inline("@3xl/list-detail:overflow-y-auto");
+@source inline("@3xl/list-detail:p-0.5");
+@source inline("@3xl/list-detail:scroll-fade-y");
+@source inline("@3xl/list-detail:sticky");
+@source inline("@3xl/list-detail:top-0");
+@source inline("@3xl/list-detail:w-53");
 @source inline("@container-[size]");
 @source inline("@container/card-header");
 @source inline("@container/entity-card");
 @source inline("@container/field-group");
+@source inline("@container/list-detail");
 @source inline("@container/stat");
 @source inline("@container/toast");
+@source inline("@max-3xl/list-detail:group-data-open/list-detail:hidden");
 @source inline("@max-[20rem]/toast:basis-[calc(100%-5rem)]");
 @source inline("@max-[20rem]/toast:max-w-full");
 @source inline("@max-[20rem]/toast:order-last");
@@ -106,6 +122,7 @@
 @source inline("[&_a]:underline");
 @source inline("[&_a]:underline-offset-3");
 @source inline("[&_p:not(:last-child)]:mb-4");
+@source inline("[&_svg:not([class*='size-'])]:size-3.5");
 @source inline("[&_svg:not([class*='size-'])]:size-4");
 @source inline("[&_svg:not([class*='size-'])]:size-5");
 @source inline("[&_svg]:align-middle");
@@ -199,6 +216,7 @@
 @source inline("bg-foreground/10");
 @source inline("bg-muted");
 @source inline("bg-popover");
+@source inline("bg-primary");
 @source inline("bg-primary/20");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
@@ -428,6 +446,7 @@
 @source inline("gap-2");
 @source inline("gap-3");
 @source inline("gap-4");
+@source inline("gap-6");
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
 @source inline("gap-x-2");
@@ -506,6 +525,7 @@
 @source inline("group-data-horizontal/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-l");
 @source inline("group-data-nested-drawer-open/drawer-popup:opacity-0");
 @source inline("group-data-nested-drawer-swiping/drawer-popup:opacity-100");
+@source inline("group-data-open/list-detail:block");
 @source inline("group-data-over/dock-drop:bg-ring/15");
 @source inline("group-data-over/dock-drop:border-ring");
 @source inline("group-data-swiping/drawer-popup:select-none");
@@ -571,6 +591,7 @@
 @source inline("inline-grid");
 @source inline("inset-0");
 @source inline("inset-x-0");
+@source inline("inset-x-2");
 @source inline("inset-x-4");
 @source inline("inset-y-0");
 @source inline("invisible");
@@ -622,6 +643,7 @@
 @source inline("max-w-max");
 @source inline("max-w-sm");
 @source inline("max-w-xs");
+@source inline("mb-2");
 @source inline("md:after:inset-[calc(50%-12px)]");
 @source inline("md:block");
 @source inline("md:flex");
