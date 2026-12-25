@@ -65,6 +65,10 @@ import type {
 import type { AppCenterUnavailable, WorkbenchRequest, WorkbenchResponse } from "./workbench.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import {
+  liveEventStream,
+  type StreamRevocation,
+} from "@prismshadow/penguin-library-http/event-stream";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import { isHtmlFile, withPageAudio } from "@prismshadow/penguin-library-http/page-audio";
@@ -773,6 +777,8 @@ export interface AppCenterRouteDeps extends Pick<WorkbenchRouteDeps, "access" | 
   /** Where each viewer's arrangement is kept: their ui_prefs. */
   prefs: UiPrefsStore;
   projects: WorkbenchProjects;
+  /** Optional session revocation hook for `GET /api/projects/:projectId/app-center/events`. */
+  revocation?: (c: Context<AppEnv>, user: { userId: string }) => StreamRevocation;
 }
 
 /**
@@ -794,6 +800,20 @@ export function appCenterRoutes(deps: AppCenterRouteDeps) {
     } satisfies AppCenterResponse);
   };
   app.get("/", list(false));
+  app.get("/events", (c) => {
+    const projectId = requireValidId(c, "projectId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    return liveEventStream(
+      c,
+      (send) => deps.workbenches.subscribeEvents(projectId, send),
+      {
+        revocation: deps.revocation?.(c, c.var.user),
+        authorize: () => {
+          deps.access.requireProjectAccess(c.var.user.userId, projectId);
+        },
+      },
+    );
+  });
   app.get("/hidden", list(true));
   app.put("/layout", async (c) => {
     const projectId = requireValidId(c, "projectId");

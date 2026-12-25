@@ -42,7 +42,6 @@ import { workbenchRoutes } from "../src/routes.js";
 import type {
   WorkbenchAccess,
   WorkbenchAgentIndex,
-  WorkbenchChannels,
   WorkbenchHmr,
   WorkbenchMembers,
   WorkbenchProjects,
@@ -280,7 +279,6 @@ export async function makeWorkbenchApp(opts: {
     dispose: () => undefined,
     setActivityProbe: () => undefined,
   };
-  const workbenchChannels: WorkbenchChannels = { peek: () => undefined };
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
   const agentIndex = new StubAgentIndex(projects);
   const agentConfig: AgentConfig = {

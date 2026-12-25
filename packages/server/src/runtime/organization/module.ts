@@ -6,10 +6,8 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { Clock, Config, Log } from "../../hmr/capabilities.js";
 import type { StartupHooks } from "@prismshadow/penguin-library-platform/startup-hooks";
-import { userChannelKey } from "../../http/routes/events.js";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
@@ -50,7 +48,6 @@ import { OrganizationScheduler } from "@prismshadow/penguin-library-organization
 @Module()
 export class OrganizationModule {
   @Use() private readonly config!: Config;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
   @Use() private readonly cache!: OrgCache;
@@ -73,7 +70,7 @@ export class OrganizationModule {
   @Provide() orgService!: OrgService;
   @Provide() orgScheduler!: OrgScheduler;
   setup({ effect }: ClassCtx) {
-    const channels = this.channels as ChannelHub;
+    let serviceRef: OrganizationService | null = null;
     const agentService = this.agentService;
     const agentConfig = this.agentConfig;
     const agentsRepo = this.agentsRepo;
@@ -139,15 +136,7 @@ export class OrganizationModule {
       messagingChannel: (sessionId) => enabledMessagingChannel(this.messagingRepo, sessionId),
       errors: this.errors,
       notifyProject: (projectId, event) => {
-        const ownerUserId = this.projects.findById(projectId)?.ownerUserId;
-        if (ownerUserId === undefined) return;
-        const audience = new Set([
-          ownerUserId,
-          ...this.members.list(projectId).map((m) => m.userId),
-        ]);
-        for (const userId of audience) {
-          channels.peek(userChannelKey(userId))?.publish(event, "server_event");
-        }
+        serviceRef?.emitEvent(projectId, event);
       },
       companyModeEnabled: () => this.settings.getCompanyMode(),
       now: () => this.clock.now().getTime(),
@@ -156,6 +145,7 @@ export class OrganizationModule {
     const orgScheduler = new OrganizationScheduler(deps);
     this.orgScheduler = orgScheduler;
     const service = new OrganizationService(deps, orgScheduler);
+    serviceRef = service;
     this.orgService = service;
     // An employee's model is its desk Session's: a switch made on a desk reaches the chart.
     const unsubscribe = runner.onModelChanged((sessionId, model) => {

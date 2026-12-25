@@ -89,10 +89,7 @@ import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
 import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
-import {
-  CompanyProvider,
-  companyUserEvents,
-} from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortcut-runtime";
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
 import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
@@ -339,8 +336,8 @@ describe("the booted shell slots", () => {
     ]);
   });
 
-  it("dispatches user events to company", () => {
-    expect(userEvents).toEqual([companyUserEvents]);
+  it("has no feature user-event handlers contributed to the global user stream", () => {
+    expect(userEvents).toEqual([]);
   });
 });
 

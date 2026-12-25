@@ -14,7 +14,6 @@
  * public route/SSE reference for this contract — keep it in sync when changing DTOs.
  */
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
 
 // The machines domain's vocabulary moved to the machines package
 // (@prismshadow/penguin-library-machine/contract, machines restack S16); these re-exports keep
@@ -631,9 +630,7 @@ type ServerEvent =
   | StreamControlEvent
   | HostServerEvent
   | SessionServerEvent
-  | WorkbenchServerEvent
   | CredentialsUpdatedEvent
-  | CompanyServerEvent
   | MachineServerEvent;
 type MachineServerEvent = MachinesChangedEvent | MachineRelayEvent<ServerEvent>;
 export type MachineEvent = MachineEventEnvelope<ServerEvent>;

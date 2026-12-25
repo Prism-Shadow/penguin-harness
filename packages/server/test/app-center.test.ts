@@ -762,10 +762,12 @@ describe("the App Center", { timeout: 30_000 }, () => {
   });
 
   it("reads building while a load is under way, over a failed status, and ready once it ends; the start is announced once", async () => {
-    const heard: ServerEvent[] = [];
-    const unsubscribe = t.deps.channels.get(userChannelKey("owner")).subscribe((evt) => {
-      if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
-    });
+    const heard: Array<{ type: string; projectId?: string; agentId?: string; workbenchId?: string }> = [];
+    const workbenches = t.deps.tree.api<import("@prismshadow/penguin-library-workbench").Workbenches>(
+      "WorkbenchesModule",
+      "Workbenches",
+    );
+    const unsubscribe = workbenches.subscribeEvents(PROJECT, (evt) => heard.push(evt));
     let release = () => {};
     let entered = 0;
     const inside = new Promise<void>((resolve) => {

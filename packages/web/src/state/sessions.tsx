@@ -80,7 +80,6 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
-import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import {
@@ -1774,35 +1773,6 @@ export function applyUserEvent(
   // Session, which the list never fetches (`excludeOrg`) — and (main behavior kept) a work run
   // also opened a Session the sidebar may list, so the list refreshes like a schedule firing.
   for (const handler of handlers) handler.event(ev, source);
-  if (ev.type === "org_run" && ev.projectId === store.getState().projectId) {
-    void store.getState().reload();
-  }
-  // A workbench of some Agent was (re)loaded or removed: the lists that show workbenches (the
-  // sidebar's apps, the App Center, an app's window) listen on window for it.
-  if (ev.type === "workbench_updated" || ev.type === "workbench_removed") {
-    window.dispatchEvent(
-      new CustomEvent(WORKBENCH_UPDATED_EVENT, {
-        detail: {
-          projectId: ev.projectId,
-          agentId: ev.agentId,
-          ...(source ? { machineId: source } : {}),
-        },
-      }),
-    );
-    return;
-  }
-  if (ev.type === "workbench_building") {
-    window.dispatchEvent(
-      new CustomEvent(WORKBENCH_BUILDING_EVENT, {
-        detail: {
-          projectId: ev.projectId,
-          agentId: ev.agentId,
-          workbenchId: ev.workbenchId,
-          ...(source ? { machineId: source } : {}),
-        },
-      }),
-    );
-  }
 }
 
 /** The list's rows, pages and totals — everything in the store that is read for one Project. */
