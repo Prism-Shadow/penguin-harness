@@ -6,7 +6,8 @@
  * Items are the same when their records are: the tool call's id, or the time the item bears. Between
  * two such items, a run of the same kinds in both is the same too (a thinking block bears no time
  * of its own). What the transcript on screen did not have gets ids in between, so the ids still
- * rise from the first item to the last: a model tells its newest Task's items by that.
+ * rise from the first item to the last: a model tells its newest Task's items by that. A message
+ * that took the place of its queued row keeps that mark, or its row would make an entrance now.
  */
 import type { ChatItem, StreamModel } from "./stream-model";
 
@@ -80,7 +81,13 @@ function carryItems(shown: readonly ChatItem[], fresh: readonly ChatItem[]): voi
     are.forEach((item, i) => {
       item.id = given[i]!;
     });
-    if (nextF < fresh.length) fresh[nextF]!.id = ids[nextS]!;
+    if (nextF < fresh.length) {
+      const [was, is] = [shown[nextS]!, fresh[nextF]!];
+      is.id = ids[nextS]!;
+      if ("replacesPending" in was && is.kind === was.kind) {
+        Object.assign(is, { replacesPending: was.replacesPending });
+      }
+    }
     [s, f] = [nextS + 1, nextF + 1];
   }
 }

@@ -8,6 +8,7 @@
  * - Given a subagent, its transcript keeps its ids too.
  * - Given a missing part in the newest Task, the model goes on in it: its footer holds that Task's
  *   reply alone, and what follows gets ids of its own.
+ * - Given a message that took the place of its queued row, it still makes no entrance.
  * - Given a transcript that shares nothing with the old one, its ids stay as they were made.
  */
 import { describe, expect, it } from "vitest";
@@ -81,6 +82,16 @@ describe("carryIds", () => {
     carryIds(shown, fresh, fresh);
     expect(idsOf(after).filter((id) => idsOf(before).includes(id))).toEqual(idsOf(before));
     expect(rises(idsOf(after))).toBe(true);
+  });
+
+  it("keeps the mark of a message that took the place of its queued row", () => {
+    const [a, b, c] = [task("a"), task("b"), task("c")];
+    const shown = read([...a, ...c]);
+    const fresh = read([...a, ...b, ...c]);
+    const messages = (model: StreamModel) => model.items.filter((i) => i.kind === "user_text");
+    messages(shown).at(-1)!.replacesPending = true;
+    carryIds(shown, fresh, fresh);
+    expect(messages(fresh).map((i) => i.replacesPending)).toEqual([undefined, undefined, true]);
   });
 
   it("leaves the newest Task open to what follows", () => {
