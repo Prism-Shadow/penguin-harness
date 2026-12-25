@@ -57,23 +57,54 @@ export function movedPath(value: string, moves: readonly PathMove[]): string | n
   return null;
 }
 
+/** Strips trailing path separators while keeping volume roots (`C:\`, `/`, `\\host\share\`). */
+function trimTrailingSep(value: string): string {
+  const rootLen = hasWindowsVolume(value) ? path.win32.parse(value).root.length : 1;
+  let end = value.length;
+  while (end > rootLen && (value[end - 1] === "/" || value[end - 1] === "\\")) end--;
+  return value.slice(0, end);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /** `text` with every path under a move's `from` given its place under `to`, as each spelling has it. */
 export function rewriteTextPaths(text: string, moves: readonly PathMove[]): string {
   let out = text;
-  for (const { from, to } of moves) {
-    // As written, and as a double-quoted TOML or YAML string spells a backslash (identical on POSIX).
-    const spellings = new Map([
-      [from, to],
-      [from.replaceAll("\\", "\\\\"), to.replaceAll("\\", "\\\\")],
-    ]);
+  for (const raw of moves) {
+    const from = trimTrailingSep(raw.from);
+    const to = trimTrailingSep(raw.to);
+    if (from === "") continue;
+    const isWindows = hasWindowsVolume(from);
+    // Double-escaped TOML/YAML backslashes first, then native backslashes, then forward-slash
+    // model-visible paths (`C:/...`, `//host/share/...`). POSIX stays exact and case-sensitive.
+    const spellings = new Map<string, string>();
+    if (isWindows) {
+      const winFrom = from.replaceAll("/", "\\");
+      const winTo = to.replaceAll("/", "\\");
+      spellings.set(winFrom.replaceAll("\\", "\\\\"), winTo.replaceAll("\\", "\\\\"));
+      spellings.set(winFrom, winTo);
+      spellings.set(winFrom.replaceAll("\\", "/"), winTo.replaceAll("\\", "/"));
+    } else {
+      spellings.set(from, to);
+      spellings.set(from.replaceAll("\\", "\\\\"), to.replaceAll("\\", "\\\\"));
+    }
     for (const [old, next] of spellings) {
-      let at = out.indexOf(old);
-      while (at !== -1) {
-        if (startsValue(out[at - 1]) && endsPrefix(out[at + old.length])) {
-          out = out.slice(0, at) + next + out.slice(at + old.length);
-          at = out.indexOf(old, at + next.length);
+      if (old === "") continue;
+      const pattern = new RegExp(escapeRegExp(old), isWindows ? "gi" : "g");
+      let cursor = 0;
+      while (cursor <= out.length - old.length) {
+        pattern.lastIndex = cursor;
+        const match = pattern.exec(out);
+        if (match === null) break;
+        const at = match.index;
+        const matchedLen = match[0].length;
+        if (startsValue(out[at - 1]) && endsPrefix(out[at + matchedLen])) {
+          out = out.slice(0, at) + next + out.slice(at + matchedLen);
+          cursor = at + next.length;
         } else {
-          at = out.indexOf(old, at + old.length);
+          cursor = at + matchedLen;
         }
       }
     }
