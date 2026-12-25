@@ -163,6 +163,7 @@ function Panel({
   }, [asked, fits, onFits]);
   const open =
     steps.find((step) => step.id === chosen && step.state !== "done") ??
+    steps.find((step) => step.state === "todo" && step.needs === undefined) ??
     steps.find((step) => step.state === "todo");
   const shown = fits || asked;
   return (

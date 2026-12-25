@@ -8,6 +8,8 @@
  *   written and the mode on, and folds the panel. Nothing ticks a step but the server's answer.
  * - Given a self-evolution run at work, its row says so, its button leads to its conversation, and
  *   the next step is the open one. Once it ends the row names the outcome the server read.
+ * - Given a step someone else has to act for, it is listed and says whose it is, without a button; a
+ *   step the reader can take opens before it, and it can be skipped.
  * - Given Skip, the step is passed and the next one opens; the server is told which.
  * - Given Close, the guide leaves the screen and the server keeps it closed; refused, it is back.
  * - Given a folded guide, only the pill is shown, with the count; pressing it opens the panel.
@@ -161,6 +163,20 @@ describe("the new-user guide", () => {
     await click(button(S.steps.evolveRunning.action));
     expect(host.addresses).toEqual(["/chat/s-run"]);
     expect(closing()).toBeNull();
+  });
+
+  it("lists a step that is someone else's, says so and offers no button for it", async () => {
+    const steps = [
+      { id: "app", state: "todo", needs: "admin" },
+      { id: "customise", state: "todo", target: { prompt: { text: "Make.", textZh: "做。" } } },
+    ] satisfies GuideStep[];
+    await show({ view: "open", steps }, panelShown);
+    expect(isOpen("customise")).toBe(true);
+    await click(row("app").querySelector("button")!);
+    expect(row("app").textContent).toContain(S.needs.app);
+    expect(hasButton(S.steps.app.action)).toBe(false);
+    await click(button(S.skip));
+    await waitFor(() => row("app").dataset.state === "skipped");
   });
 
   it("passes a skipped step", async () => {

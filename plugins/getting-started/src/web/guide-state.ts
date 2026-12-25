@@ -106,7 +106,9 @@ export const firstRunGuide: FirstRunGuide = {
   status: () => {
     if (now.guide === null) return now.failed ? "idle" : "pending";
     if (!isShown(now.guide)) return "idle";
-    return now.guide.steps.some((step) => step.id === "model" && step.state === "todo")
+    return now.guide.steps.some(
+      (step) => step.id === "model" && step.state === "todo" && step.needs === undefined,
+    )
       ? "active"
       : "open";
   },

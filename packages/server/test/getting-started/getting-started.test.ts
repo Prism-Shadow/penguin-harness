@@ -28,8 +28,13 @@
  *   away lists its steps only when asked. Another account's guide is its own.
  * - Given an account that sent a message before the guide ever asked about it, or one from
  *   before the guide came to a data root in use, the guide starts closed.
- * - Given a Project the user does not own on screen, setting up a model and messaging are left
- *   out. A Project the user may not open gives no target.
+ *
+ * A step someone else has to act for stays in the list and says whose it is, with nowhere to lead:
+ * - Given a Project the user does not own on screen, setting up a model and messaging are its
+ *   owner's. A Project the user may not open gives no target.
+ * - Given a library without an app to install, installing one is an administrator's; for an
+ *   administrator it leads to an app of the market.
+ *
  * - Given a malformed change, the answer is 400 and nothing changes; writing the guide through
  *   the prefs is refused, so no step can be ticked by hand.
  */
@@ -39,7 +44,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir, snapshotsDir } from "@prismshadow/penguin-core";
 import type { PluginLibraryResponse } from "../../src/api/types.js";
 import type { GuideResponse, GuideStep, GuideStepId } from "./plugin.js";
-import { apiClient, createTestApp, loginUser, provisionUser, restartTestApp } from "../helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  loginUser,
+  provisionUser,
+  restartTestApp,
+} from "../helpers.js";
 import type { TestApp } from "../helpers.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "../fixtures/session.js";
 import { contentTable, writePrefixPackage } from "../plugin-fixtures.js";
@@ -314,18 +326,18 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     expect((await user.guide()).view).toBe("closed");
   });
 
-  it("leaves out what only the owner of the Project on screen can do", async () => {
+  it("lists all steps for a member, and says which are the Project owner's", async () => {
     const owner = await account("owner");
     const member = await account("member");
     await ok(
       owner.api.post(`/api/projects/${owner.projectId}/members`, { userId: member.id }),
       201,
     );
-    expect(besidesEvolve(await member.guide(owner.projectId))).toEqual([
-      "message",
-      "app",
-      "customise",
-    ]);
+    const guide = await member.guide(owner.projectId);
+    expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
+    const theirs = guide.steps.filter((s) => s.needs === "owner");
+    expect(theirs.map((s) => s.id)).toEqual(["model", "messaging"]);
+    expect(theirs.every((s) => s.target === undefined)).toBe(true);
     const stranger = await account("stranger");
     const seen = await stranger.guide(owner.projectId);
     expect(seen.steps.every((s) => s.target === undefined)).toBe(true);
@@ -417,5 +429,28 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     const res = await api.get(`/api/getting-started?projectId=${early.projectId}`);
     expect(((await res.json()) as GuideResponse).view).toBe("closed");
     expect((await (await account()).guide()).view).toBe("open");
+  });
+});
+
+describe("the new-user guide where no app can be installed yet", { timeout: 30_000 }, () => {
+  beforeAll(async () => {
+    t = await createTestApp({ plugins: gettingStartedPlugin(), durableDatabase: true });
+  });
+  afterAll(async () => {
+    await t.cleanup();
+  });
+
+  it("asks an ordinary account to turn to an administrator, who is led to the market", async () => {
+    const guide = await (await account()).guide();
+    expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
+    expect(stepOf(guide, "app")).toEqual({ id: "app", state: "todo", needs: "admin" });
+
+    const { cookie, user } = await loginAdmin(t.app);
+    const res = await apiClient(t.app, cookie).get(
+      `/api/getting-started?projectId=${user.userId}-default_project&steps=1`,
+    );
+    const app = stepOf((await res.json()) as GuideResponse, "app");
+    expect(app?.needs).toBeUndefined();
+    expect(app?.target?.plugin).toEqual(expect.any(String));
   });
 });

@@ -41,17 +41,22 @@ export interface GuideTarget {
   app?: { title: string; titleZh?: string };
 }
 
+/** `admin`: an administrator of the server; `owner`: the owner of the Project on screen. */
+export type GuideNeed = "admin" | "owner";
+
 export interface GuideStep {
   id: GuideStepId;
   state: GuideStepState;
   /** On a finished self-evolution step: how the run ended. */
   outcome?: EvolveOutcome | null;
   target?: GuideTarget;
+  /** Set on an open step someone else has to act for: whose it is. Such a step has no `target`. */
+  needs?: GuideNeed;
 }
 
 export interface GuideResponse {
   view: GuideView;
-  /** The steps this account can take; empty while the guide is put away, unless asked for. */
+  /** The guide's steps; empty while the guide is put away, unless asked for. */
   steps: GuideStep[];
 }
 

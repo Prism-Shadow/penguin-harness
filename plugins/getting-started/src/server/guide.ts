@@ -1,5 +1,5 @@
 /**
- * The guide for one account: which steps it can take, which are done, and where each button leads
+ * The guide for one account: its steps, which are done, whose the others are, and where each button leads
  * in the Project on screen.
  *
  * A step is computed from its fact until the fact holds; from then on it is kept as done. Each
@@ -16,6 +16,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type {
   EvolveOutcome,
+  GuideNeed,
   GuidePatch,
   GuideResponse,
   GuideStep,
@@ -203,33 +204,33 @@ export class GuideService {
         steps.push({ id, state: "running", target: { sessionId: found.running } });
         continue;
       }
-      if (!this.offered(id, caller, here)) continue;
+      if (id === "evolve" && this.deps.library.get(EVOLVE_PLUGIN) === undefined) continue;
+      const needs = here === null ? undefined : this.needs(id, caller, here);
       const target =
-        here === null ? undefined : await this.target(id, caller.userId, here, found.apps);
+        here === null || needs !== undefined
+          ? undefined
+          : await this.target(id, caller.userId, here, found.apps);
       steps.push({
         id,
         state: state.skipped.includes(id) ? "skipped" : "todo",
         ...(target !== undefined ? { target } : {}),
+        ...(needs !== undefined ? { needs } : {}),
       });
     }
     return { view: state.view, steps };
   }
 
-  /** Whether the account may take the step at all; one it may not is left out. */
-  private offered(id: GuideStepId, caller: GuideCaller, here: string | null): boolean {
-    const { library } = this.deps;
+  /** Who has to act before the account can take the step; the step stays in the list and says so. */
+  private needs(id: GuideStepId, caller: GuideCaller, here: string): GuideNeed | undefined {
     switch (id) {
       case "model":
       case "messaging":
-        // Both are the Project owner's to set.
-        return here !== null && this.deps.access.find(caller.userId, here)?.role === "owner";
-      case "evolve":
-        return library.get(EVOLVE_PLUGIN) !== undefined;
+        return this.deps.access.find(caller.userId, here)?.role === "owner" ? undefined : "owner";
       case "app":
         // Fetching from the market takes an administrator; what the library holds, anyone installs.
-        return caller.isAdmin || this.installableHere().length > 0;
+        return caller.isAdmin || this.installableHere().length > 0 ? undefined : "admin";
       default:
-        return true;
+        return undefined;
     }
   }
 

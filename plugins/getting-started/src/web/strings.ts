@@ -19,7 +19,7 @@ const zh = {
     messaging: "连接远程消息应用",
   },
   states: { todo: "未完成", running: "进行中", done: "已完成", skipped: "已跳过" },
-  // The report's own words for how a run ended.
+  // How a run ended, in the words of the report's card.
   outcomes: { improved: "已升级", kept: "无需改进", rolled_back: "未升级" },
 
   steps: {
@@ -61,6 +61,13 @@ const zh = {
       description: "先发一条消息，再把那个对话绑定过去。",
       action: "打开新对话",
     },
+  },
+
+  // A step someone else has to act for says whose it is, in place of its button.
+  needs: {
+    app: "从市场下载应用要由管理员来做。请管理员下载一个，你就可以在这里安装。",
+    model: "这个 Project 的模型由它的所有者设置。",
+    messaging: "这个 Project 的远程消息应用由它的所有者连接。",
   },
 
   settings: {
@@ -130,6 +137,12 @@ const en: typeof zh = {
       description: "Send a message first, then connect that chat.",
       action: "Open a new chat",
     },
+  },
+
+  needs: {
+    app: "Apps are downloaded from the market by an administrator. Ask for one, then install it here.",
+    model: "The owner of this Project sets its model.",
+    messaging: "The owner of this Project connects its messaging apps.",
   },
 
   settings: {

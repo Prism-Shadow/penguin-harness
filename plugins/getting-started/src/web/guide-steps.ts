@@ -47,8 +47,24 @@ function openMessaging(sessionId: string): void {
 const openMarket = (plugin: string | undefined) =>
   navigate(plugin === undefined ? "/plugins" : `/plugins?plugin=${encodeURIComponent(plugin)}`);
 
-function copyOf(step: GuideStep): { description: string; action: string; run: () => void } {
+interface StepCopy {
+  description: string;
+  /** Absent on a step someone else has to act for: there is nothing to press. */
+  action?: string;
+  run?: () => void;
+}
+
+/** What a step says while someone else has to act for it. */
+function needOf(step: GuideStep): string | undefined {
+  if (step.needs === undefined) return undefined;
+  if (step.id === "app") return S.needs.app;
+  return step.id === "model" ? S.needs.model : S.needs.messaging;
+}
+
+function copyOf(step: GuideStep): StepCopy {
   const { target } = step;
+  const need = needOf(step);
+  if (need !== undefined) return { description: need };
   switch (step.id) {
     case "model":
       return { ...S.steps.model, run: openModelSetup };
@@ -106,13 +122,17 @@ export function panelStep(
     stateLabel: S.states[step.state],
     ...(note !== undefined ? { note } : {}),
     description,
-    action: {
-      label: action,
-      onClick: () => {
-        on.leave();
-        run();
-      },
-    },
+    ...(action !== undefined && run !== undefined
+      ? {
+          action: {
+            label: action,
+            onClick: () => {
+              on.leave();
+              run();
+            },
+          },
+        }
+      : {}),
     ...(step.state === "todo" ? { onSkip: on.skip } : {}),
   };
 }
