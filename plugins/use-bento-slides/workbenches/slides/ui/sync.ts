@@ -212,8 +212,10 @@ export function rebase(
   base: DeckDoc | undefined,
 ): { doc: DeckDoc; clashes: Clash[] } {
   const doc = structuredClone(theirs);
-  const clashes: Clash[] = [];
+  let clashes: Clash[] = [];
   setProps(doc, edits.props, base, {}, clashes);
+  // Bento writes these at every edit: nobody's words went over anybody's.
+  clashes = clashes.filter(({ key }) => key !== "modified" && key !== "docId");
   if (edits.assets.length > 0) {
     doc.assets = { ...(doc.assets ?? {}) };
     for (const { key, value } of edits.assets) doc.assets[key] = value;
@@ -245,6 +247,32 @@ export function rebase(
       setProps(element, props, elementWas, { slide: slide.id, element: element.id }, clashes),
     );
   });
+  return { doc, clashes };
+}
+
+/** The value a clash is about, as `doc` has it. */
+function valueAt(doc: DeckDoc, { slide, element, key }: Clash): unknown {
+  if (slide === undefined) return (doc as Record<string, unknown>)[key];
+  const on = doc.slides?.find(({ id }) => id === slide);
+  const of = element === undefined ? on : on?.elements?.find(({ id }) => id === element);
+  return (of as Record<string, unknown> | undefined)?.[key];
+}
+
+/**
+ * Several sets of edits of one person, replayed in their order, each with the document it was made
+ * on. Where a later set goes over an earlier one, that is the person writing on and no clash.
+ */
+export function replay(
+  theirs: DeckDoc,
+  sets: readonly { edits: Edits; base: DeckDoc | undefined }[],
+): { doc: DeckDoc; clashes: Clash[] } {
+  let doc = theirs;
+  const clashes: Clash[] = [];
+  for (const { edits, base } of sets) {
+    const merged = rebase(doc, edits, base);
+    doc = merged.doc;
+    clashes.push(...merged.clashes.filter((c) => same(c.theirs, valueAt(theirs, c))));
+  }
   return { doc, clashes };
 }
 

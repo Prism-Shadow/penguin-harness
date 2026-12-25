@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d7713bf6008e */}
+{/* en: sha256:b8fed8b7d73a */}
 
 <ComponentPreview name="inset-group-demo" />
 
@@ -76,6 +76,12 @@ InsetGroup
 
 <ComponentPreview name="inset-group-scope" />
 
+### 可以打开的行 \{#rows-that-open\}
+
+一行可以打开详情，同时带自己的操作：把 `ItemTitle` 渲染成按钮或链接，它就覆盖整行。
+
+<ComponentPreview name="inset-group-links" />
+
 ### 操作 \{#actions\}
 
 `InsetGroupHeader` 把分区的控件放在标题旁：文字放在一个 `div` 里，后面是 `InsetGroupAction`。分区没有控件时不用它。
@@ -112,7 +118,7 @@ InsetGroup
 
 ### InsetGroupContent
 
-卡片本身。子元素是一行行设置，相邻两行之间有一条细线。
+卡片本身。子元素是一行行内容，相邻两行之间有一条细线。当这些行是同一类东西（插件、密钥）而不是设置时，给它 `role="list"` 和 `aria-label`：每个 Item 就是列表项；用来新增的那一行放进 `role="listitem"` 的 `div`。
 
 ### InsetGroupFootnote
 

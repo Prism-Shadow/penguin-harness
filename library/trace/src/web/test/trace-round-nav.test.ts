@@ -21,7 +21,7 @@
  * Session on this server answers at once: the suite's socket answers it so.
  */
 import { act, createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { AmspRecord } from "@prismshadow/amsp";
 import type { TraceAnalysisResponse, TraceTaskStats } from "@prismshadow/penguin-server/api";
 import { TraceFileView } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
@@ -215,6 +215,10 @@ describe("the round navigator", () => {
   });
 
   it("Escape closes the list and hands focus back to the button", async () => {
+    // A browser asks an element for its animations before it takes a closed list away; jsdom has no such call.
+    const host: { getAnimations?: unknown } = Element.prototype;
+    host.getAnimations = () => [];
+    onTestFinished(() => void delete host.getAnimations);
     await openList();
 
     await press("Escape");

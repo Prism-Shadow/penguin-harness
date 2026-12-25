@@ -4543,19 +4543,25 @@ describe("machines API", () => {
         shippedImage.body.replace(/\.gz$/, ".json"),
         JSON.stringify({ platform: { bundle: "store/platform/0123456789abcdef.mjs" } }),
       );
+      let inUse: boolean | null = null;
       await boot({
         resolvePlan: () => null,
         shippedImage,
         install: async () => {
+          inUse = t.deps.machines.installImageInUse();
           return { kind: "installed", output: "done", identity: IDENTITY };
         },
       });
       await t.deps.machines.syncOutOfDate();
       expect(fs.existsSync(imageRoot())).toBe(false);
       expect((await listed()).imageVersion).toMatch(/^9\.9\.9\+hmr\./);
+      expect(t.deps.machines.installImageInUse()).toBe(false);
 
       expect((await installNas()).result).toMatchObject({ ok: true });
       expect(fs.readdirSync(imageRoot())).toHaveLength(1);
+      expect(inUse).toBe(true);
+      // It stays: every start brings that machine forward.
+      expect(t.deps.machines.installImageInUse()).toBe(true);
     });
 
     // The real installer in a real shell, in a home of its own. The release's package is one an

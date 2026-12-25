@@ -46,14 +46,16 @@ function budget(label, actual, limit) {
 // What is in use with the parts that move in from the app's screens in these days (12-25), and 3 %:
 // 271,829 of JavaScript and 75,225 of styles. The commit that set them names each part's bytes. They go
 // down again after kit/css-diet.
+// 900 bytes of the room moved from JavaScript to styles for kit/kit-insides and 200 for the fade a
+// reply arrives with (12-25); the sum is the same.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  279_984,
+  278_884,
 );
-budget("Kit CSS (gzip)", size(css), 77_482);
+budget("Kit CSS (gzip)", size(css), 78_582);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
-// same declarations in one file (build-workbench.mjs). 331,471 in use since lean-types.mjs leaves out
+// same declarations in one file (build-workbench.mjs). 331,330 in use since lean-types.mjs leaves out
 // what says nothing to a reader (369,447 before), and 5 %.
 const themes = declarations.filter((f) => /^(?:themes|fonts)[\\/]/.test(f));
 const bytes = (files) =>

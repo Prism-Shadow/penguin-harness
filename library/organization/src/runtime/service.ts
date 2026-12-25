@@ -1336,7 +1336,7 @@ export class OrganizationService {
         paused: held,
       });
     }
-    return { events, invalidFiles };
+    return { events, knowsDays: true, invalidFiles };
   }
 
   async calendar(projectId: string, orgId: string): Promise<OrgCalendarResponse> {

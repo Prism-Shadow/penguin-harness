@@ -21,9 +21,19 @@
  * as it always was. Its sound counts for its app, and its app's mute reaches it
  * (lib/frame-audio.ts). A page that opts in (`titleRow`) says what stands on the window's top row
  * in place of its own header (lib/frame-title-row.tsx). A page that says it has unsaved words is
- * ended only after the app has asked (lib/frame-unsaved.ts).
+ * ended only after the app has asked (lib/frame-unsaved.ts), and an Agent's edit doesn't take them:
+ * the page stays as it is, with a line at its foot that offers the new version, until the words are
+ * saved or the person takes it.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { RefreshCwIcon } from "lucide-react";
+import {
+  AlertAction,
+  AlertBanner,
+  AlertDescription,
+  Button,
+  confirmDiscard,
+} from "@prismshadow/penguin-kit";
 import {
   forwardFrameKeys,
   letFramePrint,
@@ -45,6 +55,7 @@ import {
   useFrameAudio,
   useFrameUnsaved,
   FrameTitleRow,
+  S,
 } from "@prismshadow/penguin-web/internal";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
@@ -66,15 +77,28 @@ interface FrameProps extends FrameLocation {
 export function WorkbenchFrame({
   projectId,
   agentId,
-  tab,
-  name = tab.title,
+  tab: latest,
+  name = latest.title,
   guard,
   onFillApp,
   ...location
 }: FrameProps) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
+  /** The page in the frame: the latest, but not over words that aren't saved. */
+  const [tab, setTab] = useState(latest);
   const frameKey = `${tab.tabId}@${tab.uiRev}`;
-  useFrameUnsaved(frameRef, frameKey, projectId, guard ?? null);
+  const unsaved = useFrameUnsaved(frameRef, frameKey, projectId, guard ?? null);
+  const outdated = unsaved && tab.tabId === latest.tabId && tab.uiRev !== latest.uiRev;
+  if (tab !== latest && !outdated) setTab(latest);
+  const offered = useRef(latest);
+  offered.current = latest;
+  /** The line's button goes with the old page, so the new one gets the focus. */
+  const focusPage = useRef(false);
+  const takeLatest = async () => {
+    if (!(await confirmDiscard())) return;
+    focusPage.current = true;
+    setTab(offered.current);
+  };
   const {
     dark,
     appliedTheme,
@@ -138,6 +162,8 @@ export function WorkbenchFrame({
     letFramePrint(frameRef.current);
     setShownKey(frameKey);
     setLoads((n) => n + 1);
+    if (focusPage.current) frameRef.current?.focus();
+    focusPage.current = false;
   }, [applyTheme, frameKey]);
   useEffect(() => {
     const id = setTimeout(() => setShownKey(frameKey), FRAME_REVEAL_TIMEOUT_MS);
@@ -154,11 +180,27 @@ export function WorkbenchFrame({
     return () => window.removeEventListener("message", onMessage);
   }, [onFillApp]);
 
+  // At the foot, so that nothing moves under the hand. On a full page the way out stands there
+  // (exit-ball.tsx) and would lie on the button.
+  const side = guard === undefined ? "top" : "bottom";
+  const offer = outdated && (
+    <AlertBanner side={side}>
+      <RefreshCwIcon />
+      <AlertDescription>{S.workbenches.newPageVersion}</AlertDescription>
+      <AlertAction>
+        <Button variant="outline" size="sm" onClick={() => void takeLatest()}>
+          {S.workbenches.reload}
+        </Button>
+      </AlertAction>
+    </AlertBanner>
+  );
+
   return (
     // No fill of its own: the page sits on the surface its host shows through (the window's
     // canvas, a wallpaper).
     <div className="flex h-full min-h-0 flex-col">
       {tab.titleRow && <FrameTitleRow frame={frameRef} loads={loads} name={name} />}
+      {side === "top" && offer}
       <iframe
         key={frameKey}
         ref={frameRef}
@@ -179,6 +221,7 @@ export function WorkbenchFrame({
         projectId={projectId}
         machineId={tab.machineId}
       />
+      {side === "bottom" && offer}
     </div>
   );
 }

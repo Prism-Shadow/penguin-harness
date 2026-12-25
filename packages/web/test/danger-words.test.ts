@@ -36,24 +36,44 @@ function utilities(selector: string) {
 }
 
 const WASH = /^bg-destructive\/(\d+)$/;
-const WORDS =
-  /^text-(?:destructive|\[color-mix\(in_oklab,var\(--destructive\)_(\d+)%,var\(--foreground\)\)\])$/;
+const WORDS = /^text-(destructive(?:-ink|-label|-label-hover)?)$/;
+
+/** A variable as the kit's own sheet sets it in a mode; dark takes the light one where it has none. */
+function own(name: string, mode: Mode): string | undefined {
+  const [light, dark] = [":root", ".dark"].map((selector) =>
+    TOKENS.split(`\n${selector} {`)
+      .slice(1)
+      .map((rest) => new RegExp(`\\n  ${name}: ([^;]+);`).exec(rest.split("\n}")[0]!)?.[1])
+      .find((value) => value !== undefined),
+  );
+  return mode === "dark" && dark !== undefined ? dark : light;
+}
+
+/** How much of a colour of the words is the red: `--color-destructive-ink: color-mix(… 70%, …)`. */
+function redOf(name: string, mode: Mode): number {
+  if (name === "destructive") return 1;
+  const mix = `--color-${name}: color-mix(in oklab, var(--destructive) `;
+  const share = TOKENS.split(mix)[1]?.split(",")[0];
+  const value = share?.startsWith("var(") ? own(share.slice(4, -1), mode) : share;
+  if (value === undefined || !value.endsWith("%")) throw new Error(`no share of red in ${name}`);
+  return parseFloat(value) / 100;
+}
 
 /** How strong the wash is and how much of the words' colour is the red, in one state and mode. */
 function drawn(selector: string, state: string, mode: Mode) {
   // The last that applies wins: a state's over the one at rest, dark's own over both.
   const variants = ["", state, ...(mode === "dark" ? ["dark:", `dark:${state}`] : [])];
-  const pick = (utility: RegExp) => {
+  const pick = (utility: RegExp): string => {
     const found = variants.flatMap((variant) =>
       utilities(selector).flatMap((name) => {
         const match = name.startsWith(variant) ? utility.exec(name.slice(variant.length)) : null;
-        return match === null ? [] : [Number(match[1] ?? 100) / 100];
+        return match === null ? [] : [match[1]!];
       }),
     );
     if (found.length === 0) throw new Error(`${selector} ${state}: no ${utility}`);
     return found.at(-1)!;
   };
-  return { wash: pick(WASH), red: pick(WORDS) };
+  return { wash: Number(pick(WASH)) / 100, red: redOf(pick(WORDS), mode) };
 }
 
 // CSS mixes these in oklab: https://bottosson.github.io/posts/oklab/
@@ -87,19 +107,10 @@ function mixed(one: Rgba, other: Rgba, share: number): Rgba {
 
 /** The red, the ink and the surfaces under a pack, or the kit's own without one. */
 function colours(pack: string, mode: Mode) {
-  const own = (name: string) => {
-    const [light, dark] = [":root", ".dark"].map((selector) =>
-      TOKENS.split(`\n${selector} {`)
-        .slice(1)
-        .map((rest) => new RegExp(`\\n  ${name}: ([^;]+);`).exec(rest.split("\n}")[0]!)?.[1])
-        .find((value) => value !== undefined),
-    );
-    return mode === "dark" && dark !== undefined ? dark : light;
-  };
   const read = (kit: string, ui: string) => {
     const value =
       pack === "kit"
-        ? own(kit)
+        ? own(kit, mode)
         : resolveThemeValue(ui, mode, analyzePack(pack), analyzePack(INITIAL_THEME_ID));
     const color = parseColor(value ?? "");
     if (color === null) throw new Error(`${pack} ${mode}: can't read ${kit}, ${value}`);

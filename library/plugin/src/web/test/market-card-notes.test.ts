@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * A market cover card's words with a hover note: its state (why it cannot run here) and its meta
- * line. The card's title stretches over the whole card, so both have to lie over it: under it the
- * pointer never reaches the word and its note never shows. A press on one still opens the card.
+ * What a market row says about a plugin that cannot run here. The row's title stretches over the
+ * whole row, so a word with a note on hover has to stand with the actions, which lie over it:
+ * under it the pointer never reaches the word and its note never shows.
  */
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -11,38 +11,59 @@ import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/
 
 afterEach(unmountAll);
 
-it("a word with a hover note lies over the card's title, and a press on it opens the card", async () => {
-  const onOpen = vi.fn();
-  await mount(
-    createElement(MarketPluginCard, {
-      layout: "cover",
-      title: "Step Notes",
-      description: "Keeps notes of a run's steps.",
-      cover: null,
-      icon: null,
-      onOpen,
-      detailsLabel: "step-notes",
-      action: { mark: "Installed" },
-      meta: "Office",
-      metaHint: "This machine cannot run all of it",
-      state: { label: "Incompatible", tone: "warning", hint: "Needs a newer version" },
-    }),
+const shown = (over: Partial<Parameters<typeof MarketPluginCard>[0]> = {}) => ({
+  layout: "row" as const,
+  title: "Step Notes",
+  description: "Keeps notes of a run's steps.",
+  icon: null,
+  onOpen: vi.fn(),
+  action: { mark: "Installed" },
+  ...over,
+});
+
+it("keeps a word with a hover note beside the actions, over the title's area", async () => {
+  const props = shown({
+    meta: "[SSH: gpu]",
+    state: { label: "Incompatible", tone: "warning", hint: "Needs a newer version" },
+  });
+  await mount(createElement(MarketPluginCard, props));
+  const badge = document.querySelector('[data-testid="plugin-state"]')!;
+  expect(badge.textContent).toBe("Incompatible");
+  expect(badge.closest('[data-slot="item-actions"]')).not.toBeNull();
+  // The line under the description has no note: a press there is the title's.
+  expect(document.querySelector("[data-store-meta]")!.textContent).toBe("[SSH: gpu]");
+  await click(document.querySelector<HTMLElement>("[data-store-open]")!);
+  expect(props.onOpen).toHaveBeenCalledTimes(1);
+});
+
+it("offers nothing where nothing can be done, and still opens the details", async () => {
+  const props = shown({ description: "Runs only on Windows", action: null });
+  await mount(createElement(MarketPluginCard, props));
+  expect(document.querySelector("[data-market-action]")).toBeNull();
+  expect(document.body.textContent).toContain("Runs only on Windows");
+  await click(document.querySelector<HTMLElement>("[data-store-open]")!);
+  expect(props.onOpen).toHaveBeenCalledTimes(1);
+});
+
+it("a choice for a batch is a toggle: one name in both states, and its state told", async () => {
+  const onClick = vi.fn();
+  const action = (label: string, pressed: boolean) => ({
+    kind: "batch",
+    label,
+    ariaLabel: "Select Step Notes",
+    disabled: false,
+    pressed,
+    onClick,
+  });
+  const page = await mount(
+    createElement(MarketPluginCard, shown({ action: action("Select", false) })),
   );
-  const word = (text: string) =>
-    [...document.querySelectorAll<HTMLElement>("span")].find(
-      (el) => el.textContent === text && el.classList.contains("relative"),
-    );
-  const title = document.querySelector('[data-slot="entity-card-title"]')!;
-  for (const text of ["Office", "Incompatible"]) {
-    onOpen.mockClear();
-    // Over the title's cover: positioned, and after it in the card.
-    expect(word(text), text).toBeDefined();
-    expect(
-      title.compareDocumentPosition(word(text)!) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    await click(word(text)!);
-    expect(onOpen, text).toHaveBeenCalledTimes(1);
-    expect(document.activeElement, text).toBe(title);
-    (title as HTMLElement).blur();
-  }
+  const choice = () => document.querySelector<HTMLElement>('[data-market-action="batch"]')!;
+  expect(choice().getAttribute("aria-pressed")).toBe("false");
+  await click(choice());
+  expect(onClick).toHaveBeenCalledTimes(1);
+  await page.rerender(createElement(MarketPluginCard, shown({ action: action("Selected", true) })));
+  expect(choice().getAttribute("aria-pressed")).toBe("true");
+  expect(choice().getAttribute("aria-label")).toBe("Select Step Notes");
+  expect(choice().textContent).toBe("Selected");
 });

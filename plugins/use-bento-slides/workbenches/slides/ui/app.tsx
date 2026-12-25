@@ -13,9 +13,11 @@ import {
   FileUploadOverlay,
   toast,
   useFileUpload,
+  useUnsavedChanges,
 } from "@prismshadow/penguin-kit";
 import { captureSave, pressedAround } from "./bridge.js";
 import {
+  type Sync,
   createDeck,
   deckPage,
   download,
@@ -105,6 +107,9 @@ function useSaveKey() {
 
 const SAVE_KEYS = /Mac|iPhone|iPad/i.test(navigator.platform) ? "⌘S" : "Ctrl+S";
 
+/** What the page must not be left with unasked: only the editor has it. */
+const UNSAVED: Sync[] = ["saving", "merged", "offline", "notSaved"];
+
 function App() {
   const view = page.use((s) => s.view);
   const open = page.use((s) => s.open);
@@ -120,6 +125,7 @@ function App() {
   const { open: pickFile } = useFileUpload();
   const endShow = useCallback(() => setShow(null), []);
   useSaveKey();
+  useUnsavedChanges(gone || UNSAVED.includes(sync));
   useEffect(() => {
     void start();
     loadChoices();

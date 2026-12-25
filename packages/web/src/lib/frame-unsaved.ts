@@ -11,10 +11,11 @@
  *
  * An app runs on while the person is elsewhere in PenguinHarness, so going to another page asks
  * nothing. What ends it asks: its × and its Reload (dock-close-guard.ts), another Project
- * ({@link leaveRunningPages}), the window's close or reload and a quit.
+ * ({@link leaveRunningPages}), the window's close or reload and a quit. An Agent that edits the page
+ * doesn't end it: the new version waits (library/workbench/src/web/workbenches/workbench-frame.tsx).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { confirmDiscard, useUnsavedChanges } from "@prismshadow/penguin-kit";
+import { confirmDiscard, hasUnsaved, useUnsavedChanges } from "@prismshadow/penguin-kit";
 import { setCloseGuard } from "./dock-close-guard";
 import { useAskBeforeLeaving } from "./use-ask-before-leaving";
 import "./unsaved/join-forms";
@@ -42,6 +43,9 @@ export function hasUnsavedPages(projectId?: string): boolean {
   return [...running.values()].some((project) => project !== projectId);
 }
 
+/** Whether anything here has edits: a form of the app's own or an app's page. Signing out ends both. */
+export const holdsUnsaved = (): boolean => hasUnsaved() || hasUnsavedPages();
+
 /** Takes a step that ends the running apps: at once, or after the person has discarded the edits. */
 export async function leaveRunningPages(step: () => void, projectId?: string): Promise<void> {
   if (!hasUnsavedPages(projectId) || (await confirmDiscard())) step();
@@ -63,6 +67,8 @@ export function useFrameUnsaved(
   const shown = useRef(page);
   useLayoutEffect(() => {
     shown.current = page;
+    // The page goes with its word, also where the same version comes back later.
+    setHolder((last) => (last === page ? last : null));
   }, [page]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

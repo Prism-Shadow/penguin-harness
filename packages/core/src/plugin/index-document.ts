@@ -74,6 +74,8 @@ export interface IndexDocumentEntry {
    * as its package declares them; absent, the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** The only platforms (`process.platform` names) it runs on, as npm's `os`; absent, all of them. */
+  os?: string[];
   /** Host compatibility ranges (`package.json#penguin.compatible`, display filter only). */
   compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
@@ -124,7 +126,7 @@ function entryFault(value: unknown): string | null {
   ] as const) {
     if (e[key] !== undefined && typeof e[key] !== "string") return `"${key}" is not a string`;
   }
-  for (const key of ["keywords", "categories", "sandboxDefaultFor"] as const) {
+  for (const key of ["keywords", "categories", "sandboxDefaultFor", "os"] as const) {
     if (e[key] !== undefined && !isStringArray(e[key])) return `"${key}" is not a list of strings`;
   }
   if (e.updatedAt !== undefined && typeof e.updatedAt !== "number") {
@@ -166,9 +168,10 @@ function entryFault(value: unknown): string | null {
 function asIndexEntry(value: object, parsedCompat?: PenguinCompatibility): IndexDocumentEntry {
   const rec = value as Record<string, unknown>;
   let out: Record<string, unknown> = rec;
-  // Only the serving machine can report an installed version, even when the index is self-hosted.
-  if ("localInstall" in out) {
-    const { localInstall: _localOnly, ...entry } = out;
+  // Only the serving machine can report an installed version and what it cannot run, even when
+  // the index is self-hosted.
+  if ("localInstall" in out || "onlyOn" in out) {
+    const { localInstall: _localOnly, onlyOn: _judgedHere, ...entry } = out;
     out = entry;
   }
   // An optional preview cannot take a package (or the whole index) out of the market.

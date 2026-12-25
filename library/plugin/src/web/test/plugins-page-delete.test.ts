@@ -41,7 +41,6 @@ for (const shared of [true, false]) {
       status: "installed",
       usage: { usedBy: [], behind: [] },
       categoryTitle: "Other",
-      showCategory: true,
       targets: [],
       installed: new Map(),
       canQuickStart: false,
@@ -60,15 +59,21 @@ for (const shared of [true, false]) {
     const detail = document.querySelector("button");
     expect(detail).not.toBeNull();
     await click(detail!);
-    const buttons = [...document.querySelectorAll("button")];
-    expect(buttons.some((b) => b.textContent?.includes(en.plugins.deletePlugin))).toBe(false);
-    const removes = buttons.filter(
-      // Shipped with the build: its server module is removed from this Project, never uninstalled.
-      (b) => b.getAttribute("aria-label") === `${en.plugins.uninstallRun.fromProject} · mixed`,
+    const words = (selector: string) =>
+      [...document.querySelectorAll(selector)].map((el) => el.textContent ?? "");
+    expect(words("button").some((text) => text.includes(en.plugins.deletePlugin))).toBe(false);
+    const more = [
+      ...document.querySelectorAll<HTMLElement>('[role="dialog"] button[aria-haspopup="menu"]'),
+    ].at(-1);
+    await click(more!);
+    expect(words('[role="menuitem"]').some((text) => text.includes(en.plugins.deletePlugin))).toBe(
+      false,
     );
-    expect(removes.length).toBeGreaterThan(0);
-    // A held control keeps the pointer for its reason: `aria-disabled` rather than `disabled`.
-    const held = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
-    expect(removes.every((b) => held(b) === shared)).toBe(true);
+    // Shipped with the build: its server module is removed from this Project, never uninstalled.
+    const remove = [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
+      item.textContent?.includes(en.plugins.uninstallRun.fromProject),
+    );
+    expect(remove).toBeDefined();
+    expect(remove!.getAttribute("aria-disabled") === "true").toBe(shared);
   });
 }

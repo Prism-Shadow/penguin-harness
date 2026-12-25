@@ -295,7 +295,7 @@ function Detail(props: {
                   <time dateTime={entry.at} className="text-xs text-muted-foreground">
                     {when(entry.at)}
                   </time>
-                  <p className="text-sm whitespace-pre-wrap">{entry.text}</p>
+                  <p className="text-sm whitespace-pre-wrap wrap-anywhere">{entry.text}</p>
                 </li>
               ))}
             </ul>

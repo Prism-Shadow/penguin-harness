@@ -8,10 +8,10 @@ Import from `@prismshadow/penguin-kit`: `paintFind`, `FindBar`, `FindBarInput`, 
 
 - **FindBar** `size?: "default" | "sm"`, `query: string`, `onQueryChange?: (query: string) => void`, `index: number`, `count: number`, `searching?: boolean`, `onNext?: () => void`, `onPrevious?: () => void`, `onClose?: () => void`, `matchCase?: boolean`, `onMatchCaseChange?: (matchCase: boolean) => void`, `finalFocus?: RefObject<HTMLElement | null>`
 - **FindBarControls** `align?: "block-end" | "block-start" | "inline-end" | "inline-start"`
-- **FindBarPrevious** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
-- **FindBarNext** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
-- **FindBarMatchCase** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
-- **FindBarClose** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
+- **FindBarPrevious** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
+- **FindBarNext** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
+- **FindBarMatchCase** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
+- **FindBarClose** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
 
 ## Usage
 

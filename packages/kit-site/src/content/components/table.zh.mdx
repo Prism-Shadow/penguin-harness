@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:ac7298c252e8 */}
+{/* en: sha256:7b56ee2d6d9a */}
 
 
 <ComponentPreview
@@ -90,6 +90,17 @@ Table
 用 `<TableFooter />` 组件给表格加表尾。
 
 <ComponentPreview name="table-footer" />
+
+## 长名称 \{#long-names\}
+
+单元格默认不换行，表格比容器宽时可以横向滚动。但在由用户填写的列（例如产品或标题）中，一个很长的词就会把金额挤出视野。给这些单元格加上 `wrap`：名称会换行，比列更宽的词会断开，旁边的数字始终可见。
+
+```tsx showLineNumbers fragment
+<TableRow>
+  <TableCell wrap>{product.name}</TableCell>
+  <TableCell className="text-right tabular-nums">{money(product.amount)}</TableCell>
+</TableRow>
+```
 
 ## 操作 \{#actions\}
 

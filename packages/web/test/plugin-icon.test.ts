@@ -22,13 +22,17 @@ const COLOR = { url: "/api/plugins/acme/color-icon?rev=1", tint: false };
 async function draw(plugin: PluginIconSource) {
   const { container } = await mount(h(PluginIcon, { plugin }));
   const icon = container.querySelector<HTMLElement>(".pk-app-icon")!;
+  const all = (event: "load" | "error") =>
+    act(async () => {
+      for (const img of icon.querySelectorAll("img")) img.dispatchEvent(new Event(event));
+    });
   return {
     icon,
     src: () => icon.querySelector<HTMLImageElement>(":scope > img")?.getAttribute("src") ?? null,
-    fail: () =>
-      act(async () => {
-        for (const img of icon.querySelectorAll("img")) img.dispatchEvent(new Event("error"));
-      }),
+    /** The picture somebody sees: one that is still asked for is a hidden <img>. */
+    seen: () => icon.querySelector(":scope > img:not([hidden])")?.getAttribute("src") ?? null,
+    load: () => all("load"),
+    fail: () => all("error"),
   };
 }
 
@@ -50,8 +54,10 @@ describe("a plugin's icon", () => {
   });
 
   it("is another's monochrome icon as a mask on the tile its name picks", async () => {
-    const { icon, src } = await draw({ package: "@acme/notes", icon: LINE });
-    expect(src()).toBeNull();
+    const { icon, seen, load } = await draw({ package: "@acme/notes", icon: LINE });
+    expect(seen()).toMatch(/default\.svg/);
+    await load();
+    expect(seen()).toBeNull();
     expect(icon.style.background).toBe(`var(--app-tile-${markHueOf("@acme/notes")})`);
     expect(icon.innerHTML).toContain(LINE.url);
     expect(icon.querySelector("svg")).toBeNull();

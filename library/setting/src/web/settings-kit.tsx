@@ -68,10 +68,12 @@ import {
   FoldTrigger,
   InfoPopover,
   InsetGroup,
+  InsetGroupAction,
   InsetGroupContent,
   InsetGroupDescription,
   InsetGroupFooter,
   InsetGroupFootnote,
+  InsetGroupHeader,
   InsetGroupLabel,
   Item,
   ItemActions,
@@ -1343,6 +1345,7 @@ export function SettingsCard({
   anchor,
   title,
   description,
+  action,
   footnote,
   footer,
   className,
@@ -1352,6 +1355,8 @@ export function SettingsCard({
   anchor?: string;
   title?: ReactNode;
   description?: ReactNode;
+  /** At the right of the heading: what adds a row to the card, small buttons. */
+  action?: ReactNode;
   footnote?: ReactNode;
   footer?: ReactNode;
   className?: string;
@@ -1359,10 +1364,22 @@ export function SettingsCard({
   contentClassName?: string;
   children: ReactNode;
 }) {
-  return (
-    <InsetGroup className={cn("scroll-mt-6", className)}>
+  const heading = (
+    <>
       {shown(title) && <InsetGroupLabel>{title}</InsetGroupLabel>}
       {shown(description) && <InsetGroupDescription>{description}</InsetGroupDescription>}
+    </>
+  );
+  return (
+    <InsetGroup className={cn("scroll-mt-6", className)}>
+      {shown(action) ? (
+        <InsetGroupHeader>
+          <div>{heading}</div>
+          <InsetGroupAction>{action}</InsetGroupAction>
+        </InsetGroupHeader>
+      ) : (
+        heading
+      )}
       <InsetGroupContent data-settings-anchor={anchor} className={contentClassName}>
         {children}
         {footer}

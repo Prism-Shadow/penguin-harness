@@ -200,7 +200,12 @@ const AgentsDiffer = createContext(false);
  * its works on in the background. The server counts by the same rule (`sessionRuns`, tree.ts).
  */
 export function isActive(session: TaskSessionInfo): boolean {
-  return session.status !== "idle" || session.processes.some((p) => p.status !== "exited");
+  return session.status !== "idle" || atWork(session).length > 0;
+}
+
+/** Its commands and subagents that still work or wait: what every number of processes counts. */
+function atWork(session: TaskSessionInfo): TaskProcessInfo[] {
+  return session.processes.filter((p) => p.status !== "exited");
 }
 
 /**
@@ -819,10 +824,7 @@ function countTree(tree: TaskTreeResponse): Counts {
     apps: tree.users.reduce((n, u) => n + u.apps.length, 0),
     running,
     idle: tree.idleTotal ?? shown.length - running,
-    processes: shown.reduce(
-      (n, s) => n + s.processes.filter((p) => p.status !== "exited").length,
-      0,
-    ),
+    processes: shown.reduce((n, s) => n + atWork(s).length, 0),
   };
 }
 
@@ -1206,14 +1208,14 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
     {
       key: "status",
       label: kind === "idle" ? words.colLastActive : words.colStatus,
-      className: "w-28",
+      className: "w-24",
     },
-    { key: "tokens", label: words.colTokens, className: "w-24 text-end" },
+    { key: "tokens", label: words.colTokens, className: "w-20 text-end" },
     // While CPU and memory are not collected their columns are not drawn at all.
     ...(usageShown
       ? [
           { key: "cpu" as const, label: words.colCpu, className: "w-20 text-end" },
-          { key: "memory" as const, label: words.colMemory, className: "w-24 text-end" },
+          { key: "memory" as const, label: words.colMemory, className: "w-20 text-end" },
         ]
       : []),
   ];
@@ -1355,9 +1357,7 @@ function useStopSession(session: TaskSessionInfo, onRefresh: () => void) {
       if (session.status !== "idle") await abortSession(session.sessionId);
       else
         await Promise.all(
-          session.processes
-            .filter((p) => p.status !== "exited")
-            .map((p) => signalTaskProcess(session.sessionId, p.id, "SIGTERM")),
+          atWork(session).map((p) => signalTaskProcess(session.sessionId, p.id, "SIGTERM")),
         );
     } catch (err) {
       toastApiError(err, { text: S.tasks.stopFailed(apiErrorText(err)) });
@@ -1373,7 +1373,7 @@ function useStopSession(session: TaskSessionInfo, onRefresh: () => void) {
 function stopWord(session: TaskSessionInfo): string {
   const words = S.tasks;
   if (session.status !== "idle") return words.stop;
-  const left = session.processes.filter((p) => p.status !== "exited");
+  const left = atWork(session);
   const commands = left.filter((p) => p.kind === "background").length;
   if (commands === left.length) return words.stopCommands(commands);
   return commands === 0 ? words.stopSubagents(left.length) : words.stopAll;
@@ -1702,6 +1702,7 @@ function SessionRows({
   const rowKey = `session:${session.sessionId}`;
   const isSelected = selected === rowKey;
   const hasProcesses = session.processes.length > 0;
+  const working = atWork(session).length;
   const active = isActive(session);
   const agentNamed = useContext(AgentsDiffer) && showAgent;
   const { stopping, stop } = useStopSession(session, onRefresh);
@@ -1802,11 +1803,8 @@ function SessionRows({
               </div>
               <SessionFacts
                 activity={active ? activityOf(session) : null}
-                facts={[
-                  session.processes.length > 1 && words.processCount(session.processes.length),
-                  agentNamed && session.agentName,
-                  origin,
-                ]}
+                processes={working > 1 && words.processCount(working)}
+                names={[agentNamed && session.agentName, origin]}
               />
               <RowReadings className="col-start-2">
                 <SessionState session={session} className="text-xs" />
@@ -1878,9 +1876,7 @@ function SessionRows({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{words.killSessionConfirmTitle(sessionTitle)}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {words.killSessionConfirmBody(session.processes.length)}
-            </AlertDialogDescription>
+            <AlertDialogDescription>{words.killSessionConfirmBody(working)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{words.cancel}</AlertDialogCancel>
@@ -1922,26 +1918,46 @@ function activityOf(session: TaskSessionInfo): string {
 }
 
 /**
- * The line under a session's title: only what differs from row to row. What it does now gives way
- * to the others, which stand whole; a name of the person's own ends at 12rem.
+ * The lines under a session's title: only what differs from row to row. The first says what it does
+ * now and how many processes it has, which change while one looks; the second its Agent and where it
+ * comes from, which don't. So a row keeps its height whatever it does, and no Stop button moves. In
+ * the first the activity ends in "…" when it is longer than the room beside the number.
  */
 function SessionFacts({
   activity,
-  facts,
+  processes,
+  names,
 }: {
   activity: string | null;
-  facts: readonly (string | false | null)[];
+  processes: string | false;
+  names: readonly (string | false | null)[];
 }) {
-  const others = facts.filter((fact): fact is string => typeof fact === "string");
-  if (activity === null && others.length === 0) return null;
+  const shown = names.filter((name): name is string => typeof name === "string");
+  if (activity === null && processes === false && shown.length === 0) return null;
   return (
-    <span className="col-start-2 flex min-w-0 gap-x-3 text-xs text-muted-foreground @max-4xl/page-frame:flex-wrap">
-      {activity !== null && <Truncate className="min-w-0">{activity}</Truncate>}
-      {others.map((fact) => (
-        <Truncate key={fact} className="max-w-48 shrink-0">
-          {fact}
-        </Truncate>
-      ))}
+    <span
+      data-testid="task-facts"
+      className="col-start-2 grid min-w-0 text-xs text-muted-foreground"
+    >
+      {(activity !== null || processes !== false) && (
+        <span className="flex min-w-0 gap-x-3">
+          {activity !== null && (
+            <Truncate data-testid="task-doing" className="min-w-0">
+              {activity}
+            </Truncate>
+          )}
+          {processes !== false && <span className="shrink-0">{processes}</span>}
+        </span>
+      )}
+      {shown.length > 0 && (
+        <span className="flex min-w-0 gap-x-3">
+          {shown.map((name) => (
+            <Truncate key={name} className="max-w-48 min-w-0">
+              {name}
+            </Truncate>
+          ))}
+        </span>
+      )}
     </span>
   );
 }
