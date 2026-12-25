@@ -367,6 +367,82 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
 `;
         return { code: next, map: null };
       }
+      if (id.includes("@base-ui/react") && id.endsWith("/toast/root/ToastRoot.mjs")) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        // A toast that came was measured three times in its first frame, each with a pass over the
+        // styles, a layout and a render of its own. It stands past the window's edge until then, so
+        // one frame makes it, and the next one measures it, once, and starts its way in.
+        const measured = replaceExact(
+          code,
+          `    lastToastIdRef.current = toast.id;
+    recalculateHeight();
+  }`,
+          `    lastToastIdRef.current = toast.id;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => recalculateHeight(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }`,
+          "ToastRoot.mjs first measure",
+        );
+        // Only the end of its way out is waited for; asking at its start laid the page out again.
+        const next = replaceExact(
+          measured,
+          `  useOpenChangeComplete({
+    open: toast.transitionStatus !== 'ending',`,
+          `  useOpenChangeComplete({
+    enabled: toast.transitionStatus === 'ending',
+    open: toast.transitionStatus !== 'ending',`,
+          "ToastRoot.mjs useOpenChangeComplete",
+        );
+        return { code: next, map: null };
+      }
+      if (id.includes("@base-ui/react") && id.endsWith("/toast/content/ToastContent.mjs")) {
+        ensureVersion(id, "@base-ui/react", "1.9.0");
+        const context = replaceExact(
+          code,
+          `    recalculateHeight
+  } = useToastRootContext();`,
+          `    recalculateHeight,
+    toast
+  } = useToastRootContext();`,
+          "ToastContent.mjs context",
+        );
+        const once = replaceExact(
+          context,
+          `  useIsoLayoutEffect(() => {
+    recalculateHeight();
+    const node`,
+          `  useIsoLayoutEffect(() => {
+    // The toast it is in measures itself as it starts.
+    const starts = toast.transitionStatus === 'starting';
+    if (!starts) recalculateHeight();
+    const node`,
+          "ToastContent.mjs first measure",
+        );
+        const next = replaceExact(
+          once,
+          `new ResizeObserver(() => recalculateHeight(true));`,
+          `new ResizeObserver(([{ contentRect: { width, height } }]) => {
+      const was = size;
+      size = { width, height };
+      // Its first size is no change, and neither is the measured height, which is a whole number.
+      if (was === null ? starts : was.width === width && Math.abs(was.height - height) < 1) return;
+      recalculateHeight(true);
+    });`,
+          "ToastContent.mjs observer",
+        );
+        return {
+          code: replaceExact(
+            next,
+            `    const resizeObserver =`,
+            `    let size = null;
+    const resizeObserver =`,
+            "ToastContent.mjs size",
+          ),
+          map: null,
+        };
+      }
       if (id.includes("@base-ui/utils") && id.endsWith("/store/ReactStore.mjs")) {
         ensureVersion(id, "@base-ui/utils", "0.5.0");
         const needle = `  useContextCallback(key, fn) {
