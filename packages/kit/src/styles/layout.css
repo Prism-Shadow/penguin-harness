@@ -17,6 +17,7 @@
 @source inline("*:first:flex-1");
 @source inline("*:first:min-w-40");
 @source inline("*:flex-1");
+@source inline("*:flex-none");
 @source inline("*:focus-visible:relative");
 @source inline("*:focus-visible:z-10");
 @source inline("*:min-h-0");
@@ -96,8 +97,10 @@
 @source inline("[&>span:last-child]:truncate");
 @source inline("[&>span]:opacity-70");
 @source inline("[&>span]:text-xs");
+@source inline("[&>svg]:flex-none");
 @source inline("[&>svg]:h-2.5");
 @source inline("[&>svg]:h-3");
+@source inline("[&>svg]:h-4");
 @source inline("[&>svg]:h-auto");
 @source inline("[&>svg]:max-w-full");
 @source inline("[&>svg]:mx-auto");
@@ -107,8 +110,10 @@
 @source inline("[&>svg]:size-3.5");
 @source inline("[&>svg]:size-4");
 @source inline("[&>svg]:text-muted-foreground");
+@source inline("[&>svg]:text-warning");
 @source inline("[&>svg]:w-2.5");
 @source inline("[&>svg]:w-3");
+@source inline("[&>svg]:w-3.5");
 @source inline("[&[aria-orientation=horizontal]>div]:rotate-90");
 @source inline("[&[hidden]]:opacity-0");
 @source inline("[&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50");
@@ -238,6 +243,7 @@
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
 @source inline("bg-success");
+@source inline("bg-surface");
 @source inline("bg-transparent");
 @source inline("block");
 @source inline("border");
@@ -270,6 +276,7 @@
 @source inline("cursor-default");
 @source inline("cursor-ew-resize");
 @source inline("cursor-grab");
+@source inline("cursor-pointer");
 @source inline("cursor-text");
 @source inline("dark:bg-destructive/20");
 @source inline("dark:hover:text-foreground");
@@ -382,6 +389,7 @@
 @source inline("data-horizontal:w-auto");
 @source inline("data-horizontal:w-full");
 @source inline("data-initial:transition-none");
+@source inline("data-lifted:opacity-40");
 @source inline("data-nested-drawer-open:overflow-hidden");
 @source inline("data-nested-drawer-swiping:duration-0");
 @source inline("data-pending-scroll:invisible");
@@ -600,6 +608,7 @@
 @source inline("hover:bg-accent");
 @source inline("hover:bg-transparent");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
+@source inline("hover:shadow-lift");
 @source inline("hover:text-foreground");
 @source inline("in-[a]:cursor-pointer");
 @source inline("in-data-[placement$=left]:right-0");
@@ -674,6 +683,7 @@
 @source inline("max-h-(--drawer-content-max-height,none)");
 @source inline("max-h-60");
 @source inline("max-h-72");
+@source inline("max-h-full");
 @source inline("max-md:[--search-input-start:calc(--spacing(4)+1rem-1px)]");
 @source inline("max-md:me-0");
 @source inline("max-md:w-[calc(--spacing(4)+1rem)]");
@@ -684,6 +694,7 @@
 @source inline("max-w-(--skeleton-width)");
 @source inline("max-w-1/2");
 @source inline("max-w-60");
+@source inline("max-w-88");
 @source inline("max-w-[calc(100vw-2rem)]");
 @source inline("max-w-[min(20rem,90vw)]");
 @source inline("max-w-full");
@@ -716,6 +727,7 @@
 @source inline("min-w-24");
 @source inline("min-w-32");
 @source inline("min-w-4");
+@source inline("min-w-44");
 @source inline("min-w-[14ch]");
 @source inline("min-w-[max(var(--anchor-width),--spacing(36))]");
 @source inline("min-w-full");
@@ -807,13 +819,16 @@
 @source inline("pt-4");
 @source inline("px-(--cell-size)");
 @source inline("px-1");
+@source inline("px-1.5");
 @source inline("px-2");
 @source inline("px-3");
+@source inline("px-3.5");
 @source inline("px-4");
 @source inline("py-0.5");
 @source inline("py-1");
 @source inline("py-1.5");
 @source inline("py-2");
+@source inline("py-2.5");
 @source inline("py-3");
 @source inline("relative");
 @source inline("resize-none");
@@ -830,6 +845,7 @@
 @source inline("rounded-(--cell-radius)");
 @source inline("rounded-[2px]");
 @source inline("rounded-[inherit]");
+@source inline("rounded-b-xl");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
 @source inline("rounded-lg");
@@ -924,6 +940,7 @@
 @source inline("text-destructive");
 @source inline("text-end");
 @source inline("text-foreground");
+@source inline("text-info");
 @source inline("text-kind-1");
 @source inline("text-kind-2");
 @source inline("text-kind-3");
@@ -961,6 +978,7 @@
 @source inline("transition-colors");
 @source inline("transition-none");
 @source inline("transition-opacity");
+@source inline("transition-shadow");
 @source inline("transition-transform");
 @source inline("translate-y-0");
 @source inline("truncate");

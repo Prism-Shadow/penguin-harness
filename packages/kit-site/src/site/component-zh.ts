@@ -53,6 +53,7 @@ export const componentZh: Record<string, string> = {
   "emoji-picker": "表情选择器",
   empty: "空状态",
   "entity-card": "实体卡片",
+  "board": "看板",
   field: "字段",
   "file-icon": "文件图标",
   "file-upload": "文件上传",
