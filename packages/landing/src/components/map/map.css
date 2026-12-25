@@ -373,12 +373,21 @@
   padding-top: 1rem;
   border-top: 1px solid var(--map-line);
 }
-.map-developers summary {
+.map-developers a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.map-developers a svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.map-developers :is(summary, a) {
   color: var(--map-muted);
   font-weight: 500;
   cursor: pointer;
 }
-.map-developers summary:hover {
+.map-developers :is(summary, a):hover {
   color: var(--map-ink);
 }
 .map-developers .map-block {

@@ -5,10 +5,10 @@
  *   /map/<id>/                              a place
  *   /map/?at=<part>:<own id>                something only a part of the page draws: a step, a job
  *   /map/<id>/?example=<journey>&step=<n>   a step of a worked example, n from 1
- *   /map/?tree=<name>&mark=<what>           one tree of part 3, and what is marked in it
+ *   /map/?tree=<name>&mark=<what>           one view of part 3, and what is marked or open in it
  *   /map/?run=<route>                       one route of part 2; a step of one is an `at`
  */
-export const TREES = ["code", "cli", "data", "skills", "repositories"] as const;
+export const TREES = ["features", "code", "cli", "data", "skills", "repositories"] as const;
 export type TreeName = (typeof TREES)[number];
 
 /** The routes of part 2; what they are is in runs.ts. */
@@ -17,6 +17,8 @@ export type RouteName = (typeof ROUTES)[number];
 
 /** Marks what is made for no feature, where `mark` would name one. */
 export const UNSERVED = "unserved";
+/** The table of the features with every row closed, where `mark` would name the open one. */
+export const CLOSED = "none";
 
 export interface Address {
   id: string | null;
@@ -24,7 +26,10 @@ export interface Address {
   example: string | null;
   step: number;
   tree: TreeName | null;
-  /** A feature's id without `capabilities/`, `unserved`, or a repository's without its folder. */
+  /**
+   * A feature's id without `capabilities/`, `unserved` or `none`, or a repository's without its
+   * folder.
+   */
   mark: string | null;
   run: RouteName | null;
 }
