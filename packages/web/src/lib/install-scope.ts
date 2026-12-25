@@ -471,7 +471,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "family",
     key: "penguin.catalog.",
     scope: "install",
-    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts): it names that machine's Agents and apps, so a sweep forgets the tab's copies too (forgetCatalogs).",
+    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts), and the companies of each account and Project by name (localStorage): they name this root's Agents, apps and companies, so a sweep forgets the tab's copies too (forgetCatalogs).",
   },
   {
     kind: "family",
