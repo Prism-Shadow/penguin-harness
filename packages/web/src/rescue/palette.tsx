@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
-import { toastInfo } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import {
   AppWindowIcon,
   CodeIcon,
@@ -285,7 +285,7 @@ export function usePaletteCommands(extra: readonly PaletteAction[] = NO_EXTRA): 
           void api
             .runHostCommand(command)
             .then(() => {
-              if (action.after) toastInfo(action.after());
+              if (action.after) toast.info(action.after());
             })
             .catch((err) => toastApiError(err));
         },

@@ -16,7 +16,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { ServerProxy } from "../pages/server/proxy";
 import { adminSettingsServer } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -46,12 +46,14 @@ async function openPage() {
   return server;
 }
 
-const toasts = () => toastStore.getState().items.map((t) => [t.kind, t.text]);
+let heard: ReturnType<typeof hearToasts>;
 
 describe("the Server page's proxy", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
   });
@@ -70,7 +72,7 @@ describe("the Server page's proxy", () => {
     await click(switchNamed(FOR_APP));
     expect(switchNamed(FOR_APP).getAttribute("aria-checked")).toBe("true");
     expect(server.stored().proxyForApp).toBe(true);
-    expect(toasts().map(([kind]) => kind)).toEqual(["error"]);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
   });
 
   it("holds both switches with a hint while the address has unsaved edits", async () => {

@@ -32,9 +32,7 @@ import {
 import { emptyMessagingForm } from "@prismshadow/penguin-library-messaging/web/messaging-binding-form";
 import { telegramTestNotices } from "@prismshadow/penguin-library-messaging/web/channels/telegram/test-notices";
 import { KitProvider } from "@prismshadow/penguin-kit";
-import { UiStringsProvider } from "@prismshadow/penguin-ui";
 import { S, setActiveStrings, zh, en, formatDateTime } from "@prismshadow/penguin-web/internal";
-import { uiStringsOf } from "@prismshadow/penguin-web/test/ui-strings";
 import { elementsOf, readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 
 afterEach(() => setActiveStrings(zh));
@@ -110,11 +108,7 @@ const render = (state: MessagingBindingEditorState) =>
     createElement(
       KitProvider,
       { locale: kitLocale() },
-      createElement(
-        UiStringsProvider,
-        { strings: uiStringsOf(S) },
-        createElement(MessagingBindingBody, { b: state }),
-      ),
+      createElement(MessagingBindingBody, { b: state }),
     ),
   );
 

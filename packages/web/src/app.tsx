@@ -1,10 +1,10 @@
 /**
- * App root component: ClipboardWriter -> CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
+ * App root component: CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
  * the shell's root (the router, from the booted module tree — see web-root.ts) provider
  * composition, with the app-wide overlays (toasts, tooltips, the unsaved-changes prompt)
  * beside the router. Every code surface gets the app's worker-backed highlighter
- * (lib/highlight/code-highlight.ts); the panels of a plugin built against the shared UI package get
- * it through that package too, and the app's clipboard writer with it.
+ * (lib/highlight/code-highlight.ts). What plugins built against the library before the kit need
+ * stands around and beside it (older-plugins/).
  * LocaleScope (a remount boundary) sits inside AuthProvider: switching language rebuilds the UI tree without
  * re-fetching auth, avoiding a full-screen white flash from RequireAuth briefly seeing user=undefined.
  * Also installs the app-wide file-drop guard: a file dropped outside the chat area — the only
@@ -19,11 +19,8 @@ import { useEffect, useLayoutEffect, type ComponentType } from "react";
 
 import { Toaster as KitToaster, TooltipHints, TooltipProvider } from "@prismshadow/penguin-kit";
 
-import { OlderPluginReports, ReportHost } from "./lib/report";
-import {
-  ClipboardWriterProvider,
-  CodeHighlighterProvider as OlderCodeHighlighterProvider,
-} from "@prismshadow/penguin-ui";
+import { ReportHost } from "./lib/report";
+import { OlderPluginBridges, OlderPluginProviders } from "./older-plugins";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";
@@ -34,7 +31,6 @@ import { RescuePalette } from "./rescue/palette";
 import { SafeModeMarker } from "./rescue/safe-mode-marker";
 import { ErrorBoundary } from "./rescue/error-boundary";
 import { RescuePanel } from "./rescue/rescue-panel";
-import { writeClipboard } from "./lib/clipboard";
 import { DeletionLeftoversHost } from "./lib/deletion-leftovers";
 import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
@@ -43,7 +39,6 @@ import { CodeHighlighterProvider } from "./lib/highlight/use-code-layout";
 import { WindowChrome } from "./web-app/window-chrome";
 import { contentHint } from "./lib/content-hint";
 import { AppCrashBoundary } from "./lib/app-crash-boundary";
-import { AppToasts } from "./lib/app-toasts";
 import { CornerStack } from "./web-app/corner-stack";
 
 /**
@@ -76,62 +71,58 @@ export function App({
     document.body.classList.add("style-penguin");
   }, []);
   return (
-    <ClipboardWriterProvider write={writeClipboard}>
-      <OlderCodeHighlighterProvider highlight={highlightCode}>
-        <CodeHighlighterProvider highlight={highlightCode}>
-          <LocaleProvider>
-            <ThemeProvider>
-              <BackgroundProvider>
-                <AuthProvider>
-                  <LocaleScope>
-                    {/* The kit's tooltips share one delay: the first waits, its neighbours open at once. */}
-                    <TooltipProvider>
-                      {/* What every problem report knows of where it ran. */}
-                      <ReportEnvironmentSync />
-                      {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
+    <OlderPluginProviders>
+      <CodeHighlighterProvider highlight={highlightCode}>
+        <LocaleProvider>
+          <ThemeProvider>
+            <BackgroundProvider>
+              <AuthProvider>
+                <LocaleScope>
+                  {/* The kit's tooltips share one delay: the first waits, its neighbours open at once. */}
+                  <TooltipProvider>
+                    {/* What every problem report knows of where it ran. */}
+                    <ReportEnvironmentSync />
+                    {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
                       AppCrashBoundary is the last line against a blank window if even the rescue
                       panel crashes. */}
-                      <AppCrashBoundary className="h-dvh">
-                        <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-                          <Root {...(initialPath === undefined ? {} : { initialPath })} />
-                        </ErrorBoundary>
-                      </AppCrashBoundary>
-                      <ErrorBoundary fallback={() => null}>
-                        <SafeModeMarker />
+                    <AppCrashBoundary className="h-dvh">
+                      <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+                        <Root {...(initialPath === undefined ? {} : { initialPath })} />
                       </ErrorBoundary>
-                      {/* The workbench palette's full-page exit (open the rescue panel over
+                    </AppCrashBoundary>
+                    <ErrorBoundary fallback={() => null}>
+                      <SafeModeMarker />
+                    </ErrorBoundary>
+                    {/* The workbench palette's full-page exit (open the rescue panel over
                       everything): mounted at the root, outside the page tree, so it works on
                       every route and survives the page that opened the workbench going away. */}
-                      <ErrorBoundary fallback={() => null}>
-                        <RescuePalette />
-                      </ErrorBoundary>
-                      {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
-                      <ReportHost />
-                      <OlderPluginReports />
-                      {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
-                      <DeletionLeftoversHost />
-                      {/* The download window, bottom right, kept off the composer
+                    <ErrorBoundary fallback={() => null}>
+                      <RescuePalette />
+                    </ErrorBoundary>
+                    {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
+                    <ReportHost />
+                    {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
+                    <DeletionLeftoversHost />
+                    {/* The download window, bottom right, kept off the composer
                       (web-app/corner-stack.tsx). */}
-                      <CornerStack />
-                      {/* The one "discard unsaved changes?" prompt every leave asks through, and the
+                    <CornerStack />
+                    {/* The one "discard unsaved changes?" prompt every leave asks through, and the
                     unload guard while a form is dirty. Inside LocaleScope, so it reads the
                     dictionary of the language on screen. */}
-                      <UnsavedPrompt />
-                      <TooltipHints resolve={contentHint} />
-                      {/* The desktop window's buttons and its band's height; nothing in a browser. */}
-                      <WindowChrome />
-                      {/* The one toast stack: the kit's. The app's own toasts (`toastSuccess`,
-                      `toastApiError`…) reach it through AppToasts. */}
-                      <KitToaster />
-                      <AppToasts />
-                    </TooltipProvider>
-                  </LocaleScope>
-                </AuthProvider>
-              </BackgroundProvider>
-            </ThemeProvider>
-          </LocaleProvider>
-        </CodeHighlighterProvider>
-      </OlderCodeHighlighterProvider>
-    </ClipboardWriterProvider>
+                    <UnsavedPrompt />
+                    <TooltipHints resolve={contentHint} />
+                    {/* The desktop window's buttons and its band's height; nothing in a browser. */}
+                    <WindowChrome />
+                    {/* The one toast stack: the kit's. */}
+                    <KitToaster />
+                    <OlderPluginBridges />
+                  </TooltipProvider>
+                </LocaleScope>
+              </AuthProvider>
+            </BackgroundProvider>
+          </ThemeProvider>
+        </LocaleProvider>
+      </CodeHighlighterProvider>
+    </OlderPluginProviders>
   );
 }

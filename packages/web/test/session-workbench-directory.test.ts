@@ -69,10 +69,10 @@ const fixture = vi.hoisted(() => {
     told: vi.fn(),
   };
 });
-vi.mock("@prismshadow/penguin-ui", async (original) => ({
-  ...(await original<object>()),
-  toastInfo: fixture.told,
-}));
+vi.mock("@prismshadow/penguin-kit", async (original) => {
+  const kit = await original<typeof import("@prismshadow/penguin-kit")>();
+  return { ...kit, toast: Object.assign(() => "", kit.toast, { info: fixture.told }) };
+});
 vi.mock("../src/state/project", () => ({
   useProject: () => ({ currentProject: { projectId: "project" }, agents: fixture.agents }),
 }));

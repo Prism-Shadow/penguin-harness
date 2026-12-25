@@ -57,7 +57,6 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",

@@ -7,7 +7,7 @@
  * - A form with edits on the page below neither holds the dialog's close nor loses its own words by
  *   it; leaving that page then asks about them.
  * - A link to another page, and closing or reloading the window, are held.
- * - A dialog that holds a form of the kit beside one of the old library (join-forms.ts) asks once and
+ * - A dialog that holds a form of the kit beside one of the old library (older-plugins/unsaved.ts) asks once and
  *   settles both, and a save of either holds it.
  */
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";

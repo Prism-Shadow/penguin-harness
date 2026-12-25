@@ -1,8 +1,7 @@
 /**
  * How the old library's parts look, for a plugin from elsewhere that still draws with
  * `@prismshadow/penguin-ui`. No screen of the app uses these rules: the sheet is a file of its own,
- * in the page only while such a plugin runs (lib/older-plugin-styles.ts). It goes once #2088 is merged
- * and those plugins draw with the kit.
+ * in the page only while such a plugin runs (styles.ts).
  *
  * It stands before the app's sheet in the page, so for a name both set the app's own rule wins. That
  * makes it the first to name the layers, in the order of styles.css.

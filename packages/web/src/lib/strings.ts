@@ -160,7 +160,7 @@ export const zh = {
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",
     forward: "前进",
-    /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
+    /** A fold's toggle: the UI package's words for every fold it draws (older-plugins/strings.ts). */
     collapseGroup: "折叠",
     expandGroup: "展开",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
@@ -2370,7 +2370,7 @@ export const zh = {
 
   /**
    * The date and time pickers' own words (the shared UI package's DateField, TimeField,
-   * DateTimeField and DateRangeField), handed to it by lib/ui-strings.ts. `locale` is what the
+   * DateTimeField and DateRangeField), handed to it by older-plugins/strings.ts. `locale` is what the
    * pickers write dates and times in and whose week and clock they follow.
    */
   datePicker: {
@@ -6848,7 +6848,7 @@ export const zh = {
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI
-     * package that draws them (lib/ui-strings.ts). Of the four tone names, a warning is about
+     * package that draws them (older-plugins/strings.ts). Of the four tone names, a warning is about
      * loss or harm and a caution about something recoverable breaking, so the two must not read
      * as the same level.
      */

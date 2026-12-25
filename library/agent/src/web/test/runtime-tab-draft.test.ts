@@ -34,7 +34,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-kit";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import {
@@ -173,7 +172,6 @@ describe("the Runtime tab", () => {
   afterAll(() => setActiveStrings(zh));
   let heard: ReturnType<typeof hearToasts>;
   beforeEach(() => {
-    toastStore.setState({ items: [] });
     heard = hearToasts();
   });
   afterEach(async () => {
@@ -349,8 +347,8 @@ describe("the Runtime tab", () => {
     server.refuseNext(400, "invalid_config", "max_turns refused");
     await type(maxTurns(), "80");
     await click(save());
-    await waitFor(() => toastStore.getState().items.length > 0);
-    expect(toastStore.getState().items.map((t) => t.kind)).toEqual(["error"]);
+    await waitFor(() => heard.length > 0);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
     expect(maxTurns().value).toBe("80");
     expect(save().disabled).toBe(false);
     expect(hasUnsaved()).toBe(true);

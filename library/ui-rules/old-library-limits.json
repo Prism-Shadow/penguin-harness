@@ -1,7 +1,6 @@
 {
   "ClipboardWriterProvider": 1,
   "CodeHighlighterProvider": 1,
-  "ToastAction": 1,
   "ToastItem": 1,
   "UiStrings": 1,
   "UiStringsProvider": 1,
@@ -9,7 +8,7 @@
   "clearUnsaved": 1,
   "closeReport": 1,
   "confirmDiscard": 1,
-  "discardUnsaved": 2,
+  "discardUnsaved": 1,
   "hasEscLayers": 1,
   "hasUnsaved": 1,
   "isSaving": 1,
@@ -22,14 +21,7 @@
   "themes/doodle/recipes.css": 1,
   "themes/geek/recipes.css": 1,
   "themes/modern/recipes.css": 1,
-  "toastAttention": 1,
-  "toastError": 3,
-  "toastInfo": 3,
   "toastStore": 1,
-  "toastSuccess": 3,
-  "useClipboardWriter": 1,
-  "useFormDraft": 1,
-  "useGuardedClose": 1,
   "useUnsavedPrompt": 1,
   "watchEscLayers": 1
 }

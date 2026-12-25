@@ -102,11 +102,6 @@ vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
       h("button", { "data-poll": true, onClick: props.onRefreshLibrary }, "poll"),
     ),
 }));
-vi.mock("@prismshadow/penguin-ui", async (original) => ({
-  ...(await original<typeof import("@prismshadow/penguin-ui")>()),
-  toastError: vi.fn(),
-  toastSuccess: vi.fn(),
-}));
 vi.mock("../src/api/endpoints", () => ({
   getInstalledPlugins: vi.fn(),
   installPluginStream: vi.fn(),

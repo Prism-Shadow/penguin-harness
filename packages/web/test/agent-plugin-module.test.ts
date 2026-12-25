@@ -17,7 +17,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PluginItem, PluginModuleStatus } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -53,7 +52,6 @@ const toastTexts = () => heard.map(([, text]) => text);
 describe("an Agent plugin's server module", () => {
   beforeEach(() => {
     setActiveStrings(en);
-    toastStore.setState({ items: [] });
     heard = hearToasts();
   });
   afterEach(async () => {
@@ -115,13 +113,9 @@ describe("an Agent plugin's server module", () => {
     });
     await searchPlugins("notes");
     await click(button(`${en.skills.install} Notes kit`));
-    await waitFor(() => toastStore.getState().items.length === 1);
-    expect(toastStore.getState().items[0]).toMatchObject({
-      kind: "attention",
-      text: en.plugins.moduleInstall.requested(
-        `${en.plugins.installedToast("Notes kit", "Helper")}${en.agent.takesEffectSuffix}`,
-      ),
-    });
+    await waitFor(() => heard.length === 1);
+    const installed = `${en.plugins.installedToast("Notes kit", "Helper")}${en.agent.takesEffectSuffix}`;
+    expect(heard).toEqual([["warning", en.plugins.moduleInstall.requested(installed)]]);
   });
 
   it("reads the Agent again when the server says a module changed", async () => {

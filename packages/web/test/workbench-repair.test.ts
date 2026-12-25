@@ -30,7 +30,7 @@ import {
   reportStore,
   toldReport,
 } from "../src/lib/report";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import {
   aiChatRouteState,
   buildAiDraft,
@@ -190,7 +190,6 @@ const sessionWrites = (server: ReturnType<typeof agentServer>) =>
 let heard: ReturnType<typeof hearToasts>;
 beforeEach(() => {
   localStorage.clear();
-  toastStore.setState({ items: [] });
   heard = hearToasts();
 });
 afterEach(async () => {
@@ -320,11 +319,10 @@ describe("Fix with AI for a workbench on a machine", () => {
     const { server, router } = await askOnMachine();
     server.failNext(GPU.machineId, /\/agents$/);
     await click(buttonIn(topDialog(), en.plugins.repairOpen));
-    await waitFor(() => toastStore.getState().items.length > 0);
-    const toasts = toastStore.getState().items;
-    expect(heard).toEqual([]);
-    const failed = toasts.find((t) => t.kind === "error");
-    expect(failed?.report).toBeDefined();
+    await waitFor(() => heard.length > 0);
+    expect(heard).not.toContainEqual(["error", en.plugins.repairNoAgent]);
+    const [, options] = vi.mocked(toast.error).mock.lastCall!;
+    expect(options?.action?.label).toBe(en.report.action);
     expect(whereIs(router)).toBe(`/agents/${AGENT_ID}?tab=workbenches&machine=${GPU.machineId}`);
     expect(dialogs()).toEqual([]);
   });

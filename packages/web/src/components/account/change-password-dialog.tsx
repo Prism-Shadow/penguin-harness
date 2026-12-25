@@ -30,8 +30,10 @@ import {
   FieldLabel,
   PasswordInput,
   Spinner,
+  discardUnsaved,
+  useFormDraft,
+  useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { S } from "../../lib/strings";

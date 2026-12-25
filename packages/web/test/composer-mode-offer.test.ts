@@ -15,7 +15,7 @@
  * - A mode's icon is read once the mode is known, before the menu is opened.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "./helpers/toasts";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { resetReadStores } from "../src/lib/read-store";
 import { S } from "../src/lib/strings";
@@ -54,7 +54,10 @@ const PLAN = {
   mcpServers: [],
 } satisfies PluginItem;
 
-beforeEach(() => toastStore.setState({ items: [] }));
+let heard: ReturnType<typeof hearToasts>;
+beforeEach(() => {
+  heard = hearToasts();
+});
 afterEach(async () => {
   await unmountAll();
   vi.unstubAllGlobals();
@@ -156,7 +159,7 @@ describe("a composer mode the Agent lacks", () => {
     await waitFor(() => planRow()?.textContent?.endsWith(S.chat.switchInstall) === true, 40);
     await click(planRow()!);
 
-    await waitFor(() => toastStore.getState().items.some((t) => t.kind === "error"), 40);
+    await waitFor(() => heard.some(([kind]) => kind === "error"), 40);
     expect(hasButton(planChip())).toBe(false);
     await click(button(S.chat.plusMenu));
     expect(planRow()?.textContent?.endsWith(S.chat.switchInstall)).toBe(true);

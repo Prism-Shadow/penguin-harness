@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The look of the old library's parts, for plugins from elsewhere (lib/older-plugin-styles.ts):
+ * The look of the old library's parts, for plugins from elsewhere (older-plugins/styles.ts):
  *
  * - A page without a plugin that draws with the old library never loads it; it goes again with the
  *   last such plugin.
@@ -18,7 +18,7 @@ import {
   dropOlderPluginStyles,
   ensureOlderPluginStyles,
   OLDER_PLUGIN_STYLES_ATTR,
-} from "../src/lib/older-plugin-styles";
+} from "../src/older-plugins/styles";
 import {
   useRuntimeWebPlugins,
   type RuntimePluginManifestEntry,
@@ -106,8 +106,8 @@ describe("the old library's styles", () => {
   it("name the layers in the order of the app's sheet", () => {
     const layers = (file: string) =>
       /^@layer ([^;{]+);/m.exec(fs.readFileSync(path.join(src, file), "utf8"))![1]!.split(/,\s*/);
-    expect(layers("older-plugins.css").filter((name) => name !== "properties")).toEqual(
-      layers("styles.css"),
-    );
+    expect(
+      layers("older-plugins/older-plugins.css").filter((name) => name !== "properties"),
+    ).toEqual(layers("styles.css"));
   });
 });

@@ -16,7 +16,6 @@ import { rowOf } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { downloadsStore, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
@@ -104,7 +103,6 @@ async function importZip(): Promise<void> {
 describe("a workbench's archives on the Workbenches sub-page", () => {
   beforeEach(() => {
     setActiveStrings(en);
-    toastStore.setState({ items: [] });
   });
   afterEach(async () => {
     await unmountAll();

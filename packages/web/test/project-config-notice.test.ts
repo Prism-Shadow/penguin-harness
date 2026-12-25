@@ -15,6 +15,7 @@
 import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import { clearUnsaved, markUnsaved } from "@prismshadow/penguin-ui";
+import "../src/older-plugins/unsaved";
 import { ProjectProvider, useProject } from "../src/state/project";
 import { ProjectConfigNotice, useConfigMended } from "../src/web-app/project-config-notice";
 import { onModelsChanged } from "../src/lib/default-models-request";

@@ -18,7 +18,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { confirmDiscard, hasUnsaved, useUnsavedChanges } from "@prismshadow/penguin-kit";
 import { setCloseGuard } from "./dock-close-guard";
 import { useAskBeforeLeaving } from "./use-ask-before-leaving";
-import "./unsaved/join-forms";
+import "../older-plugins/unsaved";
 
 export const UNSAVED_MESSAGE = "penguin:unsaved";
 

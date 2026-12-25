@@ -3,8 +3,7 @@
  * On switch, first synchronously calls setActiveStrings (assigned during render, idempotent),
  * then remounts the whole tree keyed on locale so every `S.x` read immediately reflects the
  * new language; the preference follows the account, cached in this browser (locale-pref.ts) and
- * re-read when the account's copy arrives (lib/account-sync). The shared UI package's accessibility
- * fallbacks (a close cross's name, a "Copied" announcement) and the component kit's own strings
+ * re-read when the account's copy arrives (lib/account-sync). The component kit's own strings
  * (`KitProvider`) are handed the same language here,
  * and the document root's `lang` attribute is stamped with it, so screen readers and translation
  * heuristics hear the language that is actually on screen.
@@ -12,10 +11,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { KitProvider } from "@prismshadow/penguin-kit";
-import { UiStringsProvider } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh } from "../lib/strings";
 import { en } from "../lib/strings-en";
-import { uiStringsFor } from "../lib/ui-strings";
+import { OlderPluginWords } from "../older-plugins";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
 import { LANG_KEY, readLangPref } from "./locale-pref";
 import type { LangPref } from "./locale-pref";
@@ -110,7 +108,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     <LocaleContext.Provider value={{ lang, locale, setLang }}>
       {/* The kit's own strings (Close, Loading, screen-reader labels) follow the same language. */}
       <KitProvider locale={locale}>
-        <UiStringsProvider strings={uiStringsFor(locale)}>{children}</UiStringsProvider>
+        <OlderPluginWords locale={locale}>{children}</OlderPluginWords>
       </KitProvider>
     </LocaleContext.Provider>
   );

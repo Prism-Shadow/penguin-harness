@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * "Report" in a plugin built against the old component library (lib/report/older-plugins.ts). The
+ * "Report" in a plugin built against the old component library (older-plugins/). The
  * plugin is test/fixtures/old-plugin/panel.js, as the server's plugin compiler builds it.
  *
  * - Given such a plugin's screen in the app, each of its ways to a report (the action beside a
@@ -13,19 +13,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { act, createElement as h, Fragment } from "react";
 import { Toaster } from "@prismshadow/penguin-kit";
 import { closeReport as closeOlder, openReport as openOlder } from "@prismshadow/penguin-ui";
-import { AppToasts } from "../src/lib/app-toasts";
-import {
-  OlderPluginReports,
-  ReportHost,
-  closeReport,
-  exceptionReport,
-  setReportRoute,
-} from "../src/lib/report";
+import { OlderPluginBridges } from "../src/older-plugins";
+import { ReportHost, closeReport, exceptionReport, setReportRoute } from "../src/lib/report";
 import { OldPluginPanel } from "./fixtures/old-plugin/panel.js";
 import { click, mount, unmountAll } from "./helpers/dom";
 
 const app = (page: ReturnType<typeof h> | null) =>
-  h(Fragment, null, page, h(ReportHost), h(OlderPluginReports), h(Toaster), h(AppToasts));
+  h(Fragment, null, page, h(ReportHost), h(Toaster), h(OlderPluginBridges));
 const shown = () => document.querySelector("[role=dialog] [data-report]")?.textContent ?? null;
 const press = (way: string) => {
   const place = document.querySelector(`[data-way="${way}"]`)!;

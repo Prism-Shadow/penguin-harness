@@ -3,7 +3,7 @@
  * The Markdown reader (the UI package's `MarkdownReader`, `useMarkdownReader`, `ReaderTools` and
  * `ReaderFindBar`) as the app hosts it: its outline and find buttons in the host's title row
  * beside the file's name, on the user's `find.open` binding (lib/reader-find.ts), in the app's
- * words (lib/ui-strings.ts), in a live DOM.
+ * words (older-plugins/strings.ts), in a live DOM.
  *
  * jsdom lays nothing out, so the suite gives the page its geometry, the one boundary it fakes:
  * the reader is a given width, its scroll box 500px tall over 5000px of content (the page around
@@ -45,7 +45,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import { useReaderFind } from "../src/lib/reader-find";
 import { en } from "../src/lib/strings-en";
-import { uiStringsFor } from "../src/lib/ui-strings";
+import { uiStringsFor } from "../src/older-plugins/strings";
 import { click, field, mount, settle, type, unmountAll } from "./helpers/dom";
 
 const DOC = [

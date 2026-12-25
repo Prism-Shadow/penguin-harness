@@ -58,17 +58,9 @@ import { AgentApiServerOffConfirm } from "@prismshadow/penguin-library-setting/w
 import { S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+let toasts: ReturnType<typeof hearToasts>;
 
 const USED: AgentApiKeyInfo = {
   keyId: "kq3VtX9cRb2LmN0a",
@@ -153,7 +145,7 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
 }
 
 beforeEach(() => {
-  toasts.length = 0;
+  toasts = hearToasts();
 });
 
 describe("the API tab", () => {
@@ -362,7 +354,7 @@ describe("deleting a key", () => {
       }) as Confirm
     ).props.onConfirm();
     await vi.waitFor(() => expect(toasts).toHaveLength(1));
-    expect(toasts[0]).toMatch(/^error: /);
+    expect(toasts[0]![0]).toBe("error");
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });

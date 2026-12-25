@@ -4,9 +4,7 @@
  * `LoadFailed`, `openReport`) opens the report in that library's store, where no dialog listens
  * any more. `OlderPluginReports` hands every report opened there to the app's own store, so the
  * app's `ReportHost` shows it, and tells that store which page is on screen, which
- * `exceptionReport` writes into the report. Mount it once, beside `ReportHost`.
- *
- * This file goes when `@prismshadow/penguin-ui` leaves the import map.
+ * `exceptionReport` writes into the report.
  */
 import { useEffect } from "react";
 import {
@@ -14,7 +12,7 @@ import {
   reportStore as olderReportStore,
   setReportRoute as setOlderReportRoute,
 } from "@prismshadow/penguin-ui";
-import { currentReportRoute, openReport } from "./report-store";
+import { currentReportRoute, openReport } from "../lib/report";
 
 export function OlderPluginReports() {
   useEffect(() => {

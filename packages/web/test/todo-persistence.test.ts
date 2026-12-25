@@ -121,7 +121,7 @@ async function client() {
     await import("@prismshadow/penguin-library-observability/web/usage/usage-page");
   const { useUpdateBadges } = await import("../src/lib/use-update-badges");
   const { useTodoDismissals, dismissTodo } = await import("../src/lib/todo-dismissals");
-  const { Toaster } = await import("@prismshadow/penguin-ui");
+  const { Toaster } = await import("@prismshadow/penguin-kit");
   const { setActiveStrings } = await import("../src/lib/strings");
   const { en } = await import("../src/lib/strings-en");
   setActiveStrings(en);

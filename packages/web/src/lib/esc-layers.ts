@@ -1,14 +1,11 @@
 /**
  * What takes Escape on the page without being a layer of the kit: a recording over the message box.
  * One press closes exactly one, the topmost. The kit's own dialogs and menus keep their stack
- * (kit-layers.ts); the dialogs of a plugin built against `@prismshadow/penguin-ui` keep that
- * library's, which counts as open here until it leaves the import map.
+ * (kit-layers.ts); the dialogs of an older plugin keep their library's, which counts as open here
+ * (older-plugins/).
  */
 import { useEffect, useRef } from "react";
-import {
-  hasEscLayers as hasOlderLayers,
-  watchEscLayers as watchOlderLayers,
-} from "@prismshadow/penguin-ui";
+import { hasOlderLayers, watchOlderLayers } from "../older-plugins/esc-layers";
 
 /** In the order they opened: the last is the topmost. */
 const layers: symbol[] = [];

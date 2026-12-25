@@ -12,9 +12,15 @@
  * - Given a model without a key, or a Project without a default model, the toast says so and its
  *   press leads to where that is set, for the model the message was for.
  */
+import { toast } from "@prismshadow/penguin-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { UNKNOWN_ENVIRONMENT, buildReport, setReportRoute } from "../src/lib/report";
-import { toastStore } from "@prismshadow/penguin-ui";
+import {
+  UNKNOWN_ENVIRONMENT,
+  buildReport,
+  closeReport,
+  reportStore,
+  setReportRoute,
+} from "../src/lib/report";
 import { ApiError } from "../src/api/client";
 import { apiErrorText } from "../src/lib/api-error";
 import { toldFailure } from "../src/lib/failure";
@@ -23,25 +29,35 @@ import { onModelSettingsRequest } from "../src/lib/model-settings-request";
 import { S } from "../src/lib/strings";
 import { toastApiError, toastFailure } from "../src/lib/toast-api-error";
 
-const shown = () => toastStore.getState().items;
+type Raised = {
+  text: string;
+  duration?: number;
+  action?: { label: unknown; onClick: (event: never) => void };
+};
+let raised: Raised[];
+const shown = () => raised;
+/** Presses the one action of a toast. */
+const press = (one: Raised | undefined) => one!.action!.onClick(undefined as never);
 
 /** The report the one toast on screen offers, as it would be shared. */
 const sharedReport = () => {
-  const [toast] = shown();
-  expect(toast?.report).toBeDefined();
-  const report = typeof toast!.report === "function" ? toast!.report() : toast!.report!;
-  return buildReport(report, UNKNOWN_ENVIRONMENT).markdown;
+  const [first] = shown();
+  expect(first?.action?.label).toBe(S.report.action);
+  press(first);
+  return buildReport(reportStore.getState().open!, UNKNOWN_ENVIRONMENT).markdown;
 };
 
 beforeEach(() => {
-  vi.useFakeTimers();
-  toastStore.setState({ items: [] });
+  raised = [];
+  vi.spyOn(toast, "error").mockImplementation((text, { action, duration } = {}) => {
+    raised.push({ text: String(text), ...(action !== undefined && { action, duration }) });
+    return "";
+  });
   setReportRoute(() => "/models");
 });
 afterEach(() => {
-  vi.clearAllTimers();
-  vi.useRealTimers();
-  toastStore.setState({ items: [] });
+  vi.restoreAllMocks();
+  closeReport();
   setReportRoute(null);
 });
 
@@ -58,6 +74,7 @@ describe("a failure in a toast", () => {
   ])("offers a report for %s, naming the page it happened on", (_, err) => {
     toastApiError(err);
     expect(shown()[0]?.text).toBe(apiErrorText(err));
+    expect(shown()[0]?.duration).toBe(10_000);
     expect(sharedReport()).toContain("- Page: /models");
   });
 
@@ -68,7 +85,7 @@ describe("a failure in a toast", () => {
     ["a name already taken", new ApiError(409, "agent_exists", "An agent named so exists")],
   ])("offers none for %s, and reads as it always did", (_, err) => {
     toastApiError(err);
-    expect(shown()).toEqual([{ id: expect.any(Number), kind: "error", text: apiErrorText(err) }]);
+    expect(shown()).toEqual([{ text: apiErrorText(err) }]);
   });
 
   it("leads to the key a model lacks, and to the default model a Project lacks", () => {
@@ -77,11 +94,12 @@ describe("a failure in a toast", () => {
     const model = { provider: "deepseek", modelId: "deepseek-chat" };
     toastApiError(new ApiError(400, "model_credential_missing", "Model … has no API key"), model);
     toastApiError(new ApiError(400, "no_default_model", "No default model"));
-    expect(shown().map((toast) => [toast.text, toast.report])).toEqual([
-      [S.errors.enterModelKey.text("deepseek-chat"), undefined],
-      [S.errors.chooseDefaultModel.text, undefined],
+    const { enterModelKey, chooseDefaultModel } = S.errors;
+    expect(shown().map(({ text, action }) => [text, action?.label])).toEqual([
+      [enterModelKey.text("deepseek-chat"), enterModelKey.label],
+      [chooseDefaultModel.text, chooseDefaultModel.label],
     ]);
-    for (const toast of shown()) toast.action!.onPress();
+    for (const one of shown()) press(one);
     expect(asked.mock.calls).toEqual([[{ ...model, what: "key" }], ["default"]]);
     for (const stop of stops) stop();
   });

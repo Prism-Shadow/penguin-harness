@@ -221,7 +221,7 @@ test("the whole conversation can be taken along while the edge is held", async (
   /** The words, without the speed of a reply, which is there only where it has room. */
   const words = (text) =>
     text
-      .replace(/\S+ tok\/s/g, "")
+      .replace(/(输出 TPS|\S+ tok\/s)/g, "")
       .trim()
       .split(/\s+/)
       .join(" ");

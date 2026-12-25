@@ -16,7 +16,6 @@ import type {
   SkillMetadataItem,
   WorkbenchInfo,
 } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { en } from "../../src/lib/strings-en";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp } from "./agent-app";
@@ -252,14 +251,8 @@ export const deletes = (server: ReturnType<typeof agentServer>) =>
     .map((r) => r.path);
 
 /** The toasts on screen, by kind. */
-export const toasts = (kind: "success" | "error") => [
-  ...heard.filter(([said]) => said === kind).map(([, text]) => text),
-  // A failed request still says so in the older library's store.
-  ...toastStore
-    .getState()
-    .items.filter((item) => item.kind === kind)
-    .map((item) => item.text),
-];
+export const toasts = (kind: "success" | "error") =>
+  heard.filter(([said]) => said === kind).map(([, text]) => text);
 let heard: ReturnType<typeof hearToasts> = [];
 beforeEach(() => {
   heard = hearToasts();

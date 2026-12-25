@@ -4,11 +4,11 @@
  * The kit's PromptInput stages files by default, which such a box neither shows nor sends.
  */
 import type { ClipboardEvent } from "react";
-import { toastInfo } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import { readPaste } from "./paste-files";
 import { S } from "./strings";
 
-const refuse = () => toastInfo(S.chat.textOnlyBox);
+const refuse = () => toast.info(S.chat.textOnlyBox);
 
 /** For the PromptInput: it stages nothing, and says why a file dropped on it is not taken. */
 export const TEXT_ONLY_BOX = { accept: "application/x-penguin-none", onFilesRejected: refuse };

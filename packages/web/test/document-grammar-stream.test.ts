@@ -29,7 +29,7 @@ import { FileDocument } from "@prismshadow/penguin-library-workspace/web/files/r
 import { PathCapsulesProvider } from "@prismshadow/penguin-library-organization/web";
 import { ReplyMarkdown } from "@prismshadow/penguin-library-session/web/chat/reply-markdown";
 import { SessionUiStateProvider } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
-import { uiStringsFor } from "../src/lib/ui-strings";
+import { uiStringsFor } from "../src/older-plugins/strings";
 import { documentGrammar } from "../src/lib/document-grammar";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
