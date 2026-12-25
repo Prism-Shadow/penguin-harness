@@ -86,8 +86,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     probeKey,
     probeFailedKey,
     setProbeFailedKey,
-    probeMissingKey,
     setProbeMissingKey,
+    setProbeError,
+    deleted,
+    missing,
+    unanswered,
+    wasOpen,
     routed,
     selected,
     stream,
@@ -356,8 +360,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // Read from `listed`, never from `selected`: the held Session above keeps the conversation
   // on screen through a refetch, but it must not tell the probe that the row is loaded — a
   // Session that really is gone has to keep probing until the lookup fails and releases both.
+  // One known to be deleted has nothing left to ask.
   const routeSessionPending =
     !!routeSessionId &&
+    !deleted &&
     listed === null &&
     (probeFailedKey !== probeKey || routeSessionUnowned || ownerReturned);
   /**
@@ -382,15 +388,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // Settled (row loaded, or the lookup already failed): nothing to probe — and a failed
     // key must not be re-probed just because the list's identity churned.
     if (!routeSessionPending) return;
-    // We deleted this Session ourselves: the row is gone from the list on purpose, so the
-    // lookup below could only 404 (and the server would record that as an error). Deleting
-    // the conversation you are looking at is the normal way to discard a Session fork, so
-    // this path runs on every such delete. Treat it as an already-failed probe, which
-    // releases the redirect effect below to move on to another conversation.
-    if (isSessionDeleted(routeSessionId)) {
-      setProbeFailedKey(probeKey);
-      return;
-    }
+    // Deleted a moment ago, before this page rendered again: the lookup below could only 404
+    // (and the server would record that as an error).
+    if (isSessionDeleted(routeSessionId)) return;
     // Deliberately NOT cancelled on re-run: this lookup is keyed by the routed Session, and
     // its answer stays valid across the list churn that re-runs this effect. Tying its
     // lifetime to one run is what made a deep link issue a dozen identical requests. One
@@ -434,9 +434,11 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
             scope.setOfflineOwner(null);
           }
           setProbeFailedKey(probeKey);
-          // Only an answer that the Session does not exist settles it as missing; a failure to
-          // get any answer is not that, and keeps the old way on.
+          // Only an answer that the Session does not exist settles it as missing. A failure to
+          // get any answer is not that: the page stays, and can ask again.
           if (cause instanceof ApiError && cause.status === 404) setProbeMissingKey(probeKey);
+          else if (cause !== null && !(cause instanceof ApiError && cause.code === "not_connected"))
+            setProbeError({ key: probeKey, cause });
         },
       },
     );
@@ -468,24 +470,30 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   }, [sessionsLoading, sessions, routeSessionId, addSession]);
 
   /**
-   * What becomes of the routed Session (session-project.ts): shown, still being looked for, a
-   * reason to open another conversation, or — the direct lookup said it does not exist — a
-   * dead link the page owns up to in place rather than swapping in some other conversation.
+   * What becomes of the routed Session (session-project.ts): shown, still being looked for, or
+   * gone — which the page owns up to in place rather than swapping in some other conversation.
    */
   const routeOutcome = routeSessionOutcome({
     shown: routed !== null,
     pending: routeSessionPending,
     routeSessionId,
-    deletedHere: routeSessionId !== null && isSessionDeleted(routeSessionId),
-    missing: probeKey !== null && probeMissingKey === probeKey,
+    deleted,
+    missing,
+    wasOpen,
+    unanswered: unanswered !== null,
   });
+  /** Asks again after a lookup that got no answer. */
+  const retryRoute = useCallback(() => {
+    setProbeError(null);
+    setProbeFailedKey(null);
+  }, [setProbeError, setProbeFailedKey]);
 
   // Auto-select the last conversation when the route doesn't select one: the most recently
   // ACTIVE loaded conversation of the user's own (`user` source), the same rule the collapsed
   // rail's entry follows — archived rows are hidden by choice and background Sessions were
   // opened by a program, so neither is auto-opened. If there is none, fall back to draft state
-  // (instead of auto-creating one). A routed id missing from the paged list isn't gone until
-  // the direct lookup fails, and one the lookup says does not exist is not replaced at all.
+  // (instead of auto-creating one). A route that names a conversation is never answered with
+  // another one, gone or not: whoever was typing in it would go on typing over there.
   useEffect(() => {
     if (sessionsLoading || draft) return;
     if (!scope.paneFocused || routeOutcome !== "redirect") return;
@@ -877,6 +885,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routeProbe,
     addWhenListed,
     routeOutcome,
+    retryRoute,
     prevTaskRef,
     settledTurnSignal,
     setSettledTurnSignal,

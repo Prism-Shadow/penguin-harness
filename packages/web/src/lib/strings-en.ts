@@ -5046,6 +5046,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionNotFound: "This conversation does not exist or was deleted",
     sessionNotFoundHint:
       "The conversation this link points to is gone, or you do not have access to it.",
+    sessionDeleted: "This conversation was deleted",
+    typedBefore: "What you typed and did not send",
+    newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
     machineAway: {

@@ -66,15 +66,15 @@ export function sessionProbeKey(projectId: string, sessionId: string): string {
  * conversation being read; holding the last answer through it is what this is for.
  *
  * The hold is released the moment anything that could make it a LIE happens: the route
- * moved to another Session, the direct lookup came back and said this one is not there, or the
- * Project changed — a Session is only ever held under its own Project. So a deleted Session
- * still leaves the screen — one tick later than it used to.
+ * moved to another Session, this one is known to be gone (deleted, or the direct lookup said it
+ * is not there), or the Project changed — a Session is only ever held under its own Project. A
+ * lookup that failed without an answer (the server restarting, the network) is no such thing.
  */
 export function heldRouteSession(
   held: SessionInfo | null,
   listed: SessionInfo | null,
   routeSessionId: string | null,
-  probeSaysGone: boolean,
+  gone: boolean,
   projectId: string | null,
 ): SessionInfo | null {
   if (listed !== null) return listed;
@@ -85,7 +85,7 @@ export function heldRouteSession(
     !ofProject(held, projectId)
   )
     return null;
-  return probeSaysGone ? null : held;
+  return gone ? null : held;
 }
 
 /**
@@ -94,19 +94,22 @@ export function heldRouteSession(
  * - `show`: a row is on screen.
  * - `wait`: the route names a Session no source has answered for yet (paged out, just created,
  *   a machine out of reach) — the skeleton, or the offline note, stays up.
- * - `redirect`: open the latest conversation, or the draft when there is none. That is what a
- *   route naming no Session means, what deleting the conversation on screen means (the row is
- *   gone on purpose), and what a Session of another Project means (a Project switch leaves the
- *   old route behind).
+ * - `redirect`: open the latest conversation, or the draft when there is none. Only a route that
+ *   names no Session does that, or one that names a Session of another Project (a Project switch
+ *   leaves the old route behind). A conversation that has gone never does: whoever was typing in
+ *   it would go on typing in another one.
+ * - `deleted`: the conversation is gone — deleted in another window or on another device, with
+ *   its Agent, or here and come back to. The page says so in place and keeps what was typed.
  * - `refused`: the machine holding the Session will not show it to this server (403
  *   `session_forbidden`). It exists, so the page says so in place instead of calling it gone or
  *   opening another conversation.
- * - `notFound`: the server said the Session does not exist — a stale link, a desk whose Agent
- *   was deleted, a conversation deleted in another tab. The page says so in place. Opening the
- *   latest conversation instead put the reader in an unrelated one under the dead link's
- *   pretence, which is exactly what a click on a deleted employee's desk used to do.
+ * - `unanswered`: the lookup failed without saying anything about the Session (the server
+ *   restarting, the network). The page says so in place and can ask again.
+ * - `notFound`: the server said the Session does not exist, and it was not on screen before — a
+ *   stale link, a desk whose Agent was deleted. The page says so in place.
  */
-export type RouteSessionOutcome = "show" | "wait" | "redirect" | "notFound" | "refused";
+export type RouteSessionOutcome =
+  "show" | "wait" | "redirect" | "deleted" | "refused" | "unanswered" | "notFound";
 
 export function routeSessionOutcome(state: {
   /** A row for the route is on screen (listed, looked up, or held through a refetch). */
@@ -114,18 +117,22 @@ export function routeSessionOutcome(state: {
   /** The route names a Session nobody has answered for yet. */
   pending: boolean;
   routeSessionId: string | null;
-  /** The Session was deleted from this page. */
-  deletedHere: boolean;
+  /** This window knows that the Session was deleted, whoever did it. */
+  deleted: boolean;
   /** The direct lookup answered 404: no such Session, or none this user may see. */
   missing: boolean;
+  /** The conversation was on screen under this route before it went. */
+  wasOpen?: boolean;
+  /** The direct lookup failed without an answer about the Session. */
+  unanswered?: boolean;
   /** The machine holding the Session will not show it to this server: said in place. */
   refused?: boolean;
 }): RouteSessionOutcome {
   if (state.shown) return "show";
+  if (state.routeSessionId === null) return "redirect";
+  if (state.deleted) return "deleted";
   if (state.pending) return "wait";
-  if (state.refused === true && state.routeSessionId !== null && !state.deletedHere) {
-    return "refused";
-  }
-  if (state.routeSessionId === null || state.deletedHere || !state.missing) return "redirect";
-  return "notFound";
+  if (state.refused === true) return "refused";
+  if (state.missing) return state.wasOpen === true ? "deleted" : "notFound";
+  return state.unanswered === true ? "unanswered" : "redirect";
 }

@@ -21,6 +21,7 @@ import {
   hasUnsentDraft,
 } from "../chat";
 import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
+import { AFTER_DELETE, leaveSession, pathAfterDelete } from "../lib/leaving-session";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
 
 /** Consecutive live main statements 116..122, called once in original hook order. */
@@ -89,6 +90,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
     if (!deletingSession) return;
     setDeletingBusy(true);
     const target = deletingSession;
+    const stay = activeSessionId === target.sessionId ? leaveSession(target.sessionId) : undefined;
     try {
       const answer = await api.deleteSession(target.sessionId);
       // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
@@ -115,17 +117,12 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       setDeletingSession(null);
       // Deleted, and what it left on disk (if anything) is named for a person to remove.
       showDeletionLeftovers("session", answer);
-      // The deleted session was the one open: jump to this Agent's next conversation, otherwise
-      // fall back to the chat home page. Only a conversation of this list is auto-opened —
-      // never an archived one (filed away — landing there would look like the chat vanished
-      // into thin air), the rule latestConversation follows.
+      // The deleted conversation was the one open: on to the next one.
       if (activeSessionId === target.sessionId) {
-        const rest = (byAgent.get(target.agentId) ?? []).filter(
-          (s) => s.sessionId !== target.sessionId,
-        );
-        navigate(rest[0] ? `/chat/${rest[0].sessionId}` : "/chat");
+        navigate(pathAfterDelete([...byAgent.values()].flat(), target), { state: AFTER_DELETE });
       }
     } catch (e) {
+      stay?.();
       toastApiError(e);
     } finally {
       setDeletingBusy(false);

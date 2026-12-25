@@ -5275,6 +5275,10 @@ export const zh = {
     /** The routed conversation does not exist (a stale link, or deleted elsewhere): said in place, never swapped for another conversation. */
     sessionNotFound: "会话不存在或已被删除",
     sessionNotFoundHint: "这个链接指向的会话已经不在了，或者你没有访问它的权限。",
+    /** The open conversation has gone: what its page says, over what was typed in it and not sent. */
+    sessionDeleted: "这个对话已被删除",
+    typedBefore: "你写好但没有发送的内容",
+    newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
     historyLoadFailed: "历史消息加载失败",
     /**
