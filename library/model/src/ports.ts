@@ -93,6 +93,8 @@ export interface ModelRouteSessions {
 
 /** The Project's model config, as the routes read and write it (`ProjectConfigStore`). */
 export interface ModelRouteConfigStore {
+  /** The Project's config table as stored, compared around a write; a store without it counts every write as one the runtimes must follow. */
+  readRaw?(projectId: string): Promise<Record<string, unknown>>;
   getModels(projectId: string): Promise<ModelsResponse>;
   updateModels(projectId: string, req: ModelsUpdateRequest): Promise<ModelsResponse>;
   setProviderConnection(

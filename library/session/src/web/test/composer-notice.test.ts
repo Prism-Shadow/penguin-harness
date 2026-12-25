@@ -140,6 +140,16 @@ describe("the composer's attention notice", () => {
     const roomy = { contextWindow: 1_000_000, compactionLimit: 256_000 };
     expect(noticeFor(m, new Set())).toBeNull();
     expect(noticeFor(m, new Set(), roomy)).toBeNull();
+    expect(
+      composerNotice({
+        sessionId: "s1",
+        model: MODEL,
+        refusalHandoff: null,
+        contextWindow: 32_768,
+        compactionLimit: null,
+        dismissed: new Set(),
+      }),
+    ).toBeNull();
     const dismissed = new Set<string>();
     const raised = noticeFor(m, dismissed, SMALL_WINDOW)!;
     expect(raised).toMatchObject({ kind: "window" });

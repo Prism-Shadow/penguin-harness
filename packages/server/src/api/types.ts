@@ -120,6 +120,8 @@ import type {
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core/interfaces";
+import type { CompactionThresholdMode } from "@prismshadow/penguin-core/context-limits";
+export type { CompactionThresholdMode };
 // Build/harness identity is not an interface contract — it ships from the barrel (core's version-info.ts).
 import type { HarnessInfo, VersionReport, HarnessHistory } from "@prismshadow/penguin-core";
 import type { IfacesDiff } from "@prismshadow/penguin-hmr";

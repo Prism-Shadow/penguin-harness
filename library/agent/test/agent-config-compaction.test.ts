@@ -149,4 +149,34 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
       handoff_note: DEFAULT_COMPACTION_HANDOFF_NOTE,
     });
   });
+
+  it("Given a newly created Agent, When maxContextLength is set, omitted, refused or cleared with null, Then system_config.yaml holds the owner's value or none, comments kept", async () => {
+    const alice = world.client("alice");
+    expect((await read()).config.compaction?.maxContextLength).toBeUndefined();
+    expect(await storedCompaction()).not.toHaveProperty("max_context_length");
+
+    const rawBefore = await fs.readFile(configFile(), "utf8");
+    await fs.writeFile(configFile(), `# keep this comment\n${rawBefore}`, "utf8");
+    for (const compaction of [{ maxContextLength: 600_000 }, { mode: "discard" }]) {
+      expect((await alice.put(configUrl(), { config: { compaction } })).status).toBe(200);
+    }
+    expect((await read()).config.compaction?.maxContextLength).toBe(600_000);
+
+    const snapshot = await fs.readFile(configFile(), "utf8");
+    for (const bad of [0, -2, 1.5, 1e21, "auto"]) {
+      const res = await alice.put(configUrl(), {
+        config: { compaction: { maxContextLength: bad } },
+      });
+      expect(res.status, `maxContextLength=${String(bad)}`).toBe(400);
+    }
+    expect(await fs.readFile(configFile(), "utf8")).toBe(snapshot);
+
+    const cleared = await alice.put(configUrl(), {
+      config: { compaction: { maxContextLength: null } },
+    });
+    expect(cleared.status, await cleared.clone().text()).toBe(200);
+    expect((await read()).config.compaction?.maxContextLength).toBeUndefined();
+    expect(await fs.readFile(configFile(), "utf8")).toContain("# keep this comment");
+    expect(await storedCompaction()).not.toHaveProperty("max_context_length");
+  });
 });

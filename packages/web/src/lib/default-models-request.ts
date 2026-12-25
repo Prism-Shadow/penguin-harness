@@ -46,3 +46,23 @@ export function onModelsChanged(fn: (projectId: string) => void): () => void {
   window.addEventListener(MODELS_CHANGED, listener);
   return () => window.removeEventListener(MODELS_CHANGED, listener);
 }
+
+/**
+ * Calls `fn` whenever the models a page holds for a Project may be out of date: with true when
+ * they are known to have changed (in this window, or as the server's `credentials_updated`
+ * says), with false when the window is focused again after another one may have edited them.
+ */
+export function onModelsStale(projectId: string, fn: (changed: boolean) => void): () => void {
+  const changed = () => fn(true);
+  const focused = () => fn(false);
+  const stopModelsChanged = onModelsChanged((id) => {
+    if (id === projectId) changed();
+  });
+  window.addEventListener("penguin-credentials-updated", changed);
+  window.addEventListener("focus", focused);
+  return () => {
+    stopModelsChanged();
+    window.removeEventListener("penguin-credentials-updated", changed);
+    window.removeEventListener("focus", focused);
+  };
+}

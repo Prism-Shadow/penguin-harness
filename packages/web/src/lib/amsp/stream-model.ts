@@ -89,9 +89,11 @@ import {
   addLlmDuration,
   addToolExecution,
   beginCompaction,
+  beginMainRequest,
   commitPendingCompaction,
   createTaskStatsTracker,
   endCompaction,
+  endMainRequest,
   endTask,
   resetTaskCounters,
   seedPriorStats,
@@ -2255,6 +2257,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       if (waiting) waiting.retrying = true;
       // Record this Request's start (for output TPS timing); compaction requests aren't timed.
       if (!model.stats.compactionActive) {
+        beginMainRequest(model.stats);
         model.openRequestBeginMs = tsMs ?? null;
         model.openRequestFirstItemId = model.nextItemId;
         model.replyFirstItemId = model.nextItemId;
@@ -2285,6 +2288,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       }
       model.openRequestBeginMs = null;
       model.openApprovalWaitMs = 0;
+      endMainRequest(model.stats, p.status === "completed");
       // The Request is over: its texts learn whether it completed (the fork point needs a
       // completed one), and a call it cut short will never run.
       markRequestTexts(model, p.status === "completed");

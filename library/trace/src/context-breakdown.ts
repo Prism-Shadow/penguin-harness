@@ -23,15 +23,15 @@
 import os from "node:os";
 import path from "node:path";
 import {
-  DEFAULT_MAX_CONTEXT_LENGTH,
   approximateMessagesTokens,
   approximateTokens,
   closingCompaction,
-  effectiveMaxContextLength,
   pendingModel,
+  resolveCompactionThreshold,
 } from "@prismshadow/penguin-core";
 import type {
   AmspRecord,
+  ResolvedCompactionThreshold,
   SessionMetaPayload,
   ToolCallOutputPayload,
   ToolCallPayload,
@@ -251,24 +251,26 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
 }
 
 /**
- * Where compaction will fire for a Session, in tokens of occupancy — the Agent's configured
- * `compaction.max_context_length` (its seeded default when unset) capped by what the model's
- * context window leaves room for, which is the same derivation the Agent applies when it builds a
- * Session's compaction settings.
+ * Where compaction will fire for a Session, in tokens of occupancy, together with whether that
+ * threshold is automatic, manually configured, or disabled.
  *
- * Null means "nothing to mark on a gauge that runs to the window": compaction switched off
- * (`<= 0`), or a threshold at or past the window itself — which is what an implausibly small
- * `context_window` produces, since the derivation then reasons from the assumed default window
- * instead of the configured one.
+ * Delegates directly to core's {@link resolveCompactionThreshold}, using the same `4,096`
+ * usable-window floor (`128,000` fallback) and automatic cap as the Agent runtime.
+ */
+export function compactionThresholdInfoFor(
+  configured: number | null | undefined,
+  contextWindow: number | undefined,
+): ResolvedCompactionThreshold {
+  return resolveCompactionThreshold(configured, contextWindow);
+}
+
+/**
+ * Occupancy threshold (tokens) at which compaction fires for a Session, or `null` when
+ * compaction is disabled (`<= 0`).
  */
 export function compactionThresholdFor(
-  configured: number | undefined,
+  configured: number | null | undefined,
   contextWindow: number | undefined,
 ): number | null {
-  const threshold = effectiveMaxContextLength(
-    configured ?? DEFAULT_MAX_CONTEXT_LENGTH,
-    contextWindow,
-  );
-  if (threshold <= 0) return null;
-  return contextWindow !== undefined && threshold >= contextWindow ? null : threshold;
+  return compactionThresholdInfoFor(configured, contextWindow).threshold;
 }

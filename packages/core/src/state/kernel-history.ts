@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
  * change without it moving. (The reverse — moving it with no default change — is inert rather
  * than an error: nothing is keyed by version, so there is no table to fall out of sync with.)
  */
-export const KERNEL_VERSION = "2026-12-18";
+export const KERNEL_VERSION = "2026-12-25";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -264,7 +264,7 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  * - `2026-12-10` — the seeded `model.max_tokens` rose from 32000 to 128000, with the
  *   model's own output limit and the (assumed) window as its per-request clamps (issue #2122).
  *   The runtime tab moved.
- * - `2026-12-18` (current) — long work goes to the background: `# Tool use` gains the rule
+ * - `2026-12-18` — long work goes to the background: `# Tool use` gains the rule
  *   that anything likely to take more than a minute or two starts with `run_in_background`,
  *   the agent keeps working or answers the user instead of polling to wait, ends the turn with
  *   a status when only waiting is left (a subagent waits for its own background work instead),
@@ -280,10 +280,13 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  *   the same day reused the version: `# Tool use` points at `penguin session subagents` to see
  *   which subagents are still running, and the first 2026-12-18 prompt hash joined the
  *   superseded list so agents created on it advance.
+ * - `2026-12-25` (current) — new Agents omit `compaction.max_context_length` so each Session
+ *   derives its compaction threshold automatically from its active model's window. The runtime
+ *   tab moved.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
   prompt: "c6612a40e89b1ee04c0c7bf642f29c29e2c4833176af34ac6136d1ca8b1f3740",
-  runtime: "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045",
+  runtime: "92c6b8547f37e2adcf19e3a138e3053ee22a51aba8d23f05dccae29e970bada4",
   tools: "8b84950d95905f162cb9cd8c2829710954a920184db618b92eb337eba0a7a98d",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
   memory: "a9614cd7bd07f576edbcfc311c32c2fa40a57807a26e069a90c3e526dac272b6",
@@ -324,6 +327,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "83cffc520d74ff6b307a1371b8e770a1986436ef0632e9f5146fec1a3dc67134", // the compaction prompt before hand-off files and harness-counted rounds, no `max_rounds`
     "25fc6f157b7de4999b70efe3419eff984a7c4c1a650ecd8c140d51d7fea8788f", // dev builds only: `max_rounds` and hand-off files, before `reminder` and `handoff_note`
     "ea473894e946ef747bcf43b7d1fe4167a1e0007f5d71bd1dc9659ce41393d692", // model.max_tokens was 128000, before the return to 32000
+    "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045", // compaction.max_context_length was seeded at 256000, before the automatic threshold
   ],
   tools: [
     "238440586ad2e075bde04948cf8dc9876301da538aafeb8926cd9c6a5738081b", // before run_subagent's `thinking_level` (#306)

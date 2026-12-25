@@ -11,6 +11,7 @@ import {
   configuredCompactionLimit,
   humanizeTokens,
   toastApiError,
+  type ConfiguredCompactionLimit,
 } from "@prismshadow/penguin-web/internal";
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 
@@ -54,7 +55,9 @@ export function useAgentConfig(
   // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
   // the ring falls back to the model window and the notice stays down).
   const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
+  const [compactionLimit, setCompactionLimit] = useState<ConfiguredCompactionLimit | undefined>(
+    undefined,
+  );
   // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
@@ -98,7 +101,7 @@ export function useAgentConfig(
    * the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number): Promise<void> => {
+    async (maxContextLength: number | null): Promise<void> => {
       if (!projectId || !selectedAgentId) return;
       try {
         await api.putAgentConfig(
@@ -113,7 +116,11 @@ export function useAgentConfig(
       }
       setCompactionLimit(configuredCompactionLimit(maxContextLength));
       agentConfigRefresher.current?.refresh(true);
-      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
+      toastSuccess(
+        maxContextLength === null
+          ? S.chat.contextThresholdSavedAuto
+          : S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)),
+      );
     },
     [projectId, selectedAgentId, selectedAgentMachine],
   );

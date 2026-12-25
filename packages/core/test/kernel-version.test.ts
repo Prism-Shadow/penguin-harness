@@ -330,10 +330,53 @@ describe("applyKernelUpdate", () => {
     expect(written.compaction?.handoff_note).toBeUndefined();
   });
 
+  it("Given an untouched runtime tab seeded with 256000 or 128000, When Update kernel runs, Then max_context_length is removed; When edited, the manual threshold stays", async () => {
+    for (const [stamp, seededThreshold] of [
+      ["2026-11-28", 256000],
+      ["2026-08-11", 128000],
+    ] as const) {
+      const untouched = mutableConfig(defaultSystemConfig());
+      untouched.kernel_version = stamp;
+      if (seededThreshold === 256000) {
+        untouched.compaction = {
+          max_context_length: 256000,
+          ...defaultSystemConfig().compaction,
+        };
+      } else {
+        Object.assign(untouched, structuredClone(PRE_HANDOFF_RUNTIME_TAB));
+        (untouched.compaction as Record<string, unknown>).max_context_length = 128000;
+        (untouched.model as Record<string, unknown>).timeoutMs = 120000;
+      }
+      expect(KERNEL_SUPERSEDED_TAB_HASHES.runtime).toContain(kernelTabHash(untouched, "runtime"));
+      await seedConfig(untouched);
+      const advanced = await update();
+      expect(advanced).toEqual({
+        advanced: ["runtime"],
+        kept: [],
+        kernelVersion: KERNEL_VERSION,
+      });
+      expect((await readConfig()).compaction?.max_context_length).toBeUndefined();
+
+      // Edited runtime tab carrying the same 256000 / 128000 value is kept whole as manual.
+      const edited = structuredClone(untouched);
+      edited.max_turns = 25;
+      await seedConfig(edited);
+      const kept = await update();
+      expect(kept).toEqual({
+        advanced: [],
+        kept: ["runtime"],
+        kernelVersion: KERNEL_VERSION,
+      });
+      expect((await readConfig()).compaction?.max_context_length).toBe(seededThreshold);
+    }
+  });
+
   it("applies the 32000 ceiling on explicit kernel update and preserves custom budgets", async () => {
     const untouched = mutableConfig(defaultSystemConfig());
     untouched.kernel_version = "2026-12-10";
     (untouched.model as Record<string, unknown>).max_tokens = 128000;
+    // Agents of that generation were seeded with the threshold too.
+    untouched.compaction = { max_context_length: 256000, ...defaultSystemConfig().compaction };
     await seedConfig(untouched);
     expect((await readConfig()).model?.max_tokens).toBe(128000);
 

@@ -3,6 +3,7 @@
  * Re-exported by `@prismshadow/penguin-server/api` and consumed by `library/platform` and `packages/web`.
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { CompactionThresholdMode } from "@prismshadow/penguin-core/context-limits";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
@@ -66,12 +67,20 @@ export interface TracePosition {
 /** `GET /api/sessions/:id/context`: the message-derived composition plus where compaction will fire. */
 export interface SessionContextResponse extends SessionContextParts {
   /**
-   * Occupancy (tokens) at which this Session's next Request triggers context compaction: the
-   * Agent's configured `compaction.max_context_length`, capped by what the model's context window
-   * leaves room for. Null when compaction is disabled, when the Agent's config could not be read,
-   * or when the derived threshold is not below the window — nothing to mark inside the gauge.
+   * Occupancy (tokens) at which this Session's next Request triggers context compaction: derived
+   * automatically from the active model's `context_window` when `compaction.max_context_length`
+   * is unset, or the Agent's manual threshold capped by what the
+   * model's window leaves room for. Null when compaction is disabled (`<= 0`) or when the Agent's
+   * config could not be read.
    */
   compactionThreshold: number | null;
+  /**
+   * How `compactionThreshold` was resolved: `"automatic"` when `compaction.max_context_length` is
+   * unset, `"manual"` when a positive threshold is configured, `"disabled"` when `<= 0`, or `null`
+   * when the Agent's config could not be read. Optional for backward compatibility with older
+   * servers or test fixtures.
+   */
+  compactionThresholdMode?: CompactionThresholdMode | null;
 }
 
 /**

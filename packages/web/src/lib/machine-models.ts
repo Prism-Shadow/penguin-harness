@@ -14,9 +14,10 @@
  * the page lives, so going back and forth between a local and a machine workspace does not blank
  * the picker. Nothing is written to storage: the answer carries the groups' masked keys.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
+import { onModelsStale } from "./default-models-request";
 import { machineLink } from "./machine-link";
 import { useMachines } from "../state/machines";
 
@@ -37,24 +38,38 @@ export function useMachineModels(
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   const key = projectId === null || machineId === null ? null : keyOf(projectId, machineId);
   const [latest, setLatest] = useState<{ key: string; models: ModelsResponse } | null>(null);
+  const shown =
+    key === null ? null : latest?.key === key ? latest.models : (answered.get(key) ?? null);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
 
   useEffect(() => {
     if (key === null || projectId === null || machineId === null || link !== "connected") return;
     let cancelled = false;
-    api.getModels(projectId, machineId).then(
-      (models) => {
-        answered.set(key, models);
-        if (!cancelled) setLatest({ key, models });
-      },
-      // A failed read leaves the last answer on offer: the Agent picker beside it says what is
-      // the matter with the machine, in the machine's own words.
-      () => undefined,
-    );
+    let reads = 0;
+    // The listeners start the read themselves, and an answer equal to the one shown is
+    // dropped: a window focus renders nothing unless the models moved.
+    const read = () => {
+      const mine = ++reads;
+      api.getModels(projectId, machineId).then(
+        (models) => {
+          if (mine !== reads) return;
+          answered.set(key, models);
+          if (cancelled || JSON.stringify(shownRef.current) === JSON.stringify(models)) return;
+          setLatest({ key, models });
+        },
+        // A failed read leaves the last answer on offer: the Agent picker beside it says what is
+        // the matter with the machine, in the machine's own words.
+        () => undefined,
+      );
+    };
+    read();
+    const stop = onModelsStale(projectId, read);
     return () => {
       cancelled = true;
+      stop();
     };
   }, [key, projectId, machineId, link]);
 
-  if (key === null) return null;
-  return latest?.key === key ? latest.models : (answered.get(key) ?? null);
+  return shown;
 }

@@ -1031,6 +1031,7 @@ export class ContextEngine {
     // Whether this attempt reported its usage: a completed request does, and so does one cut
     // off at its output cap.
     let reportedUsage = false;
+    let requestTotal = 0;
     // Which partial kinds of a compaction's request carried content.
     const partials = { text: false, thinking: false };
     let stream: AsyncGenerator<AmspRecord, LLMOutcome> | undefined;
@@ -1050,8 +1051,12 @@ export class ContextEngine {
         reply.receivedContent = true;
         // Usage is stamped with the Session series before the record goes anywhere. Every
         // attempt's usage rides the stream: a failed attempt burns real tokens (issue #170).
-        const usage = this.stampTokenUsage(record);
-        reportedUsage ||= usage;
+        const usageTotal = this.stampTokenUsage(record);
+        const usage = usageTotal !== null;
+        if (usage) {
+          reportedUsage = true;
+          requestTotal = usageTotal;
+        }
         // (2) Of a compaction's request only part rides the stream; all of it is written.
         if (!plan.inCompaction || usage || ridesCompactionStream(record, partials)) {
           calls.out.push(record);
@@ -1081,6 +1086,7 @@ export class ContextEngine {
     // (1) A turn counts once its request commits and reported usage; a compaction's request
     // is no turn. With a turn completed, the text the context opened with is history.
     if (!plan.inCompaction && reportedUsage && outcome.status === "completed") {
+      if (requestTotal > 0) this.lastRequestTotal = requestTotal;
       this.sessionTurns += 1;
       this.opening = null;
     }
@@ -1213,20 +1219,19 @@ export class ContextEngine {
   }
 
   /**
-   * Records context usage from a `token_usage` event and stamps the Session series onto it;
-   * returns whether `record` is one. The engine is the single author of `token_usage.session`:
-   * the LLM reports per-request counts only.
+   * Stamps the Session series onto a `token_usage` event; returns the request's token total, or
+   * `null` when `record` is no such event. The engine is the single author of
+   * `token_usage.session`: the LLM reports per-request counts only. The total becomes the
+   * context's occupancy once its request has completed (see `streamReply`).
    */
-  private stampTokenUsage(record: AmspRecord): boolean {
-    if (record.type !== "event_msg") return false;
+  private stampTokenUsage(record: AmspRecord): number | null {
+    if (record.type !== "event_msg") return null;
     const payload = record.payload as Partial<TokenUsagePayload>;
-    if (payload.type !== "token_usage") return false;
-    if (payload.request) {
-      this.lastRequestTotal = payload.request.total;
-      this.sessionTokens = addTokenCounts(this.sessionTokens, payload.request);
-      payload.session = this.sessionTokens;
-    }
-    return true;
+    if (payload.type !== "token_usage") return null;
+    if (!payload.request) return 0;
+    this.sessionTokens = addTokenCounts(this.sessionTokens, payload.request);
+    payload.session = this.sessionTokens;
+    return payload.request.total;
   }
 
   // -------------------------------------------------------------------------

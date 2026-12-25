@@ -45,6 +45,7 @@ export { readImageReference } from "./image-references.js";
 export {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_CONTEXT_LENGTH,
+  MIN_USABLE_CONTEXT_WINDOW,
   OUTPUT_SAFETY_MARGIN,
   MIN_OUTPUT_TOKENS,
   COMPACTION_RESERVE_MIN,
@@ -54,8 +55,10 @@ export {
   approximateTokens,
   approximateMessagesTokens,
   effectiveMaxOutputTokens,
+  resolveCompactionThreshold,
   effectiveMaxContextLength,
 } from "./context-limits.js";
+export type { CompactionThresholdMode, ResolvedCompactionThreshold } from "./context-limits.js";
 export {
   acceptsChatAudio,
   modelClientFor,
