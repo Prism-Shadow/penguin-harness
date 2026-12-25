@@ -383,9 +383,9 @@ function KeyRow({
         <ItemTitle className="font-normal">{record.name}</ItemTitle>
         <ItemDescription>
           <span className="font-mono">{record.prefix}…</span>
-          {" · "}
+          {S.common.listSeparator}
           <KeyDay at={record.createdAt} say={S.agent.apiKeyCreated} locale={locale} />
-          {" · "}
+          {S.common.listSeparator}
           {record.lastUsedAt === null ? (
             S.agent.apiKeyNever
           ) : (
