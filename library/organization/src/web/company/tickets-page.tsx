@@ -4,8 +4,8 @@
  * - A card is one button that opens the ticket's sheet, which the shell's one host renders. It says
  *   its title, what holds it up, the ticket it hangs from, whose it is and by when. What needs a hand
  *   stands first in its column.
- * - The row above picks out the blocked, the overdue and those that wait for the reader. A choice
- *   that shows nothing is left out.
+ * - The row above picks out the blocked, the overdue and those that wait for the reader. All four
+ *   are always there, also while the tickets load; one that holds nothing can't be chosen.
  * - A card moves by dragging (the kit's useDrag), from its right-click menu, or by the column in the
  *   sheet's head. The move is drawn at once and can be undone (ticket-move.ts); only a refusal asks
  *   for its reason first.
@@ -384,13 +384,10 @@ export function TicketsPage() {
   const narrowed = show !== "all" || query.trim() !== "";
   const totals = board === null ? null : showCounts(board, { me, todayKey });
   // Nobody has filed anything yet: one sentence and the button, instead of five titles over nothing.
-  const none = totals !== null && totals.all === 0;
-  // Only the choices that show something; one that did stays until the page is left, so that the
-  // row does not move under the pointer when its last ticket is dealt with.
-  const [seen, setSeen] = useState<readonly TicketShow[]>([]);
-  const fresh = TICKET_SHOWS.filter((s) => (totals?.[s] ?? 0) > 0 && !seen.includes(s));
-  if (fresh.length > 0) setSeen([...seen, ...fresh]);
-  const asks = none ? [] : TICKET_SHOWS.filter((s) => s === show || seen.includes(s));
+  // The organization's summary knows it before the tickets are here, so that no columns are drawn
+  // first and taken away again; until one of the two is here, neither is drawn.
+  const none = totals !== null ? totals.all === 0 : org?.ticketCount === 0;
+  const known = board !== null || org !== null || failed !== null;
   const noneMatch =
     !none &&
     narrowed &&
@@ -399,10 +396,10 @@ export function TicketsPage() {
     columns.every((c) => c.tickets.length === 0);
   const invalids = board === null ? [] : invalidTickets(board);
   // Another choice of what to show swaps every column's cards (or the one Empty) at once: the
-  // board's box stays and fades the new board in, as it does when the skeleton gives way. The search
+  // box under the choices stays and fades the new board in, as it does when the skeleton gives way. The search
   // filters as it is typed, so it is not a swap and does not fade.
   const boardBox = useRef<HTMLDivElement>(null);
-  useSwapFade(boardBox, `${show}:${board === null ? "loading" : "ready"}`);
+  useSwapFade(boardBox, none ? "none" : `${show}:${board === null ? "loading" : "ready"}`);
 
   return (
     <OrgPage
@@ -410,7 +407,7 @@ export function TicketsPage() {
       wide
       fill
       actions={
-        none ? undefined : (
+        none || !known ? undefined : (
           <>
             <SearchInput
               size="sm"
@@ -427,7 +424,7 @@ export function TicketsPage() {
         )
       }
     >
-      <div ref={boardBox} className="flex h-full flex-col gap-4">
+      <div className="flex h-full flex-col gap-4">
         {failed !== null && (
           <ReadFailed
             title={
@@ -443,7 +440,9 @@ export function TicketsPage() {
           />
         )}
 
-        {asks.length > 1 && (
+        {/* In place before the tickets are, each number's room kept: the columns under it never move.
+            A choice that holds nothing says no number and can't be chosen. */}
+        {known && !none && (
           <Segmented
             size="sm"
             aria-label={S.company.tickets.show}
@@ -451,184 +450,188 @@ export function TicketsPage() {
             onValueChange={(next) => choose(next as TicketShow)}
             className="shrink-0 self-start"
           >
-            {asks.map((s) => (
-              <SegmentedItem key={s} value={s}>
+            {TICKET_SHOWS.map((s) => (
+              <SegmentedItem key={s} value={s} disabled={totals?.[s] === 0 && s !== show}>
                 {S.company.tickets.shows[s]}
-                <span className="text-muted-foreground tabular-nums">{totals?.[s] ?? ""}</span>
+                <span className="min-w-4 text-start text-muted-foreground tabular-nums">
+                  {totals?.[s] || ""}
+                </span>
               </SegmentedItem>
             ))}
           </Segmented>
         )}
 
-        {none && (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>{S.company.tickets.empty}</EmptyTitle>
-              <EmptyDescription>{S.company.tickets.emptyHint}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <PlusIcon />
-                {S.company.tickets.create}
-              </Button>
-            </EmptyContent>
-          </Empty>
-        )}
+        <div ref={boardBox} className="flex min-h-0 flex-1 flex-col gap-4">
+          {none && (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{S.company.tickets.empty}</EmptyTitle>
+                <EmptyDescription>{S.company.tickets.emptyHint}</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  <PlusIcon />
+                  {S.company.tickets.create}
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )}
 
-        {noneMatch && (
-          <Empty>
-            <EmptyHeader>
-              <EmptyTitle>
-                {query.trim() !== ""
-                  ? S.company.tickets.noMatchFor(query.trim())
-                  : S.company.tickets.noneShown[show]}
-              </EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setQuery("");
-                  if (show !== "all") choose("all");
+          {noneMatch && (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>
+                  {query.trim() !== ""
+                    ? S.company.tickets.noMatchFor(query.trim())
+                    : S.company.tickets.noneShown[show]}
+                </EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("");
+                    if (show !== "all") choose("all");
+                  }}
+                >
+                  {query.trim() !== "" ? S.company.tickets.clearSearch : S.company.tickets.showAll}
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )}
+
+          {/* The board scrolls sideways out to the page's edges, and each column by itself. */}
+          <PageFrameBleed
+            ref={drag.areaRef}
+            {...drag.props}
+            aria-label={S.company.tickets.boardLabel}
+            className={cn("min-h-0 flex-1", (noneMatch || none || !known) && "hidden")}
+          >
+            <ContextMenu>
+              <ContextMenuTrigger
+                render={<Board />}
+                // One menu for the board, about the card it was asked on; none off a card. A finger's
+                // long press lifts the card, so the menu does not listen for it.
+                onContextMenuCapture={(e) => {
+                  const at = ticketOf((e.target as Element).closest("[data-ticket-card]"));
+                  if (at === undefined || lifted !== null) e.stopPropagation();
+                  else setMenuOf(at);
                 }}
+                onTouchStartCapture={(e) => e.stopPropagation()}
               >
-                {query.trim() !== "" ? S.company.tickets.clearSearch : S.company.tickets.showAll}
-              </Button>
-            </EmptyContent>
-          </Empty>
-        )}
+                {TICKET_COLUMNS.map((status) => {
+                  const column = columns?.find((c) => c.status === status);
+                  const tickets = column?.tickets;
+                  const shown =
+                    column === undefined
+                      ? []
+                      : narrowed || whole.includes(status)
+                        ? column.tickets
+                        : firstOf(column);
+                  const label = S.company.tickets.columns[status] ?? status;
+                  const can = lifted !== null && canMove(lifted.status, status);
+                  return (
+                    <BoardColumn
+                      key={status}
+                      aria-label={tickets === undefined ? label : `${label}, ${tickets.length}`}
+                      aria-busy={tickets === undefined}
+                      empty={tickets?.length === 0}
+                      {...(can ? { drop: dropOver === status ? "over" : "can" } : {})}
+                      data-ticket-column={status}
+                    >
+                      <BoardColumnHeader>
+                        <BoardColumnTitle>{label}</BoardColumnTitle>
+                        <BoardColumnCount>{tickets?.length}</BoardColumnCount>
+                      </BoardColumnHeader>
+                      {tickets === undefined
+                        ? failed === null && (
+                            <BoardColumnContent>
+                              <Skeleton className="h-20" />
+                              <Skeleton className="h-20" />
+                            </BoardColumnContent>
+                          )
+                        : tickets.length > 0 && (
+                            <BoardColumnContent>
+                              {shown.map(ticketCard)}
+                              {shown.length < tickets.length && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setWhole((was) => [...was, status])}
+                                >
+                                  {S.company.tickets.allClosed(tickets.length)}
+                                </Button>
+                              )}
+                            </BoardColumnContent>
+                          )}
+                    </BoardColumn>
+                  );
+                })}
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                {menuOf !== null && (
+                  <>
+                    <ContextMenuItem onClick={() => openTicket(menuOf.ticketId)}>
+                      {S.company.tickets.open}
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      <ContextMenuLabel>{S.company.tickets.moveTo}</ContextMenuLabel>
+                      {TICKET_COLUMNS.filter((to) => canMove(menuOf.status, to)).map((to) => (
+                        <ContextMenuItem key={to} onClick={() => askMove(menuOf, to)}>
+                          {S.company.tickets.columns[to] ?? to}
+                        </ContextMenuItem>
+                      ))}
+                    </ContextMenuGroup>
+                  </>
+                )}
+              </ContextMenuContent>
+            </ContextMenu>
+          </PageFrameBleed>
 
-        {/* The board scrolls sideways out to the page's edges, and each column by itself. */}
-        <PageFrameBleed
-          ref={drag.areaRef}
-          {...drag.props}
-          aria-label={S.company.tickets.boardLabel}
-          className={cn("min-h-0 flex-1", (noneMatch || none) && "hidden")}
-        >
-          <ContextMenu>
-            <ContextMenuTrigger
-              render={<Board />}
-              // One menu for the board, about the card it was asked on; none off a card. A finger's
-              // long press lifts the card, so the menu does not listen for it.
-              onContextMenuCapture={(e) => {
-                const at = ticketOf((e.target as Element).closest("[data-ticket-card]"));
-                if (at === undefined || lifted !== null) e.stopPropagation();
-                else setMenuOf(at);
-              }}
-              onTouchStartCapture={(e) => e.stopPropagation()}
-            >
-              {TICKET_COLUMNS.map((status) => {
-                const column = columns?.find((c) => c.status === status);
-                const tickets = column?.tickets;
-                const shown =
-                  column === undefined
-                    ? []
-                    : narrowed || whole.includes(status)
-                      ? column.tickets
-                      : firstOf(column);
-                const label = S.company.tickets.columns[status] ?? status;
-                const can = lifted !== null && canMove(lifted.status, status);
-                return (
-                  <BoardColumn
-                    key={status}
-                    aria-label={tickets === undefined ? label : `${label}, ${tickets.length}`}
-                    aria-busy={tickets === undefined}
-                    empty={tickets?.length === 0}
-                    {...(can ? { drop: dropOver === status ? "over" : "can" } : {})}
-                    data-ticket-column={status}
-                  >
-                    <BoardColumnHeader>
-                      <BoardColumnTitle>{label}</BoardColumnTitle>
-                      <BoardColumnCount>{tickets?.length}</BoardColumnCount>
-                    </BoardColumnHeader>
-                    {tickets === undefined
-                      ? failed === null && (
-                          <BoardColumnContent>
-                            <Skeleton className="h-20" />
-                            <Skeleton className="h-20" />
-                          </BoardColumnContent>
-                        )
-                      : tickets.length > 0 && (
-                          <BoardColumnContent>
-                            {shown.map(ticketCard)}
-                            {shown.length < tickets.length && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setWhole((was) => [...was, status])}
-                              >
-                                {S.company.tickets.allClosed(tickets.length)}
-                              </Button>
-                            )}
-                          </BoardColumnContent>
-                        )}
-                  </BoardColumn>
-                );
-              })}
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              {menuOf !== null && (
-                <>
-                  <ContextMenuItem onClick={() => openTicket(menuOf.ticketId)}>
-                    {S.company.tickets.open}
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuGroup>
-                    <ContextMenuLabel>{S.company.tickets.moveTo}</ContextMenuLabel>
-                    {TICKET_COLUMNS.filter((to) => canMove(menuOf.status, to)).map((to) => (
-                      <ContextMenuItem key={to} onClick={() => askMove(menuOf, to)}>
-                        {S.company.tickets.columns[to] ?? to}
-                      </ContextMenuItem>
-                    ))}
-                  </ContextMenuGroup>
-                </>
-              )}
-            </ContextMenuContent>
-          </ContextMenu>
-        </PageFrameBleed>
-
-        {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertTitle>
-              {invalids.length > 0
-                ? S.company.tickets.invalidTickets
-                : S.company.tickets.invalidFiles}
-            </AlertTitle>
-            <AlertDescription>
-              {invalids.length > 0 && (
-                <ul className="flex flex-col gap-1">
-                  {invalids.map((t) => (
-                    <li key={t.ticketId} className="flex items-baseline">
-                      <TitleButton
-                        className="shrink-0 font-mono"
-                        onClick={() => openTicket(t.ticketId)}
-                      >
-                        {t.ticketId}
-                      </TitleButton>
-                      <span className="min-w-0">: {t.invalid}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {board !== null && board.invalidFiles.length > 0 && (
-                <>
-                  {invalids.length > 0 && (
-                    <p className="mt-2 font-medium">{S.company.tickets.invalidFiles}</p>
-                  )}
-                  <ul className="flex flex-col gap-1 font-mono">
-                    {board.invalidFiles.map((f) => (
-                      <li key={f.path}>
-                        {f.path}: {f.error}
+          {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertTitle>
+                {invalids.length > 0
+                  ? S.company.tickets.invalidTickets
+                  : S.company.tickets.invalidFiles}
+              </AlertTitle>
+              <AlertDescription>
+                {invalids.length > 0 && (
+                  <ul className="flex flex-col gap-1">
+                    {invalids.map((t) => (
+                      <li key={t.ticketId} className="flex items-baseline">
+                        <TitleButton
+                          className="shrink-0 font-mono"
+                          onClick={() => openTicket(t.ticketId)}
+                        >
+                          {t.ticketId}
+                        </TitleButton>
+                        <span className="min-w-0">: {t.invalid}</span>
                       </li>
                     ))}
                   </ul>
-                </>
-              )}
-            </AlertDescription>
-          </Alert>
-        )}
+                )}
+                {board !== null && board.invalidFiles.length > 0 && (
+                  <>
+                    {invalids.length > 0 && (
+                      <p className="mt-2 font-medium">{S.company.tickets.invalidFiles}</p>
+                    )}
+                    <ul className="flex flex-col gap-1 font-mono">
+                      {board.invalidFiles.map((f) => (
+                        <li key={f.path}>
+                          {f.path}: {f.error}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+        </div>
       </div>
 
       {/* The one move that asks something: a refusal carries its reason. */}
