@@ -111,9 +111,10 @@ interface NodeBase {
   kind: NodeKind;
   title: Text;
   /**
-   * For the tile of a capability on the first screen, zh at most 6 characters, en at most 16. On a
-   * capability: the plain word beside a name a newcomer cannot guess. On a part: its name in a word;
-   * a tile shows the parts that have one, in the order they are written, and no others.
+   * For the tile of a capability on the first screen; at most 16 columns, in zh 12 (a Chinese
+   * character takes two). On a capability: the plain word beside a name a newcomer cannot guess,
+   * empty in a language whose name says it. On a part: its name in a word; a tile shows the parts
+   * that have one, in the order they are written, and no others.
    */
   short?: Text;
   /** One plain sentence for a person: zh at most 30 characters, en at most 80. */
