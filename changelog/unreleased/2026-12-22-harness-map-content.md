@@ -12,6 +12,7 @@ The Harness Map has its text, written separately in Chinese and in English.
 ## Details
 
 - The 17 features, in four groups, in words that need no knowledge of programming: what each one does, what you get from it and where to begin. Where it matters, a feature also says what to know before relying on it and how to begin, step by step. Each lists its parts, with the code kept apart.
+- What each of the 17 features consists of: the folders and files written for it, how a person and an Agent use it, and which documents exist for people, for an Agent at work and for a coding agent that changes the product. A document that does not exist is shown as missing.
 - Every library, package, built-in plugin and top-level command, with one line on what it is for.
 - How one Task runs, how the server is updated while it works, and what is in the data folder.
 - Which of the 17 features each command, package, library, file of the data folder and Skill was made for, and which ones serve none.

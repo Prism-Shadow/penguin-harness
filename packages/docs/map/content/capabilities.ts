@@ -1,4 +1,5 @@
 import type { CodeRef, FactRef, MapNodeInput, Text } from "../src/types";
+import { footprints } from "./footprints";
 
 /** Capabilities: what a person can do with it, in four groups, in the order they are shown. */
 
@@ -62,6 +63,7 @@ const capability = (
   line,
   status: "shipped",
   weight: 1,
+  ...footprints[id],
   ...rest,
   facts: [...(rest.facts ?? []), ...routeOf(id)],
 });
@@ -118,7 +120,7 @@ const talk: MapNodeInput[] = [
           "Write what you want done and send it. You can add to it or stop it at any time.",
         ),
       ],
-      wires: ["file:uploads"],
+      wires: ["file:uploads", "skill:agent-development/penguin-orchestration"],
       code: [
         at("library/session/src/web/chat", "对话页面", "The chat page"),
         at(
@@ -475,7 +477,10 @@ const manage: MapNodeInput[] = [
         "一个 Project 是一个独立的空间，里面的人共用同一批 Agent、模型和规则。手上有几件不相干的事，就各开一个；要和同事合作，就把他们加进来。",
         "A Project is a space of its own: the people in it share the same assistants, models and rules. Keep unrelated work in separate Projects, and add colleagues to the ones you share.",
       ),
-      wires: ["file:projects/<project>/organizations/<org>"],
+      wires: [
+        "file:projects/<project>/organizations/<org>",
+        "file:projects/<project>/.project_config.toml",
+      ],
       code: [
         at(
           "library/project/src/project-service.ts",
@@ -591,6 +596,8 @@ const manage: MapNodeInput[] = [
         "command:config vault",
         "file:projects/<project>/agents/<agent>/shared_env",
         "skill:agent-development/agent-initialization",
+        "skill:agent-development/penguin-config",
+        "skill:agent-development/penguin-orchestration",
         "skill:agent-development/penguin-sdk",
         "extensions/skills/skill-porting/agent-porting",
         "plugin:rsi-workbench",
@@ -1062,10 +1069,13 @@ const core: MapNodeInput[] = [
         ),
       ],
       wires: [
+        "command:config model",
         "command:tools",
         "file:projects/<project>/.project_config.toml",
         "skill:agent-development/penguin-config",
         "skill:agent-development/unified-llm-api",
+        "skill:model-development/ollama",
+        "skill:model-development/vllm",
       ],
       code: [
         at(
@@ -1074,7 +1084,7 @@ const core: MapNodeInput[] = [
           "Reads and writes the Project's model table",
         ),
         at(
-          "library/project/src/cli/config.ts",
+          "library/project/src/cli/config-model.ts",
           "CLI：直接修改模型和密钥",
           "CLI: edit models and keys in the files",
         ),
@@ -1294,6 +1304,7 @@ const core: MapNodeInput[] = [
         "file:run/<project>/<agent>/<app>",
         "plugin:agent-state-gix",
         "plugin:agent-state-gitcl",
+        "skill:agent-development/penguin-plugin",
       ],
       code: [
         at("library/workbench/src/web/app-center", "应用中心页面", "The App Center page"),
@@ -1365,6 +1376,7 @@ const core: MapNodeInput[] = [
         "金额是按标价估算的，以模型公司的账单为准；普通对话没有花费上限。",
         "Amounts are estimated from list prices; the company's bill is what counts. Ordinary chats have no limit.",
       ),
+      wires: ["skill:agent-development/penguin-orchestration"],
       code: [
         at(
           "library/observability/src/usage-recorder.ts",
@@ -1729,6 +1741,7 @@ const sidebar: MapNodeInput[] = [
           "Read what is in the message box and send it. The AI sets it up and tells you the time.",
         ),
       ],
+      wires: ["skill:agent-development/penguin-orchestration"],
       code: [
         at(
           "library/platform/src/scheduler.ts",
