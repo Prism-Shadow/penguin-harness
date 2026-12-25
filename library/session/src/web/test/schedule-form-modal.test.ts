@@ -102,7 +102,10 @@ async function choose(name: string, option: string) {
   const label = [...topDialog().querySelectorAll("label")].find((l) => l.textContent === name);
   await click(document.getElementById(label!.htmlFor)!);
   await waitFor(() => options().length > 0);
-  await click(options().find((o) => o.textContent === option)!);
+  // As a mouse does, down and then click: a click alone counts only on the option in highlight.
+  const row = options().find((o) => o.textContent === option)!;
+  await act(async () => void row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  await click(row);
 }
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 const promptOpen = () => hasButton(en.common.discard);
@@ -159,6 +162,22 @@ describe("the scheduled task form", () => {
       period: "1d",
       days: ["mon", "tue", "wed", "thu", "fri"],
     });
+  });
+
+  it("says nothing of the next run while the interval is empty, only what is missing", async () => {
+    const { server } = await openForm();
+    await type(inForm(en.schedule.prompt), "Write the report.");
+    await choose(en.schedule.when.label, en.schedule.when.repeats.every);
+    expect(topDialog().textContent).toContain("Next:");
+    const count = topDialog().querySelector<HTMLInputElement>(
+      `input[aria-label="${en.schedule.when.count}"]`,
+    )!;
+    await type(count, "");
+    await click(verb(en.common.create));
+    expect(topDialog().textContent).toContain(en.schedule.when.problems.period);
+    expect(topDialog().textContent).not.toContain(en.schedule.when.noNext);
+    expect(topDialog().textContent).not.toContain("Next:");
+    expect(server.writes()).toEqual([]);
   });
 
   it("offers no workdays on an older server, which would run them every day", async () => {

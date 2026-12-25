@@ -42,6 +42,7 @@ import {
   EmptyTitle,
   InsetGroup,
   InsetGroupContent,
+  InsetGroupDescription,
   InsetGroupLabel,
   Item,
   ItemActions,
@@ -302,6 +303,28 @@ export function SchedulePanel({
             </div>
           )}
 
+          {here.length === 0 && !narrowed ? (
+            <ScheduleSuggestions
+              mode="session"
+              title={S.schedule.panelHereNone}
+              action={create}
+              onPick={openAi}
+            />
+          ) : (
+            // The heading keeps its place, and the button with it, whatever a search leaves.
+            <InsetGroup>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <InsetGroupLabel>{S.schedule.panelHere}</InsetGroupLabel>
+                {create}
+              </div>
+              {shownHere.length > 0
+                ? rows(shownHere, true)
+                : shown > 0 && (
+                    <InsetGroupDescription>{S.schedule.panelNoMatch}</InsetGroupDescription>
+                  )}
+            </InsetGroup>
+          )}
+
           {narrowed && shown === 0 && (
             <Empty className="flex-none">
               <EmptyHeader>
@@ -326,25 +349,6 @@ export function SchedulePanel({
               </EmptyContent>
             </Empty>
           )}
-
-          {here.length === 0
-            ? !narrowed && (
-                <ScheduleSuggestions
-                  mode="session"
-                  title={S.schedule.panelHereNone}
-                  action={create}
-                  onPick={openAi}
-                />
-              )
-            : shownHere.length > 0 && (
-                <InsetGroup>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <InsetGroupLabel>{S.schedule.panelHere}</InsetGroupLabel>
-                    {create}
-                  </div>
-                  {rows(shownHere, true)}
-                </InsetGroup>
-              )}
 
           {shownOthers.length > 0 && (
             <InsetGroup>

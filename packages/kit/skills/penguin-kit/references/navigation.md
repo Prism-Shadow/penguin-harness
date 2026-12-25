@@ -353,7 +353,7 @@ NavigationMenu
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-- Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
+- Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
 
 ### Usage
@@ -755,7 +755,7 @@ Screen readers name the handle from `SortableItemLabel`, such as “Drag to reor
 
 Large cards for the places a person goes to, an app library’s grid.
 
-- Exports: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`
+- Exports: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`, `DestinationCardNote`, `DestinationCardSkeleton`
 - Full page, every example's source inline: `/docs/components/destination-grid.md` on the kit site
 
 ### Usage
@@ -792,6 +792,7 @@ DestinationGrid
     └── DestinationCard
         ├── DestinationCardTitle
         ├── DestinationCardIcon
+        ├── DestinationCardNote
         └── DestinationCardBadge
 ```
 

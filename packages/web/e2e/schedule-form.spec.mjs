@@ -3,17 +3,18 @@
  * the same words on the row and the same days in the stored file.
  */
 import { expect, test } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin, userFor } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 
-test.use({ timezoneId: "Asia/Shanghai" });
+// High enough that the form isn’t held to the window: then its height is its fields’.
+test.use({ timezoneId: "Asia/Shanghai", viewport: { width: 1440, height: 1000 } });
 
 test("a task on days of the week: chosen in words, listed in the same words, kept to its days", async ({
   page,
 }) => {
-  await provisionAndLogin(page.request, "workdayuser", "password123");
+  await provisionAndLogin(page.request, userFor("workdayuser"), "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
   const model = { provider: "custom", modelId: "claude-4-8" };
@@ -32,8 +33,19 @@ test("a task on days of the week: chosen in words, listed in the same words, kep
     await page.getByRole("option", { name, exact: true }).click();
   };
   const day = (name) => form.getByRole("button", { name, exact: true });
+  // Another repeat has other fields: the form's top edge stays, and only the lower one moves.
+  // It opens growing, so it is measured once that has ended.
+  await form.evaluate((popup) => Promise.all(popup.getAnimations().map((a) => a.finished)));
+  const daily = await form.boundingBox();
+  const on = form.locator('[data-slot="toggle-group-item"][aria-pressed="true"]');
+  // From every day, every week starts with one day; from the work week, with its five.
+  await repeat("每周");
+  await expect(on).toHaveCount(1);
   await repeat("工作日");
   await repeat("每周");
+  await expect(on).toHaveCount(5);
+  await expect.poll(async () => (await form.boundingBox()).height).toBeGreaterThan(daily.height);
+  expect((await form.boundingBox()).y).toBe(daily.y);
   // The work week pressed again day by day: the row of days stays under the pointer.
   await expect(day("周五")).toHaveAttribute("aria-pressed", "true");
   await day("周五").click();

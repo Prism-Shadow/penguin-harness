@@ -22,7 +22,8 @@ describe("Agent settings framed lists", () => {
     );
   });
   it("keeps the d7 lists on the card plane and the API keys list without a fill", () => {
-    for (const file of ["schedules-tab", "vault-tab", "memory-tab", "mcp-servers-section"]) {
+    // The scheduled tasks stand in the kit's InsetGroup, which draws its own card.
+    for (const file of ["vault-tab", "memory-tab", "mcp-servers-section"]) {
       expect(source(`../agents/${file}.tsx`)).toMatch(
         /<ItemGroup className="rounded-xl border bg-card"/,
       );

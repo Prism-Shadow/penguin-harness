@@ -13,6 +13,7 @@ import {
   storedWhen,
   toInstant,
   whenOf,
+  weeklyDaysFrom,
   whenProblem,
   withRepeat,
   type When,
@@ -57,6 +58,15 @@ describe("a choice", () => {
       period: "1d",
       days: [],
     });
+  });
+
+  it("starts every week with the day of the next run, and keeps the work week", () => {
+    // Wednesday noon: nine has passed, so a daily task runs next on Thursday, also one that began long ago.
+    const daily = withRepeat(NONE, { repeat: "daily" }, NOW);
+    expect(weeklyDaysFrom(daily, NOW)).toEqual(["thu"]);
+    expect(weeklyDaysFrom({ ...daily, startAt: "2026-08-01T18:00" }, NOW)).toEqual(["wed"]);
+    expect(weeklyDaysFrom({ ...NONE, startAt: "2026-09-05T09:00" }, NOW)).toEqual(["sat"]);
+    expect(weeklyDaysFrom(withRepeat(NONE, { repeat: "workdays" }, NOW), NOW)).toHaveLength(5);
   });
 
   it("holds the start back to the day it was given, never to one that has passed", () => {

@@ -34,12 +34,13 @@ export const wechatForm: MessagingChannelForm<
   put: (sessionId, body) => api.putWeChatBinding(sessionId, body),
   // No body: this channel's probe reads the stored binding, there being no draft.
   test: async (sessionId) => plainTestOutcome(await api.testWeChatBinding(sessionId)),
-  enableFocus: "scan",
   Fields: WeChatFields,
   copy: () => S.wechat,
+  scanFirst: true,
+  source: null,
+  // Whoever writes in a group and sees nothing arrive would take the binding for broken.
+  rule: () => S.wechat.directOnly,
   renderMarkdownHelp: () => S.messaging.renderMarkdownHelpWeChat,
-  // Why this channel's form has no fields, said where a reader looking for them arrives.
-  setupNote: () => S.wechat.scanOnly,
   // What actually travels on this channel, which is more than on any other here and is the
   // question its users ask first.
   whatNote: () => S.wechat.media,

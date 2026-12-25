@@ -1,6 +1,6 @@
 /**
- * Feishu's form logic: an App ID and App Secret pair plus the open-platform domain, which a
- * Lark tenant overwrites. Pure, unit-tested without a DOM.
+ * Feishu's form logic: an App ID and App Secret pair plus the open-platform domain:
+ * Feishu's, Lark's, or an address of the reader's own. Pure, unit-tested without a DOM.
  */
 import type {
   FeishuBindingInfo,
@@ -9,8 +9,9 @@ import type {
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { MessagingDeliveryFields, MessagingFormErrors } from "../channel-form";
 
-/** Default Feishu open-platform domain (shown prefilled; Lark tenants overwrite it). */
+/** The open-platform domain a new form starts on. */
 export const FEISHU_DEFAULT_DOMAIN = "https://open.feishu.cn";
+export const LARK_DOMAIN = "https://open.larksuite.com";
 
 export interface FeishuFormFields extends MessagingDeliveryFields {
   appId: string;
@@ -57,10 +58,7 @@ function isHttpUrl(raw: string): boolean {
   }
 }
 
-/**
- * The PUT body. A blank domain falls back to the default rather than erroring — the field is
- * prefilled, and clearing it is a "give me the default" gesture.
- */
+/** The PUT body. The domain is blank only while an own address is still to be typed. */
 export function feishuToPut(
   fields: FeishuFormFields,
   hasStoredSecret: boolean,
@@ -71,8 +69,9 @@ export function feishuToPut(
   const appSecret = fields.appSecret.trim();
   const clearing = appSecret === "" && fields.clearSecret && hasStoredSecret;
   if (appSecret === "" && !hasStoredSecret) errors.appSecret = "required";
-  const baseDomain = fields.baseDomain.trim() || FEISHU_DEFAULT_DOMAIN;
-  if (!isHttpUrl(baseDomain)) errors.baseDomain = "url_invalid";
+  const baseDomain = fields.baseDomain.trim();
+  if (baseDomain === "") errors.baseDomain = "required";
+  else if (!isHttpUrl(baseDomain)) errors.baseDomain = "url_invalid";
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,

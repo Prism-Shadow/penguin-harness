@@ -162,7 +162,12 @@ test("a switched schedule shows the server's answer when the list can't be read 
   const { projects } = await (await page.request.get("/api/projects")).json();
   const name = `nightly${Date.now()}`;
   const made = await page.request.post(`/api/projects/${projects[0].projectId}${AGENT}/schedules`, {
-    data: { name, prompt: "Say hello", enabled: true, startAt: "2099-01-01T09:00:00.000Z" },
+    data: {
+      name,
+      prompt: `Say hello to ${name}`,
+      enabled: true,
+      startAt: "2099-01-01T09:00:00.000Z",
+    },
   });
   expect(made.ok(), await made.text()).toBe(true);
   await page.goto(`${AGENT}?tab=schedules`);

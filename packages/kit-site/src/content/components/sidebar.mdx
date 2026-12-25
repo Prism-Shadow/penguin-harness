@@ -381,6 +381,9 @@ On a touch screen, every row and its action grow to a size a finger can hit.
 | `variant`  | `"default" \| "outline" \| "filled"` | `"default"` |
 | `size`     | `"default" \| "sm" \| "compact" \| "lg"` | `"default"` |
 | `tooltip`  | `string \| TooltipContent props`     | —           |
+| `icon`     | `ReactNode`                         | —           |
+
+`icon` puts the row's icon in a cell that stays where it is while the sidebar folds. See [Folding without reflow](#folding-without-reflow).
 
 ### Filled
 
@@ -590,6 +593,24 @@ With `layout="expanded"` on the `Sidebar`, the sidebar's own marks (`data-state`
 
 ```tsx
 <Sidebar collapsible="icon" layout="expanded">
-  <div data-sidebar-layout="expanded">{/* one column, in both states */}</div>
+  <div data-sidebar-layout="expanded">
+    <SidebarMenu compact>
+      <SidebarMenuItem>
+        <SidebarMenuButton size="compact" icon={<InboxIcon />} tooltip="Inbox">
+          <span>Inbox</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  </div>
 </Sidebar>
+```
+
+Pass a row's icon as `icon`, not as a child: it then stands in the same place in both states, and the label is cut at the row's end. For a row that is no button, such as a search field, use `SidebarMenuIcon`.
+
+Labels shouldn't wrap anew as the sidebar folds. Give the column the length its rows have when it is open:
+
+```css
+[data-sidebar-layout="expanded"] {
+  --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
 ```
