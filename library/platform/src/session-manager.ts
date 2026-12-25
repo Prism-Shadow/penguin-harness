@@ -574,6 +574,36 @@ function backgroundTaskCounts(session: RuntimeSession): SessionBackgroundTasks {
   return { processes, subagents };
 }
 
+/** A loaded Session doing something: a Task, a compaction, queued input, or background work. */
+function entryInUse(entry: RuntimeEntry): boolean {
+  if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return true;
+  const background = backgroundTaskCounts(entry.session);
+  return background.processes > 0 || background.subagents > 0;
+}
+
+function matchesModel(a: ModelRefDto, b: ModelRefDto): boolean {
+  return a.provider === b.provider && a.modelId === b.modelId;
+}
+
+/**
+ * Whether the runtime still owns background work that dropping it would strand. Both paths
+ * that drop an idle entry (sweepIdle, and ensureEntry's discard of a stale generation) dispose
+ * the runtime they drop, and dispose kills what is still running — so either path keeps an
+ * entry that answers yes here:
+ *   - a live background process (e.g. a dev server the conversation started): a resumed entry
+ *     starts with a fresh environment, so the process list and its stop control would go
+ *     blind while the OS process kept running. Exited-but-listed processes don't count;
+ *   - a background subagent still working: a run_in_background child outlives the call that
+ *     launched it, and its completion report and live messages are delivered through the very
+ *     Session object the drop would lose;
+ *   - undelivered background completion notices: they live in the core Session object too.
+ */
+function holdsBackgroundWork(session: RuntimeSession): boolean {
+  if (session.listBackgroundCommands?.().some((p) => p.running)) return true;
+  if (session.hasRunningBackgroundSubagents?.()) return true;
+  return session.hasPendingBackgroundNotices?.() === true;
+}
+
 /** The `task_state` display info of one queued follow-up (see PendingFollowUpInfo). */
 function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
   return {
@@ -1755,6 +1785,12 @@ export class SessionManager {
       steerIfBusy?: boolean;
       recall?: RecallStore;
       promptHooks?: readonly string[];
+      /**
+       * The signed-in person sending it: the driver of the run it starts — now, or when it leaves
+       * the queue (RuntimeEntry.runDriver). Absent for everything nobody signed in sent: the local
+       * API token, schedules without a creator, the Agent API, company mode, the bridge.
+       */
+      driver?: string;
     },
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }> {
     return this.withLock(sessionId, async () => {
