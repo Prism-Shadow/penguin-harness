@@ -25,6 +25,9 @@
  *   them but wait in its browser, across a reload, until those are gone. A sent message is taken
  *   out of the account, also when an answer was lost or the page was reloaded before it. All tabs
  *   of a browser count as one device, and a tab leaves the others' pending names in place.
+ *   Words of another device that a tab reads while newer ones are typed in another tab were shown
+ *   in neither, so they stay in the account; words that waited in two tabs are gone from both once
+ *   one has sent them.
  * - Given two windows of one browser, which share the cache and its list of unsent edits: what is
  *   typed, sent or chosen in one while the other still waits for the account's answer stays as it
  *   is and goes up once, whether or not it went up before that answer came, and also when it is
@@ -375,12 +378,17 @@ describe("New chat's draft on two devices", () => {
     expect(store.getItem(syncPendingKey("ann"))).toBeNull();
   });
 
-  /** Another tab of this browser: its own copy of the module over the same storage. */
-  const openTab = async () => {
+  /**
+   * Another tab of this browser: its own copy of the module over the same storage. `meanwhile`
+   * happens after it asked the account and before it has the answer.
+   */
+  const openTab = async (meanwhile = () => {}) => {
     vi.resetModules();
     const cache = await import("../src/lib/account-sync/cache");
     const sync = await import("../src/lib/account-sync/sync");
-    await sync.startAccountSync("ann");
+    const opened = sync.startAccountSync("ann");
+    meanwhile();
+    await opened;
     return {
       write: async (key: string, value: unknown) => {
         cache.syncedStorage.setItem(key, JSON.stringify(value));
@@ -410,6 +418,35 @@ describe("New chat's draft on two devices", () => {
     await type("hello again");
     await tab.write(CACHED, MODEL);
     expect(held[KEY]).toEqual(MODEL);
+    tab.stop();
+  });
+
+  it("keeps the other device's words when a tab reads them while another is typed in", async () => {
+    await signIn();
+    await type("first asks");
+    elsewhere("other counts the ropes");
+    const typed = JSON.stringify({ text: "first asks the pilot", ...MODEL });
+    const tab = await openTab(() => syncedStorage.setItem(CACHED, typed));
+    await flushAccountSync();
+    expect(held[KEY]).toEqual({ text: "other counts the ropes" });
+    expect(store.getItem(CACHED)).toBe(typed);
+    await send();
+    expect(held[KEY]).toEqual({ text: "other counts the ropes" });
+    tab.stop();
+  });
+
+  it("does not bring back words that waited in two tabs once one of them has sent them", async () => {
+    vi.useFakeTimers();
+    await signIn();
+    elsewhere("other counts the ropes");
+    await type("first asks the pilot");
+    const tab = await openTab();
+    await send();
+    held = {};
+    await vi.advanceTimersByTimeAsync(2 * KEPT_RETRY_MS);
+    expect(held[KEY]?.text).toBeUndefined();
+    expect(JSON.parse(store.getItem(CACHED)!)).toEqual(MODEL);
+    expect(store.getItem(syncPendingKey("ann"))).toBeNull();
     tab.stop();
   });
 
