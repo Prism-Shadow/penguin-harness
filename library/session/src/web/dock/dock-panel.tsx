@@ -57,6 +57,7 @@ import {
 } from "lucide-react";
 import {
   ContextMenuTrigger,
+  CoveredPane,
   DockActions,
   DockClose,
   DockContent,
