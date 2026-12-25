@@ -58,6 +58,14 @@ Show a count, a dot or a label such as "Beta". Cap counts at `99+`, and make a d
 
 <ComponentPreview name="badge-count" />
 
+## Size
+
+`sm` fits in a dense row. `lg` holds a button at its end, for a filter that can be taken away: put an `icon-xs` ghost button last in it, and the badge makes it round.
+
+`shape="circle"` is for one or two digits, such as a day. This differs from shadcn/ui.
+
+<ComponentPreview name="badge-sizes" />
+
 ## API Reference
 
 ### Badge
@@ -67,4 +75,6 @@ Show a count, a dot or a label such as "Beta". Cap counts at `99+`, and make a d
 | Prop        | Type                                                                          | Default     |
 | ----------- | ----------------------------------------------------------------------------- | ----------- |
 | `variant`   | `"default" \| "secondary" \| "destructive" \| "success" \| "warning" \| "info" \| "outline" \| "ghost" \| "link"` | `"default"` |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` |
+| `shape` | `"default" \| "circle"` | `"default"` |
 | `className` | `string`                                                                      | -           |

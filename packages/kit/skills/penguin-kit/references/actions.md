@@ -92,6 +92,12 @@ import { Toggle } from "@prismshadow/penguin-kit"
 <Toggle>Bookmark</Toggle>
 ```
 
+### Row of Words
+
+Use `align="start"` for a row that can be pinned or picked: as wide as its place, and a long one wraps.
+
+`size="xs"` has the 12px text of a dense panel. `touch` makes it at least 40px under a finger. This differs from shadcn/ui.
+
 ## Toggle Group
 
 A row of toggles where one or several stay pressed, such as filters or text styles.

@@ -145,6 +145,14 @@ Shift+F10 or the Menu key opens the menu at the focused element. If nothing insi
 
 Many people never find a context menu, so make each action available somewhere else too, such as a "More" menu.
 
+## Show What the Menu Is About
+
+In a list, set `showsOpen` on `ContextMenuTrigger`: the row keeps a wash while its menu is open, also when a "…" button in the row opened it.
+
+```tsx
+<ContextMenuTrigger showsOpen>Fix the sign-in page</ContextMenuTrigger>
+```
+
 ## API Reference
 
 See the [Base UI](https://base-ui.com/react/components/context-menu#api-reference) documentation for more information.

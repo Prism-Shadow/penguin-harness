@@ -50,6 +50,8 @@ Use the `variant="line"` prop on `TabsList` for a line style.
 
 **This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing.
 
+With `ruled`, the list spans its place and a rule runs under all tabs. Use it for the tabs at the top of a panel.
+
 ## Accordion
 
 Headings that each open a section below them, for FAQs and settings that most people skip.
