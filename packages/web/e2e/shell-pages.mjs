@@ -108,6 +108,8 @@ export async function shellPages(page, user, password) {
     if ((await messages.count()) > 0) return;
     await page.getByPlaceholder(/输入消息|Type a message/).fill("scroll bounce test");
     await page.getByRole("button", { name: /^(发送|Send)$/ }).click();
+    // Its last paragraph first: right after the click there is no Stop button yet either.
+    await expect(page.getByText(/^Paragraph 80\./)).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("button", { name: /^(停止|Stop)$/ })).toHaveCount(0, {
       timeout: 60_000,
     });

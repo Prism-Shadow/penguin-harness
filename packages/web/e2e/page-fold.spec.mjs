@@ -6,6 +6,8 @@
  *   text, icon, field and button is carried from there with the card's edge, none jumps, none
  *   is gone and none is cut away by the box it stands in; a card on the page ends where it ended,
  *   not over the one beside it; and a line across the page starts at the card's edge.
+ * - And the Cost Center's filters, answer and chart are as far down the page with the sidebar folded
+ *   as with it open.
  * - And a fold turned back halfway goes on from what is on screen.
  * - And a page's charts end drawn for their cards, however often the fold is turned back on its way.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
@@ -236,7 +238,34 @@ function partsOfPage(STILL) {
       await frame();
     }
   };
+  /** The parts of a page above its first table's rows, with where they stood at rest. */
+  let stood = new Map();
+  const aboveRows = () => {
+    const scroller = [...document.querySelectorAll("[data-pane-scroller]")].find((el) =>
+      el.checkVisibility(),
+    );
+    const rows = scroller.querySelector("tbody");
+    return new Map(
+      [...places()].filter(
+        ([el, at]) =>
+          at !== null && scroller.contains(el) && rows.compareDocumentPosition(el) === 2,
+      ),
+    );
+  };
   window.__page = {
+    /** Remembers how high the page's parts stand, and tells how many there are. */
+    stand() {
+      stood = aboveRows();
+      return stood.size;
+    },
+    /** What stands higher or lower at rest than it did then: a way there may be even, and still be
+     * one that nobody asked for. */
+    risen() {
+      const now = aboveRows();
+      return [...stood]
+        .filter(([el, was]) => now.has(el) && Math.abs(now.get(el).top - was.top) > STILL)
+        .map(([el, was]) => `${nameOf(el)} by ${(now.get(el).top - was.top) | 0}`);
+    },
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
       await chartsDrawn();
@@ -489,6 +518,9 @@ async function turnAtWidths(tab, name, widths) {
     await tab.waitForTimeout(400);
     await foldSidebar(tab, false);
     await tab.waitForTimeout(400);
+    // The Cost Center's answer and chart keep their height, whichever way the sidebar is.
+    const parts = name === "usage" ? await tab.evaluate(() => window.__page.stand()) : null;
+    if (parts !== null) expect.soft(parts, `${name} at ${width}, at rest`).toBeGreaterThan(10);
     const turn = async (what) => {
       const { parts, off } = await tab.evaluate(() => window.__page.turn());
       const where = `${name} at ${width}, ${what}`;
@@ -504,6 +536,11 @@ async function turnAtWidths(tab, name, widths) {
     await turn("folding");
     await tab.evaluate(() => window.__page.finish());
     await foldSidebar(tab, true);
+    if (parts !== null) {
+      await tab.waitForTimeout(400);
+      const risen = await tab.evaluate(() => window.__page.risen());
+      expect.soft(risen, `${name} at ${width}, folded and at rest`).toEqual([]);
+    }
     await turn("unfolding");
     await tab.evaluate(() => window.__page.at(0.4));
     await turn("turned back halfway");
@@ -804,6 +841,15 @@ test("a conversation's title goes one way to its place in a browser window, the 
           .map(box)
           .filter(({ width, top, bottom }) => width > 0 && top < at.bottom && bottom > at.top);
         lefts.push(at.left);
+        // Nor does an open find bar reach over the buttons after it.
+        const find = row.querySelector('[role="search"]');
+        if (find !== null) {
+          const after = [...row.querySelectorAll('[data-slot="chat-header-actions"] button')]
+            .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+            .map(box)
+            .filter(({ top, bottom }) => top < box(find).bottom && bottom > box(find).top);
+          over.push(box(find).right - Math.min(...after.map(({ left }) => left)));
+        }
         over.push(
           at.right - Math.min(...beside.map(({ left }) => left)),
           Math.max(...buttons.map((el) => box(el).right)) - at.left,
@@ -844,6 +890,20 @@ test("a conversation's title goes one way to its place in a browser window, the 
       }
     }
   }
+  // On a machine so slow that the page is there some frames after the press.
+  const machine = await page.context().newCDPSession(page);
+  await machine.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  for (let time = 1; time <= 6; time += 1) {
+    for (const way of ["folding", "unfolding"]) {
+      const { over } = await turn();
+      expect
+        .soft(over, `${way} at 1300, slow, time ${time}: over what is beside it`)
+        .toBeLessThanOrEqual(STILL);
+      await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+      await page.waitForTimeout(150);
+    }
+  }
+  await machine.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   // Here the open bar has the title's place beside the open sidebar: the title is back when that is free.
   await page.setViewportSize({ width: 1240, height: 860 });
   await foldSidebar(page, false);
