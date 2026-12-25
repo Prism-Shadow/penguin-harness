@@ -196,8 +196,6 @@ class Picture {
    */
   settle(place: DOMRect, into: boolean, done: () => void) {
     const { box, home, held, at, run } = this
-    // It no longer covers the page: the next press is the page's.
-    this.layer.dataset.settling = ""
     const { x, y, width, height } = place
     // Into something it shrinks round the point it is held by, to that thing's middle.
     const to = into ? { x: x + width / 2 - (held.x - home.x), y: y + height / 2 - (held.y - home.y) } : { x, y }
@@ -213,14 +211,14 @@ class Picture {
     if (!width || !height || !timing.duration || prefersReducedMotion(box) || !box.animate) return this.arrive()
     const from = getComputedStyle(box)
     const start = run ? from.translate : `${at.x}px ${at.y}px`
-    this.run = box.animate(
-      {
-        translate: [start, `${to.x}px ${to.y}px`],
-        scale: [from.scale, into ? "0.3" : "1"],
-        ...(into && { opacity: [from.opacity, "0"] }),
-      },
-      { ...timing, fill: "forwards" }
-    )
+    const frames = {
+      translate: [start, `${to.x}px ${to.y}px`],
+      scale: [from.scale, into ? "0.3" : "1"],
+      ...(into && { opacity: [from.opacity, "0"] }),
+    }
+    // It no longer covers the page: the next press is the page's. Written once all is read.
+    this.layer.dataset.settling = ""
+    this.run = box.animate(frames, { ...timing, fill: "forwards" })
     run?.cancel()
     this.run.onfinish = this.arrive
   }
