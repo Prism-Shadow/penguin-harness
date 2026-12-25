@@ -10,16 +10,15 @@
     "width": 26
   },
   "library/model": {
-    "box": 6,
+    "box": 5,
     "color": 1,
     "excused-role": 5,
     "forced": 10,
-    "frame": 6,
-    "reach": 6,
+    "frame": 3,
+    "reach": 5,
     "resized": 4,
     "size": 4,
     "svg": 1,
-    "twin": 1,
     "width": 1
   },
   "library/observability": {
@@ -51,12 +50,8 @@
     "svg": 1,
     "twin": 2
   },
-  "library/project": {
-    "frame": 1,
-    "resized": 1
-  },
   "library/session": {
-    "box": 14,
+    "box": 11,
     "color": 2,
     "excused-raw-control": 1,
     "forced": 5,
@@ -89,7 +84,6 @@
     "size": 1
   },
   "library/workbench": {
-    "before": 1,
     "frame": 4,
     "resized": 1,
     "size": 3,
@@ -194,15 +188,14 @@
   "packages/web": {
     "box": 11,
     "color": 8,
-    "css": 105,
+    "css": 95,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,
     "frame": 13,
     "reach": 1,
-    "resized": 13,
+    "resized": 12,
     "size": 19,
-    "svg": 1,
     "twin": 2,
     "width": 17
   },
@@ -215,16 +208,12 @@
     "frame": 2,
     "reach": 1,
     "size": 2,
-    "svg": 2
+    "svg": 1
   },
   "plugins/multimodal-tools": {
     "before": 1,
     "css": 56,
     "svg": 1
-  },
-  "plugins/penguin-support": {
-    "before": 8,
-    "css": 60
   },
   "plugins/storage": {
     "frame": 2,
