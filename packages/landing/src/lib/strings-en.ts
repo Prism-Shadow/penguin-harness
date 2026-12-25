@@ -358,6 +358,47 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     },
   },
 
+  rsiLoop: {
+    eyebrow: "How does an agent improve itself?",
+    title: "RSI Loop: it upgrades only when it scores higher",
+    subtitle: [
+      "RSI Loop is how an agent improves itself on real work: its result is scored, improved and tested again.",
+      "The agent upgrades only if the new result does better; if not, it stays as it was.",
+    ],
+    steps: [
+      { name: "First try", note: "The task, done as the agent does it today" },
+      { name: "Score", note: "Against a standard fixed before the first score" },
+      { name: "Improve", note: "Round by round, each one scored" },
+      {
+        name: "Retest",
+        note: "Fresh judges score it again, and a program faces new tests; then another task",
+      },
+      { name: "Upgrade", note: "Only if both hold; if not, the version stays" },
+    ],
+    next: "Send the next task, and it starts again from the version you have now",
+    run: {
+      head: "One real run",
+      minutes: (n) => `${n} min`,
+      ready: (title, minutes) => `${title}, ready after ${minutes} min`,
+      score: (points) => `${points} of 100`,
+      harder: (points) => `A harder task: ${points} of 100`,
+      rounds: (count, best) =>
+        `${count} ${count === 1 ? "round" : "rounds"}, ${best === null ? "none higher" : `best ${best} of 100`}`,
+      judges: (before, after) => `Fresh judges: ${before} → ${after}`,
+      tests: (of, won, lost) => `${of} new tests: ${won} gained, ${lost} lost`,
+      other: (before, after) => `Another task: ${before} → ${after}`,
+      refused: "Not confirmed as better",
+      notReached: "Not reached",
+      stays: (version) => `Stays at ${version}`,
+    },
+    casesLink: "Watch the recorded runs",
+    docsLink: "How each step works",
+    foot: [
+      "It starts only when you turn it on and send a task. Much slower than a normal answer, at many times the cost.",
+      "RSI stands for recursive self-improvement.",
+    ],
+  },
+
   harnessOs: {
     eyebrow: "Too many agent apps to keep track of?",
     title: "One Harness OS. Shared tokens, shared memory.",

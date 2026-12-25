@@ -7,6 +7,18 @@
   "durationMs": 3503000,
   "outcome": "rolled_back",
   "checked": null,
+  "steps": {
+    "readyMs": 540000,
+    "score": 52,
+    "rounds": 2,
+    "best": 91,
+    "retest": {
+      "passed": true,
+      "scores": [52, 91]
+    },
+    "other": [74, 61],
+    "version": [1, 1]
+  },
   "messages": [
     {
       "from": "user",
