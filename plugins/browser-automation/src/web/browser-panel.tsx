@@ -135,8 +135,7 @@ export function BuiltinBrowserPanel({
   const sessionId = scope?.sessionId,
     projectId = scope?.projectId;
   useLayoutEffect(() => {
-    if (native && active && sessionId && projectId)
-      return showWorkbenchGroup(sessionId, projectId);
+    if (native && active && sessionId && projectId) return showWorkbenchGroup(sessionId, projectId);
   }, [native, active, sessionId, projectId]);
   // A group needs the server's desktop capability before reading native tabs; standalone servers
   // use the account's Chrome surface below. A window that hosts no pages lists a local group's.
@@ -254,10 +253,10 @@ function BrowserSurface({
   }, [blankOnScreen]);
   const firstTabAvailable = canOfferFirstTab(state, {
     conversation: state.scope,
-    browserShown: active && windowShown,
+    browserShown: active,
   });
   const newTab = () => void openBrowserTab(undefined, state, group);
-  useAutoFirstTab(firstTabAvailable, active && windowShown, state.scope, newTab);
+  useAutoFirstTab(firstTabAvailable, active, state.scope, newTab);
 
   const navigate = (url: string) => {
     if (tabId === null) {

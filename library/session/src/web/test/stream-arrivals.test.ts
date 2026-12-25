@@ -110,7 +110,7 @@ describe("runs of Markdown fading in", () => {
     expect(html).toContain('<pre data-arrive="12">');
     // The code after it is a run inside, handed to the code block on the element.
     expect(html).toMatch(
-      /<code class="language-js" data-arrivals="[^"]+">const a = 1;\nconst b = 2;/,
+      /<code class="language-js" data-arrive="12" data-arrivals="[^"]+">const a = 1;\nconst b = 2;/,
     );
     expect(html).toContain('<table data-arrive="20">');
     expect(html.match(/data-arrive="20"/g)).toHaveLength(1);

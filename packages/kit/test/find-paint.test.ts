@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * `paintFind`: several searches paint one page.
  *
