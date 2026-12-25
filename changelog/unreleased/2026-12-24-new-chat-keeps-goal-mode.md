@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `library/session`
+- **PR:** [#2518](https://github.com/Prism-Shadow/penguin-harness/pull/2518), [#2455](https://github.com/Prism-Shadow/penguin-harness/pull/2455)
 
 [中文版](2026-12-24-new-chat-keeps-goal-mode.zh.md)
 

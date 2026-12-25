@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#2390](https://github.com/Prism-Shadow/penguin-harness/pull/2390)
+- **PR:** [#2518](https://github.com/Prism-Shadow/penguin-harness/pull/2518), [#2390](https://github.com/Prism-Shadow/penguin-harness/pull/2390)
 
 [English](2026-12-23-message-drawn-once.md)
 
