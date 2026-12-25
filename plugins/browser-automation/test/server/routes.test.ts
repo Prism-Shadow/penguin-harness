@@ -1541,9 +1541,7 @@ describe("settings", () => {
       homepage: "https://home.test/start",
     });
     const file = path.join(root, "builtin-browser", "settings.json");
-    expect(JSON.parse(await fs.readFile(file, "utf8"))).toEqual({
-      homepage: "https://home.test/start",
-    });
+    await expect(fs.stat(file)).rejects.toMatchObject({ code: "ENOENT" });
     const cleared = await h.call("PUT", "/settings", { homepage: null });
     expect(await json<BuiltinBrowserSettings>(cleared)).toEqual({ homepage: null });
   });

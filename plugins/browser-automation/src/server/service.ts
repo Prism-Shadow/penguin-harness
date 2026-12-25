@@ -75,7 +75,12 @@ import { listImportSources, readCookies, readHistory } from "./import/index.js";
 import type { CookieReadResult } from "./import/index.js";
 import { skippedCount } from "./import/skips.js";
 import { BrowserUnavailableError } from "./link.js";
-import { SettingsStore, settingsFile } from "./settings.js";
+import {
+  SettingsStore,
+  legacySettingsFile,
+  memoryBrowserConfigPort,
+  type BuiltinBrowserConfigPort,
+} from "./settings.js";
 import { SiteIconStore, siteIconDir } from "./site-icons.js";
 import type { SiteIcon, SiteIconStoreOptions } from "./site-icons.js";
 import { START_PAGE_SITE_URLS } from "../start-sites.js";
@@ -260,6 +265,8 @@ export interface BuiltinBrowserDeps {
    * counts only without a shell: a desktop app is never anyone's machine.
    */
   machine?: boolean;
+  /** Host configuration service storing browser settings (`builtinBrowser.homepage`). */
+  config?: BuiltinBrowserConfigPort;
   /** The hub link's timing (tests). */
   hubLinkTiming?: Partial<ExtensionLinkTiming>;
   /** The start page's sites, whose icons `siteIcon` answers (tests); START_PAGE_SITE_URLS by default. */
@@ -302,7 +309,11 @@ export class BuiltinBrowser {
     this.machine = deps.machine === true;
     this.noTabs = new TabRegistry(now);
     this.history = new HistoryStore(historyFile(deps.root), { now, log: deps.log });
-    this.settings = new SettingsStore(settingsFile(deps.root), deps.log);
+    this.settings = new SettingsStore(
+      deps.config ?? memoryBrowserConfigPort(),
+      legacySettingsFile(deps.root),
+      deps.log,
+    );
     this.siteIcons = new SiteIconStore(siteIconDir(deps.root), {
       now,
       log: deps.log,
