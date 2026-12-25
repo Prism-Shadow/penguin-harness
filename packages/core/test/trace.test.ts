@@ -302,12 +302,14 @@ describe("Writer", () => {
       await Promise.all([writer.write(head), writer.write(blocked)]);
       expect(writer.unsaved()).toMatchObject({ reason: "other", records: 2 });
 
-      // Once the cause clears, the next record lands at once and the held ones go ahead of it.
+      // Once the cause clears, the next record lands at once and the held ones go ahead of it: the
+      // session_meta right away, since no resume could read the file without it.
       await rm(dateDirPath);
       const recovered = assistantText("after recovery");
       await writer.write(recovered);
       const waiting = await readTrace(writer.currentPath());
-      expect(waiting.map(isRecordUnsaved)).toEqual([true, true, false]);
+      expect(waiting.map(isRecordUnsaved)).toEqual([false, true, false]);
+      expect(waiting[0]).toEqual(head);
       expect(waiting.at(-1)).toEqual(recovered);
       expect(await writer.saveUnsaved()).toBe(true);
       expect(await readTrace(writer.currentPath())).toEqual([head, blocked, recovered]);
@@ -359,6 +361,39 @@ describe("Writer", () => {
         expect(await readFile(writer.currentPath(), "utf8")).toBe(`${a}${left}${mark}${c}`);
         expect(await writer.saveUnsaved()).toBe(true);
         expect(await readFile(writer.currentPath(), "utf8")).toBe(`${a}${b}${c}`);
+      },
+    );
+
+    it.each([0, 40])(
+      "writes a session_meta that failed at byte %i ahead of the next record",
+      async (at) => {
+        const writer = new Writer({ tracesDir, sessionId: SESSION_ID, date: new Date(2026, 0, 9) });
+        const opening = meta();
+        const proto = await fileHandleProto(tracesDir);
+        const originalWrite = proto.write;
+        const writeSpy = vi.spyOn(proto, "write");
+        try {
+          if (at > 0)
+            writeSpy.mockImplementationOnce(function (this: unknown, ...args: unknown[]) {
+              return originalWrite.call(this, args[0], args[1], at);
+            });
+          writeSpy.mockImplementationOnce(() => Promise.reject(new Error("ENOSPC")));
+          await writer.write(opening);
+          expect(writer.unsaved()?.records).toBe(1);
+        } finally {
+          writeSpy.mockRestore();
+        }
+        const answer = assistantText("written once there was room");
+        await writer.write(answer);
+        await writer.write(answer);
+        const raw = await readFile(writer.currentPath(), "utf8");
+        expect(parseTraceLines(raw)).toEqual([opening, answer, answer]);
+        expect(writer.unsaved()).toBeNull();
+
+        // The next file opens with its own.
+        await writer.rotate();
+        await writer.write(answer);
+        expect(await readTrace(writer.currentPath())).toEqual([answer]);
       },
     );
 
@@ -497,6 +532,29 @@ describe("Writer", () => {
       expect(await letters(writer.currentPath())).toBe("abc");
     });
 
+    it("holds what is behind a session_meta the disk refuses, and lets it follow at once", async () => {
+      const writer = newWriter();
+      const disk = await refusingDisk("ENOSPC", 200);
+      const opening = meta();
+      const [a, b] = ["a", "b"].map((text) => assistantText(text));
+      await writer.write(opening);
+      await writer.write(a!);
+      // A file with records and no session_meta would end the Session for good after a restart.
+      expect(await letters(writer.currentPath()).catch(() => "")).toBe("");
+      expect(writer.unsaved()).toMatchObject({ reason: "disk_full", records: 2 });
+      disk.free();
+      // Room for the next record, though not to spare for all that is missing.
+      freeSpace(100_000);
+      expect(await writer.saveUnsaved()).toBe(false);
+      await writer.write(b!);
+      const [first, ...rest] = await readTrace(writer.currentPath());
+      expect(first).toEqual(opening);
+      expect(rest.map(isRecordUnsaved)).toEqual([true, false]);
+      freeSpace(1e9);
+      expect(await writer.saveUnsaved()).toBe(true);
+      expect(await readTrace(writer.currentPath())).toEqual([opening, a, b]);
+    });
+
     it("keeps each record in its file over a file split, and one refused file holds back no other", async () => {
       const writer = newWriter();
       const firstPath = writer.currentPath();
@@ -629,68 +687,91 @@ describe("Writer", () => {
       expect(await letters(second.currentPath())).toBe("abcdefghijk");
     });
 
-    it("whatever the disk takes is there from then on, in order, through refusals of every kind", async () => {
-      const proto = await fileHandleProto(tracesDir);
-      const real = { write: proto.write, truncate: proto.truncate };
-      const disk = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
-      const refuse = (code: string) => Promise.reject(Object.assign(new Error(code), { code }));
-      for (let seed = 1; seed <= 12; seed++) {
-        let state = seed;
-        const chance = () => (state = (state * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-        const writer = new Writer({ tracesDir, sessionId: `s${seed}`, date: new Date(2026, 0, 9) });
-        /** Per file: every record, and those the disk took when they were written. */
-        const files = [{ path: writer.currentPath(), all: [] as string[], taken: [] as string[] }];
-        let healthy = false;
-        vi.spyOn(proto, "write").mockImplementation(function (this: unknown, ...args: unknown[]) {
-          const [data, from, length] = args as [Buffer, number, number];
-          const dice = healthy ? 1 : chance();
-          if (dice < 0.3) return refuse(["ENOSPC", "EIO", "EACCES"][Math.floor(dice * 10)]!);
-          if (dice < 0.35) return Promise.resolve({ bytesWritten: 0 });
-          const part = dice < 0.6 ? Math.max(1, Math.floor(length * chance())) : length;
-          return real.write.call(this, data, from, part);
-        });
-        vi.spyOn(proto, "truncate").mockImplementation(function (this: unknown, ...args) {
-          return !healthy && chance() < 0.3 ? refuse("EIO") : real.truncate.apply(this, args);
-        });
-        vi.mocked(open).mockImplementation(async (...args) => {
-          const handle = await disk.open(...args);
-          const close = handle.close.bind(handle);
-          handle.close = async () => {
-            await close();
-            if (!healthy && chance() < 0.05) await refuse("EIO");
+    it.each([
+      ["", false],
+      [", and never without the session_meta its file opens with", true],
+    ])(
+      "whatever the disk takes is there from then on, in order, through refusals of every kind%s",
+      async (_, opens) => {
+        const proto = await fileHandleProto(tracesDir);
+        const real = { write: proto.write, truncate: proto.truncate };
+        const disk = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+        const refuse = (code: string) => Promise.reject(Object.assign(new Error(code), { code }));
+        for (let seed = 1; seed <= 12; seed++) {
+          let state = seed;
+          const chance = () => (state = (state * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+          const writer = new Writer({
+            tracesDir,
+            sessionId: `s${seed}`,
+            date: new Date(2026, 0, 9),
+          });
+          /** Per file: every record, and those the disk took when they were written. */
+          const files = [
+            { path: writer.currentPath(), all: [] as string[], taken: [] as string[] },
+          ];
+          let healthy = false;
+          const begin = async () => {
+            if (!opens) return;
+            await writer.write(meta());
+            files.at(-1)!.all.push("opening");
           };
-          return handle;
-        });
-        const onDisk = async (path: string) =>
-          parseTraceLines(await readFile(path, "utf8").catch(() => ""))
-            .filter((m) => !isRecordUnsaved(m))
-            .map((m) => (m.payload as { text: string }).text);
-        for (let i = 0; i < 20; i++) {
-          freeSpace(chance() < 0.5 ? 0 : 1e9);
-          if (chance() < 0.08) {
-            await writer.rotate();
-            files.push({ path: writer.currentPath(), all: [], taken: [] });
+          vi.spyOn(proto, "write").mockImplementation(function (this: unknown, ...args: unknown[]) {
+            const [data, from, length] = args as [Buffer, number, number];
+            const dice = healthy ? 1 : chance();
+            if (dice < 0.3) return refuse(["ENOSPC", "EIO", "EACCES"][Math.floor(dice * 10)]!);
+            if (dice < 0.35) return Promise.resolve({ bytesWritten: 0 });
+            const part = dice < 0.6 ? Math.max(1, Math.floor(length * chance())) : length;
+            return real.write.call(this, data, from, part);
+          });
+          vi.spyOn(proto, "truncate").mockImplementation(function (this: unknown, ...args) {
+            return !healthy && chance() < 0.3 ? refuse("EIO") : real.truncate.apply(this, args);
+          });
+          vi.mocked(open).mockImplementation(async (...args) => {
+            const handle = await disk.open(...args);
+            const close = handle.close.bind(handle);
+            handle.close = async () => {
+              await close();
+              if (!healthy && chance() < 0.05) await refuse("EIO");
+            };
+            return handle;
+          });
+          const onDisk = async (path: string) =>
+            parseTraceLines(await readFile(path, "utf8").catch(() => ""))
+              .filter((m) => !isRecordUnsaved(m))
+              .map((m) => (m.payload as { text?: string }).text ?? "opening");
+          await begin();
+          for (let i = 0; i < 20; i++) {
+            freeSpace(chance() < 0.5 ? 0 : 1e9);
+            if (chance() < 0.08) {
+              await writer.rotate();
+              files.push({ path: writer.currentPath(), all: [], taken: [] });
+              await begin();
+            }
+            const text = `${i} é漢 ${"z".repeat(Math.floor(chance() * 40))}`;
+            const missing = writer.unsaved()?.records ?? 0;
+            await writer.write(assistantText(text));
+            const file = files.at(-1)!;
+            file.all.push(text);
+            // An opening that came in just now makes the count say nothing about this record.
+            if (!opens && (writer.unsaved()?.records ?? 0) === missing) file.taken.push(text);
+            if (chance() < 0.3) await writer.saveUnsaved();
+            // What a crash at this moment would leave.
+            for (const file of files) {
+              const { path, all, taken } = file;
+              const there = await onDisk(path);
+              expect(there).toEqual(all.filter((t) => there.includes(t)));
+              expect(there).toEqual(expect.arrayContaining(taken));
+              file.taken = [...new Set([...taken, ...there])];
+              if (opens && there.length > 0) expect(there[0]).toBe("opening");
+            }
           }
-          const text = `${i} é漢 ${"z".repeat(Math.floor(chance() * 40))}`;
-          const missing = writer.unsaved()?.records ?? 0;
-          await writer.write(assistantText(text));
-          const file = files.at(-1)!;
-          file.all.push(text);
-          if ((writer.unsaved()?.records ?? 0) === missing) file.taken.push(text);
-          if (chance() < 0.3) await writer.saveUnsaved();
-          // What a crash at this moment would leave.
-          for (const { path, all, taken } of files) {
-            const there = await onDisk(path);
-            expect(there).toEqual(all.filter((t) => there.includes(t)));
-            expect(there).toEqual(expect.arrayContaining(taken));
-          }
+          healthy = true;
+          freeSpace(1e9);
+          expect(await writer.close()).toBe(true);
+          for (const { path, all } of files) expect(await onDisk(path)).toEqual(all);
         }
-        healthy = true;
-        freeSpace(1e9);
-        expect(await writer.close()).toBe(true);
-        for (const { path, all } of files) expect(await onDisk(path)).toEqual(all);
-      }
-    });
+      },
+    );
 
     it("tries again on its own, with no further write", async () => {
       const writer = newWriter();

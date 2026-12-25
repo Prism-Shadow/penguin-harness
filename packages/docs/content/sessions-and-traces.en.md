@@ -118,7 +118,7 @@ The path exposes the host's data-root layout. It stays valid across Tasks and Se
 
 The Trace is the single source of truth for recovery. There is no separate session database to keep in sync. `resumeSession` works as follows:
 
-1. Locate the highest-index Trace file of the Session.
+1. Locate the highest-index Trace file of the Session. A file without a record of its own is passed over: the process that created it ended before the first one was written. A Task that was open at that moment is closed in the last file it wrote to.
 2. Read the runtime configuration from its `session_meta`:
    - the Workspace, which is immutable for the lifetime of the Session, and the model that context runs on (or, when the file ends with a model switch's `session_update` that no request followed, the model that record names: the switch completed and its file has not opened yet);
    - the system prompt that the context opened with.

@@ -67,6 +67,8 @@ interface MissingRecord {
   stand: Buffer | null;
   /** Whether `stand` counts as a record to a reader, so that the ones behind keep their ordinals once the record is in. */
   counted: boolean;
+  /** The `session_meta` its file opens with: no other record goes into that file ahead of it. */
+  opens: boolean;
 }
 
 /** How a file ends: its size, and whether the last line is torn (no newline), so that the next record starts a fresh one. */
@@ -176,6 +178,9 @@ function isRecordable(msg: AmspRecord): boolean {
  * with a copy of the file that has them in their place and is renamed over it, so a reader sees
  * the file with the gap or without it, and never a record out of order. Both leave some room on
  * the disk (`SPARE_BYTES`), or wait.
+ * One record goes first: the `session_meta` a file opens with. Without it nothing in the file can
+ * be resumed, so it goes in itself, not its keeper, ahead of the next record, and as long as the
+ * disk refuses it the records behind it are held too.
  * `unsaved()` says that records are missing, and why, and `onUnsavedChange` when that begins,
  * changes and ends; what is missing is gone only with the process. A record that cannot be
  * serialized rejects its caller and is not held. A **hung** append blocks the Session's chain
@@ -263,9 +268,11 @@ export class Writer {
         keeper: placeKeeper(msg.timestamp),
         stand: null,
         counted: false,
+        opens: isSessionMeta(msg),
       };
       try {
         await this.prepare();
+        await this.writeOpening();
         await this.append(this.currentPath(), this.tail, record);
       } catch (err) {
         this.missing.push(record);
@@ -273,6 +280,31 @@ export class Writer {
         this.refused(err);
       }
     });
+  }
+
+  /** Writes the `session_meta` the current file still lacks. Nothing in the file is behind it (see the class docs). */
+  private async writeOpening(): Promise<void> {
+    const opening = this.openingOf(this.index);
+    if (opening === undefined) return;
+    // An attempt can fail with all of it in the file already.
+    const there = opening.counted && opening.at! + opening.stand!.length === this.tail.size;
+    if (!there) {
+      // A piece that an attempt left stays behind as a torn line, which every reader skips.
+      opening.stand = null;
+      opening.counted = false;
+      await this.append(this.currentPath(), this.tail, opening);
+    }
+    this.missing = this.missing.filter((record) => record !== opening);
+    for (const record of this.missing) {
+      if (record.index === this.index) record.at = this.tail.size;
+    }
+    if (this.missing.length === 0) this.settled(true);
+    else this.unsavedListener?.(true);
+  }
+
+  /** The `session_meta` that one of the files lacks. */
+  private openingOf(index: number): MissingRecord | undefined {
+    return this.missing.find((record) => record.index === index && record.opens);
   }
 
   /** The records the disk refused so far and why; null when every record is in its file. */
@@ -361,6 +393,7 @@ export class Writer {
   private async bringInto(index: number): Promise<unknown> {
     const path = this.pathOf(index);
     const gaps = this.missing.filter((record) => record.index === index);
+    const opening = this.openingOf(index);
     await mkdir(dirname(path), { recursive: true });
     // The last attempt of a Session that ends needs to leave nothing.
     let room = await this.room(dirname(path), this.closed ? 0 : SPARE_BYTES);
@@ -377,6 +410,7 @@ export class Writer {
           gap.stand = null;
           gap.counted = false;
           if (refusal !== undefined && refusal !== NO_ROOM) continue;
+          if (refusal !== undefined && opening && !written.has(opening)) continue;
           if (gap.line.length > room) {
             refusal = NO_ROOM;
             continue;
@@ -394,7 +428,9 @@ export class Writer {
       }
       if (this.copyRefused && !this.closed && Date.now() < this.copyRefused.until)
         return this.copyRefused.err;
-      if (gaps.every((gap) => gap.line.length > room - tail.size)) return NO_ROOM;
+      // Without the opening none of the others goes in.
+      if ((opening ? [opening] : gaps).every((gap) => gap.line.length > room - tail.size))
+        return NO_ROOM;
       const old = await readFile(path);
       const next = withRecords(old, gaps, room - old.length);
       if (next.left.size === gaps.length) return NO_ROOM;
