@@ -63,6 +63,12 @@ Focus an item's handle, then:
 | Home, End              | -                      | Moves it to the start or the end |
 | Escape, Tab            | -                      | Puts it back where it was        |
 
+## Drop Line
+
+When the rows stay where they are during a drag, such as rows that can also go to another list, `SortableDropLine` marks where the row lands. Put it in the `relative` row it stands beside.
+
+<ComponentPreview name="sortable-list-drop-line" />
+
 ## API Reference
 
 ### SortableList
@@ -86,3 +92,10 @@ The grip button. Children replace the grip icon.
 ### SortableItemLabel
 
 The item's name. Truncates when the row is narrow.
+
+### SortableDropLine
+
+| Prop        | Type                   | Default | Description                                                  |
+| ----------- | ---------------------- | ------- | ------------------------------------------------------------ |
+| `edge`      | `"above" \| "below"`   | -       | The edge of its row the line stands on.                      |
+| `className` | `string`               | -       | Moves it into a wider gap between rows, such as `-top-2.5`.  |

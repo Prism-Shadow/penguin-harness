@@ -198,10 +198,12 @@ function OrgEmptyLanding() {
         open={createOpen}
         {...(picked !== null ? { initial: picked } : {})}
         onClose={() => setCreateOpen(false)}
-        onCreated={(detail) => {
-          setCreateOpen(false);
-          company.setWorkMode("company");
-          void onOrgCreated(detail);
+        onCreated={(detail, away) => {
+          if (!away) {
+            setCreateOpen(false);
+            company.setWorkMode("company");
+          }
+          void onOrgCreated(detail, away);
         }}
       />
     </OrgCenteredFrame>
@@ -238,9 +240,9 @@ function OrgGone() {
       <CreateOrganizationDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={(detail) => {
-          setCreateOpen(false);
-          void onOrgCreated(detail);
+        onCreated={(detail, away) => {
+          if (!away) setCreateOpen(false);
+          void onOrgCreated(detail, away);
         }}
       />
     </OrgCenteredFrame>

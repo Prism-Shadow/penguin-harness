@@ -248,7 +248,7 @@ Section
 
 A settings section, its heading over one rounded card of rows divided by inset hairlines.
 
-- Exports: `InsetGroup`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
+- Exports: `InsetGroup`, `InsetGroupHeader`, `InsetGroupAction`, `InsetGroupLabel`, `InsetGroupDescription`, `InsetGroupContent`, `InsetGroupFootnote`, `InsetGroupFooter`
 - Full page, every example's source inline: `/docs/components/inset-group.md` on the kit site
 
 ### Usage
@@ -292,8 +292,10 @@ import {
 
 ```text
 InsetGroup
-├── InsetGroupLabel
-├── InsetGroupDescription
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
 ├── InsetGroupContent
 │   ├── Item
 │   ├── Item
@@ -305,7 +307,7 @@ InsetGroup
 
 The top of a settings page, its large icon beside the page title.
 
-- Exports: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`
+- Exports: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`, `SettingsHeroActions`
 - Full page, every example's source inline: `/docs/components/settings-hero.md` on the kit site
 
 ### Usage
@@ -336,14 +338,15 @@ import {
 SettingsHero
 ├── SettingsHeroMedia
 ├── SettingsHeroTitle
-└── SettingsHeroDescription
+├── SettingsHeroDescription
+└── SettingsHeroActions
 ```
 
 ## Dock
 
 A panel at the bottom or end of the page, with closable tabs and a size people drag.
 
-- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `useDock`
+- Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockSubBar`, `DockContent`, `DockClose`, `DockResizeHandle`, `DockDropTarget`, `useDock`
 - Types: `DockSide`
 - Full page, every example's source inline: `/docs/components/dock.md` on the kit site
 

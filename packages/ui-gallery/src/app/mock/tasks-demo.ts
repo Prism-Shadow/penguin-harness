@@ -198,6 +198,9 @@ export function taskTree(store: DemoStore, now: Date = new Date()): TaskTreeResp
     machine: "demo",
     users: [user],
     tokens: user.tokens,
-    idleTotal: sessions.filter((s) => s.status === "idle").length,
+    // As the server counts: one whose command or subagent still works runs, and is not idle.
+    idleTotal: sessions.filter(
+      (s) => s.status === "idle" && s.processes.every((p) => p.status === "exited"),
+    ).length,
   };
 }

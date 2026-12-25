@@ -28,4 +28,19 @@ export const ROWS: readonly SearchRow[] = [
       "工具调用",
     ],
   },
+  {
+    id: "send-mode",
+    category: "general",
+    label: (d) => d.chat.steerModeLabel,
+    also: [
+      ...["引导", "追加", "排队", "打断", "运行中"],
+      ...["steer", "follow-up", "queue", "interrupt", "mid-run"],
+    ],
+  },
+  {
+    id: "upload-original",
+    category: "general",
+    label: (d) => d.chat.uploadOriginal,
+    also: ["原图", "图片", "压缩", "画质", "original", "images", "photos", "compress", "quality"],
+  },
 ];

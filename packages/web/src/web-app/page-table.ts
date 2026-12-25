@@ -26,7 +26,7 @@ export interface PageData {
   released: boolean;
   /** The page's place in the table, and so in the nav. */
   order: number;
-  /** A main-nav page's row, or a system app's tile: its name in English and in Chinese, and its glyph's name in the UI package's icon registry (`ICONS`). */
+  /** A main-nav page's row, or a system app's tile: its name in English and in Chinese, and its icon's name. */
   title?: string;
   titleZh?: string;
   icon?: string;

@@ -2,7 +2,7 @@
 
 The top of a settings page, its large icon beside the page title.
 
-Import from `@prismshadow/penguin-kit`: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`.
+Import from `@prismshadow/penguin-kit`: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`, `SettingsHeroActions`.
 
 ## Usage
 
@@ -32,7 +32,8 @@ import {
 SettingsHero
 ├── SettingsHeroMedia
 ├── SettingsHeroTitle
-└── SettingsHeroDescription
+├── SettingsHeroDescription
+└── SettingsHeroActions
 ```
 
 ## A whole example

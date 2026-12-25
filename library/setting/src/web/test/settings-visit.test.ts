@@ -46,6 +46,22 @@ describe("a visit to Settings", () => {
     expect(after.returnPath()).toBe("/chat/abc");
   });
 
+  it("returns to the app that was in full screen, also after a reload, and to no full screen that was left", () => {
+    const fullScreen = {
+      state: { windowFullScreen: "app:a/b", returnTo: "/apps?app=a%2Fb" },
+      mask: "/app/p/a/b/main",
+    };
+    const app = { path: "/apps?app=a%2Fb", outside: true, index: 0, push: false };
+    const visit = load();
+    visit.arrive({ ...app, entry: "a", fullScreen });
+    visit.arrive({ path: "/settings/general", outside: false, entry: "b", index: 1, push: true });
+    expect(visit.returnFullScreen()).toEqual(fullScreen);
+    expect(load().returnFullScreen()).toEqual(fullScreen);
+    visit.arrive({ ...app, entry: "c", fullScreen: null });
+    expect(visit.returnFullScreen()).toBeNull();
+    expect(load().returnFullScreen()).toBeNull();
+  });
+
   it("knows what is ahead of it after a reload", () => {
     walk(load());
     const after = load();
