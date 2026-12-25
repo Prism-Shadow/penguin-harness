@@ -889,18 +889,19 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
   /** A tool call of a subagent, with its arguments as the harness records them. */
   childCalls(session: string, call: { name: string; args: string | object }, output = "") {
     const file = this.childFile(session);
+    const id = `c-${++this.callId}`;
     this.record(file, {
       type: "model_msg",
       payload: {
         type: "tool_call",
-        tool_call_id: `c-${this.callId}`,
+        tool_call_id: id,
         name: call.name,
         arguments: typeof call.args === "string" ? call.args : JSON.stringify(call.args),
       },
     });
     this.record(file, {
       type: "model_msg",
-      payload: { type: "tool_call_output", tool_call_id: `c-${this.callId}`, output },
+      payload: { type: "tool_call_output", tool_call_id: id, output },
     });
     this.record(file, {
       type: "event_msg",

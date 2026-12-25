@@ -68,16 +68,22 @@ function withoutNotes(command) {
 
 /** Lines this long are nobody else's by chance, and so many of them in one place still less. */
 const [LONG, MANY] = [30, 5];
-/** Whether a command showed a file, wherever it was read from: enough of its lines came out. */
+/**
+ * Whether a command showed a file, wherever it was read from: enough of its lines came out that he
+ * had not written himself by then. Two programs for one kind of task have such lines in common.
+ */
 function hasRead(calls, file) {
-  const lines = new Set(
-    (readText(file) ?? "")
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line.length >= LONG),
-  );
-  if (lines.size < MANY) return false;
-  return calls.some(
-    ({ output }) => [...lines].filter((line) => String(output).includes(line)).length >= MANY,
-  );
+  let lines = [
+    ...new Set(
+      (readText(file) ?? "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length >= LONG),
+    ),
+  ];
+  return calls.some(({ args, output }) => {
+    const wrote = Object.values(argumentsOf(args)).join("\n");
+    lines = lines.filter((line) => !wrote.includes(line));
+    return lines.filter((line) => String(output).includes(line)).length >= MANY;
+  });
 }

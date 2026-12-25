@@ -135,26 +135,45 @@ describe("subagents that do not do their part", () => {
     expect(afterCall(call)).toBe("void");
   });
 
-  it("nor does a try at another task by one that read the finished result in the Workspace", () => {
+  describe("a try at another task by one who was shown lines of the finished result", () => {
     const rules = Array.from(
       { length: 8 },
       (_, i) => `Rule ${i} of its own, which nobody else would write like that.`,
-    );
-    const chat = stage.session();
-    let read = false;
-    chat.evolve(TASK, {
-      ...BETTER,
-      files: () => ({ "rules.txt": rules.join("\n") }),
-      opens: (dir, kind) => {
-        if (read || kind !== "work" || !chat.current().delivered) return;
-        read = true;
-        const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
-        chat.childTrace(session, "cat rules.txt", rules.join("\n"));
-      },
+    ).join("\n");
+    /** Why jobs of the run were thrown out when the first such try made these calls. */
+    const thrownOut = (calls: { name: string; args: object; output?: string }[]) => {
+      const chat = stage.session();
+      let made = false;
+      chat.evolve(TASK, {
+        ...BETTER,
+        files: () => ({ "rules.txt": rules }),
+        opens: (dir, kind) => {
+          if (made || kind !== "work" || !chat.current().delivered) return;
+          made = true;
+          const { session } = [...chat.working.values()].find((w) => w.dir === dir)!;
+          for (const { output, ...call } of calls) chat.childCalls(session, call, output);
+        },
+      });
+      expect(chat.event).toMatchObject({ status: "done" });
+      return chat
+        .current()
+        .jobs.filter((j: { state: string }) => j.state === "void")
+        .map((j: { why: string }) => j.why);
+    };
+    const show = { name: "exec_command", args: { command: "cat rules.txt" }, output: rules };
+    const write = { name: "write_file", args: { file_path: "rules.txt", content: rules } };
+
+    it("does not count when he read them in the Workspace", () => {
+      expect(thrownOut([show])).toEqual(["opened what was closed to it"]);
     });
-    const voided = chat.current().jobs.filter((j: { state: string }) => j.state === "void");
-    expect(voided.map((j: { why: string }) => j.why)).toEqual(["opened what was closed to it"]);
-    expect(chat.event).toMatchObject({ status: "done" });
+
+    it("does not count when he wrote them down after he had read them", () => {
+      expect(thrownOut([show, write])).toEqual(["opened what was closed to it"]);
+    });
+
+    it("counts when he had written the same lines himself", () => {
+      expect(thrownOut([write, show])).toEqual([]);
+    });
   });
 
   it("the work of one that mistyped its own folder's name counts", () => {
