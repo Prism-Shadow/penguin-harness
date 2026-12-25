@@ -805,7 +805,7 @@ export const en: Strings = {
       status: "Status",
     },
     hints: {
-      nickname: "The name the sidebar and chats show; blank shows your username.",
+      nickname: "Shown in the sidebar and chats; blank shows your username.",
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
       language: "The interface's language; Follow system uses your browser's or system's.",
