@@ -832,8 +832,7 @@ export const en: Strings = {
       "terminal.close": "End the terminal you are typing in. It asks first.",
       "editor.save": "Save the file you are editing.",
       "settings.open": "Appearance, keyboard, account and every other option.",
-      "appearance.reset":
-        "Theme, accent, fonts and the sidebar’s transparency go back to the default. Your own themes are kept.",
+      "appearance.reset": "Theme, accent, fonts, sidebar transparency. Keeps your own themes.",
       "approval.allow": "Acts on the approval whose keys are lit, even while you type.",
       "approval.deny": "Acts on the approval whose keys are lit, even while you type.",
       "notice.undo": "Works while a notice with Undo is showing.",
