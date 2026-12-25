@@ -25,6 +25,8 @@
  *   message.
  * - Given a second window that shows the same draft, a message sent from the first leaves its box
  *   too, in a conversation; on the home page it can be sent from there, and goes once.
+ * - Once it is accepted, the account's draft has its words no more, also when the answer was lost;
+ *   refused, they are in the box and on the account, once.
  */
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
@@ -33,6 +35,7 @@ import { composer, mockProject, send, sentMessages } from "./home-send.mjs";
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
 const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
 const isSteer = (call) => call.method === "POST" && /\/sessions\/[^/]+\/steer$/.test(call.path);
+const isDraftsRead = (call) => call.method === "GET" && /^\/api\/me\/drafts/.test(call.path);
 const isQuestion = (call) => /\/sessions\/[^/]+\/sent\/[^/]+$/.test(call.path);
 
 /** A conversation that holds "the first message", and its answer. */
@@ -93,6 +96,12 @@ async function sessionsOf(page, project) {
   return (await (await page.request.get(path, { maxRetries: 3 })).json()).sessions;
 }
 
+/** How often the drafts of the account hold "alpha once". */
+async function onAccount(page) {
+  const answer = await page.request.get("/api/me/drafts?browser=spec", { maxRetries: 3 });
+  return JSON.stringify((await answer.json()).drafts).split("alpha once").length - 1;
+}
+
 /** Enter, and again every moment until the box is empty: what a person does after "network error". */
 async function insist(page, box) {
   await expect(async () => {
@@ -129,6 +138,7 @@ for (const file of [false, true]) {
     await page.reload();
     await expect(sentMessages(page)).toHaveText(["the first message", /^alpha once/]);
     await expect(box).toHaveValue("");
+    expect(await onAccount(page)).toBe(0);
   });
 }
 
@@ -373,32 +383,52 @@ for (const lost of ["answer", "call"]) {
     await expect(sentMessages(page)).toHaveText("alpha once");
     const begun = (await sessionsOf(page, project)).filter((session) => session.title);
     expect(begun).toHaveLength(1);
+    expect(await onAccount(page)).toBe(0);
+    await page.goto("/chat/new");
+    await expect(composer(page)).toHaveValue("");
   });
 }
 
-test("a first message sent from two windows begins one conversation", async ({ page, context }) => {
-  const project = await mockProject(page, "oncehome");
-  await page.goto("/chat/new");
-  await expect(composer(page)).toBeFocused();
-  await write(page, "alpha once");
-  // Written to storage a moment after the last key.
-  await expect
-    .poll(() => page.evaluate(() => JSON.stringify({ ...localStorage }).includes("alpha once")))
-    .toBe(true);
-  const other = await context.newPage();
-  await other.goto("/chat/new");
-  await expect(composer(other)).toHaveValue("alpha once");
+// The second window hears of the first one's message at once and empties its box. One that has not
+// heard yet still holds the words, and its Enter goes to the conversation that has begun.
+for (const hears of [true, false]) {
+  const name = hears ? "leaves the other window's box" : "from two windows begins one conversation";
+  test(`a first message sent ${name}`, async ({ page, context }) => {
+    const project = await mockProject(page, `oncehome${hears}`);
+    await page.goto("/chat/new");
+    await expect(composer(page)).toBeFocused();
+    await write(page, "alpha once");
+    // Written to storage a moment after the last key.
+    await expect
+      .poll(() => page.evaluate(() => JSON.stringify({ ...localStorage }).includes("alpha once")))
+      .toBe(true);
+    const other = await context.newPage();
+    const frames = await watchSocket(other);
+    if (!hears) {
+      await other.addInitScript(() => {
+        window.addEventListener("storage", (event) => event.stopImmediatePropagation(), true);
+      });
+    }
+    await other.goto("/chat/new");
+    await expect(composer(other)).toHaveValue("alpha once");
+    // The account would tell it as well.
+    if (!hears) frames.onCall((call) => isDraftsRead(call) && frames.silence(call));
 
-  await page.bringToFront();
-  await page.keyboard.press("Enter");
-  await page.waitForURL(/\/chat\/session-/);
-  await expect(sentMessages(page)).toHaveText("alpha once");
+    await page.bringToFront();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/chat\/session-/);
+    await expect(sentMessages(page)).toHaveText("alpha once");
 
-  await composer(other).press("Enter");
-  await other.waitForURL(page.url());
-  await expect(sentMessages(other)).toHaveText("alpha once");
-  await expect.poll(async () => (await sessionsOf(page, project)).length).toBe(1);
-});
+    if (hears) await expect(composer(other)).toHaveValue("");
+    await composer(other).press("Enter");
+    if (hears) await expect(other).toHaveURL(/\/chat\/new$/);
+    else {
+      await other.waitForURL(page.url());
+      await expect(sentMessages(other)).toHaveText("alpha once");
+    }
+    await expect.poll(async () => (await sessionsOf(page, project)).length).toBe(1);
+  });
+}
 
 test("a first message that was refused goes into a Session of its own", async ({ page }) => {
   const project = await mockProject(page, "oncerefused");
@@ -421,6 +451,8 @@ test("a first message that was refused goes into a Session of its own", async ({
   await write(page, "alpha once");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Not now.")).toBeVisible();
+  await expect(composer(page)).toHaveValue("alpha once");
+  await expect.poll(() => onAccount(page)).toBe(1);
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/chat\/session-/);
   await deleted;
@@ -428,4 +460,5 @@ test("a first message that was refused goes into a Session of its own", async ({
   await expect(sentMessages(page)).toHaveText("alpha once");
   const kept = await sessionsOf(page, project);
   expect(kept.map((session) => session.sessionId)).toEqual([made[1]]);
+  expect(await onAccount(page)).toBe(0);
 });

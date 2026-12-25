@@ -277,6 +277,7 @@ export function TracePanel({
         sessionId={session.sessionId}
         index={activeFile.index}
         reloadSignal={listTick}
+        running={session.status !== "idle" && activeFile.index === files[0]?.index}
         highlight={highlight}
         onHighlight={setHighlight}
         toolbarStart={fileControl}

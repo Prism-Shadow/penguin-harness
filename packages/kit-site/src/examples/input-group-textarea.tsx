@@ -21,15 +21,15 @@ export default function InputGroupTextareaExample() {
           id="textarea-setup-script"
           aria-label="Setup script"
           placeholder="pnpm install && pnpm test"
-          className="min-h-[200px] font-mono"
+          className="min-h-50 font-mono"
         />
-        <InputGroupAddon align="block-end" className="border-t">
+        <InputGroupAddon align="block-end">
           <InputGroupText>Line 1, column 1</InputGroupText>
           <InputGroupButton size="sm" className="ml-auto" variant="default">
             Run <CornerDownLeftIcon />
           </InputGroupButton>
         </InputGroupAddon>
-        <InputGroupAddon align="block-start" className="border-b">
+        <InputGroupAddon align="block-start">
           <InputGroupText className="font-mono font-medium">
             <FileTerminalIcon />
             setup.sh

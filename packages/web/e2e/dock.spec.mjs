@@ -19,7 +19,8 @@
  *   onto the drop targets;
  * - after configuring a model and sending the first message, Files can move to the bottom
  *   and enter fullscreen immediately, even when the original draft page is still mounted;
- * - the Memory tool opened from the Shortcuts menu lists the Session's memory in one request, and a listing
+ * - the Memory tool opened from the Shortcuts menu lists the Session's memory in one request; an
+ *   opened memory says its sentence once and is deleted from there; and a listing
  *   that cannot be read shows its failure and report instead of waiting forever (reopened from
  *   the start page its closed tab left);
  * - an explicit button expands the right dock across the Session, or the bottom dock up to its
@@ -616,6 +617,12 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
           index: "- [Tea](tea.md) — prefers green tea\n",
           files: [
             { name: "tea.md", content: "---\nname: tea\ndescription: Prefers green tea\n---\n" },
+            {
+              name: "cups.md",
+              content:
+                "---\nname: cups\ndescription: Counts cups in twos\n---\n\nCounts cups in twos.\n\n" +
+                "**Why:** The tray holds pairs.\n**How to apply:** Round up.\n",
+            },
           ],
         },
       },
@@ -641,6 +648,23 @@ test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing 
   expect(
     socket.calls.filter((call) => call.path.includes("/memory")).map((call) => call.path),
   ).toEqual([listing]);
+
+  // Opened, a memory says its sentence once, with the reason and the use apart, and goes from here.
+  const sentence = panel.getByText("Counts cups in twos", { exact: true });
+  // A row is a button, and a button centres its words: a sentence over two lines starts at the left.
+  await expect(sentence).toHaveCSS("text-align", "start");
+  await sentence.click();
+  await expect(panel.getByRole("heading", { name: "Counts cups in twos" })).toBeVisible();
+  await expect(panel.getByText(/Counts cups in twos/)).toHaveCount(1);
+  await expect(panel.locator("dt").filter({ hasText: "Why" })).toBeVisible();
+  await expect(panel.locator("dd").filter({ hasText: "The tray holds pairs." })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Delete", exact: true }).click();
+  const question = page.getByRole("alertdialog");
+  await expect(question).toContainText("Counts cups in twos");
+  await question.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(panel.getByText("Prefers green tea", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Counts cups in twos", { exact: true })).toHaveCount(0);
 
   // The same tool, reopened from the start page its closed tab left while the Agent's memory
   // cannot be read: the failure and its report take the list's place, and nothing is left

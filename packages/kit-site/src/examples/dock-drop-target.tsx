@@ -54,7 +54,7 @@ export default function DockDropTargetExample() {
   return (
     <div
       ref={room}
-      className={`flex h-96 w-full max-w-3xl overflow-hidden rounded-xl border ${side === "bottom" ? "flex-col" : ""}`}
+      className={`flex h-96 w-full ${side === "bottom" ? "flex-col" : ""}`}
     >
       <div className="text-muted-foreground min-w-0 flex-1 p-4 text-sm">
         Drag a tab off its strip to move the dock to the other side.

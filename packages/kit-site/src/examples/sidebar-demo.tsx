@@ -66,6 +66,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  Skeleton,
   useSidebar,
 } from "@prismshadow/penguin-kit"
 
@@ -144,16 +145,13 @@ function MachineSwitcher({
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={
-              <SidebarMenuButton
-                size="lg"
-                className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
-              />
-            }
+            render={<SidebarMenuButton size="lg" />}
           >
-            <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-              <NavIcon icon={activeMachine.logo} />
-            </div>
+            <Avatar>
+              <AvatarFallback>
+                <NavIcon icon={activeMachine.logo} />
+              </AvatarFallback>
+            </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{activeMachine.name}</span>
               <span className="truncate text-xs">{activeMachine.detail}</span>
@@ -161,7 +159,7 @@ function MachineSwitcher({
             <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+            className="min-w-56"
             align="start"
             side={isMobile ? "bottom" : "right"}
             sideOffset={4}
@@ -174,11 +172,8 @@ function MachineSwitcher({
                 <DropdownMenuItem
                   key={machine.name}
                   onClick={() => setActiveMachine(machine)}
-                  className="gap-2 p-2"
                 >
-                  <div className="flex size-6 items-center justify-center rounded-md border">
-                    <NavIcon icon={machine.logo} box={14} />
-                  </div>
+                  <NavIcon icon={machine.logo} />
                   {machine.name}
                   <DropdownMenuShortcut>⌘{index + 1}</DropdownMenuShortcut>
                 </DropdownMenuItem>
@@ -186,13 +181,9 @@ function MachineSwitcher({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem className="gap-2 p-2">
-                <div className="flex size-6 items-center justify-center rounded-md border bg-transparent">
-                  <NavIcon icon={PlusIcon} />
-                </div>
-                <div className="font-medium text-muted-foreground">
-                  Add machine
-                </div>
+              <DropdownMenuItem>
+                <NavIcon icon={PlusIcon} />
+                Add machine
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
@@ -328,16 +319,11 @@ function NavUser({
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger
-            render={
-              <SidebarMenuButton
-                size="lg"
-                className="data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
-              />
-            }
+            render={<SidebarMenuButton size="lg" />}
           >
-            <Avatar className="h-8 w-8 rounded-lg">
+            <Avatar>
               <AvatarImage src={user.avatar} alt={user.name} />
-              <AvatarFallback className="rounded-lg" />
+              <AvatarFallback />
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{user.name}</span>
@@ -346,7 +332,7 @@ function NavUser({
             <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+            className="min-w-56"
             side={isMobile ? "bottom" : "right"}
             align="end"
             sideOffset={4}
@@ -354,9 +340,9 @@ function NavUser({
             <DropdownMenuGroup>
               <DropdownMenuLabel className="p-0 font-normal">
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                  <Avatar className="h-8 w-8 rounded-lg">
+                  <Avatar>
                     <AvatarImage src={user.avatar} alt={user.name} />
-                    <AvatarFallback className="rounded-lg" />
+                    <AvatarFallback />
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
@@ -417,7 +403,7 @@ export default function AppSidebar({
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ml-1">
-            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} />
           </SidebarTrigger>
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
           <Breadcrumb>
@@ -433,12 +419,9 @@ export default function AppSidebar({
           </Breadcrumb>
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4">
-          <div className="grid auto-rows-min gap-4 md:grid-cols-3">
-            <div className="bg-muted/50 aspect-video rounded-xl" />
-            <div className="bg-muted/50 aspect-video rounded-xl" />
-            <div className="bg-muted/50 aspect-video rounded-xl" />
-          </div>
-          <div className="bg-muted/50 min-h-48 flex-1 rounded-xl" />
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-4 w-full max-w-lg" />
+          <Skeleton className="h-4 w-full max-w-md" />
         </div>
       </SidebarInset>
     </SidebarProvider>

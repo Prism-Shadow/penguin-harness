@@ -96,7 +96,7 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
       "shell commands (exec_command) still need approval",
     );
     expect(document.getElementById(triggerDescId)?.textContent).toContain(
-      "Admins can enable Agent Sandbox",
+      "Admins can turn on Sandbox",
     );
 
     await click(triggerEn);
