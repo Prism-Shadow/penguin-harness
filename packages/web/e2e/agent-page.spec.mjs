@@ -4,7 +4,8 @@
  * - Given an Agent, its page leads to every part; a part's trail leads back to it, and the old
  *   addresses still open the part they named.
  * - Given its page at any width from 1440 to 390, nothing runs past the pane, and every row that
- *   leads is one link as wide as its card, with its arrow at the same edge.
+ *   leads is one link as wide as its card, with its arrow at the same edge; at the largest text
+ *   no row's name lies under what the row says.
  * - Given another name in the profile dialog, Save changes the page's title and the Agents list.
  * - Given a tool's permission, choosing one writes it: it is there after a reload.
  * - Given the system Agent, its page has two rows, its plugins and its apps, and no way to edit it.
@@ -110,6 +111,35 @@ test("rows that lead fill their card at every width", async ({ page }) => {
         { message: `at ${width}` },
       )
       .toEqual({ few: false, wrong: [], ends: 1, overflow: 0 });
+  }
+});
+
+test("a row's name and what it says stand apart at the largest text", async ({ page }) => {
+  await setAccountPrefs(page.request, { lang: "en", textSize: "xl" });
+  await page.goto(PAGE);
+  await expect(row(page, "prompt")).toBeVisible();
+  // 768 with the sidebar beside it is the narrowest card there is.
+  for (const width of [840, 800, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const words = (el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getBoundingClientRect();
+            };
+            return [...document.querySelectorAll('main a[href*="tab="][data-slot="item"]')]
+              .filter((el) => {
+                const value = words(el.querySelector('[data-slot="item-next"]'));
+                return words(el.querySelector('[data-slot="item-title"]')).right > value.left;
+              })
+              .map((el) => el.textContent);
+          }),
+        { message: `at ${width}` },
+      )
+      .toEqual([]);
   }
 });
 
