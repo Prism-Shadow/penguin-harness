@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:beca01399cee */}
+{/* en: sha256:b00940236472 */}
 
 
 <ComponentPreview name="sortable-list-demo" />
@@ -76,12 +76,6 @@ export function FallbackOrder() {
 | Home、End              | -                      | 移到开头或末尾 |
 | Esc、Tab            | -                      | 放回原处        |
 
-## 落点线 \{#drop-line\}
-
-拖动时各行不移动的列表（比如还能拖到另一个列表的行），用 `SortableDropLine` 标出这一行会落在哪里。把它放进旁边那一行，那一行要有 `relative`。
-
-<ComponentPreview name="sortable-list-drop-line" />
-
 ## API 参考 \{#api-reference\}
 
 ### useReorder
@@ -117,10 +111,3 @@ export function FallbackOrder() {
 ### SortableItemLabel
 
 条目的名称。行太窄时截断。
-
-### SortableDropLine
-
-| 属性 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `edge` | `"above" \| "below"` | - | 线在这一行的上边还是下边。 |
-| `className` | `string` | - | 行间距较大时把线移到间隙中间，比如 `-top-2.5`。 |
