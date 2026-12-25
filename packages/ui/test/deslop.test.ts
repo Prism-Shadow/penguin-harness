@@ -430,7 +430,10 @@ describe("the rule checks, on known shapes", () => {
     const fold = ".a { transition-property: --fold, visibility; }";
     expect(found("theme.css", fold)).toEqual([]);
     expect(found("x.css", fold)).toEqual(["1:transition-property: --fold, visibility"]);
-    expect(found("theme.css", ".a { transition-property: --fold, clip-path; }")).toEqual([]);
+    // A panel's header is cut before the window's switches while the panel slides.
+    const header = ".ui-shell .pk-dock .pk-dock-header { transition-property: clip-path; }";
+    expect(found("theme.css", header)).toEqual([]);
+    expect(found("x.css", header)).toEqual(["1:transition-property: clip-path"]);
     expect(found("theme.css", ".a { transition-property: --switches-share; }")).toEqual([]);
     expect(found("theme.css", ".a { transition-property: --fold, --other; }")).toEqual([
       "1:transition-property: --other",
