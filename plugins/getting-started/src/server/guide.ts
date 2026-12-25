@@ -209,7 +209,7 @@ export class GuideService {
       const target =
         here === null || needs !== undefined
           ? undefined
-          : await this.target(id, caller.userId, here, found.apps);
+          : await this.target(id, caller, here, found.apps);
       steps.push({
         id,
         state: state.skipped.includes(id) ? "skipped" : "todo",
@@ -247,7 +247,7 @@ export class GuideService {
 
   private async target(
     id: GuideStepId,
-    userId: string,
+    { userId, isAdmin }: GuideCaller,
     projectId: string,
     apps: AppFact[],
   ): Promise<GuideTarget | undefined> {
@@ -271,7 +271,7 @@ export class GuideService {
         const here = this.installableHere();
         const pick =
           SUGGESTED_APPS.find(
-            (name) => deps.library.get(name) === undefined || here.includes(name),
+            (name) => here.includes(name) || (isAdmin && deps.library.get(name) === undefined),
           ) ?? here[0];
         return pick === undefined ? {} : { plugin: pick };
       }

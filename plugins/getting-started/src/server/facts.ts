@@ -196,8 +196,10 @@ export async function appsOf(sources: FactSources, userId: string): Promise<AppF
       const shipped =
         plugin !== undefined &&
         (everywhere.has(plugin) ||
-          ((await sources.agentConfig.isBuiltinAgent(projectId, agentId)) &&
-            (preinstalled.has(plugin) || plugin === SUPPORT_PLUGIN)));
+          // On the support Agent of the first Project, which is no built-in one.
+          plugin === SUPPORT_PLUGIN ||
+          (preinstalled.has(plugin) &&
+            (await sources.agentConfig.isBuiltinAgent(projectId, agentId))));
       apps.push({
         projectId,
         agentId,

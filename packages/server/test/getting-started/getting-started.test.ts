@@ -28,15 +28,16 @@
  *   away lists its steps only when asked. Another account's guide is its own.
  * - Given an account that sent a message before the guide ever asked about it, or one from
  *   before the guide came to a data root in use, the guide starts closed.
+ * - Given a malformed change, the answer is 400 and nothing changes; writing the guide through
+ *   the prefs is refused, so no step can be ticked by hand.
  *
  * A step someone else has to act for stays in the list and says whose it is, with nowhere to lead:
  * - Given a Project the user does not own on screen, setting up a model and messaging are its
  *   owner's. A Project the user may not open gives no target.
- * - Given a library without an app to install, installing one is an administrator's; for an
- *   administrator it leads to an app of the market.
- *
- * - Given a malformed change, the answer is 400 and nothing changes; writing the guide through
- *   the prefs is refused, so no step can be ticked by hand.
+ * - Given a library without an app to install, installing one is an administrator's; for the
+ *   administrator who set the product up it leads to an app of the market, undone whatever apps
+ *   the first Project came with. Given one in the library, an ordinary account is led to that
+ *   one, never to one it could not download.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -215,6 +216,13 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     expect(guide.view).toBe("open");
     expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
     expect(doneIn(guide)).toEqual([]);
+  });
+
+  it("leads an ordinary account to an app it can install itself", async () => {
+    const user = await account();
+    const { groups } = (await (await user.api.get("/api/plugins")).json()) as PluginLibraryResponse;
+    const target = stepOf(await user.guide(), "app")?.target?.plugin;
+    expect(groups.flatMap((g) => g.plugins).map((p) => p.name)).toContain(target);
   });
 
   it("ticks the model step once the default model has a key", async () => {
@@ -432,10 +440,15 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
   });
 });
 
-describe("the new-user guide where no app can be installed yet", { timeout: 30_000 }, () => {
+describe("the new-user guide where no app can be installed yet", { timeout: 60_000 }, () => {
   beforeAll(async () => {
-    t = await createTestApp({ plugins: gettingStartedPlugin(), durableDatabase: true });
-  });
+    // As a release: every app it ships is on the Agent already.
+    t = await createTestApp({
+      plugins: gettingStartedPlugin(),
+      durableDatabase: true,
+      preinstallRsiWorkbench: true,
+    });
+  }, 60_000);
   afterAll(async () => {
     await t.cleanup();
   });
@@ -445,12 +458,16 @@ describe("the new-user guide where no app can be installed yet", { timeout: 30_0
     expect(besidesEvolve(guide)).toEqual(["model", "message", "app", "customise", "messaging"]);
     expect(stepOf(guide, "app")).toEqual({ id: "app", state: "todo", needs: "admin" });
 
-    const { cookie, user } = await loginAdmin(t.app);
-    const res = await apiClient(t.app, cookie).get(
-      `/api/getting-started?projectId=${user.userId}-default_project&steps=1`,
-    );
+    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const { projects } = (await (await admin.get("/api/projects")).json()) as {
+      projects: { projectId: string }[];
+    };
+    const res = await admin.get(`/api/getting-started?projectId=${projects[0]!.projectId}&steps=1`);
     const app = stepOf((await res.json()) as GuideResponse, "app");
-    expect(app?.needs).toBeUndefined();
-    expect(app?.target?.plugin).toEqual(expect.any(String));
+    expect(app).toEqual({
+      id: "app",
+      state: "todo",
+      target: { plugin: expect.any(String) as string },
+    });
   });
 });
