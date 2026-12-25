@@ -6,9 +6,9 @@ Import from `@prismshadow/penguin-kit`: `InputGroup`, `InputGroupAddon`, `InputG
 
 ## Props
 
-- **InputGroup** `size?: "default" | "sm"`
+- **InputGroup** `size?: "default" | "lg" | "sm"`, `variant?: "default" | "plain"`, `touch?: boolean`
 - **InputGroupAddon** `align?: "block-end" | "block-start" | "inline-end" | "inline-start"`
-- **InputGroupButton** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
+- **InputGroupButton** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `size?: "icon-sm" | "icon-xs" | "sm" | "xs"`, `type?: "button" | "reset" | "submit"`
 
 ## Usage
 

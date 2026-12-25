@@ -7,8 +7,8 @@ Import from `@prismshadow/penguin-kit`: `Carousel`, `CarouselContent`, `Carousel
 ## Props
 
 - **Carousel** `opts?: Partial<OptionsType>`, `plugins?: CreatePluginType<LoosePluginType, {}>[]`, `orientation?: "horizontal" | "vertical"`, `setApi?: (api: EmblaCarouselType | undefined) => void`
-- **CarouselPrevious** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
-- **CarouselNext** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
+- **CarouselPrevious** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
+- **CarouselNext** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
 
 ## Usage
 

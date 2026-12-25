@@ -37,6 +37,8 @@ Use `shape="pill"` for a button with round ends. With an `icon` size it is a cir
 <Button shape="pill">Get started</Button>
 ```
 
+`shape="cell"` fills a cell of a grid from edge to edge, such as a day of a calendar: no corners, no padding and no height of its own.
+
 ## Button Group
 
 Related buttons joined into one control, such as a split button.

@@ -10,7 +10,7 @@ Import from `@prismshadow/penguin-kit`: `Attachment`, `AttachmentGroup`, `Attach
 - **AttachmentGroup** `showNewest?: boolean`
 - **AttachmentMedia** `variant?: "icon" | "image"`
 - **AttachmentProgress** `value?: number`, `label: string`
-- **AttachmentAction** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`, `corner?: boolean`
+- **AttachmentAction** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`, `corner?: boolean`
 
 ## Usage
 

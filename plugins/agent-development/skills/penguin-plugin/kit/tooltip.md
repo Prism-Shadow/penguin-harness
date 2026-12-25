@@ -11,7 +11,7 @@ Import from `@prismshadow/penguin-kit`: `Hinted`, `Tooltip`, `TooltipTrigger`, `
 - **Hinted** `dotted?: boolean`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `hint: string`, `mark: true`
 - **Tooltip** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `disableHoverablePopup?: boolean`, `trackCursorAxis?: "both" | "none" | "x" | "y"`, `disabled?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **TooltipTrigger** `payload?: unknown`, `delay?: number`, `closeOnClick?: boolean`, `closeDelay?: number`, `disabled?: boolean`
-- **TooltipContent** `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`
+- **TooltipContent** `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `collisionAvoidance?: SideFlipMode | SideShiftMode`
 - **TooltipProvider** `delay?: number`, `closeDelay?: number`, `timeout?: number`
 - **TooltipHints** `resolve: (target: Element) => TooltipHint | null`, `delay?: number`
 

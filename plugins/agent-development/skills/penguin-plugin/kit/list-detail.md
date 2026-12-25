@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `ListDetail`, `ListDetailList`, `ListDet
 ## Props
 
 - **ListDetail** `open?: boolean`, `onOpenChange?: (open: boolean) => void`
-- **ListDetailBack** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
+- **ListDetailBack** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
 
 ## Usage
 

@@ -49,7 +49,7 @@ and copy `../starts/<start>/` for a whole page.
 - a state such as running, done, failed: status, badge; flow `status`
 - a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
-- a person, an app, an icon: avatar, app-icon, icon
+- a person, an app, an icon: avatar, app-icon, icon-tile, icon
 - the time as a dial: clock-face
 - text from a model or a file: markdown, typography, math-formula, mermaid
 - code, a change to it, a log: code-block, code-editor, diff, log-view
