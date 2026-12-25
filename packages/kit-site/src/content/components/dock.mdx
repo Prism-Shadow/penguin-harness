@@ -167,8 +167,11 @@ Icon buttons at the end of the header, such as add and hide.
 | Prop   | Type                | Default     |
 | ------ | ------------------- | ----------- |
 | `size` | `"default" \| "sm"` | `"default"` |
+| `solid` | `boolean` | `false` |
 
 A panel’s own bar under the dock’s header, such as a file’s breadcrumb or a browser’s address row. It has the pane-header height, `--pane-header-height`, and a border below. `size="sm"` makes it a 36px strip, the height of a bottom dock’s header.
+
+`solid` gives it the page’s ground, for a bar that something scrolls under.
 
 Put it between `DockHeader` and `DockContent`, or first in a `DockContent` laid out as a column.
 

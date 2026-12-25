@@ -37,6 +37,19 @@ const NOT_READ = [
     "written by packages/outer-pages/scripts/generate.mjs from the kit's own parts, whose source is read; generate.mjs --check fails when they are touched by hand",
   ],
   [/(^|\/)scripts\//, "programs that run in a terminal"],
+  [/(^|\/)(vite|vitest|tsup|playwright)\.config\.\w+$/, "how a package is built"],
+  [
+    /^plugins\/browser-automation\/src\/server\/page-scripts\//,
+    "scripts that read somebody else's page in the Agent's browser and draw nothing",
+  ],
+  [
+    /^plugins\/use-bento-slides\/workbenches\/slides\/ui\/editor-look\.ts$/,
+    "how Bento's own slide editor looks beside our page: somebody else's program, which no part of the kit is in",
+  ],
+  [
+    /^packages\/desktop\/src\/title-bar\.ts$/,
+    "the bar over a page that is not the Web App, such as an older server's: the shell writes it into that page, which has no kit",
+  ],
 ];
 const OWN = {
   library: "somebody else's library, kept as it came",
@@ -154,6 +167,9 @@ const kitOf = (root, listed) =>
       .map((p) => ({ text: readFileSync(join(root, p), "utf8") })),
   );
 
+/** The page inside is what the kit's HtmlPreview shows: somebody's document, with its own margins. */
+const SHOWS_A_PAGE = /^packages\/kit-site\/src\/examples\/html-preview-[\w-]+\.tsx$/;
+
 function grouped(files, kit) {
   const GROUPS = [
     ["The kit's own insides", /^packages\/kit\/src\//, "product", { ...kit, inside: true }],
@@ -169,7 +185,10 @@ function grouped(files, kit) {
     const own = by.get(group) ?? [];
     const drawn = own
       .filter(({ text }) => DRAWS.test(text))
-      .flatMap((file) => (/\.mdx?$/.test(file.path) ? samples(file) : [file, ...samples(file)]));
+      .flatMap((file) => [
+        ...(/\.mdx?$/.test(file.path) ? [] : [file]),
+        ...(SHOWS_A_PAGE.test(file.path) ? [] : samples(file)),
+      ]);
     return { name, surface, library, inside: library.inside === true, files: own, drawn };
   });
 }

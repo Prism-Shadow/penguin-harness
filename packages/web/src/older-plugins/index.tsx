@@ -8,6 +8,7 @@
  * It goes when `@prismshadow/penguin-ui` leaves the import map; that is the owner's decision.
  */
 import type { ReactNode } from "react";
+// ui-allow hand-before: only for plugins built with the old library, which goes when they do
 import {
   ClipboardWriterProvider,
   CodeHighlighterProvider,

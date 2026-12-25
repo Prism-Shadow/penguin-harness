@@ -91,6 +91,20 @@ This makes a popover the part for a picker beside a message box. A [Select](/doc
 
 A popover whose content grows or shrinks while it is open (a section that expands, a step that swaps) can glide to its new height instead of jumping: set `animateSize` on `PopoverContent`. The content is laid out at its final size at once; only the box moves.
 
+## Cards in a Popover
+
+A card on a popover's ground has nothing to stand out from. Use `variant="surface"` on `PopoverContent` when it holds cards.
+
+```tsx
+<PopoverContent variant="surface">…</PopoverContent>
+```
+
+## A Column at the Side
+
+In a wide popup, put what chooses the rest in a `PopupSide`: the providers beside their models. The chosen one is a ghost `Button` with `aria-current`.
+
+<ComponentPreview name="popover-side" />
+
 ## API Reference
 
 `PopoverContent` adds `animateSize` (`boolean`, default `false`): glide to a new height while open. `collisionAvoidance={{ side: "shift" }}` keeps it whole when its `side` has no room for it, and lets it lie over its trigger. Everything else: see the [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) documentation.

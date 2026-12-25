@@ -10,7 +10,7 @@ Import from `@prismshadow/penguin-kit`: `Menubar`, `MenubarPortal`, `MenubarMenu
 - **MenubarPortal** `keepMounted?: boolean`, `container?: HTMLElement | RefObject<HTMLElement | ShadowRoot | null> | ShadowRoot`
 - **MenubarMenu** `defaultOpen?: boolean`, `loopFocus?: boolean`, `highlightItemOnHover?: boolean`, `modal?: boolean`, `onOpenChange?: (open: boolean) => void`, `onOpenChangeComplete?: (open: boolean) => void`, `onItemHighlighted?: (highlightedItem: HTMLElement | undefined) => void`, `open?: boolean`, `orientation?: "horizontal" | "vertical"`, `disabled?: boolean`, `closeParentOnEsc?: boolean`, `triggerId?: string`, `defaultTriggerId?: string`
 - **MenubarTrigger** `disabled?: boolean`, `payload?: unknown`, `delay?: number`, `closeDelay?: number`, `openOnHover?: boolean`
-- **MenubarContent** `id?: string`, `finalFocus?`, `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
+- **MenubarContent** `id?: string`, `finalFocus?`, `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
 - **MenubarSeparator** `orientation?: "horizontal" | "vertical"`
 - **MenubarLabel** `inset?: boolean`
 - **MenubarItem** `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `closeOnClick?: boolean`, `onSelect?: MenuSelectHandler`, `inset?: boolean`, `variant?: "default" | "destructive"`, `hotkey?: string`
@@ -19,7 +19,7 @@ Import from `@prismshadow/penguin-kit`: `Menubar`, `MenubarPortal`, `MenubarMenu
 - **MenubarRadioItem** `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `value: any`, `closeOnClick?: boolean`, `onSelect?: MenuSelectHandler`, `inset?: boolean`
 - **MenubarSub** `onOpenChange?: (open: boolean) => void`, `closeParentOnEsc?: boolean`, `disabled?: boolean`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `orientation?: "horizontal" | "vertical"`, `highlightItemOnHover?: boolean`, `onItemHighlighted?: (highlightedItem: HTMLElement | undefined) => void`, `loopFocus?: boolean`
 - **MenubarSubTrigger** `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `label?: string`, `id?: string`, `disabled?: boolean`, `delay?: number`, `closeDelay?: number`, `openOnHover?: boolean`, `inset?: boolean`
-- **MenubarSubContent** `id?: string`, `finalFocus?`, `anchor?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
+- **MenubarSubContent** `id?: string`, `finalFocus?`, `align?: "center" | "end" | "start"`, `anchor?`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`, `fromKey?: boolean`
 
 ## Usage
 

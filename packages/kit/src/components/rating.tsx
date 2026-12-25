@@ -5,6 +5,7 @@ import { Radio as RadioPrimitive } from "@base-ui/react/radio"
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group"
 import { StarIcon } from "lucide-react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useShown } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -49,7 +50,7 @@ function Rating({
   }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState(defaultValue ?? 0)
-  const current = value !== undefined ? value : inner
+  const current = useShown(value, inner, defaultValue ?? 0)
   const [hover, setHover] = React.useState<number | null>(null)
   const shown = hover ?? current
   const still = readOnly || disabled

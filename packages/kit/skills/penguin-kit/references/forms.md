@@ -251,6 +251,10 @@ Use `variant="code"` for a prompt, a rule file or JSON: small text, every letter
 <Textarea variant="code" aria-label="Allowed commands" />
 ```
 
+### Small
+
+Use `size="sm"` in the cell of a table: small text, as high as one line until there is more. This differs from shadcn/ui.
+
 ## Number Input
 
 A number box with minus and plus buttons, keyboard stepping and an optional unit.
@@ -274,7 +278,7 @@ import {
 <NumberInput defaultValue={50} min={1} max={100} aria-label="Max turns" />
 ```
 
-Built on Base UI’s [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
+Built on Base UI’s [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty, never `undefined`. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
 
 To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
 

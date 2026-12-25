@@ -6,8 +6,8 @@ Import from `@prismshadow/penguin-kit`: `ToggleGroup`, `ToggleGroupItem`.
 
 ## Props
 
-- **ToggleGroup** `value?: readonly string[]`, `defaultValue?: readonly string[]`, `onValueChange?`, `disabled?: boolean`, `orientation?: "horizontal" | "vertical"`, `loopFocus?: boolean`, `multiple?: boolean`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "icon" | "icon-sm" | "lg" | "sm"`, `spacing?: number`
-- **ToggleGroupItem** `pressed?: boolean`, `defaultPressed?: boolean`, `disabled?: boolean`, `onPressedChange?`, `value?: string`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "icon" | "icon-sm" | "lg" | "sm"`
+- **ToggleGroup** `value?: readonly string[]`, `defaultValue?: readonly string[]`, `onValueChange?`, `disabled?: boolean`, `orientation?: "horizontal" | "vertical"`, `loopFocus?: boolean`, `multiple?: boolean`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "icon" | "icon-sm" | "lg" | "sm" | "xs"`, `align?: "center" | "start"`, `touch?: boolean`, `spacing?: number`
+- **ToggleGroupItem** `pressed?: boolean`, `defaultPressed?: boolean`, `disabled?: boolean`, `onPressedChange?`, `value?: string`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "icon" | "icon-sm" | "lg" | "sm" | "xs"`, `align?: "center" | "start"`, `touch?: boolean`
 
 ## Usage
 

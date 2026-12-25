@@ -11,6 +11,7 @@ import {
   periodFirst,
   timeValue,
 } from "../lib/date-time"
+import { useShown } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 import { useKitLocale, useKitStrings } from "./kit-provider"
@@ -301,11 +302,11 @@ function TimeWheels({
   const t = useKitStrings()
   const locale = intlLocale(useKitLocale())
   const [inner, setInner] = React.useState(defaultValue ?? "00:00")
-  const time: ClockTime = parseTime(value ?? inner) ?? { hour: 0, minute: 0 }
+  const time: ClockTime = parseTime(useShown(value ?? undefined, inner, defaultValue ?? "00:00")) ?? { hour: 0, minute: 0 }
   const cycle = hourCycle ?? hourCycleOf(locale)
   const set = (next: ClockTime) => {
     const v = timeValue(next)
-    if (value === undefined) setInner(v)
+    if (value == null) setInner(v)
     onValueChange?.(v)
   }
   const minute = (

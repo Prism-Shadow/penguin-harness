@@ -20,3 +20,6 @@
 - 给 `Image` 加 `object-contain` 就能完整显示图片，`ScrollArea` 有了 `fade` 属性。这两件事以前都要写伸进组件内部的 class。
 - `AvatarBadge` 有了 `variant="success"`，`AlertDialogMedia` 有了 `variant="destructive"`，不用再从外面改颜色。
 - 给 Agent 的组件库指南里，排版一节带上了示例的源代码。
+- 组件示例、整屏示例、首页的卡片墙和图表里，不再有手写的方框、尺寸和颜色。留下的几处本身就是要展示的内容，上一行都写明了原因。
+- 首页卡片的圆角和内边距与其他卡片一致。
+- 图表提示框的示例改成了真实的图表，轮播里的每一页都能看到完整的边缘。

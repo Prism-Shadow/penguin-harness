@@ -73,7 +73,7 @@ Use `variant="outline"` where the empty state stands for a list or a file that i
 
 ## Background
 
-Use a `bg-*` utility, such as `bg-muted/30`, to set the empty state on a background.
+Use `variant="muted"` to set the empty state on a quiet background.
 
 <ComponentPreview
   name="empty-background"
@@ -121,7 +121,7 @@ The main component of the empty state. Wraps the `EmptyHeader` and `EmptyContent
 
 | Prop        | Type                     | Default     |
 | ----------- | ------------------------ | ----------- |
-| `variant`   | `"default" \| "outline"` | `"default"` |
+| `variant`   | `"default" \| "outline" \| "muted"` | `"default"` |
 | `className` | `string`                 | -           |
 
 ```tsx

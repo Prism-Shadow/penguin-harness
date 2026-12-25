@@ -14,7 +14,8 @@ import { part } from "../lib/part"
 /**
  * A list of Items. `variant="outline"` is one frame round the list with a rule between its rows,
  * for a section's list or for names listed in a dialog. Give it a `max-h-*` class and a long one
- * scrolls inside its frame. `flush`: with no frame, its icons and words stand on the edge of the
+ * scrolls inside its frame. `variant="muted"` is a frame on a muted ground without rules, for what a
+ * delete or a change takes along. `flush`: with no frame, its icons and words stand on the edge of the
  * heading above.
  */
 function ItemGroup({
@@ -22,7 +23,7 @@ function ItemGroup({
   variant = "default",
   flush = false,
   ...props
-}: React.ComponentProps<"div"> & { variant?: "default" | "outline"; flush?: boolean }) {
+}: React.ComponentProps<"div"> & { variant?: "default" | "outline" | "muted"; flush?: boolean }) {
   return (
     <ItemListContext.Provider value={true}>
       <div
@@ -33,6 +34,7 @@ function ItemGroup({
           "pk-item-group group/item-group flex flex-col",
           !flush && "w-full",
           variant === "outline" && "pk-item-group-variant-outline",
+          variant === "muted" && "rounded-lg border bg-muted/50 p-1",
           className
         )}
         {...props}
@@ -117,7 +119,8 @@ const itemVariants = cva(
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
  * and reads as a card (a ticket on a board): it takes Card's interactive recipe, the ring
- * at rest and the hover wash under the pointer. `data-disabled` dims its text, and
+ * at rest and the hover wash under the pointer. `selected` gives the chosen one of several its
+ * ground; say it to a screen reader too (`aria-pressed`, `aria-current`). `data-disabled` dims its text, and
  * `data-highlight`, set for a moment, rings the row that a link or a search result led to.
  */
 function Item({
@@ -125,10 +128,11 @@ function Item({
   variant = "default",
   size = "default",
   interactive,
+  selected,
   render,
   ...props
 }: useRender.ComponentProps<"div"> &
-  VariantProps<typeof itemVariants> & { interactive?: boolean }) {
+  VariantProps<typeof itemVariants> & { interactive?: boolean; selected?: boolean }) {
   const inGroup = React.useContext(ItemListContext)
   // In a group, a plain Item is the list item. A link or button Item cannot take that role,
   // so it is wrapped in one instead.
@@ -138,7 +142,7 @@ function Item({
     defaultTagName: "div",
     props: mergeProps<"div">(
       {
-        className: cn(itemVariants({ variant, size, className })),
+        className: cn(itemVariants({ variant, size }), selected && "bg-accent", className),
         role: inGroup && !wrap ? "listitem" : undefined,
         "data-interactive": interactive ? "" : undefined,
         "data-has-description": hasDescription ? "" : undefined,
@@ -252,7 +256,7 @@ function ItemTitle({
           render && "pk-item-link text-start outline-none after:absolute after:inset-0 after:content-['']",
           className
         ),
-        children: truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 text-start" : undefined, {
+        children: truncateText(children, lines === 2 ? "line-clamp-2 min-w-0 wrap-anywhere text-start" : undefined, {
           titled: props.title == null,
           lines: lines === 2,
         }),

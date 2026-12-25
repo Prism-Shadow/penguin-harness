@@ -47,7 +47,7 @@ describe("the provider mark shared by chat and the model picker", () => {
     for (const name of ["qwen3-max", "Claude Opus 5.5", "Space Bunny"]) {
       const mark = modelMarkData("openrouter", name, name)!;
       expect(drawnAs("openrouter", name)).toContain(`d="${mark.path}"`);
-      expect(drawnAs("openrouter", name)).toContain(`fill:${mark.color ?? "currentColor"}`);
+      expect(drawnAs("openrouter", name)).toContain(`fill="${mark.color ?? "currentColor"}"`);
     }
     // A user's own group: the maker's mark by the model's name, not the group's box.
     expect(modelMarkData("custom", "qwen3-max", "qwen3-max")?.path).toBe(siQwen.path);
@@ -68,7 +68,7 @@ describe("the provider mark shared by chat and the model picker", () => {
       const html = words(provider, name);
       expect(html.indexOf(mark)).toBeGreaterThan(0);
       expect(html.indexOf(mark)).toBeLessThan(html.indexOf('data-leave="7"'));
-      expect(html).not.toMatch(/ hidden|fill:(?!currentColor)/);
+      expect(html).not.toMatch(/ hidden|fill="(?!currentColor|none)/);
     }
   });
 
@@ -77,7 +77,7 @@ describe("the provider mark shared by chat and the model picker", () => {
       createElement(ModelName, { provider: "openrouter", modelId: "q", name: "Qwen3 Max" }),
     );
     expect(html).toContain(`d="${siQwen.path}"`);
-    expect(html).toContain("fill:currentColor");
+    expect(html).toContain('fill="currentColor"');
     expect(html.endsWith("Qwen3 Max")).toBe(true);
     // A group's name beside the model's never chooses the mark.
     const grouped = createElement(

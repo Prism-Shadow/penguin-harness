@@ -57,10 +57,10 @@ export default function ChartPieLabel() {
         <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
-        <ChartContainer config={chartConfig} className="[&_.recharts-pie-label-text]:fill-foreground mx-auto aspect-square max-h-[250px] pb-0">
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-64 pb-0">
           <PieChart>
             <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-            <Pie isAnimationActive={false} data={chartData} dataKey="sessions" label nameKey="model" />
+            <Pie isAnimationActive={false} data={chartData} dataKey="sessions" label={{ fill: "var(--foreground)" }} nameKey="model" />
           </PieChart>
         </ChartContainer>
       </CardContent>

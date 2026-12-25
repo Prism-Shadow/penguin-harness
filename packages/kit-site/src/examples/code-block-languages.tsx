@@ -15,9 +15,8 @@ const samples = [
     title: "app/globals.css",
     code: `@import "tailwindcss";
 
-:root {
-  --radius: 0.625rem;
-}`,
+@plugin "@tailwindcss/typography";
+@source "../packages/ui/src";`,
   },
   {
     language: "python",

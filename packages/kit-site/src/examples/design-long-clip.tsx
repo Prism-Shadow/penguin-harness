@@ -12,7 +12,7 @@ export function DesignLongClip() {
               Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18
             </ItemTitle>
             {/* Squeezed to a stub: still a badge, but "+18" is cut to "+1" and reads as a different number. */}
-            <Badge variant="secondary" className="w-6 shrink-0 justify-start overflow-hidden px-1.5">
+            <Badge variant="secondary" className="w-7 shrink-0 justify-start overflow-hidden">
               <span className="overflow-hidden whitespace-nowrap">+18</span>
             </Badge>
           </div>

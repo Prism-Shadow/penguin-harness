@@ -1,5 +1,6 @@
 import { ChevronDownIcon } from "lucide-react"
 import * as React from "react"
+import { useShown } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 
@@ -10,8 +11,11 @@ type NativeSelectProps = Omit<React.ComponentProps<"select">, "size"> & {
 function NativeSelect({
   className,
   size = "default",
+  value,
   ...props
 }: NativeSelectProps) {
+  // As in Input: `undefined` after a choice goes back to the empty option.
+  const shown = useShown(value, undefined, "")
   return (
     <div
       className={cn(
@@ -23,6 +27,7 @@ function NativeSelect({
     >
       <select
         data-slot="native-select"
+        value={shown}
         data-size={size}
         className="pk-native-select outline-none disabled:pointer-events-none disabled:cursor-not-allowed"
         {...props}

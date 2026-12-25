@@ -4753,7 +4753,7 @@ function ModelOAuthDialog({
             variant="link"
             size="sm"
             onClick={() => setManual((v) => !v)}
-            className="self-start px-0"
+            className="self-start"
           >
             {manual ? S.models.oauthCallbackSwitch : S.models.oauthManualSwitch}
           </Button>

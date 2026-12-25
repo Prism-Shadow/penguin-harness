@@ -92,6 +92,8 @@ function Dock({
   return (
     <DockContext.Provider value={context}>
       <TabsPrimitive.Root
+        // As in Tabs: a root that began without a value never follows one.
+        key={props.value === undefined ? "own" : "given"}
         ref={composedRef}
         data-slot="dock"
         data-side={side}
@@ -384,16 +386,19 @@ function DockActions({ className, ...props }: React.ComponentProps<"div">) {
 function DockSubBar({
   className,
   size = "default",
+  solid,
   ...props
 }: React.ComponentProps<"div"> & {
   /** `sm` is a 36px strip instead of the pane-header height. */
   size?: "default" | "sm"
+  /** The page's ground, for a bar that something scrolls or is drawn under. */
+  solid?: boolean
 }) {
   return (
     <div
       data-slot="dock-sub-bar"
       data-size={size}
-      className={cn("pk-dock-sub-bar flex min-w-0 shrink-0 items-center", className)}
+      className={cn("pk-dock-sub-bar flex min-w-0 shrink-0 items-center", solid && "bg-background", className)}
       {...props}
     />
   )

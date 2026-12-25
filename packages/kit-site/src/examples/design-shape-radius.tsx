@@ -3,7 +3,7 @@
 import * as React from "react"
 import { ArchiveIcon, CopyIcon, PencilIcon } from "lucide-react"
 
-import { Badge, Kbd, cn } from "@prismshadow/penguin-kit"
+import { Badge, Card, CardContent, Kbd, cn } from "@prismshadow/penguin-kit"
 
 /**
  * A radius label in the right margin, with a thin leader from the corner it names. The surfaces
@@ -14,57 +14,60 @@ function Callout({ children, className, reach }: { children: React.ReactNode; cl
   return (
     <span aria-hidden className={`absolute flex -translate-y-1/2 items-center gap-1 ${className}`}>
       <span className={`bg-muted-foreground/50 h-px ${reach}`} />
-      <span className="text-muted-foreground font-mono text-[11px] leading-none whitespace-nowrap">{children}</span>
+      <span className="text-muted-foreground font-mono text-xs leading-none whitespace-nowrap">{children}</span>
     </span>
   )
 }
 
-const row = cn("flex h-7 items-center gap-2 rounded-md px-2 text-sm whitespace-nowrap [&_svg]:size-4")
+const row = cn("flex h-7 items-center gap-2 rounded-md px-2 text-sm whitespace-nowrap")
 
 /** One nested stack: each surface inside a deeper one takes a smaller radius, named in the margin. */
 export function DesignShapeRadius() {
   return (
-    <div className="w-[19rem] max-w-full">
-      <div className="bg-card relative flex w-56 flex-col items-start gap-3 rounded-xl p-4 ring-1 ring-foreground/10">
-        <Callout className="top-1 left-[calc(100%-4px)]" reach="w-3">
+    <div className="w-76 max-w-full">
+      <Card className="relative w-56 overflow-visible">
+        <Callout className="top-1 left-full -ms-1" reach="w-3">
           radius-xl
         </Callout>
-        <span className="text-sm font-medium">Bump Vite and fix the build</span>
-        {/* A pill's corner is its round end; the row runs out to the margin line, 8px past the card. */}
-        <span className="relative flex w-[calc(100%+1.5rem)] items-center">
-          <Badge variant="secondary">Running</Badge>
-          <span aria-hidden className="bg-muted-foreground/50 h-px flex-1" />
-          <span aria-hidden className="text-muted-foreground absolute left-[calc(100%+0.25rem)] font-mono text-[11px] leading-none">
-            full
-          </span>
-        </span>
-        <div className="bg-popover dark:bg-(--flyout) relative w-full rounded-lg p-1 shadow-md ring-1 ring-foreground/10">
-          <Callout className="top-[3px] left-[calc(100%-3px)]" reach="w-[calc(1.5rem+3px)]">
-            radius-lg
-          </Callout>
-          <div className={`bg-accent relative ${row}`}>
-            <ArchiveIcon aria-hidden />
-            Archive
-            <Callout className="top-[calc(100%-2px)] left-[calc(100%-3px)]" reach="w-[calc(1.75rem+3px)]">
-              radius-md
-            </Callout>
-          </div>
-          <div className={row}>
-            <PencilIcon aria-hidden />
-            Rename
-            <span className="relative ms-auto flex">
-              <Kbd>F2</Kbd>
-              <Callout className="top-[calc(100%-2px)] left-[calc(100%-2px)]" reach="w-[calc(2.25rem+2px)]">
-                radius-sm
-              </Callout>
+        <CardContent className="flex flex-col items-start gap-3">
+          <span className="text-sm font-medium">Bump Vite and fix the build</span>
+          {/* A pill's corner is its round end; the row runs out to the margin line, 8px past the card. */}
+          <span className="relative -me-6 flex items-center self-stretch">
+            <Badge variant="secondary">Running</Badge>
+            <span aria-hidden className="bg-muted-foreground/50 h-px flex-1" />
+            <span aria-hidden className="text-muted-foreground absolute left-full ms-1 font-mono text-xs leading-none">
+              full
             </span>
+          </span>
+          {/* ui-allow hand-box: a menu at its own corner, which the label names */}
+          <div className="bg-popover dark:bg-(--flyout) relative w-full rounded-lg p-1 shadow-md ring-1 ring-foreground/10">
+            <Callout className="top-0.75 left-full -ms-0.75" reach="w-6.75">
+              radius-lg
+            </Callout>
+            <div className={`bg-accent relative ${row}`}>
+              <ArchiveIcon aria-hidden className="size-4" />
+              Archive
+              <Callout className="top-full -mt-0.5 left-full -ms-0.75" reach="w-7.75">
+                radius-md
+              </Callout>
+            </div>
+            <div className={row}>
+              <PencilIcon aria-hidden className="size-4" />
+              Rename
+              <span className="relative ms-auto flex">
+                <Kbd>F2</Kbd>
+                <Callout className="top-full -mt-0.5 left-full -ms-0.5" reach="w-9.5">
+                  radius-sm
+                </Callout>
+              </span>
+            </div>
+            <div className={row}>
+              <CopyIcon aria-hidden className="size-4" />
+              Duplicate
+            </div>
           </div>
-          <div className={row}>
-            <CopyIcon aria-hidden />
-            Duplicate
-          </div>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   )
 }

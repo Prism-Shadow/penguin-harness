@@ -1,6 +1,6 @@
 import { BellIcon } from "lucide-react"
 
-import { Badge, Button } from "@prismshadow/penguin-kit"
+import { Badge, Button, CornerDot } from "@prismshadow/penguin-kit"
 
 import { sessionList } from "../blocks/demo-data"
 
@@ -17,12 +17,10 @@ export default function BadgeCount() {
           {unread > 99 ? "99+" : unread}
         </Badge>
       </span>
-      <span className="relative inline-flex">
-        <Button variant="outline" size="icon" aria-label="Notifications, new">
-          <BellIcon />
-        </Button>
-        <Badge aria-hidden="true" className="absolute end-1 top-1 size-2 rounded-full p-0" />
-      </span>
+      <Button variant="outline" size="icon" className="relative" aria-label="Notifications, new">
+        <BellIcon />
+        <CornerDot />
+      </Button>
       <span className="flex items-center gap-2 text-sm">
         Scheduled tasks
         <Badge variant="outline">Beta</Badge>

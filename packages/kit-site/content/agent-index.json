@@ -16,7 +16,7 @@
     {
       "title": "Things people enter",
       "rows": [
-        { "meet": "any form: labels, hints, errors", "parts": ["field", "input", "textarea", "label"], "flow": "forms" },
+        { "meet": "any form: labels, hints, errors; an empty field holds `null`, a text `\"\"`, never `undefined`", "parts": ["field", "input", "textarea", "label"], "flow": "forms" },
         { "meet": "typed words that would be lost on leaving", "parts": ["unsaved-changes"] },
         { "meet": "a number, an amount, a count", "parts": ["number-input"] },
         { "meet": "a day, a span of days, a time", "parts": ["date-picker", "calendar"] },
@@ -53,7 +53,7 @@
         { "meet": "a state such as running, done, failed", "parts": ["status", "badge"], "flow": "status" },
         { "meet": "a count or a dot on an icon", "parts": ["corner-mark"] },
         { "meet": "a picture, several pictures, a film", "parts": ["image", "carousel", "video", "aspect-ratio"] },
-        { "meet": "a person, an app, an icon", "parts": ["avatar", "app-icon", "icon"] },
+        { "meet": "a person, an app, an icon", "parts": ["avatar", "app-icon", "icon-tile", "icon"] },
         { "meet": "the time as a dial", "parts": ["clock-face"] },
         { "meet": "text from a model or a file", "parts": ["markdown", "typography", "math-formula", "mermaid"] },
         { "meet": "code, a change to it, a log", "parts": ["code-block", "code-editor", "diff", "log-view"] },

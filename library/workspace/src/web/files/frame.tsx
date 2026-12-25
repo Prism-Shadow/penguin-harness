@@ -47,6 +47,7 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -223,9 +224,8 @@ export function FilesActionGroup({
 }
 
 /**
- * An icon toggle of the panel: the same ghost `icon-sm` button as `FilesAction` (the kit's Toggle
- * has no icon size), its state on `aria-pressed`, pressed drawn as a resting fill the way the kit's
- * find-bar toggles draw it. The name stays; the tooltip may swap.
+ * An icon toggle of the panel, as large as a `FilesAction`: its state is on `aria-pressed`. The name
+ * stays; the tooltip may swap.
  */
 export function FilesToggle({
   label,
@@ -251,16 +251,15 @@ export function FilesToggle({
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button
+          <Toggle
             ref={ref}
-            variant="ghost"
             size="icon-sm"
             aria-label={label}
-            aria-pressed={pressed}
+            pressed={pressed}
             disabled={disabled}
-            onClick={() => onPressedChange(!pressed)}
+            onPressedChange={onPressedChange}
             className={cn(
-              "shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground",
+              "text-muted-foreground hover:text-foreground aria-pressed:text-foreground",
               className,
             )}
           />

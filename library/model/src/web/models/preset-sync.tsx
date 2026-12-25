@@ -22,6 +22,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  Item,
+  ItemGroup,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -192,13 +194,13 @@ export function AddNewModelsConfirm({
     >
       <div className="flex min-h-0 flex-col gap-2">
         <p className="text-muted-foreground">{S.todo.willTouch}</p>
-        <ul className="max-h-60 overflow-y-auto rounded-md border font-mono text-xs">
+        <ItemGroup variant="outline" className="max-h-60">
           {items.map((ref) => (
-            <li key={ref} className="border-b px-3 py-1.5 last:border-b-0">
+            <Item key={ref} size="xs" className="font-mono text-xs wrap-anywhere">
               {ref}
-            </li>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       </div>
     </PresetSyncConfirm>
   );

@@ -82,7 +82,7 @@ export function BuildErrorDialog({
                     <CodeBlockCopyButton value={message} />
                   </CodeBlockActions>
                 </CodeBlockHeader>
-                <CodeBlockContent className="max-h-[50vh] whitespace-pre-wrap break-words">
+                <CodeBlockContent className="max-h-96 whitespace-pre-wrap break-words">
                   {message}
                 </CodeBlockContent>
               </CodeBlock>

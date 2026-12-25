@@ -85,6 +85,16 @@ Use `shape="pill"` for a button with round ends. With an `icon` size it is a cir
 
 <ComponentPreview name="button-rounded" />
 
+`shape="cell"` fills a cell of a grid from edge to edge, such as a day of a calendar: no corners, no padding and no height of its own.
+
+## Row of Words
+
+Use `align="start"` for a choice written as a sentence. The button is as wide as its place, the words start at its edge, and a long one wraps.
+
+<ComponentPreview name="button-align" />
+
+For a button that people press on a phone, add `touch`: it is at least 40px high and wide under a finger.
+
 ## Spinner
 
 Render a `<Spinner />` component inside the button to show a loading state. Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` attribute to the spinner for the correct spacing.
@@ -115,5 +125,7 @@ Takes every Base UI Button prop, the `button` element’s own included.
 | --------- | ------------------------------------------------------------------------------------ | ----------- |
 | `variant` | `"default" \| "outline" \| "ghost" \| "destructive" \| "secondary" \| "link"`        | `"default"` |
 | `size`    | `"default" \| "xs" \| "sm" \| "lg" \| "icon" \| "icon-xs" \| "icon-sm" \| "icon-lg"` | `"default"` |
-| `shape`   | `"default" \| "pill"`                                                                | `"default"` |
+| `shape`   | `"default" \| "pill" \| "cell"`                                                           | `"default"` |
+| `align` | `"center" \| "start"` | `"center"` |
+| `touch` | `boolean` - at least 40px high and wide under a finger | `false` |
 | `unchanged` | `boolean` - for Save and Reset: off until the form has an edit, whatever `disabled` says. See [Unsaved Changes](/docs/components/unsaved-changes) | `false` |

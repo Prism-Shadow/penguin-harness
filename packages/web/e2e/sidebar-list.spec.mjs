@@ -968,7 +968,7 @@ test("the keyboard goes up the list to rows that show", async ({ page }) => {
   expect(hidden).toEqual([]);
 });
 
-// Last: it adds a conversation to the seeded list.
+// It leaves other conversations in the folder "few" than it found, and as many.
 test("no row leaves its place for a start, nor under the pointer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 });
   await openList(page);
@@ -1045,6 +1045,11 @@ test("no row leaves its place for a start, nor under the pointer", async ({ page
   await page.keyboard.press("ControlOrMeta+Alt+KeyS");
   await page.keyboard.type("Waiting for");
   await expect(rowsOf(page).filter({ hasText: "Waiting for the hand" })).toHaveCount(1);
+  // The next cases find the seeded list as long as this one did.
+  const away = await page.request.patch(`${BASE}/api/sessions/${waits}`, {
+    data: { archived: true },
+  });
+  expect(away.ok(), await away.text()).toBeTruthy();
 });
 
 test("no row moves by Agent, while one is dragged, or for a modifier key", async ({ page }) => {
@@ -1194,6 +1199,9 @@ test("a conversation and a folder are put in order by hand, each drawn alone", a
   const [target, order] = at === 0 ? [1, "after"] : [at - 1, "before"];
   const other = list.locator("[data-group-key]").nth(target);
   await take(page, folder.locator("[data-session-group-head]"), async () => {
+    // Every folder closes for this: where the other one stands counts once it has.
+    await expect.poll(async () => (await other.boundingBox()).height).toBeLessThan(44);
+    await page.waitForTimeout(500);
     const box = await other.boundingBox();
     return order === "after" ? box.y + box.height - 4 : box.y + 4;
   });

@@ -8,16 +8,7 @@
     "twin": 1
   },
   "library/model": {
-    "box": 5,
-    "color": 1,
-    "excused-role": 5,
-    "forced": 10,
-    "frame": 3,
-    "reach": 5,
-    "resized": 4,
-    "size": 4,
-    "svg": 1,
-    "width": 1
+    "excused-role": 2
   },
   "library/observability": {
     "box": 1,
@@ -28,27 +19,22 @@
     "box": 1,
     "excused-raw-control": 1,
     "excused-width": 1,
-    "resized": 10,
-    "twin": 1
+    "resized": 10
   },
   "library/plugin": {
     "box": 4,
-    "forced": 1,
     "frame": 5,
     "reach": 4,
     "resized": 3,
-    "size": 3,
-    "twin": 1
+    "size": 3
   },
   "library/session": {
-    "color": 2,
     "excused-box": 2,
     "excused-raw-control": 1,
     "excused-size": 1,
     "excused-svg": 1,
     "frame": 1,
-    "resized": 8,
-    "twin": 3
+    "resized": 8
   },
   "library/setting": {
     "excused-box": 9,
@@ -66,31 +52,18 @@
     "frame": 1,
     "size": 1
   },
-  "library/workbench": {
-    "frame": 4,
-    "resized": 1,
-    "size": 3,
-    "svg": 1
-  },
   "library/workspace": {
-    "frame": 1,
-    "resized": 2,
     "excused-forced": 2,
     "excused-reach": 3,
     "excused-width": 4
   },
-  "packages/desktop": {
-    "css": 7,
-    "reach": 1
-  },
   "packages/kit": {
+    "excused-color": 1,
     "excused-forced": 8,
-    "excused-resized": 1,
+    "excused-resized": 2,
     "excused-shadow": 2,
-    "excused-size": 16,
-    "resized": 2,
-    "size": 2,
-    "width": 10
+    "excused-size": 19,
+    "excused-width": 10
   },
   "packages/kit-site": {
     "box": 165,
@@ -105,70 +78,42 @@
     "raw-z-index": 3,
     "reach": 17,
     "reduced-motion": 1,
-    "repeat": 19,
+    "repeat": 18,
     "resized": 36,
     "role": 1,
     "shadow": 4,
     "size": 136,
     "small-text": 20,
     "svg": 3,
-    "twin": 7,
+    "twin": 6,
     "width": 4
   },
   "packages/kit-site/src/blocks": {
-    "box": 3,
-    "frame": 1,
-    "page-background": 1,
-    "px-text": 1,
-    "repeat": 4,
-    "resized": 1,
-    "size": 1
-  },
-  "packages/kit-site/src/cards": {
-    "box": 2,
-    "frame": 1,
-    "px-text": 3,
-    "reach": 2,
-    "repeat": 1,
-    "size": 5
+    "page-background": 1
   },
   "packages/kit-site/src/charts": {
-    "fixed-color": 1,
-    "frame": 2,
-    "reach": 3,
-    "resized": 1,
-    "size": 14
+    "fixed-color": 1
   },
   "packages/kit-site/src/content": {
     "fixed-color": 56,
-    "image-alt": 2,
-    "resized": 2
+    "image-alt": 2
   },
   "packages/kit-site/src/examples": {
-    "box": 26,
     "browser-dialog": 1,
-    "color": 1,
-    "css": 5,
-    "fixed-color": 37,
-    "fixed-font": 3,
-    "forced": 5,
-    "frame": 9,
-    "kit-class": 3,
+    "excused-box": 3,
+    "excused-color": 1,
+    "excused-frame": 2,
+    "excused-resized": 1,
+    "excused-svg": 1,
+    "fixed-color": 34,
+    "fixed-font": 1,
+    "kit-class": 1,
     "page-background": 1,
-    "px-text": 13,
-    "raw-z-index": 8,
-    "reach": 14,
-    "reduced-motion": 2,
-    "repeat": 31,
-    "resized": 16,
-    "size": 49,
-    "small-text": 4,
-    "svg": 4,
-    "width": 4
+    "px-text": 1,
+    "reduced-motion": 2
   },
   "packages/web": {
-    "css": 10,
-    "excused-css": 52,
+    "excused-css": 56,
     "excused-raw-control": 1,
     "forced": 5,
     "frame": 2,
@@ -178,13 +123,11 @@
     "excused-size": 1
   },
   "plugins/browser-automation": {
-    "css": 6,
     "frame": 1,
     "excused-box": 1,
     "excused-svg": 1
   },
   "plugins/use-bento-slides": {
-    "css": 17,
     "excused-color": 2,
     "excused-size": 1
   }

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { XIcon } from "lucide-react"
+import { useShown } from "../lib/controlled"
 import { textOf, truncateText } from "../lib/text"
 import { MotionItem, MotionList } from "./motion-list"
 import { cn } from "../lib/utils"
@@ -103,7 +104,7 @@ function TagInput({
 }) {
   const t = useKitStrings()
   const [inner, setInner] = React.useState<string[]>(defaultValue ?? [])
-  const tags = value ?? inner
+  const tags = useShown(value ?? undefined, inner, defaultValue ?? [])
   const [text, setText] = React.useState("")
   const [announcement, setAnnouncement] = React.useState("")
   const input = React.useRef<HTMLInputElement>(null)
@@ -130,7 +131,7 @@ function TagInput({
   })
 
   const commit = (next: string[]) => {
-    if (value === undefined) setInner(next)
+    if (value == null) setInner(next)
     onValueChange?.(next)
     const added = next.filter((tag) => !tags.includes(tag))
     const removed = tags.filter((tag) => !next.includes(tag))

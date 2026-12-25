@@ -14,7 +14,7 @@ and copy `../starts/<start>/` for a whole page.
 
 **Things people enter**
 
-- any form: labels, hints, errors: field, input, textarea, label; flow `forms`
+- any form: labels, hints, errors; an empty field holds `null`, a text `""`, never `undefined`: field, input, textarea, label; flow `forms`
 - typed words that would be lost on leaving: unsaved-changes
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
@@ -49,7 +49,7 @@ and copy `../starts/<start>/` for a whole page.
 - a state such as running, done, failed: status, badge; flow `status`
 - a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
-- a person, an app, an icon: avatar, app-icon, icon
+- a person, an app, an icon: avatar, app-icon, icon-tile, icon
 - the time as a dial: clock-face
 - text from a model or a file: markdown, typography, math-formula, mermaid
 - code, a change to it, a log: code-block, code-editor, diff, log-view

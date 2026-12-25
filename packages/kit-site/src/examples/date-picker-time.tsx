@@ -35,15 +35,15 @@ export function DatePickerTime() {
           <PopoverTrigger
             render={
               <Button
-                variant="outline"
+                variant="field"
                 id="date-picker-optional"
                 data-empty={!date}
-                className="w-36 justify-start text-base/5 font-normal data-[empty=true]:text-muted-foreground md:text-sm"
+                className="w-36 data-[empty=true]:text-muted-foreground"
               />
             }
           >
             <CalendarIcon data-icon="inline-start" />
-            {date ? formatDate(date, locale) : "Pick a date"}
+            <span>{date ? formatDate(date, locale) : "Pick a date"}</span>
           </PopoverTrigger>
           <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">
             <Calendar

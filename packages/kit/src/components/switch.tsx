@@ -1,15 +1,13 @@
 "use client"
 
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch"
+import { useFollowed } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
-function Switch({
-  className,
-  size = "default",
-  ...props
-}: SwitchPrimitive.Root.Props & {
+function Switch(given: SwitchPrimitive.Root.Props & {
   size?: "sm" | "default"
 }) {
+  const { className, size = "default", ...props } = useFollowed(given, "checked", false)
   return (
     <SwitchPrimitive.Root
       data-slot="switch"

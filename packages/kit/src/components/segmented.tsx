@@ -4,6 +4,7 @@ import * as React from "react"
 import { Radio as RadioPrimitive } from "@base-ui/react/radio"
 import { RadioGroup as RadioGroupPrimitive } from "@base-ui/react/radio-group"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useFollowed } from "../lib/controlled"
 import { useIndicator } from "../lib/indicator"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -73,21 +74,13 @@ function useWrap(root: React.RefObject<HTMLElement | null>) {
  * evenly while it allows, and a label is never broken or cut: beside a label the control moves
  * under it once both do not fit, and where one row is still too narrow it wraps between options.
  */
-function Segmented({
-  className,
-  size = "default",
-  value,
-  defaultValue,
-  onValueChange,
-  ref,
-  children,
-  ...props
-}: Omit<RadioGroupPrimitive.Props<string>, "value" | "defaultValue" | "onValueChange"> &
+function Segmented(given: Omit<RadioGroupPrimitive.Props<string>, "value" | "defaultValue" | "onValueChange"> &
   VariantProps<typeof segmentedVariants> & {
     value?: string
     defaultValue?: string
     onValueChange?: (value: string) => void
   }) {
+  const { className, size = "default", value, defaultValue, onValueChange, ref, children, ...props } = useFollowed(given, "value", null)
   const ctx = React.useMemo(() => ({ size: size ?? "default" }), [size])
   const root = React.useRef<HTMLDivElement>(null)
   const fill = React.useRef<HTMLSpanElement>(null)

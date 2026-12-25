@@ -10,8 +10,8 @@
  * reading that matches what the user sees. Filtering never changes a tick: a row it hides keeps
  * its state, and the count and the Import button go on counting it.
  *
- * The rows are kit `Field`s, each a `Checkbox` and its label, inside their own capped, bordered
- * box that scrolls, so a listing of hundreds keeps the fields above it and the dialog's footer
+ * The rows are kit `Item`s, each a `Checkbox` and its label, in one framed list of a capped height
+ * that scrolls, so a listing of hundreds keeps the fields above it and the dialog's footer
  * where they are. A row is one line, its maker's mark before the id: an id too long for it is cut
  * in the middle, and shows whole on hover.
  */
@@ -19,10 +19,12 @@ import { useId, useState } from "react";
 import {
   Button,
   Checkbox,
-  Field,
   FieldLabel,
   FieldLegend,
   FieldSet,
+  Item,
+  ItemContent,
+  ItemGroup,
   SearchInput,
   Truncate,
 } from "@prismshadow/penguin-kit";
@@ -109,14 +111,9 @@ export function ImportPickList({
       {shown.length === 0 ? (
         <p className="text-muted-foreground">{S.models.noSearchResults}</p>
       ) : (
-        <div className="max-h-64 overflow-y-auto rounded-md border">
+        <ItemGroup variant="outline" className="max-h-64">
           {shown.map((id, i) => (
-            <Field
-              key={id}
-              orientation="horizontal"
-              data-pick-row={id}
-              className="border-b px-3 py-2 last:border-b-0"
-            >
+            <Item key={id} size="xs" data-pick-row={id}>
               <Checkbox
                 id={`${rowId}-${i}`}
                 // The cut text is two boxes, which a screen reader would join with a space.
@@ -125,16 +122,21 @@ export function ImportPickList({
                 disabled={disabled}
                 onCheckedChange={(on) => setOne(id, on)}
               />
-              <FieldLabel htmlFor={`${rowId}-${i}`} className="min-w-0 font-mono font-normal">
-                <ModelMark provider="" modelId={id} name={id} />
-                {/* Room for a version and a size before "-instruct": "3.1-8b-instruct". */}
-                <Truncate position="middle" tail={18} className="flex-1">
-                  {id}
-                </Truncate>
-              </FieldLabel>
-            </Field>
+              <ItemContent>
+                <FieldLabel
+                  htmlFor={`${rowId}-${i}`}
+                  className="w-full min-w-0 font-mono font-normal"
+                >
+                  <ModelMark provider="" modelId={id} name={id} />
+                  {/* Room for a version and a size before "-instruct": "3.1-8b-instruct". */}
+                  <Truncate position="middle" tail={18} className="flex-1">
+                    {id}
+                  </Truncate>
+                </FieldLabel>
+              </ItemContent>
+            </Item>
           ))}
-        </div>
+        </ItemGroup>
       )}
     </FieldSet>
   );

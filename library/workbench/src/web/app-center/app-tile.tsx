@@ -454,12 +454,13 @@ export function FolderCard({
         {last.current !== null && (
           <PopoverContent
             id={folderPanelId(id)}
+            variant="surface"
             side={side}
             collisionAvoidance={{ side: "shift" }}
             initialFocus={() => usedCard() ?? true}
             onFocusCapture={remember}
             onClickCapture={remember}
-            className="max-h-(--available-height) w-auto max-w-[calc(100vw-2rem)] gap-0 bg-surface rounded-[calc(var(--radius-3xl)+--spacing(2))] p-0"
+            className="max-h-(--available-height) w-auto gap-0 rounded-[calc(var(--radius-3xl)+--spacing(2))] p-0"
           >
             {/* w-0 min-w-full: a long folder name wraps instead of widening the panel past its
                 apps. It starts where the names on the cards do. */}

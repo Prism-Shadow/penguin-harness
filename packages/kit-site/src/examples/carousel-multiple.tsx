@@ -19,14 +19,12 @@ export function CarouselMultiple() {
     >
       <CarouselContent>
         {Array.from({ length: 5 }).map((_, index) => (
-          <CarouselItem key={index} className="sm:basis-1/2 lg:basis-1/3">
-            <div className="p-1">
-              <Card>
-                <CardContent className="flex aspect-square items-center justify-center p-6">
-                  <span className="text-3xl font-semibold">{index + 1}</span>
-                </CardContent>
-              </Card>
-            </div>
+          <CarouselItem key={index} className="p-1 pl-5 sm:basis-1/2 lg:basis-1/3">
+            <Card>
+              <CardContent className="flex aspect-square items-center justify-center text-3xl font-semibold">
+                {index + 1}
+              </CardContent>
+            </Card>
           </CarouselItem>
         ))}
       </CarouselContent>

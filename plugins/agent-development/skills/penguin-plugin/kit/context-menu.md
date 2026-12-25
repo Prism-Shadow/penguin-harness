@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `ContextMenu`, `ContextMenuTrigger`, `Co
 ## Props
 
 - **ContextMenu** `onOpenChange?: (open: boolean) => void`, `closeParentOnEsc?: boolean`, `disabled?: boolean`, `open?: boolean`, `defaultOpen?: boolean`, `onOpenChangeComplete?: (open: boolean) => void`, `orientation?: "horizontal" | "vertical"`, `highlightItemOnHover?: boolean`, `onItemHighlighted?: (highlightedItem: HTMLElement | undefined) => void`, `loopFocus?: boolean`
-- **ContextMenuTrigger** `popups?: boolean`
+- **ContextMenuTrigger** `popups?: boolean`, `showsOpen?: boolean`
 - **ContextMenuContent** `id?: string`, `finalFocus?`, `align?: "center" | "end" | "start"`, `alignOffset?: OffsetFunction | number`, `side?: "bottom" | "inline-end" | "inline-start" | "left" | "right" | "top"`, `sideOffset?: OffsetFunction | number`, `collisionPadding?`
 - **ContextMenuItem** `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `closeOnClick?: boolean`, `onSelect?: MenuSelectHandler`, `inset?: boolean`, `variant?: "default" | "destructive"`, `hotkey?: string`
 - **ContextMenuCheckboxItem** `defaultChecked?: boolean`, `label?: string`, `id?: string`, `onClick?: (event: BaseUIEvent<MouseEvent<HTMLDivElement, MouseEvent>>) => void`, `disabled?: boolean`, `checked?: boolean`, `closeOnClick?: boolean`, `onCheckedChange?: (checked: boolean) => void`, `onSelect?: MenuSelectHandler`, `inset?: boolean`

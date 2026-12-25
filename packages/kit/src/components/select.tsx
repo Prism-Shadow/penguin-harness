@@ -3,13 +3,17 @@
 import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "lucide-react"
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
+import { useFollowed } from "../lib/controlled"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { goalOf, useCloseFocus } from "../lib/return-focus"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { PopupAnchorReset, usePopupPlacement } from "./popover"
 
-const Select = closesWithPage(SelectPrimitive.Root)
+const SelectRoot = closesWithPage(SelectPrimitive.Root)
+function Select<Value, Multiple extends boolean | undefined = false>(props: SelectPrimitive.Root.Props<Value, Multiple>) {
+  return <SelectRoot {...useFollowed(props, "value", props.multiple ? [] : null)} />
+}
 const PagePortal = portalOfPage(SelectPrimitive.Portal)
 const PagePopup = closingPopupOfPage(SelectPrimitive.Popup)
 

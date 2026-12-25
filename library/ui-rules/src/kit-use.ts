@@ -194,6 +194,8 @@ const isForced = (c: ClassToken): boolean =>
 
 /** Reaches from an element into what a component drew inside it. */
 function reaches(token: ClassToken): boolean {
+  // `*://*/api/*` is an address.
+  if (token.utility.startsWith("/")) return false;
   return token.variants.some((v) => {
     if (/^\*{1,2}$/.test(v)) return true;
     const selector = /^\[(.*)\]$/.exec(v)?.[1];
@@ -379,7 +381,9 @@ export function kitUse(
       // A `role="alert"` that is no box only speaks: the text says how it looks.
       if (typeof role === "string" && Object.hasOwn(ROLES, role) && (role !== "alert" || box))
         put("role", element.at, `role="${role}"`, ROLES[role]);
-      if (tag === "svg") put("svg", element.at, source.text.slice(element.at, element.open));
+      // `<svg ...` stands in a sentence about pictures.
+      if (tag === "svg" && !source.text.startsWith("<svg ...", element.at))
+        put("svg", element.at, source.text.slice(element.at, element.open));
       if (box || /^(svg|button|input|select|textarea|dialog|progress)$/.test(tag))
         shaped.push(element);
       if (box) {
@@ -413,8 +417,8 @@ export function kitUse(
     }
     for (const { classes } of source.classes)
       for (const c of classes) {
-        // `!assets/*` is a file left out, not a class.
-        if (isForced(c) && !c.utility.includes("*")) put("forced", c.at, c.token);
+        // `!assets/*` and `!/package.json` are files left out, not classes.
+        if (isForced(c) && !/^\/|\*/.test(c.utility)) put("forced", c.at, c.token);
         if (c.variants.some((v) => /^@?(min|max)-(w-)?\[/.test(v))) put("width", c.at, c.token);
         if (reaches(c)) put("reach", c.at, c.token);
         const [, name = "", value = ""] = arbitrary(c.utility) ?? [];
@@ -465,7 +469,8 @@ export function kitUse(
         found,
         taken.filter((n) => library.components.has(n)).join(", ") || undefined,
       );
-    // Only one that draws by hand and leaves the library's part out: a dialog of ours is made of theirs.
+    // Only one that draws by hand and takes no part of the library: a card of ours is made of theirs, and a
+    // box it draws beside them is counted as a box.
     const own_ = declared(source);
     own_.forEach(({ name, at }, i) => {
       const last = /[A-Z][a-z]+$/.exec(name)?.[0] ?? name;
@@ -478,8 +483,7 @@ export function kitUse(
       const end = own_[i + 1]?.at ?? source.text.length;
       const within = source.elements.filter((e) => e.at >= at && e.at < end);
       const drawsIt = shaped.some((e) => e.at >= at && e.at < end);
-      if (drawsIt && !within.some((e) => (names.get(e.tag) ?? "").startsWith(twin)))
-        put("twin", at, name, twin);
+      if (drawsIt && !within.some((e) => names.has(e.tag))) put("twin", at, name, twin);
     });
   }
 

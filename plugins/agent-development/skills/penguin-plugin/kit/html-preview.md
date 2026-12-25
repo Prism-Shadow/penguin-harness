@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `HtmlPreview`, `HtmlPreviewHeader`, `Htm
 ## Props
 
 - **HtmlPreview** `value?: "preview" | "source"`, `defaultValue?: "preview" | "source"`, `onValueChange?: (value: Mode) => void`
-- **HtmlPreviewToggle** `defaultValue?: readonly string[]`, `disabled?: boolean`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "icon" | "icon-sm" | "lg" | "sm"`, `orientation?: "horizontal" | "vertical"`, `multiple?: boolean`, `spacing?: number`, `loopFocus?: boolean`
+- **HtmlPreviewToggle** `defaultValue?: readonly string[]`, `disabled?: boolean`, `variant?: "default" | "outline" | "solid"`, `size?: "default" | "icon" | "icon-sm" | "lg" | "sm" | "xs"`, `align?: "center" | "start"`, `touch?: boolean`, `orientation?: "horizontal" | "vertical"`, `multiple?: boolean`, `spacing?: number`, `loopFocus?: boolean`
 - **HtmlPreviewContent** `title?: string`, `streaming?: boolean`, `sandbox?: string`
 
 ## Usage
@@ -60,7 +60,7 @@ import {
 
 const html = `<!doctype html>
 <html>
-  <body style="font: 15px system-ui; margin: 24px">
+  <body style="font: 15px system-ui">
     <button id="b">Clicked 0 times</button>
     <script>
       let n = 0

@@ -9,3 +9,12 @@
 :root[data-theme="geek"] .ui-shell > [data-slot="dock"] {
   border-inline-start: var(--ui-border-w) solid var(--ui-shell-line);
 }
+
+/* The message box is told from the page by a step of colour (DESIGN.md §Elevation). This pack's cards
+   are no lighter than its page, so the box goes a step up. */
+:root[data-theme="geek"]:not(.dark) .pk-prompt-input[data-variant="raised"] {
+  --card: white;
+}
+:root.dark[data-theme="geek"] .pk-prompt-input[data-variant="raised"] {
+  --card: color-mix(in srgb, var(--ui-canvas) 95%, white);
+}

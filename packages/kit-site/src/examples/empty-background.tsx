@@ -11,7 +11,7 @@ import {
 
 export function EmptyMuted() {
   return (
-    <Empty className="h-full bg-muted/30">
+    <Empty variant="muted" className="h-full">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <BellIcon />

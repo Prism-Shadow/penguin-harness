@@ -33,7 +33,7 @@ export function DialogStickyFooter() {
       <DialogTrigger render={<Button variant="outline" />}>
         What’s new
       </DialogTrigger>
-      <DialogContent className="max-h-[min(30rem,calc(100dvh-2rem))]">
+      <DialogContent className="h-120">
         <DialogHeader>
           <DialogTitle>What’s new in 0.3</DialogTitle>
         </DialogHeader>

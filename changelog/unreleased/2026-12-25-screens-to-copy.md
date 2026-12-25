@@ -20,3 +20,6 @@ The whole screens, the examples and the code in the documentation pages of the k
 - `object-contain` on an `Image` shows the picture whole, and `ScrollArea` has a `fade` prop. Both needed a class that reached inside before.
 - `AvatarBadge` has `variant="success"` and `AlertDialogMedia` has `variant="destructive"`, so nobody colours them from outside.
 - The kit's guide for Agents shows the source of the typography examples.
+- The examples, the blocks, the cards on the home page and the charts hold no box, size or colour written by hand any more. The few that stay show just that, and each says why on the line above it.
+- The cards on the home page have the corners and the room of every other card.
+- The examples for a chart's tooltip are real charts, and the slides of a carousel show their whole edge.

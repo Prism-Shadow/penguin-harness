@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Suggestions`, `Suggestion`.
 
 ## Props
 
-- **Suggestion** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `suggestion: string`, `onClick?: (suggestion: string) => void`
+- **Suggestion** `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `suggestion: string`, `onClick?: (suggestion: string) => void`
 
 ## Usage
 

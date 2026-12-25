@@ -15,10 +15,10 @@ Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarCont
 - **SidebarMenuSubButton** `size?: "md" | "sm"`, `isActive?: boolean`
 - **SidebarOpenOnly** `list?: boolean`
 - **SidebarProvider** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `keyboardShortcut?: false | string`
-- **SidebarSearch** `defaultValue?: string`, `value?: string`, `icon?`, `onValueChange?: (value: string) => void`, `onClear?: () => void`
+- **SidebarSearch** `defaultValue?: string`, `value?: string`, `variant?: "default" | "plain"`, `icon?`, `touch?: boolean`, `onValueChange?: (value: string) => void`, `onClear?: () => void`
 - **SidebarSeparator** `orientation?: "horizontal" | "vertical"`
 - **SidebarSplitRow** `actions`
-- **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
+- **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "cell" | "default" | "pill"`, `align?: "center" | "start"`, `touch?: boolean`, `unchanged?: boolean`
 - **SidebarResizeHandle** `onReset?: ReactEventHandler<HTMLDivElement> & (() => void)`, `min?: number`, `max?: number`, `step?: number`, `defaultWidth?: number`, `onValueChange?: (width: number) => void`, `onValueCommitted?: (width: number) => void`
 
 ## Usage
