@@ -615,8 +615,6 @@ describe("hiring", () => {
 
   it("asks on Hire for the name alone, and hires nothing without it", async () => {
     const { network, onHired } = await openHire();
-    // The Project has no Agent to pick, so there is nothing to choose between.
-    expect(document.querySelector('[role="radio"]')).toBeNull();
     expect(document.body.textContent).not.toContain(en.company.chart.agentIdHint);
     expect(button(en.company.chart.hire).disabled).toBe(false);
     await click(button(en.company.chart.hire));
@@ -654,10 +652,10 @@ describe("hiring", () => {
     await type(field(en.company.chart.employeeTitle), "Docs engineer");
     await type(field(en.company.chart.duties), "Keeps the guide true");
     await type(field(en.company.chart.agentId), "docs_wren");
-    const levelBox = () =>
-      [...topDialog().querySelectorAll<HTMLButtonElement>('[data-slot="select-trigger"]')].at(-1)!;
-    await waitFor(() => !levelBox().disabled);
-    await pick(levelBox(), en.chat.thinkingLevelNames.high!);
+    // The manager's box, and the level's once the model's levels are read.
+    const boxes = () => topDialog().querySelectorAll('[data-slot="select-trigger"]');
+    await waitFor(() => boxes().length === 2);
+    await pick(boxes()[1]!, en.chat.thinkingLevelNames.high!);
     await click(button(en.company.chart.hire));
     await waitFor(() => onHired.mock.calls.length === 1);
     expect(hires(network).map((r) => r.body)).toEqual([

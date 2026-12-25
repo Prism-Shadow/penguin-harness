@@ -286,11 +286,14 @@ interface AgentChoice {
 
 function AgentField({
   choices,
+  loading,
   value,
   error,
   onChange,
 }: {
   choices: readonly AgentChoice[];
+  /** The Project's Agents are still being read: that is said, not that nobody is left. */
+  loading: boolean;
   value: string;
   /** Hire pressed with no Agent chosen: said under the box. */
   error?: string | undefined;
@@ -319,7 +322,13 @@ function AgentField({
           required
           aria-invalid={error !== undefined || undefined}
           {...(error !== undefined ? { "aria-describedby": under } : {})}
-          placeholder={none ? S.company.chart.noAgentsLeft : S.company.chart.agentSearch}
+          placeholder={
+            !none
+              ? S.company.chart.agentSearch
+              : loading
+                ? S.common.loading
+                : S.company.chart.noAgentsLeft
+          }
         />
         <ComboboxContent>
           <ComboboxEmpty>{S.company.chart.agentNoMatch}</ComboboxEmpty>
@@ -519,7 +528,7 @@ function HireForm({
   onOpenChangeComplete,
 }: Omit<HireDialogProps, "open"> &
   Required<DialogPresenceProps> & { library: HirePluginItem[] | null }) {
-  const { agents, reloadAgents } = useProject();
+  const { agents, agentsLoading, reloadAgents } = useProject();
   const { currency: shownCurrency } = useTheme();
   /** The currency the form was opened in: a number typed never changes its money. */
   const [currency] = useState(shownCurrency);
@@ -709,21 +718,20 @@ function HireForm({
         wide
       >
         <FieldGroup className="gap-4">
-          {/* Only while the Project has an Agent who works for nobody here. */}
-          {candidates.length > 0 && (
-            <Segmented
-              aria-label={S.company.chart.hireSource}
-              value={source}
-              disabled={busy}
-              onValueChange={(next) => form.patch({ source: next as HireDraft["source"] })}
-              className="w-full"
-            >
-              <SegmentedItem value="new">{S.company.chart.hireNew}</SegmentedItem>
-              <SegmentedItem value="existing">{S.company.chart.hireExisting}</SegmentedItem>
-            </Segmented>
-          )}
+          {/* Always here, so that nothing moves the name when the Agents arrive. */}
+          <Segmented
+            aria-label={S.company.chart.hireSource}
+            value={source}
+            disabled={busy}
+            onValueChange={(next) => form.patch({ source: next as HireDraft["source"] })}
+            className="w-full"
+          >
+            <SegmentedItem value="new">{S.company.chart.hireNew}</SegmentedItem>
+            <SegmentedItem value="existing">{S.company.chart.hireExisting}</SegmentedItem>
+          </Segmented>
           {source === "existing" ? (
             <AgentField
+              loading={agentsLoading}
               choices={candidates.map((a) => ({
                 value: a.agentId,
                 label: `${agentDisplayName(a)} (${a.agentId})`,
@@ -823,24 +831,22 @@ function HireForm({
                   </Popover>
                 </Field>
               )}
-              {source === "new" && (
+              {/* Only with a model that has levels to choose from. */}
+              {source === "new" && levels !== null && (
                 <SelectField
                   label={S.chat.thinkingLevel}
-                  value={levels === null || !levels.choice ? "" : level || PROJECT_LEVEL}
-                  disabled={busy || levels?.choice !== true}
-                  {...(levels?.choice === false
-                    ? { placeholder: S.company.chart.thinkingLevelNoChoice }
-                    : {})}
+                  value={level || PROJECT_LEVEL}
+                  disabled={busy}
                   items={[
                     {
                       value: PROJECT_LEVEL,
                       label: S.company.chart.thinkingLevelDefault(
-                        levelName(levels?.row, levels?.effective ?? ""),
+                        levelName(levels.row, levels.effective ?? ""),
                       ),
                     },
-                    ...pickerLevels(levels?.row).map((value) => ({
+                    ...pickerLevels(levels.row).map((value) => ({
                       value,
-                      label: levelName(levels?.row, value),
+                      label: levelName(levels.row, value),
                     })),
                   ]}
                   onChange={(next) => form.patch({ level: next === PROJECT_LEVEL ? "" : next })}
@@ -947,13 +953,13 @@ const PROJECT_LEVEL = "project-default";
 /**
  * The levels a new employee can start on: those of the model its desk will take (the organization's,
  * else the Project's default), and the Project's level, which applies unless one is picked. Null
- * while they are read. A reading that fails leaves the kit's plain levels: the hire waits for none.
+ * while they are read, and for a model without levels. A reading that fails leaves the plain
+ * levels: the hire waits for none.
  */
 function useNewcomerLevels(projectId: string, orgId: string) {
   const [read, setRead] = useState<{
     row: ThinkingRow | undefined;
     effective: string;
-    choice: boolean;
   } | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -965,10 +971,10 @@ function useNewcomerLevels(projectId: string, orgId: string) {
       if (cancelled) return;
       const ref = org?.settings.model ?? models?.defaultModel;
       const row = ref ? models?.models.find((m) => sameModelRef(m, ref)) : undefined;
+      if (!offersThinkingChoice(pickerLevels(row))) return;
       setRead({
         row,
         effective: menuLevel(row, effectiveThinkingLevel("", defaults?.thinkingLevel, row)),
-        choice: offersThinkingChoice(pickerLevels(row)),
       });
     });
     return () => {
