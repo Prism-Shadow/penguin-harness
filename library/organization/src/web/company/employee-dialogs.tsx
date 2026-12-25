@@ -588,8 +588,8 @@ function HireForm({
     taken: [...agents.map((a) => a.agentId), ...employed],
   });
   // Left empty, the server partitions the shared workspace by Agent id, so the placeholder
-  // shows the directory this hire will actually get rather than the root, which is nobody's desk.
-  const hireAgentId = (source === "existing" ? agentId : ids.value) || ".";
+  // shows the directory this hire will actually get; nothing while nobody is picked.
+  const hireAgentId = source === "existing" ? agentId : ids.value;
   const picked = agents.find((a) => a.agentId === agentId);
   const hireName =
     source === "new"
