@@ -3019,7 +3019,7 @@ function ModelDialog({
   /** The write is in flight (its protocol probe included): the dialog waits for its answer. */
   const [saving, setSaving] = useState(false);
   /**
-   * Action pending confirmation: set as default / set as vision proxy model / delete, and a
+   * Action pending confirmation: set as default / set as vision model / delete, and a
    * save that would cancel the row's running promotion. An ordinary save is not confirmed.
    */
   const [confirming, setConfirming] = useState<DialogAction | null>(null);
@@ -3838,7 +3838,7 @@ function ModelDialog({
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
-          {/* Off, images are read through the vision proxy model. */}
+          {/* Off, images are read by the vision model. */}
           {vision && !form.vision && (
             <FieldDescription>{S.models.visionOffProxyHint}</FieldDescription>
           )}

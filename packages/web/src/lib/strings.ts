@@ -3697,7 +3697,7 @@ export const zh = {
     detectAudioOk: "检测通过，已开启音频输入。",
     detectAudioNo: "当前连接不支持音频输入，已关闭此选项。",
     detectAudioFailed: "无法判断该模型是否接受音频输入，音频输入设置保持不变。",
-    /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
+    /** Shown only while the vision switch is OFF: images are then read by the vision model (read_file hands them to it). */
     visionOffProxyHint: "由视觉模型读图",
     /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
     thinkingLevels: "思考等级",
