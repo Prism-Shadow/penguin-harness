@@ -194,7 +194,7 @@ export const edges: MapEdge[] = [
   { from: "repositories/penguin-harness-plugins", to: "extensions/delivery/index", kind: "ships" },
   {
     from: "repositories/penguin-harness-apps",
-    to: "capabilities/plugins/app-center",
+    to: "capabilities/app-center",
     kind: "ships",
   },
   {

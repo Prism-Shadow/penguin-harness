@@ -36,7 +36,7 @@ export const journeys: Journey[] = [
         t("它开始干活，你可以离开这一页。", "It gets to work, and you are free to leave the page."),
       ),
       step(
-        "capabilities/plugins/app-center",
+        "capabilities/app-center",
         t(
           "打开应用中心，进入「客服工作台」，提一个问题。",
           "Open the App Center, go into Support and ask a question.",
@@ -47,7 +47,7 @@ export const journeys: Journey[] = [
         ),
       ),
       step(
-        "capabilities/plugins/app-center",
+        "capabilities/app-center",
         t("不等它答完，再打开另一个应用。", "Do not wait: open another app."),
         t(
           "侧边栏「应用」里两个都在，前一个继续工作。",
@@ -71,7 +71,7 @@ export const journeys: Journey[] = [
         ),
       ),
       step(
-        "capabilities/plugins/workbench",
+        "capabilities/app-center/workbench",
         t("从侧边栏回到「客服工作台」。", "Go back to Support from the sidebar."),
         t("答案已经写好，并附出处。", "The answer is there, with its sources."),
       ),
@@ -84,7 +84,7 @@ export const journeys: Journey[] = [
     line: t("出题、打分，只留得分更高的版本", "Test it, and keep what scores higher"),
     steps: [
       step(
-        "capabilities/plugins/app-center",
+        "capabilities/app-center",
         t(
           "在应用中心打开「自进化工作台」。",
           "In the App Center, open the Self-Evolution Workbench.",
@@ -165,7 +165,7 @@ export const journeys: Journey[] = [
         ),
       ),
       step(
-        "capabilities/plugins/app-center",
+        "capabilities/app-center",
         t("打开应用中心，点新应用。", "Open the App Center and select the new app."),
         t(
           "一个能用的页面：输入一句，它记下并归类。",
@@ -173,7 +173,7 @@ export const journeys: Journey[] = [
         ),
       ),
       step(
-        "capabilities/plugins/workbench",
+        "capabilities/app-center/workbench",
         t(
           "让应用开着，在对话里说：加一个月度预算。",
           "Leave the app open and say in the chat: add a monthly budget.",
