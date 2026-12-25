@@ -11,6 +11,7 @@ export function CopyButton({
   /** null while it has not loaded. */
   text: string | null;
   label: string;
+  /** Before the words. */
   className: string;
 }) {
   const [copied, setCopied] = useState(false);

@@ -22,11 +22,11 @@ import { ExamplePanel } from "../../components/map/example-panel";
 import { Features } from "../../components/map/features/features";
 import { Know } from "../../components/map/know";
 import { DetailPanel, ItemPanel } from "../../components/map/panel";
-import { Repositories } from "../../components/map/repositories";
-import { Runs } from "../../components/map/runs";
-import { SkillGuide } from "../../components/map/skill-guide";
+import { Runs } from "../../components/map/runs/runs";
 import { MapStateContext } from "../../components/map/state";
 import type { MapState } from "../../components/map/state";
+import { Structure } from "../../components/map/structure/structure";
+import { TakePart } from "../../components/map/take-part/take-part";
 import { NeonBackground } from "../../components/neon-bg";
 import { useDocumentMeta } from "../../lib/document-meta";
 import { readAddress, writeAddress } from "../../lib/map/address";
@@ -44,8 +44,10 @@ interface PlaceResult extends SiteSearchResult {
   id: string;
 }
 
-function Part({ name, children }: { name: keyof typeof S.map.parts; children: ReactNode }) {
-  const { title, line } = S.map.parts[name];
+type PartName = "features" | "runs" | "structure" | "takePart" | "know";
+
+function Part({ name, children }: { name: PartName; children: ReactNode }) {
+  const { title, line } = S.map[name];
   return (
     <section id={name} className="map-part" aria-labelledby={`map-${name}`}>
       <header>
@@ -217,16 +219,15 @@ export function MapPage() {
         <Part name="runs">
           <Runs nodes={nodes} selected={selected} onSelect={choose} />
         </Part>
-        {atlas?.repositories && (
-          <Part name="repos">
-            <Repositories data={atlas.repositories} />
-          </Part>
-        )}
-        {atlas && atlas.guide.length > 0 && (
-          <Part name="skills">
-            <SkillGuide guide={atlas.guide} />
-          </Part>
-        )}
+        <Part name="structure">
+          <Structure repositories={atlas?.repositories ?? null} />
+        </Part>
+        <Part name="takePart">
+          <TakePart
+            guide={atlas?.guide ?? []}
+            prompt={atlas?.repositories?.setupPrompt[locale] ?? null}
+          />
+        </Part>
         <Part name="know">
           <Know />
         </Part>

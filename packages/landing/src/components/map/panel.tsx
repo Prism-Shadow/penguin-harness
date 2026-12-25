@@ -5,6 +5,7 @@
  */
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
 import { REGION_IDS } from "../../../../docs/map/src/types";
@@ -16,10 +17,10 @@ import type {
   NodeSummary,
   RegionId,
 } from "../../../../docs/map/src/types";
-import { siteHref } from "../../lib/map/address";
+import { siteHref, writeAddress } from "../../lib/map/address";
 import { loadRegion } from "../../lib/map/data";
 import type { NodeIndex } from "../../lib/map/data";
-import { wiring } from "../../lib/map/drawn";
+import { TAB_OF, wiring } from "../../lib/map/drawn";
 import type { MapItem } from "../../lib/map/items";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
@@ -329,7 +330,17 @@ function Made({
         <dl className="map-layers">
           {trees.map(({ id, entries }) => (
             <div key={id}>
-              <dt>{S.map.trees.names[id]}</dt>
+              <dt>
+                <Link
+                  className="map-place-link"
+                  to={writeAddress({
+                    tree: TAB_OF[id],
+                    mark: node.id.replace("capabilities/", ""),
+                  })}
+                >
+                  {S.map.structure.tabs[TAB_OF[id]]}
+                </Link>
+              </dt>
               <dd>
                 <LongList
                   items={entries}

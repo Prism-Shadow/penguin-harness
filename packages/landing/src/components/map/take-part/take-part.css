@@ -34,7 +34,8 @@
   line-height: 1.75rem;
 }
 .take-copy {
-  display: inline-grid;
+  display: inline-flex;
+  gap: 0.5rem;
   height: 2.75rem;
   align-items: center;
   margin-top: 1rem;
@@ -44,12 +45,9 @@
   color: var(--map-land);
   font-weight: 600;
 }
-.take-copy > span {
-  grid-area: 1 / 1;
-  text-align: center;
-}
-.take-copy > span[aria-hidden="true"] {
-  visibility: hidden;
+.take-copy svg {
+  width: 1rem;
+  height: 1rem;
 }
 .take-copy:hover {
   opacity: 0.88;
