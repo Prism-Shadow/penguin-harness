@@ -518,6 +518,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "One user's edits the account on this root has not acknowledged: draft keys naming Sessions and Projects of this root.",
   },
   {
+    kind: "family",
+    key: "penguin.draftMarks.",
+    scope: "install",
+    why: "The marks of the New chat words one user wrote in this browser, beside that journal: they judge the drafts of the account on this root, and a new root's account holds none.",
+  },
+  {
     kind: "exact",
     key: "penguin.lastProjectId",
     scope: "install",
