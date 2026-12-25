@@ -106,10 +106,7 @@ export function CostRanking({
                   <TableCell className="align-top">
                     <span className="flex min-w-0 items-center gap-2">
                       {row.mark}
-                      {/* Two versions of a model often differ in the last characters only. */}
-                      <Truncate position="middle" tail={8} className="min-w-0">
-                        {row.name}
-                      </Truncate>
+                      <Truncate className="min-w-0">{row.name}</Truncate>
                     </span>
                     {row.figures.slice(0, last).some(Boolean) && (
                       <span className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @4xl/main:hidden">
