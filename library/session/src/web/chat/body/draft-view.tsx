@@ -132,6 +132,7 @@ import {
 import { useAgentSkills } from "../use-agent-skills";
 
 import { FilesPanelToggle } from "../dock-toggles";
+import { onPageLeave } from "../on-page-leave";
 
 /** Coalescing window for writing body text to the cache: keystrokes are frequent, so a short batch accumulates before persisting (option changes are still written immediately). */
 const DRAFT_SAVE_DEBOUNCE_MS = 300;
@@ -753,7 +754,8 @@ export function DraftView({
   // synchronously right after firing this event: flush the debounce window so the park
   // captures the latest keystrokes — and so this instance's unmount flush, which would
   // otherwise fire AFTER the park, has nothing left to write back into the just-cleared
-  // active slot. A parked instance flushes into its own entry (harmless).
+  // active slot. A parked instance flushes into its own entry (harmless). A page that may be gone
+  // in a moment (its window closes) flushes the same way.
   useEffect(() => {
     const onFlush = (): void => {
       if (saveTimer.current !== null) {
@@ -763,7 +765,11 @@ export function DraftView({
       }
     };
     window.addEventListener(DRAFT_FLUSH_EVENT, onFlush);
-    return () => window.removeEventListener(DRAFT_FLUSH_EVENT, onFlush);
+    const stopLeave = onPageLeave(onFlush);
+    return () => {
+      window.removeEventListener(DRAFT_FLUSH_EVENT, onFlush);
+      stopLeave();
+    };
   }, []);
 
   /**
