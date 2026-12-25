@@ -304,7 +304,7 @@ describe("pages that draw with the component kit", { timeout: 30_000 }, () => {
       "ui/index.html": HTML,
       "ui/app.tsx": KIT_PAGE,
       "ui/more/page.tsx":
-        'import { XIcon } from "lucide-react";\nexport const close = <XIcon className="rotate-45" />;\n',
+        'import { Card } from "@prismshadow/penguin-kit";\nimport { XIcon } from "lucide-react";\nexport const more = <Card title="More" className="rotate-45"><XIcon /></Card>;\n',
     });
     expect((await reload(owner, "orders")).error).toBeNull();
   }, 30_000);
