@@ -110,7 +110,8 @@ Returns `props` for the element round everything that can be dragged, `areaRef` 
 | `sourceAt` | `(target) => { element, item, picture? } \| null` | What a press on `target` drags. `picture` is the part of `element` to draw, when that is not all of it.                                         |
 | `onStart`  | `(over) => void`                                | The card is in the hand. `over` holds the source, `x`, `y` and `target`, the element under the pointer.                                        |
 | `onMove`   | `(over) => void`                                | The pointer moved, or the page scrolled under it.                                                                                              |
-| `onDrop`   | `(over) => (() => element \| { into }) \| void`  | Change the order here. The function it returns says where the picture glides: to an element, or into one. Without it, to the source.           |
+| `goesInto` | `(over) => element \| null` | What takes it if it is let go now. The picture glides there from the release; without one, to the room made for it. |
+| `onDrop` | `(over) => (() => element \| { into }) \| void` | Change the order here, a frame after the release or before the next press or key. The function it returns says where the thing stands then, if that is another place. |
 | `onEnd`    | `(source, dropped) => void`                     | The drag is over, also after Escape.                                                                                                           |
 | `touch`    | `boolean`                                       | A finger that holds a card still lifts it.                                                                                                     |
 | `axis`     | `"y"`                                           | The picture moves up and down only.                                                                                                            |

@@ -4,12 +4,13 @@
  * `?machine=<id>`): every read and write goes to that machine, never to this server's Agent of
  * the same id (lib/agent-location.ts).
  *
- * - Given a connected machine's `helper`, walking every tab reads the Agent from that machine
+ * - Given a connected machine's `helper`, walking every part reads the Agent from that machine
  *   alone — nothing about `helper` is asked of this server — and the header names the machine.
  * - Saving the name writes it on the machine; this server's `helper` is written nothing.
- * - Switching tabs keeps the page on the machine.
+ * - Going to a part and back keeps the page on the machine.
+ * - After a key is added in Keys, the machine's list is read again: the page counts it.
  * - Given the address a machine Session's links write (the conversation's memory "manage" link
- *   and the composer's Agent settings, features/chat/chat-page.tsx), the page opens on that tab
+ *   and the composer's Agent settings, features/chat/chat-page.tsx), the page opens on that part
  *   with the machine's Agent, and asks this server nothing about `helper`.
  * - Given the machine is being brought back, the page says so and asks the machine nothing.
  */
@@ -19,9 +20,18 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { agentSettingsPath } from "../src/lib/agent-location";
-import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
+import {
+  AGENT_ID,
+  PROJECT_ID,
+  agentServer,
+  buttonIn,
+  fieldIn,
+  mountAgentApp,
+  topDialog,
+  whereIs,
+} from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
-import { button, click, field, type, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, field, hasButton, type, unmountAll, waitFor } from "./helpers/dom";
 
 const GPU: FakeMachine = {
   machineId: "gpu1",
@@ -32,17 +42,9 @@ const PAGE = `/agents/${AGENT_ID}?machine=gpu1`;
 /** Every request about the Agent itself, wherever it went. */
 const AGENT_PATH = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}`;
 
-const TABS = [
-  en.agent.tabPrompt,
-  en.agent.tabRuntime,
-  en.agent.tabTools,
-  en.agent.tabPlugins,
-  en.agent.tabMemory,
-  en.agent.tabVault,
-  en.agent.tabSchedules,
-  en.agent.tabApi,
-  en.agent.tabOverview,
-];
+/** Every part the Agent's own page leads to, by its `?tab=`. */
+const PARTS = ["prompt", "runtime", "tools", "plugins", "memory", "vault", "schedules", "api"];
+const link = (tab: string) => document.querySelector<HTMLElement>(`a[href$="tab=${tab}"]`);
 
 async function openPage(machine: FakeMachine = GPU) {
   const server = agentServer(undefined, { machines: [machine] });
@@ -57,19 +59,21 @@ describe("a machine's Agent on its settings page", () => {
     await unmountAll();
   });
 
-  it("reads every tab from the machine alone, and names the machine in the header", async () => {
+  it("reads every part from the machine alone, and names the machine in the header", async () => {
     const { server, router } = await openPage();
     await waitFor(
       () => document.body.textContent?.includes(en.chat.machineTag("gpu-box")) === true,
     );
-    for (const tab of TABS) {
-      await click(button(tab));
-      await waitFor(() => whereIs(router).includes("machine=gpu1"));
+    for (const tab of PARTS) {
+      await waitFor(() => link(tab) !== null);
+      await click(link(tab)!);
+      await waitFor(() => whereIs(router).endsWith(`machine=gpu1&tab=${tab}`));
+      await click(link("overview")!);
     }
     const aboutAgent = server.fetch.requests.filter((r) => r.path.startsWith(AGENT_PATH));
-    expect(aboutAgent.length).toBeGreaterThan(TABS.length);
+    expect(aboutAgent.length).toBeGreaterThan(PARTS.length);
     expect(aboutAgent.filter((r) => r.machine !== "gpu1")).toEqual([]);
-    // The tabs' Project-level reads (models, new-chat defaults) are the machine's too.
+    // The parts' Project-level reads (models, new-chat defaults) are the machine's too.
     const projectReads = server.fetch.requests.filter((r) =>
       [`/api/projects/${PROJECT_ID}/models`, `/api/projects/${PROJECT_ID}/chat-defaults`].includes(
         r.path,
@@ -81,7 +85,8 @@ describe("a machine's Agent on its settings page", () => {
 
   it("writes a saved name on the machine and nothing on this server's Agent of the same id", async () => {
     const { server } = await openPage();
-    await waitFor(() => document.querySelector("input") !== null);
+    await waitFor(() => hasButton(en.agent.home.edit));
+    await click(button(en.agent.home.edit));
     await type(field(en.common.name), "Remote helper");
     await click(button(en.common.save));
     await waitFor(() => server.writes("/config").length === 1);
@@ -93,6 +98,27 @@ describe("a machine's Agent on its settings page", () => {
         (r) => r.machine === null && r.method !== "GET" && r.path.startsWith(AGENT_PATH),
       ),
     ).toEqual([]);
+  });
+
+  it("reads the machine's list again after a key was added there", async () => {
+    const { server } = await openPage();
+    await waitFor(() => link("vault") !== null);
+    await click(link("vault")!);
+    await waitFor(() => hasButton(en.aiCreate.manual));
+    const lists = () =>
+      server.fetch.requests.filter(
+        (r) =>
+          r.machine === "gpu1" &&
+          r.method === "GET" &&
+          r.path === `/api/projects/${PROJECT_ID}/agents`,
+      ).length;
+    const before = lists();
+    await click(button(en.aiCreate.manual));
+    await type(fieldIn(topDialog(), en.vault.key), "NEW_TOKEN");
+    await type(fieldIn(topDialog(), en.vault.value), "made-up");
+    await click(buttonIn(topDialog(), en.vault.add));
+    await waitFor(() => lists() > before);
+    expect(server.writes("/vault")[0]!.machine).toBe("gpu1");
   });
 
   it("opens a machine Session's link on its tab with the machine's Agent", async () => {

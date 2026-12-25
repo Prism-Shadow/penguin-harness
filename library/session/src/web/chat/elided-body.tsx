@@ -17,8 +17,7 @@
  * panel's stream, which renders the same rows, unfolds them the same way.
  */
 import { createContext, useContext, useEffect, useState } from "react";
-import { reportFor } from "@prismshadow/penguin-ui";
-import { S, elidedRecordsOf, transferAmount } from "@prismshadow/penguin-web/internal";
+import { reportFor, S, elidedRecordsOf, transferAmount } from "@prismshadow/penguin-web/internal";
 import type { ThinkingItem, ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import type { ElidedBodies } from "./use-session-stream";

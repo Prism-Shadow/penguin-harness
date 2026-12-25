@@ -1,10 +1,8 @@
 /**
- * The id field every create dialog that names an object with a semantic id wears — a Project's,
- * an Agent's, an organization's and a channel's. The id is still required and still validated by
- * the caller (each kind has its own rule and its own error copy), but it no longer has to be
- * invented: the field carries a "generate" button that asks the server to
- * propose one from the display name (or, when nothing else names the thing yet, from the
- * mission or the description), which is why the name is the field above it.
+ * The id field of a create dialog that names an object with a semantic id (a Project, an Agent, an
+ * organization, a channel). It stands folded away (`semantic-id-details.tsx`) and holds the id made
+ * from the name until another is typed. Its "generate" button asks the Project's model for a better
+ * one, on the person's press only: Create never waits for a model.
  *
  * The proposal REPLACES whatever is in the box: the button is pressed to get an id, not to
  * get a suggestion beside the one already typed. It is unavailable while there is no text to
@@ -60,10 +58,10 @@ export function SemanticIdField({
   taken,
   error,
   lockedPrefix,
-  generateHint,
   info,
   disabled = false,
   onChange,
+  onBlur,
 }: {
   /**
    * The Project whose default model is asked — for a Project id, the Project the dialog was
@@ -73,7 +71,7 @@ export function SemanticIdField({
   /** What the id is for; the server's proposal is shaped by it. */
   kind: SemanticIdKind;
   label: string;
-  /** The id rule, which stays on screen while the user types; the generation clause is appended here. */
+  /** The id rule, which stays on screen while the user types; that it may stay empty is appended here. */
   hint: string;
   value: string;
   /** The text a proposal is derived from — the display name, or the mission while the name is empty. */
@@ -87,16 +85,15 @@ export function SemanticIdField({
   error?: ReactNode;
   /** A fixed start of the id drawn in front of the box and not typed (`value` is what follows it). */
   lockedPrefix?: string;
-  /** The generation clause appended to `hint`, when "the display name" is not what the dialog calls it. */
-  generateHint?: string;
   /**
    * What the id means beyond its format (it names a directory, it is fixed once created), behind
-   * a "?" beside the label. With it the hint below keeps the format alone: the generation clause
-   * goes behind the "?" too, since the button beside the box already says it generates.
+   * a "?" beside the label. With it the hint below keeps the format alone: that it may stay
+   * empty is said behind the "?" too.
    */
   info?: ReactNode;
   disabled?: boolean;
   onChange: (id: string) => void;
+  onBlur?: () => void;
 }) {
   const controlId = useId();
   const messageId = `${controlId}-message`;
@@ -145,12 +142,12 @@ export function SemanticIdField({
           )}
           <InputGroupInput
             id={controlId}
-            required
             value={value}
             aria-invalid={invalid || undefined}
             className="font-mono"
             disabled={disabled}
             {...(below ? { "aria-describedby": messageId } : {})}
+            onBlur={onBlur}
             onChange={(e) => {
               setNotice(null);
               onChange(e.target.value);
@@ -191,12 +188,10 @@ export function SemanticIdField({
         </FieldDescription>
       ) : (
         <>
-          {/* The generation clause carries its own leading separator: what joins two clauses
+          {/* The clause for an empty box carries its own leading separator: what joins two clauses
               is punctuation, and punctuation is part of the language. The id rule stays on
               screen beside a quiet note — it is what the user reads while typing. */}
-          <FieldDescription>
-            {info === undefined ? `${hint}${generateHint ?? S.semanticId.idGenerateHint}` : hint}
-          </FieldDescription>
+          <FieldDescription>{hint}</FieldDescription>
           {notice !== null && (
             <FieldDescription id={messageId} role="status">
               {notice.text}

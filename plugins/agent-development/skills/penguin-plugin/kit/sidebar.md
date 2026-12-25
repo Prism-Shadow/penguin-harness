@@ -2,18 +2,22 @@
 
 The app’s side navigation, which collapses to icons or slides off-canvas.
 
-Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`.
+Import from `@prismshadow/penguin-kit`: `Sidebar`, `SidebarColumn`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuIcon`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarOpenOnly`, `SidebarProvider`, `SidebarRail`, `SidebarRailOnly`, `SidebarSearch`, `SidebarSeparator`, `SidebarSplitRow`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`.
 
 ## Props
 
 - **Sidebar** `side?: "left" | "right"`, `variant?: "floating" | "inset" | "sidebar"`, `collapsible?: "icon" | "none" | "offcanvas"`, `layout?: "expanded" | "state"`
+- **SidebarContent** `keepRows?: boolean`
 - **SidebarMenu** `indicator?: boolean`, `compact?: boolean`
 - **SidebarMenuAction** `showOnHover?: boolean`
 - **SidebarMenuButton** `isActive?: boolean`, `tooltip?`, `icon?`, `variant?: "default" | "filled" | "outline"`, `size?: "compact" | "default" | "lg" | "sm"`
 - **SidebarMenuSkeleton** `showIcon?: boolean`
 - **SidebarMenuSubButton** `size?: "md" | "sm"`, `isActive?: boolean`
+- **SidebarOpenOnly** `list?: boolean`
 - **SidebarProvider** `defaultOpen?: boolean`, `open?: boolean`, `onOpenChange?: (open: boolean) => void`, `keyboardShortcut?: false | string`
+- **SidebarSearch** `defaultValue?: string`, `value?: string`, `icon?`, `onValueChange?: (value: string) => void`, `onClear?: () => void`
 - **SidebarSeparator** `orientation?: "horizontal" | "vertical"`
+- **SidebarSplitRow** `actions`
 - **SidebarTrigger** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
 - **SidebarResizeHandle** `onReset?: ReactEventHandler<HTMLDivElement> & (() => void)`, `min?: number`, `max?: number`, `step?: number`, `defaultWidth?: number`, `onValueChange?: (width: number) => void`, `onValueCommitted?: (width: number) => void`
 

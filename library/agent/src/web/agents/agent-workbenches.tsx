@@ -46,6 +46,8 @@ import {
   cardBodyClick,
   MENU_KEY,
   type RowActionItem,
+  openReport,
+  toldReport,
 } from "@prismshadow/penguin-web/internal";
 import {
   useWorkbenchRepair,
@@ -55,7 +57,6 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import type { LoadFailedActions } from "@prismshadow/penguin-web/internal-hub";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { openReport, toldReport } from "@prismshadow/penguin-ui";
 import { Button, Switch } from "@prismshadow/penguin-kit";
 import { Tip } from "./kit-parts";
 import { PartRow, SourceMark } from "./part-row";

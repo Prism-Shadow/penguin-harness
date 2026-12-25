@@ -95,6 +95,11 @@ export const OWNER_SEES = [
     minutes: 0.2,
     breaks: "Dragging an edge costs more work in every frame than it should",
   },
+  {
+    spec: "scroll-cost",
+    minutes: 0.6,
+    breaks: "Scrolling a long conversation costs more work in every frame than it should",
+  },
   // What lies over what.
   {
     spec: "sticky-heads",
