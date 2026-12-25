@@ -710,7 +710,8 @@ interface Part {
 }
 
 /**
- * What a row installs, one part each: its Skills (with their own descriptions), the hook points
+ * What a row installs, one part each: its Skills (with their own lines; a shipped Skill has the
+ * plugin's, which stands in the detail's head and isn't said again), the hook points
  * its hook package answers at, its MCP servers (with their transport) and its workbenches — a
  * workbench that opens here with its Open button.
  */
@@ -722,6 +723,7 @@ function includedParts(
   const plugin = row.library;
   if (plugin === undefined) return [];
   const parts: Part[] = [];
+  const said = rowShortDescription(row, locale);
   for (const skill of plugin.skills) {
     const description =
       locale === "zh"
@@ -732,7 +734,7 @@ function includedParts(
       mark: BookOpenIcon,
       name: skill.name,
       kind: S.plugins.partKind.skill,
-      ...(description !== "" ? { description } : {}),
+      ...(description !== "" && description !== said ? { description } : {}),
     });
   }
   for (const event of plugin.hooks) {

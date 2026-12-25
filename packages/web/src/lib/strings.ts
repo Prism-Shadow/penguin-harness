@@ -4754,7 +4754,7 @@ export const zh = {
     openAppHint: "在应用中心打开",
     /** The detail's sections: its screenshots, what it installs, and its quick start. */
     detailScreenshots: "截图",
-    detailIncludes: "它能做什么",
+    detailIncludes: "包含内容",
     detailQuickStart: "快速开始",
     quickStartSkills: (names: string) => cjk`预选技能：${names}`,
     /** The kind of one part a plugin installs, beside its name. */

@@ -17,6 +17,8 @@
  * - The detail dialog: a plugin of Skills shows its description and its files; a server module
  *   its description and README, and no files; one not on this server says the README comes
  *   with the install; a plugin that is both shows About, then Files.
+ * - What a plugin installs: a Skill with a line of its own shows it, one that has the plugin's own
+ *   line shows its name alone, in both languages.
  * - A plugin whose package carries no description shows the placeholder on its card and in its
  *   dialog, and the card still opens the dialog, files and all. A shipped package no index
  *   knows still says it ships with the build instead.
@@ -423,6 +425,50 @@ describe("the detail dialog", () => {
     expect(html).toContain("FILE-BROWSER");
     expect(html).not.toContain(en.plugins.readmeAfterInstall);
   });
+
+  it.each([
+    ["en", "Set up a company.", "Keeps the books."],
+    ["zh", "创建一家公司。", "管理账目。"],
+  ] as const)(
+    "says the plugin's own line once, not again at each Skill (%s)",
+    (locale, own, books) => {
+      const line = { shortDescription: "Set up a company.", shortDescriptionZh: "创建一家公司。" };
+      const skill = (name: string, more: object) => ({
+        name,
+        description: `When to use ${name}.`,
+        version: "2026.10.01.1",
+        ...more,
+      });
+      const row = {
+        ...libraryRow,
+        library: {
+          ...libraryRow.library!,
+          ...line,
+          skills: [
+            skill("company-ceo", line),
+            skill("company-finance", {
+              shortDescription: "Keeps the books.",
+              shortDescriptionZh: "管理账目。",
+            }),
+          ],
+        },
+      } as PluginRow;
+      const html = text(
+        inLocale(PluginDetailSections, {
+          row,
+          head: HEAD,
+          readme: { kind: "none" },
+          files: null,
+          locale,
+        }),
+      );
+      expect(html).toContain("company-ceo");
+      expect(html).toContain(books);
+      // In the head.
+      expect(html.split(own)).toHaveLength(2);
+      expect(html).not.toContain("When to use");
+    },
+  );
 
   it("shows a server module its description and README, and no files", () => {
     const html = sections(moduleRow("active"), { kind: "text", text: "# Requirements\n\nLinux." });

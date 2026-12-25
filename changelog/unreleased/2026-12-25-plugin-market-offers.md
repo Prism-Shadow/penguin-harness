@@ -8,7 +8,7 @@
 
 - The market now has four groups: updates waiting, a few picks, what you can install, and what is installed. Updates have a button of their own, and one for all of them.
 - A row says what a plugin does. Its version and the Agents that use it are in its details.
-- The details begin with what a plugin can do. Removing, exporting, options and one more Agent are in the "…" menu.
+- The details begin with what a plugin installs, and say its own line once. Removing, exporting, options and one more Agent are in the "…" menu.
 - A sandbox for another system stands apart under "Not for this machine", with "Runs only on Windows" as its line and no Install button.
 - The details say which Agents have the plugin, with "Install on another Agent" beside it.
 - A slow or unreadable plugin source no longer moves the list: what it says, and the plugins it brings late, stand at the end. "Retry" asks it again at once.

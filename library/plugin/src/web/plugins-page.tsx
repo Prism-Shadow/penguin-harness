@@ -1379,7 +1379,7 @@ function Market({
       ),
     );
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-    if (!failed) toastSuccess(S.plugins.updatedToast(name, keys.length));
+    if (!failed) toastSuccess(S.plugins.updatedToast(titleOf(name), keys.length));
     else toastApiError(failed.reason);
     // The outdated marks and the nav badge are both read off `AgentSummary.pluginUpdates`,
     // which this page's install map does not feed: without reloading the Agent list the dot
