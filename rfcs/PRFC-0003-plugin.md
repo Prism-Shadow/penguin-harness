@@ -4,6 +4,7 @@
 
 - Feature Name: `plugin`
 - Start Date: 2026-09-02
+- Category: Modules & Plugins
 - Related: PRFC-0001 "Module", PRFC-0002 "Hot Module Replacement", PRFC-0004 "Plugin Scope", PRFC-0005 "Plugin Versioning", PRFC-0010 "Fleet parity and hot loading"
 
 ## Summary

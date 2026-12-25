@@ -8,7 +8,8 @@
  * - `client`: `ServerClient` and `ApiError` — authenticated JSON requests and SSE to the server.
  * - `connection`: `resolveConnection` — which server a command talks to, and auto-start.
  * - `console-input`: `terminalInput` — the input an interactive read takes.
- * - `cut-text`, `table`: `cutText`, `renderTable`, `displayWidth` — text laid out for a terminal.
+ * - `cut-text`, `table`: `cutText`, `renderTable`, `displayWidth`, `cutToWidth` — text laid out
+ *   for a terminal.
  * - `messages`: the host message groups the code above words its errors with, and
  *   `CliHostMessages`, the part of the host's bundle a command module may count on.
  * - `server-lock`, `stored-sign-in`: the readers of the two files on a data root the

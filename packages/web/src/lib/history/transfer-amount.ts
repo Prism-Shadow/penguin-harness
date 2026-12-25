@@ -22,10 +22,19 @@ function unitOf(total: number): { unit: string; size: number; decimals: number }
   return { unit: "GB", size: GIB, decimals: 1 };
 }
 
-/** The amount for `done` of `total` bytes; null while the total is not known (zero or less). */
-export function transferAmount(done: number, total: number): string | null {
+/**
+ * The amount for `done` of `total` bytes; null while the total is not known (zero or less).
+ * `threeFigures` drops the tenth from a whole of a hundred or more of its unit (`  2 / 800 MB`):
+ * a narrow row (the download panel's) needs the room more than the tenth of a large file.
+ */
+export function transferAmount(
+  done: number,
+  total: number,
+  { threeFigures = false }: { threeFigures?: boolean } = {},
+): string | null {
   if (!(total > 0)) return null;
-  const { unit, size, decimals } = unitOf(total);
+  const { unit, size, decimals: unitDecimals } = unitOf(total);
+  const decimals = threeFigures && total / size >= 100 ? 0 : unitDecimals;
   const whole = (total / size).toFixed(decimals);
   const sofar = (Math.min(Math.max(done, 0), total) / size).toFixed(decimals);
   return `${sofar.padStart(whole.length, FIGURE_SPACE)} / ${whole} ${unit}`;

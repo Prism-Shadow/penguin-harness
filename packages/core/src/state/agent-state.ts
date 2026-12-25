@@ -36,7 +36,10 @@ import {
   assertPluginWorkbenchesInstallable,
   installPluginWorkbenches,
 } from "./plugin-workbenches.js";
+import type { ThinkingLevelName } from "../interfaces/shared.js";
 import { loadAgentVault } from "./agent-vault.js";
+import { loadProjectConfig } from "./project-config.js";
+import { SEED_THINKING_LEVEL, seedThinkingLevel } from "../llm/entry-thinking-level.js";
 import { assertValidId, isValidId } from "./ids.js";
 import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
 import {
@@ -86,6 +89,7 @@ import {
   type AgentPreset,
 } from "./builtin-agents.js";
 import { isSystemAgentConfig } from "./system-agent.js";
+import { folderHoldsExactly } from "./same-files.js";
 import { ensureUserMemoryDir, type SessionMemory } from "./memory.js";
 import {
   agentDir,
@@ -220,7 +224,7 @@ export async function loadAgentState(opts?: {
   ]);
   const preset = opts.init.preset;
   const systemConfig: SystemConfig = {
-    ...defaultSystemConfig(),
+    ...(await seededSystemConfig(root, projectId)),
     ...(preset?.name !== undefined ? { name: preset.name } : {}),
     ...(preset?.description !== undefined ? { description: preset.description } : {}),
     ...(preset?.system === true ? { system: true } : {}),
@@ -328,6 +332,23 @@ export async function provisionSystemAgent(opts?: {
  * Requires an existing Agent: unlike an init-enabled `loadAgentState` this never initializes a new
  * one — it throws when `system_config.yaml` is missing.
  */
+/**
+ * The defaults a new (or reset) Agent's `system_config.yaml` is written with: the seed, its
+ * `model.thinking_level` written as the level a new chat in this Project sends
+ * (llm/entry-thinking-level.ts `seedThinkingLevel`), so the Agent settings show it. A Project
+ * config that cannot be read leaves SEED_THINKING_LEVEL — an Agent is never refused for it.
+ */
+async function seededSystemConfig(root: string, projectId: string): Promise<SystemConfig> {
+  const seed = defaultSystemConfig();
+  let level: ThinkingLevelName;
+  try {
+    level = seedThinkingLevel(await loadProjectConfig(root, projectId));
+  } catch {
+    level = SEED_THINKING_LEVEL;
+  }
+  return { ...seed, model: { ...seed.model, thinking_level: level } };
+}
+
 export async function resetSystemConfigToDefaults(
   root: string,
   projectId: string,
@@ -351,7 +372,7 @@ export async function resetSystemConfigToDefaults(
     ...(prev.author !== undefined ? { author: prev.author } : {}),
     // What the Agent is, not a default: the system Agent stays the system Agent.
     ...(prev.system === true ? { system: true } : {}),
-    ...defaultSystemConfig(),
+    ...(await seededSystemConfig(root, projectId)),
     version: agentStateVersion(prev),
   };
   await atomicWriteFile(configPath, stringifyYaml(next), { followSymlinks: true });
@@ -567,7 +588,8 @@ export async function installSkill(
  * — the loader's only completeness criterion is that `<name>/SKILL.md` exists, which a directory
  * written file-by-file satisfies long before it is complete. The staging name is dot-prefixed
  * (never a valid Skill name, so it is skipped by the listings) and is cleared first, so a
- * leftover from an earlier crash is never merged into this install.
+ * leftover from an earlier crash is never merged into this install. A directory that already holds
+ * exactly `files` is left as it is, so reinstalling an unchanged Skill writes nothing.
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
@@ -580,12 +602,15 @@ export async function replaceSkillDirectory(
   if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
+  const entries = [...files];
+  // A reinstall of what is already there writes nothing: the folder already is the result.
+  if (await folderHoldsExactly(dir, entries)) return;
   const staging = `${path.join(path.dirname(dir), `.${path.basename(dir)}`)}.incoming`;
   await fs.rm(staging, { recursive: true, force: true });
   await fs.mkdir(staging, { recursive: true });
   try {
     await Promise.all(
-      [...files].map(async ([rel, data]) => {
+      entries.map(async ([rel, data]) => {
         const file = path.join(staging, rel);
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, data);
@@ -752,9 +777,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * The `tools.mcpServers` entries installing `plugin` writes: its servers in manifest order, each
- * carrying the plugin's name as provenance and with `${PLUGIN_ROOT}` replaced by the package's
- * directory on this machine — the one reference resolved at install time; the `${KEY}` vault
- * references stay as written.
+ * carrying the plugin's name as provenance (and its npm version, for display) and with
+ * `${PLUGIN_ROOT}` replaced by the package's directory on this machine — the one reference
+ * resolved at install time; the `${KEY}` vault references stay as written.
  */
 export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[] {
   const rooted = plugin.mcpServers.some((server) =>
@@ -769,6 +794,7 @@ export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[]
   return plugin.mcpServers.map((server) => ({
     name: server.name,
     plugin: plugin.name,
+    ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
     config:
       dir === undefined
         ? server.config
@@ -943,6 +969,11 @@ export async function listInstalledMcpServers(
       name: raw.name,
       config: raw.config,
       ...(typeof raw.plugin === "string" ? { plugin: raw.plugin } : {}),
+      ...(typeof raw.plugin === "string" &&
+      typeof raw.pluginVersion === "string" &&
+      raw.pluginVersion !== ""
+        ? { pluginVersion: raw.pluginVersion }
+        : {}),
     };
     const refs = readsVaultReferences(entry) ? collectVaultRefs(entry.config) : [];
     servers.push({
@@ -1002,6 +1033,9 @@ async function readHookManifest(dir: string): Promise<HookManifest | null> {
       ? { description_zh: manifest.description_zh }
       : {}),
     version: typeof manifest.version === "string" ? manifest.version : "",
+    ...(typeof manifest.plugin_version === "string" && manifest.plugin_version !== ""
+      ? { plugin_version: manifest.plugin_version }
+      : {}),
     stop: readHookCommands(dir, manifest.stop),
     pre_tool_use: readHookCommands(dir, manifest.pre_tool_use),
     user_prompt: readHookCommands(dir, manifest.user_prompt),

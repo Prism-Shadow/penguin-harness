@@ -29,6 +29,7 @@ import {
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
   ensureDataRootLayout,
+  ensureWorktreeMemoryMerged,
   formatModelRef,
   getModel,
   listInstalledSkills,
@@ -60,6 +61,9 @@ import {
 } from "./state/index.js";
 import { GenerativeModel, ToolCallIdAllocator, effectiveMaxContextLength } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
+import { registeredChatAudio } from "./llm/model-registry.js";
+import { withholdsThinking } from "./llm/thinking-registry.js";
+import { entryDefaultThinkingLevel, entryThinkingLevel } from "./llm/entry-thinking-level.js";
 import { Environment } from "./environment/index.js";
 import {
   Writer,
@@ -192,6 +196,8 @@ export interface AgentAssembly {
    * text. Empty = the prompt is exactly the Agent's own.
    */
   promptSections?(): readonly PromptSection[];
+  /** The host can resolve gateway capabilities for the same connection its model picker shows. */
+  supportsChatAudio?(modelId: string, clientType?: string, baseUrl?: string): boolean;
   /**
    * Resolves a model credential immediately before an upstream request. Hosting processes can
    * rotate short-lived credentials here; core neither knows nor interprets the provider.
@@ -235,11 +241,11 @@ export interface CreateSessionOptions {
   provider?: string;
   /**
    * Thinking level for this Session — a tri-state:
-   * - a `ThinkingLevelName` pins the level;
-   * - `undefined` (omitted) falls back to the config chain: the Agent's explicit
-   *   `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-   *   `"medium"` (see `configuredThinkingLevel`), read again for every model context the
-   *   Session opens;
+   * - a `ThinkingLevelName` pins the level, as it applies on the Session's model;
+   * - `undefined` (omitted) pins the config chain's level read at creation: the Agent's
+   *   explicit `model.thinking_level` > the Project's `default_chat.thinking_level` > the
+   *   model's own default (see `configuredThinkingLevel`), as it applies on the Session's model. The
+   *   created Session holds it (`Session.thinkingLevel`), for the host to store and show;
    * - `null` means "no thinking level": the config fallback is suppressed entirely
    *   (nothing goes into the LLM config).
    * Subagent spawning passes the parent Session's effective level (its level, or `null`
@@ -313,8 +319,9 @@ interface SessionSpec {
   credentialOverride: { apiKey: string | undefined; baseUrl: string | undefined };
   /**
    * The Session's thinking-level pin, the tri-state of {@link CreateSessionOptions.thinkingLevel}:
-   * a value pins every context opened from now on; `null` runs them without a level;
-   * `undefined` reads the Agent config's default when each context opens. Fixed at
+   * a value pins every context opened from now on (createSession always resolves one, unless
+   * asked for `null`); `null` runs them without a level; `undefined` (a resumed Session) reads
+   * the Agent config's default when each context opens. Fixed at
    * creation: a mid-session change (`Session.thinkingLevel`) is engine state — it rides
    * requests but reshapes no context and never lands here.
    */
@@ -365,6 +372,8 @@ interface SessionRuntime {
 interface AssembledContext {
   /** The model this context runs on: its entry as resolved from the Project config when the context opened — reference, credentials, window and per-model annotations. */
   modelEntry: ModelEntry;
+  /** Shared by input storage and request assembly for the lifetime of this context. */
+  modelHasAudio: boolean;
   systemPrompt: string;
   /** The vault's values, for the Environment's command subprocesses; only the key names enter the prompt. */
   vault: Record<string, string>;
@@ -447,6 +456,15 @@ function entryCredential(
   );
 }
 
+/** An explicit SDK connection override belongs to the creation model alone. */
+function contextCredential(entry: ModelEntry, config: ProjectConfig, spec: SessionSpec) {
+  return entryCredential(
+    entry,
+    config,
+    sameModelRef(entry, spec.creationRef) ? spec.credentialOverride : {},
+  );
+}
+
 /**
  * Builds, and discards, the client a Session on this entry would get, so that whatever its
  * construction refuses surfaces before the Session leaves anything on disk: MMSP's refusal of a
@@ -495,6 +513,8 @@ function withPromptSections(prompt: string, sections: readonly PromptSection[]):
  */
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
   await ensureDataRootLayout(opts.root ?? resolveRoot());
+  // Old per-worktree Workspace Memory joins its main checkout's (until 1.0, see the module).
+  await ensureWorktreeMemoryMerged(opts.root ?? resolveRoot());
   const state = await loadAgentState({
     ...(opts.agentId !== undefined ? { agentId: opts.agentId } : {}),
     ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),
@@ -542,23 +562,25 @@ export class Agent {
   /**
    * A Session's default thinking level when no explicit per-session level is given — the
    * resolution chain (the single rule, keep both sites on it): the Agent's explicit
-   * `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-   * `"medium"` (the documented Agent default). Read against the Agent State and the Project
-   * config a context is assembled from, so the default follows both files into each new
-   * context. Mirrored by
-   * the web draft picker's DISPLAY (web features/chat/thinking-level.ts
-   * `effectiveThinkingLevel`): the picker shows this effective value, and a pick writes
-   * through to the AGENT config — the project default is only ever a fallback, never
-   * overwritten from there.
+   * `model.thinking_level` > the Project's `default_chat.thinking_level` > the model's own
+   * default level (MMSP) > none. There is no built-in level: every Agent is written with one
+   * (at creation, and by the one-time migration for those stored before), so the last two rungs
+   * answer only for a config edited by hand. Read against the Agent State and the Project config
+   * a context is assembled from: a new Session pins it at creation, and a resumed Session its
+   * host stored no level for reads it again for each context it opens. Mirrored by the web draft
+   * picker's DISPLAY (library/model's thinking-level.ts `effectiveThinkingLevel`): the picker
+   * shows this effective value, and a pick writes through to the AGENT config — the project
+   * default is only ever a fallback, never overwritten from there.
    */
   private configuredThinkingLevel(
     state: AgentState,
     projectConfig: ProjectConfig,
-  ): ThinkingLevelName {
+    modelEntry: ModelEntry,
+  ): ThinkingLevelName | undefined {
     return (
       state.systemConfig.model?.thinking_level ??
       projectConfig.default_chat?.thinking_level ??
-      "medium"
+      entryDefaultThinkingLevel(projectConfig, modelEntry)
     );
   }
 
@@ -667,13 +689,15 @@ export class Agent {
     // The context's base thinking level — the Session's tri-state pin: a value wins over
     // every config; `null` — how subagent spawning says "the parent has none" — suppresses
     // the config fallback entirely; only `undefined` (no pin) reads the config chain,
-    // against this context's State (Agent explicit > Project default_chat > built-in
-    // "medium", see configuredThinkingLevel). A per-request parameter, not part of the
+    // against this context's State (Agent explicit > Project default_chat > the model's own
+    // default, see configuredThinkingLevel). A per-request parameter, not part of the
     // prefix: this is only the base the Session's live pin overrides; `session_meta` does not
     // record it (each request's `request_begin` records the level it went out at).
     const pin = spec.thinkingLevel;
     const thinkingLevel =
-      pin === null ? undefined : (pin ?? this.configuredThinkingLevel(state, projectConfig));
+      pin === null
+        ? undefined
+        : (pin ?? this.configuredThinkingLevel(state, projectConfig, modelEntry));
 
     // Compaction config: this context's baseline. It is no longer the last word — the engine
     // re-reads the section at every compaction checkpoint through `compactionReader` — but a
@@ -700,8 +724,19 @@ export class Agent {
       source: spec.source,
     };
 
+    const connection = contextCredential(effectiveModelEntry, this.projectConfig, spec);
+    const supportsChatAudio = this.assembly?.supportsChatAudio ?? registeredChatAudio;
     return {
       modelEntry: effectiveModelEntry,
+      modelHasAudio:
+        typeof effectiveModelEntry.audio_input === "boolean" &&
+        connection.baseUrl === entryCredential(effectiveModelEntry, this.projectConfig, {}).baseUrl
+          ? effectiveModelEntry.audio_input
+          : supportsChatAudio(
+              effectiveModelEntry.model_id,
+              connection.clientType,
+              connection.baseUrl,
+            ),
       systemPrompt,
       vault,
       toolConfig,
@@ -709,10 +744,9 @@ export class Agent {
       thinkingLevel,
       // Configured output cap: the entry's per-model annotation wins over the Agent's
       // system_config value; unset inherits the Agent value. This is a ceiling, not the
-      // literal wire value: GenerativeModel clamps each request's effective cap to what the
-      // entry's context window can still fit (see llm/context-limits.ts, issue #218), so the
-      // seeded per-Agent default (32000) no longer needs a manual per-model override to work
-      // against e.g. a 32768-token window — setting the entry's `context_window` is enough.
+      // literal wire value: GenerativeModel clamps each request's effective cap to the model's
+      // own output limit (`max_output_tokens`) and to what the entry's context window can
+      // still fit (see llm/context-limits.ts, issue #218).
       maxTokens: effectiveModelEntry.max_tokens ?? state.systemConfig.model?.max_tokens,
       requestTimeoutMs: state.systemConfig.model?.timeoutMs,
       // Max turns is an Agent runtime parameter (system_config), not a Session option.
@@ -814,6 +848,18 @@ export class Agent {
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
     // instance, would otherwise start Sessions on stale configuration).
     const context = await this.assembleContext(spec, modelEntry);
+    // The level is written at creation, never left to resolve later: the config default read
+    // now, or the level asked for, as it applies on this model — so the Session holds what its
+    // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
+    // An explicit `null` stays "no level".
+    const pinned =
+      context.thinkingLevel === undefined
+        ? undefined
+        : entryThinkingLevel(this.projectConfig, modelEntry, context.thinkingLevel);
+    if (pinned !== undefined) {
+      spec.thinkingLevel = pinned;
+      context.thinkingLevel = pinned;
+    }
     const rt = this.buildRuntime(spec, context);
 
     const trace = new Writer({
@@ -821,7 +867,9 @@ export class Agent {
       sessionId,
     });
 
-    return this.newSession(spec, context, rt, trace);
+    const session = this.newSession(spec, context, rt, trace);
+    if (pinned !== undefined) session.thinkingLevel = pinned;
+    return session;
   }
 
   /**
@@ -1007,7 +1055,7 @@ export class Agent {
     });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
-    // mid-request) is simply a **failed** compaction: close the span with a `failed`
+    // mid-request) is simply an abandoned compaction: close the span with a `retryable`
     // compaction_end before any new record lands, and discard whatever half-summary it had
     // written — nothing is reconstructed from it (the original context is intact and the
     // standing threshold makes the compaction up at the next trigger). Closing the span is
@@ -1192,9 +1240,10 @@ export class Agent {
       // checkpoint after it asks the disk again.
       readCompaction: this.compactionReader(rt.modelEntry, scratchpad),
       compactionToolGate: compactionToolGate(scratchpad),
-      // Where an input image lands when it becomes a path line (see SessionConfig.imagesDir).
+      // Where every input image lands, named by a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelHasAudio,
       modelSwitch: rt.modelSwitch,
       ...(context.maxTurns !== undefined ? { maxTurns: context.maxTurns } : {}),
       // Sandbox command policy, strict-tier like the rest of the context (though
@@ -1251,13 +1300,24 @@ export class Agent {
     const credentialsFor = (
       entry: ModelEntry,
     ): Pick<GenerativeModelConfig, "apiKey" | "baseUrl" | "clientType" | "resolveApiKey"> => ({
-      ...entryCredential(
-        entry,
-        this.projectConfig,
-        sameModelRef(entry, spec.creationRef) ? spec.credentialOverride : {},
-      ),
+      ...contextCredential(entry, this.projectConfig, spec),
       ...apiKeyResolverFor(entry),
     });
+    // A row on an opt-in client (Chat Completions) sends no level until it is opted in, so a
+    // level stored while the client ignored it — and the meta requests' fixed "none" — does not
+    // start going out (llm/thinking-registry.ts withholdsThinking).
+    const thinkingGate = (
+      entry: ModelEntry,
+      credentials: { clientType?: string; baseUrl?: string },
+    ): { withholdThinking?: true } =>
+      withholdsThinking(
+        entry.model_id,
+        entry.thinking_levels,
+        credentials.clientType,
+        credentials.baseUrl,
+      )
+        ? { withholdThinking: true }
+        : {};
     // Child-Agent runner: injected into the run_subagent tool so it doesn't need to
     // depend on Agent/Session (breaking a circular dependency). The model can
     // optionally choose agentId (omitted = call the current Agent), the child
@@ -1419,7 +1479,10 @@ export class Agent {
           // records who actually spoke.
           // Manual iteration so the child run's return value — whether the round was cut
           // off — propagates to the handle's own return for the parent's round report.
-          const it = childSession.run(messages, {
+          // A round is one-shot to the parent, which takes its final answer: it lasts until
+          // the child is quiescent, its own background work reported and acted on in further
+          // Tasks of the round (see Session.runUntilQuiescent).
+          const it = childSession.runUntilQuiescent(messages, {
             ...(signal ? { signal } : {}),
             ...(childApprove ? { approve: childApprove } : {}),
           });
@@ -1479,6 +1542,9 @@ export class Agent {
         onSubagentState(listener) {
           childSession.onSubagentState(listener);
         },
+        disposeSubagents(reason) {
+          return childSession.disposeSubagents(reason);
+        },
         dispose() {
           return childSession.dispose();
         },
@@ -1504,13 +1570,15 @@ export class Agent {
         // Resolved on each call rather than once here: the same credential rule as the
         // session model (a keyless entry pointed away from its vendor is refused), and a
         // refusal is a failed read_file, not a failed Session.
-        createLLM: () =>
-          new GenerativeModel({
+        createLLM: () => {
+          const credentials = entryCredential(visionEntry, this.projectConfig, {});
+          return new GenerativeModel({
             modelId: visionEntry.model_id,
-            ...entryCredential(visionEntry, this.projectConfig, {}),
+            ...credentials,
             ...apiKeyResolverFor(visionEntry),
             tools: [],
             thinkingLevel: "none",
+            ...thinkingGate(visionEntry, credentials),
             // The describing budget, tightened by the vision entry's own pinned cap when smaller.
             maxTokens: metaMaxTokens(2048, visionEntry.max_tokens),
             // Same window derivation as ordinary requests (a formality here: the meta
@@ -1518,9 +1586,13 @@ export class Agent {
             ...(visionEntry.context_window !== undefined
               ? { contextWindow: visionEntry.context_window }
               : {}),
+            ...(visionEntry.max_output_tokens !== undefined
+              ? { maxOutputTokens: visionEntry.max_output_tokens }
+              : {}),
             sessionId,
             requestTimeoutMs: 60_000,
-          }),
+          });
+        },
       };
     };
     const visionDescriber = visionDescriberFor(initial.modelEntry);
@@ -1585,16 +1657,31 @@ export class Agent {
     // its group's, else MMSP's routing by id; see credentialsFor);
     // session_meta, Trace, usage, pricing, and catalog matching all use the (provider,
     // model_id) pair as the primary key.
+    const scratchpad = sessionScratchpadDir(
+      this.state.root,
+      this.state.projectId,
+      this.state.agentId,
+      sessionId,
+    );
     const buildLLM = (context: AssembledContext, tools: ToolDefinition[]): GenerativeModel => {
       const entry = context.modelEntry;
+      const credentials = credentialsFor(entry);
       const llm = new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
-        ...credentialsFor(entry),
+        // Where the input images and audio this Session recorded by reference are read back from.
+        scratchpadDir: scratchpad,
+        audioInput: context.modelHasAudio,
+        ...credentials,
         tools,
         systemPrompt: context.systemPrompt,
         ...(entry.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
         ...(context.maxTokens !== undefined ? { maxTokens: context.maxTokens } : {}),
+        // The model's own output limit: a third ceiling beside the configured cap and the
+        // window (llm/context-limits.ts effectiveMaxOutputTokens).
+        ...(entry.max_output_tokens !== undefined
+          ? { maxOutputTokens: entry.max_output_tokens }
+          : {}),
         // Fast mode is a session-request annotation: it rides every context's LLM object,
         // while the bare/meta LLM below and the vision describer deliberately skip it — their
         // background requests gain nothing user-facing from a premium tier, and skipping
@@ -1602,6 +1689,7 @@ export class Agent {
         // model that rejects it.
         ...(entry.fast_mode === true ? { fastMode: true } : {}),
         ...(context.thinkingLevel !== undefined ? { thinkingLevel: context.thinkingLevel } : {}),
+        ...thinkingGate(entry, credentials),
         sessionId,
         ...(context.requestTimeoutMs !== undefined
           ? { requestTimeoutMs: context.requestTimeoutMs }
@@ -1628,8 +1716,9 @@ export class Agent {
     // whatever MCP Servers are still pending on the Environment (publishing the connect
     // pair around the wait when there are any — at the first open that is every configured
     // server), resolves the toolset, publishes the toolset record, and builds the context's
-    // LLM object. The caller's `emit` decides where the records go live (the Session's
-    // first-run pump, or the engine's rotation pump).
+    // LLM object. The caller's `emit` decides when the records reach the stream: the Session's
+    // first-run pump yields them as they are published, the engine holds a rotation's until
+    // the context is open.
     const openAssembled = async (
       context: AssembledContext,
       emit: OpenContextOptions["emit"],
@@ -1664,6 +1753,7 @@ export class Agent {
       maxTurns: context.maxTurns ?? -1,
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelHasAudio,
       hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run
@@ -1720,20 +1810,26 @@ export class Agent {
     // Bare LLM for one-off out-of-band requests (meta requests like generateTitle): the
     // running context's Model/credentials (or the given entry's), no tools, no system prompt,
     // thinking disabled, a small output cap, and an independent timeout.
-    const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel =>
-      new GenerativeModel({
+    const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel => {
+      const credentials = credentialsFor(entry);
+      return new GenerativeModel({
         modelId: entry.model_id,
-        ...credentialsFor(entry),
+        ...credentials,
         tools: [],
         thinkingLevel: "none",
+        ...thinkingGate(entry, credentials),
         // The meta budget, tightened by the entry's pinned per-model cap when smaller.
         maxTokens: metaMaxTokens(300, entry.max_tokens),
         // Same window derivation as ordinary requests (a formality here: the meta budget
         // is far below any real window, so the clamp never binds).
         ...(entry.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
+        ...(entry.max_output_tokens !== undefined
+          ? { maxOutputTokens: entry.max_output_tokens }
+          : {}),
         sessionId,
         requestTimeoutMs: 30_000,
       });
+    };
 
     // Credential validation stays at Session-creation time even though the session LLM is
     // built lazily now: provider SDKs throw at **client construction** when a credential
@@ -1766,6 +1862,10 @@ export class Agent {
             err instanceof Error ? err.message : String(err),
           );
         }
+      },
+      thinkingLevelOn: async (ref, level) => {
+        const entry = await this.modelEntryOnDisk(ref);
+        return entry ? entryThinkingLevel(this.config, entry, level) : level;
       },
       reassembleInitialContext: async (ref) => {
         const next = await this.assembleContext(spec, await switchTargetEntry(ref));

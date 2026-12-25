@@ -35,11 +35,11 @@ import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
 const FAST = {
   helloTimeoutMs: 50,
   helloRetryMs: 60_000,
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   popupClaimMs: 200,
-  clickGapMs: 0,
   openClaimMs: 300,
   closeWaitMs: 200,
   publishDelayMs: 0,

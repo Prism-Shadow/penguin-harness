@@ -8,16 +8,27 @@
  * - The text kinds are read through the bounded text read (lib/text-preview.ts), HTML as its
  *   source — rendering it would take the Files panel's sandboxed frame. A name that says nothing
  *   about its kind (a script with no extension, a LICENSE) is read only when its first bytes look
- *   like text, and offered as a download otherwise. Images and PDFs load from their own URLs.
+ *   like text, and offered as a download otherwise. Images and PDFs load from their own URLs,
+ *   and video and audio stream from theirs into the browser's player.
  * - A relative link in a Markdown file opens its target in place and reveals its row.
  * - Entries the caller `skip`s are never listed; with `stripFrontmatter`, a Markdown preview reads
  *   the body under a leading frontmatter block.
  * - Another directory is another browser: a changed scope starts over with nothing carried.
+ * - A directory on another machine waits for that machine while it is out of reach, as the Files
+ *   panel does: a read that never reached it says nothing of its own, the machine's cover
+ *   (`MachineCover`) stands over the browser, and once the machine is back what is on screen —
+ *   or what the browser lands on, when nothing was listed yet — is read again.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import type { WorkspaceFileEntry } from "@prismshadow/penguin-server/api";
-import { FileBrowser, type FileBrowserPreview, type TreeToggle } from "@prismshadow/penguin-ui";
+import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";
+import {
+  CoveredPane,
+  FileBrowser,
+  type FileBrowserPreview,
+  type TreeToggle,
+} from "@prismshadow/penguin-ui";
+import { MachineCover, useMachineReach } from "@prismshadow/penguin-library-session/web";
 import {
   filesApi,
   filesScopeKey,
@@ -34,6 +45,8 @@ import {
   resolveRelative,
   withExpanded,
   failureNode,
+  useProjectIfAny,
+  startDownload,
 } from "@prismshadow/penguin-web/internal";
 import type { FilesScope, Listings, TreeRow } from "@prismshadow/penguin-web/internal";
 
@@ -78,6 +91,12 @@ function DirBrowserBody({
   skipRef.current = skip;
   const leadRef = useRef(lead);
   leadRef.current = lead;
+  // Back from out of reach, what is on screen is read again (`backFromAway`, set below).
+  const backFromAway = useRef<() => void>(() => {});
+  const reach = useMachineReach(files.machineId, false, () => backFromAway.current());
+  const reachRef = useRef(reach);
+  reachRef.current = reach;
+  const project = useProjectIfAny();
 
   /** Listings by directory ("" is the root); a missing key means "not fetched yet". */
   const [listings, setListings] = useState<Listings>(() => new Map());
@@ -105,6 +124,7 @@ function DirBrowserBody({
       try {
         const res = await files.list(dir);
         if (!current()) return null;
+        reachRef.current.answered();
         const leftOut = skipRef.current;
         const entries =
           leftOut === undefined ? res.entries : res.entries.filter((entry) => !leftOut(entry));
@@ -113,6 +133,10 @@ function DirBrowserBody({
         return entries;
       } catch (error) {
         if (!current()) return null;
+        // The machine never got the request: the cover says so, and the folder is listed again
+        // once it is back.
+        if (reachRef.current.caught(error)) return null;
+        reachRef.current.answered();
         setListError(failureNode(error, privacyOf(scope)));
         return null;
       } finally {
@@ -128,16 +152,24 @@ function DirBrowserBody({
     [files],
   );
 
-  /** Opens a file in the preview pane: the text kinds are read, images and PDFs served by URL. */
+  /** Opens a file in the preview pane: the text kinds are read, images, PDFs and media served by URL. */
   const openFile = useCallback(
     async (path: string): Promise<void> => {
       const name = baseName(path);
       const kind = previewKindFor(name);
       const url = files.fileUrl(path);
-      const base = { path, name, url, downloadUrl: files.fileUrl(path, true) };
+      const base = {
+        path,
+        name,
+        url,
+        onDownload: () => void startDownload({ url: files.fileUrl(path, true), name }),
+      };
       const request = ++previewRequest.current;
-      if (kind === "image" || kind === "pdf") {
-        setPreview({ ...base, kind });
+      if (kind === "image" || kind === "pdf" || kind === "video" || kind === "audio") {
+        // Served from the machine by URL: out of reach, it waits rather than drawing broken.
+        setPreview(
+          reachRef.current.reading !== null ? { ...base, kind, loading: true } : { ...base, kind },
+        );
         return;
       }
       const shown = kind === "md" ? "md" : "text";
@@ -145,6 +177,7 @@ function DirBrowserBody({
       try {
         const result = await fetchTextPreview(url, kind === "unknown");
         if (request !== previewRequest.current) return;
+        reachRef.current.answered();
         setPreview(
           result === null
             ? { ...base, kind: "unsupported" }
@@ -152,13 +185,17 @@ function DirBrowserBody({
         );
       } catch (error) {
         if (request !== previewRequest.current) return;
+        // Out of reach, the file stays loading where it would show, and opens once it is back.
+        if (reachRef.current.caught(error)) return;
+        reachRef.current.answered();
         setPreview({ ...base, kind: shown, error: failureNode(error, privacyOf(scope)) });
       }
     },
     [files],
   );
 
-  useEffect(() => {
+  /** Lists the root and opens the first of the caller's `lead` names found there. */
+  const arrive = useCallback(() => {
     void loadDir("").then((entries) => {
       if (entries === null) return;
       for (const name of leadRef.current ?? []) {
@@ -172,6 +209,20 @@ function DirBrowserBody({
       }
     });
   }, [loadDir, openFile]);
+
+  useEffect(() => arrive(), [arrive]);
+
+  // Back from out of reach: the root and every open folder are listed again, and the file on
+  // screen (or waiting to open) is read again — or, when nothing was listed yet, the browser
+  // lands as it would have on arrival.
+  backFromAway.current = () => {
+    if (preview === null) arrive();
+    else {
+      void loadDir("");
+      void openFile(preview.path);
+    }
+    for (const dir of expanded) void loadDir(dir);
+  };
 
   /** Opens or closes a directory; a first open fetches its listing. */
   const toggleDir = (dir: string): void => {
@@ -213,29 +264,38 @@ function DirBrowserBody({
       </span>
     );
 
+  const projectId =
+    scope.kind === "workspace" ? scope.projectId : (project?.currentProject?.projectId ?? null);
+  const machineCover = reach.reading !== null && (
+    <MachineCover projectId={projectId} reading={reach.reading} note={S.files.machineAwayNote} />
+  );
+
   return (
-    <FileBrowser
-      rows={flattenTree(listings, expanded)}
-      treeLabel={S.files.treeLabel}
-      selectedPath={preview?.path ?? null}
-      loadingDirs={loadingDirs}
-      toggled={toggled}
-      rowTrailing={rowTrailing}
-      treeLoading={listings.size === 0 && listError === null}
-      treeError={listError}
-      headerFallback={headerFallback}
-      preview={preview}
-      emptyPreview={S.files.selectFile}
-      emptyDirLabel={S.files.empty}
-      truncatedLabel={S.files.previewTruncated}
-      unsupportedLabel={S.files.previewUnsupported}
-      downloadLabel={S.files.download}
-      stripFrontmatter={stripFrontmatter}
-      resolveRef={resolveRef}
-      isFindKey={readerFind.isFindKey}
-      findShortcut={readerFind.findShortcut}
-      onToggleDir={toggleDir}
-      onOpenFile={openAndReveal}
-    />
+    <CoveredPane cover={machineCover} className="rounded-md">
+      <FileBrowser
+        rows={flattenTree(listings, expanded)}
+        treeLabel={S.files.treeLabel}
+        selectedPath={preview?.path ?? null}
+        loadingDirs={loadingDirs}
+        toggled={toggled}
+        rowTrailing={rowTrailing}
+        treeLoading={listings.size === 0 && listError === null}
+        treeError={listError}
+        headerFallback={headerFallback}
+        preview={preview}
+        emptyPreview={S.files.selectFile}
+        emptyDirLabel={S.files.empty}
+        truncatedLabel={S.files.previewTruncated}
+        unsupportedLabel={S.files.previewUnsupported}
+        unplayableLabel={S.files.previewUnplayable}
+        downloadLabel={S.files.download}
+        stripFrontmatter={stripFrontmatter}
+        resolveRef={resolveRef}
+        isFindKey={readerFind.isFindKey}
+        findShortcut={readerFind.findShortcut}
+        onToggleDir={toggleDir}
+        onOpenFile={openAndReveal}
+      />
+    </CoveredPane>
   );
 }

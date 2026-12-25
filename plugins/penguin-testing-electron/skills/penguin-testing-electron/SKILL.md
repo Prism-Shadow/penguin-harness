@@ -1,7 +1,7 @@
 ---
 name: penguin-testing-electron
 description: "Drive a real harness desktop shell (Electron) end to end from the shell: launch the current checkout or a given build, set the instance up from the current harness's config and vault, install the plugin under test, run its test-unit modules inside the shell, and remove them afterwards. Use it to verify that a plugin's UI contributions and registered capabilities actually work in a real shell."
-version: 2026.11.19.1
+version: 2026.12.09.1
 ---
 
 # Penguin testing (Electron)
@@ -73,6 +73,6 @@ await removePlugin(harness, name);
 await closeHarness(harness);
 ```
 
-The driver checks a plugin package before any shell is launched (`precheckPluginPackage`, part of every install): a package without a manifest, a `main` entry or an `ifaces.json` fails in milliseconds with what to run (the build: gen-ifaces + bundler) instead of after a two-second launch. When a unit fails, its result carries the error's stack — the exact await, not just the message.
+The driver checks a plugin package before any shell is launched (`precheckPluginPackage`, part of every install): a package without a manifest, a `main` entry or an `ifaces.json` fails in milliseconds with what to run (the build: `penguin-kit build` + bundler) instead of after a two-second launch. When a unit fails, its result carries the error's stack — the exact await, not just the message.
 
 On Linux the shell runs headless under Xvfb; without a display the cases skip themselves instead of failing.

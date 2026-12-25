@@ -7,10 +7,10 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
-import type { ChannelHub } from "../channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { userChannelKey } from "../../http/routes/events.js";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
-import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
+import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type {
   AgentIndex,
@@ -24,8 +24,8 @@ import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
-import { SEMANTIC_ID_RULES } from "../../services/semantic-id.js";
-import { suggestSemanticId } from "../../services/semantic-id-suggest.js";
+import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
+import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-agent/ids";
 import { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type {

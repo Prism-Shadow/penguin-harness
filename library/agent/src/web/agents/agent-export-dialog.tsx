@@ -1,7 +1,8 @@
 /**
  * The export dialog of an Agent card and the settings Overview: the parts beside the config
  * (Schedules off, since an imported task runs) and the conversations. Instant controls, mounted
- * only while open, so every opening starts at the defaults; a refused download is a toast.
+ * only while open, so every opening starts at the defaults; the archive goes to the download
+ * panel, which shows a refusal with its reason.
  */
 import { useState } from "react";
 import {

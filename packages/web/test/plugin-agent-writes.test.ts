@@ -10,6 +10,8 @@
  *   the store drops the plugin's parts at once, and the Agent is read again behind them.
  * - Given an uninstall answered "nothing of it is installed", it counts as done: nothing is
  *   thrown, and the Agent is read again.
+ * - Given the server kept the plugin's workbench data, the outcome says where; the request asks
+ *   to delete the data (`deleteData=1`) only when told to.
  * - Given a plugin gone from the library, the uninstall still goes out as one request, and the
  *   store keeps what it held until the Agent's new answer replaces it — nothing is guessed.
  * - Given a machine older than the route (a plain 404), the uninstall throws and the toast says
@@ -222,6 +224,7 @@ describe("uninstalling from an Agent", () => {
     expect(outcome).toEqual({
       kind: "removed",
       failed: [{ kind: "skill", name: "chart", error: "EBUSY" }],
+      keptData: [],
     });
     // One request for the whole plugin, none for its parts, then the re-read.
     expect(fake.requests.filter((r) => r.method === "DELETE")).toHaveLength(1);
@@ -231,6 +234,32 @@ describe("uninstalling from an Agent", () => {
     read.release(json(lists("chart", "notes")));
     await settled(key);
     expect(skillsIn(key)).toEqual(["chart", "notes"]);
+  });
+
+  it("says where the server kept the data, and asks it to delete the data only when told", async () => {
+    const kept = [{ workbench: "board", path: "/data/agents/helper/app/data/board" }];
+    const fake = stubFetch((r) =>
+      isDelete(r)
+        ? json(r.query.get("deleteData") === "1" ? REMOVED : { ...REMOVED, keptData: kept })
+        : isListsRead(r)
+          ? json(lists())
+          : apiError(404, "not_found"),
+    );
+    await expect(uninstallFromAgent(here, "charts", CHARTS)).resolves.toEqual({
+      kind: "removed",
+      failed: [],
+      keptData: kept,
+    });
+    await expect(uninstallFromAgent(here, "charts", CHARTS, true)).resolves.toEqual({
+      kind: "removed",
+      failed: [],
+      keptData: [],
+    });
+    expect(fake.requests.filter(isDelete).map((r) => r.query.get("deleteData"))).toEqual([
+      null,
+      "1",
+    ]);
+    await settled(key);
   });
 
   it("counts 'nothing of it is installed' as done, and reads the Agent again", async () => {
@@ -259,6 +288,7 @@ describe("uninstalling from an Agent", () => {
     await expect(uninstallFromAgent(here, "charts", null)).resolves.toEqual({
       kind: "removed",
       failed: [],
+      keptData: [],
     });
     expect(fake.requests.filter(isDelete)).toHaveLength(1);
     expect(skillsIn(key)).toEqual(["chart"]);

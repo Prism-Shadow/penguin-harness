@@ -19,6 +19,7 @@ import {
   openTempSession,
 } from "@prismshadow/penguin-web/internal-hub";
 import { handOverSession } from "../session-handover";
+import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 import { toastSuccess } from "@prismshadow/penguin-ui";
@@ -42,6 +43,7 @@ import {
   reownTerminals,
 } from "../../dock";
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
+import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
 import type { useMainChatTranscript } from "./main-chat-transcript";
@@ -239,32 +241,28 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
   // same Agent. (`models` has no such refresh — a model entry is not edited mid-conversation the
-  // way a threshold is, and it already listens for its own change event.)
-  const [agentConfigTick, setAgentConfigTick] = useState(0);
-  useEffect(() => {
-    const onFocus = () => setAgentConfigTick((n) => n + 1);
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, []);
+  // way a threshold is, and it already listens for its own change event.) The listener starts the
+  // read itself rather than bumping state: see agent-config-refresh.ts for what that saves.
+  const agentConfigRefresher = useRef<AgentConfigRefresher | null>(null);
   useEffect(() => {
     if (!projectId || !selectedAgentId) return;
-    let cancelled = false;
-    api
-      .getAgentConfig(projectId, selectedAgentId, selectedAgentMachine)
-      .then((res) => {
-        if (cancelled) return;
+    const refresher = createAgentConfigRefresher(
+      () => api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
+      (res) => {
         setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
         setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setAgentThinkingLevel("");
-        setCompactionLimit(undefined);
-      });
+      },
+    );
+    agentConfigRefresher.current = refresher;
+    refresher.refresh();
+    const onFocus = () => refresher.refresh();
+    window.addEventListener("focus", onFocus);
     return () => {
-      cancelled = true;
+      window.removeEventListener("focus", onFocus);
+      refresher.dispose();
+      if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
     };
-  }, [projectId, selectedAgentId, selectedAgentMachine, agentConfigTick]);
+  }, [projectId, selectedAgentId, selectedAgentMachine]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
@@ -289,7 +287,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         throw e;
       }
       setCompactionLimit(configuredCompactionLimit(maxContextLength));
-      setAgentConfigTick((n) => n + 1);
+      agentConfigRefresher.current?.refresh(true);
       toastSuccess(
         maxContextLength === null
           ? S.chat.contextThresholdSavedAuto
@@ -645,19 +643,23 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // against — see applyUsageFetch).
   // infoOpen is a refresh trigger on top of the original conditions: opening the details
   // popover mid-run re-fetches once, so its token breakdown isn't a whole Task stale
-  // (applyUsageFetch is designed for mid-run reconciles — see header-stats.ts).
+  // (applyUsageFetch is designed for mid-run reconciles — see header-stats.ts). The row is read
+  // from the server that records the Session's usage: its machine, for a Session on one
+  // (session-usage-read.ts). Keyed on the Session's identity, not on the row object: the row is
+  // replaced whenever the list reloads or any of its fields moves (title, activity), and none of
+  // that changes what the Session has spent — each replacement used to read the row again.
+  const usageSessionId = selected?.sessionId ?? null;
+  const usageAgentId = selected?.agentId ?? null;
   useEffect(() => {
-    if (!projectId || !selected) return;
-    if (usageAppliedRef.current === selected.sessionId && stream.taskState !== "idle" && !infoOpen)
+    if (!projectId || usageSessionId === null || usageAgentId === null) return;
+    if (usageAppliedRef.current === usageSessionId && stream.taskState !== "idle" && !infoOpen)
       return;
     let cancelled = false;
-    api
-      .getUsage(projectId, { groupBy: "session", agentId: selected.agentId })
-      .then((res) => {
+    readSessionUsage(projectId, { sessionId: usageSessionId, agentId: usageAgentId })
+      .then((row) => {
         if (cancelled) return;
-        usageAppliedRef.current = selected.sessionId;
-        const row = res.groups.find((g) => g.key === selected.sessionId);
-        applyUsageFetch(costHoldRef.current, selected.sessionId, row ?? null);
+        usageAppliedRef.current = usageSessionId;
+        applyUsageFetch(costHoldRef.current, usageSessionId, row);
         setUsageBuckets(
           row ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output } : null,
         );
@@ -668,7 +670,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     return () => {
       cancelled = true;
     };
-  }, [projectId, selected, stream.taskState, infoOpen]);
+  }, [projectId, usageSessionId, usageAgentId, stream.taskState, infoOpen]);
 
   // The currently selected Session, readable from an async callback that captured an older
   // one (the process actions below): a state value read through a closure would be the value
@@ -898,8 +900,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setAgentThinkingLevel,
     compactionLimit,
     setCompactionLimit,
-    agentConfigTick,
-    setAgentConfigTick,
     onChangeCompactionLimit,
     routeSessionOwner,
     machineNameOf,

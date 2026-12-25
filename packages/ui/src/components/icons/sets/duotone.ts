@@ -81,6 +81,8 @@ export const DUOTONE: Readonly<Partial<Record<GlyphKey, string>>> = {
   eye: EYE,
   eyeOff: EYE,
   /** The package; the die and the pins stay lines on and around it. */
+  /** The box whole: the three faces are the shape. */
+  cube: "M12 2.3 20.9 7.4v9.2L12 21.7 3.1 16.6V7.4z",
   chip: "M5 5h14v14H5z",
   /** Both units: the pair is the shape. */
   server: "M4 4h16v6H4zM4 14h16v6H4z",
@@ -197,6 +199,8 @@ export const DUOTONE: Readonly<Partial<Record<GlyphKey, string>>> = {
   paperPlane: "M22 2l-7 20-4-9-9-4z",
   airplane: ICONS.airplane,
   play: ICONS.play,
+  handGrab:
+    "M6 12.5 5 8a2.15 2.15 0 0 1 4.2-.9V5.5a2.1 2.1 0 0 1 4.2 0V7a2.1 2.1 0 0 1 4.2.2l-.1 2a2.1 2.1 0 0 1 4.2.5l-.7 5A7 7 0 0 1 14 21h-3a6 6 0 0 1-4.24-1.76l-4.1-4.1a2.1 2.1 0 0 1 2.97-2.97z",
   /** The lens, not the handle. */
   search: "M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0z",
   /** The frame; the mountain line stays a line on it. */
@@ -216,6 +220,11 @@ export const DUOTONE: Readonly<Partial<Record<GlyphKey, string>>> = {
   /** The chrome bar above the rule, which is what makes the frame a window. */
   anvil: "M3 7h5V4h13v5l-4 3H8c-3 0-5-2-5-5Z",
   appWindow: "M3 9V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3z",
+  /** The four blocks, the L filled whole. */
+  /** The title bar; the pane, its sidebar and its card stay lines. */
+  appLayout: "M3 8.5v-2A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v2z",
+  blocks:
+    "M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM4 7h5a1 1 0 0 1 1 1v6h6a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z",
   /** All four tiles, as drawn (and so for `dashboard`). */
   tiles: ICONS.tiles,
   dashboard: ICONS.dashboard,
@@ -278,11 +287,13 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   network: "violet",
 
   /**
-   * Models and their measures, and files: the chip, the gauge, the eye that watches a run, pages,
-   * folders and what holds or copies them, pictures and windows, the overview and the info mark.
+   * Models and their measures, and files: the chip and the cube, the gauge, the eye that watches a
+   * run, pages, folders and what holds or copies them, pictures and windows, the overview and the
+   * info mark.
    */
   eye: "blue",
   eyeOff: "blue",
+  cube: "blue",
   chip: "blue",
   gauge: "blue",
   file: "blue",
@@ -301,6 +312,8 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   archiveRestore: "blue",
   image: "blue",
   appWindow: "blue",
+  appLayout: "blue",
+  blocks: "blue",
   dashboard: "blue",
   info: "blue",
 
@@ -341,6 +354,7 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   check: "green",
   microphone: "pink",
   speaker: "teal",
+  speakerMuted: "teal",
   play: "green",
   kanban: "green",
   checkCircle: "green",
@@ -421,6 +435,7 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   minus: "slate",
   cross: "slate",
   pause: "slate",
+  handGrab: "slate",
   search: "slate",
   undo: "slate",
   sliders: "slate",

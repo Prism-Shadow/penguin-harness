@@ -39,7 +39,9 @@ async function whoAmI(): Promise<string | null> {
   return body.user?.userId ?? null;
 }
 
-/** The stand-in: every call goes over the test's fetch, streams are silent, no identity to settle. */
+/** The stand-in: every call goes over the test's fetch, streams are silent, identity generation tracked. */
+let standInUser: string | null | undefined;
+let standInGeneration = 0;
 const standIn = {
   call: (
     method: string,
@@ -49,9 +51,19 @@ const standIn = {
   ready: async (): Promise<boolean> => true,
   isOpen: (): boolean => true,
   isUnavailable: (): boolean => false,
+  get generation(): number {
+    return standInGeneration;
+  },
   stream: () => ({ close: () => undefined }),
-  identityIs: (): void => undefined,
-  identityChanged: (): void => undefined,
+  identityIs: (userId: string | null): void => {
+    const settled = standInUser;
+    standInUser = userId;
+    if (settled !== undefined && settled !== userId) standInGeneration += 1;
+  },
+  identityChanged: (): void => {
+    standInUser = undefined;
+    standInGeneration += 1;
+  },
   report: () => ({
     state: "open" as const,
     lastFrameAgoMs: 0,

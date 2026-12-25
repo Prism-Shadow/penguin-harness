@@ -3,12 +3,15 @@
  * list offers (see pickableModelIds), and the ids the user ticked into new rows for the
  * user-defined group being created. The endpoint's base URL, the detected protocol and the typed
  * key are written ONCE, as the group's connection (`[providers.<name>]`, see
- * groupImportConnection), and every imported row is bare: it stores nothing but its id and
- * follows the group. The listing arrives in the endpoint's own order and is kept in it; entries
- * that produce no row are counted for the toast (see pickableModelIds and buildImportedRows).
+ * groupImportConnection), and every imported row is bare but for the custom-model context
+ * default: it stores nothing but its id (and that default window) and follows the group. The
+ * listing arrives in the endpoint's own order and is kept in it; entries that produce no row are
+ * counted for the toast (see pickableModelIds and buildImportedRows). When the listing comes to
+ * nothing, the ids the user types take its place (typedModelIds) and become the same bare rows.
  */
 import type { ProviderConnectionUpdate } from "@prismshadow/penguin-server/api";
 import type { RowState } from "./models-page";
+import { CUSTOM_CONTEXT_DEFAULT } from "./custom-context";
 
 /** The endpoint the group is imported from (the add-group dialog's fields). */
 export interface GroupImportConfig {
@@ -56,13 +59,15 @@ function importedRow(provider: string, modelId: string): RowState {
     provider,
     modelId,
     original: null,
-    // No vision claim until it is probed or switched on by hand — the same start a model
-    // added to a user-defined group by hand gets, and the safe one: a text-only model
-    // marked vision-capable is handed images directly instead of through the vision proxy.
+    // Imported models use the vision proxy and carry no audio override.
     vision: false,
-    contextWindow: "",
+    // The default the add-model dialog's save writes for a custom model left blank (see
+    // custom-context.ts). Without it the entry has no window at all, and the rest of the app
+    // reads it at the 128000 unknown-window assumption (issue #2019).
+    contextWindow: String(CUSTOM_CONTEXT_DEFAULT),
     maxTokens: "",
     fastMode: false,
+    thinkingLevels: null,
     clientType: "",
     cacheRead: "",
     cacheWrite: "",
@@ -98,10 +103,23 @@ export function pickableModelIds(listing: readonly string[]): { ids: string[]; d
 }
 
 /**
+ * The model ids typed into the add-group dialog's model-ID box, the manual path a listing that
+ * came to nothing opens (issue #2193): one per line, and a comma or a space separates ids too,
+ * so a pasted list in any of those shapes reads the same. Blank pieces are separators, not
+ * entries; every other piece goes through the same checks as a listing entry (see
+ * pickableModelIds), so `dropped` counts the unusable ids and the repeats.
+ */
+export function typedModelIds(text: string): { ids: string[]; dropped: number } {
+  return pickableModelIds(text.split(/[\s,]+/).filter((piece) => piece !== ""));
+}
+
+/**
  * Builds the rows to append for the ids being imported (the ticked part of a listing, in the
- * listing's order). Nothing but the id is taken from the endpoint: pricing, context window and
- * display name stay empty, because those are hand-curated fields and a provider-reported number
- * written into them would silently disagree with the catalog's own pricing convention.
+ * listing's order). Nothing but the id is taken from the endpoint: pricing and display name stay
+ * empty, because those are hand-curated fields and a provider-reported number written into them
+ * would silently disagree with the catalog's own pricing convention. The context window is not
+ * taken from the endpoint either, but it does not stay empty: it gets the custom-model default
+ * (see importedRow).
  *
  * `skipped` counts the ids that produced no row — an unusable id (empty, over the config's
  * length bound, or carrying control characters), or a duplicate of one already taken, whether

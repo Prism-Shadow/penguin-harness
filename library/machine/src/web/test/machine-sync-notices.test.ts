@@ -26,12 +26,12 @@
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { UiPrefs } from "@prismshadow/penguin-server/api";
 import type {
   MachineEnvOnly,
   MachineInfo,
   MachineSkippedModel,
-  UiPrefs,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   button,

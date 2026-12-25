@@ -113,7 +113,10 @@ export function usePortalPanel({
     if (!open || position === null || !panelRef.current || !triggerRef.current) return;
     const width = panelRef.current.offsetWidth;
     const left = clampLeft(triggerRef.current.getBoundingClientRect().left, width);
-    if (Math.abs(left - position.left) >= 0.5) setPosition({ ...position, left });
+    // On reopen, the first effect may already have queued a new vertical position.
+    if (Math.abs(left - position.left) >= 0.5) {
+      setPosition((current) => (current ? { ...current, left } : current));
+    }
   }, [open, position]);
 
   useEffect(() => {

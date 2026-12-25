@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { AgentConfigResponse } from "@prismshadow/penguin-server/api";
+import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import { CopyButton, InfoPopover } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 

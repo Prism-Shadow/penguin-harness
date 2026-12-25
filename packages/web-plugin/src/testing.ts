@@ -10,7 +10,10 @@
  *   recorded rather than shown;
  * - the dock has no tab on screen and the conversation scope is the placeholder `~none`; a tone
  *   map names the tone (`tone-danger`), which is enough to tell tones apart;
- * - a date prints as the ISO text it was handed, and a byte count as its number of bytes.
+ * - a date prints as the ISO text it was handed, a byte count as its number of bytes, and a cost
+ *   as `$` and its number of dollars;
+ * - a download is recorded and answered with the id `download-<n>`, but nothing moves: the list
+ *   has no row for it (`useDownload` answers null), so a test that follows one passes its own.
  *
  * Anything else a test needs differently it passes in `overrides`. Calling it again replaces the
  * previous stand-in.
@@ -19,6 +22,7 @@ import {
   provideWebHost,
   type ApiErrorShape,
   type ApiFetchOptions,
+  type DownloadRequest,
   type Tone,
   type WebHost,
 } from "./bridge";
@@ -32,6 +36,8 @@ export interface TestHostRecord {
   settings: Array<string | undefined>;
   /** Each dock panel opened, by kind. */
   panels: string[];
+  /** Each download asked for, in order. */
+  downloads: DownloadRequest[];
 }
 
 class TestApiError extends Error implements ApiErrorShape {
@@ -86,7 +92,7 @@ async function fetchJson<T>(path: string, options: ApiFetchOptions = {}): Promis
 
 /** Hands the face a stand-in host; answers what it records. */
 export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecord {
-  const record: TestHostRecord = { toasts: [], settings: [], panels: [] };
+  const record: TestHostRecord = { toasts: [], settings: [], panels: [], downloads: [] };
   const apiErrorText = (err: unknown): string =>
     err instanceof TestApiError
       ? (contributedErrorText(err.code) ?? err.message)
@@ -114,7 +120,12 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     formatRelativeShort: (iso) => iso,
     formatRelativeLong: (iso) => iso,
     formatBytes: (bytes) => `${bytes}B`,
+    useFormatMoney: () => (usd) => `$${usd}`,
     subscribeUserEvents: () => () => undefined,
+    startDownload: async (request) => `download-${record.downloads.push(request)}`,
+    useDownload: () => null,
+    retryDownload: async () => undefined,
+    revealDownload: () => undefined,
     toneInk: tones(),
     toneSurface: tones(),
     toneDot: tones(),

@@ -105,7 +105,7 @@ function PolishForm({
       <SettingsGroup title={S.voice.dictation}>
         <ToggleRow
           label={S.voice.polish}
-          hint={
+          status={
             model ? S.voice.polishWith(labelOf(model), model.provider) : S.voice.polishNeedsText
           }
           checked={enabled}

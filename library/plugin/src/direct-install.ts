@@ -62,9 +62,11 @@ import {
   fetchableAddress,
   fetchFirst,
   fetchStream,
+  TARBALL_PROGRESS_BYTES,
   TARBALL_STALL_MS,
   WalkError,
 } from "./registry-fetch.js";
+import { isInstallCancelled, throwIfCancelled } from "./install-cancel.js";
 import { parsePluginSource } from "./source.js";
 import {
   collidingPaths,
@@ -147,12 +149,14 @@ async function downloadVerifiedTarball(
             address,
             {
               fetch: io.fetch,
+              hasFallback: address !== addresses.at(-1),
               timeoutMs: io.limits?.timeoutMs ?? TARBALL_STALL_MS,
               stallMs: io.limits?.stallMs ?? io.limits?.timeoutMs ?? TARBALL_STALL_MS,
               ...(io.limits?.tarballMaxBytes !== undefined
                 ? { maxBytes: io.limits.tarballMaxBytes }
                 : {}),
               onProgress: io.onProgress,
+              progressIntervalBytes: TARBALL_PROGRESS_BYTES,
             },
             async (chunk) => {
               hash.update(chunk);
@@ -172,6 +176,8 @@ async function downloadVerifiedTarball(
       );
       return dest;
     } catch (err) {
+      // A cancelled install tries no further address (install-cancel.ts).
+      if (isInstallCancelled(err)) throw err;
       if (!(err instanceof AddressError)) {
         failures.push(`${address} broke off (${err instanceof Error ? err.message : String(err)})`);
         continue;
@@ -405,6 +411,8 @@ export async function installFromRegistry(
     if (err instanceof WalkError) throw refusal(`could not download ${label}: ${err.message}`);
     throw err;
   }
+  // Downloaded: a cancel that came meanwhile stops it before anything reaches the prefix.
+  throwIfCancelled();
   try {
     await placePackage(
       root,
@@ -453,6 +461,7 @@ export async function installChannel(
     throw err;
   }
   const asset = packFileName(channel.name, channel.version);
+  throwIfCancelled();
   try {
     await placePackage(
       root,

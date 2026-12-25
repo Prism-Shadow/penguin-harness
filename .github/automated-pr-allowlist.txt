@@ -1,0 +1,3 @@
+# GitHub logins the automated-pr-guard workflow never flags, one per line.
+# Add an outside contributor here once a maintainer has confirmed a person stands behind their
+# pull requests; to exempt a single pull request instead, give it the human-verified label.

@@ -3,7 +3,8 @@
  * it. A workbench says how it is shown with `penguin.appCenter` in its own package.json, beside
  * `penguin.version` and `penguin.modules`:
  *
- *   "appCenter": { "show"?: false, "title"?: "…", "titleZh"?: "…", "icon"?: "ui/icon.svg", "tab"?: "<key>" }
+ *   "appCenter": { "show"?: false, "title"?: "…", "titleZh"?: "…", "icon"?: "ui/mark.svg",
+ *                  "colorIcon"?: "ui/icon.svg", "tab"?: "<key>" }
  *
  * Every workbench is shown unless it says `show: false`: one with no `appCenter`, or one without
  * `show`, is shown (SHOWN_UNLESS_SAID), so an app an Agent wrote without the key is found.
@@ -16,11 +17,15 @@
  * The icon is an image the browser fetches from a route of its own, never markup put into the
  * page: a file under `ui/` that reads clean as an icon (core's `iconImage`: the format its name
  * claims, by its bytes, at most 256 KB, and an SVG with nothing the deny-list names), re-checked
- * each time it is served.
+ * each time it is served. The colour icon is another such file, which may not be a monochrome SVG
+ * (that is a mark, `icon`'s): the tile and the sidebar's round mark draw it filling the shape, and
+ * `icon` stays the mark the bare surfaces draw. Hosts that predate it ignore the key.
  *
  * A declaration that does not hold up (a wrong type, an icon outside `ui/`, missing, too large or
  * not a clean image of the format its name says, a tab the manifest does not contribute) is not a
- * load error: the workbench loads as before, has no shortcut, and its load hints name the fix.
+ * load error: the workbench loads as before, has no shortcut, and its load hints name the fix. A
+ * colour icon that does not hold up costs only itself: the shortcut stays, drawn with `icon`, and
+ * the hint names the fix.
  *
  * The same reader answers an Agent's sidebar list (GET …/workbenches?view=sidebar) with another
  * filter: every workbench with a tab whose installation carries no `.hidden-from-sidebar` marker,
@@ -78,7 +83,9 @@ export interface AppCenterManifest {
    * declaration holds up and names one; never its bytes, which the icon route reads again.
    */
   icon?: { rev: string; tint: boolean };
-  /** Why a declaration that is there is not used, with the fix; null otherwise. */
+  /** The declared colour icon's content revision, when it holds up too. */
+  colorIcon?: { rev: string };
+  /** Why a declaration that is there is not used (or its colour icon is not), with the fix; null otherwise. */
   hint: string | null;
 }
 
@@ -112,29 +119,51 @@ function titleProblem(name: string, value: unknown): string | null {
   return null;
 }
 
-/** Reads and checks the declared icon: the image it is, or what is wrong with it. */
+/** Reads and checks a declared icon (`key` names the field): the image it is, or what is wrong with it. */
 async function readIcon(
   dir: string,
   icon: unknown,
+  key: "icon" | "colorIcon",
 ): Promise<{ icon: IconImage } | { problem: string }> {
   if (typeof icon !== "string" || !isSafeRelPath(icon) || !icon.startsWith(`${UI_DIR}/`))
-    return { problem: `"icon" must name a file under ${UI_DIR}/` };
+    return { problem: `"${key}" must name a file under ${UI_DIR}/` };
   const file = path.join(dir, icon);
   const stat = await fs.stat(file).catch(() => null);
   const size = stat?.isFile() === true ? stat.size : null;
   // Measured before it is read: a file of any size can be named.
   if (size !== null && size > MAX_ICON_BYTES) {
     const cap = `${MAX_ICON_BYTES / 1024} KB`;
-    return { problem: `"icon": ${icon} is larger than ${cap} (${size} bytes)` };
+    return { problem: `"${key}": ${icon} is larger than ${cap} (${size} bytes)` };
   }
   const bytes = size !== null ? await fs.readFile(file).catch(() => null) : null;
-  if (bytes === null) return { problem: `"icon" names ${icon}, which is not a file` };
+  if (bytes === null) return { problem: `"${key}" names ${icon}, which is not a file` };
   const checked = iconImage(bytes, icon);
-  return "problem" in checked ? { problem: `"icon": ${icon} ${checked.problem}` } : checked;
+  return "problem" in checked ? { problem: `"${key}": ${icon} ${checked.problem}` } : checked;
 }
 
-/** A declaration that holds up, with the icon it names as read for the check; or its problem. */
-type Checked = { appCenter: WorkbenchAppCenter; icon: IconImage | null } | { problem: string };
+/** Reads and checks the declared colour icon: as `icon`, and never a monochrome SVG. */
+async function readColorIcon(
+  dir: string,
+  icon: unknown,
+): Promise<{ icon: IconImage } | { problem: string }> {
+  const read = await readIcon(dir, icon, "colorIcon");
+  if ("icon" in read && read.icon.tint)
+    return { problem: `"colorIcon": ${String(icon)} is a monochrome SVG, which belongs in "icon"` };
+  return read;
+}
+
+/**
+ * A declaration that holds up, with the icons it names as read for the check (a colour icon that
+ * does not hold up is left out, with its problem); or the declaration's problem.
+ */
+type Checked =
+  | {
+      appCenter: WorkbenchAppCenter;
+      icon: IconImage | null;
+      colorIcon: IconImage | null;
+      colorProblem: string | null;
+    }
+  | { problem: string };
 
 /** Checks `penguin.appCenter`. */
 async function checkDeclaration(
@@ -143,14 +172,14 @@ async function checkDeclaration(
   tabs: readonly ManifestTab[],
 ): Promise<Checked> {
   if (!isRecord(value)) return { problem: 'it must be an object such as { "show": false }' };
-  const { show, title, titleZh, icon, tab } = value;
+  const { show, title, titleZh, icon, colorIcon, tab } = value;
   if (show !== undefined && typeof show !== "boolean")
     return { problem: '"show" must be true or false' };
   const titled = titleProblem("title", title) ?? titleProblem("titleZh", titleZh);
   if (titled !== null) return { problem: titled };
   let file: IconImage | null = null;
   if (icon !== undefined) {
-    const read = await readIcon(dir, icon);
+    const read = await readIcon(dir, icon, "icon");
     if ("problem" in read) return read;
     file = read.icon;
   }
@@ -159,15 +188,20 @@ async function checkDeclaration(
       problem: `"tab" must be the key of one of this workbench's tabs (${tabs.map((t) => t.key).join(", ") || "it has none"})`,
     };
   }
+  const color = colorIcon === undefined ? null : await readColorIcon(dir, colorIcon);
+  const colorFile = color !== null && "icon" in color ? color.icon : null;
   return {
     appCenter: {
       show: show ?? SHOWN_UNLESS_SAID,
       ...(typeof title === "string" ? { title } : {}),
       ...(typeof titleZh === "string" ? { titleZh } : {}),
       ...(typeof icon === "string" ? { icon } : {}),
+      ...(colorFile !== null && typeof colorIcon === "string" ? { colorIcon } : {}),
       ...(typeof tab === "string" ? { tab } : {}),
     },
     icon: file,
+    colorIcon: colorFile,
+    colorProblem: color !== null && "problem" in color ? color.problem : null,
   };
 }
 
@@ -179,7 +213,7 @@ async function checkDeclaration(
 async function readDeclaration(
   dir: string,
   id: string,
-): Promise<{ manifest: AppCenterManifest; icon: IconImage | null }> {
+): Promise<{ manifest: AppCenterManifest; icon: IconImage | null; colorIcon: IconImage | null }> {
   let pkg: unknown = null;
   try {
     pkg = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8")) as unknown;
@@ -191,7 +225,8 @@ async function readDeclaration(
       ? { name: pkg["name"], packageName: pkg["name"] }
       : { name: id };
   const penguin = isRecord(pkg) && isRecord(pkg["penguin"]) ? pkg["penguin"] : null;
-  if (penguin === null) return { manifest: { ...identity, tabs: [], hint: null }, icon: null };
+  if (penguin === null)
+    return { manifest: { ...identity, tabs: [], hint: null }, icon: null, colorIcon: null };
   const tabs = manifestTabs(penguin);
   // No declaration reads as the default, shown. The manifest reports that effective value, so the
   // row's switch reads what the App Center does.
@@ -204,6 +239,7 @@ async function readDeclaration(
         hint: null,
       },
       icon: null,
+      colorIcon: null,
     };
   }
   const checked = await checkDeclaration(dir, penguin["appCenter"], tabs);
@@ -211,18 +247,24 @@ async function readDeclaration(
     const hint =
       `package.json#penguin.appCenter is ignored: ${checked.problem}. ` +
       `Until it is fixed the workbench has no shortcut in the App Center.`;
-    return { manifest: { ...identity, tabs, hint }, icon: null };
+    return { manifest: { ...identity, tabs, hint }, icon: null, colorIcon: null };
   }
-  const { appCenter, icon } = checked;
+  const { appCenter, icon, colorIcon, colorProblem } = checked;
   return {
     manifest: {
       ...identity,
       tabs,
       appCenter,
       ...(icon !== null ? { icon: { rev: iconRev(icon), tint: icon.tint } } : {}),
-      hint: null,
+      ...(colorIcon !== null ? { colorIcon: { rev: iconRev(colorIcon) } } : {}),
+      hint:
+        colorProblem === null
+          ? null
+          : `package.json#penguin.appCenter.colorIcon is ignored: ${colorProblem}. ` +
+            `Until it is fixed the App Center draws the workbench's icon instead.`,
     },
     icon,
+    colorIcon,
   };
 }
 
@@ -237,6 +279,14 @@ export async function readAppCenterManifest(dir: string, id: string): Promise<Ap
  */
 export async function readAppCenterIcon(dir: string, id: string): Promise<IconImage | null> {
   return (await readDeclaration(dir, id)).icon;
+}
+
+/**
+ * The colour icon a workbench's declaration names, read and checked again: null when the
+ * declaration or the colour icon does not hold up, or names none.
+ */
+export async function readAppCenterColorIcon(dir: string, id: string): Promise<IconImage | null> {
+  return (await readDeclaration(dir, id)).colorIcon;
 }
 
 /**
@@ -265,8 +315,27 @@ export function appCenterIconRef(
   workbenchId: string,
   icon: { rev: string; tint: boolean },
 ): IconRef {
-  const base = `/api/projects/${segment(projectId)}/agents/${segment(agentId)}/workbenches/${segment(workbenchId)}`;
-  return { url: `${base}/app-center/icon?rev=${icon.rev}`, tint: icon.tint };
+  return {
+    url: `${workbenchBase(projectId, agentId, workbenchId)}/app-center/icon?rev=${icon.rev}`,
+    tint: icon.tint,
+  };
+}
+
+/** The declared colour icon as a listing sends it: its own route, never tinted. */
+export function appCenterColorIconRef(
+  projectId: string,
+  agentId: string,
+  workbenchId: string,
+  icon: { rev: string },
+): IconRef {
+  return {
+    url: `${workbenchBase(projectId, agentId, workbenchId)}/app-center/color-icon?rev=${icon.rev}`,
+    tint: false,
+  };
+}
+
+function workbenchBase(projectId: string, agentId: string, workbenchId: string): string {
+  return `/api/projects/${segment(projectId)}/agents/${segment(agentId)}/workbenches/${segment(workbenchId)}`;
 }
 
 /**
@@ -296,6 +365,16 @@ function shortcutOf(
     ...(titleZh !== undefined ? { titleZh } : {}),
     ...(manifest.icon !== undefined
       ? { icon: appCenterIconRef(projectId, agent.agentId, workbenchId, manifest.icon) }
+      : {}),
+    ...(manifest.colorIcon !== undefined
+      ? {
+          colorIcon: appCenterColorIconRef(
+            projectId,
+            agent.agentId,
+            workbenchId,
+            manifest.colorIcon,
+          ),
+        }
       : {}),
     path: appCenter?.tab !== undefined ? `${page}/${segment(appCenter.tab)}` : page,
     ...(tab !== undefined ? { tab } : {}),

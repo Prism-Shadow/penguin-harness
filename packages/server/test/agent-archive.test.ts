@@ -21,6 +21,7 @@
  * - A config without `system_prompt` is laid over the template's, and refused as a config write
  *   would be.
  * - A tar.gz snapshot package imports as a new Agent and over one.
+ * - Trace shards past index `999` (`_1000.jsonl`) unpack and import in order.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -472,5 +473,41 @@ describe("Agent zip export and import", () => {
       mode: "overwritten",
       version: 2,
     });
+  });
+
+  it("imports and exports a Session across shards _999.jsonl and _1000.jsonl in order", async () => {
+    const sid = "session-2026-03-10-09-00-00-aaaa1000";
+    const shard999 = trace(sid, "user", "shard nine ninety-nine");
+    const shard1000 = trace(sid, "user", "shard one thousand");
+    const pkg = zip({
+      "fourdigit/agent_state/system_config.yaml": CONFIG,
+      [`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`]: shard1000,
+      [`fourdigit/traces/2026-03-10/${sid}_999.jsonl`]: shard999,
+    });
+
+    const imported = await importAs(owner, pkg);
+    expect(imported.status, await imported.clone().text()).toBe(201);
+    expect(await imported.json()).toMatchObject({
+      agent: { agentId: "fourdigit" },
+      sessions: { imported: 1, skipped: [] },
+    });
+
+    const msgsRes = await member.get(`/api/sessions/${sid}/messages`);
+    expect(msgsRes.status).toBe(200);
+    const msgsBody = (await msgsRes.json()) as {
+      messages: { payload?: { text?: string } }[];
+    };
+    expect(msgsBody.messages.map((m) => m.payload?.text).filter(Boolean)).toEqual([
+      "shard nine ninety-nine",
+      "shard one thousand",
+    ]);
+
+    const exported = unzipSync(await exportOf("fourdigit", "?traces=last:5"));
+    expect(new TextDecoder().decode(exported[`fourdigit/traces/2026-03-10/${sid}_999.jsonl`])).toBe(
+      shard999,
+    );
+    expect(
+      new TextDecoder().decode(exported[`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`]),
+    ).toBe(shard1000);
   });
 });

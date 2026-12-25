@@ -96,7 +96,7 @@ Agent 运行的每条命令，PATH 的第一位都是本安装自带的 `penguin
 | `vision_model` | 成对引用 | — | 为纯文本模型读取图像的视觉模型（`read_file` 会把图像交给它）；成对引用 |
 | `[tools]` | 表 | — | 插件所提供工具绑定的模型，每个绑定一行 `key = { provider = "…", model_id = "…" }`，键由插件声明。在 Project 设置中选择；删除模型即解除绑定 |
 | `[default_chat]` | 表 | — | 新对话的预填默认值；见[新对话默认值](#新对话默认值) |
-| `[command_policy]` | 表 | 出厂规则集 | shell 命令的需确认与拒绝规则，先于审批模式生效；见[命令策略](#命令策略) |
+| `[command_policy]` | 表 | 关闭，带出厂规则集 | shell 命令的需确认与拒绝规则，打开后先于审批模式生效；见[命令策略](#命令策略) |
 | `[plugins]` | 表 | — | Project 要求的服务端插件；见[插件](#插件) |
 | `[providers.<id>]` | 表 | — | 分组的连接信息，组内模型跟随它；见[分组连接信息](#分组连接信息) |
 | `[[models]]` | 表数组 | — | 可用的模型条目 |
@@ -124,8 +124,10 @@ client_type = "openai-image"
 | `display_name` | 字符串 | 内置模型目录中的名称 | 显示名；与模型目录不同时才会持久化 |
 | `vision` | 布尔 | `true` | 模型是否接受图像输入 |
 | `max_tokens` | 数字 | Agent 的 `model.max_tokens` | 单个模型的最大输出 Token；设置后覆盖 Agent 的 `model.max_tokens` |
+| `max_output_tokens` | 数字 | — | 模型自身的输出上限，即供应商公布的数值。内置模型目录知道时由目录写入；任何请求都不会超过它 |
 | `fast_mode` | 布尔 | 关闭 | 单个模型的快速模式（供应商收取溢价的快速服务档位） |
-| `pricing` | 表 | — | 三档价格 `cache_read` / `cache_write` / `output`，以美元每百万 Token 计价（`unit = "usd_per_mtok"`）。这里记的始终是牌价 |
+| `thinking_levels` | 字符串列表 | 为该模型推导的等级 | 思考等级选择器为该模型列出的等级；从推导出的等级中选，至少两档 |
+| `pricing` | 表 | — | 三档价格 `cache_read` / `cache_write` / `output`，以美元每百万 Token 计价（`unit = "usd_per_mtok"`），是文本价。可选的 `image` / `video` / `audio` 子表按档给对应模态定价，`tool.output` 按次给计费的工具调用定价。这里记的始终是牌价 |
 | `api_key` | 字符串 | 分组密钥（以能借给该条目为限）；没有时，若解析不出 `base_url` 或解析出的是客户端缺省端点，为客户端自己的环境变量 | 该模型自己的内联凭证 |
 | `base_url` | 字符串 | 分组的；两者都没有时为客户端的缺省端点 | 该模型自己的 base URL |
 | `created_at` | 字符串 | — | `api_key` 的写入时间（ISO 8601）；由界面层维护的展示字段 |
@@ -134,7 +136,8 @@ client_type = "openai-image"
 
 - `client_type`：自定义端点使用通用协议客户端：`openai-responses`、`ant-messages`、`openai-chat`、`google-genai`（Google 的 generateContent）或 `mmsp`（MMSP 服务器）。Web 对话框能根据 base URL 检测前四种协议。MMSP 需要手动选择。0.4.2 之前的写法 `openai` 是 `openai-chat` 的废弃别名，读取时会规范化。MMSP 的其他客户端类型同样可用：厂商的官方客户端（`openai-official`、`anthropic-official`、`google-official`、`zai-official`、`moonshot-official`、`deepseek-official`、`minimax-official`），以及其余通用客户端（`openai-chat-vllm-adapter`、`openai-embedding`）。`gemini-official` 是 MMSP 0.5.2 之前 `google-official` 的名称，仍然可用，并按原样保留。不设置时，模型 id 路由到它开头的厂商系列（`gpt-`、`text-embedding-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）的官方客户端；其他系列的 id 必须设置 `client_type`。
 - `fast_mode`：只持久化 `true`。只有 MMSP 客户端能支持快速模式的模型才会提供这个选项，其他模型会拒绝携带它的请求。见[模型](/models#快速模式)。
-- `pricing`：这里记的是牌价。正在进行的促销不写入这个文件：服务端把它保存在 `web.db` 里，计算成本时再从牌价中扣除。见[价格与促销](/models#价格与促销)。
+- `thinking_levels`：只收窄选择器，请求仍发送已保存的等级。模型不再区分的等级会被忽略，剩下不足两档时选择器列出全部推导等级。见[模型](/models#收窄模型的等级)。
+- `pricing`：三个标量是文本 Token 的价格。`[models.pricing.image]`（或 `video`、`audio`）子表用同样的三个键给该模态定价，没写的档沿用文本价。`[models.pricing.tool]` 的 `output` 是每次计费工具调用（联网搜索、抓取）的美元价，不写则调用不计费。只有标量的价格表与从前一样，全部按文本计价。这里记的是牌价。正在进行的促销不写入这个文件：服务端把它保存在 `web.db` 里，计算成本时再从牌价中扣除。见[价格与促销](/models#价格与促销)。
 - `base_url`：新建 Project 时，各网关的端点存在其分组上；预置条目只在与分组不同时才存自己的（OpenCode Go 的 Anthropic Messages 条目、custom 里的 Atria Dawn）。使用模型时不会补上缺少的值：直连厂商的条目没有 base URL，请求发往厂商的缺省端点，或它的 `*_BASE_URL` 变量。
 - `api_key`：为空时使用分组密钥，除非条目自己的 `base_url` 与分组的不同 origin（见[分组连接信息](#分组连接信息)）。两者都没有时，只有解析不出 `base_url`、或解析出的是客户端缺省端点时，才使用客户端自己的环境变量（见[供应商凭证变量](#供应商凭证变量)）；其余条目需要自己的或分组的 key。
 
@@ -170,7 +173,18 @@ vision = false
 api_key = "sk-or-..."
 ```
 
-deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分组设置的代理，使用分组的协议和自己的 key。`pricing.unit` 目前始终是 `usd_per_mtok`（美元每百万 Token）。三档价格对应 `token_usage` 的三个计数器。
+deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分组设置的代理，使用分组的协议和自己的 key。`pricing.unit` 目前始终是 `usd_per_mtok`（美元每百万 Token）。三档价格对应 `token_usage` 的三个计数器，子表对应它的 `modalities` 细分。以一个图像模型的条目为例：
+
+```toml
+[models.pricing]
+unit = "usd_per_mtok"
+cache_read = 1.5
+cache_write = 1.5
+output = 7.5
+
+[models.pricing.image]
+output = 30
+```
 
 通过 CLI（`penguin config model …`）或 Web App 的「模型库」页面编辑这个文件。
 
@@ -200,14 +214,14 @@ deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分�
 
 ### 新对话默认值
 
-`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。
+`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。`approval_mode` 例外：不是任何一种模式的值（例如拼错的值）按 `always-ask` 处理，不会当作未设置。此时**默认值**标签页会引用文件里的原文，服务器日志也会记一次文件与该值。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `agent_id` | 字符串 | — | 新对话预选的 Agent；必须是已存在的 Agent |
 | `workspace` | 字符串 | 临时 Workspace | 预填的 Workspace 目录 |
 | `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask` |
-| `thinking_level` | 字符串 | — | 回退思考等级（`low` / `medium` / `high` / `xhigh` / `max`），供配置里没有设置 `model.thinking_level` 的 Agent 使用 |
+| `thinking_level` | 字符串 | 默认模型自身的默认等级 | 新对话思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）：新建 Agent 写入的等级，也是配置里没有 `model.thinking_level` 的 Agent 的回退值 |
 
 默认模型不在这个块里：它仍然是顶层的 `default_model`。
 
@@ -234,9 +248,11 @@ deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分�
 
 `[command_policy]` 块是 Project 为 shell 命令设下的护栏：一组在审批边界直接生效的规则。每条规则对命中的命令要么直接拒绝（`deny`），要么等人允许后才放行（`ask`）。
 
+只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。文件里无法识别的值不会让策略变松，见[无法识别的值](#无法识别的值)。新建的 Project 带着出厂规则，策略处于关闭状态。
+
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `enabled` | 布尔 | 启用 | 总开关；只以 `enabled = false` 的形式存储 |
+| `enabled` | 布尔 | 关闭 | 总开关。只有 `enabled = true` 才打开策略；每次保存都写成 `true` 或 `false` |
 | `[[command_policy.rules]]` | 表数组 | 出厂规则集 | 规则列表。存储为空列表表示没有规则；不存储列表则表示使用出厂规则集 |
 
 每条规则包含以下键：
@@ -271,7 +287,20 @@ pattern = "git push [^;|&]*--force"
 enabled = false
 ```
 
-打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
+打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略，打开那里的 **启用策略**，规则才会生效。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
+
+### 无法识别的值
+
+拼错或类型不对的值按更严格的一侧处理。**安全策略**标签页会指出是哪一个、实际按什么处理，服务器日志记一次文件与该值；下次保存时，写入的就是标签页上显示的策略。
+
+| 文件里的内容 | 实际生效 |
+| --- | --- |
+| `enabled` 既不是 `true` 也不是 `false`，或 `command_policy` 不是表 | 策略打开 |
+| `rules` 不是列表 | 出厂规则集 |
+| 规则没有 `name` | 规则照常生效，以它在列表中的位置命名（`rule 2`） |
+| 规则的 `enabled` 不是布尔值 | 规则启用 |
+| 规则的 `action` 不是 `"deny"` 或 `"ask"` | `deny` |
+| 规则没有 `pattern` | 不生效：没有可匹配的正则表达式，不拦截任何命令 |
 
 ### 生效方式
 
@@ -338,7 +367,7 @@ enabled = false
 - **不在清单上的命令不覆盖。** `shred`、`wipefs`、`find -delete`、`git clean -xfd`、`chmod -R 000 /` 都匹配不到任何出厂规则。为你的 Project 在意的命令自行添加规则。
 - **它不是文件系统权限。** 能写任意路径的工具仍然可以改写配置文件本身，改动在下一次轮换时生效。
 
-这套策略确实换来的是：一条破坏性的单行命令，无论通过哪个触达 shell 的工具、写成 POSIX 还是 Windows 的形式、处于哪种审批模式，都不会未经人同意就执行。这是一道减速带，而在不可逆的命令前面，减速带值得设置。至于真正的边界，也就是让进程无论执行什么都碰不到文件系统的其他部分，靠的是隔离机制（bubblewrap、dsh）。那是独立的另一层，这套策略补充它，而不是取代它。
+策略打开后，确实换来的是：一条破坏性的单行命令，无论通过哪个触达 shell 的工具、写成 POSIX 还是 Windows 的形式、处于哪种审批模式，都不会未经人同意就执行。这是一道减速带，而在不可逆的命令前面，减速带值得设置。至于真正的边界，也就是让进程无论执行什么都碰不到文件系统的其他部分，靠的是隔离机制（bubblewrap、dsh）。那是独立的另一层，这套策略补充它，而不是取代它。
 
 ## Agent 配置
 
@@ -354,7 +383,7 @@ enabled = false
 | `system_prompt` | 内置模板 | 必填；唯一支持占位符替换的模板 |
 | `max_turns` | `-1` | 每个 Task 的最大 LLM 轮数 |
 | `model.max_tokens` | `32000` | 每次 Request 的输出 Token 上限 |
-| `model.thinking_level` | `medium` | 每个模型上下文开启时使用的思考等级，除非 Session 钉住了等级 |
+| `model.thinking_level` | Project 的新对话等级 | 新 Session 开始时使用的思考等级，由该 Session 保存 |
 | `model.timeoutMs` | `600000` | 每次 Request 的**空闲**时间预算，单位毫秒 |
 | `compaction.max_context_length` | —（自动） | 触发压缩的上下文 Token 阈值；省略时按模型窗口自动推导 |
 | `compaction.max_session_turns` | `-1` | Session 累计轮数阈值 |
@@ -381,8 +410,8 @@ enabled = false
 - `author`：用户在 Web App 中创建的 Agent 为 `user`，由 Agent 创建的（**用 AI 创建**，或在对话中运行 `penguin agent create`）为 `agent`，由公司模式创建的为 `company`。值缺失或不认识时视为 `user`。可以在**概览**标签页修改，**智能体**页面可以按它分组。
 - `kernel_version`：在创建时、还原为默认配置时以及内核更新时打上标记。它与 `version` 无关，也不会因你的编辑而改变。值缺失说明配置早于这套机制，视为过时。
 - `max_turns`：`-1` 表示不限制；正整数则为单个 Task 的轮数上限。
-- `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。每次请求都会把实际生效值限制在「模型 `context_window` − 估算输入」以内，因此不会向窗口小的模型要求放不下的输出量。
-- `model.thinking_level`：可选 `none` / `low` / `medium` / `high` / `xhigh` / `max`。思考等级在一个模型上下文内固定，修改要等下一次压缩才生效。没有此字段时，采用 Project `[default_chat]` 中的 `thinking_level`；若仍未设置，则为 `medium`。
+- `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。它是上限而非预留，没有生成的 Token 不计费。每次请求都会把实际生效值限制在模型自身的输出上限（`max_output_tokens`）与「模型 `context_window` − 估算输入」以内，因此不会向任何模型要求超出它能返回的输出量；没有 `context_window` 的条目按 128000 窗口处理。升级应用会保留已保存的值。手动执行「更新内核」时，只有仍沿用旧版默认配置的运行参数页才会采用新默认值。
+- `model.thinking_level`：可选 `none` / `low` / `medium` / `high` / `xhigh` / `max`。思考等级在一个模型上下文内固定，修改要等下一次压缩才生效。每个 Agent 都写有等级；手工删去此字段时，采用 Project `[default_chat]` 中的 `thinking_level`，若仍未设置，则用模型自身的默认等级。
 - `model.timeoutMs`：等待下一个上游事件的最长时长，每收到一个事件就重新计时。它限制的不是请求总时长，而是两段等待：从建立连接到收到第一个事件，以及事件之间的空档。有的模型在思考阶段不向网络输出任何内容，整个思考期都落在第一段空档里；有的中转站会在上游消费掉思考内容，直到开始作答才发出数据，经由它访问的模型也是如此。默认值已为这两种情况留出余量。
 - `compaction.max_context_length`：省略时（新建 Agent 的默认状态），每个 Session 按当前模型自动推导阈值：取 256,000 与「模型 `context_window` − 预留」中较小的一个。预留为窗口的八分之一，至少 8192、至多 32768 Token（小窗口上不超过窗口的一半），为压缩自己的请求和摘要留出空间。因此窗口小的模型会在自己的窗口内触发压缩（32k 窗口在 24,576 处，200k 窗口在 175,000 处）；窗口不小于 288,768 的模型则在 256,000 处触发。填写正整数会改为手动阈值，实际触发位置取该值与「模型 `context_window` − 窗口预留」中的较小值。没有可用 `context_window`（未配置或小于 4096）的模型条目按 128000 窗口处理，即 112,000。设为 `-1`（或 `0` 及更小）会关闭这一触发方式；请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
 - `compaction.max_session_turns`：`-1` 表示不限制。

@@ -1,9 +1,28 @@
 /**
- * Version-string helpers shared by everything that talks about releases: the CLI's
- * `penguin update` command and the server's update-check endpoint (the web UI's update
- * reminder). Moved here from the CLI so the server does not need a dependency on the CLI
- * package; the barrel re-exports both functions.
+ * SDK version identity and version-string helpers.
+ *
+ * Kept as a zero-import leaf so core's own LLM clients, MCP provider, and public barrel
+ * share one source of truth without importing the barrel circularly. The CLI's
+ * `penguin update` command and the server's update-check endpoint reuse the comparison
+ * helpers through the barrel re-exports.
  */
+
+/** SDK version number. */
+export const VERSION = "0.2.23";
+/** Release build date (UTC yyyy-mm-dd), stamped by the release workflow next to VERSION; null in a dev/source build. */
+export const BUILD_DATE: string | null = null;
+/** Full commit sha the release was built from, stamped by the release workflow next to VERSION; null in a dev/source build. */
+export const BUILD_COMMIT: string | null = null;
+
+/**
+ * How PenguinHarness names itself on the wire: `penguinharness/<VERSION>`, a product token in
+ * the standard `product/version` form, carrying the release-stamped version above. Every HTTP
+ * request the harness builds sends it as its User-Agent, and this is the one place the string
+ * is spelled.
+ */
+export function userAgent(): string {
+  return `penguinharness/${VERSION}`;
+}
 
 /** Strips a leading `v` so `v0.1.2` and `0.1.2` are the same input. */
 export function normalizeVersion(tag: string): string {

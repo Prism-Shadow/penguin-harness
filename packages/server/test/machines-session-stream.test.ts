@@ -20,7 +20,7 @@ import type { Socket } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
-import type { ApiSocketRef } from "../src/socket/ref.js";
+import type { ApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
 import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";

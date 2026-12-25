@@ -7,7 +7,7 @@
  * come from the active dictionary, the dates from the caller's locale, and "today" from the
  * `now` the caller passes.
  */
-import type { ScheduleItem } from "@prismshadow/penguin-server/api";
+import type { ScheduleItem } from "@prismshadow/penguin-library-session/schedules";
 import { S, formatMonthDay, localYmd, type Locale } from "@prismshadow/penguin-web/internal";
 
 /** The fields the line reads; the rest of ScheduleItem does not change it. */

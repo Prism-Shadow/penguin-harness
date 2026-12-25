@@ -8,10 +8,8 @@ import type { ReactNode } from "react";
 import {
   Cover,
   ImageIcon,
-  coverMotif,
-  type CoverHue,
-  type CoverMotif,
   type ImageIconSource,
+  pluginArtOf,
   type ProductShot,
   type ShowcaseSlide,
 } from "@prismshadow/penguin-ui";
@@ -40,35 +38,30 @@ export const plugIcon = (svg: string): ImageIconSource => ({
   tint: true,
 });
 
-/** One shipped plugin per hue, in the order of the hues. */
-export const HUE_PLUGINS: Record<CoverHue, { name: string; svg: string }> = {
-  blue: { name: "browser-automation", svg: browserIcon },
-  violet: { name: "a2ui", svg: a2uiIcon },
-  pink: { name: "humanizer", svg: humanizerIcon },
-  red: { name: "use-firecrawl", svg: firecrawlIcon },
-  orange: { name: "use-bento-slides", svg: bentoIcon },
-  amber: { name: "agent-company", svg: companyIcon },
-  green: { name: "goal", svg: goalIcon },
-  teal: { name: "penguin-support", svg: supportIcon },
-  slate: { name: "data-analysis", svg: dataIcon },
-};
+/** A picture icon (not a line glyph): the product's logo, drawn in its own colours. */
+export const PICTURE_ICON: ImageIconSource = { url: LOGO, tint: false };
+
+/** Shipped plugins and their icons, for a row of covers. */
+export const SAMPLE_PLUGINS: readonly { name: string; svg: string }[] = [
+  { name: "browser-automation", svg: browserIcon },
+  { name: "a2ui", svg: a2uiIcon },
+  { name: "humanizer", svg: humanizerIcon },
+  { name: "use-firecrawl", svg: firecrawlIcon },
+  { name: "use-bento-slides", svg: bentoIcon },
+  { name: "agent-company", svg: companyIcon },
+  { name: "goal", svg: goalIcon },
+  { name: "penguin-support", svg: supportIcon },
+];
 
 export const ICONS_BY_PLUGIN = {
   goal: goalIcon,
   support: supportIcon,
   bento: bentoIcon,
   a2ui: a2uiIcon,
+  data: dataIcon,
 } as const;
 
-/** A seed whose generated cover carries `motif` (the motif follows the seed, as a name's does). */
-export function seedFor(motif: CoverMotif): string {
-  for (let i = 0; ; i++) {
-    const seed = `${motif}-${i}`;
-    if (coverMotif(seed) === motif) return seed;
-  }
-}
-
-/** A real picture for the loaded state: a deck the slides plugin made, at the cover's ratio. */
+/** A real picture: a deck the slides plugin made. */
 export const deckPicture = (lang: "en" | "zh") => (lang === "zh" ? legalZh : legalEn);
 
 /** Two real screenshots for the product page's gallery, in the reader's language and mode. */
@@ -94,40 +87,28 @@ export function LeadTile({ svg }: { svg: string }) {
 }
 
 const SLIDE_PLUGINS = [
-  { seed: "penguin-support", hue: "teal", svg: supportIcon },
-  { seed: "use-bento-slides", hue: "orange", svg: bentoIcon },
-  { seed: "goal", hue: "green", svg: goalIcon },
-] as const satisfies readonly { seed: string; hue: CoverHue; svg: string }[];
+  { seed: "penguin-support", svg: supportIcon },
+  { seed: "use-bento-slides", svg: bentoIcon },
+  { seed: "goal", svg: goalIcon },
+] as const;
 
 /**
- * The carousel's three slides: generated covers (the second with a real picture, as an authored
- * cover would be), each plugin's tile, its words, and the actions `actions` builds for it. The
- * tile is the host's (`tile`), like the actions: the app's on the theme, a site's on its palette.
+ * The carousel's three slides: each plugin's cover, its tile, its words, and the actions
+ * `actions` builds for it. The tile is the host's (`tile`), like the actions: the app's on the
+ * theme, a site's on its palette.
  */
 export function sampleSlides(
   t: GalleryStrings["library"]["showcase"],
-  lang: "en" | "zh",
   actions: (title: string) => ReactNode,
   tile: (svg: string) => ReactNode = (svg) => <LeadTile svg={svg} />,
 ): ShowcaseSlide[] {
   return t.slides.map((words, i) => {
     const plugin = SLIDE_PLUGINS[i % SLIDE_PLUGINS.length]!;
-    const image = i === 1 ? { src: deckPicture(lang) } : null;
-    const cover = (rendition: "thumb" | "full") => (
-      <Cover
-        image={image}
-        rendition={rendition}
-        seed={plugin.seed}
-        hue={plugin.hue}
-        icon={plugIcon(plugin.svg)}
-        logo={LOGO}
-        eager={rendition === "full"}
-      />
-    );
+    const cover = <Cover art={pluginArtOf(plugin.seed)} icon={plugIcon(plugin.svg)} />;
     return {
       key: plugin.seed,
-      cover: cover("full"),
-      thumb: cover("thumb"),
+      cover,
+      thumb: cover,
       lead: tile(plugin.svg),
       title: words.title,
       tagline: words.tagline,

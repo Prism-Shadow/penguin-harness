@@ -10,7 +10,8 @@
  *
  * A strip in the page declares itself a tone surface (`data-wallpaper-surface="tone"`), so on a
  * custom background it keeps its tone as a thinner tint over the image (wallpaper.css). A pressed
- * notice is a toast: it floats over content and keeps its surface, so it declares nothing.
+ * notice is a toast: it floats over content and keeps its surface, so it declares nothing; so does
+ * a `floating` one (a card laid over a page), which says so with `data-floating` for the themes.
  *
  * It carries the `ui-notice` hook, so a theme can render notices its own way — a floating card
  * with a tone dot, a console status line with a tone tag — without a call site knowing.
@@ -52,6 +53,7 @@ export function NoticeStrip({
   tone,
   as: Tag = "div",
   banner = false,
+  floating = false,
   className = "",
   children,
   ...rest
@@ -62,6 +64,12 @@ export function NoticeStrip({
    * list): `data-banner` lets a theme that draws notices as rounded cards inset it from the edges.
    */
   banner?: boolean;
+  /**
+   * A card laid over other content (the browser's operation bar over a page): it keeps its own
+   * surface rather than thinning over a wallpaper, and `data-floating` lets a theme that draws
+   * notices flat give it an edge, as it gives a toast one.
+   */
+  floating?: boolean;
   /**
    * A strip that is one sentence of prose may be a paragraph; a notice the reader presses (a
    * toast, which dismisses itself) is a button, and gets `type="button"`.
@@ -77,7 +85,8 @@ export function NoticeStrip({
       {...(Tag === "button" ? { type: "button" as const } : {})}
       data-tone={NOTICE_TONE[tone]}
       data-banner={banner ? "" : undefined}
-      data-wallpaper-surface={Tag === "button" ? undefined : "tone"}
+      data-floating={floating ? "" : undefined}
+      data-wallpaper-surface={Tag === "button" || floating ? undefined : "tone"}
       className={`ui-notice ${className} border-line ${NOTICE_TONE_CLASS[tone]}`}
     >
       {children}

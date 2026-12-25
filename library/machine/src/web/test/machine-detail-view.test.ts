@@ -50,7 +50,7 @@ import type {
   MachineInfo,
   MachineJob,
   MachineReconnect,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   checkLine,
   installedText,

@@ -36,9 +36,9 @@ import {
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { MessagesResponse, SessionStatus } from "../src/api/types.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { Channel } from "../src/runtime/channel.js";
-import { LiveTailTracker } from "../src/runtime/live-tail.js";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import { Channel } from "@prismshadow/penguin-library-session/runtime/channel";
+import { LiveTailTracker } from "@prismshadow/penguin-library-session/runtime/live-tail";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { sessionMessages } from "@prismshadow/penguin-library-trace/session-history";
 import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
@@ -335,6 +335,9 @@ describe("messages run form: a run that begins during the read", () => {
           throw new Error("a full read was asked for");
         },
         readTraceImage: async () => {
+          throw new Error("no image was asked for");
+        },
+        readScratchpadImage: async () => {
           throw new Error("no image was asked for");
         },
       },

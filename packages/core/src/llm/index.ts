@@ -37,9 +37,11 @@ export type {
   ProjectModelRequest,
   ProjectModelRequestEnd,
   ProjectModelRequestOptions,
+  ProjectModelUsage,
 } from "./project-model-request.js";
 export type { ListEndpointModelsOptions } from "./list-models.js";
 export { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
+export { readImageReference } from "./image-references.js";
 export {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_CONTEXT_LENGTH,
@@ -57,3 +59,29 @@ export {
   effectiveMaxContextLength,
 } from "./context-limits.js";
 export type { CompactionThresholdMode, ResolvedCompactionThreshold } from "./context-limits.js";
+export {
+  acceptsChatAudio,
+  modelClientFor,
+  modelClientFor as thinkingClientFor,
+  registryModel,
+  registryModel as registryThinkingRow,
+} from "./model-registry.js";
+export {
+  OPT_IN_THINKING_CLIENTS,
+  modelDefaultThinkingLevel,
+  modelThinkingInfo,
+  thinkingLevelOnModel,
+  thinkingOptedIn,
+  withholdsThinking,
+} from "./thinking-registry.js";
+export type {
+  MmspThinkingInfo,
+  ModelThinkingInfo,
+  RegistryThinkingRow,
+} from "./thinking-registry.js";
+export {
+  entryDefaultThinkingLevel,
+  entryThinkingLevel,
+  SEED_THINKING_LEVEL,
+  seedThinkingLevel,
+} from "./entry-thinking-level.js";

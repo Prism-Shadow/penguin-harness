@@ -9,6 +9,7 @@ import type {
   BuiltinBrowserImportRequest,
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSourcesResponse,
+  BuiltinBrowserLease,
   BuiltinBrowserSettings,
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
@@ -17,6 +18,9 @@ import type {
   BrowserBackendResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
+  BrowserLinks,
+  BrowserLinksResponse,
+  BrowserUserInputResponse,
   DesktopBrowserCommand,
   ServerSettingsResponse,
 } from "@prismshadow/penguin-server/api";
@@ -28,6 +32,13 @@ import { apiFetch } from "@prismshadow/penguin-web-plugin";
  * drive a browser that is not on this screen.
  */
 const builtinBrowserPath = (rest: string) => `/api/builtin-browser${rest}`;
+
+/**
+ * Where the start page loads a site's own icon from: this server, which reads it from the site and
+ * keeps it (server/site-icons.ts), so the page itself never asks the site. 404 when it has none.
+ */
+export const siteIconUrl = (site: string) =>
+  builtinBrowserPath(`/site-icons/${encodeURIComponent(site)}`);
 
 /** What the storage-clearing route takes (WebApp's own clear-data command). */
 export type BuiltinBrowserStorage = Extract<
@@ -49,6 +60,33 @@ export const putBrowserBackend = (backend: BrowserBackend) =>
   apiFetch<BrowserBackendResponse>(builtinBrowserPath("/backend"), {
     method: "PUT",
     body: { backend },
+    server: null,
+  });
+/** The signed-in user's "Let me use the browser while the Agent drives" (off by default). */
+export const getBrowserUserInput = () =>
+  apiFetch<BrowserUserInputResponse>(builtinBrowserPath("/user-input"), { server: null });
+/** Sets it; the leases of the browsers the user's agents drive follow at once. */
+export const putBrowserUserInput = (allowWhileDriving: boolean) =>
+  apiFetch<BrowserUserInputResponse>(builtinBrowserPath("/user-input"), {
+    method: "PUT",
+    body: { allowWhileDriving },
+    server: null,
+  });
+/**
+ * Takes control of a tab from the agent whose turn holds it (`user`), or hands it back (`agent`);
+ * 409 `not_driven` once no agent holds it.
+ */
+export const controlBuiltinBrowserTab = (tabId: number, to: "user" | "agent") =>
+  apiFetch<{ lease: BuiltinBrowserLease }>(builtinBrowserPath(`/tabs/${tabId}/control`), {
+    method: "POST",
+    body: { to },
+    server: null,
+  });
+/** Where the signed-in user's plain clicks on a conversation's web links open from now on. */
+export const putBrowserLinks = (links: BrowserLinks) =>
+  apiFetch<BrowserLinksResponse>(builtinBrowserPath("/links"), {
+    method: "PUT",
+    body: { links },
     server: null,
   });
 /** A one-time pairing code for the signed-in user (ten minutes, one use; a new one replaces it). */
@@ -78,6 +116,8 @@ export const openBuiltinBrowserTab = (body: {
   projectId?: string;
   /** The machine `sessionId` runs on: this server holds the page for that machine's Session. */
   machineId?: string;
+  /** A link the user opened from the conversation: never the tab an agent's command lands in. */
+  userPage?: boolean;
 }) =>
   apiFetch<{ tab: BuiltinBrowserTab }>(builtinBrowserPath("/tabs"), {
     method: "POST",

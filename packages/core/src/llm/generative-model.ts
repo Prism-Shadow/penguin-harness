@@ -45,16 +45,22 @@ import type {
   UniEvent,
   UniMessage,
   UsageMetadata,
+  ModalityCounts as MmspModalityCounts,
 } from "@prismshadow/mmsp";
 
 import {
+  addModalityCounts,
   addTokenCounts,
   assistantText,
+  emptyModalityCounts,
+  isAudioFileReference,
   emptyTokenCounts,
+  isImageFileReference,
   partialText,
   partialThinking,
   partialToolCall,
   thinkingMessage,
+  tokenCountsOf,
   tokenUsage,
   toolCall,
 } from "@prismshadow/amsp/records";
@@ -62,6 +68,7 @@ import type {
   CompleteModelPayload,
   Fidelity,
   AmspRecord,
+  ModalityCounts,
   TokenCounts,
   ThinkingPayload,
   ToolCallPayload,
@@ -75,14 +82,21 @@ import type {
   ToolDefinition,
 } from "../interfaces/index.js";
 import { markInterruptedToolCall } from "../interfaces/llm.js";
-import { userAgent } from "../index.js";
+import { userAgent } from "../internal/version.js";
 import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
 import type { AutoLLMClientOptions } from "./model-client.js";
 import { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
+import { imageReferenceDataUrl, unavailableImageNote } from "./image-references.js";
+import {
+  AUDIO_NOT_SENT_NOTE,
+  audioReferenceBytes,
+  unavailableAudioNote,
+} from "./audio-references.js";
 import {
   approximateMessagesTokens,
   approximateTokens,
+  DEFAULT_CONTEXT_WINDOW,
   effectiveMaxOutputTokens,
   resolveContextWindow,
 } from "./context-limits.js";
@@ -101,7 +115,11 @@ function fidelityProp(fidelity?: Fidelity): { fidelity?: Fidelity } {
  * items only, typed with the `.done` suffix. Only complete model_msg payloads are supported;
  * `partial_*` is an output-only protocol.
  */
-function payloadToContentItem(payload: CompleteModelPayload): ContentItem {
+function payloadToContentItem(
+  payload: CompleteModelPayload,
+  scratchpadDir?: string,
+  audioInput = true,
+): ContentItem {
   // The provider-fidelity payload is opaque and restored verbatim — some models require it
   // when history is replayed back (e.g. Claude thinking signatures, GPT-5 encrypted reasoning
   // and phase segmentation, the OpenAI-compatible reasoning field name); losing it would break
@@ -110,8 +128,16 @@ function payloadToContentItem(payload: CompleteModelPayload): ContentItem {
     case "text":
       return { type: "text.done", text: payload.text, ...fidelityProp(payload.fidelity) };
     case "image_url":
-      return { type: "image_url.done", image_url: payload.image_url };
+      return imageContentItem(payload.image_url, scratchpadDir);
     case "inline_data":
+      if (isAudioFileReference(payload.data)) {
+        return audioReferenceContentItem(
+          payload.data,
+          payload.mime_type,
+          scratchpadDir,
+          audioInput,
+        );
+      }
       return {
         type: "inline_data.done",
         data: Buffer.from(payload.data, "base64"),
@@ -162,12 +188,49 @@ function payloadToContentItem(payload: CompleteModelPayload): ContentItem {
 }
 
 /**
+ * A user image as MMSP takes it. A `penguin-file:` reference is encoded here, at request
+ * assembly, from the file it names in the Session scratchpad (memoized per file, so the same
+ * image is the same bytes on every request — see image-references.ts); a file that is gone
+ * becomes one line saying so, and the request goes out without it. Any other URL — http(s),
+ * or an old Trace's inline data URL — goes as it is.
+ */
+function imageContentItem(url: string, scratchpadDir: string | undefined): ContentItem {
+  if (!isImageFileReference(url)) return { type: "image_url.done", image_url: url };
+  const dataUrl = scratchpadDir !== undefined ? imageReferenceDataUrl(scratchpadDir, url) : null;
+  return dataUrl !== null
+    ? { type: "image_url.done", image_url: dataUrl }
+    : { type: "text.done", text: unavailableImageNote(url) };
+}
+
+/**
+ * A user audio clip the Session recorded by reference (PRFC-0041), as MMSP takes it: the file's
+ * bytes, read at request assembly and memoized per file (audio-references.ts). A file that is
+ * gone, or a context whose model takes no audio, becomes one line saying so.
+ */
+function audioReferenceContentItem(
+  data: string,
+  mimeType: string,
+  scratchpadDir: string | undefined,
+  audioInput: boolean,
+): ContentItem {
+  if (!audioInput) return { type: "text.done", text: AUDIO_NOT_SENT_NOTE };
+  const bytes = scratchpadDir !== undefined ? audioReferenceBytes(scratchpadDir, data) : null;
+  return bytes !== null
+    ? { type: "inline_data.done", data: bytes, mime_type: mimeType }
+    : { type: "text.done", text: unavailableAudioNote(data) };
+}
+
+/**
  * Groups a replayed, complete AmspRecord history into a sequence of UniMessages by
  * **adjacent same-role** runs (used for the setHistory injection during Session recovery).
  * One committed turn = a group of user-side input + a group of
  * assistant output, matching exactly the adjacent user / assistant UniMessages in MMSP history.
  */
-export function groupHistoryToUniMessages(history: AmspRecord[]): UniMessage[] {
+export function groupHistoryToUniMessages(
+  history: AmspRecord[],
+  scratchpadDir?: string,
+  audioInput = true,
+): UniMessage[] {
   const groups: AmspRecord[][] = [];
   let currentRole: string | null = null;
   for (const msg of history) {
@@ -181,7 +244,7 @@ export function groupHistoryToUniMessages(history: AmspRecord[]): UniMessage[] {
     }
     groups[groups.length - 1]!.push(msg);
   }
-  return groups.map(mergeRecordsToUniMessage);
+  return groups.map((group) => mergeRecordsToUniMessage(group, scratchpadDir, audioInput));
 }
 
 /**
@@ -191,7 +254,11 @@ export function groupHistoryToUniMessages(history: AmspRecord[]): UniMessage[] {
  * role; the role of the first payload is used as the UniMessage's role (a tool_call_output
  * group has role "user"). Throws if roles are mixed.
  */
-export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
+export function mergeRecordsToUniMessage(
+  messages: AmspRecord[],
+  scratchpadDir?: string,
+  audioInput = true,
+): UniMessage {
   if (messages.length === 0) {
     throw new Error("streamGenerate requires at least one input message");
   }
@@ -207,7 +274,7 @@ export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
         "streamGenerate does not accept mixed roles: all messages merged into one UniMessage must share the same role",
       );
     }
-    contentItems.push(payloadToContentItem(payload));
+    contentItems.push(payloadToContentItem(payload, scratchpadDir, audioInput));
   }
 
   return { role, content_items: contentItems };
@@ -220,28 +287,29 @@ export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
 /**
  * Converts MMSP `UsageMetadata` into PenguinHarness `TokenCounts`.
  *
- * Conversion rules (MMSP UsageMetadata → the records' TokenCounts, null treated as 0):
+ * Conversion rules (MMSP UsageMetadata → the records' TokenCounts, a null bucket treated as
+ * all zeros), modality by modality:
  *   - `cache_read  = cached_tokens` (input tokens served from cache hits);
  *   - `cache_write = prompt_tokens` (input tokens on a cache miss);
- *   - `output     = thoughts_tokens + response_tokens`;
- *   - `total      = cache_read + cache_write + output`.
+ *   - `output      = thoughts_tokens + response_tokens` (tool calls are only ever in response);
+ *   - each sum is its bucket's Tokens (tool calls excluded), `total = cache_read + cache_write + output`.
  * That is, `input = cache_read + cache_write = cached_tokens + prompt_tokens`,
- * and `total = input + output` (consistent with SKILL.md's input/output accounting).
+ * and `total = input + output` (consistent with SKILL.md's input/output accounting). The
+ * breakdown rides along as `modalities` only when something is not text (see tokenCountsOf).
  */
 export function usageToTokenCounts(usage: UsageMetadata): TokenCounts {
-  const cached = usage.cached_tokens ?? 0;
-  const prompt = usage.prompt_tokens ?? 0;
-  const thoughts = usage.thoughts_tokens ?? 0;
-  const response = usage.response_tokens ?? 0;
-  const cacheRead = cached;
-  const cacheWrite = prompt;
-  const output = thoughts + response;
-  return {
-    cache_read: cacheRead,
-    cache_write: cacheWrite,
-    output,
-    total: cacheRead + cacheWrite + output,
-  };
+  // The five keys picked one by one: a key MMSP adds later is not written into every Trace.
+  // Every bucket is a modality split: MMSP's `mmsp` client reads a remote server's older bare
+  // counts as text itself (MMSP 0.6.1).
+  const bucket = (c: MmspModalityCounts | null): ModalityCounts =>
+    c === null
+      ? emptyModalityCounts()
+      : { text: c.text, image: c.image, video: c.video, audio: c.audio, tool: c.tool };
+  return tokenCountsOf({
+    cache_read: bucket(usage.cached_tokens),
+    cache_write: bucket(usage.prompt_tokens),
+    output: addModalityCounts(bucket(usage.thoughts_tokens), bucket(usage.response_tokens)),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -708,6 +776,8 @@ export class GenerativeModel implements LLMInterface {
    * `requestConfig` still serves callers outside the engine (titles, the vision describer).
    */
   readonly defaultThinkingLevel: ThinkingLevelName | undefined;
+  /** No thinking level goes on the wire, whatever the default or a request names. */
+  readonly withholdsThinking: boolean;
   /** Streaming idle timeout (milliseconds); <= 0 disables it. A timeout is treated as needing reconnection. */
   private readonly requestTimeoutMs: number;
   /**
@@ -719,7 +789,9 @@ export class GenerativeModel implements LLMInterface {
   private readonly toolCallIds: ToolCallIdAllocator;
   /** Configured output cap (`GenerativeModelConfig.maxTokens`); the per-request clamp derives the effective cap from it (see effectiveMaxTokens). */
   private readonly configuredMaxTokens: number | undefined;
-  /** Model context window; `undefined` when unconfigured (or implausibly small, see resolveContextWindow) — the per-request clamp then disables itself rather than clamp against an assumption. */
+  /** The model's own output limit (`GenerativeModelConfig.maxOutputTokens`); a third ceiling in the per-request clamp. */
+  private readonly modelOutputCap: number | undefined;
+  /** Model context window; `undefined` when unconfigured (or implausibly small, see resolveContextWindow) — the per-request clamp then reasons from DEFAULT_CONTEXT_WINDOW. */
   private contextWindow: number | undefined;
   private resolveContextWindowFn?: () => Promise<number | undefined>;
   /**
@@ -740,6 +812,10 @@ export class GenerativeModel implements LLMInterface {
   private lastRequestTotal: number;
   /** Last hard-clamped cap already warned about on stderr (dedupe: retries reuse the same estimate and would repeat the identical line). */
   private lastWarnedCap: number | undefined;
+  /** The Session scratchpad a `penguin-file:` image reference is resolved in (`GenerativeModelConfig.scratchpadDir`). */
+  private readonly scratchpadDir: string | undefined;
+  /** Whether this model takes audio input (`GenerativeModelConfig.audioInput`). */
+  private readonly audioInput: boolean;
 
   constructor(config: GenerativeModelConfig) {
     // Omit apiKey / baseUrl when undefined, letting MMSP read them from environment
@@ -780,9 +856,13 @@ export class GenerativeModel implements LLMInterface {
 
     this.uniConfig = buildUniConfig(config);
     this.defaultThinkingLevel = config.thinkingLevel;
+    this.withholdsThinking = config.withholdThinking === true;
     this.requestTimeoutMs = config.requestTimeoutMs ?? 600000;
     this.toolCallIds = config.toolCallIds ?? new ToolCallIdAllocator();
+    this.scratchpadDir = config.scratchpadDir;
+    this.audioInput = config.audioInput ?? true;
     this.configuredMaxTokens = config.maxTokens;
+    this.modelOutputCap = config.maxOutputTokens;
     this.contextWindow = resolveContextWindow(config.contextWindow);
     this.baseInputTokens =
       approximateTokens(config.systemPrompt ?? "") +
@@ -830,7 +910,9 @@ export class GenerativeModel implements LLMInterface {
     override: ThinkingLevelName | undefined,
     newMessages: AmspRecord[],
   ): UniConfig {
-    const thinking = mapThinkingLevel(override ?? this.defaultThinkingLevel);
+    const thinking = this.withholdsThinking
+      ? undefined
+      : mapThinkingLevel(override ?? this.defaultThinkingLevel);
     const maxTokens = this.effectiveMaxTokens(newMessages);
     let cfg = this.uniConfig;
     if (thinking !== undefined) cfg = { ...cfg, thinking_level: thinking };
@@ -841,12 +923,12 @@ export class GenerativeModel implements LLMInterface {
   }
 
   /**
-   * Per-request output cap: `min(configured max_tokens, context_window − estimated input −
-   * safety margin)`, floored — recomputed for every request (compaction requests included:
+   * Per-request output cap: `min(configured max_tokens, the model's own output cap,
+   * context_window − estimated input − safety margin)`, the window term floored — recomputed for every request (compaction requests included:
    * they run through the same path, exactly when the context is largest) from the freshest
    * input knowledge this object has: the last completed request's real `token_usage` total
    * plus a character-heuristic estimate of the newly appended messages (no tokenizer;
-   * see context-limits.ts). Fixes issue #218: a fixed cap (the seeded 32000) that ignores
+   * see context-limits.ts). Fixes issue #218: a fixed cap (then the seeded 32000) that ignored
    * the input made every request to a small-window model (e.g. a 32k vLLM) fail provider
    * validation with a non-retryable 400.
    *
@@ -857,11 +939,14 @@ export class GenerativeModel implements LLMInterface {
    * is misconfigured, where a deterministic small cap beats a provider rejection.
    * `undefined` = no positive cap configured: the key stays off the wire and the provider's
    * own remaining-window default applies (the existing `-1` contract). Without a configured
-   * `contextWindow` the clamp is off entirely (see effectiveMaxOutputTokens).
+   * `contextWindow` the window term uses the assumed DEFAULT_CONTEXT_WINDOW (see
+   * effectiveMaxOutputTokens).
    *
-   * A hard clamp — the derived cap dropping below half the configured one — is announced
-   * once per distinct value on stderr with the numbers involved, so a shaved `max_tokens`
-   * is diagnosable from the log instead of surfacing only as an opaque failed/short turn.
+   * A hard clamp — the window term dropping the cap below half of the smaller of the
+   * configured cap and the model's own (the model's cap binding is the normal state, not
+   * news) — is announced once per distinct value on stderr with the numbers involved, so a
+   * shaved `max_tokens` is diagnosable from the log instead of surfacing only as an opaque
+   * failed/short turn.
    */
   private effectiveMaxTokens(newMessages: AmspRecord[]): number | undefined {
     const estimatedInput = this.lastRequestTotal + approximateMessagesTokens(newMessages);
@@ -869,17 +954,27 @@ export class GenerativeModel implements LLMInterface {
       this.configuredMaxTokens,
       this.contextWindow,
       estimatedInput,
+      this.modelOutputCap,
     );
+    // The ceiling the window term is measured against: same rule as effectiveMaxOutputTokens.
+    const ceiling =
+      derived === undefined
+        ? undefined
+        : effectiveMaxOutputTokens(this.configuredMaxTokens, Infinity, 0, this.modelOutputCap);
     if (
       derived !== undefined &&
-      this.configuredMaxTokens !== undefined &&
-      derived < this.configuredMaxTokens / 2 &&
+      ceiling !== undefined &&
+      derived < ceiling / 2 &&
       derived !== this.lastWarnedCap
     ) {
       this.lastWarnedCap = derived;
+      const window =
+        this.contextWindow !== undefined
+          ? `context_window ${this.contextWindow}`
+          : `assumed context_window ${DEFAULT_CONTEXT_WINDOW}`;
       process.stderr.write(
-        `[penguin] output cap clamped hard: max_tokens ${this.configuredMaxTokens} -> ${derived} ` +
-          `(context_window ${this.contextWindow}, estimated input ${estimatedInput})\n`,
+        `[penguin] output cap clamped hard: max_tokens ${ceiling} -> ${derived} ` +
+          `(${window}, estimated input ${estimatedInput})\n`,
       );
     }
     return derived;
@@ -936,7 +1031,11 @@ export class GenerativeModel implements LLMInterface {
     // and never throw to context_engine.
     let uniMessage: UniMessage;
     try {
-      uniMessage = mergeRecordsToUniMessage(params.newMessages);
+      uniMessage = mergeRecordsToUniMessage(
+        params.newMessages,
+        this.scratchpadDir,
+        this.audioInput,
+      );
     } catch (err) {
       return { status: "fatal", errorCode: "invalid_input", errorMessage: describeError(err) };
     }
@@ -1213,7 +1312,7 @@ export class GenerativeModel implements LLMInterface {
     // context on a resumed session. The first completed request replaces this with the
     // real total.
     this.lastRequestTotal = this.baseInputTokens + approximateMessagesTokens(history);
-    this.client.setHistory(groupHistoryToUniMessages(history));
+    this.client.setHistory(groupHistoryToUniMessages(history, this.scratchpadDir, this.audioInput));
   }
 
   /**

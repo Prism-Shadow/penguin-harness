@@ -3,6 +3,8 @@
  * live server.lock > auto-start), the remote-token gate, the SSE parser, and session
  * reference resolution (full id / unique fragment / ambiguity).
  *
+ * - Given a server that is still starting (its starting 503), a request waits it out, says so
+ *   once on stderr, and is sent as it was once the server answers; any other 503 is the answer.
  * - Given a plugin command the server refuses for the token outside a Session (403
  *   `session_required`), the client never sends the person's stored sign-in instead: an Agent can
  *   unset PENGUIN_SESSION_ID, so the refusal stands everywhere.
@@ -11,7 +13,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   autoStartEntry,
   connectionLabel,
@@ -261,5 +263,66 @@ describe("a plugin command that runs for a Session's driver, called outside a Se
       code: "session_required",
     });
     expect(sent.map((h) => h.authorization ?? h.cookie)).toEqual(["Bearer boot-token"]);
+  });
+});
+
+describe("a server that is still starting", () => {
+  const realFetch = globalThis.fetch;
+  const conn = {
+    baseUrl: "http://localhost:7398",
+    root: os.tmpdir(),
+    autoStarted: true,
+    loopback: true,
+    fromRoot: true,
+  };
+  /** What the server answers while it binds its port and builds its App (hmr/starting.ts). */
+  const starting = () =>
+    new Response("penguin-server is starting", {
+      status: 503,
+      headers: { "retry-after": "1", "content-type": "text/plain; charset=utf-8" },
+    });
+  let bodies: unknown[];
+
+  beforeEach(() => {
+    process.env.PENGUIN_API_TOKEN = "boot-token";
+    bodies = [];
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("waits until it answers, says so once, and sends the request as it was", async () => {
+    let startingFor = 3;
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      if (startingFor-- > 0) return starting();
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    const answer = await new ServerClient(conn, t).request("POST", "/api/x", { text: "hello" });
+
+    expect(answer).toEqual({ ok: true });
+    expect(bodies).toEqual(Array(4).fill(JSON.stringify({ text: "hello" })));
+    expect(stderr.mock.calls.map(([text]) => text)).toEqual([
+      `${t.client.serverStarting(conn.baseUrl)}\n`,
+    ]);
+  });
+
+  it("takes any other 503 as the answer at once", async () => {
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return new Response(
+        JSON.stringify({ error: { code: "server_unavailable", message: "restarting" } }),
+        { status: 503 },
+      );
+    }) as typeof fetch;
+
+    await expect(new ServerClient(conn, t).request("GET", "/api/x")).rejects.toMatchObject({
+      status: 503,
+      code: "server_unavailable",
+    });
+    expect(bodies).toHaveLength(1);
   });
 });

@@ -36,7 +36,7 @@ describe("installed plugins", () => {
   /**
    * Ships a package the way the build does: under the installation's `plugins/` prefix,
    * named in that prefix's manifest. The installation is what `process.argv[1]` points
-   * into (plugin/loader.ts pluginBases), so the test app's program entry is pointed at a
+   * into (pluginBases), so the test app's program entry is pointed at a
    * directory of the temp root for the file's duration.
    */
   const ship = async (pkg: ClassPackage) => {
@@ -573,17 +573,42 @@ describe("installed plugins", () => {
       expect(res.headers.get("content-type")).toContain("text/event-stream");
       const events = parseSSE(await res.text());
       // The first event hands the work to npm (npm's own download is npm's to report); the
-      // last one carries the finished answer; between them the stream says each step — the
-      // registry check, then the index's channel — and the channel's download.
+      // next names the run and says it can still be cancelled; the last one carries the
+      // finished answer; between them the stream says each step — the registry check, then the
+      // index's channel — and the channel's download, and that the run no longer stops.
       expect(events[0]).toEqual({ event: "npm", data: "{}" });
+      expect(events[1]!.event).toBe("run");
+      expect(JSON.parse(events[1]!.data)).toMatchObject({ cancellable: true });
+      expect(
+        events.filter((e) => e.event === "run").map((e) => JSON.parse(e.data).cancellable),
+      ).toEqual([true, false]);
       expect(events.at(-1)!.event).toBe("result");
       expect(events.filter((e) => e.event === "stage").map((e) => JSON.parse(e.data))).toEqual([
         { stage: "checking" },
         { stage: "installing", source: "channel" },
       ]);
-      expect(events.slice(1, -1).every((e) => e.event === "stage" || e.event === "download")).toBe(
-        true,
-      );
+      expect(
+        events
+          .slice(1, -1)
+          .every(
+            (e) =>
+              e.event === "stage" ||
+              e.event === "download" ||
+              e.event === "log" ||
+              e.event === "run",
+          ),
+      ).toBe(true);
+      // The log says the same steps in words, and what landed: the page shows it behind Show log.
+      const lines = events
+        .filter((e) => e.event === "log")
+        .map((e) => (JSON.parse(e.data) as { line: string }).line);
+      // The registry is named when this server has one configured: either way the line says it.
+      expect(lines[0]).toMatch(/^Asking the npm registry( \(.+\))? about @acme\/channels\.$/);
+      expect(lines.slice(1)).toEqual([
+        "The registry could not serve @acme/channels: downloading its release from the published plugin index.",
+        "Installed @acme/channels 1.0.0 into this server's plugin library.",
+        "It carries content for Agents; no server module to start.",
+      ]);
       const result = JSON.parse(events.at(-1)!.data) as InstalledPluginsResponse;
       // A Skills-only package joins the library, not the Project's table.
       expect(result.installed).toMatchObject({
@@ -615,8 +640,21 @@ describe("installed plugins", () => {
     const res = await postStream(cookie, "@acme/denied");
     expect(res.status).toBe(200); // the stream itself answers well
     const events = parseSSE(await res.text());
-    expect(events.map((e) => e.event)).toEqual(["npm", "stage", "stage", "error"]);
-    expect(JSON.parse(events[3]!.data)).toMatchObject({
+    // The run is named first; each stage is followed by its line in the log; nothing had
+    // reached the library, so nothing is put back; nothing says it landed.
+    expect(events.map((e) => e.event)).toEqual([
+      "npm",
+      "run",
+      "stage",
+      "log",
+      "stage",
+      "log",
+      "error",
+    ]);
+    expect((JSON.parse(events[5]!.data) as { line: string }).line).toMatch(
+      /^Installing @acme\/denied from the npm registry( \(.+\))?\.$/,
+    );
+    expect(JSON.parse(events[6]!.data)).toMatchObject({
       status: 400,
       code: "plugin_install_failed",
       message: expect.stringContaining("npm: npm error code EACCES"),

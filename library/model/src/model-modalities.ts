@@ -1,12 +1,13 @@
 /**
  * What MMSP knows about a configured model: the client a request to it is routed to, and the
- * modalities MMSP's registry lists for the model on that client. A tool-model binding's `accepts`
+ * input and output modalities for that route. A tool-model binding's `accepts`
  * reads both (tool-model-bindings.ts), so a plugin judges a model by what goes in and
  * comes out of it without carrying a copy of MMSP's registry.
  */
-import { listSupportedModels } from "@prismshadow/mmsp";
+import { listSupportedModels, type SupportedModel } from "@prismshadow/mmsp";
+import { acceptsChatAudio, modelClientFor, registryModel } from "@prismshadow/penguin-core";
 import { sameEndpoint } from "@prismshadow/penguin-core/model-connection";
-import { CLIENT_CREDENTIALS, routedClientType } from "@prismshadow/mmsp/credentials";
+import { catalogEntryFor, PENGUIN_GO_BASE_URL } from "./model-catalog/catalog.js";
 
 /** A model as MMSP sees it; every field absent when MMSP knows nothing of it. */
 export interface ModelModalities {
@@ -21,21 +22,45 @@ export interface ModelModalities {
 
 const registry = listSupportedModels();
 
+/** Only a registered relay inherits the official Gemini modalities. */
+function registeredModalities(modelId: string, client: string, baseUrl?: string) {
+  const exact = registryModel(modelId, client, baseUrl);
+  let chat: SupportedModel | undefined = exact;
+  if (exact?.client === "mmsp" && sameEndpoint(exact.base_url, PENGUIN_GO_BASE_URL)) {
+    chat =
+      registry.find((row) => row.model === modelId && row.client === "google-official") ?? exact;
+  } else if (!exact && client === "google-official" && baseUrl) {
+    // OpenCode Go serves Interactions on the endpoint MMSP lists under Google GenAI.
+    const preset = catalogEntryFor("opencode-go", modelId);
+    if (preset?.clientType === client && preset.baseUrl && sameEndpoint(preset.baseUrl, baseUrl)) {
+      chat = registryModel(modelId, "google-genai", baseUrl);
+    }
+  }
+  return { exact, chat };
+}
+
+/** Both the models API and the session host use the actual connection, never a saved flag. */
+export function supportsChatAudio(modelId: string, clientType?: string, baseUrl?: string): boolean {
+  const client = modelClientFor(modelId, clientType);
+  return (
+    client !== undefined && acceptsChatAudio(registeredModalities(modelId, client, baseUrl).chat)
+  );
+}
+
 /** A proxy may have a narrower modality set than another route for the same model ID. */
 export function modelModalities(
   modelId: string,
   clientType?: string,
   baseUrl?: string,
 ): ModelModalities {
-  const client = routedClientType(modelId, clientType) ?? undefined;
+  const client = modelClientFor(modelId, clientType);
   if (client === undefined) return {};
-  const credentials = CLIENT_CREDENTIALS[client]!;
-  const endpoint = baseUrl || process.env[credentials.baseUrlEnv] || credentials.defaultBaseUrl;
-  const rows = registry.filter((row) => row.model === modelId);
-  const exact = rows.find((row) => row.client === client && sameEndpoint(row.base_url, endpoint));
-  // Other bindings already support custom servers forwarding their registered model natively.
+  const { exact, chat } = registeredModalities(modelId, client, baseUrl);
+  // Tool bindings allow forwarding servers. This fallback cannot enable chat audio.
   const listed =
-    exact ?? rows.find((row) => row.client === client) ?? (client === "mmsp" ? rows[0] : undefined);
+    chat ??
+    registry.find((row) => row.model === modelId && row.client === client) ??
+    (client === "mmsp" ? registry.find((row) => row.model === modelId) : undefined);
   return {
     client,
     ...(listed && { input: [...listed.input_modalities], output: [...listed.output_modalities] }),

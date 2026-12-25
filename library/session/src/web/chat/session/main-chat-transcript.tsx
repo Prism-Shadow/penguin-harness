@@ -164,15 +164,20 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   const memoryListing = useMemoryListing(
     projectId,
     selected?.agentId ?? null,
-    selected === null ? null : machineForSession(selected.sessionId),
+    scope.pageMachineId,
     isPanelOpen("memory") || sessionMemoryChanges.length > 0,
     sessionMemoryChanges,
+    sessionId,
   );
   // Changed files the loaded listing no longer carries: the card drops those rows
   // (undefined while the listing hasn't loaded — "unknown" must not read as "deleted").
   const deletedMemoryKeys = useMemo(
-    () => deletedChangeKeys(memoryListing.scopes, sessionMemoryChanges) ?? undefined,
-    [memoryListing.scopes, sessionMemoryChanges],
+    () =>
+      deletedChangeKeys(
+        memoryListing.settled ? memoryListing.scopes : null,
+        sessionMemoryChanges,
+      ) ?? undefined,
+    [memoryListing.settled, memoryListing.scopes, sessionMemoryChanges],
   );
   // The message stream's scroll container, exposed by MessageStream for the outline's
   // jump/scrollspy (anchors are queried inside it, never document-wide).

@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@prismshadow/penguin-library-plugin/types": ["../../library/plugin/src/types.ts"],
       "@prismshadow/penguin-server/api": ["../server/src/api/types.ts"]
     }
   },

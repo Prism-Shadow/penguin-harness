@@ -10,9 +10,9 @@
  *
  * The list is purely for "finding a model": grouped by vendor (group header = logo + vendor
  * name + count + the collapse chevron), with one card per model within a group — the card
- * shows only the display name + status badges (default / in use / vision / fast / free /
+ * shows only the display name + status badges (default / in use / vision / audio / fast / free /
  * discount), while context, pricing, and key status are folded into a single line of small text.
- * Clicking a card opens the config dialog (credentials, context, pricing, vision toggle, plus set
+ * Clicking a card opens the config dialog (credentials, context, pricing, fast mode, plus set
  * as default for a chat model, use or stop using for a tool model — default-models.tsx — and
  * delete). The header's Default model settings opens every default at
  * once (default-models-layer.tsx). The group header's right side holds the group's actions in a fixed order
@@ -59,6 +59,8 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -77,6 +79,7 @@ import type {
   ModelsUpdateRequest,
   ModelTestRequest,
   ModelUpdateEntry,
+  ModelThinkingDto,
   ModelVisionDetectRequest,
   ProviderConnectionDto,
   ProviderConnectionUpdate,
@@ -87,6 +90,7 @@ import {
   Card,
   Checkbox,
   Chevron,
+  ChoiceGroup,
   ChevronFlip,
   ConfirmModal,
   EmptyState,
@@ -96,6 +100,7 @@ import {
   ICONS,
   ICON_GAP,
   ICON_SIZE,
+  InfoPopover,
   Input,
   Link,
   Modal,
@@ -110,6 +115,7 @@ import {
   Select,
   Spinner,
   Switch,
+  Textarea,
   TodoNotice,
   Waiting,
   WallpaperSurface,
@@ -141,6 +147,7 @@ import {
   fractionOff,
   groupModelRows,
   isFreeModel,
+  pickModalityPrices,
   sameModelRef,
   userProviderInfo,
   commitModelGroupOrder,
@@ -166,6 +173,7 @@ import {
   AiCreateModal,
   AiCreateButtons,
   clearDraftModelRef,
+  dispatchChatDefaultsChanged,
 } from "@prismshadow/penguin-web/internal-hub";
 import {
   MODEL_PROVIDERS,
@@ -180,11 +188,13 @@ import {
   type FastModeProtocol,
   type ModelProviderBridgeAuth,
   type ModelProviderInfo,
+  type OffPeakDiscount,
 } from "../../model-catalog/index";
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
 import { protocolPathForModel } from "./protocol-path";
 import { ProtocolSuffixMenu } from "./protocol-suffix";
+import { thinkingLevelName } from "../model-picker/index";
 import {
   DEFAULT_CUSTOM_CLIENT_TYPE,
   detectableBaseUrl,
@@ -219,7 +229,13 @@ import {
 } from "./model-group-pins";
 import { AddNewModelsButton, AddNewModelsConfirm, RestoreDefaultsConfirm } from "./preset-sync";
 import type { PresetSyncHost } from "./preset-sync";
-import { buildImportedRows, groupImportConnection, pickableModelIds } from "./group-import";
+import {
+  buildImportedRows,
+  groupImportConnection,
+  pickableModelIds,
+  typedModelIds,
+} from "./group-import";
+import { CUSTOM_CONTEXT_DEFAULT } from "./custom-context";
 import { ImportPickList } from "./group-import-picker";
 import {
   applyProviderUpdate,
@@ -231,6 +247,16 @@ import {
 } from "./connection";
 
 import { usageTargets, type UsageTarget } from "./default-models";
+import {
+  hasModalityInput,
+  modalityInputErrors,
+  modalityInputsOf,
+  modalityPricesOf,
+  ModalityPricesEditor,
+  type ModalityPriceInputs,
+  type ModalityPrices,
+} from "./model-modality-prices";
+import { cardPriceLine, cardPriceNote } from "./card-price";
 import { CONNECT_PARAM } from "./connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
@@ -314,17 +340,10 @@ function trimNum(v: number): string {
   return String(Math.round(v * 1e6) / 1e6);
 }
 
-/** Trailing-zero-trimmed display/input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. */
+/** Trailing-zero-trimmed input value (keeps up to 4 decimal places): absorbs floating-point noise from USD<->CNY(x7) round trips. The card prints prices through card-price.ts. */
 function trim4(v: number): string {
   if (!Number.isFinite(v)) return "0";
   return String(Math.round(v * 1e4) / 1e4);
-}
-
-/** USD/million-token string -> display string in the selected currency (with symbol). */
-function displayPrice(usdStr: string, currency: Currency): string {
-  const n = Number(usdStr || "0");
-  const v = currency === "CNY" ? n * USD_TO_CNY : n;
-  return `${CURRENCY_SYMBOL[currency]}${trim4(v)}`;
 }
 
 /** USD storage string -> input string in the selected currency (for edit-form initialization; empty value passes through). */
@@ -357,20 +376,6 @@ const TONE_CLASS: Record<SpeedTone, string> = {
  * never persisted. Keys every per-model side table the page holds: speed results, spend totals.
  */
 const refMapKey = (provider: string, modelId: string) => `${provider}\u0000${modelId}`;
-
-/**
- * Context window (tokens) recorded for a custom or user-group model whose field is left blank.
- *
- * A million, not the 128000 the rest of the app assumes for an *unknown* window. The two answer
- * different questions: the assumption exists so a model with nothing on file still gets a
- * conservative compaction threshold, while this is a value the dialog is about to WRITE, on an
- * entry the user is adding by hand — and models being added by hand today are large-window ones.
- * Guessing low there costs real capacity (the ring reads full, compaction fires early) for a
- * model that can hold far more; guessing high costs a number the user narrows once, when the
- * endpoint turns out to serve less. Preset entries left blank still mean "unknown" and stay
- * blank.
- */
-const CUSTOM_CONTEXT_DEFAULT = 1000000;
 
 /** Numeric input filter: context window keeps digits only. */
 export function digitsOnly(v: string): string {
@@ -410,10 +415,10 @@ export function clientTypeAfterProviderChange(
 }
 
 /**
- * Who asked for a detection run. Only the failure wording differs: a manual run reports a
- * failure, a save-triggered one reports the fallback it is proceeding with.
+ * An input check first resolves an unset protocol without updating the draft mid-check.
+ * Manual and save-time detection apply the result immediately.
  */
-type DetectMode = "manual" | "save";
+type DetectMode = "manual" | "save" | "input";
 
 /**
  * What a detection run yields. The server probes neighbouring forms of the URL that was
@@ -452,12 +457,10 @@ export interface RowState {
    * which is a different request — see rowToEntry.
    */
   displayName?: string;
-  /**
-   * Whether to treat this as a vision model: the row's `vision` annotation, absent meaning
-   * supported (a new Project writes `false` where the catalog says a preset takes no images);
-   * custom models are editable here.
-   */
+  /** Vision defaults to supported on saved rows. Only the add dialog edits input capabilities. */
   vision: boolean;
+  /** Saved rows show the DTO's audio flag. On a new row, absent means off and untouched. */
+  audioInput?: boolean;
   /** Environment variable name used as fallback when api_key is empty (given by the server based on catalog/protocol). */
   envKey?: string;
   /** Masked preview of the env-fallback value (only for a keyless row with no base URL anywhere; the plaintext never leaves the server). */
@@ -472,6 +475,13 @@ export interface RowState {
    */
   fastMode: boolean;
   /**
+   * The row's own thinking-level override: the levels the thinking pickers list, a subset of
+   * `thinking.derived` (at least two). Null = no override, the pickers list the derived levels.
+   */
+  thinkingLevels: ModelThinkingDto["derived"] | null;
+  /** What the server derived for the row as saved (read-only); absent from an older server. */
+  thinking?: ModelThinkingDto;
+  /**
    * The row's OWN MMSP client type — an override of its group's. Empty means the row follows its
    * group (connection.ts): a gateway preset follows its group's protocol, a vendor preset is
    * routed by the vendor family its id begins with, and a NEW custom model starts with nothing
@@ -485,11 +495,24 @@ export interface RowState {
   cacheWrite: string;
   output: string;
   /**
+   * The row's per-modality and per-call prices beside the three text prices above (USD), carried
+   * through every save so a whole-table write never drops them. Absent: text prices throughout.
+   */
+  modalityPrices?: ModalityPrices;
+  /** The dialog's fields for them, in the display currency (set only while the dialog edits a row). */
+  modalityInputs?: ModalityPriceInputs;
+  /**
    * The running promotion the server reports for this row: a fraction off the list price above
    * (0.5 = half price), stored outside the config file and applied when usage is priced. Absent
    * when the row has none.
    */
   discount?: number;
+  /**
+   * The platform's peak/off-peak schedule the server reports for this row (Penguin Go's sync
+   * stores it): the card's off-peak badge follows it. A save that changes the price or identity
+   * drops it, as it drops the promotion. Absent when the platform sent none.
+   */
+  offPeak?: OffPeakDiscount;
   /**
    * The row's OWN base URL input (empty = follow the group, else the client's default endpoint);
    * compared against originalBaseUrl to decide omit/override/clear (null).
@@ -550,14 +573,7 @@ type FieldErrors = Partial<
   >
 >;
 
-/**
- * Preset model (present in the built-in catalog): id and vision annotation are read-only,
- * only credentials/pricing/context are configurable. Determined by the built-in catalog
- * (not by vendor group): a model added via a group header belongs to that vendor group but
- * isn't in the catalog, so it's still treated as a custom model when edited (vision is
- * checkable, base URL is required, an empty context falls back to the default). Matches
- * the catalog using the **identity as loaded** (original's paired reference).
- */
+/** Match the catalog by the loaded identity. A custom model can belong to a vendor group. */
 function isPreset(row: RowState): boolean {
   return (
     row.original !== null &&
@@ -708,9 +724,11 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
     original: { provider: m.provider, modelId: m.modelId },
     ...(m.chatEligible === false ? { chatEligible: false } : {}),
     vision: m.vision !== false,
+    audioInput: m.audio === true,
     contextWindow: m.contextWindow !== undefined ? String(m.contextWindow) : "",
     maxTokens: m.maxTokens !== undefined ? String(m.maxTokens) : "",
     fastMode: m.fastMode === true,
+    thinkingLevels: m.thinkingLevels ?? null,
     clientType: m.clientType ?? "",
     cacheRead: m.pricing ? String(m.pricing.cacheRead) : "",
     cacheWrite: m.pricing ? String(m.pricing.cacheWrite) : "",
@@ -725,6 +743,12 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
   if (m.credential) row.credential = m.credential;
   if (m.discount !== undefined) row.discount = m.discount;
+  if (m.thinking !== undefined) row.thinking = m.thinking;
+  if (m.pricing !== undefined) {
+    const modalityPrices = pickModalityPrices(m.pricing);
+    if (Object.keys(modalityPrices).length > 0) row.modalityPrices = modalityPrices;
+  }
+  if (m.offPeak !== undefined) row.offPeak = m.offPeak;
   return row;
 }
 
@@ -785,25 +809,6 @@ export function fastModeState(
     row.baseUrl.trim() || inherited.baseUrl?.trim() || undefined,
   );
   return { protocol, show: protocol !== undefined || row.fastMode };
-}
-
-/**
- * Layout of the dialog's capability row, which carries the vision-support and fast-mode
- * switches side by side in the two-up grid.
- *
- * Neither switch is guaranteed to be there: vision is read-only catalog metadata on preset
- * models (no switch at all), and fast mode is withheld wherever the routed client rejects the
- * parameter (see fastModeState). So the pair is a coincidence, not an invariant, and the row
- * degrades in both directions — with neither switch it must not be rendered at all (an empty
- * grid still draws the parent's `space-y` gap), and with exactly one the lone switch spans
- * both columns rather than sitting in a half-width cell next to dead space.
- */
-export function capabilityRow(present: { vision: boolean; fastMode: boolean }): {
-  show: boolean;
-  cellClass: string | undefined;
-} {
-  const both = present.vision && present.fastMode;
-  return { show: present.vision || present.fastMode, cellClass: both ? undefined : "col-span-2" };
 }
 
 /**
@@ -883,11 +888,15 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (clientType) entry.clientType = clientType;
   // Supported by default: submit false only when explicitly marked "unsupported" (preset vision models and checked custom models aren't persisted).
   if (!row.vision) entry.vision = false;
+  // A full-table PUT must never turn a saved connection's reported capability into an override.
+  if (row.original === null && row.audioInput !== undefined) entry.audioInput = row.audioInput;
   // Output cap ("" = inherit the Agent setting): submitted only when filled; omitting clears the stored annotation.
   const mt = Number(row.maxTokens.trim());
   if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
   // Off by default: submitted only when enabled (omitting clears the stored annotation; the server never persists false).
   if (row.fastMode) entry.fastMode = true;
+  // No override travels as nothing (omitting clears the stored one).
+  if (row.thinkingLevels !== null) entry.thinkingLevels = row.thinkingLevels;
   const cr = Number(row.cacheRead.trim());
   const cwr = Number(row.cacheWrite.trim());
   const out = Number(row.output.trim());
@@ -899,7 +908,7 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
     Number.isFinite(cwr) &&
     Number.isFinite(out)
   ) {
-    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out };
+    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out, ...row.modalityPrices };
   }
   // The promotion is never sent: the server keeps the stored one unless this entry renames
   // the row or changes its price.
@@ -939,9 +948,13 @@ export function ModelsPage() {
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Models trail's raised badge, or undefined — "Add new models" and the notice appear with it. */
-  const todo = useUpdateBadges().todos.models;
+  const badges = useUpdateBadges();
+  /** The raised trail: the notice under the title, which "Dismiss" puts down. */
+  const todo = badges.todos.models;
+  /** What "Add new models" would add, dismissed or not: the header button and its confirmation. */
+  const presetDelta = badges.presetDelta;
   /** What the trail says, read at render time: `S` is a live binding swapped on locale change. */
-  const syncNote = todo ? S.todo.presetUpdates(todo.count) : "";
+  const syncNote = presetDelta ? S.todo.presetUpdates(presetDelta.count) : "";
   /** The notice's confirmation of adding the new presets is open (it lists the refs the delta named). */
   const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
   /** "Restore defaults" is waiting on its danger confirmation. */
@@ -1228,14 +1241,18 @@ export function ModelsPage() {
   /** Non-empty search query: groups are filtered to matches and force-opened while it lasts. */
   const searching = query.trim() !== "";
 
-  /**
-   * The default a newly stored group key offers. A Project with a default is asked whether to
-   * switch; one with none gets the whole Default model settings dialog instead, which lists the models the
-   * key just made usable beside every other default.
-   */
+  const followDefault = (ref: ModelRefDto) => {
+    if (!projectId) return;
+    if (userId) clearDraftModelRef(userId, projectId);
+    dispatchChatDefaultsChanged({ projectId, defaultModel: ref });
+  };
+
+  /** A first connection opens the settings with any new defaults already stored. */
   const offerDefault = (offer: DefaultModelOffer) => {
-    if (offer.current === undefined) requestDefaultModels();
-    else setDefaultOffer(offer);
+    if (offer.current === undefined) {
+      if (providerInfo(offer.model.provider)?.connectTools) followDefault(offer.model);
+      requestDefaultModels();
+    } else setDefaultOffer(offer);
   };
 
   /** The end of a connect dialog's dismissal: the question its key's offer asks, then a clean slate. */
@@ -1278,6 +1295,11 @@ export function ModelsPage() {
       adopt(res);
       if (res.added === 0 && res.updated === 0) toastInfo(S.models.platformUpToDate);
       else toastSuccess(S.models.platformSyncResult(res.added, res.updated));
+      // Built-in Penguin Go models the platform's catalog does not list: the sync cannot add them,
+      // and saying nothing would read as "there is nothing to add".
+      if (res.unlisted !== undefined && res.unlisted.length > 0) {
+        toastInfo(S.models.platformUnlisted(res.unlisted.length));
+      }
     } catch (error) {
       if (error instanceof ApiError && error.code === "platform_reauthorization_required") {
         keyLanded.current = false;
@@ -1357,25 +1379,19 @@ export function ModelsPage() {
   /**
    * Import-mode landing from the add-group dialog: one table PUT carrying the group's connection
    * (base URL, protocol, key — written once, in `[providers.<name>]`) and the appended rows,
-   * which inherit it. Returns persist's verdict so the dialog stays up (fields intact) when
-   * saving failed; the table then stays as it stood, so the dialog's own name check does not
-   * report the name as taken on the retry.
+   * which inherit it — whether they were ticked in the endpoint's list or typed by hand; `done`
+   * is the toast the dialog words for either. Returns persist's verdict so the dialog stays up
+   * (fields intact) when saving failed; the table then stays as it stood, so the dialog's own
+   * name check does not report the name as taken on the retry.
    */
   const importGroup = async (
     nextRows: RowState[],
     name: string,
     connection: ProviderConnectionUpdate,
-    added: number,
-    skipped: number,
+    done: string,
   ): Promise<boolean> => {
     if (!projectId) return false;
-    const ok = await persist(
-      nextRows,
-      defaultModel,
-      visionModel,
-      S.models.groupImported(added, skipped),
-      { [name]: connection },
-    );
+    const ok = await persist(nextRows, defaultModel, visionModel, done, { [name]: connection });
     if (!ok) return false;
     setAddGroupOpen(false);
     return true;
@@ -1891,9 +1907,11 @@ export function ModelsPage() {
                 header's width on one. That is also why the dot is gone: it marked this button as
                 the end of the models trail, and on a button that exists only when the trail does,
                 it would be lit every time it was seen. The sr-only sentence stays, folding what is
-                waiting into the accessible name in the wording the trail carried down.
-                Owner-only — the gate never raises this for a member. */}
-            {isOwner && todo && presetHost && (
+                waiting into the accessible name in the wording the trail carried down. It
+                follows what is waiting, not the trail: dismissing the notice puts the dot down
+                and leaves this button, or those presets could never be added again short of
+                "Restore defaults". Owner-only — the gate never raises this for a member. */}
+            {isOwner && presetDelta && presetHost && (
               <AddNewModelsButton
                 onOpen={() => setSyncConfirmOpen(true)}
                 disabled={busy || rows === null}
@@ -2111,9 +2129,7 @@ export function ModelsPage() {
           onClose={() => setDefaultOffer(null)}
           onAccepted={(ref) => {
             setDefaultModel(ref);
-            // As after any default change here: the draft chat drops its stored model pick and
-            // follows the new default.
-            if (userId) clearDraftModelRef(userId, projectId);
+            followDefault(ref);
           }}
         />
       )}
@@ -2153,11 +2169,11 @@ export function ModelsPage() {
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      {todo && syncConfirmOpen && presetHost && (
+      {presetDelta && syncConfirmOpen && presetHost && (
         <AddNewModelsConfirm
           host={presetHost}
-          title={S.todo.modelsConfirmTitle(todo.count)}
-          items={todo.items}
+          title={S.todo.modelsConfirmTitle(presetDelta.count)}
+          items={presetDelta.items}
           busy={syncing}
           setSyncing={setSyncing}
           onClose={() => setSyncConfirmOpen(false)}
@@ -2311,11 +2327,20 @@ export function ModelsPage() {
  *   with its ticks once all three match again. The three are locked while a fetch or the save
  *   runs, so a request never answers for values that changed under it.
  *
+ *   A listing that comes to nothing — the protocol cannot list, the request fails, or the
+ *   list holds no usable id — says why and points below, where it opens a model-ID box (the
+ *   manual path, issue #2193): one id per line, checked like listing entries (typedModelIds),
+ *   with a connection test on the first id; "add N models" then saves them exactly as an
+ *   import would — the group's connection once, the rows bare. The box stays for the life of
+ *   the dialog (an edited key, URL or protocol does not clear what was typed), Fetch stays
+ *   beside its button for a retry, and a listing that does land hides it while it is shown.
+ *
  * Detection failure turns the suffix amber and keeps both ways out usable — pick the
  * protocol by hand, or switch back to create-only. Errors render inside the dialog;
- * nothing persists until a listing succeeded. A name the rule refuses, or one already taken,
- * is said under the field as it is typed, and holds both actions until it is fixed. Closing
- * the dialog with anything typed asks first; nothing closes it while an import is running.
+ * nothing persists until a listing succeeded or ids were typed and added. A name the rule
+ * refuses, or one already taken, is said under the field as it is typed, and holds both actions
+ * until it is fixed. Closing the dialog with anything typed asks first; nothing closes it while
+ * an import is running.
  */
 function AddGroupDialog({
   projectId,
@@ -2329,30 +2354,34 @@ function AddGroupDialog({
   onClose: () => void;
   /** Create-only confirm: open the add-model dialog for the named group. */
   onManual: (name: string) => void;
-  /** Import landing: persist the group's connection and the appended rows; resolves false when saving failed (the dialog stays open). */
+  /** Import landing: persist the group's connection and the appended rows, toasting `done`; resolves false when saving failed (the dialog stays open). */
   onImport: (
     nextRows: RowState[],
     name: string,
     connection: ProviderConnectionUpdate,
-    added: number,
-    skipped: number,
+    done: string,
   ) => Promise<boolean>;
 }) {
   /**
    * What is typed or found: the name, and for an import the key, the base URL and the protocol
-   * the import will speak (null until a detection lands or the user picks one). The mode is how
-   * the dialog is used, not something typed, so switching it asks nothing on the way out.
+   * the import will speak (null until a detection lands or the user picks one), and the model
+   * ids typed into the manual box. The mode is how the dialog is used, not something typed, so
+   * switching it asks nothing on the way out.
    */
   const form = useFormDraft<{
     name: string;
     apiKey: string;
     baseUrl: string;
     clientType: ProtocolClientType | null;
-  }>({ name: "", apiKey: "", baseUrl: "", clientType: null });
-  const { name, apiKey, baseUrl, clientType } = form.draft;
+    typedIds: string;
+  }>({ name: "", apiKey: "", baseUrl: "", clientType: null, typedIds: "" });
+  const { name, apiKey, baseUrl, clientType, typedIds } = form.draft;
   const [mode, setMode] = useState<"create" | "import">("create");
   const [detecting, setDetecting] = useState(false);
   const [detectFailed, setDetectFailed] = useState(false);
+  /** The manual path: opened by the first listing that came to nothing, then kept. */
+  const [manualOpen, setManualOpen] = useState(false);
+  const [testing, setTesting] = useState(false);
   /** Progress line while list/save runs (null = idle); also gates every action against re-entry. */
   const [importing, setImporting] = useState<string | null>(null);
   /**
@@ -2470,11 +2499,13 @@ function AddGroupDialog({
         clientType,
         ...(key ? { apiKey: key } : {}),
       });
+      // Each way the listing comes to nothing opens the model-ID box, and its words point there.
       if (!listed.ok || !listed.models) {
+        setManualOpen(true);
         setError(
           listed.unsupported
             ? S.models.groupImportUnsupported
-            : toldNode(listed.message ?? S.models.groupImportFailed, {
+            : toldNode(S.models.groupImportFailed(listed.message ?? null), {
                 what: "an endpoint's model list could not be read",
                 detail: listed.message ?? null,
               }),
@@ -2483,6 +2514,7 @@ function AddGroupDialog({
       }
       const { ids, dropped } = pickableModelIds(listed.models);
       if (ids.length === 0) {
+        setManualOpen(true);
         setError(S.models.groupImportEmpty);
         return;
       }
@@ -2493,7 +2525,13 @@ function AddGroupDialog({
         picked: new Set(ids),
       });
     } catch (e) {
-      setError(failureNode(e, { what: "an endpoint's model list could not be read" }));
+      setManualOpen(true);
+      setError(
+        failureNode(e, {
+          what: "an endpoint's model list could not be read",
+          text: S.models.groupImportFailed(apiErrorText(e)),
+        }),
+      );
     } finally {
       setImporting(null);
     }
@@ -2511,13 +2549,85 @@ function AddGroupDialog({
         [...rows, ...built.rows],
         n,
         groupImportConnection({ baseUrl: baseUrl.trim(), clientType, apiKey: apiKey.trim() }),
-        built.added,
-        list.dropped + built.skipped,
+        S.models.groupImported(built.added, list.dropped + built.skipped),
       );
     } catch (e) {
       setError(failureNode(e, { what: "a model group could not be imported" }));
     } finally {
       setImporting(null);
+    }
+  };
+
+  /** The ids in the model-ID box, each once and usable (typedModelIds). */
+  const typed = typedModelIds(typedIds);
+
+  /** The manual path's save: the typed ids become the same bare rows an import writes. */
+  const runManual = async () => {
+    const url = baseUrl.trim();
+    if (!nameValid || clientType === null || typed.ids.length === 0) return;
+    if (!detectableBaseUrl(url)) {
+      setError(S.models.groupImportNeedUrl);
+      return;
+    }
+    const built = buildImportedRows(rows, trimmed, typed.ids);
+    setError(null);
+    setImporting(S.models.groupManualSaving(built.added));
+    try {
+      await onImport(
+        [...rows, ...built.rows],
+        trimmed,
+        groupImportConnection({ baseUrl: url, clientType, apiKey: apiKey.trim() }),
+        S.models.groupManualAdded(built.added, typed.dropped + built.skipped),
+      );
+    } catch (e) {
+      setError(failureNode(e, { what: "a model group could not be created from typed ids" }));
+    } finally {
+      setImporting(null);
+    }
+  };
+
+  /**
+   * The manual path's connection test, on the first typed id, against the dialog's endpoint as
+   * typed (POST models/test takes a model not yet saved from the request alone). Said in a toast
+   * naming that id, like the model dialog's test.
+   */
+  const runManualTest = async () => {
+    const modelId = typed.ids[0];
+    const url = baseUrl.trim();
+    if (modelId === undefined || clientType === null) return;
+    if (!detectableBaseUrl(url)) {
+      setError(S.models.groupImportNeedUrl);
+      return;
+    }
+    setTesting(true);
+    const failed = (message: string, err?: unknown) => {
+      const text = S.models.groupManualTestFailed(modelId, message);
+      if (err !== undefined) toastApiError(err, { text, what: "a model test failed" });
+      else {
+        toastFailure(
+          toldFailure(text, {
+            what: "a model test failed",
+            facts: [["Model", `${trimmed}/${modelId}`]],
+            detail: message === "" ? null : message,
+          }),
+        );
+      }
+    };
+    try {
+      const key = apiKey.trim();
+      const res = await api.testModel(projectId, {
+        provider: trimmed,
+        modelId,
+        baseUrl: url,
+        clientType,
+        ...(key ? { apiKey: key } : {}),
+      });
+      if (res.ok) toastSuccess(S.models.groupManualTestOk(modelId, res.latencyMs ?? 0));
+      else failed(res.message ?? "");
+    } catch (e) {
+      failed(apiErrorText(e), e);
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -2551,17 +2661,39 @@ function AddGroupDialog({
           ) : (
             // The import actions exist only once the protocol is determined (detected or
             // hand-picked): before that there is nothing meaningful to run. Fetch the list
-            // first; once it is on screen, import what is ticked.
+            // first; once it is on screen, import what is ticked. Once a listing came to
+            // nothing, the typed ids are what the dialog saves, and Fetch stays beside that
+            // action as a retry.
             clientType !== null &&
             (list === null ? (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={busy || !nameValid || baseUrlMissing}
-                onClick={() => void fetchList()}
-              >
-                {S.models.groupImportFetch}
-              </Button>
+              manualOpen ? (
+                <>
+                  <Button
+                    size="sm"
+                    disabled={busy || !nameValid || baseUrlMissing}
+                    onClick={() => void fetchList()}
+                  >
+                    {S.models.groupImportFetch}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busy || !nameValid || baseUrlMissing || typed.ids.length === 0}
+                    onClick={() => void runManual()}
+                  >
+                    {S.models.groupManualAdd(typed.ids.length)}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={busy || !nameValid || baseUrlMissing}
+                  onClick={() => void fetchList()}
+                >
+                  {S.models.groupImportFetch}
+                </Button>
+              )
             ) : (
               <Button
                 size="sm"
@@ -2682,6 +2814,8 @@ function AddGroupDialog({
               </div>
               {baseUrlError && <FieldError>{baseUrlError}</FieldError>}
             </div>
+            {/* Above the model-ID box, which a failed listing's words point down to. */}
+            {error && <FieldError>{error}</FieldError>}
             {list !== null && (
               <ImportPickList
                 ids={list.ids}
@@ -2690,12 +2824,41 @@ function AddGroupDialog({
                 onChange={(picked) => setListing({ ...list, picked })}
               />
             )}
+            {list === null && manualOpen && (
+              // The manual path: the connection test at the label's right, like Detect above.
+              <div className="block">
+                <span className="mb-1 flex items-baseline justify-between gap-2">
+                  <FieldLabel required block={false}>
+                    {S.models.groupManualIds}
+                  </FieldLabel>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    loading={testing}
+                    disabled={busy || testing || baseUrlMissing || typed.ids.length === 0}
+                    onClick={() => void runManualTest()}
+                    className="shrink-0"
+                  >
+                    {testing ? S.models.testing : S.models.testConnection}
+                  </Button>
+                </span>
+                <Textarea
+                  aria-label={S.models.groupManualIds}
+                  required
+                  mono
+                  rows={4}
+                  value={typedIds}
+                  disabled={busy}
+                  hint={S.models.groupManualHint}
+                  onChange={(e) => form.patch({ typedIds: e.target.value })}
+                />
+              </div>
+            )}
             {importing !== null && (
               <p className="text-xs text-gray-500 dark:text-gray-400">{importing}</p>
             )}
           </>
         )}
-        {error && <FieldError>{error}</FieldError>}
       </div>
     </Modal>
   );
@@ -2773,12 +2936,13 @@ export function ModelCard({
   // The buckets to print: what the seller bills right now. The stored numbers are the list
   // price, so they differ whenever a discount applies.
   const shownPrice = discount
-    ? {
-        cacheRead: String(discount.billed.cacheRead),
-        cacheWrite: String(discount.billed.cacheWrite),
-        output: String(discount.billed.output),
-      }
-    : { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output };
+    ? discount.billed
+    : {
+        cacheRead: Number(row.cacheRead || "0"),
+        cacheWrite: Number(row.cacheWrite || "0"),
+        output: Number(row.output || "0"),
+        ...row.modalityPrices,
+      };
   /**
    * Every standing mark this row carries (model-tags.ts, shared with the model picker's rows),
    * in one horizontal row of its own.
@@ -2792,14 +2956,18 @@ export function ModelCard({
     ...(inUse !== undefined ? { inUse } : {}),
     // A tool model's image input is no chat capability: no "vision" tag on it.
     vision: row.vision && row.chatEligible !== false,
+    audio: row.audioInput === true && row.chatEligible !== false,
     isVisionModel,
     fastMode: row.fastMode,
     free: isFreeModel(row),
     discount,
   });
 
-  const priceLine = (a: string, b: string, c: string): string =>
-    `${displayPrice(a, currency)} / ${displayPrice(b, currency)} / ${displayPrice(c, currency)}`;
+  // Text prices, a slot showing a modality's price where its text price is 0, and the hover note
+  // listing the modality prices where it adds to the line (card-price.ts).
+  const priceLine = cardPriceLine(shownPrice, currency);
+  const modalityNote =
+    row.modalityPrices !== undefined ? cardPriceNote(shownPrice, currency) : undefined;
   const meta: ReactNode[] = [
     row.contextWindow ? humanizeTokens(Number(row.contextWindow)) : null,
     // Three prices (cache read / cache write / output); units are explained in the config dialog, not repeated on the card.
@@ -2807,8 +2975,14 @@ export function ModelCard({
     // answers no question a reader of this list is asking, and spending the meta line's width
     // on it pushes out the figures that do.
     priced ? (
-      <span data-slot="price">
-        {priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}
+      <span
+        data-slot="price"
+        // The note adds to what the line shows (the modality prices), so it opens on full text.
+        {...(modalityNote !== undefined
+          ? { "data-tooltip": modalityNote, "data-tooltip-extra": "" }
+          : {})}
+      >
+        {priceLine}
       </span>
     ) : null,
     // Key status (see keyStatusText): the mask of the key the model is used with — its own, its
@@ -3064,6 +3238,7 @@ function ModelDialog({
         cacheRead: usdToInput(row.cacheRead, currency),
         cacheWrite: usdToInput(row.cacheWrite, currency),
         output: usdToInput(row.output, currency),
+        modalityInputs: modalityInputsOf(row.modalityPrices, (usd) => usdToInput(usd, currency)),
         // Opened from a card's "move to custom group": the same edit the dialog's own button
         // makes, applied before the form is first painted so the user arrives at the protocol
         // control instead of having to find the move again in here.
@@ -3101,10 +3276,12 @@ function ModelDialog({
       contextWindow: "",
       maxTokens: "",
       fastMode: false,
+      thinkingLevels: null,
       clientType: "",
       cacheRead: "",
       cacheWrite: "",
       output: "",
+      modalityInputs: modalityInputsOf(undefined, (usd) => usdToInput(usd, currency)),
       baseUrl: "",
       originalBaseUrl: "",
       apiKeyInput: "",
@@ -3112,12 +3289,22 @@ function ModelDialog({
     };
   });
   const draft = useFormDraft(opening, { normalize: trimmedRow });
-  const form = draft.draft;
+  // Detected answers only apply to this route. Keep manual choices in the draft so changing
+  // the connection can drop the answers without losing the user's own settings.
+  type InputKind = "vision" | "audioInput";
+  const [detectedInputs, setDetectedInputs] = useState<Partial<Record<InputKind, boolean>> | null>(
+    null,
+  );
+  const form = { ...draft.draft, ...detectedInputs };
   /**
    * The Details fold (model-dialog-details.tsx): closed whenever the dialog opens, never
    * remembered. A wrong field inside it opens it.
    */
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** The fast-mode switch, which its label names (the "?" beside the label stays outside it). */
+  const fastModeSwitchId = useId();
+  /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
+  const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
   /** Connectivity test in progress. */
   const [testing, setTesting] = useState(false);
   /** The write is in flight (its protocol probe included): the dialog waits for its answer. */
@@ -3149,10 +3336,9 @@ function ModelDialog({
    * double-fire, and the save path needs the SAME run's verdict to decide whether to go on.
    */
   const detectInFlight = useRef<Promise<DetectOutcome | null> | null>(null);
-  /** Vision probe in progress (its own control, so its own busy state). */
-  const [visionDetecting, setVisionDetecting] = useState(false);
-  /** Single-flight guard for the vision probe: it bills the user, so never twice at once. */
-  const visionInFlight = useRef<Promise<void> | null>(null);
+  const [detectingInput, setDetectingInput] = useState<InputKind | null>(null);
+  const inputProbe = useRef<ModelVisionDetectRequest | null>(null);
+  const inputHintId = useId();
   const isNew = row === null;
   const preset = row !== null && isPreset(row);
   /** The loaded row's running promotion, explained under the price fields. */
@@ -3171,15 +3357,64 @@ function ModelDialog({
   // the base URL updates the answer as it is typed.
   const { protocol: fastProtocol, show: showFastMode } = fastModeState(form, inherited);
 
-  // Vision support and fast mode share one row; either can be missing, so the row's own
-  // presence and the cell width follow from which switches are actually there (capabilityRow).
-  const showVision = !preset;
-  const { show: showCapabilityRow, cellClass: toggleCellClass } = capabilityRow({
-    vision: showVision,
-    fastMode: showFastMode,
-  });
+  const probeClientType = protocolForPersist(form.provider, form.clientType, inherited);
+  // A paid probe belongs to the connection that started it. Retire it on edits or close,
+  // even if the user later puts the old values back or starts another probe.
+  useLayoutEffect(() => {
+    setDetectingInput(null);
+    return () => {
+      inputProbe.current = null;
+    };
+  }, [
+    projectId,
+    group,
+    form.provider,
+    form.modelId,
+    probeClientType,
+    form.baseUrl,
+    form.apiKeyInput,
+    form.clearApiKey,
+  ]);
 
-  const set = (patch: Partial<RowState>) => draft.patch(patch);
+  const set = (patch: Partial<RowState>) => {
+    if (
+      "modelId" in patch ||
+      "provider" in patch ||
+      "clientType" in patch ||
+      "baseUrl" in patch ||
+      "apiKeyInput" in patch ||
+      "clearApiKey" in patch
+    ) {
+      setDetectedInputs(null);
+    }
+    draft.patch(patch);
+  };
+
+  // The thinking levels the pickers list come from the connection the row is SAVED with: the
+  // server derived them for it. While the id, group, protocol or base URL differ from that (a new
+  // model, or an unsaved edit) there is nothing to choose from yet, and the field says to save.
+  const savedConnection =
+    !isNew &&
+    form.provider === opening.provider &&
+    form.modelId.trim() === opening.modelId.trim() &&
+    form.clientType.trim() === opening.clientType.trim() &&
+    form.baseUrl.trim() === opening.baseUrl.trim();
+  const showAudio = savedConnection && opening.audioInput && opening.chatEligible !== false;
+  const derivedThinking = savedConnection ? (opening.thinking?.derived ?? []) : [];
+  // A row its override opts in to its client's thinking parameter (a custom Chat Completions
+  // row): nothing ticked = no override = no level sent; ticking two or more levels opts it in.
+  const optInByOverride = opening.thinking?.optIn === "override";
+  // The chips name each level on the model's full list, so a narrowing never relabels them.
+  const chipRow = opening.thinking
+    ? { thinking: { ...opening.thinking, levels: derivedThinking } }
+    : undefined;
+  const chosenThinking = derivedThinking.filter((level) =>
+    form.thinkingLevels === null ? !optInByOverride : form.thinkingLevels.includes(level),
+  );
+  // An older server reports nothing, and a model with one level or none has nothing to narrow.
+  const showThinking = savedConnection
+    ? derivedThinking.length >= 2
+    : isNew || opening.thinking !== undefined;
 
   /**
    * What a failed probe says. An entry its group cannot place fails upstream with MMSP's own
@@ -3283,6 +3518,7 @@ function ModelDialog({
     // run silently resolves to the compatible client and says so, because the save it was
     // serving is still going through.
     const failed = (miss: DetectMiss) => {
+      if (mode === "input") return;
       setDetectFailed(true);
       if (mode === "save") toastInfo(S.models.detectFellBack);
       else toastDetectFailed(miss);
@@ -3318,7 +3554,7 @@ function ModelDialog({
         // answered and the outcome carries it on to the save path.
         const served = res.baseUrl;
         const patch = served !== undefined && served !== baseUrl ? { baseUrl: served } : {};
-        set({ clientType: res.detected, ...patch });
+        if (mode !== "input") set({ clientType: res.detected, ...patch });
         return { clientType: res.detected, ...patch };
       }
       failed("none");
@@ -3360,62 +3596,70 @@ function ModelDialog({
     );
   };
 
-  /**
-   * Vision probe. Mirrors protocol detection — always clickable, single-flight, toast-only
-   * — with one deliberate difference: it is a REAL completion on the user's credential
-   * (an image request cannot be shaped to cost nothing the way the protocol probes are), so
-   * it only ever runs from this button, never implicitly and never on save.
-   *
-   * Three outcomes, because "the probe failed" and "the model says no" are different facts:
-   * a hit switches vision ON, a definitive image rejection switches it OFF, and a probe
-   * that learned nothing leaves the switch exactly as the user had it.
-   */
-  const detectVisionFromButton = async () => {
-    if (visionInFlight.current) return;
+  // Only a deliberate click can start a billed completion. A failed request says nothing
+  // about support, so only a definitive answer changes the switch.
+  const detectInput = async (kind: InputKind) => {
+    if (!isNew || !canEdit || saving || inputProbe.current) return;
     const modelId = form.modelId.trim();
     if (!modelId) {
-      toastError(S.models.detectVisionNeedsId);
+      toastError(S.models.detectInputNeedsId);
       return;
     }
-    setVisionDetecting(true);
-    const run = (async () => {
-      try {
-        const body: ModelVisionDetectRequest = { provider: form.provider, modelId };
-        const key = form.apiKeyInput.trim();
-        if (key) body.apiKey = key;
-        else if (form.clearApiKey) body.clearApiKey = true;
-        const bu = form.baseUrl.trim();
-        body.baseUrl = bu ? bu : null;
-        if (form.clientType.trim()) body.clientType = form.clientType.trim();
-        const res = await api.detectVision(projectId, body);
-        if (res.outcome === "supported") {
-          set({ vision: true });
-          toastSuccess(S.models.detectVisionOk);
-        } else if (res.outcome === "unsupported") {
-          set({ vision: false });
-          toastInfo(S.models.detectVisionNo);
-        } else {
-          toastFailure(
-            toldFailure(S.models.detectVisionFailed, {
-              what: "vision detection failed",
-              facts: [["Model", `${form.provider}/${form.modelId.trim()}`]],
-              detail: res.message ?? null,
-            }),
-          );
+    const body: ModelVisionDetectRequest = {
+      provider: form.provider,
+      modelId,
+      baseUrl: form.baseUrl.trim() || null,
+    };
+    const key = form.apiKeyInput.trim();
+    if (key) body.apiKey = key;
+    else if (form.clearApiKey) body.clearApiKey = true;
+    if (probeClientType) body.clientType = probeClientType;
+
+    inputProbe.current = body;
+    setDetectingInput(kind);
+    const vision = kind === "vision";
+    const detect = vision ? api.detectVision : api.detectAudio;
+    const text = vision ? S.models.detectVisionFailed : S.models.detectAudioFailed;
+    const what = vision ? "vision detection failed" : "audio detection failed";
+    try {
+      // Match the route Add would select. A generic Chat Completions fallback cannot
+      // represent audio, even if this server also offers a compatible Responses endpoint.
+      if (needsProtocolDetectOnSave("save", form.provider, form.clientType, inherited)) {
+        const route = await runDetect("input");
+        if (inputProbe.current !== body) return;
+        if (route) {
+          body.clientType = route.clientType;
+          if (route.baseUrl) body.baseUrl = route.baseUrl;
         }
-      } catch (error) {
-        toastApiError(error, {
-          text: S.models.detectVisionFailed,
-          what: "vision detection failed",
-        });
-      } finally {
-        setVisionDetecting(false);
       }
-    })();
-    visionInFlight.current = run.finally(() => {
-      visionInFlight.current = null;
-    });
-    await visionInFlight.current;
+      const res = await detect(projectId, body);
+      if (inputProbe.current !== body) return;
+      if (res.outcome === "supported" || res.outcome === "unsupported") {
+        // Commit the connection and answer together. User edits go through set() above.
+        if (!form.clientType.trim() && body.clientType) {
+          draft.patch({ clientType: body.clientType, baseUrl: body.baseUrl ?? "" });
+        }
+        const supported = res.outcome === "supported";
+        setDetectedInputs((prev) => ({ ...prev, [kind]: supported }));
+        if (supported) toastSuccess(vision ? S.models.detectVisionOk : S.models.detectAudioOk);
+        else toastInfo(vision ? S.models.detectVisionNo : S.models.detectAudioNo);
+      } else {
+        toastFailure(
+          toldFailure(text, {
+            what,
+            facts: [["Model", `${form.provider}/${modelId}`]],
+            detail: res.message ?? null,
+          }),
+        );
+      }
+    } catch (error) {
+      if (inputProbe.current === body) toastApiError(error, { text, what });
+    } finally {
+      if (inputProbe.current === body) {
+        inputProbe.current = null;
+        setDetectingInput(null);
+      }
+    }
   };
 
   /**
@@ -3513,9 +3757,12 @@ function ModelDialog({
       ["output", form.output.trim()],
     ] as const;
     const filled = priceFields.filter(([, v]) => v !== "").length;
+    // A modality price prices nothing without the text prices it sits beside: they are the row's
+    // pricing, and a row saved without them saves no pricing at all.
+    const needsText = filled > 0 || hasModalityInput(form.modalityInputs);
     for (const [key, v] of priceFields) {
       // Partial fill: highlight the missing fields red (the filled-in ones are fine).
-      if (v === "" && filled > 0) errs[key] = S.models.pricingAllOrNone;
+      if (v === "" && needsText) errs[key] = S.models.pricingAllOrNone;
       else if (v !== "" && !Number.isFinite(Number(v))) errs[key] = S.models.pricingInvalid;
     }
     const contextWindow = form.contextWindow.trim();
@@ -3532,7 +3779,8 @@ function ModelDialog({
     }
     return errs;
   })();
-  const valid = Object.keys(fieldErrors).length === 0;
+  const modalityErrors = modalityInputErrors(form.modalityInputs);
+  const valid = Object.keys(fieldErrors).length === 0 && Object.keys(modalityErrors).length === 0;
   /**
    * Whether the dialog holds a change to save: an edit, or the move to the custom group it was
    * opened to make (that move is where it opened, so closing asks nothing about it).
@@ -3565,13 +3813,23 @@ function ModelDialog({
     const cacheRead = priceToSubmit(form.cacheRead, row?.cacheRead, currency);
     const cacheWrite = priceToSubmit(form.cacheWrite, row?.cacheWrite, currency);
     const output = priceToSubmit(form.output, row?.output, currency);
-    // The server cancels the promotion of a row saved with a new price or identity, so the row
-    // drops it too: the card would otherwise keep showing it until the save lands.
+    const modalityPrices =
+      form.modalityInputs === undefined
+        ? row?.modalityPrices
+        : modalityPricesOf(
+            form.modalityInputs,
+            (input, stored) => priceToSubmit(input, stored, currency),
+            row?.modalityPrices,
+          );
+    // The server cancels the promotion (and the platform's schedule) of a row saved with a new
+    // price or identity, so the row drops them too: the card would otherwise keep showing them
+    // until the save lands.
     const cancelsPromotion =
       row !== null &&
       (cacheRead !== row.cacheRead ||
         cacheWrite !== row.cacheWrite ||
         output !== row.output ||
+        JSON.stringify(modalityPrices ?? {}) !== JSON.stringify(row.modalityPrices ?? {}) ||
         form.provider !== row.provider ||
         modelId !== row.modelId);
     return {
@@ -3584,7 +3842,9 @@ function ModelDialog({
         cacheRead,
         cacheWrite,
         output,
-        ...(cancelsPromotion ? { discount: undefined } : {}),
+        modalityPrices,
+        modalityInputs: undefined,
+        ...(cancelsPromotion ? { discount: undefined, offPeak: undefined } : {}),
       },
       cancelsPromotion,
     };
@@ -3845,12 +4105,53 @@ function ModelDialog({
         ? S.models.addProtocolHintDetect
         : undefined;
 
-  /**
-   * The dialog's blocks below the identity fields, each placed in view or inside the Details fold
-   * by foldedSlots: the add dialog folds all of them (a new model follows its group, so the
-   * connection fields are overrides), the settings dialog folds the limits, the prices and the
-   * capability switches.
-   */
+  const inputControl = (kind: InputKind) => {
+    const vision = kind === "vision";
+    const label = vision ? S.models.vision : S.models.audioInput;
+    const pending = detectingInput === kind;
+    return (
+      <div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label className="inline-flex items-center gap-2">
+            <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">{label}</span>
+            <Switch
+              checked={form[kind] === true}
+              disabled={!canEdit || saving || pending}
+              onChange={(enabled) => {
+                const remaining = { ...detectedInputs };
+                delete remaining[kind];
+                setDetectedInputs(remaining);
+                set({ [kind]: enabled });
+              }}
+              aria-label={label}
+            />
+          </label>
+          {canEdit && (
+            <Button
+              variant="link"
+              size="sm"
+              loading={pending}
+              disabled={saving || detecting || detectingInput !== null}
+              aria-label={vision ? S.models.detectVision : S.models.detectAudio}
+              aria-describedby={inputHintId}
+              onClick={(event) => {
+                if (event.detail < 2) void detectInput(kind);
+              }}
+            >
+              {pending ? S.models.detecting : S.models.detectInput}
+            </Button>
+          )}
+        </div>
+        {vision && !form.vision && (
+          <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+            {S.models.visionOffProxyHint}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  /** The add dialog folds all blocks. Saved models keep the actions and connection in view. */
   const slots: Record<ModelDialogSlot, ReactNode> = {
     // Model-level actions: test connectivity (for a new model, fill in the id and key to verify
     // before saving) / set as the default model, or use and stop using a tool model / remove.
@@ -4109,7 +4410,7 @@ function ModelDialog({
           // Truncated for the same reason as the context window beside it.
           className="truncate font-mono"
           affix={{ trailing: S.models.tokenUnit }}
-          // Short placeholder (fits the half-width box); the full explanation incl. the small-context advice is the hover title.
+          // Short placeholder (fits the half-width box); the full explanation, including the clamp to the model and its window, is the hover title.
           title={S.models.maxTokensTitle}
           placeholder={S.models.maxTokensHint}
         />
@@ -4150,76 +4451,55 @@ function ModelDialog({
             {S.models.promotionPriceHint(Math.round(promotion * 100))}
           </p>
         )}
+        {form.modalityInputs !== undefined && (
+          <ModalityPricesEditor
+            // A wrong field keeps the table open: Save never waits on something out of view.
+            open={modalityOpen || (changed && Object.keys(modalityErrors).length > 0)}
+            onToggle={() => setModalityOpen((v) => !v)}
+            inputs={form.modalityInputs}
+            errors={changed ? modalityErrors : {}}
+            canEdit={canEdit}
+            currencySymbol={CURRENCY_SYMBOL[currency]}
+            onChange={(key, value) =>
+              set({ modalityInputs: { ...form.modalityInputs!, [key]: decimalOnly(value) } })
+            }
+          />
+        )}
       </div>
     ),
-    // Capability switches — vision support and fast mode side by side on one row, reusing the
-    // dialog's two-up grid. `items-start` keeps both cells top-aligned when only one of them
-    // grows a muted hint line. Each switch is optional, so the row itself is conditional and a
-    // lone switch takes the whole width (toggleCellClass).
-    capabilities: showCapabilityRow && (
-      <div className="grid grid-cols-2 items-start gap-2">
-        {/* Vision capability: for preset models it's flagged by the built-in catalog
-            (read-only, so no cell at all); custom models toggle it here — an iOS-style
-            switch sitting inline right next to the label. Only the OFF state shows one small
-            muted line: images are then read via the configured vision proxy model. */}
-        {showVision && (
-          <div className={toggleCellClass}>
-            {/* Detect sits inline after the switch, next to the setting it fills in. Always
-                clickable, single-flight, toast-only, like protocol detection; it just costs a
-                real (tiny) completion, so it never runs on its own. `flex-wrap` lets the
-                trigger drop onto its own line inside a half-width cell. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <label
-                className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
+    capabilities: (isNew || showFastMode) && (
+      <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2">
+        {isNew && (
+          <>
+            {inputControl("vision")}
+            {inputControl("audioInput")}
+            {canEdit && (
+              <p
+                id={inputHintId}
+                className="col-span-full text-xs text-gray-500 dark:text-gray-400"
               >
-                <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                  {S.models.vision}
-                </span>
-                <Switch
-                  checked={form.vision}
-                  disabled={!canEdit}
-                  onChange={(vision) => set({ vision })}
-                  aria-label={S.models.vision}
-                />
-              </label>
-              {canEdit && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  loading={visionDetecting}
-                  onClick={() => void detectVisionFromButton()}
-                  title={S.models.detectVisionHint}
-                  data-tooltip-extra
-                  className="shrink-0"
-                >
-                  {visionDetecting ? S.models.detectingVision : S.models.detectVision}
-                </Button>
-              )}
-            </div>
-            {!form.vision && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.visionOffProxyHint}
+                {S.models.detectInputHint}
               </p>
             )}
-          </div>
+          </>
         )}
 
         {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
             pricing). Offered only where MMSP's routed client actually puts the parameter on
-            the wire (fastModeProtocol). The one small muted line appears in the non-default
-            (ON) state, and the label's hover title reveals it before toggling. Enabling is
-            confirmed (premium billing), disabling is immediate. */}
+            the wire (fastModeProtocol). What it buys and costs sits behind the "?" beside the
+            label, not under the switch: a toggle's meaning is read once. Enabling is confirmed
+            (premium billing), disabling is immediate. */}
         {showFastMode && (
-          <div className={toggleCellClass}>
-            <label
-              className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
-              data-tooltip={S.models.fastModeHint}
-              data-tooltip-extra
-            >
-              <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                {S.models.fastMode}
+          <div className="col-span-full">
+            <span className="inline-flex items-center gap-2">
+              <span className={`inline-flex items-center ${ICON_GAP.row}`}>
+                <FieldLabel block={false} htmlFor={fastModeSwitchId}>
+                  {S.models.fastMode}
+                </FieldLabel>
+                <InfoPopover label={S.models.fastMode}>{S.models.fastModeInfo}</InfoPopover>
               </span>
               <Switch
+                id={fastModeSwitchId}
                 checked={form.fastMode}
                 disabled={!canEdit}
                 onChange={(fastMode) => {
@@ -4231,12 +4511,7 @@ function ModelDialog({
                 }}
                 aria-label={S.models.fastMode}
               />
-            </label>
-            {form.fastMode && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.fastModeHint}
-              </p>
-            )}
+            </span>
             {/* Reachable only for a stored annotation the rule would not have offered (a
                 hand-edited config, `--fast-mode`, or an id renamed after the fact): the
                 switch is kept visible precisely so it can be turned off, and says why it
@@ -4245,6 +4520,53 @@ function ModelDialog({
               <p className={`mt-1 text-xs ${toneInk.attention}`}>{S.models.fastModeUnsupported}</p>
             )}
           </div>
+        )}
+      </div>
+    ),
+    // The levels the thinking pickers list: the derived ones, narrowed here. Every level on is no
+    // override (nothing stored); the last two cannot be turned off, since one is no choice.
+    thinking: showThinking && (
+      <div>
+        <span className="mb-1 flex items-center gap-1">
+          <FieldLabel block={false}>{S.models.thinkingLevels}</FieldLabel>
+          <InfoPopover label={S.models.thinkingLevels}>
+            {optInByOverride ? S.models.thinkingLevelsOptInInfo : S.models.thinkingLevelsInfo}
+          </InfoPopover>
+        </span>
+        {savedConnection ? (
+          <>
+            <ChoiceGroup
+              multiple
+              shape="chip"
+              size="sm"
+              aria-label={S.models.thinkingLevels}
+              disabled={!canEdit}
+              options={derivedThinking.map((level) => ({
+                value: level,
+                label: thinkingLevelName(chipRow, level),
+                disabled:
+                  !optInByOverride && chosenThinking.length <= 2 && chosenThinking.includes(level),
+              }))}
+              value={chosenThinking}
+              onChange={(values) => {
+                const kept = derivedThinking.filter((level) => values.includes(level));
+                if (optInByOverride) {
+                  // One ticked level is a draft on the way to two; it saves as no override.
+                  set({ thinkingLevels: kept.length === 0 ? null : kept });
+                  return;
+                }
+                if (values.length < 2) return;
+                set({ thinkingLevels: kept.length === derivedThinking.length ? null : kept });
+              }}
+            />
+            <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+              {optInByOverride ? S.models.thinkingLevelsOptIn : S.models.thinkingLevelsMin}
+            </p>
+          </>
+        ) : (
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            {S.models.thinkingLevelsSaveFirst}
+          </p>
         )}
       </div>
     ),
@@ -4276,7 +4598,7 @@ function ModelDialog({
               // Live once there is a change and nothing is wrong with it. Saving may have to
               // probe the endpoint first (protocol still unset), which is a network round-trip:
               // the label says so, matching the "test connection" convention in this dialog.
-              disabled={!changed || !valid || saving || detecting}
+              disabled={!changed || !valid || saving || detecting || detectingInput !== null}
               onClick={() => {
                 if (dropsPromotion) setConfirming("save");
                 else void submit("save");
@@ -4315,6 +4637,7 @@ function ModelDialog({
               {(isDefault ||
                 inUseMark ||
                 (form.vision && form.chatEligible !== false) ||
+                showAudio ||
                 isVisionModel) && (
                 <span className="flex flex-wrap items-center gap-1 pt-0.5">
                   {isDefault && <Pill tone={TAG_TONE.status}>{S.models.default}</Pill>}
@@ -4326,6 +4649,7 @@ function ModelDialog({
                   {form.vision && form.chatEligible !== false && (
                     <Pill tone={TAG_TONE.capability}>{S.models.visionBadge}</Pill>
                   )}
+                  {showAudio && <Pill tone={TAG_TONE.capability}>{S.models.audioBadge}</Pill>}
                   {isVisionModel && (
                     <Pill tone={TAG_TONE.capability}>{S.models.visionModelBadge}</Pill>
                   )}

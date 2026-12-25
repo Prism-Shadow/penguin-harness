@@ -19,6 +19,8 @@ The server's HTTP vocabulary as a library package — the services+http+cli rest
 - `src/public-origin.ts` — the public origin read off the request (or trusted forwarded
   headers) and the origin accept rules; `src/page-csp.ts` — the Web App's
   Content-Security-Policy.
+- `src/page-audio.ts` — the audio script written first into every page served for an
+  app, in every frame of it: what lets the Web App show an app's sound and mute it.
 - `src/settle.ts` — the convergent wait for delete routes; `src/attribution.ts` —
   error→Project attribution for `onError`.
 

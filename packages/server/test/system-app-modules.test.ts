@@ -14,7 +14,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { usePushedPluginLibrary, type PluginTables } from "@prismshadow/penguin-core";
 import type { InstalledPluginsResponse, PluginModuleRequestsResponse } from "../src/api/types.js";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import { shipHybrids, type HybridPackage } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -62,7 +61,7 @@ describe("a module behind a system app", () => {
     await t.cleanup();
   });
 
-  const boot = () => t.boot.tree.api<Reassembly>("RuntimeModule", "Reassembly").reassemble();
+  const boot = () => t.reload();
 
   const stored = (projectId: string): Promise<PluginTables> =>
     t.deps.projectConfigService.getPluginTables(projectId);

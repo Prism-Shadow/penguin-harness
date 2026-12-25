@@ -296,7 +296,20 @@ test("only an opened resource directory appears in Apps when two Sessions use Br
   await sessionRow(second).click();
   await shortcuts.click();
   await page.getByTestId("dock-launcher-open-workspace").click();
-  await page.getByTestId("dock-add").filter({ visible: true }).click();
+  // The "+" moves while the dock slides in, and a press that lands on it then can be released
+  // beside it: no click, no menu. Its box alone cannot tell, since it also stands still before the
+  // slide begins, outside the window. So: wholly in view, and nothing of the dock moving any more.
+  const add = page.getByTestId("dock-add").filter({ visible: true });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.evaluate((el) =>
+    Promise.allSettled(
+      el
+        .closest('[data-testid="dock"]')
+        .getAnimations({ subtree: true })
+        .map((a) => a.finished),
+    ),
+  );
+  await add.click();
   await page.getByTestId("dock-add-" + browser).click();
   await expect(tab(second)).toBeVisible();
   const browserAddress = page.url();

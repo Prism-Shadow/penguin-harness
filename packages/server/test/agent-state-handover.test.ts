@@ -13,8 +13,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { assistantText } from "@prismshadow/penguin-core";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { Reassembly } from "../src/hmr/capabilities.js";
-import type { RuntimeSession, SessionManager } from "../src/runtime/session-manager.js";
+import type {
+  RuntimeSession,
+  SessionManager,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { createTestApp, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -66,8 +68,7 @@ async function currentManager(t: TestApp): Promise<SessionManager> {
   return instance.api.business()!.api<SessionManager>("SessionRuntimeModule", "Sessions");
 }
 
-const reassemble = (t: TestApp): Promise<boolean> =>
-  t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly").reassemble();
+const reassemble = (t: TestApp): Promise<boolean> => t.reload();
 
 describe("the Agent state across a swap", () => {
   let t: TestApp;

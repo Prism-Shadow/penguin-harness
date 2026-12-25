@@ -259,9 +259,28 @@ describe("showsBackgroundAction", () => {
   /** The card's elapsed-time gate, already crossed. */
   const PAST = true;
 
-  it("offers the action while the two detachable tools execute on a main-session card", () => {
+  it("offers the action while a tool that starts background work executes on a main-session card", () => {
     expect(showsBackgroundAction("exec_command", EXEC, true, [], PAST)).toBe(true);
     expect(showsBackgroundAction("run_subagent", '{"prompt":"go"}', true, [], PAST)).toBe(true);
+  });
+
+  it("offers it on a long wait for a subagent or a process, so the main agent is not blocked", () => {
+    expect(
+      showsBackgroundAction(
+        "input_subagent",
+        '{"subagent_id":"1a2b3c4d","prompt":"","yield_time_ms":300000}',
+        true,
+        [],
+        PAST,
+      ),
+    ).toBe(true);
+    expect(showsBackgroundAction("input_command", '{"process_id":"proc-1"}', true, [], PAST)).toBe(
+      true,
+    );
+    // The same delay gate as any other call: a short poll never flashes it.
+    expect(
+      showsBackgroundAction("input_subagent", '{"subagent_id":"1a2b3c4d"}', true, [], false),
+    ).toBe(false);
   });
 
   it("waits for the delay: a call that returns sooner never flashes it", () => {
@@ -276,9 +295,6 @@ describe("showsBackgroundAction", () => {
 
   it("hides it for tools with no background form", () => {
     expect(showsBackgroundAction("read_file", '{"file_path":"a.txt"}', true, [], PAST)).toBe(false);
-    expect(showsBackgroundAction("input_command", '{"process_id":"proc-1"}', true, [], PAST)).toBe(
-      false,
-    );
     expect(showsBackgroundAction("mcp__docs__search", "{}", true, [], PAST)).toBe(false);
   });
 

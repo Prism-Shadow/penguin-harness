@@ -4,6 +4,7 @@
 
 - Feature Name: `workflow`
 - Start Date: 2026-09-18
+- Category: Harness / Agent
 
 2026-10-14: The Workflow of this proposal was renamed to Workbench in implementation [#1133](https://github.com/Prism-Shadow/penguin-harness/pull/1133), with the directory, interfaces, and routes renamed in step. The text below keeps the Workflow naming of the original decision; the names currently in force follow the specs.
 

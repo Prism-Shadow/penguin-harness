@@ -23,6 +23,9 @@ import {
   failureNode,
   ModelCatalogSelect,
   effectiveThinkingLevel,
+  offersThinkingChoice,
+  pickerLevels,
+  sameModelRef,
   ThinkingLevelSelect,
 } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
@@ -130,7 +133,8 @@ export function ApiSessionSettings({
   onSaved,
   onBusy,
 }: ApiSettingsProps) {
-  const [defaultThinking, setDefaultThinking] = useState<string | null>(null);
+  /** The Agent's level and the Project's new-chat level, what a run without an API level starts from. */
+  const [inherited, setInherited] = useState<{ agent: string; project?: string } | null>(null);
   const [models, setModels] = useState<ModelsResponse | null>(null);
   /** The machine the Agent lives on (null: this server): its models, defaults and Workspaces. */
   const machineId = useAgentLocation();
@@ -138,7 +142,7 @@ export function ApiSessionSettings({
   useEffect(() => {
     let cancelled = false;
     setModels(null);
-    setDefaultThinking(null);
+    setInherited(null);
     setLoadError(null);
     void Promise.all([
       api.getModels(projectId, machineId),
@@ -148,9 +152,10 @@ export function ApiSessionSettings({
       (res) => {
         if (!cancelled) {
           setModels(res[0]);
-          setDefaultThinking(
-            effectiveThinkingLevel(res[1].config.model?.thinkingLevel ?? "", res[2].thinkingLevel),
-          );
+          setInherited({
+            agent: res[1].config.model?.thinkingLevel ?? "",
+            ...(res[2].thinkingLevel !== undefined ? { project: res[2].thinkingLevel } : {}),
+          });
         }
       },
       (error: unknown) => {
@@ -175,6 +180,15 @@ export function ApiSessionSettings({
   });
   const value = { ...settings, ...write.value };
   const locked = disabled || write.busy;
+  /** The model the level applies to: the one set here, else the Project default. */
+  const thinkingRef = value.model ?? models?.defaultModel;
+  const thinkingRow = thinkingRef
+    ? models?.models.find((m) => sameModelRef(m, thinkingRef))
+    : undefined;
+  const defaultThinking =
+    inherited === null
+      ? null
+      : effectiveThinkingLevel(inherited.agent, inherited.project, thinkingRow);
   return (
     <RuledSection title={S.agent.apiSessionSettings} info={S.agent.apiSessionSettingsHint}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -201,30 +215,27 @@ export function ApiSessionSettings({
             </Button>
           )}
         </div>
-        <div className="min-w-0">
-          <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
-          <ThinkingLevelSelect
-            variant="form"
-            value={value.thinkingLevel ?? defaultThinking}
-            disabled={locked}
-            {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
-            onChange={(level) =>
-              void write.set({
-                thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
-              })
-            }
-          />
-          {value.thinkingLevel !== null && (
-            <Button
-              size="sm"
-              variant="ghost"
+        {/* The level applies to the model above (the Project default when none is set): that
+            model's levels, and no field at all for a model with nothing to choose. There is no
+            "unset": the server stores a level on every write (the one shown until then is the
+            level a run starts from), and converts it when the model changes. */}
+        {offersThinkingChoice(pickerLevels(thinkingRow)) && (
+          <div className="min-w-0">
+            <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
+            <ThinkingLevelSelect
+              variant="form"
+              value={value.thinkingLevel ?? defaultThinking}
               disabled={locked}
-              onClick={() => void write.set({ thinkingLevel: null })}
-            >
-              {S.common.reset}
-            </Button>
-          )}
-        </div>
+              row={thinkingRow}
+              {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
+              onChange={(level) =>
+                void write.set({
+                  thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
+                })
+              }
+            />
+          </div>
+        )}
         <div className="min-w-0 md:col-span-2">
           <FieldLabel>{S.chat.workspace}</FieldLabel>
           <WorkspaceSelect

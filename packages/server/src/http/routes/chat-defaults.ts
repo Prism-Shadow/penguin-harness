@@ -11,13 +11,16 @@ import type {
   ProjectConfigStore,
 } from "@prismshadow/penguin-library-project";
 import { Hono } from "hono";
-import { DEFAULT_CHAT_THINKING_LEVELS, isValidId } from "@prismshadow/penguin-core";
+import {
+  CHAT_APPROVAL_MODES,
+  DEFAULT_CHAT_THINKING_LEVELS,
+  isValidId,
+} from "@prismshadow/penguin-core";
 import type { SessionSandbox } from "@prismshadow/penguin-library-session";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { optionalEnum, optionalString, readJson, requireValidId } from "../validate.js";
-import { APPROVAL_MODES } from "./sessions.js";
-import type { AgentConfig } from "../../mechanisms/agents.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Machines } from "../../machines/service.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
@@ -73,10 +76,10 @@ export function chatDefaultsRoutes(deps: ChatDefaultsRouteDeps): Hono<AppEnv> {
     const workspace = optionalString(body, "workspace", { maxLen: 4096, label: "workspace" });
     if (workspace !== undefined && workspace !== "") req.workspace = workspace;
 
-    const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
+    const approvalMode = optionalEnum(body, "approvalMode", CHAT_APPROVAL_MODES);
     if (approvalMode !== undefined) req.approvalMode = approvalMode;
 
-    // Only the selectable tiers — "none" is rejected (never offered as a default).
+    // Any of the six levels: the picker offers the default model's, "none" among them where it can turn thinking off.
     const thinkingLevel = optionalEnum(body, "thinkingLevel", DEFAULT_CHAT_THINKING_LEVELS);
     if (thinkingLevel !== undefined) req.thinkingLevel = thinkingLevel;
 

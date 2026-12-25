@@ -250,12 +250,12 @@ describe("a problem report", () => {
 });
 
 describe("where a report says it ran", () => {
-  it.each<[{ channel: "release" | "source"; desktopMode: boolean }, string]>([
-    [{ channel: "source", desktopMode: true }, "source"],
-    [{ channel: "release", desktopMode: true }, "desktop"],
-    [{ channel: "release", desktopMode: false }, "server"],
-  ])("%o is installed as %s", (server, kind) => {
-    expect(installKindOf(server)).toBe(kind);
+  it.each<[{ channel: "release" | "source"; desktopShell: boolean }, string]>([
+    [{ channel: "source", desktopShell: true }, "source"],
+    [{ channel: "release", desktopShell: true }, "desktop"],
+    [{ channel: "release", desktopShell: false }, "server"],
+  ])("%o is installed as %s", (env, kind) => {
+    expect(installKindOf(env)).toBe(kind);
   });
 
   it("names an OS as people name it", () => {

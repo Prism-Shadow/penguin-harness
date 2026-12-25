@@ -45,7 +45,7 @@ const SNIFF_BYTES = 12;
  * Sniffs the mime type from the file header's magic number: one of the four formats generally
  * accepted across providers (png, jpeg, gif, webp), or null for anything else.
  */
-function sniffImageMime(buf: Buffer): string | null {
+export function sniffImageMime(buf: Buffer): string | null {
   if (buf.length >= 8 && buf.readUInt32BE(0) === 0x89504e47) return "image/png";
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return "image/jpeg";

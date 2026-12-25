@@ -93,12 +93,14 @@ import { DIR_LIST_MARK, listDirsCommand, uninstallCommand } from "./commands.js"
 import type { RemoteTarget } from "./commands.js";
 import {
   detectRemote,
+  hmrStateBytes,
   installOnRemote,
   resolvePushPlan,
   runningBuild,
   runsPlan,
   sameBuild,
   shippedImage,
+  transferBudgetMs,
 } from "./install-server.js";
 import { parseProbeOutput, posixProbe } from "./detect.js";
 import { explainSshFailure, sshRefusal } from "./ssh-failure.js";
@@ -225,6 +227,30 @@ const RECONNECT_FIRST_MS = 15_000;
 /** How soon a machine a job is working on is looked at again, to see whether the job brought it back. */
 const JOB_RECHECK_MS = 5_000;
 /**
+ * How long a reconnect attempt may go without a word of progress before it is cut and counted as
+ * a failure. Each step of a connect says a line as it begins, so only a step that hangs goes
+ * quiet this long: a link that drops packets rather than refusing them would otherwise hold the
+ * attempt — and the row that says it runs — for as long as the slowest timeout under it. A
+ * settle's install and restart are not timed again (OWN_DEADLINE_PHASES).
+ */
+const RECONNECT_QUIET_MS = 2 * 60_000;
+/**
+ * The steps of a connect that carry deadlines of their own (SETTLE_TIMEOUTS) and may go quiet
+ * for longer than RECONNECT_QUIET_MS without hanging — a release carried over a slow link.
+ */
+const OWN_DEADLINE_PHASES: ReadonlySet<MachinePhase> = new Set(["install", "restart"]);
+/**
+ * An attempt running this long is past what one takes — a connect over a live link is seconds,
+ * one to a host that does not answer ends at ssh's 10 s connect timeout — and a person's Retry
+ * cuts it and starts a fresh one rather than leaving them to wait on it.
+ */
+const RECONNECT_OVERDUE_MS = 30_000;
+/**
+ * How far past its moment an attempt that has not started is run by a read of the list
+ * (catchUp): its own timer is due by then unless this process's timers fell behind the clock.
+ */
+const CATCH_UP_SLACK_MS = 2_000;
+/**
  * After this many failed attempts in a row the streak stops and is said as failed: a restart or
  * a network blip is back inside it, and a machine still down after it needs someone to look —
  * who can try again at once with Retry. Probing on and on would only fill its auth log.
@@ -266,7 +292,6 @@ const DIAGNOSABLE_STEPS = new Set([
 /** Why an install was refused before any ssh ran. */
 /**
  * Why a machine refuses an install of this build.
- * @pinnedKey "@prismshadow/penguin-server#InstallRefusal"
  */
 export type InstallRefusal = "busy" | "unknown-machine" | "no-image" | "self";
 /** Why a connect — or a stop, a restart, an uninstall — was refused before any ssh ran. */
@@ -298,6 +323,8 @@ interface Reconnecting {
    * clear the mark of the attempt that runs after it.
    */
   running?: AbortSignal;
+  /** When the attempt under way began (epoch ms): a person's Retry cuts one past RECONNECT_OVERDUE_MS. */
+  runningSince?: number;
   /**
    * The streak stopped: nothing runs until a person's Retry (retryReconnect) begins another —
    * `cancelled` when that person stopped it (stopReconnecting).
@@ -340,6 +367,8 @@ type WithImage = (
 export interface MachinesEffects {
   /** How long after boot the second out-of-date sweep runs (see start()). */
   lateSweepMs: number;
+  /** How long a reconnect attempt may say nothing before it is cut as failed (RECONNECT_QUIET_MS). */
+  reconnectQuietMs: number;
   listAliases: typeof listHostAliases;
   /** The hosts with what each one's own block says (user, host, port): the add dialog's rows. */
   listHosts: typeof listHostEntries;
@@ -428,8 +457,9 @@ export interface MachinesEffects {
 const LOCAL_MACHINE_ID = "local";
 
 /**
- * How long each step of one settle may take: the push's budget for the reinstall, and a stop plus
- * a start (readiness wait included) for the restart. The handshake needs none of its own.
+ * How long each step of one settle may take: the push's budget for the reinstall — to which the
+ * time its pushed state takes over a slow uplink is added (#installBudget) — and a stop plus a
+ * start (readiness wait included) for the restart. The handshake needs none of its own.
  */
 export interface SettleTimeouts {
   install: number;
@@ -512,6 +542,12 @@ export class MachinesService {
    * person's job never waits behind it: the job cuts it and starts (#drain).
    */
   readonly #auto = new Map<string, AbortController>();
+  /**
+   * The signals of this server's own work that gives way to a reconnect attempt that is due — a
+   * settle a stream asked for, a connection check — rather than holding the attempt back until it
+   * ends (#bringBack). The attempt's connect settles the build itself, and a check can wait.
+   */
+  readonly #yields = new WeakSet<AbortSignal>();
   /** Sessions minted on machines, by address, reused until near their TTL. */
   readonly #sessions = new Map<string, { cookie: string; at: number }>();
   /**
@@ -629,6 +665,7 @@ export class MachinesService {
       watchSessions: onSessionChange,
       passwordSignIn,
       lateSweepMs: 20_000,
+      reconnectQuietMs: RECONNECT_QUIET_MS,
       socketFact: () => null,
       historyCache: null,
       answers: null,
@@ -1422,6 +1459,34 @@ export class MachinesService {
     return identity === null || sameBuild(identity.harness, plan.harness);
   }
 
+  /**
+   * Whether the machine's disk holds exactly what installing `plan` would put there — its
+   * release and its pushed build — as the installer's own `already-installed` reads it. Strict
+   * where #carries is lenient: an answer this side cannot read, or a plan with nothing pushed,
+   * is no.
+   */
+  async #diskCarries(target: RemoteTarget, plan: PushPlan): Promise<boolean> {
+    if (plan.harness === null) return false;
+    const answer = await this.#effects.runOn(target, posixProbe(this.#layout));
+    const identity = answer.code === 0 ? parseProbeOutput(answer.stdout) : null;
+    return (
+      identity !== null &&
+      identity.installedVersion === plan.baseVersion &&
+      sameBuild(identity.harness, plan.harness)
+    );
+  }
+
+  /**
+   * How long a settle's reinstall may take: its fixed budget, plus the time the pushed state it
+   * replicates takes over the slow uplink the installer's own transfers are sized for
+   * (transferBudgetMs). A fixed budget alone gave up on a working transfer: the install went on
+   * landing after the settle had walked away, and the server was never restarted onto it.
+   */
+  async #installBudget(plan: PushPlan): Promise<number> {
+    const bytes = plan.hmrDir === null ? 0 : await hmrStateBytes(plan.hmrDir);
+    return this.#settleTimeouts.install + (bytes === 0 ? 0 : transferBudgetMs(bytes));
+  }
+
   // --- jobs ---------------------------------------------------------------------------------
 
   /**
@@ -1516,6 +1581,7 @@ export class MachinesService {
     const state = this.#reconnects.get(address);
     if (state !== undefined && state.running === work.signal) {
       delete state.running;
+      delete state.runningSince;
       if (state.gaveUp === undefined) {
         state.nextAt = this.#effects.now().getTime() + JOB_RECHECK_MS;
         this.#schedule(address, JOB_RECHECK_MS);
@@ -1604,7 +1670,7 @@ export class MachinesService {
     if (machine === undefined) return;
     job.diagnosis = { state: "running" };
     this.#changed();
-    void this.#withMachine(address, (signal) => this.#diagnoseNow(machine, signal)).then(
+    void this.#withMachine(address, (signal) => this.#diagnoseNow(machine, signal), true).then(
       (diagnosis) => {
         // Something else took the machine first (a retry), or a job cut the check: it can wait
         // for that outcome.
@@ -1720,14 +1786,16 @@ export class MachinesService {
     // behind its files, and that can only be so when there is a pushed build to be behind.
     if (outcome.kind !== "installed" && plan.harness === null) {
       say("Nothing pushed here to hand over; the machine already carries this release.");
-    } else if (outcome.kind !== "installed") {
-      // The PROGRAM over there is already this release — either with our pushed state
-      // (`already-installed`) or without it (`state-only`). Either way what may still be
-      // wrong is the PROCESS: a server runs the code it loaded at start, so a machine whose
-      // files were brought forward while it ran goes on serving the older ones, reporting a
-      // version it is not running. The update channel is what makes the two agree, and it
-      // asks the machine itself, so a runtime that cannot claim this platform refuses in
-      // words rather than restarting into a silent fallback.
+    } else if (outcome.kind === "state-only") {
+      // The PROGRAM over there is already this release, its pushed state is not this one: a
+      // hot update. A server runs the code it loaded at start, so the update channel is what
+      // brings the process along, and it asks the machine itself, so a runtime that cannot
+      // claim this platform refuses in words rather than restarting into a silent fallback.
+      //
+      // Not for `already-installed`: that disk already holds this very build, and what may
+      // be behind is only the process — handled below, by a restart onto the disk
+      // (#ontoItsDisk). Sending the build again would cross the link for nothing: the
+      // machine's store already has every byte of it.
       say("Handing this build to its own update channel…", "handover");
       const pushed = await this.#handOverBuild(address, target, plan, say);
       if (pushed.kind === "no-server") {
@@ -1764,11 +1832,14 @@ export class MachinesService {
     }
     const version = outcome.kind === "already-installed" ? outcome.version : plan.version;
     // Installing replaced the program ON DISK; a server that was up is restarted onto it,
-    // or it would report the new version and behave like the old one.
+    // or it would report the new version and behave like the old one. A disk that already
+    // carried this build gets the same restart — only when its process says it runs another.
     const restarted =
       outcome.kind === "installed"
         ? await this.#restartAfterInstall(address, target, say)
-        : { ok: true as const };
+        : outcome.kind === "already-installed" && plan.harness !== null
+          ? await this.#ontoItsDisk(address, target, plan, say)
+          : { ok: true as const };
     // The files landed whatever the restart did: the record says what is on its disk, and
     // membership says whose machine it is. A restart that failed is the job's outcome, not
     // a footnote in its log — the page shows it, with Restart as the next step.
@@ -1779,7 +1850,7 @@ export class MachinesService {
       return {
         ok: false,
         step: "restart its server",
-        message: `installed, but ${restarted.detail} The old process is still serving; restart it.`,
+        message: restarted.message,
       };
     }
     return {
@@ -2041,7 +2112,8 @@ export class MachinesService {
    * count; one that stopped (`gaveUp`) begins again from the first attempt, its last failure
    * and check still said until the new attempt answers; a machine that is down with no streak
    * yet begins one. An attempt already running, or a machine that is up, is left alone, so a
-   * second press starts no second attempt. Refused before anything runs: while a job is queued
+   * second press starts no second attempt — unless that attempt has run past RECONNECT_OVERDUE_MS:
+   * it is cut, uncounted, and a fresh one starts. Refused before anything runs: while a job is queued
    * or running for it (the job decides how it ends), while its stored password is refused (a
    * try could lock the account; saving a password tries again), and for a machine not kept
    * connected (nothing to bring back — Start it).
@@ -2069,7 +2141,17 @@ export class MachinesService {
       state.diagnosedFor = null;
       state.nextAt = now;
     } else if (state.nextAt === null) {
-      return { ok: true, started: false };
+      const now = this.#effects.now().getTime();
+      const since = state.runningSince;
+      if (
+        state.running === undefined ||
+        since === undefined ||
+        now - since < RECONNECT_OVERDUE_MS
+      ) {
+        return { ok: true, started: false };
+      }
+      this.#cutAuto(address);
+      state.nextAt = now;
     } else {
       state.nextAt = this.#effects.now().getTime();
     }
@@ -2194,9 +2276,10 @@ export class MachinesService {
     // asked what it runs first, and brought in line before anything is handed over.
     //
     // The handshake decides first (machines/handshake.ts): a machine whose disk was brought
-    // forward while its process was not answers the build it still serves, and is installed
-    // again and restarted here — once — before the version gate below sees anything. One that
-    // cannot be asked at all falls through to that gate as it always did.
+    // forward while its process was not answers the build it still serves, and is restarted
+    // onto its disk (installed again first when its disk does not carry this build) here —
+    // once — before the version gate below sees anything. One that cannot be asked at all
+    // falls through to that gate as it always did.
     if (expected !== null) {
       const settled = await this.#settleBuild(address, target, expected, say, remotePort);
       if (cut()) return null;
@@ -2366,12 +2449,13 @@ export class MachinesService {
    * connect, the boot sweep, and a stream whose socket dial was refused.
    *
    * In line (the handshake), nothing is touched. Anything else — another build, or no door at all
-   * (404, its build unknown) — is repaired only from what this server already has: the
-   * installer's `forceInstaller` puts that build on the disk, the stop and the start bring the
-   * server back onto it, and the handshake is asked once more. An answer that agrees settles it;
-   * one that does not ends `incompatible`. `port` is where its server answers, when the caller has
-   * just found that out; one run per machine, and a later caller joins it — unless the work that
-   * started it was cut, which leaves nothing to join.
+   * (404, its build unknown) — is repaired only from what this server already has: a disk that
+   * already carries that build is only restarted onto it; otherwise, or when that restart does
+   * not bring it in line, the installer's `forceInstaller` puts that build on the disk, the stop
+   * and the start bring the server back onto it, and the handshake is asked once more. An answer
+   * that agrees settles it; one that does not ends `incompatible`. `port` is where its server
+   * answers, when the caller has just found that out; one run per machine, and a later caller
+   * joins it — unless the work that started it was cut, which leaves nothing to join.
    */
   async #settleBuild(
     address: string,
@@ -2421,12 +2505,40 @@ export class MachinesService {
       return { kind: "incompatible", record: held };
     }
 
+    // A disk that already carries this build — an earlier install that landed after the
+    // settle stopped waiting for it — needs its server restarted, not the build sent again.
+    // Only when the restart does not bring the process in line is it installed after all: a
+    // manifest whose store did not land reads as carried and boots nothing.
+    if (await this.#diskCarries(target, plan)) {
+      if (cut()) return { kind: "unanswered" };
+      say(
+        `It answers ${first.version ?? "no build"}, not ${plan.version}; its disk already carries ${plan.version}, so restarting its server onto it…`,
+        "restart",
+      );
+      const restarted = await within(
+        this.#settleTimeouts.restart,
+        () => this.#restartForSettle(address, target, at, say),
+        (detail) => ({ ok: false as const, detail }),
+      );
+      if (cut()) return { kind: "unanswered" };
+      if (restarted.ok) {
+        const nowAt = this.repo.get(address)?.remotePort ?? at;
+        const again = judgeHandshake(await this.#handshakeAt(target, nowAt), plan);
+        if (cut()) return { kind: "unanswered" };
+        if (again.inLine) {
+          this.#incompatible.delete(address);
+          this.#inLineRow(address, plan.version);
+          return { kind: "settled" };
+        }
+      }
+    }
+
     say(
       `It answers ${first.version ?? "no build"}, not ${plan.version}; installing ${plan.version} there…`,
       "install",
     );
     const installed = await within(
-      this.#settleTimeouts.install,
+      await this.#installBudget(plan),
       () =>
         this.#effects.install({
           target,
@@ -2499,8 +2611,10 @@ export class MachinesService {
     // Refused while this server's own work is on the machine: a reconnect or the boot's hand-over
     // settles it on the way, and a settle already asked for is the one this stream waits on.
     const alias = row.address.slice("ssh:".length);
-    void this.#withMachine(row.address, (signal) =>
-      this.#settleBuild(row.address, this.#targetOf(alias, signal), plan, () => {}),
+    void this.#withMachine(
+      row.address,
+      (signal) => this.#settleBuild(row.address, this.#targetOf(alias, signal), plan, () => {}),
+      true,
     ).catch(() => undefined);
     return { kind: "upgrading", detail: `it is being brought onto ${plan.version}` };
   }
@@ -2644,6 +2758,17 @@ export class MachinesService {
   }
 
   /**
+   * Arms the timer for a streak's next attempt at its own moment. The timer is one per machine
+   * and a later ask replaces it, so a look that found the machine held, or its attempt not yet
+   * due, must leave it armed for that moment: a recheck that replaced it and then found nothing
+   * due left the attempt to the look-over up to a minute later, while the page said it ran.
+   */
+  #armNext(address: string, state: Reconnecting, now: number): void {
+    if (state.nextAt === null || state.running !== undefined) return;
+    this.#schedule(address, Math.max(0, state.nextAt - now));
+  }
+
+  /**
    * Runs a machine's due attempt now rather than when its timer fires. The attempt marks itself
    * running before the first thing it awaits, so the list read right after already says so.
    */
@@ -2653,6 +2778,27 @@ export class MachinesService {
     this.#retryTimers.delete(address);
     this.#changed();
     void this.#bringBack([address]);
+  }
+
+  /**
+   * Runs, now, every attempt whose moment passed more than CATCH_UP_SLACK_MS ago and that has not
+   * started: its timer fell behind the clock. Node's timers count the time this process ran, and
+   * a laptop that slept or an App the system throttled in the background runs them late, while
+   * the moments the page counts down to are times of day. The machines list route calls this
+   * before it answers, so a page that comes back and reads the list finds the attempt it counted
+   * down to running, rather than waiting on a timer — or the look-over a minute later — to catch
+   * up. Nothing before the boot's own pass has armed the look-over (start()).
+   */
+  catchUp(): void {
+    if (this.#stopped || this.#keepHeld === null) return;
+    const now = this.#effects.now().getTime();
+    const late: string[] = [];
+    for (const [address, state] of this.#reconnects) {
+      if (state.running === undefined && state.nextAt !== null) {
+        if (state.nextAt + CATCH_UP_SLACK_MS <= now) late.push(address);
+      }
+    }
+    if (late.length > 0) void this.#bringBack(late);
   }
 
   /** A machine stops being brought back: it came back, or it is no longer to be kept connected. */
@@ -2694,13 +2840,33 @@ export class MachinesService {
         return false;
       }
       const state = this.#reconnects.get(address);
+      const due = state !== undefined && state.nextAt !== null && state.nextAt <= now;
       if (this.#taken(address)) {
-        // A job or this server's own work has it: looked at again in a while, when that may
-        // have brought it back.
-        if (state !== undefined) this.#schedule(address, JOB_RECHECK_MS);
-        return false;
+        // This server's own work that gives way — a stream's settle, a check — is cut for an
+        // attempt that is due: held back behind it, the attempt the page counts down to would
+        // not run while the page says it does, and a stream re-dialling the machine starts
+        // another settle as soon as one ends.
+        const work = this.#auto.get(address);
+        if (
+          due &&
+          !this.#machineBusy(address) &&
+          work !== undefined &&
+          this.#yields.has(work.signal)
+        ) {
+          this.#cutAuto(address);
+        } else {
+          // A job, the attempt under way or the boot's hand-over has it: a due attempt is looked
+          // at again in a while, when that may have brought it back; one not yet due keeps its
+          // own moment.
+          if (due) this.#schedule(address, JOB_RECHECK_MS);
+          else if (state !== undefined) this.#armNext(address, state, now);
+          return false;
+        }
       }
-      if (state !== undefined) return state.nextAt !== null && state.nextAt <= now;
+      if (state !== undefined) {
+        if (!due) this.#armNext(address, state, now);
+        return due;
+      }
       return !this.#isUp(address);
     });
     // Said at once for every machine on its way back, not as each one's turn comes.
@@ -2727,26 +2893,61 @@ export class MachinesService {
    * connection check, whose answer the page shows as the explanation. The streak stops at
    * RECONNECT_MAX_ATTEMPTS failures, or at the first that no retry can fix. `signal` cuts the
    * attempt — a person's Stop retrying or job, this App going away (#cutAuto) — and a cut attempt
-   * leaves the streak as it was: not counted, its failure not said, nothing scheduled by it.
+   * leaves the streak as it was: not counted, its failure not said, nothing scheduled by it. An
+   * attempt that goes RECONNECT_QUIET_MS without a word of progress is cut by its own deadline
+   * instead, and that one is a failure like any other: the machine did not answer.
    */
   async #attempt(address: string, signal: AbortSignal): Promise<void> {
     const state = this.#reconnects.get(address);
     if (state === undefined || this.#stopped || state.running !== undefined) return;
     state.nextAt = null;
     state.running = signal;
+    state.runningSince = this.#effects.now().getTime();
     this.#changed();
     const machine = this.#allMachines().find((entry) => entry.id === address);
+    // The attempt's own deadline, pushed back by every line the connect says, and held off
+    // while a step with a deadline of its own runs.
+    const quietMs = this.#effects.reconnectQuietMs;
+    const quiet = new AbortController();
+    let quietTimer: ReturnType<typeof setTimeout> | undefined;
+    let timed = true;
+    const heard: Say = (_line, phase) => {
+      if (phase !== undefined) timed = !OWN_DEADLINE_PHASES.has(phase);
+      if (quietTimer !== undefined) clearTimeout(quietTimer);
+      quietTimer = undefined;
+      if (!timed) return;
+      quietTimer = setTimeout(() => quiet.abort(), quietMs);
+      quietTimer.unref?.();
+    };
+    heard("", "check");
     let result: MachineJob["result"];
     try {
       result =
         machine === undefined
           ? { ok: false, step: "connect", message: "that host is no longer in the ssh config." }
-          : await this.#connect(machine, () => {}, "check", await this.#readyPlan(), signal);
+          : await this.#connect(
+              machine,
+              heard,
+              "check",
+              await this.#readyPlan(),
+              AbortSignal.any([signal, quiet.signal]),
+            );
     } finally {
-      if (state.running === signal) delete state.running;
+      if (quietTimer !== undefined) clearTimeout(quietTimer);
+      if (state.running === signal) {
+        delete state.running;
+        delete state.runningSince;
+      }
     }
     // Cut, stopped, deleted or disposed meanwhile: what the attempt learned is nobody's now.
     if (signal.aborted || this.#stopped || this.#reconnects.get(address) !== state) return;
+    if (quiet.signal.aborted && (result === null || !result.ok)) {
+      result = {
+        ok: false,
+        step: "connect",
+        message: `it stopped answering: nothing came back from it for ${Math.round(quietMs / 1000)} s.`,
+      };
+    }
     if (result !== null && result.ok) {
       this.#settle(address);
       return;
@@ -2792,6 +2993,9 @@ export class MachinesService {
       state.diagnosedFor !== state.lastError
     ) {
       state.diagnosedFor = state.lastError;
+      // From here the attempt is only its check, which gives way to the next attempt when that
+      // comes due first (#bringBack).
+      this.#yields.add(signal);
       const diagnosis = await this.#diagnoseNow(machine, signal).catch(() => null);
       // Cut before it answered: no check was taken for this failure, so the next one runs it.
       if (signal.aborted) {
@@ -3540,13 +3744,19 @@ export class MachinesService {
     address: string,
     target: RemoteTarget,
     say: Say,
-  ): Promise<{ ok: true } | { ok: false; detail: string }> {
-    const before = await this.#effects.probe(
-      target,
-      this.#layout,
-      this.#effects.runOn,
-      this.repo.get(address)?.platform ?? null,
-    );
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const platform = this.repo.get(address)?.platform ?? null;
+    const before = await this.#effects.probe(target, this.#layout, this.#effects.runOn, platform);
+    if (before.state.kind === "unreachable") {
+      if (platform === "win32") {
+        say("The Windows build is installed. Server status is unavailable over this connection.");
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        message: `installed, but could not check server status (${before.state.detail}); restart was not attempted.`,
+      };
+    }
     if (before.state.kind !== "running") {
       say("Its server was not running; the new build will be used when it next starts.");
       return { ok: true };
@@ -3556,7 +3766,71 @@ export class MachinesService {
       say(`Restarted on port ${done.port}.`);
       return { ok: true };
     }
-    return { ok: false, detail: done.detail };
+    return {
+      ok: false,
+      message: `installed, but ${done.detail} The old process is still serving; restart it.`,
+    };
+  }
+
+  /**
+   * Puts the build a machine's disk already carries into service: what an install that found
+   * the program and this pushed build in place (`already-installed`) still owes. The disk was
+   * brought forward while the server ran — an earlier install that landed after its job had
+   * stopped waiting, say — so the process may still serve the build it started on.
+   *
+   * The process is asked (the handshake: the build it loaded at its start, which no hot update
+   * moves), and restarted onto its disk only when it answers another build, or cannot say. The
+   * restart is checked the same way: a runtime that cannot boot this build falls back to the one
+   * its release carries, and is said as such rather than recorded as running it. Nothing is sent
+   * over the link: the store over there already holds every byte of this build.
+   */
+  async #ontoItsDisk(
+    address: string,
+    target: RemoteTarget,
+    plan: PushPlan,
+    say: Say,
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const platform = this.repo.get(address)?.platform ?? null;
+    const before = await this.#effects.probe(target, this.#layout, this.#effects.runOn, platform);
+    if (before.state.kind === "unreachable") {
+      if (platform === "win32") return { ok: true };
+      return {
+        ok: false,
+        message: `its disk carries this build, but its server status could not be checked (${before.state.detail}); restart was not attempted.`,
+      };
+    }
+    if (before.state.kind !== "running") {
+      say("Its server is not running; this build will be used when it next starts.");
+      return { ok: true };
+    }
+    const first = judgeHandshake(await this.#handshakeAt(target, before.state.port), plan);
+    if (first.inLine) {
+      say(`Its server already runs ${plan.version}.`);
+      return { ok: true };
+    }
+    say(
+      `Its disk already carries ${plan.version}, but its server runs ${first.version ?? "a build it cannot name"}; restarting it onto that build…`,
+      "restart",
+    );
+    const done = await this.#restartServer(address, target, say);
+    if (!done.ok) {
+      return {
+        ok: false,
+        message: `its disk carries this build, but ${done.detail} The old process is still serving; restart it.`,
+      };
+    }
+    const after = await this.#handshakeAt(target, done.port);
+    const second = judgeHandshake(after, plan);
+    // A server that could not be asked at all is restarted all the same, as an install's
+    // restart is: what is on its disk is this build, and the next question to it says the rest.
+    if (second.inLine || after.kind === "failed") {
+      say(`Restarted on port ${done.port}.`);
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      message: `restarted, but its server still runs ${second.version ?? "a build it cannot name"} where its disk carries ${plan.version}: its runtime could not start this build.`,
+    };
   }
 
   // --- the automatic sweeps, run when an App boots ----------------------------------------------
@@ -3569,9 +3843,12 @@ export class MachinesService {
   async #withMachine<T>(
     address: string,
     work: (signal: AbortSignal) => Promise<T>,
+    /** The work gives way to a reconnect attempt that comes due meanwhile (#yields). */
+    yields = false,
   ): Promise<T | null> {
     if (this.#taken(address)) return null;
     const auto = new AbortController();
+    if (yields) this.#yields.add(auto.signal);
     this.#auto.set(address, auto);
     try {
       const result = await work(auto.signal);
@@ -3646,6 +3923,11 @@ export class MachinesService {
    * credential either — the two do not contend for the shell.
    */
   async syncConfigEverywhere(projectId: string): Promise<void> {
+    // A stopped generation reads nothing: its store may already be closed, and stop() closed
+    // every connection a sync would go over. Callers fire this and forget it, so a request that
+    // outlives its generation (a hot push, a shutdown) would otherwise end in a rejection no
+    // one handles.
+    if (this.#stopped) return;
     // A machine left on another build than this server's image keeps the config it has: what
     // this server writes is for its own build (#inLine says the same at connect). Updating the
     // machine is what brings it back into the sync.
@@ -3677,7 +3959,7 @@ export class MachinesService {
   }
 }
 
-@Interface("@prismshadow/penguin-server#Machines")
+@Interface()
 export abstract class Machines {
   /**
    * The machines this server knows, answered for one Project: `installed` means installed
