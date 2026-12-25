@@ -346,7 +346,6 @@ export {
 export { pageSessionId } from "./lib/page-layout";
 export * from "./lib/page-drop";
 export type { OpenPage } from "./lib/page-layout";
-export * from "./lib/canvas-view";
 export {
   noteSessionPressed,
   settleOverlays,

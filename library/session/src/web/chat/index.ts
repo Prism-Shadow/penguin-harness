@@ -31,7 +31,6 @@ export { typeInto } from "./type-ahead";
 
 export { shortSessionId } from "./agent-topology";
 
-export { layoutTopology } from "./agent-topology";
 export type { TopologyNode } from "./agent-topology";
 
 export { AgentTopologyView } from "./agent-topology-view";
