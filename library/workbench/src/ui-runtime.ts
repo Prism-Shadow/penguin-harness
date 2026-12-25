@@ -296,8 +296,7 @@ function dirRuntime(root: string, manifest: UiRuntimeManifest): UiRuntime {
       }
       return out;
     },
-    typesOnDisk: (kit) =>
-      typeDirs(manifest, kit).map((rel) => path.join(root, ...rel.split("/"))),
+    typesOnDisk: (kit) => typeDirs(manifest, kit).map((rel) => path.join(root, ...rel.split("/"))),
     classSource(name) {
       return fs.readFileSync(path.join(root, manifest.kit?.classes ?? "", name), "utf8");
     },
