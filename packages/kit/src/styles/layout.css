@@ -244,14 +244,14 @@
 @source inline("before:content-[attr(data-room)]");
 @source inline("bg-(--color-bg)");
 @source inline("bg-[Canvas]");
-@source inline("bg-[color-mix(in_oklab,var(--muted-foreground)_25%,var(--background))]");
-@source inline("bg-[color-mix(in_oklab,var(--warning)_45%,var(--background))]");
 @source inline("bg-accent");
 @source inline("bg-background");
 @source inline("bg-background/70");
 @source inline("bg-blend-color");
 @source inline("bg-border");
 @source inline("bg-card");
+@source inline("bg-count");
+@source inline("bg-count-attention");
 @source inline("bg-current");
 @source inline("bg-destructive/10");
 @source inline("bg-foreground");
@@ -408,6 +408,7 @@
 @source inline("data-ending-style:opacity-0");
 @source inline("data-ending-style:pointer-events-none");
 @source inline("data-expanded:opacity-100");
+@source inline("data-folded:w-(--sidebar-width-icon)");
 @source inline("data-fresh:[content-visibility:visible]");
 @source inline("data-hidden:hidden");
 @source inline("data-highlighted:bg-highlight");
@@ -556,10 +557,10 @@
 @source inline("group-data-[side=left]/floating-ball:-right-1");
 @source inline("group-data-[side=left]:-end-1");
 @source inline("group-data-[side=left]:-right-4");
-@source inline("group-data-[side=left]:border-r");
+@source inline("group-data-[side=left]:border-r-[length:var(--sidebar-line,1px)]");
 @source inline("group-data-[side=right]/floating-ball:-left-1");
 @source inline("group-data-[side=right]:-start-1");
-@source inline("group-data-[side=right]:border-l");
+@source inline("group-data-[side=right]:border-l-[length:var(--sidebar-line,1px)]");
 @source inline("group-data-[side=right]:left-0");
 @source inline("group-data-[side=right]:rotate-180");
 @source inline("group-data-[size=default]/avatar:[&>svg]:size-2");
@@ -571,7 +572,6 @@
 @source inline("group-data-[size=sm]/avatar:[&>svg]:hidden");
 @source inline("group-data-[size=sm]/avatar:size-2");
 @source inline("group-data-[size=sm]/avatar:text-xs");
-@source inline("group-data-[state=collapsed]:hidden");
 @source inline("group-data-[state=error]/attachment:bg-destructive/10");
 @source inline("group-data-[state=error]/attachment:text-destructive");
 @source inline("group-data-[swipe-axis=y]/drawer-popup:text-center");
@@ -1017,6 +1017,7 @@
 @source inline("text-transparent");
 @source inline("text-warning-ink");
 @source inline("text-xs");
+@source inline("top-(--sidebar-top,0px)");
 @source inline("top-0");
 @source inline("top-1/2");
 @source inline("top-1/3");

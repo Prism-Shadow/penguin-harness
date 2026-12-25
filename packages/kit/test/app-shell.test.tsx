@@ -3,9 +3,10 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { AppShellSkipLink } from "../src/components/app-shell"
+import { AppShell, AppShellBody, AppShellSkipLink, AppShellSurface } from "../src/components/app-shell"
 import { Dock, DockContent, DockTab, DockTabList } from "../src/components/dock"
 import { KitProvider } from "../src/components/kit-provider"
+import { Sidebar, SidebarProvider } from "../src/components/sidebar"
 import { TitleBar, TitleBarControl, TitleBarControls } from "../src/components/title-bar"
 
 describe("Dock", () => {
@@ -95,5 +96,45 @@ describe("AppShellSkipLink", () => {
         </KitProvider>
       )
     ).toContain(">跳到主要内容</a>")
+  })
+})
+
+describe('AppShell variant="panes"', () => {
+  const shell = (open: boolean, props: object = {}) =>
+    renderToStaticMarkup(
+      <SidebarProvider defaultOpen={open}>
+        <AppShell variant="panes" {...props}>
+          <AppShellBody>
+            <AppShellSurface />
+            <Sidebar collapsible="icon" layout="expanded" />
+            <AppShellSurface whole />
+          </AppShellBody>
+        </AppShell>
+      </SidebarProvider>
+    )
+  const tag = (html: string, slot: string) => html.match(new RegExp(`<[a-z]+[^>]*data-slot="${slot}"[^>]*>`))![0]
+
+  it("says how the sidebar stands, for the surfaces, unless the app says there is none", () => {
+    expect(tag(shell(true), "app-shell")).toContain('data-sidebar="expanded"')
+    expect(tag(shell(false), "app-shell")).toContain('data-sidebar="collapsed"')
+    expect(tag(shell(true, { "data-sidebar": "none" }), "app-shell")).toContain('data-sidebar="none"')
+    expect(tag(shell(true, { variant: "sheet" }), "app-shell")).not.toContain("data-sidebar")
+  })
+
+  it("narrows a collapsed sidebar that keeps its layout, by a mark on its two boxes alone", () => {
+    const html = shell(false)
+    expect(tag(html, "sidebar-container")).toContain("data-folded")
+    expect(tag(html, "sidebar-gap")).toContain("data-folded")
+    expect(tag(html, "sidebar")).toContain('data-state="expanded"')
+    expect(shell(true)).not.toContain('data-folded=""')
+  })
+
+  it("keeps the surfaces from a screen reader and the pointer", () => {
+    const both = shell(true).match(/<div[^>]*data-slot="app-shell-surface"[^>]*>/g)!
+    expect(both).toHaveLength(2)
+    for (const one of both) {
+      expect(one).toContain('aria-hidden="true"')
+      expect(one).toContain("pointer-events-none")
+    }
   })
 })

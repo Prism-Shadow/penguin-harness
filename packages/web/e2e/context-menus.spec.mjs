@@ -622,10 +622,10 @@ test("a letter pressed as soon as a menu is there is the menu's, on a busy machi
 });
 
 /**
- * Clicks a conversation and right-clicks it when it has been asked for and is not there yet. Returns
- * its message box, once it is there, with the menu still open.
+ * Clicks a conversation and right-clicks it when it has been asked for and is not there yet, or
+ * `atOnce`, before even that. Returns its message box, once it is there, with the menu still open.
  */
-async function rightClickOnItsWay(page) {
+async function rightClickOnItsWay(page, atOnce = false) {
   await openApp(page);
   await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
@@ -633,20 +633,27 @@ async function rightClickOnItsWay(page) {
     .locator(`[data-workspace-page="chat:${ids[QUIET]}"][data-pane] textarea`)
     .first();
   const row = chat(page, QUIET);
-  await row.evaluate((el, id) => {
-    const { x, y } = el.getBoundingClientRect();
-    const init = { bubbles: true, cancelable: true, button: 2, clientX: x + 60, clientY: y + 12 };
-    const { pushState } = history;
-    history.pushState = function (...args) {
-      history.pushState = pushState;
-      pushState.apply(this, args);
-      setTimeout(() => {
+  await row.evaluate(
+    (el, { id, atOnce }) => {
+      const { x, y } = el.getBoundingClientRect();
+      const init = { bubbles: true, cancelable: true, button: 2, clientX: x + 60, clientY: y + 12 };
+      const open = () => {
         const there = `[data-workspace-page="chat:${id}"][data-pane]`;
-        window.__isEarly = document.querySelector(there) === null;
+        window.__isEarly =
+          document.querySelector(there) === null && location.pathname.endsWith(id) !== atOnce;
         el.dispatchEvent(new MouseEvent("contextmenu", init));
-      });
-    };
-  }, ids[QUIET]);
+      };
+      if (atOnce)
+        return window.addEventListener("click", () => queueMicrotask(open), { once: true });
+      const { pushState } = history;
+      history.pushState = function (...args) {
+        history.pushState = pushState;
+        pushState.apply(this, args);
+        setTimeout(open);
+      };
+    },
+    { id: ids[QUIET], atOnce },
+  );
   await row.click();
   await expect(box).toBeVisible();
   expect(await page.evaluate(() => window.__isEarly)).toBe(true);
@@ -655,15 +662,16 @@ async function rightClickOnItsWay(page) {
   return box;
 }
 
-test("the menu of a conversation just clicked stays as the conversation comes on screen", async ({
-  page,
-}) => {
-  await rightClickOnItsWay(page);
-  await page.keyboard.press("a");
-  await expect(chat(page, QUIET)).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo" }).click();
-  await expect(chat(page, QUIET)).toBeVisible();
-});
+for (const atOnce of [false, true])
+  test(`the menu of a conversation just clicked stays as the conversation comes on screen${atOnce ? ", also when opened at once" : ""}`, async ({
+    page,
+  }) => {
+    await rightClickOnItsWay(page, atOnce);
+    await page.keyboard.press("a");
+    await expect(chat(page, QUIET)).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(chat(page, QUIET)).toBeVisible();
+  });
 
 test("the menu of a conversation just clicked gives the keyboard to its message box", async ({
   page,

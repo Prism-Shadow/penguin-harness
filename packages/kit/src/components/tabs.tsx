@@ -79,15 +79,19 @@ const REVEAL_MARGIN = 32
  * list is resized, and with a glide when the selection changes (a click on a half-hidden tab, an
  * arrow key, a route change). Only the list scrolls, never the page, and a tab already in view
  * stays where it is. Until someone moves the list, each new width of it or of a tab, and each tab
- * that arrives later, counts from its start: where the tabs come to rest must not depend on whether
- * the font or the last tab arrived before or after.
+ * that arrives later, places it again: from its start as the page opened, so that where the tabs come
+ * to rest does not depend on what arrived last; after a choice, which the page may make itself as it
+ * loads, only as far as the chosen tab needs.
  */
 function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
   React.useEffect(() => {
     const list = ref.current
     if (!list || typeof MutationObserver === "undefined") return
-    /** Where this left the list, nowhere yet at first; null once it was moved, or another tab chosen. */
+    /** Where this left the list: nowhere yet at first and after a choice; null once it was moved. */
     let placed: number | null | undefined
+    /** Where a glide is taking it. */
+    let goal: number | null = null
+    let chosen = false
     const noteMove = () => {
       if (typeof placed !== "number") return
       // Narrower tabs may have pulled the list back; that is nobody's doing.
@@ -101,16 +105,37 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
       const box = list.getBoundingClientRect()
       const at = tab.getBoundingClientRect()
       const margin = Math.min(REVEAL_MARGIN, Math.max(0, (box.width - at.width) / 2))
-      const start = placed === null ? 0 : list.scrollLeft
+      const start = chosen || placed === null ? 0 : list.scrollLeft
       const before = at.left - (box.left + margin) + start
       const after = at.right - (box.right - margin) + start
       const delta = (before < 0 ? before : after > 0 ? Math.min(after, before) : 0) - start
-      if (Math.abs(delta) >= 1) {
-        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-        list.scrollTo({ left: list.scrollLeft + delta, behavior: glide && !reduced ? "smooth" : "instant" })
-      }
+      const room = list.scrollWidth - list.clientWidth
+      const rtl = getComputedStyle(list).direction === "rtl"
+      const left = Math.min(rtl ? 0 : room, Math.max(rtl ? -room : 0, list.scrollLeft + delta))
+      // It is on its way there.
+      if (goal !== null && Math.abs(left - goal) < 1) return
+      if (Math.abs(left - list.scrollLeft) >= 1) {
+        const smooth = glide && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+        list.scrollTo({ left, behavior: smooth ? "smooth" : "instant" })
+        goal = null
+        if (smooth) {
+          // Where no event tells the glide's end, the list counts as moved.
+          if ("onscrollend" in list) goal = left
+          else placed = null
+          return
+        }
+      } else if (goal !== null) return
       if (placed !== null) placed = list.scrollLeft
     }
+    const settle = () => {
+      if (goal === null) return
+      const arrived = Math.abs(list.scrollLeft - goal) <= 1
+      goal = null
+      // A hand took it on the way.
+      if (!arrived) placed = null
+      else reveal(false)
+    }
+    list.addEventListener("scrollend", settle)
     let raf = 0
     const nativeRO = hasNativeRO()
     const scheduleReveal = (glide: boolean) => {
@@ -129,14 +154,18 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
     const sized = nativeRO
       ? new ResizeObserver((entries) => {
           noteMove()
-          // A tab's new width moves no list that someone has moved.
-          if (placed !== null || entries.some((entry) => entry.target === list)) reveal(false)
+          // The next frame's reveal measures by itself.
+          if (raf) return
+          // A tab's new width moves no list that someone has moved, and cuts no glide short.
+          if (placed !== null || entries.some((entry) => entry.target === list)) reveal(goal !== null)
         })
       : null
     if (sized) for (const el of [list, ...list.children]) sized.observe(el)
     else reveal(false)
     const observer = new MutationObserver(() => {
-      placed = null
+      chosen = true
+      placed = undefined
+      goal = null
       scheduleReveal(true)
     })
     observer.observe(list, { attributes: true, attributeFilter: ["aria-selected"], subtree: true })
@@ -149,6 +178,7 @@ function useRevealActiveTab(ref: React.RefObject<HTMLDivElement | null>) {
     if (sized) added.observe(list, { childList: true })
     return () => {
       if (raf) cancelAnimationFrame(raf)
+      list.removeEventListener("scrollend", settle)
       sized?.disconnect()
       observer.disconnect()
       added.disconnect()

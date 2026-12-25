@@ -424,6 +424,84 @@ test("the chosen tab stands clear of the list's edges when another tab arrives l
   await expect.poll(() => standsClear(list)).toBe(true);
 });
 
+test("a tab that was chosen stays clear of the list's edges when one before it gets wider", async ({
+  page,
+}) => {
+  await open(page, "/plugins", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  const tab = list.getByRole("tab", { name: "AI app development" });
+  await tab.evaluate((el) => el.click());
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => standsClear(list)).toBe(true);
+  // The glide has come to its end.
+  await page.waitForTimeout(600);
+  await list.evaluate((el) => el.querySelector('[role="tab"]').append(" and what came later"));
+  await expect.poll(() => standsClear(list)).toBe(true);
+});
+
+test("a tab that gets wider on the way does not cut the glide to a chosen one short", async ({
+  page,
+}) => {
+  await open(page, "/plugins", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  await expect(list.getByRole("tab", { name: "AI app development" })).toBeAttached();
+  const steps = await list.evaluate(async (el) => {
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    const tabs = [...el.querySelectorAll('[role="tab"]')];
+    const seen = [el.scrollLeft];
+    tabs.find((tab) => tab.textContent === "AI app development").click();
+    const start = performance.now();
+    let wider = false;
+    while (performance.now() - start < 1500) {
+      await frame();
+      seen.push(el.scrollLeft);
+      // On its way, however long the page took to draw the choice.
+      if (!wider && el.scrollLeft - seen[0] > 1) {
+        wider = true;
+        tabs[0].append(" and what came later");
+      }
+    }
+    return wider ? seen : [];
+  });
+  expect(steps.length, "the list glided").toBeGreaterThan(0);
+  const way = steps.at(-1) - steps[0];
+  expect(way).toBeGreaterThan(200);
+  const longest = Math.max(...steps.slice(1).map((left, i) => left - steps[i]));
+  expect(longest / way, "the longest step, of the whole way").toBeLessThan(0.6);
+  expect(await standsClear(list)).toBe(true);
+});
+
+for (const choice of [false, true]) {
+  const when = choice ? " after a choice" : "";
+  test(`tabs that someone has moved${when} stay there when another arrives`, async ({ page }) => {
+    await open(page, "/plugins", 390, "m");
+    const list = page.locator('main [data-slot="tabs-list"]').first();
+    await expect(list).toBeVisible();
+    if (choice) {
+      const tab = list.getByRole("tab", { name: "AI app development" });
+      await tab.evaluate((el) => el.click());
+      await expect.poll(() => standsClear(list)).toBe(true);
+      await page.waitForTimeout(600);
+    }
+    const [moved, after] = await list.evaluate(async (el, back) => {
+      const drawn = () =>
+        new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      await drawn();
+      el.scrollLeft = back ? 20 : el.scrollWidth;
+      await drawn();
+      const moved = el.scrollLeft;
+      const late = el.querySelector('[role="tab"]').cloneNode(true);
+      late.setAttribute("aria-selected", "false");
+      late.textContent = "A category that came later";
+      el.querySelector('[role="tab"]').after(late);
+      await drawn();
+      return [moved, el.scrollLeft];
+    }, choice);
+    expect(moved).toBeGreaterThan(0);
+    expect(after).toBe(moved);
+  });
+}
+
 test("tabs that someone has moved stay there when one gets wider", async ({ page }) => {
   await open(page, "/plugins", 390, "m");
   const list = page.locator('main [data-slot="tabs-list"]').first();
