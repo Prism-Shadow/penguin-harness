@@ -30,6 +30,9 @@ import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
 
+/** What a new Session starts with when neither its request, its Project nor the sandbox names one. */
+export const DEFAULT_APPROVAL_MODE: ApprovalMode = "allow-all";
+
 // ---------------------------------------------------------------------------
 // Session runtime vocabulary (was api/types.ts's; the ServerEvent names them,
 // so the words live with the contract)
