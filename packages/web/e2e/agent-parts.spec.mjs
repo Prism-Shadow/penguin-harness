@@ -47,7 +47,7 @@ const dialogOf = (page) => page.locator('[data-slot="dialog-content"]');
 const keyList = (page) => page.getByRole("list", { name: "密钥", exact: true });
 
 async function addKey(page, name, value) {
-  await keyList(page).getByRole("button", { name: "添加" }).click();
+  await page.locator("main").getByRole("button", { name: "添加", exact: true }).click();
   await page.getByRole("menuitem", { name: "自己填写" }).click();
   const dialog = dialogOf(page);
   await dialog.getByLabel("键名").fill(name);
