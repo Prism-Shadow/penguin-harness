@@ -55,9 +55,10 @@
  * a compaction to rotate the context. While the dialog is open the panel's own dismissal stands
  * down: the dialog's overlay would otherwise read as a click outside the panel.
  *
- * Nothing moves when the figures arrive. The panel opens upwards, so a row that arrives late would
- * push all the others up: opening waits OPEN_WAIT_MS for the answer, which is usually there by
- * then, and a slower one finds the panel standing at a height it keeps.
+ * The panel is as high as what it holds. It opens upwards, so a row that arrives late pushes all the
+ * others up: opening waits OPEN_WAIT_MS for the answer, which is usually there by then, and a panel
+ * that opens before it keeps room for as many ranked rows as the last answer had. The ranking keeps
+ * the room of its longer list, so nothing moves from tools to files.
  *
  * The ring and the panel are the kit's Context: a Popover, portaled so the composer's own
  * overflow cannot clip it, opening upward (the composer sits at the bottom of the page) and
@@ -74,7 +75,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
@@ -146,9 +146,6 @@ const MIN_PIECE_PX = 2;
 /** How long opening waits for the figures (ms): under what a hand notices. */
 const OPEN_WAIT_MS = 120;
 
-/** How many rows a ranking has at most. */
-const RANKING_ROWS = 5;
-
 /** A list row of the panel: it bleeds into the panel's padding, so its text stands on the title's x. */
 const ROW = "-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 tabular-nums";
 
@@ -168,6 +165,9 @@ type RankingView = "tools" | "files";
  * a reader comparing contexts should not have to flip back to Files each time it opens.
  */
 let lastRankingView: RankingView = "tools";
+
+/** How many rows the longer ranking had last, for a panel that opens before its figures: at most five. */
+let lastRankingRows = 5;
 
 /** The switch's two segments. The labels are thunks: `S` is a live binding swapped on locale change. */
 const RANKING_VIEWS: readonly { view: RankingView; label: () => string }[] = [
@@ -402,15 +402,6 @@ function ContextPanel({
     lastRankingView = view;
     setRanking(view);
   };
-  // Opened before the figures were there: the panel keeps the height it has now, whatever they
-  // turn out to need, because its foot stands still and every row above would move.
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [early] = useState(state.status === "loading");
-  const [height, setHeight] = useState<number>();
-  useLayoutEffect(() => {
-    if (early) setHeight(rootRef.current?.offsetHeight);
-  }, [early]);
-
   const data = state.status === "ready" ? state.data : null;
   // The server re-reads the Agent's config from disk when the panel opens, so its threshold is
   // the fresher of the two; the client's is the same derivation over the config this page
@@ -425,6 +416,10 @@ function ContextPanel({
   const unmeasured = unknown || data?.contextClosed === true;
   const loading = state.status === "loading";
   const composition = data === null ? null : contextComposition(data, now, basis);
+  const ranked = composition && Math.max(composition.tools.length, composition.files.length);
+  useEffect(() => {
+    if (ranked) lastRankingRows = ranked;
+  }, [ranked]);
 
   // While the figures are on their way the list stands there with its names, and the bar shows
   // the one thing already known: how much is taken.
@@ -452,7 +447,7 @@ function ContextPanel({
   const litPiece = pieces.some((p) => p.key === lit && p.tokens > 0) ? lit : null;
 
   return (
-    <div ref={rootRef} style={{ minHeight: height }}>
+    <div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <Hint text={S.chat.contextEstimateHint}>
           <span className="flex items-baseline gap-1.5">
@@ -552,28 +547,27 @@ function ContextPanel({
               </li>
             ))}
           </ul>
-          {(early || (composition !== null && composition.tools.length > 0)) && (
+          {(composition === null || composition.tools.length > 0) && (
             <Ranking
               view={ranking}
               onPick={pickRanking}
               rows={
-                composition === null
-                  ? null
-                  : ranking === "tools"
-                    ? composition.tools.map((t) => ({
-                        key: `tool:${t.name}`,
-                        label: t.name,
-                        path: undefined,
-                        share: t,
-                      }))
-                    : composition.files.map((f) => ({
-                        key: `file:${f.path}`,
-                        label: f.name,
-                        // Two files can share a name; the path settles which is which on hover
-                        // rather than trailing after every row.
-                        path: f.path,
-                        share: f,
-                      }))
+                composition && {
+                  tools: composition.tools.map((t) => ({
+                    key: `tool:${t.name}`,
+                    label: t.name,
+                    path: undefined,
+                    share: t,
+                  })),
+                  // Two files can share a name; the path settles which is which on hover rather
+                  // than trailing after every row.
+                  files: composition.files.map((f) => ({
+                    key: `file:${f.path}`,
+                    label: f.name,
+                    path: f.path,
+                    share: f,
+                  })),
+                }
               }
               hovered={hovered}
               onHover={setHovered}
@@ -585,10 +579,18 @@ function ContextPanel({
   );
 }
 
+interface RankedRow {
+  key: string;
+  label: string;
+  path: string | undefined;
+  share: ContextShare;
+}
+
 /**
  * The Top 5 of what fills the context: tools or files. The heading names the ranking on show and
  * its tooltip says what it is ordered by; the segmented switch beside it swaps both. A context
  * with tool traffic but no file traffic keeps the switch, so the Files view can say so itself.
+ * Both lists stand in one place and one of them shows, so the place is as high as the longer one.
  * The rows share the parts' grid, without a swatch (they have no piece) and without a pin.
  */
 function Ranking({
@@ -600,8 +602,8 @@ function Ranking({
 }: {
   view: RankingView;
   onPick: (view: RankingView) => void;
-  /** Null while the figures are on their way: the room of a full ranking is kept free. */
-  rows: { key: string; label: string; path: string | undefined; share: ContextShare }[] | null;
+  /** Null while the figures are on their way. */
+  rows: Record<RankingView, RankedRow[]> | null;
   hovered: string | null;
   onHover: (key: string | null) => void;
 }) {
@@ -629,46 +631,66 @@ function Ranking({
           ))}
         </Segmented>
       </div>
-      {rows !== null && rows.length === 0 ? (
-        <p className="mt-1 text-muted-foreground">
-          {view === "tools" ? S.chat.contextNoToolTraffic : S.chat.contextNoFileTraffic}
-        </p>
-      ) : (
-        <ul className="mt-1 flex flex-col">
-          {rows === null
-            ? Array.from({ length: RANKING_ROWS }, (_, i) => (
-                <li key={i} className={ROW}>
-                  {i === 0 ? S.common.loading : "\u00a0"}
-                </li>
-              ))
-            : rows.map((row) => {
-                const item = (
-                  <li
-                    key={row.key}
-                    onMouseEnter={() => onHover(row.key)}
-                    onMouseLeave={() => onHover(null)}
-                    className={cn(
-                      ROW,
-                      "transition-colors",
-                      hovered === row.key && "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                    <ShareFigures share={row.share} />
-                  </li>
-                );
-                return row.path === undefined ? (
-                  item
-                ) : (
-                  <Hint key={row.key} text={row.path}>
-                    {item}
-                  </Hint>
-                );
-              })}
-        </ul>
-      )}
+      <div className="mt-1 grid">
+        {rows === null ? (
+          <ul>
+            {Array.from({ length: lastRankingRows }, (_, i) => (
+              <li key={i} className={ROW}>
+                {i === 0 ? S.common.loading : "\u00a0"}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          RANKING_VIEWS.map(({ view: v }) => (
+            <div
+              key={v}
+              inert={v !== view}
+              className={cn("col-start-1 row-start-1 min-w-0", v !== view && "invisible")}
+            >
+              {rows[v].length === 0 ? (
+                <p className="text-muted-foreground">
+                  {v === "tools" ? S.chat.contextNoToolTraffic : S.chat.contextNoFileTraffic}
+                </p>
+              ) : (
+                <ul>
+                  {rows[v].map((row) => (
+                    <RankedItem
+                      key={row.key}
+                      row={row}
+                      lit={hovered === row.key}
+                      onHover={onHover}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))
+        )}
+      </div>
     </>
   );
+}
+
+function RankedItem({
+  row,
+  lit,
+  onHover,
+}: {
+  row: RankedRow;
+  lit: boolean;
+  onHover: (key: string | null) => void;
+}) {
+  const item = (
+    <li
+      onMouseEnter={() => onHover(row.key)}
+      onMouseLeave={() => onHover(null)}
+      className={cn(ROW, "transition-colors", lit && "bg-accent text-accent-foreground")}
+    >
+      <span className="min-w-0 flex-1 truncate">{row.label}</span>
+      <ShareFigures share={row.share} />
+    </li>
+  );
+  return row.path === undefined ? item : <Hint text={row.path}>{item}</Hint>;
 }
 
 /** A hover hint on a non-interactive element: the element itself is the tooltip's trigger. */
