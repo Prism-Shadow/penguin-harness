@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `core`, `web`
+- **PR:** [#2517](https://github.com/Prism-Shadow/penguin-harness/pull/2517), [#2404](https://github.com/Prism-Shadow/penguin-harness/pull/2404)
 
 [中文版](2026-12-22-one-retry-card.zh.md)
 

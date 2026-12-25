@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#2344](https://github.com/Prism-Shadow/penguin-harness/pull/2344)
+- **PR:** [#2517](https://github.com/Prism-Shadow/penguin-harness/pull/2517), [#2344](https://github.com/Prism-Shadow/penguin-harness/pull/2344)
 
 [中文版](2026-12-23-refused-step.zh.md)
 

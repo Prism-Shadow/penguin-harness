@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `web`, `ui`
+- **PR:** [#2517](https://github.com/Prism-Shadow/penguin-harness/pull/2517), [#2403](https://github.com/Prism-Shadow/penguin-harness/pull/2403)
 
 [English](2026-12-22-failed-request-leads-to-its-fix.md)
 
