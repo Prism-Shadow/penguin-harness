@@ -32,7 +32,7 @@
  */
 import { FormData, WebSocket, fetch as undiciFetch } from "undici";
 import { MessagingMediaTooLargeError, collectUnderCap } from "./media.js";
-import { MessagingConnectionClosedError } from "./qq-api.js";
+import { MessagingConnectionClosedError } from "./connector.js";
 
 /** Discord REST host and API version. Deliberately not configurable: bindings carry only the token. */
 export const DISCORD_API_BASE = "https://discord.com/api/v10";

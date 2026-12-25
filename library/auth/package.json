@@ -124,7 +124,6 @@
       "types": "./dist/reset-admin-password.d.ts",
       "import": "./dist/reset-admin-password.js"
     },
-    "./session-token": "./src/session-token.ts",
     "./web": "./src/web/index.ts",
     "./web/*": "./src/web/*"
   },
