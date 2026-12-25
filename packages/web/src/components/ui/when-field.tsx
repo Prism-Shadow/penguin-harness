@@ -101,7 +101,8 @@ export function WhenField({
     <>
       <Field data-invalid={(problem !== undefined && problem !== "end") || undefined}>
         <FieldLabel htmlFor={uid}>{words.label}</FieldLabel>
-        <div className="grid grid-cols-2 gap-2">
+        {/* A narrow form has no room for the repeat and what belongs to it on one line. */}
+        <div className="grid grid-cols-1 gap-2 @sm/field-group:grid-cols-2">
           <Select
             items={repeats.map((r) => ({ value: r, label: words.repeats[r] }))}
             value={repeat}
@@ -208,7 +209,7 @@ export function WhenField({
       </Field>
       {repeat !== "once" && (
         // Below each other where the form is narrow: a date with its time needs the width.
-        <div className="grid gap-x-2 gap-y-5 @sm/field-group:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-2 gap-y-5 @sm/field-group:grid-cols-2">
           {repeat === "every" ? (
             <Field>
               <FieldLabel htmlFor={`${uid}-from`}>{words.first}</FieldLabel>

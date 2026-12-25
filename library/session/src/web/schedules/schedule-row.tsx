@@ -37,7 +37,7 @@ import { taskTitle } from "./schedule-upsert";
 
 export function ScheduleRow({
   item,
-  here = false,
+  group,
   owner,
   busy,
   onToggle,
@@ -45,8 +45,12 @@ export function ScheduleRow({
   onDelete,
 }: {
   item: ScheduleItem;
-  /** Whether it is bound to the conversation on screen. */
-  here?: boolean;
+  /**
+   * The group it stands in beside a conversation: that conversation's own tasks, or its Agent's
+   * other ones, where only a task that goes to another conversation says where it goes. Without
+   * one (the Agent's own list) every task says it.
+   */
+  group?: "here" | "others";
   owner: boolean;
   busy: boolean;
   onToggle: () => void;
@@ -55,7 +59,7 @@ export function ScheduleRow({
 }) {
   const { locale } = useLocale();
   const navigate = useNavigate();
-  const elsewhere = here ? undefined : item.sessionId;
+  const elsewhere = group === "here" ? undefined : item.sessionId;
   const chat = useSessionTitle(elsewhere, useProject().currentProject?.projectId ?? null);
   // Where it goes when that isn't the chat on screen; undefined while that chat's name is read.
   const target =
@@ -116,7 +120,8 @@ export function ScheduleRow({
             {item.invalidReason ?? describeSchedule(item, locale)}
           </ItemDescription>
         </span>
-        {here || item.status === "invalid" ? null : target !== undefined ? (
+        {(group !== undefined && elsewhere === undefined) ||
+        item.status === "invalid" ? null : target !== undefined ? (
           <ItemDescription>{target}</ItemDescription>
         ) : (
           // The line has its room from the start, so the name moves nothing when it comes.

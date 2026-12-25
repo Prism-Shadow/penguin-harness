@@ -67,21 +67,35 @@ test("a task on days of the week: chosen in words, listed in the same words, kep
   await expect(page.getByText(/^每周一、周二、周四、周五 9:00 · 下次 /)).toBeVisible();
 });
 
-test("on a phone with the largest text every day of the week can be reached", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await provisionAndLogin(page.request, userFor("largeuser"), "password123");
-  await setAccountPrefs(page.request, { textSize: "xl" });
-  await page.goto(`${BASE}/agents/default_agent?tab=schedules`);
-  await page.getByRole("button", { name: "新建定时任务" }).click();
-  await page.getByRole("menuitem", { name: /^自己填写/ }).click();
-  const form = page.getByRole("dialog");
-  await form.getByRole("combobox", { name: "什么时候" }).click();
-  await page.getByRole("option", { name: "每周", exact: true }).click();
-  const days = form.locator('[data-slot="toggle-group-item"]');
-  await expect(days).toHaveCount(7);
-  const field = await form.getByLabel("做什么").boundingBox();
-  for (const day of await days.all()) {
-    const box = await day.boundingBox();
-    expect(box.x + box.width).toBeLessThanOrEqual(field.x + field.width + 1);
-  }
-});
+for (const textSize of ["m", "xl"])
+  test(`on a phone everything about when has its room, text size ${textSize}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await provisionAndLogin(page.request, userFor(`phoneform${textSize}`), "password123");
+    await setAccountPrefs(page.request, { textSize });
+    await page.goto(`${BASE}/agents/default_agent?tab=schedules`);
+    await page.getByRole("button", { name: "新建定时任务" }).click();
+    await page.getByRole("menuitem", { name: /^自己填写/ }).click();
+    const form = page.getByRole("dialog");
+    const choose = async (repeat) => {
+      await form.getByRole("combobox", { name: "什么时候" }).click();
+      await page.getByRole("option", { name: repeat, exact: true }).click();
+    };
+    await choose("每周");
+    const days = form.locator('[data-slot="toggle-group-item"]');
+    await expect(days).toHaveCount(7);
+    const field = await form.getByLabel("做什么").boundingBox();
+    for (const day of await days.all()) {
+      const box = await day.boundingBox();
+      expect(box.x + box.width).toBeLessThanOrEqual(field.x + field.width + 1);
+    }
+    // Nothing of the interval is cut: neither the number between its two buttons nor the unit.
+    await choose("每隔一段时间");
+    const cut = await form.evaluate((dialog) =>
+      [
+        ...dialog.querySelectorAll(
+          '[data-slot="number-input-group"], [data-slot="number-input-input"], [data-slot="select-value"]',
+        ),
+      ].map((part) => part.scrollWidth - part.clientWidth),
+    );
+    expect(Math.max(...cut)).toBeLessThanOrEqual(0);
+  });
