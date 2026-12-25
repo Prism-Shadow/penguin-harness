@@ -46,6 +46,15 @@ describe("initialFocusOutsideFooter", () => {
     expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("done")
   })
 
+  it("passes over a '?' for the first control, and starts on the window itself when that is all there is", () => {
+    const el = popup(`<h2>Defaults <button data-slot="info-popover-trigger" id="help">?</button></h2><p id="body"></p>
+      <div data-slot="dialog-footer"><button>Done</button></div>`)
+    el.tabIndex = -1
+    expect(initialFocusOutsideFooter(el)).toBe(el)
+    el.querySelector("#body")!.innerHTML = `<button id="first">Chat model</button>`
+    expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("first")
+  })
+
   it("skips getClientRects on nav and close buttons when a main control is visible", () => {
     let rectCalls = 0
     HTMLElement.prototype.getClientRects = function (this: HTMLElement) {

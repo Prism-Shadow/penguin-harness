@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/slider#api-reference
 ---
 
-{/* en: sha256:45e7c98dd240 */}
+{/* en: sha256:dfee3a4fa291 */}
 
 
 <ComponentPreview name="slider-demo" />
@@ -62,5 +62,11 @@ import { Slider } from "@prismshadow/penguin-kit"
 
 ## API 参考 \{#api-reference\}
 
-见 [Base UI Slider](https://base-ui.com/react/components/slider#api-reference) 文档。
+见 [Base UI Slider](https://base-ui.com/react/components/slider#api-reference) 文档。除其属性外，`Slider` 还有：
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `scrollsPage` | `boolean` | `false` | 手指可以在滑块上滚动页面。 |
+
+使用 `scrollsPage` 时，页面开始滚动前，按下的动作已经改了值。浏览器随后会发出 `pointercancel`：在这时把原来的值放回去。
 

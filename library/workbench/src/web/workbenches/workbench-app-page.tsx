@@ -22,7 +22,6 @@
  */
 import { useMemo, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
 import { AlertBanner, AlertDescription } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import {
@@ -43,6 +42,7 @@ import {
   useSafeMode,
   useEscapeLeaves,
   usePaletteActions,
+  type PaletteAction,
   useDocumentTitle,
   useWorkbenchPaletteActions,
 } from "@prismshadow/penguin-web/internal";

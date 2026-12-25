@@ -135,7 +135,12 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
-import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
+import {
+  SemanticIdDetails,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";
 
@@ -145,6 +150,7 @@ import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 
 import {
   EMPTY_ORG_DRAFT,
+  draftBudget,
   clearOrgDraft,
   hasContent,
   loadOrgDraft,
@@ -172,9 +178,6 @@ const DEFAULT_ORG_LANGUAGE: OrgLanguage = "en";
  * default when the field is left empty.
  */
 const DEFAULT_CEO_BUDGET_USD = 100;
-
-/** The error codes that are about the id the user typed; every other failure is the form's. */
-const ID_ERROR_CODES = new Set(["org_exists", "invalid_org_id"]);
 
 /** A typed field with its title, its "?", the line under it (a hint, or the error in its place). */
 function TextField({
@@ -445,13 +448,7 @@ function ModelField({
         <span className="flex flex-wrap items-baseline gap-x-2">
           {stale && <span className="text-xs text-muted-foreground">{S.company.modelStale}</span>}
           {/* The way back to the Project default, as the action that carries it out. */}
-          <Button
-            variant="link"
-            size="xs"
-            disabled={disabled}
-            onClick={() => onChange(null)}
-            className="h-auto px-0 text-xs text-muted-foreground hover:text-foreground"
-          >
+          <Button variant="link" size="xs" disabled={disabled} onClick={() => onChange(null)}>
             {S.company.modelClear}
           </Button>
         </span>
@@ -503,12 +500,16 @@ function WorkspaceField({
  * as long as the refresh takes, and the settled-list check that forgets deleted organizations
  * reads the same list.
  */
-export function useOrganizationCreated(): (detail: OrganizationDetail) => Promise<void> {
+export function useOrganizationCreated(): (
+  detail: OrganizationDetail,
+  away: boolean,
+) => Promise<void> {
   const navigate = useNavigate();
   const { reloadOrganizations, setCurrentOrg } = useCompany();
   return useCallback(
-    async (detail: OrganizationDetail) => {
+    async (detail: OrganizationDetail, away: boolean) => {
       await reloadOrganizations();
+      if (away) return;
       const target = orgCreatedTarget(detail);
       setCurrentOrg(target.key);
       navigate(target.path);
@@ -527,11 +528,15 @@ export function CreateOrganizationDialog({
   /** A proposal the dialog opens filled in with (the empty landing's cards); the id is still generated. */
   initial?: { name: string; mission: string };
   onClose: () => void;
-  onCreated: (detail: OrganizationDetail) => void;
+  /** `away`: the person closed the dialog before the answer came, so nobody goes there. */
+  onCreated: (detail: OrganizationDetail, away: boolean) => void;
 }) {
   const { projects, currentProject, reloadAgents } = useProject();
   const { user } = useAuth();
-  const { currency } = useTheme();
+  const { organizations } = useCompany();
+  const { currency: shownCurrency } = useTheme();
+  /** The form counts in the currency it was opened with: a number never changes its money. */
+  const [currency, setCurrency] = useState(shownCurrency);
   const [projectId, setProjectId] = useState("");
   const [orgId, setOrgId] = useState("");
   const [name, setName] = useState("");
@@ -539,13 +544,15 @@ export function CreateOrganizationDialog({
   const [modelRef, setModelRef] = useState<ModelRefDto | null>(null);
   const [workspace, setWorkspace] = useState("");
   const [ceoBudget, setCeoBudget] = useState(() => fromStoredUsd(DEFAULT_CEO_BUDGET_USD, currency));
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [idError, setIdError] = useState<string | undefined>(undefined);
   const [missionError, setMissionError] = useState<string | undefined>(undefined);
   const [budgetError, setBudgetError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<ReactNode>(null);
   /** A stored draft was put back into the fields: the notice above them says so and offers to drop it. */
   const [restored, setRestored] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const run = useCreateRun();
+  const { busy } = run;
   /** "Clear draft" awaiting confirmation: it empties every field and the stored draft. */
   const [confirmClear, setConfirmClear] = useState(false);
   const { models, error: modelsError } = useProjectModels(projectId, open);
@@ -566,9 +573,11 @@ export function CreateOrganizationDialog({
     setMission(draft.mission);
     setModelRef(draft.model);
     setWorkspace(draft.workspace);
+    setCurrency(shownCurrency);
     setCeoBudget(
-      draft.ceoBudget === "" ? fromStoredUsd(DEFAULT_CEO_BUDGET_USD, currency) : draft.ceoBudget,
+      draftBudget(draft, shownCurrency) ?? fromStoredUsd(DEFAULT_CEO_BUDGET_USD, shownCurrency),
     );
+    setNameError(undefined);
     setIdError(undefined);
     setMissionError(undefined);
     setBudgetError(undefined);
@@ -602,8 +611,16 @@ export function CreateOrganizationDialog({
   // Every edit is written straight through: the draft exists for the close nobody meant.
   useEffect(() => {
     if (!open || draftKey === null) return;
-    saveOrgDraft(draftKey, { orgId, name, mission, workspace, model: modelRef, ceoBudget });
-  }, [open, draftKey, orgId, name, mission, workspace, modelRef, ceoBudget]);
+    saveOrgDraft(draftKey, {
+      orgId,
+      name,
+      mission,
+      workspace,
+      model: modelRef,
+      ceoBudget,
+      currency,
+    });
+  }, [open, draftKey, orgId, name, mission, workspace, modelRef, ceoBudget, currency]);
 
   /** Whether there is anything in the form a "clear draft" would remove. */
   const draftContent = hasContent({
@@ -613,6 +630,7 @@ export function CreateOrganizationDialog({
     workspace,
     model: modelRef,
     ceoBudget,
+    currency,
   });
 
   const dropDraft = () => {
@@ -621,14 +639,24 @@ export function CreateOrganizationDialog({
     resetForm();
   };
 
+  const ids = useSemanticId({
+    typed: orgId,
+    name,
+    kind: "org",
+    taken: organizations.filter((o) => o.projectId === projectId).map((o) => o.orgId),
+  });
+
   const submit = async () => {
+    if (run.waiting) return;
     const id = orgId.trim();
     const budget = ceoBudget.trim();
     let bad = false;
-    if (!id) {
-      setIdError(S.company.orgIdRequired);
+    // The id is made from the name; a typed one is checked.
+    if (!id && !name.trim()) {
+      setNameError(S.company.nameRequired);
       bad = true;
-    } else if (!SEMANTIC_ID_PATTERN.test(id)) {
+    }
+    if (id && !SEMANTIC_ID_PATTERN.test(id)) {
       setIdError(S.company.orgIdHint);
       bad = true;
     }
@@ -646,34 +674,46 @@ export function CreateOrganizationDialog({
       return;
     }
     if (!projectId) return;
-    setBusy(true);
+    const current = run.start();
     setFormError(null);
     try {
       // An omitted budget is the server's own default (100 USD a month); what was typed is in
       // the reader's currency and goes out in USD, which is what the chart file holds.
       const ceoBudgetUsd = toStoredUsd(budget, currency);
-      const body: OrganizationCreateRequest = {
-        orgId: id,
+      const body: Omit<OrganizationCreateRequest, "orgId"> = {
         mission: mission.trim(),
         ...(name.trim() ? { name: name.trim() } : {}),
         ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
         ...(modelRef !== null ? { model: modelRef } : {}),
         ...(ceoBudgetUsd !== null ? { ceoBudget: ceoBudgetUsd } : {}),
       };
-      const detail = await api.createOrganization(projectId, body);
+      const detail = await ids.create(
+        (made) => api.createOrganization(projectId, { orgId: made, ...body }),
+        current,
+      );
       // The creation made the CEO's Agent, an employee from the start: the Agent list carries
       // every employment mark the shell shows, so it is read again.
       void reloadAgents().catch(() => undefined);
       // The draft did its job: what it held is now an organization.
       if (draftKey !== null) clearOrgDraft(draftKey);
       setRestored(false);
-      toast.success(S.company.createdOpeningCeo);
-      onCreated(detail);
+      // Opened again meanwhile, the form still holds what is an organization now.
+      if (current.left) resetForm();
+      toast.success(
+        current.left
+          ? S.semanticId.createdAnyway(name.trim() || detail.orgId)
+          : S.company.createdOpeningCeo,
+      );
+      onCreated(detail, current.left);
     } catch (e) {
-      if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) setIdError(apiErrorText(e));
+      if (current.left) {
+        sayNotCreated(name.trim() || ids.value, e, "an organization could not be created");
+        return;
+      }
+      if (ids.refusesTyped(e)) setIdError(apiErrorText(e));
       else setFormError(failureNode(e, { what: "an organization could not be created" }));
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
@@ -681,7 +721,7 @@ export function CreateOrganizationDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && !busy) onClose();
+        if (!next) run.leave(onClose, onClose);
       }}
     >
       <DialogContent className="sm:max-w-lg">
@@ -707,30 +747,16 @@ export function CreateOrganizationDialog({
                 onChange={setProjectId}
               />
             )}
-            {/* The name comes first and the id is derived from it: an id is the harder half to
-              invent, and naming the thing is where anyone starts anyway. */}
+            {/* The name is all the id takes: it is made from it, and stands folded away at the end. */}
             <TextField
               label={S.company.displayName}
-              optional
               value={name}
-              description={S.company.displayNameHint}
+              error={nameError}
               autoFocus
               disabled={busy}
-              onChange={setName}
-            />
-            <SemanticIdField
-              projectId={projectId}
-              kind="org"
-              label={S.company.orgId}
-              hint={S.company.orgIdHint}
-              info={S.company.orgIdInfo}
-              value={orgId}
-              source={name.trim() || mission}
-              error={idError}
-              disabled={busy}
-              onChange={(id) => {
-                setOrgId(id);
-                setIdError(undefined);
+              onChange={(text) => {
+                setName(text);
+                setNameError(undefined);
               }}
             />
             <TextField
@@ -768,6 +794,23 @@ export function CreateOrganizationDialog({
                 setBudgetError(undefined);
               }}
             />
+            <SemanticIdDetails
+              projectId={projectId}
+              kind="org"
+              label={S.company.orgId}
+              hint={S.company.orgIdHint}
+              info={S.company.orgIdInfo}
+              value={orgId}
+              made={ids.value}
+              restored={restored && orgId !== ""}
+              source={name.trim() || mission}
+              error={idError}
+              disabled={busy}
+              onChange={(id) => {
+                setOrgId(id);
+                setIdError(undefined);
+              }}
+            />
             {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
           </FieldGroup>
         </DialogBody>
@@ -784,12 +827,12 @@ export function CreateOrganizationDialog({
               {S.company.clearDraft}
             </Button>
           )}
-          <Button variant="outline" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={() => run.leave(onClose, onClose)}>
             {S.common.cancel}
           </Button>
-          <Button disabled={busy} onClick={() => void submit()}>
-            {busy && <Spinner />}
-            {busy ? S.company.creating : S.common.create}
+          <Button disabled={run.waiting} onClick={() => void submit()}>
+            {run.waiting && <Spinner />}
+            {run.waiting ? S.company.creating : S.common.create}
           </Button>
         </DialogFooter>
         <ConfirmDialog

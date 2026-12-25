@@ -1,0 +1,82 @@
+---
+title: List Detail
+description: A list of places and the chosen one beside it, or one of the two on a narrow page.
+descriptionZh: "左边是列表，右边是选中的一项；页面窄时一次只显示其中一个。"
+base: base
+component: true
+---
+
+<ComponentPreview name="list-detail-demo" previewClassName="h-80" />
+
+Use it for one page about several things of one kind, such as providers and their models. Pages of the app go in the [Sidebar](/docs/components/sidebar).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import * as React from "react"
+import {
+  ListDetail,
+  ListDetailBack,
+  ListDetailContent,
+  ListDetailList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* Choosing a row also calls setOpen(true). */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
+```
+
+## Composition
+
+```text
+ListDetail
+├── ListDetailList
+│   └── SidebarMenu
+└── ListDetailContent
+    └── ListDetailBack
+```
+
+The two columns depend on the component’s own width, not the window’s. From 32rem they stand side by side, and the list stays in view while the page scrolls.
+
+Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.
+
+## API Reference
+
+### ListDetail
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `open` | `boolean` | `false` | On a narrow page, shows the detail instead of the list. |
+| `onOpenChange` | `(open: boolean) => void` | | Called with `false` when `ListDetailBack` is pressed. |
+
+Set `open` whenever a person chooses a row, also on a wide page, and at the start if the page remembers their choice. When the page gets narrow, what they opened stays, and only without a choice does the list show.
+
+### ListDetailList
+
+A `nav`, 13rem wide beside the detail, or 10rem when the component is narrower than 40rem. Name it with `aria-label`. Its rows are a [SidebarMenu](/docs/components/sidebar).
+
+### ListDetailContent
+
+The chosen item, in the rest of the width.
+
+### ListDetailBack
+
+A ghost [Button](/docs/components/button) with a chevron, on a narrow page only. Its words name the list.

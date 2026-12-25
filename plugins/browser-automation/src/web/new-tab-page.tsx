@@ -12,30 +12,15 @@
  * never a letter of its name; the name is beside it and the address in the button's tooltip.
  */
 import { useState } from "react";
+import type { LucideIcon } from "lucide-react";
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { siteIconUrl } from "./api";
 import { S } from "./strings";
 
 /** The site's icon from this server, or its glyph when the icon does not load. */
-function SiteIcon({ id, glyph }: { id: string; glyph: string }) {
+function SiteIcon({ id, glyph: Glyph }: { id: string; glyph: LucideIcon }) {
   const [failed, setFailed] = useState(false);
-  if (failed) {
-    return (
-      <svg
-        data-site-glyph=""
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.75}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-        className="text-muted-foreground"
-      >
-        <path d={glyph} />
-      </svg>
-    );
-  }
+  if (failed) return <Glyph data-site-glyph="" aria-hidden className="text-muted-foreground" />;
   return (
     <span
       aria-hidden

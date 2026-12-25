@@ -59,6 +59,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
   await openCreateDialog(page);
 
   const idField = page.getByRole("textbox", { name: /^Agent id/ });
+  await page.getByRole("button", { name: "详细", exact: true }).click();
   await expect(idField).toBeVisible();
   await idField.fill("seeded_agent");
 
@@ -126,6 +127,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
   // —— Creating without picking anything leaves a plain Agent ——
   await page.goto(`${BASE}/agents`);
   await openCreateDialog(page);
+  await page.getByRole("button", { name: "详细", exact: true }).click();
   await page.getByRole("textbox", { name: /^Agent id/ }).fill("plain_agent");
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await page.waitForURL(/\/agents\/plain_agent$/);

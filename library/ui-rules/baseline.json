@@ -216,8 +216,18 @@
         "animation: browser-agent-cursor-press 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;"
       ]
     },
-    "plugins/use-bento-slides/workbenches/slides/ui/deck-files.css fixed-font": {
-      "a slide in miniature, in the slide's own face": ["font-family: system-ui, sans-serif;"]
+    "plugins/use-bento-slides/workbenches/slides/ui/editor-look.ts fixed-font": {
+      "the font is the page's own, read at this moment for the frame": [
+        "css: `:root:root[data-theme] { ${colors} } ${FRAME} { font-family: ${page.fontFamily}; } ${LAYOUT}`,"
+      ]
+    },
+    "plugins/use-bento-slides/workbenches/slides/ui/slide-picture.tsx fixed-color": {
+      "the ink Bento gives a text without one; a deck keeps its own colours": [
+        "color: item.color ?? cover.theme?.color ?? \"#222222\","
+      ],
+      "the paper Bento gives a slide without one": [
+        "backgroundColor: cover.slide.background ?? cover.theme?.background ?? \"#FFFFFF\","
+      ]
     }
   }
 }

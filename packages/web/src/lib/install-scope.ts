@@ -601,12 +601,6 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
-    key: "penguin.tokenDanceBannerDismissed",
-    scope: "browser",
-    why: "That the models page's TokenDance banner was dismissed in this browser; it names nothing on the server, and a wipe is not a request to show it again.",
-  },
-  {
-    kind: "exact",
     key: "penguin.hostNoticeDismissed",
     scope: "browser",
     why: "The desktop shell's notices closed in this browser, keyed by host command and the notice's words; they describe the machine, not a data root, and a wipe is not a request to show them again.",
@@ -649,9 +643,9 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
-    key: "penguin.modelsExpandedGroups.",
+    key: "penguin.modelsProvider.",
     scope: "install",
-    why: "Expanded provider groups of a Project's model table; includes user-defined group names that live in that Project's config.",
+    why: "The provider last open on a Project's Models page; may be a user-defined group's name, which lives in that Project's config.",
   },
   {
     kind: "family",

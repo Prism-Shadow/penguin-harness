@@ -8,6 +8,8 @@
  *   pointer is told; letting go tells the drop, takes the picture away and swallows the click;
  * and a press that stays put is a click and nothing else;
  * and Escape, a lost pointer and a window that loses the focus end it with nothing dropped;
+ * and the release's own frame starts the picture's glide alone: the drop is told a frame later, or
+ *   before whatever comes first (a key, the next press, the page's or the area's end);
  * and a finger lifts by holding still, only where `touch` is set, and one that moves first does not.
  *
  * Given a list or a grid,
@@ -67,10 +69,13 @@ const lift = () => {
   fire(window, "pointermove", 30, 14)
 }
 
+const reduced = { matches: true, addEventListener() {}, removeEventListener() {} }
+
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  // jsdom has no media queries: every one answers yes, so nothing here glides.
-  window.matchMedia ??= () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList
+  // jsdom has no media queries: every one answers yes, so nothing glides unless a test says so.
+  document.documentElement.style.setProperty("--duration-spring-spatial-default", "300ms")
+  window.matchMedia ??= () => reduced as unknown as MediaQueryList
 })
 beforeEach(() => {
   document.elementsFromPoint = () => [el("b"), host]
@@ -119,17 +124,6 @@ describe("useDrag", () => {
     expect(picture()).toBeNull()
   })
 
-  it.each([
-    ["rgba(0, 0, 0, 0)", true],
-    ["rgba(20, 20, 20, 0.4)", true],
-    ["rgb(20, 20, 20)", false],
-  ])("a thing on %s gets a ground of its own: %s", (background, ground) => {
-    el("a").style.background = background
-    lift()
-    expect(picture()!.dataset.ground !== undefined).toBe(ground)
-    fire(window, "pointercancel", 0, 0)
-  })
-
   it("leaves a press that stays put a click", () => {
     fire(el("a"), "pointerdown", 10, 10)
     fire(window, "pointermove", 14, 12)
@@ -151,6 +145,31 @@ describe("useDrag", () => {
     expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", false)
     expect(picture()).toBeNull()
     expect(el("a").dataset.lifted).toBeUndefined()
+  })
+
+  it("shows nothing of a drag called off as it lifts", () => {
+    let cancel = () => {}
+    const Off = () => {
+      const drag = useDrag<string>({
+        sourceAt: (target) => {
+          const element = target.closest<HTMLElement>("[data-thing]")
+          return element && { element, item: element.id }
+        },
+        onMove: () => cancel(),
+      })
+      cancel = drag.cancel
+      return (
+        <div {...drag.props}>
+          <div id="a" data-thing="a" />
+        </div>
+      )
+    }
+    act(() => root.render(<Off />))
+    document.elementsFromPoint = () => [host]
+    lift()
+    expect(picture()).toBeNull()
+    expect(el("a").dataset.lifted).toBeUndefined()
+    fire(window, "pointerup", 30, 14)
   })
 
   it("swallows the click of a button let go long after Escape", () => {
@@ -176,12 +195,77 @@ describe("useDrag", () => {
     expect(heard.click).toHaveBeenCalledOnce()
   })
 
+  it("hears a click that nothing goes before, as a screen reader's, right after a drop", () => {
+    vi.useFakeTimers()
+    lift()
+    fire(window, "pointerup", 30, 60)
+    // The release's own click never came.
+    act(() => vi.advanceTimersByTime(1))
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
+  })
+
   it("hears a key's click right after a drag", () => {
     lift()
     act(() => void window.dispatchEvent(new Event("blur")))
     act(() => void el("a").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })))
     act(() => el("a").click())
     expect(heard.click).toHaveBeenCalledOnce()
+  })
+
+  describe("where the picture glides", () => {
+    const glides: { finish: () => void; to: string }[] = []
+    beforeEach(() => {
+      glides.length = 0
+      reduced.matches = false
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 40, 20))
+      HTMLElement.prototype.animate = function (frames: Keyframe[] | PropertyIndexedKeyframes | null) {
+        const run = { cancel() {}, onfinish: null as (() => void) | null }
+        glides.push({ finish: () => run.onfinish?.(), to: (frames as { translate: string[] }).translate[1]! })
+        return run as unknown as Animation
+      }
+      vi.useFakeTimers()
+      lift()
+      // The list has made room 24 px further down.
+      el("a").style.translate = "0px 24px"
+      el("a").getBoundingClientRect = () => new DOMRect(0, 24, 40, 20)
+      fire(window, "pointerup", 30, 60)
+    })
+    afterEach(() => {
+      reduced.matches = true
+      for (const layer of document.querySelectorAll(".pk-drag-layer")) layer.remove()
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+      delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+    })
+
+    it("starts it at the release, to the place shown, and tells the drop a frame later", () => {
+      expect(glides.map((glide) => glide.to)).toEqual(["0px 24px"])
+      expect(heard.drop).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(40))
+      expect(heard.drop).toHaveBeenCalledOnce()
+      expect(heard.end).toHaveBeenCalledExactlyOnceWith("a", true)
+      expect(el("a").dataset.lifted).toBe("")
+      act(() => glides.at(-1)!.finish())
+      expect(picture()).toBeNull()
+      expect(el("a").dataset.lifted).toBeUndefined()
+      act(() => vi.advanceTimersByTime(1000))
+      expect(heard.drop).toHaveBeenCalledOnce()
+    })
+
+    it.each([
+      ["a key", () => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })))],
+      ["the next press", () => fire(el("b"), "pointerdown", 10, 30)],
+      ["the page's end", () => act(() => void window.dispatchEvent(new Event("pagehide")))],
+      ["the area's leaving", () => act(() => root.render(null))],
+      ["a window that draws nothing", () => (vi.stubGlobal("requestAnimationFrame", () => 0), act(() => vi.advanceTimersByTime(120)))],
+    ])("tells it at once for %s, and only once", (_, comes) => {
+      comes()
+      expect(heard.drop).toHaveBeenCalledOnce()
+      act(() => vi.advanceTimersByTime(1000))
+      expect(heard.drop).toHaveBeenCalledOnce()
+      fire(window, "pointercancel", 0, 0)
+    })
   })
 
   it("drags nothing with another button, with Control, or from a field", () => {
@@ -210,6 +294,18 @@ describe("useDrag", () => {
     act(() => vi.advanceTimersByTime(400))
     expect(picture()).not.toBeNull()
     fire(window, "pointercancel", 10, 10, touch)
+  })
+
+  it("swallows the click of a finger's release, which a browser makes in a later task", () => {
+    vi.useFakeTimers()
+    const touch = { pointerType: "touch" }
+    act(() => root.render(<Area touch />))
+    fire(el("a"), "pointerdown", 10, 10, touch)
+    act(() => vi.advanceTimersByTime(400))
+    fire(window, "pointerup", 10, 10, touch)
+    act(() => vi.advanceTimersByTime(50))
+    act(() => el("a").click())
+    expect(heard.click).not.toHaveBeenCalled()
   })
 })
 

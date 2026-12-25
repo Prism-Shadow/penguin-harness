@@ -21,6 +21,7 @@
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
+export { A2uiActionsProvider, type A2uiActions } from "./reply-cards/actions";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {
   LAUNCHER_HIDDEN_KEY,
@@ -60,6 +61,7 @@ export * from "./lib/defer-after-paint";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
+export * from "./lib/report";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/arrived";
@@ -73,9 +75,8 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
-export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
-export { OpenOnly, useSidebarFolded } from "./web-app/sidebar/fold-row";
+export { useSidebarFolded } from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -89,10 +90,10 @@ export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
+export * from "./lib/pinyin";
 export * from "./lib/semantic-id";
 export * from "./lib/sidebar-contributions";
 export * from "./lib/skill-use";
-export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
@@ -225,6 +226,7 @@ export {
   splitAttachments,
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
+export * from "./lib/brand-logo-image";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
@@ -263,7 +265,7 @@ export {
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
-  ImageQuality,
+  IntakeContext,
   IntakeRefusal,
   TrayFile,
   TrayImage,
@@ -299,7 +301,6 @@ export {
   DRAFTS_GROUP_KEY,
   DRAG_POINTER_QUERY,
   GROUP_DRAG_MIME,
-  NEW_CHAT_ICON,
   SESSION_DRAG_MIME,
   collapsedGroupsKey,
   isGroupDrag,
@@ -341,7 +342,6 @@ export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {
   BUILTIN_PRESETS,
-  PERMISSION_LEVEL_GLYPH,
   PERMISSION_LEVEL_TONE,
   UNCONFINED,
   approvalModePick,
@@ -481,6 +481,7 @@ export {
   tryShellNotice,
 } from "./lib/completion-notice";
 export * from "./lib/send-shortcut-pref";
+export * from "./lib/sending-prefs";
 export * from "./lib/reader-find";
 export * from "./lib/settings-request";
 export * from "./lib/settings-categories";

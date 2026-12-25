@@ -80,12 +80,26 @@ export const en: Strings = {
     none: "No model available",
     missing: "Where it says “No model available”, connect a provider that offers one first.",
     missingAction: "Go to Models",
+    nothing: "Connect a provider, then choose here",
+    choose: "Choose a model",
+    /** Under a default nothing is chosen for: what doesn't work until it is. By binding key. */
+    without: {
+      t2t: "Tools can’t have a model write text yet",
+      t2i: "Can’t make pictures yet",
+      vision: "Models without vision can’t read pictures yet",
+      t2v: "Can’t make videos yet",
+      s2t: "Can’t turn speech into text yet",
+      t2s: "Can’t read text aloud yet",
+      search: "Can’t search the web yet",
+      fetch: "Can’t read web pages yet",
+    } as Record<string, string | undefined>,
+    withoutTool: (tool: string): string => `${tool} can’t be used yet`,
+    paneHintMember: "Only the Project’s owner can change these",
     done: "Done",
     followsDefault: (model: string) => `Follows the default chat model (${model})`,
     followDefault: "Follow the default chat model",
     guideTitle: "Connect a model provider first",
-    guideBody:
-      "This Project has no model it can use yet: no chat model has an API key. Connect a provider, or add a key on the Models page, then choose the default models.",
+    guideBody: "This Project has no model it can use yet. Connect one to start chatting.",
     tokendance: "One wallet for many providers' models, no keys to type",
     penguinGo: "PenguinHarness's own model service",
     connect: "Connect",
@@ -791,7 +805,7 @@ export const en: Strings = {
       status: "Status",
     },
     hints: {
-      nickname: "The name the sidebar and chats show; blank shows your username.",
+      nickname: "Shown in the sidebar and chats; blank shows your username.",
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
       language: "The interface's language; Follow system uses your browser's or system's.",
@@ -2280,15 +2294,15 @@ export const en: Strings = {
    * an Agent's, an organization's and a channel's.
    */
   semanticId: {
-    /**
-     * The id field's generate button — its label says who proposes the id, its tooltip says
-     * what the proposal is derived from — and the clause the hint appends for it. The clause
-     * carries its own leading separator: what joins two clauses is punctuation, and
-     * punctuation belongs to the language.
-     */
+    /** The fold a create dialog keeps the id in: left empty, the id is made from the name. */
+    details: "Details",
+    /** Said when the dialog was closed while the request ran, and the thing was created all the same. */
+    createdAnyway: (name: string): string => `“${name}” was created`,
+    /** Said when it failed after the dialog was closed. */
+    notCreated: (name: string, reason: string): string => `“${name}” was not created: ${reason}`,
+    /** The button beside the box: who proposes the id; its tooltip says from what. */
     generateIdLabel: "Generate with AI",
     generateId: "Generate an id from the name",
-    idGenerateHint: "; you can also generate one from the display name",
     /** What the field says about the id a proposal just filled in (see id-suggest-notice.ts). */
     idSuggest: {
       /** Under an id transliterated from the name: quiet, because nothing went wrong. */
@@ -2425,10 +2439,7 @@ export const en: Strings = {
     idPrefixHint:
       "The id is prefixed with your username and a hyphen; append lowercase letters, digits or underscores; cannot be changed later",
     displayName: "Display name",
-    /** Create dialog only: leaving the name empty falls back to the id. In Project settings the saved name cannot be blanked. */
-    displayNameHint: "Leave empty to use the Project id as the name",
-    /** Under an empty id, after Create. */
-    idRequired: "Enter an id, or generate one from the display name.",
+    nameRequired: "Enter a name for the Project.",
     settings: "Project settings",
     settingsTitle: "Project settings",
     members: "Members",
@@ -2461,10 +2472,10 @@ export const en: Strings = {
     /** Security-policy page (Project settings): disclosed by the "?" beside the tab heading. */
     commandPolicyInfo:
       "The command text is normalized for whitespace and quoting, then matched against each enabled rule's regular expression. A hit on a Deny rule is refused outright and a hit on an Ask rule waits for a person's go-ahead, whatever the approval mode allows; a Deny hit wins over an Ask hit. It is an accident guardrail: a command assembled at run time is not covered.",
-    commandPolicyEnable: "Enable policy",
-    /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
+    commandPolicyEnable: "Stop risky commands first",
+    /** Off unless the Project's config turns it on: what it does, under its name. */
     commandPolicyEnableInfo:
-      "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+      "Commands that delete folders, format disks or force-push wait for your OK or are refused, whatever the approval mode.",
     /** Keys of the tab's block in the Project's config file that this version does not know. */
     configUnknownKeys: (keys: readonly string[]): string =>
       `The Project's config file has settings this version does not know, so they have no effect: ${keys.join(", ")}. Saving removes them.`,
@@ -2475,17 +2486,39 @@ export const en: Strings = {
       `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
     commandPolicyRulesNoPattern: (names: readonly string[]): string =>
       `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
+    /** The rules' cards: the person's own, then the factory ones by subject. */
+    commandPolicyOwnRules: "Your rules",
+    commandPolicyGroups: {
+      files: "Files and disks",
+      publish: "Pushing and publishing",
+      windows: "Windows",
+    },
+    /** Each factory rule, by its name in the Project's config, as the commands it holds. */
+    commandPolicySentences: {
+      "rm-recursive-force": "Force-delete a folder",
+      mkfs: "Format a disk",
+      "dd-to-block-device": "Write straight to a disk with dd",
+      "overwrite-block-device": "Send output straight to a disk",
+      "fork-bomb": "Commands that copy themselves until the system hangs",
+      "git-push-force": "Force-push, which rewrites shared history",
+      "git-push-default-branch": "Push to main or master",
+      "gh-pr-merge-close": "Merge or close a pull request",
+      "gh-release": "Create, edit or delete a GitHub release",
+      "package-publish": "Publish an npm package",
+      "windows-recursive-delete": "Force-delete a folder",
+      "windows-format-volume": "Format a volume",
+      "windows-disk-overwrite": "Overwrite or clear a whole disk",
+      "windows-fork-bomb": "Commands that copy themselves until the system hangs",
+    } as Readonly<Record<string, string>>,
+    commandPolicyDeleteRule: "Delete rule",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
     commandPolicyRestoreConfirm:
       "Restore the default rules? Every rule in the list, custom ones included, is replaced once you save.",
     commandPolicyAddRule: "Add rule",
-    commandPolicyEditRule: "Edit",
     commandPolicyApplyRule: "Apply",
     commandPolicyEmpty: "No rules.",
-    commandPolicyOn: "Enabled",
-    commandPolicyOff: "Disabled",
     commandPolicyRuleName: "Name",
     commandPolicyRulePattern: "Regular expression",
     /** Under an empty rule field, after Apply. */
@@ -2495,26 +2528,17 @@ export const en: Strings = {
     commandPolicyRuleAction: "On a match",
     commandPolicyActionDeny: "Deny",
     commandPolicyActionAsk: "Ask",
-    commandPolicyAskPill: "Asks first",
-    commandPolicyAskPillHint:
-      "A matching command runs only after a person allows it, whatever the approval mode.",
     commandPolicyInvalidPattern: "Invalid regular expression",
-    /** The rule table's column titles where the editor's field labels would not fit. */
-    commandPolicyColPattern: "Pattern",
-    commandPolicyColEnabled: "Enabled",
     commandPolicyRuleSwitch: (name: string) => `Enable rule ${name}`,
     commandPolicyEditRuleNamed: (name: string) => `Edit rule ${name}`,
-    commandPolicyDeleteRuleNamed: (name: string) => `Delete rule ${name}`,
     /** Save refused because the server cannot compile one rule's pattern; `reason` is the engine's own words. */
     commandPolicyPatternRejected: (name: string, reason: string) =>
-      `Rule ${name}'s regular expression does not compile on the server (${reason}); its page is shown.`,
+      `Rule ${name}'s regular expression does not compile on the server (${reason}).`,
     commandPolicyPatternRejectedHint: (reason: string) =>
       `The server cannot compile this rule's regular expression: ${reason}. Edit or delete it, then save.`,
     /** A stored rule the server cannot compile: matching skips it. `reason` is the engine's own words. */
     commandPolicyRuleSkipped: (reason: string) =>
       `This server cannot compile this rule's regular expression (${reason}), so matching skips it and it blocks nothing. Edit or delete it.`,
-    /** The row mark beside such a rule's name, as read aloud. */
-    commandPolicyPatternMark: "Pattern does not compile",
     deleteProject: "Delete Project",
     deleteConfirm:
       "Delete this Project? Its directory will be removed recursively and cannot be recovered.",
@@ -2575,11 +2599,7 @@ export const en: Strings = {
     id: "Agent ID",
     idHint:
       "2–64 chars: a lowercase letter first, then lowercase letters, digits or _; can’t be changed",
-    /** Under an empty id, after Create. */
-    idRequired: "Enter an ID, or generate one from the name.",
-    /** The id field's generation clause: none, since the Generate button beside the box says it. */
-    idGenerateHint: "",
-    nameHint: "Leave empty to use the Agent ID as the name",
+    nameRequired: "Enter a name for the Agent.",
     description: "Description",
     createPlugins: "Plugins",
     createPluginsPlaceholder: "No plugins selected",
@@ -2662,24 +2682,21 @@ export const en: Strings = {
     notFoundTitle: "Agent not found",
     openFailedTitle: "Couldn’t open this Agent",
     tabOverview: "Overview",
-    tabPrompt: "System Prompt",
+    tabPrompt: "Instructions",
     tabMemory: "Memory",
     tabRuntime: "Runtime",
     tabTools: "Tools",
     tabPlugins: "Plugins",
-    tabVault: "Vault",
+    tabVault: "Keys",
     tabSchedules: "Schedules",
     /** The Schedules tab's list: a task's on/off switch and row menu, named with the task, and its last run. */
     scheduleSwitch: (name: string): string => `Run ${name} on schedule`,
     scheduleRowActions: (name: string): string => `More actions for ${name}`,
     scheduleLastFired: (when: string): string => `Last fired ${when}`,
     tabApi: "API",
-    stateDir: "State path",
-    copyStateDir: "Copy State path",
     agentsMd: "AGENTS.md",
     systemPrompt: "System prompt",
     placeholdersTitle: "Available placeholders (click to insert)",
-    insertPlaceholder: "Insert at the system prompt cursor",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} etc.) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
@@ -2764,10 +2781,7 @@ export const en: Strings = {
       `After deleting ${name}, this Agent can no longer use it. New conversations apply the change immediately; existing conversations apply it when their context is next rebuilt. Other unsaved settings are not submitted.`,
     toolPermission: "Permission",
     permissionReadLabel: "Read-only",
-    permissionReadDescription: "Only reads. Auto-approved when the approval mode is read-only.",
     permissionReadWriteLabel: "Read & write",
-    permissionReadWriteDescription:
-      "Can modify things. Needs manual confirmation when the approval mode is read-only.",
     toolTimeout: "Timeout (ms)",
     toolMaxOutput: "Max output (chars)",
     toolDefaultValue: (value: number): string => `Default ${value}`,
@@ -2776,8 +2790,7 @@ export const en: Strings = {
     callDescriptionHint:
       "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
-    mcpDesc:
-      "Connect external MCP Servers: their tools join this Agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
+    mcpDesc: "Their tools join this Agent's as mcp__<name>__<tool>.",
     mcpEmpty: "No MCP Servers configured yet",
     mcpAdd: "Add MCP Server",
     mcpEditTitle: "Edit MCP Server",
@@ -2860,6 +2873,89 @@ export const en: Strings = {
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
+    /** The Agent's own page: a row a part, each with how it stands. */
+    home: {
+      edit: "Edit profile",
+      updateTitle: "New default configuration",
+      updateHint: (from: string | null, to: string): string =>
+        `From ${from ?? "a very early version"} to ${to}. What you changed stays as it is.`,
+      update: "Update",
+      updated: "Default configuration updated",
+      keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
+      /** The Instructions row: how much its AGENTS.md says. */
+      instructionsHint: (lines: number): string =>
+        lines === 0
+          ? "AGENTS.md is empty"
+          : `AGENTS.md, ${lines} ${lines === 1 ? "line" : "lines"}`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} built-in${mcp > 0 ? `, ${mcp} MCP` : ""}`,
+      pluginsHint: (p: number | undefined, s: number, h: number, w: number, u: number): string =>
+        [
+          !p ? "" : `${p} ${p === 1 ? "plugin" : "plugins"}`,
+          s > 0 ? `${s} ${s === 1 ? "Skill" : "Skills"}` : "",
+          h > 0 ? `${h} ${h === 1 ? "hook package" : "hook packages"}` : "",
+          w > 0 ? `${w} ${w === 1 ? "workbench" : "workbenches"}` : "",
+          u > 0 ? `${u} ${u === 1 ? "update" : "updates"}` : "",
+        ]
+          .filter(Boolean)
+          .join(", ") || (p === undefined ? "" : "None"),
+      appsHint: (n: number): string => `${n} ${n === 1 ? "system app" : "system apps"}`,
+      /** The two rows in a card too narrow for the whole of it. */
+      pluginsShort: (p: number, u: number): string =>
+        `${p} ${p === 1 ? "plugin" : "plugins"}${u > 0 ? `, ${u} ${u === 1 ? "update" : "updates"}` : ""}`,
+      turnsShort: (turns: number | undefined): string =>
+        turns === undefined || turns < 0 ? "No turn limit" : `Up to ${turns} turns`,
+      limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
+        [
+          thinking ? `Thinking level ${thinking}` : "",
+          turns === undefined || turns < 0 ? "no turn limit" : `up to ${turns} turns a task`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      off: "Off",
+      keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      schedulesHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      on: "On",
+      allConversations: "All conversations",
+      moreConversations: "Show more",
+      conversations: "Conversations",
+      noConversations: "No conversations yet",
+      cost: "Cost",
+      costHint: (days: number, n: number): string => `${n} requests in the last ${days} days`,
+      advancedHolds: "Author, export, restore",
+      authorHint: "The Agent list can group by author",
+      exportTitle: (v: number): string => `Export this Agent (version ${v})`,
+      exportHint: "One zip that can be imported elsewhere",
+      replaceTitle: "Replace from a file",
+      replaceHint: "Conversations, keys and API keys stay; a backup is made first",
+      replace: "Choose file…",
+      folder: "Folder",
+      copyFolder: "Copy path",
+      copyId: "Copy id",
+      toolsFootnote:
+        "With the approval mode “Read-only”, a read-only tool runs at once and a read-write one asks first.",
+      builtinTools: "Built-in tools",
+      noTools: "No built-in tools",
+      toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
+        [
+          ms === undefined ? "" : ms < 0 ? "No time limit" : `Up to ${ms / 1000} s`,
+          max === undefined ? "" : max < 0 ? "any output" : `up to ${max} characters of output`,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined,
+      toolEdit: "Limits and description…",
+      task: "Each task",
+      agentsMdLabel: "How this Agent should work",
+      systemPromptLabel:
+        "The template the model gets; placeholders are filled when a conversation starts",
+      systemPromptHolds: "The template and its placeholders",
+      placeholders: "Placeholders",
+      reset: "Restore the default configuration",
+      resetHint:
+        "Prompts, tools, runtime and MCP servers go back to the defaults. This can’t be undone",
+      resetAction: "Restore…",
+    },
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
     newAgent: "New Agent",
@@ -2901,8 +2997,6 @@ export const en: Strings = {
       `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"} removed`,
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
-    stateTitle: "Agent State",
-    stateVersion: "Agent State version",
     transferDesc:
       "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
@@ -2970,21 +3064,15 @@ export const en: Strings = {
     resetConfigConfirmBody:
       "This overwrites the Agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
     resetConfigDone: "Configuration restored to the current defaults",
-    kernelTitle: "Kernel",
-    kernelLegacy: "predates kernel versioning",
     kernelOutdatedHint: "New default configuration",
-    kernelUpToDate: "Up to date",
-    kernelUpdateTitle: "Update kernel",
-    kernelCurrent: "current",
-    kernelLatest: "latest",
-    kernelUpdateAction: "Update kernel",
+    kernelUpdateTitle: "Update the default configuration",
+    kernelUpdateAction: "Update",
     kernelUpdateConfirmBody:
-      "Settings tabs you have not customized will be updated to the current built-in defaults; a tab you have edited stays unchanged in full and is listed in the result. Name, description, author, the State version and MCP servers are unaffected. Continue?",
+      "The parts you haven’t changed move to the current defaults. The parts you changed stay as they are and are listed in the result. Name, description, author, version and MCP servers are not affected.",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `Kernel updated to ${version}; ${advanced} tab(s) now follow the new defaults`
-        : `Kernel updated to ${version}; every tab was already current or kept as customized`,
-    kernelUpdateKeptIntro: "Kept whole because customized:",
+        ? `Default configuration updated to ${version}; ${advanced} part(s) changed`
+        : `Default configuration updated to ${version}; every part was current or kept as you changed it`,
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
@@ -3065,31 +3153,68 @@ export const en: Strings = {
   models: {
     title: "Models",
     addCustom: "Add custom model",
+    /** The list's first entry: which models are used where none is named. */
+    defaultsEntry: "Used by default",
+    usableNow: "Ready to use",
+    notConnectedYet: "Not connected yet",
+    /** The way back to the list, on a narrow page. */
+    allProviders: "All providers",
+    allMatches: "All results",
+    /** The table's columns. */
+    columns: {
+      model: "Model",
+      abilities: "Abilities",
+      context: "Context",
+      used: "Tokens used",
+      speed: "Speed",
+      input: "Input",
+    },
+    perMillion: "per 1M Tokens",
+    priceUnknown: "Price unknown",
+    /** The provider's key by its mask, under its name. */
+    keyLine: (mask: string, from?: string): string =>
+      `API key ${mask}${from === undefined ? "" : `, ${from}`}`,
+    noKeyNeeded: "No key needed",
+    keysPerModel: "Keys are set on its models",
+    /** A row whose key is its own, not its provider's. */
+    ownKey: "Own key",
+    account: (label: string): string => `${label} account`,
+    signInAction: "Sign in",
+    signInHint: "Signing in fetches the key",
+    apiKeyRequired: "Enter an API key.",
+    connectedNow: (label: string): string => `Connected ${label}`,
+    ownAddress: "Endpoint",
+    ownAddressHint: "The address of your own service, and its key if it needs one",
+    ownAddressAction: "Set address",
+    addProvider: "Add provider",
+    addProviderForm: "Enter address and key",
+    addProviderFormHint: "Reads the model list from the endpoint; import the ones you pick",
+    addProviderNames: "Add models one by one",
+    addProviderNamesHint: "Name it, then fill in each model",
+    addProviderAi: "Let AI add it",
+    addProviderAiHint: "Give it a web page, or say it in a sentence",
+    addPresets: "Add built-in models",
+    balanceAsk: "Check balance",
     addToGroup: "Add model",
-    editTitle: "Model settings",
     addTitle: "Add model",
     addProtocolHintPinned: (protocol: string): string =>
-      `Models in this group always use the ${protocol} protocol; set the base URL to your own server`,
+      `Models in this provider always use the ${protocol} protocol; set the base URL to your own server`,
     addProtocolHintInherit: (protocol: string): string =>
-      `Models in this group use the ${protocol} protocol; leave the base URL, API key and protocol empty to follow the group`,
+      `Models in this provider use the ${protocol} protocol; leave the base URL, API key and protocol empty to follow the provider`,
     autoRouteNone:
-      "A vendor group routes a model by the vendor prefix its ID begins with (gpt-, claude-, gemini-, glm-, kimi-, deepseek-, minimax-), and this model ID cannot be routed. If it uses an OpenAI-compatible endpoint, move it to Custom.",
+      "A vendor provider routes a model by the vendor prefix its ID begins with (gpt-, claude-, gemini-, glm-, kimi-, deepseek-, minimax-), and this model ID cannot be routed. If it uses an OpenAI-compatible endpoint, move it to Custom.",
     useCustomGroup: "Move to Custom",
     /** Warning on a hand-added vendor-group row whose model id MMSP cannot route — it begins with no known vendor prefix (such a row can no longer be created, only inherited). */
     vendorRowUnroutable:
-      "This model ID cannot be routed and will fail at request time: a vendor group only routes IDs that begin with a known vendor prefix.",
+      "This model ID cannot be routed and will fail at request time: a vendor provider only routes IDs that begin with a known vendor prefix.",
     /** The way out offered beside that warning: opens the config dialog with the row already in the custom group. */
-    moveToCustomGroup: "Move to a custom group",
+    moveToCustomGroup: "Move to a custom provider",
     /** Connectivity test on a hand-added row: replaces MMSP's "No client for model" sentence, which names client types the user has no way to act on. */
     testNotRoutable:
-      "Failed: this model ID cannot be routed. A vendor group only routes IDs that begin with a known vendor prefix — move it to a custom group and pick or detect its protocol.",
-    addGroup: "Add group",
-    addGroupTitle: "Add group",
-    addGroupDesc:
-      '"Import models" detects or picks the endpoint\'s protocol and imports the models you tick; if it cannot list them, type their IDs instead. All follow the group\'s base URL, API key and protocol. "Create only" makes the group to add models one by one. A group appears once its first model is saved.',
-    groupModeCreate: "Create only",
-    groupModeImport: "Import models",
-    groupModeLabel: "How to add models",
+      "Failed: this model ID cannot be routed. A vendor provider only routes IDs that begin with a known vendor prefix — move it to a custom provider and pick or detect its protocol.",
+    addGroup: "Add provider",
+    addGroupTitle: "Add provider",
+    addGroupDesc: "It appears in the list once its first model is saved.",
     groupImportFetch: "Fetch model list",
     groupImportPicked: (n: number): string => (n === 1 ? "Import 1 model" : `Import ${n} models`),
     groupImportPickTitle: "Models to import",
@@ -3099,10 +3224,9 @@ export const en: Strings = {
     groupImportSelectNone: "Select none",
     groupImportFilter: "Filter by model id",
     groupImportNeedUrl: "Fill in a valid base URL first (http/https)",
-    groupImportUrlHint:
-      "The endpoint's base URL. Then press Detect, or pick the protocol at the end of the field.",
     groupImportProtocolRequired: "Press Detect, or pick the protocol at the end of the field.",
-    groupImportKeyHint: "The endpoint's API key (required unless the URL is the vendor's own)",
+    groupNext: "Next",
+    groupImportKeyHint: "Can be blank for the vendor’s own URL",
     groupImportListing: "Fetching model list…",
     groupImportSaving: (n: number): string =>
       n === 1 ? "Importing 1 model…" : `Importing ${n} models…`,
@@ -3118,7 +3242,7 @@ export const en: Strings = {
       return `Imported ${models}, skipped ${skipped === 1 ? "1 entry" : `${skipped} entries`}`;
     },
     groupManualIds: "Model IDs",
-    groupManualHint: "One per line; each uses this group's base URL, API key and protocol",
+    groupManualHint: "One per line; each uses this provider's base URL, API key and protocol",
     groupManualAdd: (n: number): string => (n === 1 ? "Add 1 model" : `Add ${n} models`),
     groupManualSaving: (n: number): string => (n === 1 ? "Adding 1 model…" : `Adding ${n} models…`),
     groupManualAdded: (added: number, skipped: number): string => {
@@ -3128,26 +3252,28 @@ export const en: Strings = {
     },
     groupManualTestOk: (modelId: string, ms: number): string => `${modelId}: Connected (${ms} ms)`,
     groupManualTestFailed: (modelId: string, msg: string): string => `${modelId}: Failed: ${msg}`,
-    groupNameLabel: "Group name",
+    groupNameLabel: "Provider name",
     groupNameHint: "Starts with a lowercase letter / digit; may contain - and _",
     groupNameInvalid:
-      "Group names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
-    groupNameExists: "This name is taken by a built-in group or an existing entry",
+      "Provider names may only use lowercase letters, digits, - and _ (starting with a letter or digit), up to 32 characters",
+    groupNameExists: "This name is taken by a built-in provider or an existing entry",
     /** Under an empty group name, after Confirm or Fetch: what to put there. */
-    groupNameRequired: "Enter a name for the group, such as my-gateway.",
+    groupNameRequired: "Enter a name for the provider, such as my-gateway.",
     /** Import pressed with no model ticked. */
     groupImportPickNone: "Tick at least one model to import.",
-    groupEmptyHint: "No models in this group yet; use “Add model” to create one",
-    deleteGroup: "Delete group",
-    deleteGroupTitle: "Delete group",
+    groupEmptyHint: "This provider has no models yet",
+    deleteGroup: "Delete provider",
+    deleteGroupTitle: "Delete provider",
     deleteGroupConfirm: (label: string, n: number): string =>
-      `Delete the group “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
-    groupDeleted: (n: number): string => `Group deleted (${n === 1 ? "1 model" : `${n} models`})`,
-    searchPlaceholder: "ID, name, provider",
+      `Delete the provider “${label}”? ${n === 1 ? "Its 1 model and its" : `Its ${n} models and their`} API key configuration will be removed.`,
+    groupDeleted: (n: number): string =>
+      `Provider deleted (${n === 1 ? "1 model" : `${n} models`})`,
+    searchPlaceholder: "Search models",
+    searchLabel: "Search models or providers",
     noSearchResults: "No matching models",
     syncNewPresets: "Add new models",
     syncNewPresetsHint:
-      "Adds only the built-in presets this Project lacks; the models already here, the models you added yourself, group settings and API keys are left as they are",
+      "Adds only the built-in presets this Project lacks; the models already here, the models you added yourself, provider settings and API keys are left as they are",
     presetsAdded: (n: number): string =>
       n === 1 ? "Added 1 preset model" : `Added ${n} preset models`,
     presetsNone: "No new preset models",
@@ -3158,48 +3284,48 @@ export const en: Strings = {
     clearSearch: "Clear search",
     restoreDefaultsTitle: "Restore default model settings",
     restoreDefaultsBody:
-      "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",
+      "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and providers you added are deleted. This cannot be undone.",
     restoredDefaults: "Model settings restored to defaults",
-    aiAddTitle: "Create a model group with AI",
+    aiAddTitle: "Let AI add a provider",
     aiAddIntro:
-      "Give the agent a model listing page or a description of the service, and it adds the models as one group. For an OpenAI-compatible endpoint, Add group → Import models is faster.",
+      "Give the agent a model listing page or a description of the service, and it adds the models as one provider. For an OpenAI-compatible endpoint, Add provider → Import models is faster.",
     aiAddPlaceholder:
       "Paste the URL of a model listing page, or describe the service to connect (gateway URL, authentication, model ids)…",
     aiAddExamples: [
       {
         key: "openrouter",
         label: "OpenRouter's popular models",
-        description: "Reads the listing page into a new group",
+        description: "Reads the listing page into a new provider",
         prompt:
-          "Add the popular models on https://openrouter.ai/models as a group of my own (ask me for the API key first).",
+          "Add the popular models on https://openrouter.ai/models as a provider of my own (ask me for the API key first).",
       },
       {
         key: "vllm",
         label: "A self-hosted vLLM server",
         description: "OpenAI-compatible endpoint plus a model id",
         prompt:
-          "Connect my self-hosted vLLM server at http://10.0.0.5:8000/v1, model id qwen3-32b, as a vllm group.",
+          "Connect my self-hosted vLLM server at http://10.0.0.5:8000/v1, model id qwen3-32b, as a vllm provider.",
       },
       {
         key: "ollama",
         label: "Local Ollama",
         description: "Adds the models you have pulled",
         prompt:
-          "Add the models already available on my local Ollama (http://localhost:11434) as an ollama group.",
+          "Add the models already available on my local Ollama (http://localhost:11434) as an ollama provider.",
       },
       {
         key: "deepseek",
         label: "DeepSeek's official model",
         description: "Added and made the default model",
         prompt:
-          "Add DeepSeek's official deepseek-v4-pro to the deepseek group and make it the default model.",
+          "Add DeepSeek's official deepseek-v4-pro to the deepseek provider and make it the default model.",
       },
     ],
     aiAddTail: (projectId: string): string =>
       [
         "Use the penguin-config skill for the configuration above:",
         "- Every command below carries `--root <data root>`: the App Data Dir in your Environment section is `<data root>/projects/<project id>`, so the data root is the directory two levels above it. Your command environment does not name that root, so a command without `--root` configures a different one and nothing reaches this Project.",
-        `- Run \`penguin config model add --provider <group> --model-id <upstream id> --project-id ${projectId} --root <data root> [--base-url <endpoint>] [--client-type openai] [--api-key <key>] [--context-window <n>] [--price-cache-read <n> --price-cache-write <n> --price-output <n>]\` once per model: \`--provider\` is mandatory, \`--model-id\` takes the gateway's own model id, and an OpenAI-compatible endpoint gets \`--client-type openai --base-url <endpoint>\`.`,
+        `- Run \`penguin config model add --provider <provider> --model-id <upstream id> --project-id ${projectId} --root <data root> [--base-url <endpoint>] [--client-type openai] [--api-key <key>] [--context-window <n>] [--price-cache-read <n> --price-cache-write <n> --price-output <n>]\` once per model: \`--provider\` is mandatory, \`--model-id\` takes the gateway's own model id, and an OpenAI-compatible endpoint gets \`--client-type openai --base-url <endpoint>\`.`,
         "- When the source is a web page, fetch it first: add the models I named, or the most popular ones when I named none, about 10 at most.",
         "- When an API key is needed and I did not give one, ask me once; if I do not provide it, leave the key empty and tell me to fill it in on the Models page.",
         "- Never read or edit .project_config.toml; configuration goes through penguin commands only.",
@@ -3224,7 +3350,7 @@ export const en: Strings = {
     speedTesting: "Testing speed…",
     speedTestTitle: "Speed test",
     speedTestConfirm: (n: number): string =>
-      `This sends one real request to ${n === 1 ? "the model in this group" : `each of the ${n} models in this group, one at a time,`} to measure time-to-first-token (TTFT) and output rate (TPS). It consumes a small amount of API quota. Continue?`,
+      `This sends one real request to ${n === 1 ? "the model in this provider" : `each of the ${n} models in this provider, one at a time,`} to measure time-to-first-token (TTFT) and output rate (TPS). It consumes a small amount of API quota. Continue?`,
     speedTestStart: "Start",
     speedPending: "Testing…",
     speedFailed: "Test failed",
@@ -3240,7 +3366,7 @@ export const en: Strings = {
     modelIdHint: "The upstream API model id, e.g. gpt-5.5",
     displayName: "Display name",
     displayNameHint: "Defaults to the model ID",
-    providerGroup: "Group",
+    providerGroup: "Provider",
     contextWindow: "Context window",
     tokenUnit: "Token",
     contextWindowHint: "Leave empty if unknown",
@@ -3321,7 +3447,7 @@ export const en: Strings = {
     recommendedGroup: "Recommended",
     pinGroup: "Add to favorites",
     unpinGroup: "Remove from favorites",
-    foldedGroups: (n: number): string => (n === 1 ? "1 more group" : `${n} more groups`),
+    foldedGroups: (n: number): string => (n === 1 ? "1 more provider" : `${n} more providers`),
     discountBadge: (pct: number): string => `${pct}% off`,
     discountTitle: (pct: number): string => `Promotion: ${pct}% off the list price`,
     offPeakTitle: (pct: number, peak: PeakWindows): string => {
@@ -3349,7 +3475,7 @@ export const en: Strings = {
     visionModelHint:
       "Make this the vision model: it reads images for models without vision, and runs penguin tools i2t",
     priceUnitShort: "/M tok",
-    testConnection: "Test connection",
+    testConnection: "Test",
     testing: "Testing…",
     testOk: (ms: number): string => `Connected (${ms} ms)`,
     testFailed: (msg: string): string => `Failed: ${msg}`,
@@ -3403,45 +3529,44 @@ export const en: Strings = {
       "price-desc": "Price (high to low)",
       name: "Name (A→Z)",
     },
-    groupSettingsEntry: "Group settings…",
+    groupSettingsEntry: "Provider settings…",
     copyModelId: "Copy model ID",
-    groupSettingsTitle: (label: string): string => `${label} group settings`,
-    clearGroupKey: "Clear the group key",
+    groupSettingsTitle: (label: string): string => `${label} settings`,
+    clearGroupKey: "Clear the provider key",
     baseUrlDefault: "Leave blank to use the default base URL",
     baseUrlExample: "https://api.example.com/v1",
     detectNeedsBaseUrl: "Enter a base URL first",
     protocolNone: "Not set",
     protocolRoutedById: "Routed by model ID",
     protocolEachModel: "Each model sets its own",
-    protocolFollowGroup: "Follow group",
-    protocolFixedHint: (group: string, protocol: string): string =>
-      `${group} always uses ${protocol}`,
-    inheritFromGroup: "Leave blank to use the group's setting",
+    protocolFollowGroup: "Follow provider",
+    protocolFixedHint: (provider: string, protocol: string): string =>
+      `${provider} always uses ${protocol}`,
+    inheritFromGroup: "Leave blank to use the provider's setting",
     keyNotReachedNote:
-      "The group key does not apply: this model's base URL is not on the group's endpoint",
+      "The provider key does not apply: this model's base URL is not on the provider's endpoint",
     details: "Details",
-    keyFromGroup: "Inherited group key",
+    keyFromGroup: "Inherited provider key",
     oauthKey: "Connect",
     connectedStatus: "Connected",
-    notConnectedStatus: "Not connected",
     syncModels: "Sync models",
     reconnect: "Reconnect",
     disconnect: "Disconnect",
     disconnectConfirm: (label: string): string =>
-      `Disconnect ${label}? This deletes the group key; models that use it stop working, models with their own key are unaffected.`,
+      `Disconnect ${label}? This deletes the provider key; models that use it stop working, models with their own key are unaffected.`,
     disconnected: (label: string): string => `Disconnected ${label}`,
     connectDefaultSwitchTitle: "Switch default model",
     connectDefaultOffer: (current: string, model: string): string =>
       `Switch new chats from ${current} to ${model}?`,
-    connectDefaultTools: (group: string): string =>
-      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${group}.`,
-    connectDefaultOfferUnset: (group: string, model: string): string =>
-      `${group} is connected. Make ${model} the default model? New Sessions will use it by default.`,
+    connectDefaultTools: (provider: string): string =>
+      `Speech recognition, speech synthesis, web search and page reading will also switch to the available DeepSeek models from ${provider}.`,
+    connectDefaultOfferUnset: (provider: string, model: string): string =>
+      `${provider} is connected. Make ${model} the default model? New Sessions will use it by default.`,
     connectDefaultSwitch: "Switch",
     connectDefaultKeep: "Keep current",
     connectDefaultSet: "Set as default",
     connectDefaultNotNow: "Not now",
-    modelInGroup: (name: string, group: string): string => `${name} (${group})`,
+    modelInGroup: (name: string, provider: string): string => `${name} (${provider})`,
     /**
      * A group's account balance in its header (and pinned beside the user name): the sentence
      * spoken behind the amount names the group, the vendor's own figures and the time of the
@@ -3458,11 +3583,11 @@ export const en: Strings = {
     balanceErrors: {
       no_key: "no API key to read it with",
       upstream_failed: "the provider returned no balance",
-      unsupported: "this group has no balance to read",
+      unsupported: "this provider has no balance to read",
     } as Record<string, string | undefined>,
     /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
     balanceOwnAddress: (label: string): string =>
-      `No balance: this group's requests go to another address, not to ${label}`,
+      `No balance: this provider's requests go to another address, not to ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -3472,7 +3597,7 @@ export const en: Strings = {
     tokenDanceBanner: "Connect your TokenDance wallet — no model keys to set by hand",
     oauthTitle: (label: string): string => `Authorize a new ${label} API key`,
     oauthIntro: (label: string, n: number): string =>
-      `A new API key will be created on your ${label} account and set as this group's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
+      `A new API key will be created on your ${label} account and set as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
     oauthAuthorize: "Open authorization page",
     oauthWaiting: "Waiting for the authorization to finish in the other tab…",
     /**
@@ -3481,7 +3606,7 @@ export const en: Strings = {
      * which authorization they just finished.
      */
     oauthAppliedBody: (provider: string, n: number): string =>
-      `Authorized. The ${provider} group key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
+      `Authorized. The ${provider} provider key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
     oauthManualSwitch: "Page can't redirect back? Enter the code by hand",
     oauthCallbackSwitch: "Go back to the automatic redirect",
     oauthManualHint: "Open the authorization page, then paste the one-time code it shows you here.",
@@ -3503,11 +3628,11 @@ export const en: Strings = {
         "A key was created but could not be saved. Authorize again, then delete the unused key in the provider's console.",
     },
     platformKeyIntro: (n: number): string =>
-      `Authorization automatically obtains a Penguin Go API key and sets it as this group's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
+      `Authorization automatically obtains a Penguin Go API key and sets it as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected.`,
     platformKeyAppliedBody: (n: number): string =>
-      `Authorized. The Penguin Go group key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
+      `Authorized. The Penguin Go provider key is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
     platformKeyStarting: "Starting authorization…",
-    platformKeyApplying: "Authorization completed. Writing the key to the model group…",
+    platformKeyApplying: "Authorization completed. Writing the key to the model provider…",
     platformKeyErrors: {
       unreachable: "Penguin Go could not be reached. Check the network and start again.",
       upstream_failed: "Penguin Go could not complete authorization. Start again.",
@@ -3516,15 +3641,15 @@ export const en: Strings = {
       locked: "The authorization was locked. Start again.",
       already_delivered: "That authorization was already delivered. Start again.",
       apply_failed:
-        "The API key was received but could not be written to the model group. Retry without authorizing again.",
+        "The API key was received but could not be written to the model provider. Retry without authorizing again.",
     },
     // ModelScope goes through the authorization bridge: the harness never talks to ModelScope
     // itself, and the bridge holds the client secret that buys an api-inference token. The
     // access token is written as the group key; the refresh token stays in the server DB.
     modelScopeKeyIntro: (n: number): string =>
-      `Authorization automatically obtains a ModelScope API token and sets it as this group's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected. Later requests renew it silently on the server, and repeated renewal failures prompt you to authorize again.`,
+      `Authorization automatically obtains a ModelScope API token and sets it as this provider's key, which ${n === 1 ? "1 model uses" : `${n} models use`}; models with a key of their own are unaffected. Later requests renew it silently on the server, and repeated renewal failures prompt you to authorize again.`,
     modelScopeKeyAppliedBody: (n: number): string =>
-      `Authorized. The ModelScope group token is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
+      `Authorized. The ModelScope provider token is set, and ${n === 1 ? "1 model uses" : `${n} models use`} it — ready to go.`,
     modelScopeKeyErrors: {
       unreachable:
         "The authorization bridge could not be reached. Check the network and start again.",
@@ -3534,7 +3659,7 @@ export const en: Strings = {
       locked: "The authorization was locked. Start again.",
       already_delivered: "That authorization was already delivered. Start again.",
       apply_failed:
-        "The API token was received but could not be written to the model group. Retry without authorizing again.",
+        "The API token was received but could not be written to the model provider. Retry without authorizing again.",
     },
     providerEnvNotes: {
       zhipu:
@@ -3557,8 +3682,9 @@ export const en: Strings = {
     default: "Default",
     inUse: "In use",
     usedFor: (jobs: readonly string[]) => `Used for: ${jobs.join(", ")}`,
+    useLabel: "Use",
+    useJobs: (jobs: readonly string[]) => jobs.join(", "),
     useModel: "Use model",
-    useHint: (jobs: readonly string[]) => `Use it in this Project for: ${jobs.join(", ")}`,
     confirmUse: (name: string, jobs: readonly string[]) => `Use "${name}" for ${jobs.join(", ")}?`,
     used: (jobs: readonly string[]) => `Now used for: ${jobs.join(", ")}`,
     stopUsing: "Stop using model",
@@ -4707,7 +4833,7 @@ export const en: Strings = {
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
       `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
-    mcpSetUpWhere: "set it in the Vault tab",
+    mcpSetUpWhere: "set it under Keys",
     mcpSetUpByOwner: "the Project owner sets it",
     mcpSignIn: "Sign-in (OAuth) required — not available in this version",
     mcpRunsCommand: (command: string): string =>
@@ -5506,16 +5632,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
     steerQueued: "Queued",
     /** Accessible name of the queued tray: the steering messages waiting for the agent's next turn. */
     steerQueuedList: "Queued steering",
-    /** Mid-run send-mode setting: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
+    /** Settings › Chat: where a message goes during a run, and what the chosen way does: steer (delivered mid-run), follow-up (queued until the run ends) or interrupt (stop, then send). */
     steerModeLabel: "Mid-run send mode",
     steerModeSteer: "Steer",
-    steerModeSteerHint: "Steer now: delivered to the running agent with the next turn",
+    steerModeSteerHint: "Goes into the run with the agent’s next turn.",
     steerModeFollowUp: "Queue",
-    steerModeFollowUpHint:
-      "Queue a follow-up: sent automatically as a new message when this run finishes",
+    steerModeFollowUpHint: "Waits, and is sent when the run ends.",
     steerModeInterrupt: "Interrupt",
-    steerModeInterruptHint:
-      "Interrupt this run: stop it and send the message right after the turn it cut",
+    steerModeInterruptHint: "Stops the run and is sent right away.",
     uploadOriginal: "Upload original images",
     uploadOriginalInfo:
       "Photos keep full size and quality, using more data. Over 3.75 MB or 8000 px they are still compressed for the model.",
@@ -5756,13 +5880,16 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The hint on a sent image that did not load (its file was removed, or its machine is out of reach). */
     imageUnavailable: "This image could not be loaded",
     toolImageAlt: "Image from tool output",
+    /** At the end of "Upload image" in the "+" menu, on a model that can't see pictures. */
+    imagesAsFileNote: "No vision: sent as a file",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
       "This model does not support audio input. The Agent will receive the audio as a file.",
     recordAudio: "Record audio",
-    uploadFileAudioDesc: "The model hears WAV and MP3",
-    recordAudioUnsupported: "The current model does not support audio",
+    recordAudioUnsupported: "Not with this model",
+    /** At the end of "Upload file" there, on a model that hears audio. */
+    uploadFileAudioNote: "Hears WAV, MP3",
     recordingFull: "The recording stopped at ten minutes and is attached.",
     recordingSilent: "The microphone picked up no sound.",
     cancelRecording: "Cancel recording",
@@ -6257,6 +6384,21 @@ Example: Optimize the current app's interface so complete beginners with no tech
       caution: "Caution",
       warning: "Warning",
       composing: "Composing…",
+      notDrawn: "This card can't be drawn. View what was written",
+      notDrawnWhy:
+        "It doesn't follow the format of a card. You can ask the agent to write it again.",
+      fillThis: "Answer this one",
+      fillOne: "Answer at least one",
+      pickOne: "Pick at least one",
+      form: "Form",
+      steps: "Steps",
+      highLow: "High / low",
+      ratherHigh: "High",
+      tooHigh: "Too high",
+      ratherLow: "Low",
+      tooLow: "Too low",
+      ofWhole: (whole: string) => `of ${whole}`,
+      course: (label: string) => `${label}, recent course`,
       cannotShow: (reason: string) => `This component can't be shown: ${reason}`,
       diagram: "Diagram",
       showSource: "Show source",
@@ -7256,7 +7398,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
   /** Company mode: the organization switcher and dialogs, and the six organization pages. */
   company: {
     /** Under an empty required field, after Create or Save: what to put there. */
-    orgIdRequired: "Enter an id for the organization, or generate one from the display name.",
     nameRequired: "Enter a name for the organization.",
     missionRequired: "Write the organization's mission: what it is there to get done.",
     timezoneRequired: "Enter an IANA timezone, such as Asia/Shanghai.",
@@ -7297,9 +7438,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     orgId: "Organization id",
     orgIdHint: "2–64 characters: a lowercase letter, then lowercase letters, digits or underscores",
     orgIdInfo:
-      "The organization id is also its directory name and cannot change once created. Select Generate with AI to derive one from the display name or the mission.",
+      "The organization id is also its directory name and cannot change once created. It is made from the display name unless you type one.",
     displayName: "Display name",
-    displayNameHint: "Leave empty to use the organization id",
     mission: "Mission",
     missionHint:
       "One sentence on why this organization exists; the CEO's first session starts from it",
@@ -7482,6 +7622,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionList: {
       desks: "Desks",
       deskOf: (name: string): string => `${name}'s desk`,
+      deskTickets: (name: string): string => `${name}'s open tickets`,
+      moreTickets: (n: number): string => `${n} more on the board`,
       running: "Running",
       noEmployees: "This organization has no employees yet",
       untitledSession: "Untitled session",
@@ -7492,54 +7634,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agentMissing: "Agent deleted; its desk cannot be opened",
     },
     overview: {
-      title: "Overview",
-      employees: "Employees",
-      onDesk: "On desk",
-      running: "Running",
-      paused: "Budget paused",
-      board: "Board",
-      blocked: "Blocked",
+      employeesCount: (n: number, running = 0): string =>
+        `${n} ${n === 1 ? "employee" : "employees"}${running === 0 ? "" : `, ${running} running`}`,
+      ticketsCount: (n: number): string =>
+        n === 0 ? "No open tickets" : `${n} open ${n === 1 ? "ticket" : "tickets"}`,
+      todayCount: (n: number): string =>
+        n === 0 ? "Nothing scheduled today" : `${n} scheduled today`,
+      spent: (cost: string, budget?: string): string =>
+        budget === undefined
+          ? `${cost} spent this period`
+          : `${cost} of ${budget} spent this period`,
+      finished: "Finished this period",
       today: "Today's calendar",
-      todayEmpty: "Nothing scheduled today",
-      spend: "This period's spend",
-      reviewTickets: "Tickets in review",
-      alerts: "Alerts",
-      alertsEmpty: "No budget alerts this period",
-      /** A fresh organization: point the user at the CEO. */
-      firstStep:
-        "The organization is brand new: open the CEO's desk session to confirm the mission, hire employees and set up the calendar.",
-      /** The hero: who made it, how big it is, which period the spend counts. */
-      createdBy: (user: string): string => `Created by ${user}`,
-      employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
-      period: (period: string): string => `Period ${period}`,
       openCeoDesk: "Open the CEO's desk",
-      /** The hero's mission, clamped to one line until the toggle opens it. */
-      mission: "Mission",
-      expand: "Expand",
-      collapse: "Collapse",
-      /** A stat card's one line: quiet counts, or the warning that waits on the reader. */
-      employeesLine: (onDesk: number, running: number): string =>
-        `${onDesk} on desk, ${running} running`,
-      pausedCount: (n: number): string => `${n} budget paused`,
-      blockedCount: (n: number): string => `${n} blocked`,
-      reviewCount: (n: number): string => (n === 0 ? "Nothing in review" : `${n} in review`),
-      failedCount: (n: number): string => `${n} not on time`,
-      upcomingCount: (n: number): string => `${n} upcoming`,
-      /** The KPI strip. */
-      openTickets: "Open tickets",
-      boardTotal: (n: number): string => `${n} in total`,
-      todayCount: (n: number): string => `${n} event${n === 1 ? "" : "s"}`,
       upcoming: "Upcoming",
-      failed: "Not on time",
-      budgetLeft: (amount: string): string => `${amount} left`,
-      overBudget: (amount: string): string => `${amount} over`,
-      /** The corner button of a KPI cell and of the hero's spend block: where it jumps to. */
-      openChart: "Open the org chart",
-      openBoard: "Open the ticket board",
-      openCalendar: "Open the calendar",
-      openFinance: "Open finance",
-      /** The counts under the board bar: each opens the board filtered to the column it counts. */
-      openColumn: (column: string): string => `Open the "${column}" tickets`,
       /** The three first steps of a new organization (replaces the empty sections). */
       firstStepsTitle: "First steps",
       firstStepsInfo:
@@ -7553,19 +7661,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
       stepScheduleTitle: "Schedule the work",
       stepScheduleBody:
         "On the calendar, give employees their rounds: when one is due, its prompt goes to the employee's desk session.",
-      stepDone: "Done",
       goToChart: "Open the org chart",
       goToCalendar: "Open the calendar",
-      /** The inbox: what names the reader, what is stuck and what has landed, newest first. */
-      inbox: "Inbox",
-      inboxInfo: "Mentions of you or everyone, blocked tickets, and tickets done this period.",
-      inboxEmpty: "Nothing in the inbox.",
-      /** The filter chips over the rows, each with its own count. */
-      inboxFilters: { all: "All", mention: "@me", blocked: "Blocked", done: "Done" },
+      /** What names the reader and what is stuck, newest first. */
+      inbox: "Needs you",
+      inboxInfo: "Mentions of you or everyone, and blocked tickets.",
+      inboxEmpty: "Nothing needs you right now",
       /** The chip that leads a row, naming what the row is. */
-      inboxCategories: { mention: "@me", blocked: "Blocked", done: "Done" },
+      inboxCategories: { mention: "@me", blocked: "Blocked" },
       /** Today's timeline. */
       timelineMore: (n: number): string => `${n} more — open the calendar`,
+      opens: (page: string): string => `Open ${page}`,
     },
     calendarOutcomes: {
       fired: "Ran",
@@ -7902,7 +8008,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       thisPeriod: "This period",
       prevPeriod: "Previous period",
       total: "Total",
-      unpriced: "* Some usage ran on a model without pricing; the cost is a lower bound",
+      unpriced: "Some models have no price, so the real spend is higher.",
       budget: "Budget",
       editBudget: "Edit budget",
       budgetPlaceholder: "Unbounded",
@@ -7910,8 +8016,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       budgetSaved: "Budget updated",
       own: "Own spend",
       cumulative: "Cumulative",
-      /** The spend tree reads cumulative against budget in one column; own spend rides in the row tooltip. */
-      cumulativeBudget: "Cumulative spend / budget",
       ratio: "Ratio",
       warned: "Warned",
       paused: "Budget paused",
@@ -7919,30 +8023,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
       ticketsTable: "Ticket spend",
       ticketsInfo:
         "Each ticket's contributing-session cost; the total cost adds up along parent tickets. A session attached to several tickets is shared between them.",
-      ticketsEmpty: "No ticket spend this period",
       rolledUp: "Total cost",
       /** The ledger's fold: child tickets are hidden until the parent's chevron opens them. */
       expandChildren: "Show child tickets",
       collapseChildren: "Hide child tickets",
       childCount: (n: number): string => `${n} child ticket${n === 1 ? "" : "s"}`,
       trend: "Trend",
-      alerts: "Alerts and pauses",
-      alertsEmpty: "No alerts this period",
-      alertWarned: (name: string, at: string): string =>
-        `${name} reached the warning ratio of its budget at ${at}`,
-      alertPaused: (name: string, at: string): string =>
-        `${name} reached its budget at ${at}; automatic triggers paused`,
       alertsHint:
         "To lift a pause, raise the employee's budget or clear it; the next check resumes it automatically.",
-      /** The KPI row under the title. */
+      /** The page's one figure. */
       kpiTotal: "Total spend",
-      orgBudget: "Organization budget (CEO)",
-      kpiEmployees: "Employees",
-      budgetsSet: (n: number): string => `${n} with a budget`,
-      thresholds: (warn: string, pause: string): string => `${warn} warns, ${pause} pauses`,
-      kpiAlerts: "Alerts and pauses",
-      alertsSummary: (warned: number, paused: number): string =>
-        `${warned} warned · ${paused} paused`,
+      ofBudget: (budget: string, used?: string): string =>
+        used === undefined ? `Budget ${budget}` : `Budget ${budget} · ${used} used`,
+      thresholds: (warn: string, pause: string): string =>
+        `An employee and everyone under them are warned at ${warn} of their budget; at ${pause} their automatic runs pause.`,
       /** Column header explanations, and the tree's root mark. */
       cumulativeInfo:
         "The employee's own spend plus every subordinate's; budget and ratio use this measure.",
@@ -7956,14 +8050,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The trend section. */
       trendInfo:
         "The daily cost of every session in the organization, by the organization's timezone; only days with spend are drawn.",
-      trendEmpty: "No spend recorded this period yet",
-      /** The alert list. */
-      alertsInfo:
-        "Every check compares cumulative spend with the budget: reaching the organization's warning ratio records a warning, reaching its pause ratio pauses the employee's and its subordinates' automatic triggers; lifting the pause resumes them.",
-      pausedGroup: "Automatic triggers paused",
-      warnedGroup: "Warned",
-      warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
-      pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
+      listOf: (names: readonly string[]): string => new Intl.ListFormat("en").format(names),
+      withReports: "with everyone below",
+      warnedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "is" : "are"} close to their budget`,
+      pausedAlert: (who: string, n: number): string =>
+        `${who} ${n === 1 ? "has" : "have"} used up their budget; automatic runs are paused`,
       /** A refetch failed while the last good data is still on screen. */
     },
     channels: {
@@ -8020,7 +8112,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
-      ownId: "Set your own channel id",
       idField: "Channel id",
       /** Save pressed with the channel's name emptied. */
       nameRequired: "Enter a name for the channel.",

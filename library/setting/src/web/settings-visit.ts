@@ -10,6 +10,8 @@
  * in the tab) makes a new history, with nothing ahead.
  */
 
+import type { FullScreenEntry } from "@prismshadow/penguin-web/internal";
+
 const KEY = "penguin.settingsVisit";
 /** Entries whose scroll position is kept: far more than anyone steps back through. */
 const ENTRIES = 60;
@@ -19,6 +21,8 @@ export interface SettingsArrival {
   path: string;
   /** Whether it is outside Settings: what leaving returns to. */
   outside: boolean;
+  /** An app was in full screen there: what the entry says of it. */
+  fullScreen?: FullScreenEntry | null;
   /** The history entry's key and its index (React Router's). */
   entry: string;
   index: number;
@@ -30,6 +34,8 @@ export interface SettingsVisit {
   arrive(arrival: SettingsArrival): void;
   /** The last address outside Settings. */
   returnPath(): string;
+  /** The app in full screen there, if one was: leaving Settings leads back to exactly that. */
+  returnFullScreen(): FullScreenEntry | null;
   /** Whether the history has an entry behind and ahead of the one on screen. */
   history(): { canBack: boolean; canForward: boolean };
   /** `address` is the page's path and hash. */
@@ -46,10 +52,22 @@ export interface SettingsVisit {
 
 interface Kept {
   returnPath: string;
+  returnFullScreen: FullScreenEntry | null;
   entry: string;
   end: number;
   scroll: [string, number][];
   folds: string[];
+}
+
+/** The kept full screen, as an entry's state takes it: texts only. */
+function parseFullScreen(value: unknown): FullScreenEntry | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { state, mask } = value as Record<string, unknown>;
+  if (typeof state !== "object" || state === null) return null;
+  const said = Object.entries(state).filter(([, text]) => typeof text === "string");
+  if (said.length === 0) return null;
+  const inApp = typeof mask === "string" && /^\/(?!\/)/.test(mask);
+  return { state: Object.fromEntries(said), ...(inApp ? { mask } : {}) };
 }
 
 /** The kept copy, part by part: what this build cannot read is left out. */
@@ -57,8 +75,12 @@ function parse(raw: string | null): Partial<Kept> {
   if (raw === null) return {};
   const value: unknown = JSON.parse(raw);
   if (typeof value !== "object" || value === null) return {};
-  const { returnPath, entry, end, scroll, folds } = value as Record<string, unknown>;
+  const { returnPath, returnFullScreen, entry, end, scroll, folds } = value as Record<
+    string,
+    unknown
+  >;
   return {
+    returnFullScreen: parseFullScreen(returnFullScreen),
     ...(typeof returnPath === "string" && /^\/(?!\/)/.test(returnPath) ? { returnPath } : {}),
     ...(typeof entry === "string" && Number.isInteger(end) ? { entry, end: end as number } : {}),
     ...(Array.isArray(scroll)
@@ -89,6 +111,7 @@ export function createSettingsVisit(
     // Storage refused, or a copy that is not ours: the visit starts here.
   }
   let returnPath = kept.returnPath ?? "/";
+  let returnFullScreen = kept.returnPath === undefined ? null : (kept.returnFullScreen ?? null);
   const scroll = new Map(kept.scroll ?? []);
   const folds = new Set(kept.folds ?? []);
   let entry = "";
@@ -99,7 +122,14 @@ export function createSettingsVisit(
 
   const save = () => {
     try {
-      const value: Kept = { returnPath, entry, end, scroll: [...scroll], folds: [...folds] };
+      const value: Kept = {
+        returnPath,
+        returnFullScreen,
+        entry,
+        end,
+        scroll: [...scroll],
+        folds: [...folds],
+      };
       storage().setItem(KEY, JSON.stringify(value));
     } catch {
       // Storage refused or full: the visit goes on in memory.
@@ -108,7 +138,10 @@ export function createSettingsVisit(
 
   return {
     arrive(arrival) {
-      if (arrival.outside) returnPath = arrival.path;
+      if (arrival.outside) {
+        returnPath = arrival.path;
+        returnFullScreen = arrival.fullScreen ?? null;
+      }
       // The first arrival after a load goes on from the entry the tab left from.
       if (entry === "" && kept.entry === arrival.entry) end = kept.end ?? 0;
       ({ entry, index: at } = arrival);
@@ -121,6 +154,7 @@ export function createSettingsVisit(
       save();
     },
     returnPath: () => returnPath,
+    returnFullScreen: () => returnFullScreen,
     history: () => reach,
     keepScroll(address, key, top) {
       const name = place(address, key);

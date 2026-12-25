@@ -1,5 +1,5 @@
 /**
- * An Agent's own picture, changed in its Overview tab the way a person changes theirs: a field
+ * An Agent's own picture, changed in its profile dialog the way a person changes theirs: a field
  * above the name holding the avatar's preview and the profile row's two controls (the shared
  * AvatarPicker), in its order — Change avatar opens the crop dialog and the crop is saved on
  * confirm; Restore default asks first, since it deletes the picture. A machine's Agent is written

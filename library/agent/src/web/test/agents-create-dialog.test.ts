@@ -54,6 +54,7 @@ import {
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { pressOption } from "@prismshadow/penguin-web/test-helpers/agent-card";
+import { toasts } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 
 /** Escape from where the focus is: the kit dialog listens on the document. */
 async function pressEscape() {
@@ -133,7 +134,8 @@ function Harness({
     libraryError: null,
     machines,
     onClose: () => setOpen(false),
-    onCreated: async (agentId, machineId) => {
+    onCreated: async (agentId, machineId, _agent, away) => {
+      if (away) return;
       setOpen(false);
       navigate(machineId === null ? "/agents" : `/agents/${agentId}?machine=${machineId}`);
     },
@@ -204,6 +206,12 @@ const closePicker = () => click(pluginsTrigger());
 
 const name = () => fieldIn(topDialog(), en.common.name);
 const id = () => fieldIn(topDialog(), en.agent.id);
+/** Types the id, which stands folded away under Details. */
+async function typeId(text: string) {
+  if (!topDialog().textContent!.includes(en.agent.id))
+    await click(buttonIn(topDialog(), en.semanticId.details));
+  await type(id(), text);
+}
 const create = () => buttonIn(topDialog(), en.common.create);
 const promptOpen = () => hasButton(en.common.discard);
 
@@ -214,12 +222,13 @@ describe("creating an Agent", () => {
     await unmountAll();
   });
 
-  it("checks the id on Create: an empty form says what to type and sends nothing", async () => {
+  it("checks the name on Create: an empty form says what to type and sends nothing", async () => {
     const { server } = await openCreate();
     expect(create().disabled).toBe(false);
     await click(create());
-    expect(topDialog().textContent).toContain(en.agent.idRequired);
-    expect(id().getAttribute("aria-invalid")).toBe("true");
+    expect(topDialog().textContent).toContain(en.agent.nameRequired);
+    expect(name().getAttribute("aria-invalid")).toBe("true");
+    expect(topDialog().textContent).not.toContain(en.agent.id);
     expect(server.writes()).toEqual([]);
     expect(dialogs()).toHaveLength(1);
   });
@@ -227,13 +236,13 @@ describe("creating an Agent", () => {
   it("names a broken id on Create, and clears it once the id keeps the rule", async () => {
     const { server } = await openCreate();
     await type(name(), "Writer");
-    await type(id(), "Bad Id");
+    await typeId("Bad Id");
     // Nothing is checked while typing.
     expect(id().getAttribute("aria-invalid")).toBeNull();
     await click(create());
     expect(id().getAttribute("aria-invalid")).toBe("true");
     expect(server.writes()).toEqual([]);
-    await type(id(), "writer");
+    await typeId("writer");
     expect(id().getAttribute("aria-invalid")).toBeNull();
   });
 
@@ -262,7 +271,7 @@ describe("creating an Agent", () => {
   it("goes on to the new Agent without asking once created", async () => {
     const { server, router } = await openCreate();
     await type(name(), "Writer");
-    await type(id(), "writer");
+    await typeId("writer");
     await click(create());
     await waitFor(() => whereIs(router) === "/agents");
     expect(promptOpen()).toBe(false);
@@ -279,7 +288,7 @@ describe("creating an Agent", () => {
 
   it("asks before creating an Agent whose picked plugin runs a stdio server, and creates on confirm", async () => {
     const { server, router } = await openCreate([MAIL]);
-    await type(id(), "writer");
+    await typeId("writer");
     await click(pluginsTrigger());
     const row = [...document.querySelectorAll('[role="checkbox"]')].find((b) =>
       b.closest('[role="listitem"]')?.textContent?.includes("mail"),
@@ -304,7 +313,7 @@ describe("creating an Agent", () => {
   it("offers no location without a connected machine, and creates the Agent here", async () => {
     const { server } = await openCreate();
     expect(topDialog().textContent).not.toContain(en.agent.createLocation);
-    await type(id(), "writer");
+    await typeId("writer");
     await click(create());
     await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);
     expect(server.writes(`/api/projects/${PROJECT_ID}/agents`)[0]!.machine).toBeNull();
@@ -317,7 +326,7 @@ describe("creating an Agent", () => {
     await waitFor(() =>
       server.fetch.requests.some((r) => r.machine === "gpu1" && r.path === "/api/plugins"),
     );
-    await type(id(), "trainer");
+    await typeId("trainer");
     await pickPlugin("gpu-tools");
     await click(create());
     await waitFor(() => whereIs(router) === "/agents/trainer?machine=gpu1");
@@ -333,7 +342,7 @@ describe("creating an Agent", () => {
 
   it("drops the plugins picked for the old location when the location changes", async () => {
     const { server } = await openCreate([MAIL], [GPU_CHOICE]);
-    await type(id(), "writer");
+    await typeId("writer");
     await pickPlugin("mail");
     expect(topDialog().textContent).toContain(en.agent.createPluginsPicked(1));
     await pickLocation("gpu-box");
@@ -358,7 +367,7 @@ describe("creating an Agent", () => {
 
   it("creates the Agent with the ticked defaults, and the server is told the list is complete", async () => {
     const { server } = await openCreate(WITH_DEFAULTS);
-    await type(id(), "writer");
+    await typeId("writer");
     await click(create());
     await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);
     expect(server.writes(`/api/projects/${PROJECT_ID}/agents`)[0]!.body).toEqual({
@@ -385,7 +394,7 @@ describe("creating an Agent", () => {
     expect(hasUnsaved()).toBe(false);
     await click(planRow());
     await closePicker();
-    await type(id(), "writer");
+    await typeId("writer");
     await click(create());
     await waitFor(() => server.writes(`/api/projects/${PROJECT_ID}/agents`).length === 1);
     expect(server.writes(`/api/projects/${PROJECT_ID}/agents`)[0]!.body).toEqual({
@@ -399,11 +408,95 @@ describe("creating an Agent", () => {
   it("keeps a refused create open with the reason under the id, still unsaved", async () => {
     const { server, router } = await openCreate();
     server.refuseNext(409, "agent_exists");
-    await type(id(), "writer");
+    await typeId("writer");
     await click(create());
     await waitFor(() => topDialog().textContent?.includes(en.errors.byCode.agent_exists) === true);
     expect(id().getAttribute("aria-invalid")).toBe("true");
     expect(whereIs(router)).toBe("/create");
     expect(hasUnsaved()).toBe(true);
+  });
+
+  /** The ids sent, in order. */
+  const sentIds = (server: Awaited<ReturnType<typeof openCreate>>["server"]) =>
+    server
+      .writes(`/api/projects/${PROJECT_ID}/agents`)
+      .map((w) => (w.body as { agentId: string }).agentId);
+
+  it("leaves a refused made id behind: the same press goes on to the next one", async () => {
+    const { server, router } = await openCreate();
+    server.refuseNext(409, "agent_exists");
+    await type(name(), "Harbour");
+    await click(create());
+    await waitFor(() => whereIs(router) === "/agents");
+    expect(sentIds(server)).toEqual(["harbour", "harbour_2"]);
+  });
+
+  it("makes a new id from a new name after a failure, which leaves Details shut", async () => {
+    const { server, router } = await openCreate();
+    server.refuseNext(400, "invalid_request");
+    await type(name(), "Harbour");
+    await click(create());
+    await waitFor(() => sentIds(server).length === 1);
+    await waitFor(() => !create().disabled);
+    expect(topDialog().textContent).not.toContain(en.agent.id);
+    await type(name(), "Something else");
+    await click(create());
+    await waitFor(() => whereIs(router) === "/agents");
+    expect(sentIds(server)).toEqual(["harbour", "something_else"]);
+  });
+
+  it("keeps Details open under the caret once a refusal has opened it", async () => {
+    const { server } = await openCreate();
+    server.refuseNext(409, "agent_exists");
+    await typeId("writer");
+    await click(buttonIn(topDialog(), en.semanticId.details));
+    await click(create());
+    await waitFor(() => topDialog().textContent?.includes(en.errors.byCode.agent_exists) === true);
+    const box = id();
+    for (const text of ["w", "wr", "wri"]) await type(box, text);
+    expect(id()).toBe(box);
+    expect(box.value).toBe("wri");
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("shows the made id under Details, following the name until another is typed", async () => {
+    await openCreate();
+    await type(name(), "Docs Site");
+    await click(buttonIn(topDialog(), en.semanticId.details));
+    expect(id().value).toBe("docs_site");
+    await type(name(), "Docs");
+    expect(id().value).toBe("docs");
+    await typeId("mine");
+    await type(name(), "Docs Site");
+    expect(id().value).toBe("mine");
+  });
+
+  it("closes on Cancel while the request runs, and goes nowhere once it has answered", async () => {
+    const { server, router } = await openCreate();
+    server.hold();
+    await type(name(), "Harbour");
+    await click(create());
+    await waitFor(() => create().disabled);
+    await click(buttonIn(topDialog(), en.common.cancel));
+    expect(promptOpen()).toBe(false);
+    expect(dialogs()).toEqual([]);
+    await act(async () => server.release());
+    await settle();
+    expect(whereIs(router)).toBe("/create");
+    expect(sentIds(server)).toEqual(["harbour"]);
+    expect(hasUnsaved()).toBe(false);
+  });
+
+  it("says that it failed when the dialog was closed before the answer", async () => {
+    const { server } = await openCreate();
+    server.refuseNext(400, "invalid_request");
+    server.hold();
+    await type(name(), "Harbour");
+    await click(create());
+    await waitFor(() => create().disabled);
+    await click(buttonIn(topDialog(), en.common.cancel));
+    await act(async () => server.release());
+    await waitFor(() => toasts("error").length === 1);
+    expect(toasts("error")[0]).toContain("Harbour");
   });
 });

@@ -102,7 +102,7 @@ describe("no backdrop filter", () => {
       "packages/kit/src/styles/layout.css",
       "packages/kit/src/styles/style-penguin.css",
       "packages/web/public/workbench-ui.css",
-      "plugins/use-bento-slides/workbenches/slides/ui/style.css",
+      "plugins/use-bento-slides/workbenches/slides/ui/editor-look.ts",
       "library/session/src/web/dock/dock-drag.tsx",
     ])
       expect(scanned.has(id), `${id} is not scanned`).toBe(true);
