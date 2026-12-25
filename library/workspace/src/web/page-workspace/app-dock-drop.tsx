@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { DockDropTarget } from "@prismshadow/penguin-kit";
 import {
+  S,
   panelHost,
   slotDomId,
   takePages,
@@ -71,13 +73,9 @@ export function useAppDockDrop() {
   return (
     preview &&
     createPortal(
-      <div
-        ref={shown}
-        aria-hidden
-        data-testid="session-app-drop-preview"
-        className="pointer-events-none fixed z-drag-preview border-2 border-accent bg-accent/10"
-        style={{ left: preview.x, top: preview.y, width: preview.width, height: preview.height }}
-      />,
+      <DockDropTarget ref={shown} data-testid="session-app-drop-preview" box={preview} over>
+        {S.dock.openOnRight}
+      </DockDropTarget>,
       document.body,
     )
   );
