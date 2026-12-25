@@ -22,7 +22,7 @@ import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
-import { OrgStore } from "@prismshadow/penguin-library-organization/store";
+import { OrgStore, orgConfigFile } from "@prismshadow/penguin-library-organization/store";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
@@ -70,6 +70,13 @@ export class OrganizationModule {
   @Provide() orgService!: OrgService;
   @Provide() orgScheduler!: OrgScheduler;
   setup({ effect }: ClassCtx) {
+    const unmountOrgConfig = this.config.mount((scope) => {
+      if (scope.length === 4 && scope[0] === "projects" && scope[2] === "orgs") {
+        return orgConfigFile(this.config.root, scope[1]!, scope[3]!);
+      }
+      return null;
+    });
+    effect(() => unmountOrgConfig());
     const channels = this.channels as ChannelHub;
     const agentService = this.agentService;
     const agentConfig = this.agentConfig;

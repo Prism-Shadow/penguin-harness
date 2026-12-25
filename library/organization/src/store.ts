@@ -7,6 +7,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { atomicWriteFile } from "@prismshadow/penguin-core";
+import { TomlConfigFile, YamlConfigFile, configLockDir } from "@prismshadow/penguin-core/config-file";
+import type { ConfigScope } from "@prismshadow/penguin-library-setting/config-service";
 import {
   containedFile,
   containedWriteTarget,
@@ -135,6 +137,44 @@ export class HandbookPathRefused extends Error {
 /** Where deleted organizations go, under a Project's `organizations/`. */
 export const TRASH_DIR = ".trash";
 
+/** Canonical `Config` scope path for an organization (`["projects", projectId, "orgs", orgId]`). */
+export function orgScope(projectId: string, orgId: string): ConfigScope {
+  return ["projects", projectId, "orgs", orgId];
+}
+
+/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/org_config.toml`. */
+export function orgConfigFile(root: string, projectId: string, orgId: string): TomlConfigFile {
+  return new TomlConfigFile(orgConfigPath(orgDir(root, projectId, orgId)), {
+    lockDir: configLockDir(root),
+  });
+}
+
+/** OS-locked `YamlConfigFile` for `<project>/organizations/<orgId>/org_chart.yaml`. */
+export function orgChartFile(root: string, projectId: string, orgId: string): YamlConfigFile {
+  return new YamlConfigFile(orgChartPath(orgDir(root, projectId, orgId)), {
+    lockDir: configLockDir(root),
+  });
+}
+
+/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/desks.toml`. */
+export function orgDesksFile(root: string, projectId: string, orgId: string): TomlConfigFile {
+  return new TomlConfigFile(desksPath(orgDir(root, projectId, orgId)), {
+    lockDir: configLockDir(root),
+  });
+}
+
+/** OS-locked `TomlConfigFile` for `<project>/organizations/<orgId>/channels/<channelId>/channel.toml`. */
+export function orgChannelConfigFile(
+  root: string,
+  projectId: string,
+  orgId: string,
+  channelId: string,
+): TomlConfigFile {
+  return new TomlConfigFile(channelConfigPath(orgDir(root, projectId, orgId), channelId), {
+    lockDir: configLockDir(root),
+  });
+}
+
 export class OrgStore {
   constructor(readonly root: string) {}
 
@@ -224,7 +264,12 @@ export class OrgStore {
   }
 
   async writeConfig(dir: string, cfg: OrgConfig): Promise<void> {
-    await writeText(orgConfigPath(dir), serializeOrgConfig(cfg));
+    await new TomlConfigFile(orgConfigPath(dir), {
+      lockDir: configLockDir(this.root),
+    }).updateRaw(() => ({
+      text: serializeOrgConfig(cfg),
+      result: undefined,
+    }));
   }
 
   async readChart(dir: string, orgId: string): Promise<OrgFile<OrgChart> | null> {
@@ -233,7 +278,12 @@ export class OrgStore {
   }
 
   async writeChart(dir: string, chart: OrgChart): Promise<void> {
-    await writeText(orgChartPath(dir), serializeOrgChart(chart));
+    await new YamlConfigFile(orgChartPath(dir), {
+      lockDir: configLockDir(this.root),
+    }).updateRaw(() => ({
+      text: serializeOrgChart(chart),
+      result: undefined,
+    }));
   }
 
   /** A missing ledger is an empty ledger. */
@@ -245,7 +295,12 @@ export class OrgStore {
   }
 
   async writeDesks(dir: string, desks: Desks): Promise<void> {
-    await writeText(desksPath(dir), serializeDesks(desks));
+    await new TomlConfigFile(desksPath(dir), {
+      lockDir: configLockDir(this.root),
+    }).updateRaw(() => ({
+      text: serializeDesks(desks),
+      result: undefined,
+    }));
   }
 
   async readHandbook(dir: string): Promise<string> {
@@ -507,7 +562,12 @@ export class OrgStore {
   }
 
   async writeChannel(dir: string, channelId: string, cfg: ChannelConfig): Promise<void> {
-    await writeText(channelConfigPath(dir, channelId), serializeChannelConfig(cfg));
+    await new TomlConfigFile(channelConfigPath(dir, channelId), {
+      lockDir: configLockDir(this.root),
+    }).updateRaw(() => ({
+      text: serializeChannelConfig(cfg),
+      result: undefined,
+    }));
   }
 
   // ---- channel messages ----
