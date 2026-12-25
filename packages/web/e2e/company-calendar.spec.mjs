@@ -4,6 +4,8 @@
  * - Given a new event on workdays, when it is created, then the server keeps its days, and the
  *   month shows it from Monday to Friday and on no weekend.
  * - When only its name is changed and saved, then it keeps its days and its time.
+ * - Given more events a day than fit, at the largest text, then every week of the month is whole
+ *   in the window and says how many it leaves out.
  */
 import { test, expect } from "@playwright/test";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -62,4 +64,40 @@ test("an event on workdays stands on those days, and keeps them when it is renam
   const [renamed] = await stored();
   const { period, days, startAt } = created;
   expect(renamed).toMatchObject({ title: "晨间折船", period, days, startAt });
+});
+
+test("a month with more than fits, at the largest text, shows all its weeks", async ({ page }) => {
+  const pages = await shellPages(page, `companycalendarfull${process.pid}`, "password123");
+  const calendar = pages.find(({ name }) => name === "company calendar");
+  const [, , project, org] = calendar.path.split("/");
+  const company = `${BASE}/api/projects/${project}/organizations/${org}`;
+  const { employees } = await (await page.request.get(`${company}/chart`)).json();
+  for (const hour of ["08", "10", "12", "14"]) {
+    const made = await page.request.post(`${company}/calendar`, {
+      headers: { origin: BASE },
+      data: {
+        agentId: employees[0].agentId,
+        name: `fold-${hour}`,
+        title: `折纸 ${hour}`,
+        prompt: "折好今天的纸船",
+        enabled: true,
+        startAt: `2026-01-05T${hour}:00:00+08:00`,
+        period: "1d",
+      },
+    });
+    expect(made.status()).toBe(201);
+  }
+  await setAccountPrefs(page.request, { lang: "zh", textSize: "xl" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openShellPage(page, calendar);
+  await expect(page.getByText(/^还有 \d+ 项$/).first()).toBeVisible();
+  const cut = await page
+    .locator("[data-cal-week]")
+    .last()
+    .evaluate((week) => {
+      let page = week.parentElement;
+      while (getComputedStyle(page).overflowY !== "auto") page = page.parentElement;
+      return page.scrollHeight - page.clientHeight;
+    });
+  expect(cut).toBeLessThanOrEqual(1);
 });
