@@ -222,35 +222,6 @@ describe("a stream that found no socket", () => {
   });
 });
 
-/** A machine of a test kind: nothing in it is reached — the effects are the reaching-out. */
-const inertMachine: Machine = {
-  launch: async () => {
-    throw new Error("the test kind launches nothing");
-  },
-  up: async () => {},
-  ready: async () => ({ ok: true }),
-  dial: async () => {
-    throw new Error("the test kind dials nothing");
-  },
-  oneShot: async () => ({ code: 1, stdout: "", stderr: "", timedOut: false }),
-  copyTo: async () => ({ code: 1, stdout: "", stderr: "", timedOut: false }),
-  diagnose: () => null,
-  forwards: () => null,
-};
-
-/** The ssh kind as a contribution delivers it, so the sweep can reach `ssh:nas` at all. */
-const testSshKind = (): MachineKindEntry => ({
-  kind: "ssh",
-  title: "SSH",
-  impl: {
-    discover: () => [],
-    form: () => null,
-    define: async () => ({ ok: false, field: null, message: "not here" }),
-    read: () => null,
-    connect: () => inertMachine,
-  } as MachineKind,
-});
-
 describe("the one action a handshake decides", () => {
   let service: MachinesService | null = null;
   let store: DatabaseSync | null = null;
@@ -291,6 +262,7 @@ describe("the one action a handshake decides", () => {
   const effects = (over: Partial<MachinesEffects>): Partial<MachinesEffects> => ({
     watchSessions: () => () => {},
     detect: async () => ({ error: "the fake machine said nothing" }),
+    listAliases: () => ["nas"],
     resolvePlan: () => plan,
     now: () => new Date("2026-10-26T12:00:00.000Z"),
     startServer: async () => ({ ok: true as const }),
@@ -344,7 +316,6 @@ describe("the one action a handshake decides", () => {
       }),
       undefined,
       undefined,
-      [testSshKind()],
       timeouts,
     );
     // What an install of this hub's build left there, which is where the sweep starts.

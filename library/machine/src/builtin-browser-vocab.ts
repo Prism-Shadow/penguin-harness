@@ -6,8 +6,8 @@
  */
 import type { SessionSource } from "@prismshadow/amsp";
 
-/** The browser an agent drives: the desktop's built-in one, the user's own Chrome, or the hosted one. */
-export type BrowserBackend = "builtin" | "chrome" | "hosted";
+/** The browser an agent drives: the desktop's built-in one, or the user's own Chrome. */
+export type BrowserBackend = "builtin" | "chrome";
 
 /**
  * Where a plain click on a web link in a conversation opens, as the user chose it

@@ -1,8 +1,6 @@
 /**
- * The one connection per machine — the host's half, which knows no kind. Driven by a TEST kind
- * whose shell is a stub on PATH (`machine-shell`, which becomes a real `sh`; POSIX only). The
- * assertions are the ones the ssh-bound version of this file made; ssh's own half (its argv,
- * its forwards) is tested in plugins/machine-ssh.
+ * The one connection per machine, against a stub `ssh` on PATH that becomes a real `sh` when
+ * asked for one (POSIX only).
  *
  * - Commands run with their exit code, and an `exit` cannot end the session.
  * - A command gets its stdin as a heredoc, bytes intact, and its lines are relayed as they
@@ -18,11 +16,12 @@
  * - A held session that dies comes back on its own after the shortest reconnect wait; a
  *   closed one stays closed; closing lets go, and the next ask opens a new session.
  * - A session a command opened is up but is not a connection until it is held.
+ * - A machine with a stored password signs in through the askpass helper, the password in the
+ *   child's environment and never its argv; a refused password is not offered again — not by the
+ *   held session's own reopen, not by the next command — until it is saved anew.
  * - A held session outlives its generation in the resource registry: a successor judged to speak
  *   another contract opens its own, and one that adopts it is the one told when it drops — not
  *   the generation that opened it.
- * - With a telemetry sink set, every command is a sample: its exit code, a timeout as such,
- *   never its text.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -31,15 +30,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import { shQuote } from "@prismshadow/penguin-library-machine/commands";
 import {
+  SESSION_GROUP,
   attachSessionRegistry,
   closeAllConnections,
   closeConnectionTo,
   connectionTo,
+  forgetRefusal,
   heldSessionOf,
   sessionOf,
 } from "@prismshadow/penguin-library-machine/transport";
 import { SshPasswords } from "@prismshadow/penguin-library-machine/ssh-passwords";
 
+// The stub `ssh` below is a shell script, which execFile cannot run on Windows; what stays
+// unmeasured on Windows is listed in ci.yml's test-windows note.
 const posixOnly = process.platform === "win32" ? describe.skip : describe;
 
 /**
@@ -90,41 +93,41 @@ posixOnly("the session", () => {
   beforeEach(() => {
     stubBin = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-session-"));
     logFile = path.join(stubBin, "calls.log");
-    // Every invocation is logged; a machine named "refused" dies the way a refused login
-    // does; any other becomes a real `sh` — commands run locally, harmlessly.
+    // Every invocation is logged; an alias containing "refused" dies the way a wrong key
+    // does; anything else asked for `sh` becomes one — commands run locally, harmlessly.
     fs.writeFileSync(
-      path.join(stubBin, "machine-shell"),
+      path.join(stubBin, "ssh"),
       `#!/bin/sh
 echo "$*" >> ${JSON.stringify(logFile)}
 case "$*" in *refused*) echo "deploy@refused: Permission denied (publickey)." >&2; exit 255 ;; esac
-exec /bin/sh
+for a in "$@"; do last=$a; done
+[ "$last" = sh ] && exec /bin/sh
+exit 1
 `,
     );
-    fs.chmodSync(path.join(stubBin, "machine-shell"), 0o755);
+    fs.chmodSync(path.join(stubBin, "ssh"), 0o755);
     originalPath = process.env.PATH;
     process.env.PATH = `${stubBin}:${process.env.PATH ?? ""}`;
   });
   afterEach(() => {
-    for (const address of ["test:nas", "test:build-box", "test:refused"])
-      closeConnectionTo(address);
+    for (const address of ["ssh:nas", "ssh:build-box", "ssh:refused"]) closeConnectionTo(address);
     process.env.PATH = originalPath;
     fs.rmSync(stubBin, { recursive: true, force: true });
   });
-  const spawns = () =>
-    fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8").trim().split("\n") : [];
+  const spawns = () => fs.readFileSync(logFile, "utf8").trim().split("\n");
 
   it("counts a session a command opened as up, and as a connection only once it is held", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     await conn.exec("true");
-    expect(sessionOf("test:nas")).not.toBeNull();
-    expect(heldSessionOf("test:nas")).toBeNull();
+    expect(sessionOf("ssh:nas")).not.toBeNull();
+    expect(heldSessionOf("ssh:nas")).toBeNull();
     expect((await conn.hold()).ok).toBe(true);
-    expect(heldSessionOf("test:nas")).not.toBeNull();
-    expect(heldSessionOf("test:nas")).toEqual(sessionOf("test:nas"));
+    expect(heldSessionOf("ssh:nas")).not.toBeNull();
+    expect(heldSessionOf("ssh:nas")).toEqual(sessionOf("ssh:nas"));
   });
 
   it("runs commands with their exit code, and an `exit` cannot end the session", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     // The command's own trailing newline is kept, as execFile would keep it.
     expect(await conn.exec("echo hi")).toMatchObject({ code: 0, stdout: "hi\n" });
     expect((await conn.exec("exit 3")).code).toBe(3);
@@ -132,27 +135,8 @@ exec /bin/sh
     expect(spawns()).toHaveLength(1);
   });
 
-  it("with a sink set, every command is a sample — exit code, a timeout as such, never its text", async () => {
-    const conn = connectionTo(target("nas"));
-    const samples: MachineSample[] = [];
-    setTimingsSink((sample) => samples.push(sample));
-    try {
-      expect((await conn.exec("echo top-secret-words")).code).toBe(0);
-      expect((await conn.exec("exit 3")).code).toBe(3);
-      await conn.stream("sleep 5", { input: Buffer.alloc(0), timeoutMs: 150 });
-    } finally {
-      setTimingsSink(null);
-    }
-    expect(samples.map((s) => [s.probe, s.status, s.attrs?.code])).toEqual([
-      ["machine.ssh.command", "ok", 0],
-      ["machine.ssh.command", "exit", 3],
-      ["machine.ssh.command", "timeout", 255],
-    ]);
-    expect(JSON.stringify(samples)).not.toContain("top-secret-words");
-  });
-
   it("hands a command its stdin as a heredoc, bytes intact, and relays lines as they arrive", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     const input = Buffer.from("héllo\nEOF\nworld\n", "utf8");
     const lines: string[] = [];
     const result = await conn.stream("cat", { input, onLine: (line) => lines.push(line) });
@@ -165,11 +149,11 @@ exec /bin/sh
   });
 
   it("is one session however many ask: commands queue, and two opens spawn once", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     const [a, b] = await Promise.all([conn.open(), conn.open()]);
     expect(a.ok && b.ok && a.session.pid === b.session.pid).toBe(true);
     expect(spawns()).toHaveLength(1);
-    expect(sessionOf("test:nas")?.pid).toBe(a.ok ? a.session.pid : -1);
+    expect(sessionOf("ssh:nas")?.pid).toBe(a.ok ? a.session.pid : -1);
 
     const gate = shQuote(path.join(stubBin, "release"));
     const finished = shQuote(path.join(stubBin, "finished"));
@@ -191,16 +175,19 @@ exec /bin/sh
     expect(spawns()).toHaveLength(2);
   });
 
-  it("a session that dies says why, in its own words, and is not kept", async () => {
-    const conn = connectionTo(target("refused"));
+  it("a session that dies says what ssh's words mean, then the words, and is not kept", async () => {
+    const conn = connectionTo({ alias: "refused", user: "deploy" });
     const opened = await conn.open();
     expect(opened.ok).toBe(false);
-    if (!opened.ok) expect(opened.detail).toContain("Permission denied");
-    expect(sessionOf("test:refused")).toBeNull();
+    if (!opened.ok) {
+      expect(opened.detail).toMatch(/^refused did not accept any key this computer offered/);
+      expect(opened.detail).toContain("Permission denied (publickey)");
+    }
+    expect(sessionOf("ssh:refused")).toBeNull();
   });
 
   it("answers a command that outlasts its timeout with the timeout, and hands the next one a live session", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     // Establish the session before timing the command. A cold shell can take longer than
     // 150 ms to reach the stub's log; killing it sooner tests startup, not a running command.
     const opened = await conn.open();
@@ -233,21 +220,21 @@ exec /bin/sh
       }
     };
     try {
-      const conn = connectionTo(target("nas"));
+      const conn = connectionTo({ alias: "nas", user: "deploy" });
       const held = await conn.hold();
       expect(held.ok).toBe(true);
       expect(conn.held()).toBe(true);
-      const first = sessionOf("test:nas")!.pid;
+      const first = sessionOf("ssh:nas")!.pid;
 
-      // The link drops — the child is gone, as after keepalives give up on a dead link.
+      // The link drops — the ssh child is gone, as after keepalives give up on a dead link.
       process.kill(first);
-      await until(() => sessionOf("test:nas") === null, "the session to drop");
+      await until(() => sessionOf("ssh:nas") === null, "the session to drop");
       // Held, so the transport brings it back after the shortest wait, a second.
       await vi.advanceTimersByTimeAsync(999);
-      expect(sessionOf("test:nas")).toBeNull();
+      expect(sessionOf("ssh:nas")).toBeNull();
       await vi.advanceTimersByTimeAsync(1);
-      await until(() => sessionOf("test:nas") !== null, "the session to come back");
-      const second = sessionOf("test:nas");
+      await until(() => sessionOf("ssh:nas") !== null, "the session to come back");
+      const second = sessionOf("ssh:nas");
       expect(second!.pid).not.toBe(first);
       // And it is a working session, still held. The spawn count is read only after a command
       // has completed over it: the stub logs its own invocation from inside the child, after
@@ -257,10 +244,10 @@ exec /bin/sh
       expect(conn.held()).toBe(true);
 
       // An explicit close lets go for good: past every reopen wait, nothing reopens it.
-      closeConnectionTo("test:nas");
+      closeConnectionTo("ssh:nas");
       expect(conn.held()).toBe(false);
       await vi.advanceTimersByTimeAsync(120_000);
-      expect(sessionOf("test:nas")).toBeNull();
+      expect(sessionOf("ssh:nas")).toBeNull();
       expect(spawns()).toHaveLength(2);
     } finally {
       vi.useRealTimers();
@@ -268,7 +255,7 @@ exec /bin/sh
   });
 
   it("a command that times out on a held session drops the corpse but keeps the hold", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     await conn.hold();
     const timedOut = await conn.stream("sleep 5", { input: Buffer.alloc(0), timeoutMs: 150 });
     expect(timedOut).toMatchObject({ code: 255, stdout: "the machine did not answer in time" });
@@ -279,11 +266,11 @@ exec /bin/sh
   });
 
   it("a command whose work is cut answers at once and the next one gets a live session; one cut before it is sent starts no ssh", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     const opened = await conn.open();
     expect(opened.ok).toBe(true);
     const work = new AbortController();
-    const cutConn = connectionTo({ ...target("nas"), signal: work.signal });
+    const cutConn = connectionTo({ alias: "nas", user: "deploy", signal: work.signal });
     const started = Date.now();
     const running = cutConn.stream("sleep 5", { input: Buffer.alloc(0) });
     setTimeout(() => work.abort(), 100);
@@ -295,88 +282,38 @@ exec /bin/sh
     expect(conn.session()?.pid).not.toBe(opened.ok ? opened.session.pid : undefined);
     expect(spawns()).toHaveLength(2);
 
-    closeConnectionTo("test:nas");
+    closeConnectionTo("ssh:nas");
     expect((await cutConn.exec("echo never")).code).toBe(255);
     expect(spawns()).toHaveLength(2);
   });
 
   it("closing lets go of the session; the next ask opens a new one", async () => {
-    const conn = connectionTo(target("nas"));
+    const conn = connectionTo({ alias: "nas", user: "deploy" });
     await conn.exec("true");
-    closeConnectionTo("test:nas");
-    expect(sessionOf("test:nas")).toBeNull();
+    closeConnectionTo("ssh:nas");
+    expect(sessionOf("ssh:nas")).toBeNull();
     await conn.exec("true");
     expect(spawns()).toHaveLength(2);
   });
 
-  it("a held session is delivered through the registry and claimed back, a transient one is not", async () => {
-    const store = new Map<string, { resource: unknown; dispose?: () => void }>();
-    const registry: Resources = {
-      register(id, resource, dispose) {
-        const entry = { resource, dispose };
-        store.delete(id);
-        store.set(id, entry);
-        return () => {
-          if (store.get(id) !== entry) return;
-          store.delete(id);
-          entry.dispose?.();
-        };
-      },
-      claim: <T>(id: string) => store.get(id)?.resource as T | undefined,
-    } as Resources;
-    attachSessionRegistry(registry);
-    try {
-      const held = await connectionTo(target("nas")).hold();
-      const transient = await connectionTo(target("build-box")).open();
-      expect(held.ok && transient.ok).toBe(true);
-      expect(store.has("machineSession.v3:test:nas")).toBe(true);
-      expect(store.has("machineSession.v3:test:build-box")).toBe(false);
-
-      // The generation goes: its transient session ends, its held one stays up.
-      closeAllConnections();
-      expect(sessionOf("test:nas")).toBeNull(); // this generation's map is empty…
-      // …and the next generation's first ask claims the same child back, no spawn.
-      const again = await connectionTo(target("nas")).hold();
-      expect(again.ok && held.ok && again.session.pid === held.session.pid).toBe(true);
-      expect(spawns().filter((line) => line === "nas")).toHaveLength(1);
-      expect(spawns().filter((line) => line === "build-box")).toHaveLength(1);
-      // A disconnect closes it for good, registry entry included.
-      closeConnectionTo("test:nas");
-      expect(store.has("machineSession.v3:test:nas")).toBe(false);
-    } finally {
-      attachSessionRegistry(null);
-    }
-  });
-
   it("does not claim a delivered session the platform judged another contract — it opens its own", async () => {
-    const store = new Map<string, { resource: unknown; dispose?: () => void }>();
-    const registry: Resources = {
-      register(id, resource, dispose) {
-        const entry = { resource, dispose };
-        store.delete(id);
-        store.set(id, entry);
-        return () => {
-          if (store.get(id) !== entry) return;
-          store.delete(id);
-          entry.dispose?.();
-        };
-      },
-      claim: <T>(id: string) => store.get(id)?.resource as T | undefined,
-    } as Resources;
+    const { registry, entry } = fakeRegistry();
     attachSessionRegistry(registry);
     try {
-      const held = await connectionTo(target("nas")).hold();
+      const held = await connectionTo({ alias: "nas", user: "deploy" }).hold();
       expect(held.ok).toBe(true);
       closeAllConnections(); // the generation leaves; its held session stays in the registry
+      const delivered = entry(`${SESSION_GROUP}:ssh:nas`);
       // The next generation was told the contract differs: it opens a session of its own…
       attachSessionRegistry(registry, false);
-      const again = await connectionTo(target("nas")).hold();
+      const again = await connectionTo({ alias: "nas", user: "deploy" }).hold();
       expect(again.ok && held.ok && again.session.pid !== held.session.pid).toBe(true);
-      expect(spawns().filter((line) => line === "nas")).toHaveLength(2);
-      // …and the platform's disposal of the doomed group ends the old one.
-      store.get("machineSession.v3:test:nas")?.dispose?.();
+      expect(spawns().filter((line) => line.endsWith(" nas sh"))).toHaveLength(2);
+      // …and the platform's disposal of the doomed group ends the old one. Its entry is taken
+      // before the successor's hold took the slot over, as the platform's commit disposes it.
+      delivered?.dispose?.();
     } finally {
-      closeConnectionTo("test:nas");
+      closeConnectionTo("ssh:nas");
       attachSessionRegistry(null);
     }
   });
@@ -399,62 +336,120 @@ exec /bin/sh
       heard.push(`${address} ${up ? "up" : "down"}`);
     const unwatchOlder = older.onSessionChange(hear(heardByOlder));
     const unwatchNewer = newer.onSessionChange(hear(heardByNewer));
+    const target = { alias: "nas", user: "deploy" };
     try {
       older.attachSessionRegistry(registry);
-      const held = await older.holdShell("test:nas", target("nas").machine);
+      const held = await older.holdShell("ssh:nas", target);
       if (!held.ok) throw new Error(held.detail);
-      expect(heardByOlder).toEqual(["test:nas up"]);
+      expect(heardByOlder).toEqual(["ssh:nas up"]);
       older.closeAllShells(); // the older generation leaves; its held session stays registered
 
       // The newer one holds the machine again and gets the live session, not a second ssh.
       newer.attachSessionRegistry(registry);
-      const adopted = await newer.holdShell("test:nas", target("nas").machine);
+      const adopted = await newer.holdShell("ssh:nas", target);
       expect(adopted.ok && adopted.session.pid).toBe(held.session.pid);
       expect(spawns()).toHaveLength(1);
 
       // The link drops: the generation keeping the machine connected is the one told.
       process.kill(held.session.pid);
-      await until(() => heardByNewer.includes("test:nas down"), "the drop to be told");
-      expect(heardByOlder).toEqual(["test:nas up"]);
+      await until(() => heardByNewer.includes("ssh:nas down"), "the drop to be told");
+      expect(heardByOlder).toEqual(["ssh:nas up"]);
     } finally {
       unwatchOlder();
       unwatchNewer();
-      newer.closeShell("test:nas");
-      older.closeShell("test:nas");
+      newer.closeShell("ssh:nas");
+      older.closeShell("ssh:nas");
       older.attachSessionRegistry(null);
       newer.attachSessionRegistry(null);
     }
   });
+});
 
-  it("spawns once for one address however many callers ask at the same moment; the second waits for the first", async () => {
-    // Four handles, as four callers would each make one: the session is the address's, not
-    // the handle's, so they share one child and their commands take turns on it.
-    const conns = [1, 2, 3, 4].map(() => connectionTo(target("nas")));
-    const started = Date.now();
-    const results = await Promise.all(conns.map((conn) => conn.exec("sleep 0.15; echo done")));
-    expect(results.every((r) => r.code === 0 && r.stdout === "done\n")).toBe(true);
-    // Queued, not side by side: four 150 ms commands on one shell take at least 600 ms.
-    expect(Date.now() - started).toBeGreaterThanOrEqual(580);
-    expect(spawns()).toEqual(["nas"]);
+posixOnly("a password sign-in", () => {
+  const PASSWORD = `it's $HOME & "quoted"`;
+  let stubBin: string;
+  let originalPath: string | undefined;
+  /** What the stub's sshd takes as the right password: changed to make it refuse. */
+  const accept = (password: string) => fs.writeFileSync(path.join(stubBin, "expected"), password);
+  beforeEach(() => {
+    stubBin = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-password-"));
+    const log = (name: string) => JSON.stringify(path.join(stubBin, name));
+    // The stub plays ssh and sshd: it asks the helper what ssh would ask — a new host key, then
+    // the password — and lets in only the expected password.
+    fs.writeFileSync(
+      path.join(stubBin, "ssh"),
+      `#!/bin/sh
+[ "$1" = -V ] && { echo "OpenSSH_9.6p1 stub" >&2; exit 0; }
+echo "$*" >> ${log("calls.log")}
+hostkey=$("$SSH_ASKPASS" "Are you sure you want to continue connecting (yes/no/[fingerprint])?")
+echo "$? [$hostkey] $SSH_ASKPASS_REQUIRE" >> ${log("asked.log")}
+answer=$("$SSH_ASKPASS" "deploy@nas's password: ")
+[ "$answer" = "$(cat ${log("expected")})" ] || { echo "deploy@nas: Permission denied (publickey,password)." >&2; exit 255; }
+exec /bin/sh
+`,
+    );
+    fs.chmodSync(path.join(stubBin, "ssh"), 0o755);
+    accept(PASSWORD);
+    originalPath = process.env.PATH;
+    process.env.PATH = `${stubBin}:${process.env.PATH ?? ""}`;
   });
+  afterEach(() => {
+    closeConnectionTo("ssh:nas");
+    forgetRefusal("nas");
+    process.env.PATH = originalPath;
+    fs.rmSync(stubBin, { recursive: true, force: true });
+  });
+  const spawns = () => fs.readFileSync(path.join(stubBin, "calls.log"), "utf8").trim().split("\n");
 
-  it("launches what the kind says, tells it once per child that the child is up, and binds a claiming generation's handle", async () => {
-    const calls = { ups: 0 };
-    const conn = connectionTo(target("nas", testMachine("nas", calls)));
-    await conn.exec("true");
-    await conn.exec("true");
-    await new Promise((r) => setTimeout(r, 20));
-    expect(calls.ups).toBe(1);
-    // The kind's memo is the session's, not the handle's: a new handle sees what an old one left.
-    conn.shell().memo().set("k", 1);
-    const later = { ups: 0 };
-    const again = connectionTo(target("nas", testMachine("nas", later)));
-    expect(again.shell().memo().get("k")).toBe(1);
-    // A reopen is a new child — and the handle bound now is the one told.
-    await again.shell().reopen();
-    await again.exec("true");
-    await new Promise((r) => setTimeout(r, 20));
-    expect(later.ups).toBe(1);
-    expect(spawns()).toEqual(["nas", "nas"]);
+  it("signs in through the helper, and a refused password waits for a new save, held or not", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const until = async (condition: () => boolean, what: string): Promise<void> => {
+      const deadline = Date.now() + 5_000;
+      while (!condition()) {
+        if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
+    const store = new SshPasswords(path.join(stubBin, "root"));
+    store.save("nas", PASSWORD);
+    const target = {
+      alias: "nas",
+      user: "deploy",
+      password: { askpass: store.askpass(), read: () => store.read("nas") },
+    };
+    try {
+      const conn = connectionTo(target);
+      expect((await conn.hold()).ok).toBe(true);
+      expect(await conn.exec("echo in")).toMatchObject({ code: 0, stdout: "in\n" });
+      // The password reached the helper through the environment alone; the host key question
+      // was declined, as ssh reads an empty answer; and nothing of it is on the command line.
+      expect(fs.readFileSync(path.join(stubBin, "asked.log"), "utf8")).toBe("1 [] force\n");
+      expect(spawns()).toHaveLength(1);
+      expect(spawns()[0]).not.toContain("quoted");
+      expect(spawns()[0]).toContain("PubkeyAuthentication=no");
+
+      // The machine's password changes under a held session, and the link drops.
+      accept("changed on the machine");
+      process.kill(sessionOf("ssh:nas")!.pid);
+      await until(() => sessionOf("ssh:nas") === null, "the session to drop");
+      await vi.advanceTimersByTimeAsync(1_000);
+      await until(() => spawns().length === 2, "the reopen");
+      await until(() => sessionOf("ssh:nas") === null, "the refusal");
+      // Refused once: no reopen however long it waits, and no command dials with it either.
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      const again = await conn.exec("echo in");
+      expect(again.code).toBe(255);
+      expect(again.stdout).toMatch(/^nas rejected the password saved for it\./);
+      expect(spawns()).toHaveLength(2);
+
+      // Saved anew (the same password, the machine put right): it dials again.
+      accept(PASSWORD);
+      store.save("nas", PASSWORD);
+      forgetRefusal("nas");
+      expect(await conn.exec("echo back")).toMatchObject({ code: 0, stdout: "back\n" });
+      expect(spawns()).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

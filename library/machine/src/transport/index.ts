@@ -1,25 +1,26 @@
 /**
  * The transport directory's one door. Everything machines/ needs from the transport layer
- * — the connection handle, the address spelling, and the result vocabulary — comes through
- * here; the modules behind it (exec.ts, shell-session.ts, lane.ts) are private, pinned by
- * machines-transport-boundary.test.ts. See connection.ts for why.
+ * — the connection handle, target resolution, and the result vocabulary — comes through
+ * here; the modules behind it (exec.ts, ssh-session.ts, socks.ts, lane.ts, targets.ts) are
+ * private, pinned by machines-transport-boundary.test.ts. See connection.ts for why.
  *
- * THE STRUCTURE. Per machine ONE connection: the shell its kind launches, whose stdin carries
- * the commands, the scripts and the tarballs, and over which every TCP connection to the
- * machine is dialled while it is up. Not a budget: there is no count of open connections and
- * no number to tune, because there is nothing that could open a second one; a second ask
+ * How each ssh child signs in — keys, or a password this server stores — is login.ts's, and a
+ * password refused once is not offered again until it is saved anew.
+ *
+ * THE STRUCTURE. Per machine ONE connection: an `ssh -T -D` session whose stdin carries the
+ * commands, the scripts and the tarballs, and whose SOCKS port carries every TCP connection
+ * to the machine as a channel inside it. Not a budget: there is no count of open connections
+ * and no number to tune, because there is nothing that could open a second one; a second ask
  * waits for the first. A trigger — a probe request, a boot sweep, an install — never brings a
  * connection of its own.
  */
 export {
   MachineConnection,
-  addressOf,
   closeAllConnections,
   closeConnectionTo,
   connectionTo,
-  kindOfAddress,
 } from "./connection.js";
-export type { MachineChannel, RemoteTarget } from "./connection.js";
+export type { MachineChannel } from "./connection.js";
 export {
   MACHINE_SESSION_IFACE,
   MachineSession,
@@ -29,26 +30,16 @@ export {
   heldSessionOf,
   onSessionChange,
   sessionOf,
-} from "./shell-session.js";
-export type {
-  HeldSession,
-  SessionListener,
-  ShellResult,
-  ShellRunOptions,
-  ShellSession,
-} from "./shell-session.js";
-export { execFailureText, runBytes } from "./exec.js";
+} from "./ssh-session.js";
+export type { HeldSession, SessionListener, ShellSession } from "./ssh-session.js";
+export { PASSWORD_ENV, forgetRefusal, passwordSignIn } from "./login.js";
+export type { AskpassPlan } from "./login.js";
+export { execFailureText } from "./exec.js";
 export type { ExecResult } from "./exec.js";
-export { PASSWORD_ENV } from "./login.js";
-
-/** A stable key for a forward: what a wanted set and its facts are matched by. */
-export function forwardKey(spec: {
-  direction: string;
-  localPort: number;
-  remotePort: number;
-}): string {
-  return `${spec.direction}:${spec.localPort}:${spec.remotePort}`;
-}
-export type { ForwardFact } from "../../mechanisms/machines.js";
-export { emit, round, setTimingsSink, timingsSink } from "./timings.js";
-export type { MachineSample, TimingsSink } from "./timings.js";
+export {
+  appendHostBlock,
+  listHostAliases,
+  listHostEntries,
+  readSshConfig,
+  writeSshConfig,
+} from "./targets.js";

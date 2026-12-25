@@ -33,7 +33,6 @@
  * - Given a source checkout that has not built its image yet, nothing stops the page.
  * - Given a checkout whose last build failed, the page shows the build's own words, and still
  *   lets a person try again.
- *
  * `socketReading` is the detail list's other fact, and tested here for the same reason: it is
  * a derivation, not a render — which state reads as which word and which tone, and that there
  * is no reading at all where the server reported no socket.
@@ -68,7 +67,6 @@ const INSTALLED = { version: "9.9.9", at: "2026-08-24T12:00:00.000Z" };
 const fresh = (alias: string): MachineInfo => ({
   id: `ssh:${alias}`,
   alias,
-  kind: "ssh",
   machineId: null,
   installed: null,
   local: false,
@@ -83,7 +81,6 @@ const carrying = (alias: string): MachineInfo => ({ ...fresh(alias), installed: 
 const here = (): MachineInfo => ({
   id: "local",
   alias: "workstation",
-  kind: "local",
   machineId: "LNrJdHAZJ91G58i0",
   installed: INSTALLED,
   local: true,
@@ -100,7 +97,6 @@ function response(
 ): MachinesResponse {
   return {
     machines: opts.machines ?? [fresh("build-box"), fresh("nas")],
-    kinds: [],
     imageVersion: opts.imageVersion === undefined ? "9.9.9" : opts.imageVersion,
     job: jobs.find((job) => job.running) ?? jobs.at(-1) ?? null,
     jobs,
@@ -340,14 +336,13 @@ describe("readMachine", () => {
 });
 
 describe("Use", () => {
-  const NOW = Date.parse("2026-08-24T12:10:00.000Z");
   const connected: MachineInfo = {
     ...carrying("nas"),
     connection: { pid: 1 },
     keepConnected: true,
   };
   const waits = (machine: MachineInfo, of: MachineJob | null = null) =>
-    useWaitsBecause(machine, of, readMachine(machine, of, "9.9.9"), "en", NOW);
+    useWaitsBecause(machine, of, readMachine(machine, of, "9.9.9"));
 
   it("starts a conversation on this server always, and on a machine while it is connected", () => {
     expect(canUse(here(), null)).toBe(true);
@@ -361,23 +356,27 @@ describe("Use", () => {
     expect(waits(connected, job({ queued: true, running: false }))).toBeNull();
   });
 
-  it("says a machine coming back is reconnecting, and for how long once it has been a minute", () => {
-    const back = (since: string): MachineInfo => ({
+  it("waits on a machine being brought back, or stopped coming back, and leaves the saying to its retry status", () => {
+    const back = (over: Partial<NonNullable<MachineInfo["reconnect"]>> = {}): MachineInfo => ({
       ...connected,
       reconnect: {
-        since,
+        since: "2026-08-24T12:04:00.000Z",
         attempts: 1,
         maxAttempts: 8,
         nextAt: null,
         lastError: null,
         diagnosis: null,
+        ...over,
       },
     });
-    expect(canUse(back("2026-08-24T12:09:30.000Z"), null)).toBe(false);
-    expect(waits(back("2026-08-24T12:09:30.000Z"))).toBe(S.machines.card.why.reconnecting);
-    expect(waits(back("2026-08-24T12:04:00.000Z"))).toBe(
-      S.machines.card.why.reconnectingFor("6 minutes"),
-    );
+    for (const machine of [
+      back(),
+      back({ gaveUp: "attempts" }),
+      back({ waitsForPassword: true, sshReason: "password-rejected" }),
+    ]) {
+      expect(canUse(machine, null)).toBe(false);
+      expect(waits(machine)).toBeNull();
+    }
   });
 
   it("says why for a stopped server, a machine with nothing installed, and a failed job", () => {

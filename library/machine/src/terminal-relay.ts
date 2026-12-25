@@ -26,7 +26,6 @@ import { WebSocket } from "ws";
 import type { RawData, WebSocket as WsSocket } from "ws";
 import { Component, Interface, Use, type Opaque } from "@prismshadow/penguin-core/kernel";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Machines } from "./service.js";
 
 const SEP = "@";
@@ -260,7 +259,6 @@ export abstract class RemoteTerminals {
 export class TerminalRelay implements RemoteTerminals {
   @Use() private readonly machines!: Machines;
   @Use() private readonly auth!: Auth;
-  @Use() private readonly errors?: Errors;
 
   get(id: string): RelayTerminal | undefined {
     const ref = parseRemoteTerminalRef(id);

@@ -163,8 +163,6 @@ export function machineHistory(deps: {
         target,
         undefined,
         undefined,
-        undefined,
-        undefined,
         encoded,
       );
     };

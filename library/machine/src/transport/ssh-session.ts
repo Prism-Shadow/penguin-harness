@@ -1,17 +1,13 @@
 /**
- * ONE connection per machine: the shell its kind launches (mechanisms/machines.ts
- * `Machine.launch`), held open.
+ * ONE connection per machine: `ssh -T -D <port> <alias> sh`, held open.
  *
  * Everything this server does to a machine goes over it. Commands are fed to the shell's
  * stdin and answered on its stdout; a script or a tarball rides the same stdin as a heredoc;
- * every TCP connection to the machine is dialled by the kind while this session is up (ssh:
- * through the `-D` SOCKS port the session carries). Nothing else opens a connection to a
- * machine while this is up, and a second ask for anything queues behind the first.
- *
- * WHICH SHELL is the kind's business, and nothing in this file knows it: what is spawned, its
- * arguments, its environment and what the kind needs remembered of the child (`carry`) all
- * come from `launch()`. What IS here is the same for every kind — the framing, the queue, the
- * lifetimes, the registry — so that liveness has one source, the shell this file holds.
+ * every TCP connection to the machine — its API, its update endpoint — is dialled through
+ * the `-D` SOCKS port as a channel inside this same session (socks.ts). Nothing else opens
+ * ssh to a machine while this is up, and a second ask for anything queues behind the first.
+ * VS Code Remote-SSH is built the same way, for the same reason: Win32 OpenSSH has no
+ * ControlMaster, so one connection means never starting a second process.
  *
  * FRAMING. Each command is wrapped so its end is unambiguous:
  *
@@ -34,26 +30,21 @@
  * connect) is kept: it never idles out, and if it dies — a network blip, keepalives giving
  * up on a dead link, a command that timed out — it is reopened on its own, with a backoff,
  * until it is explicitly closed. The proxy's dials ride the held session and never touch a
- * timer, so traffic alone is neither what keeps it nor what could lose it.
- *
- * WHAT A KIND KEEPS. A kind with state of its own on a session — ssh's wanted port forwards and
- * what ssh answered for each — keeps it in the session's `memo()`, and is told when a child
- * comes up (`Machine.up`). Port forwarding is ssh's (plugins/machine-ssh): the host carries no
- * forward, no control socket and no ssh command line, and a kind without forwards says so.
- *
- * A HOT PUSH keeps a held session. The shell object is registered in the runtime's resource
- * registry under `machineSession.v3:<address>` and claimed back by the next generation, the way
- * a pty is: the child, what it carries and the kind's memo all outlive the swap, and the
- * claiming generation binds its own kind handle (`bind`) and hands it its listeners' host
- * (`adopt`). A transient session is not delivered:
- * it belongs to the generation that opened it.
+ * timer, so traffic alone is neither what keeps it nor what could lose it. The one death it
+ * does not come back from on its own is a stored password refused (login.ts): retrying it would
+ * lock the account, so the session waits for the password to be saved again.
  */
 import { spawn } from "node:child_process";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import net from "node:net";
+import { sessionArgs } from "../commands.js";
+import type { RemoteTarget } from "../commands.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
-import type { Machine } from "../../mechanisms/machines.js";
+import { sshFailureText } from "../ssh-failure.js";
+import { noteSignIn, signInFor } from "./login.js";
+import type { SignIn } from "./login.js";
 
 /**
  * What a command in the session produced. `output` is stdout and stderr merged, with the
@@ -87,36 +78,14 @@ export interface ShellRunOptions {
 /** What a command answers when the work it belongs to was cut; nobody reads it but that work. */
 export const STOPPED: ShellResult = { code: 255, output: "stopped before it finished" };
 
-/** The held session: the child the host holds for the machine. What else it carries is the kind's (`carry`). */
+/**
+ * The held session: the ssh child, and the loopback port its SOCKS listener is on.
+ * @pinnedKey "@prismshadow/penguin-server#ShellSession"
+ */
 export interface ShellSession {
   pid: number;
+  socksPort: number;
 }
-
-/**
- * The registry group a held session is delivered under — VERSIONED, because a delivered
- * object keeps the CODE of the generation that made it: a successor that claims it runs the
- * predecessor's methods, whatever this file says now. The resource-interface check
- * (hmr/platform.ts DECLARED_RESOURCES) refuses a group whose declared members the successor
- * cannot find, never one whose members merely BEHAVE differently — so whenever this class
- * changes in a way an old object must not keep (how forwards are carried, what a fact means),
- * bump the suffix here and in DECLARED_RESOURCES: the successor then declares a group the
- * predecessor did not, the predecessor's group is disposed (its sessions closed), and the
- * successor re-holds each machine with objects of its own. One reconnect per machine, once.
- *
- * v2 (2026-09-22): forwards ride the session on a Windows hub too (start arguments, reopen
- * on change); a v1 object recorded the wanted set and never asked ssh for it.
- *
- * v3 (2026-09-28): the session no longer knows ssh. It spawns what its machine's kind launches,
- * and port forwards left the contract for the ssh kind's own extension (plugins/machine-ssh);
- * `setForwards` / `forwardFacts` are gone and `bind` / `carry` / `said` / `reopen` / `memo` are
- * new. A v2 object would still spawn ssh itself and keep its forwards where no v3 code looks.
- */
-export const SESSION_GROUP = "machineSession.v3";
-const sessionResourceId = (address: string): string => `${SESSION_GROUP}:${address}`;
-/** Registry id of the leaving build's closed shape of MachineSession — in the group, so it goes with it. */
-export const SESSION_SHAPE_ID = `${SESSION_GROUP}:shape`;
-/** MachineSession's key in the generated interface table (ifaces.json). */
-export const MACHINE_SESSION_IFACE = "@prismshadow/penguin-server#MachineSession";
 
 /** How long an idle session is kept before it is let go. */
 const IDLE_MS = 10 * 60_000;
@@ -139,6 +108,19 @@ const RECONNECT_MAX_MS = 60_000;
  * for whichever invocation wins. No round trip, and nothing here has to know the platform.
  */
 const DECODE = "if printf '' | base64 -d >/dev/null 2>&1; then base64 -d; else base64 -D; fi";
+
+/** A local port nothing is on: the kernel's answer, bound and released rather than guessed. */
+function freeLocalPort(): Promise<number | null> {
+  return new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.once("error", () => resolve(null));
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const port = typeof address === "object" && address !== null ? address.port : null;
+      probe.close(() => resolve(port));
+    });
+  });
+}
 
 interface Pending {
   resolve: (r: ShellResult) => void;
@@ -176,22 +158,78 @@ function tell(machineAddress: string, up: boolean): void {
 
 /**
  * What a shell reaches beyond itself that is kept per generation of this module: the listeners
- * told of its ups and downs. (The resource registry it is held in is the runtime's, the same
- * object for every generation.) Across a hot push a held shell outlives the module instance
- * that made it; the successor adopts it (shellFor) and hands it the successor's host, so its
- * drops reach the listeners of the generation that keeps the machine connected.
+ * told of its ups and downs, and login.ts's memory of refused passwords. (The resource registry it
+ * is held in is the runtime's, the same object for every generation.) Across a hot push a held
+ * shell outlives the module instance that made it; the successor adopts it (shellFor) and hands
+ * it the successor's host, so its drops reach the listeners of the generation that keeps the
+ * machine connected, and a password saved there (forgetRefusal) is one it may sign in with again.
  */
-export interface ShellHost {
-  changed(machineAddress: string, up: boolean): void;
+@Interface("@prismshadow/penguin-server#ShellHost")
+export abstract class ShellHost {
+  abstract changed(machineAddress: string, up: boolean): void;
+  abstract signInFor(
+    target: RemoteTarget,
+  ): Promise<{ ok: true; signIn: SignIn } | { ok: false; detail: string }>;
+  abstract noteSignIn(target: RemoteTarget, signIn: SignIn, said: string): boolean;
 }
 
-/** This generation's host: its listeners. */
-const HOST: ShellHost = { changed: tell };
+/** This generation's host: its listeners, and its login.ts. */
+const HOST: ShellHost = { changed: tell, signInFor, noteSignIn };
 
-class MachineShell {
+/**
+ * Held sessions are handed from one platform generation to the next through the runtime's
+ * resource registry. The group's NAME carries a version for a behavior change behind unchanged
+ * signatures; the closed shape of MachineSession, compared by the platform (hmr/platform.ts),
+ * catches a change in signatures — a predecessor whose sessions lack a member is never adopted.
+ */
+export const SESSION_GROUP = "machineSession.v2";
+export const SESSION_SHAPE_ID = `${SESSION_GROUP}:shape`;
+/**
+ * The MachineSession interface's key in the interface table. The class moved here from the
+ * server package, and a hot update names the group's contract by this key when it judges
+ * the sessions a leaving build handed over — so the moved class carries the key the
+ * server-published tables already wrote.
+ */
+export const MACHINE_SESSION_IFACE = "@prismshadow/penguin-server#MachineSession";
+const sessionResourceId = (address: string): string => `${SESSION_GROUP}:${address}`;
+
+/**
+ * A session as a successor calls it: EVERY member it uses on a shell another generation made,
+ * which is everything this module calls on a shell. `retarget` and `adopt` are part of it so that
+ * a build whose sessions cannot be told a new password or a new host has a different shape and is
+ * never adopted — its sessions are closed with their group and the machines held afresh.
+ */
+@Interface("@prismshadow/penguin-server#MachineSession")
+export abstract class MachineSession {
+  abstract hold(): void;
+  abstract held(): boolean;
+  /** The latest caller's word on how to reach the machine; read when the next session opens. */
+  abstract retarget(target: RemoteTarget): void;
+  /** From here on, reports to and signs in through `host`: the generation that keeps it. */
+  abstract adopt(host: ShellHost): void;
+  abstract run(command: string, opts?: ShellRunOptions): Promise<ShellResult>;
+  abstract session(): ShellSession | null;
+  abstract close(): void;
+}
+export type HeldSession = MachineSession;
+
+let registry: Resources | null = null;
+let adoptDelivered = true;
+/**
+ * Where held sessions are registered for a successor, and whether this generation may claim the
+ * ones its predecessor left there: false when the platform judged their contract another.
+ */
+export function attachSessionRegistry(resources: Resources | null, adoptable = true): void {
+  registry = resources;
+  adoptDelivered = adoptable;
+}
+
+class MachineShell implements MachineSession {
   #child: ChildProcessWithoutNullStreams | null = null;
-  /** What the kind's launch carried for the child up now. */
-  #carry: Record<string, unknown> | null = null;
+  /** How the child signed in, and whether a command has completed over it since. */
+  #signIn: SignIn | null = null;
+  #cameUp = false;
+  #socksPort: number | null = null;
   #buffer = "";
   /** How far into #buffer lines have been handed to the pending command's onLine. */
   #emitted = 0;
@@ -204,27 +242,28 @@ class MachineShell {
   #held = false;
   #reopen: NodeJS.Timeout | null = null;
   #backoffMs = RECONNECT_MIN_MS;
-  /** Whether the kind has been told the CURRENT child is up; reset when it drops. */
-  #upNoticed = false;
-  /** The kind's own corner of the session, delivered with it. */
-  readonly #memo = new Map<string, unknown>();
-  /** Retires this session's registry entry; a no-op once a successor has taken it over. */
-  #unregister: (() => void) | null = null;
-  /** Tells THIS module generation's listeners of ups and downs; a claim hands it the successor's. */
+
+  #target: RemoteTarget;
+  /** The generation this shell reports to and signs in through: its maker's, until adopted. */
   #host: ShellHost = HOST;
+  /** Takes this shell out of the resource registry again; set while it is held there. */
+  #release: (() => void) | null = null;
 
   constructor(
-    readonly address: string,
-    /** This generation's handle; a successor that claims the session binds its own. */
-    private machine: Machine,
-  ) {}
-
-  /** Launches, dials and up-notices go to this handle from now on. */
-  bind(machine: Machine): void {
-    this.machine = machine;
+    private readonly address: string,
+    target: RemoteTarget,
+  ) {
+    this.#target = target;
   }
 
-  /** From here on, reports to `host`: the generation that keeps it. */
+  /**
+   * The latest caller's word on how to reach the machine — a password saved or removed since the
+   * first one asked. Read when the next session opens; a session already up stays as it is.
+   */
+  retarget(target: RemoteTarget): void {
+    this.#target = target;
+  }
+
   adopt(host: ShellHost): void {
     this.#host = host;
   }
@@ -238,41 +277,14 @@ class MachineShell {
     // A transient session a command already opened is now a held one: it came up as far as
     // anyone keeping it is concerned.
     if (promoted) this.#host.changed(this.address, true);
-    // Delivered across a hot push from now on (module doc): registered under this
-    // generation, which retires whatever a predecessor registered for the same address.
-    if (registry !== null && this.#unregister === null) {
-      this.#unregister = registry.register(sessionResourceId(this.address), this, () =>
-        this.close(),
-      );
-    }
+    // Registered for the next generation to claim; holding again re-registers, which moves the
+    // slot (and the duty to close it at process exit) to the generation that held it last.
+    this.#release =
+      registry?.register(sessionResourceId(this.address), this, () => this.close()) ?? null;
   }
 
   held(): boolean {
     return this.#held;
-  }
-
-  /** What the kind's launch carried for the child up now; null while there is none. */
-  carry(): Record<string, unknown> | null {
-    return this.#child === null ? null : this.#carry;
-  }
-
-  /** The child's own stderr, as far as it has been kept — the diagnosis when it dies, and what a kind reads its warnings off. */
-  said(): string {
-    return this.#stderr;
-  }
-
-  memo(): Map<string, unknown> {
-    return this.#memo;
-  }
-
-  /**
-   * Ends the child now — its kind wants it started again with other arguments. A held session
-   * is brought back at once rather than on the backoff: whoever asked is waiting for it.
-   */
-  async reopen(): Promise<void> {
-    if (this.#child === null) return;
-    this.#reset();
-    if (this.#held) await this.run(":", { timeoutMs: OPEN_TIMEOUT_MS });
   }
 
   /** Runs one command, opening the session if needed. Never throws; a dead session is a failure. */
@@ -291,23 +303,23 @@ class MachineShell {
     });
   }
 
-  /** The session while it is up, or null. */
+  /** The session while it is up — pid and SOCKS port — or null. */
   session(): ShellSession | null {
     const pid = this.#child?.pid;
-    return pid !== undefined ? { pid } : null;
+    return pid !== undefined && this.#socksPort !== null
+      ? { pid, socksPort: this.#socksPort }
+      : null;
   }
 
   /** Lets go for good: a held session stops being held, and nothing reopens it. */
   close(): void {
+    const release = this.#release;
+    this.#release = null;
+    release?.();
     this.#held = false;
     if (this.#reopen !== null) clearTimeout(this.#reopen);
     this.#reopen = null;
-    // Out of the registry means shut down: a session nobody holds is nobody's to deliver.
-    // (Identity-checked there: a successor that took this address over is untouched.)
-    const unregister = this.#unregister;
-    this.#unregister = null;
     this.#reset();
-    unregister?.();
   }
 
   /** Ends the child and answers what was pending. A held session comes back on its own. */
@@ -337,47 +349,60 @@ class MachineShell {
 
   #drop(): void {
     const wasUp = this.#child !== null;
+    // A password refused before the session ever came up is remembered (login.ts): nothing
+    // dials this alias with it again, the reopen below included.
+    const refused =
+      this.#signIn !== null &&
+      !this.#cameUp &&
+      this.#host.noteSignIn(this.#target, this.#signIn, this.#stderr);
     this.#child = null;
-    this.#carry = null;
-    this.#upNoticed = false;
+    this.#signIn = null;
+    this.#cameUp = false;
+    this.#socksPort = null;
     this.#buffer = "";
     this.#emitted = 0;
     const pending = this.#pending;
     this.#pending = null;
     if (pending !== null) {
       clearTimeout(pending.timer);
-      // The child's own last words — a refused key, an unknown host — are the diagnosis.
+      // ssh's own last words — a refused key, an unknown host — are the diagnosis, led by
+      // what they mean when ssh has a fixed diagnostic for it: nothing here can answer a
+      // question ssh would have asked a person, and the cure is rarely in its words.
       const said = this.#stderr.trim().split("\n").pop() ?? "";
       pending.resolve({
         code: 255,
         output:
-          said === ""
+          sshFailureText(this.#stderr, this.#target.alias, {
+            password: this.#target.password !== undefined,
+          }) ??
+          (said === ""
             ? "the connection to this machine ended"
-            : `the connection to this machine ended: ${said}`,
+            : `the connection to this machine ended: ${said}`),
       });
     }
     this.#stderr = "";
     if (this.#held) {
       if (wasUp) this.#host.changed(this.address, false);
-      this.#scheduleReopen();
+      if (!refused) this.#scheduleReopen();
     }
   }
 
-  async #open(): Promise<ChildProcessWithoutNullStreams> {
+  /** The live child, a new one, or why none may be started (login.ts) — never a throw for that. */
+  async #open(): Promise<ChildProcessWithoutNullStreams | { refused: string }> {
     if (this.#child !== null) return this.#child;
-    const launch = await this.machine.launch(this);
+    const target = this.#target;
+    const login = await this.#host.signInFor(target);
+    if (!login.ok) return { refused: login.detail };
+    const port = await freeLocalPort();
+    if (port === null) throw new Error("no free local port for the session's SOCKS listener");
     this.#mark = `--penguin-${randomBytes(9).toString("hex")}--`;
-    let child: ChildProcessWithoutNullStreams;
-    try {
-      child = spawn(launch.program, launch.args, {
-        stdio: ["pipe", "pipe", "pipe"],
-        ...(launch.env === undefined ? {} : { env: { ...process.env, ...launch.env } }),
-      });
-    } catch (err) {
-      throw new Error(
-        `could not start ${launch.program}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
+    const child = spawn("ssh", sessionArgs(target, port), {
+      stdio: ["pipe", "pipe", "pipe"],
+      ...(login.signIn.env === undefined ? {} : { env: login.signIn.env }),
+      ...(login.signIn.detached ? { detached: true } : {}),
+    });
+    this.#signIn = login.signIn;
+    this.#cameUp = false;
     // setEncoding, not String(chunk): a multibyte character whose bytes land in two `data`
     // events would otherwise decode to two replacement characters. The stream's decoder holds
     // an incomplete sequence back until the rest of it arrives.
@@ -387,9 +412,9 @@ class MachineShell {
     // after the write returned — with no listener that is an unhandled error event, which
     // takes the process down. The command it belonged to is answered by #drop() on exit.
     child.stdin.on("error", () => {});
-    // The child's own stderr is not a command's output (those carry theirs on stdout via
-    // 2>&1); it is kept for the moment the session dies, when it is the diagnosis. Decoded by
-    // the stream for the same reason stdout is: a banner or a remote MOTD is where non-ASCII
+    // ssh's own stderr is not a command's output (those carry theirs on stdout via 2>&1);
+    // it is kept for the moment the session dies, when it is the diagnosis. Decoded by the
+    // stream for the same reason stdout is: a banner or a remote MOTD is where non-ASCII
     // reaches this channel, and this text is read by a person when the connection fails.
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
@@ -404,17 +429,11 @@ class MachineShell {
     child.on("close", () => {
       if (this.#child === child) this.#drop();
     });
-    child.on("error", (err) => {
-      if (this.#child !== child) return;
-      // A program that could not be started at all (not installed, not on PATH) says so in
-      // the words a person would search for.
-      this.#stderr = `${this.#stderr}could not start ${launch.program}: ${err.message}\n`;
-      this.#drop();
+    child.on("error", () => {
+      if (this.#child === child) this.#drop();
     });
     this.#child = child;
-    this.#carry = launch.carry ?? null;
-    // A held session coming up — its first open under a hold, or a reopen after a drop — is
-    // the machines service's word that the machine is connected again.
+    this.#socksPort = port;
     if (this.#held) this.#host.changed(this.address, true);
     return child;
   }
@@ -435,6 +454,8 @@ class MachineShell {
         this.#pending?.onLine?.(line);
     }
     if (at === -1) return;
+    // A mark came back: this child signed in, and whatever ssh says from here is not a refusal.
+    this.#cameUp = true;
     const rest = this.#buffer.slice(at + this.#mark.length);
     const end = rest.indexOf("\n");
     if (end === -1) return; // The exit code has not arrived yet.
@@ -454,12 +475,19 @@ class MachineShell {
     const signal = opts.signal;
     if (signal?.aborted === true) return STOPPED;
     if (this.#idle !== null) clearTimeout(this.#idle);
-    let child: ChildProcessWithoutNullStreams;
+    let opened: ChildProcessWithoutNullStreams | { refused: string };
     try {
-      child = await this.#open();
+      opened = await this.#open();
     } catch (err) {
-      return { code: 255, output: err instanceof Error ? err.message : String(err) };
+      return {
+        code: 255,
+        output: `could not start ssh: ${err instanceof Error ? err.message : String(err)}`,
+      };
     }
+    // Refused before any ssh ran: said as the session's own failure would be, and not idling
+    // anything — there is no session to let go.
+    if ("refused" in opened) return { code: 255, output: opened.refused };
+    const child = opened;
     let stop: (() => void) | undefined;
     return new Promise<ShellResult>((resolve) => {
       // Cut while the session opened: the command is never sent.
@@ -505,13 +533,6 @@ class MachineShell {
       // A command completed over a live child: whatever the last drop cost, the next starts
       // from the shortest wait again.
       if (this.#child !== null) this.#backoffMs = RECONNECT_MIN_MS;
-      // And the child is up — the first command through is the proof — so its kind is told,
-      // once per child: a drop resets the flag. Not awaited: what the kind does with it (ssh
-      // asks its master for the forwards) must not hold up the command that proved it.
-      if (this.#child !== null && !this.#upNoticed) {
-        this.#upNoticed = true;
-        void this.machine.up(this).catch(() => undefined);
-      }
       if (this.#held) return;
       this.#idle = setTimeout(() => this.close(), IDLE_MS);
       this.#idle.unref?.();
@@ -523,103 +544,55 @@ class MachineShell {
  * The sessions, by machine address. Module-level rather than per App, so ordinary work does
  * not reopen a connection it already has.
  *
- * A hot push re-imports the platform bundle cache-busted (hmr/host.ts), so this map starts
- * empty in the successor — but a HELD session is not lost: it is delivered through the
- * resource registry (module doc) and claimed back by address the first time the successor
- * asks for that machine. The generation on its way out closes only its transient sessions
- * (closeAllShells, from the platform's dispose effect); one never closed that way is
- * collected by its idle timer, which belongs to the process rather than to the module that
- * armed it. Nothing is ever killed by a pid read back from a file: a pid is reused by the
- * OS, and the process at a remembered number may by then be anyone's.
- */
-const sessions = new Map<string, MachineShell>();
-
-/**
- * The runtime's resource registry, once the platform hands it over (attachSessionRegistry):
- * where held sessions are delivered across a hot push. Null in a test that never attaches
- * one — every session then belongs to the generation that opened it, as before.
- */
-let registry: Resources | null = null;
-/** Whether the predecessor's delivered sessions may be claimed at all (hmr/platform.ts decided). */
-let adoptDelivered = true;
-
-/**
- * Hands this module the registry, and the platform's verdict on the predecessor's delivered
- * sessions. Called by the machines module at setup — BEFORE it re-holds anything — so a
- * session the previous generation delivered is claimed back rather than opened again
- * beside it; or, when the verdict is no (the contract changed), never claimed: the platform
- * disposes that group at its commit, and this generation opens its own.
- */
-export function attachSessionRegistry(resources: Resources | null, adoptable = true): void {
-  registry = resources;
-  adoptDelivered = adoptable;
-}
-
-/**
- * A held session as a successor claims it: the contract between two builds of this file, and
- * what a machine kind is handed (mechanisms/machines.ts) — so a kind reads the session only
- * through what two builds agree on.
+ * A hot push re-imports this module cache-busted (hmr/host.ts), so the map starts empty in the
+ * successor. A HELD session is not lost with it: the generation on its way out closes only its
+ * transient sessions (closeAllShells, from the platform's dispose effect) and leaves the held ones
+ * in the runtime's resource registry, where each was registered as it was held. The successor
+ * re-holds every connection the record says was held (machines/service.ts) and, when the platform
+ * judged the two builds' MachineSession the same, claims the live session back instead of dialling
+ * again; otherwise it opens its own, and the platform closes the predecessor's with their group.
+ * A transient session left behind is collected by its idle timer, which belongs to the process
+ * rather than to the module that armed it. Nothing is ever killed by a pid read back from a
+ * file: a pid is reused by the OS, and the process at a remembered number may by then be anyone's.
  *
- * An INTERFACE, so the generated table (ifaces.json) carries its signatures and everything
- * they reach, and hmr/platform.ts can compare the leaving build's closed shape of it with
- * the booting build's before adopting anything: a member added, removed or retyped — or a
- * type behind one, `Machine` included — dooms the delivered group, and the machines are
- * re-held with objects of the new code. What the shape cannot see is a change of BEHAVIOR
- * behind an unchanged signature; that is what the version in SESSION_GROUP's name is for.
+ * Typed by the interface, not the class: a session in here may be another build's object, and
+ * only what MachineSession declares is known to exist on it.
  */
-@Interface()
-export abstract class MachineSession {
-  abstract hold(): void;
-  abstract held(): boolean;
-  abstract run(command: string, opts?: ShellRunOptions): Promise<ShellResult>;
-  abstract session(): ShellSession | null;
-  abstract close(): void;
-  /** The claiming generation's kind handle: every later launch, dial and up-notice goes to it. */
-  abstract bind(machine: Machine): void;
-  /** From here on, reports to `host`: the claiming generation, whose listeners take its drops. */
-  abstract adopt(host: ShellHost): void;
-  /** What the kind's launch carried for the child up now; null while there is none. */
-  abstract carry(): Record<string, unknown> | null;
-  /** The child's stderr as kept so far — the text a kind reads its own warnings off. */
-  abstract said(): string;
-  /** Ends the child now; a held session is started again at once, with a fresh launch. */
-  abstract reopen(): Promise<void>;
-  /** The kind's own corner of the session — plain data, delivered with it across a swap. */
-  abstract memo(): Map<string, unknown>;
-}
+const sessions = new Map<string, MachineSession>();
 
-/** The delivered contract, by the name the declaration and the adopter use. */
-export type HeldSession = MachineSession;
-
-function shellFor(machineAddress: string, machine: Machine): MachineShell {
-  let shell = sessions.get(machineAddress);
-  if (shell === undefined) {
-    // A predecessor's held session first: same address, same child, still up — unless the
-    // platform judged the predecessor's contract another one.
-    shell =
-      (adoptDelivered
-        ? registry?.claim<MachineShell>(sessionResourceId(machineAddress))
-        : undefined) ?? new MachineShell(machineAddress, machine);
-    sessions.set(machineAddress, shell);
-    if (shell.held()) shell.hold(); // re-registers under THIS generation (registry ownership)
+function shellFor(machineAddress: string, target: RemoteTarget): MachineSession {
+  const known = sessions.get(machineAddress);
+  if (known !== undefined) {
+    known.retarget(target);
+    return known;
   }
-  // This generation's handle, every time: a claimed session came with the predecessor's, and
-  // a definition edited since (a container's) is a new handle for the same address.
-  shell.bind(machine);
-  // Its drops reach THIS generation's listeners: left on its maker's host, a drop would reach
-  // no one, and the machine would never be brought back.
-  shell.adopt(HOST);
-  return shell;
+  const delivered = adoptDelivered
+    ? registry?.claim<MachineSession>(sessionResourceId(machineAddress))
+    : undefined;
+  if (delivered === undefined) {
+    const shell = new MachineShell(machineAddress, target);
+    sessions.set(machineAddress, shell);
+    return shell;
+  }
+  // A predecessor's held session, taken over as it stands — its ssh child and SOCKS port stay —
+  // but from now on telling THIS generation's listeners of its drops and signing in through this
+  // generation's login.ts, whose refusals a saved password clears: left on its maker's host, a
+  // drop would reach no one and the machine would never be brought back.
+  delivered.adopt(HOST);
+  delivered.retarget(target);
+  if (delivered.held()) delivered.hold();
+  sessions.set(machineAddress, delivered);
+  return delivered;
 }
 
 /** Runs a command on a machine over its session. */
 export function runOnShell(
   machineAddress: string,
-  machine: Machine,
+  target: RemoteTarget,
   command: string,
   opts: ShellRunOptions = {},
 ): Promise<ShellResult> {
-  return shellFor(machineAddress, machine).run(command, opts);
+  return shellFor(machineAddress, target).run(command, opts);
 }
 
 /**
@@ -628,13 +601,15 @@ export function runOnShell(
  */
 export async function openShell(
   machineAddress: string,
-  machine: Machine,
+  target: RemoteTarget,
 ): Promise<{ ok: true; session: ShellSession } | { ok: false; detail: string }> {
-  const shell = shellFor(machineAddress, machine);
+  if (target.signal?.aborted === true) return { ok: false, detail: STOPPED.output };
+  const shell = shellFor(machineAddress, target);
   const up = shell.session();
   if (up !== null) return { ok: true, session: up };
   const result = await shell.run(":", {
     timeoutMs: OPEN_TIMEOUT_MS,
+    ...(target.signal === undefined ? {} : { signal: target.signal }),
   });
   const session = shell.session();
   if (result.code !== 0 || session === null) {
@@ -650,10 +625,13 @@ export async function openShell(
  */
 export function holdShell(
   machineAddress: string,
-  machine: Machine,
+  target: RemoteTarget,
 ): Promise<{ ok: true; session: ShellSession } | { ok: false; detail: string }> {
-  shellFor(machineAddress, machine).hold();
-  return openShell(machineAddress, machine);
+  if (target.signal?.aborted === true) {
+    return Promise.resolve({ ok: false, detail: STOPPED.output });
+  }
+  shellFor(machineAddress, target).hold();
+  return openShell(machineAddress, target);
 }
 
 /** Whether a machine's session is a held one. */
@@ -662,23 +640,18 @@ export function isHeld(machineAddress: string): boolean {
 }
 
 /**
- * What a platform generation does on its way out: transient sessions closed (they were this
- * generation's), held ones LEFT RUNNING for the successor to claim from the registry — or,
- * with no registry attached, closed like the rest.
+ * What a platform generation does on its way out: every transient session it opened is closed,
+ * and every held one is left in the resource registry for the successor to claim — or closed
+ * too when no registry is attached. Either way this generation's map is emptied.
  */
 export function closeAllShells(): void {
   for (const shell of sessions.values()) {
-    if (registry === null || !shell.held()) shell.close();
+    if (!shell.held() || registry === null) shell.close();
   }
   sessions.clear();
 }
 
-/** A machine's session as its kind is handed it — for a dial, and for a kind's own extension. */
-export function shellOf(machineAddress: string, machine: Machine): HeldSession {
-  return shellFor(machineAddress, machine);
-}
-
-/** The session held to a machine, while it is up. */
+/** The session to a machine, while it is up — held, or opened by a command and idling out. */
 export function sessionOf(machineAddress: string): ShellSession | null {
   return sessions.get(machineAddress)?.session() ?? null;
 }

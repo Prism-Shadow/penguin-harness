@@ -78,7 +78,6 @@ const machine = (
   skipped: MachineSkippedModel[] = [HAND_ADDED],
 ): MachineInfo => ({
   id,
-  kind: id === "local" ? "local" : "ssh",
   alias: id.replace(/^ssh:/, ""),
   installed: { version: "0.2.16", at: "2026-10-01T08:00:00.000Z" },
   machineId: "M0000000000000001",

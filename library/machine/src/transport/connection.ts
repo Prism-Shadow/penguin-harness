@@ -1,48 +1,43 @@
 /**
  * One mouth per machine, and behind it ONE CONNECTION: every word this server speaks to a
  * machine leaves through the MachineConnection for that machine's address, and everything
- * it carries rides the single shell shell-session.ts holds — a probe as a command on its
- * stdin, an installer or a tarball as a heredoc on the same stdin, the machine's API as a TCP
- * connection its kind dials while that shell is up. Nothing opens a second connection to a
- * machine, however many callers ask and however often, because there is nothing that could.
+ * it carries rides the single `ssh -T -D` session ssh-session.ts holds — a probe as a
+ * command on its stdin, an installer or a tarball as a heredoc on the same stdin, the
+ * machine's API as a channel dialled through the session's SOCKS port (socks.ts). There is
+ * no forward process, no one-shot ssh per step, no scp: nothing opens a second connection
+ * to a machine, however many callers ask and however often, because there is nothing that
+ * could.
  *
- * ONE KIND AMONG OTHERS. What reaches the machine is its kind's (mechanisms/machines.ts, a
- * plugin: ssh, WSL, a container): the process the shell is, how a TCP connection gets in, what
- * a failure means. What this file keeps is the part every kind shares: the address, the queue
- * per machine (lane.ts), and the one session. A kind never queues for itself and never
- * judges liveness for itself.
- *
- * The guarantee is AUTHORITY first — nothing outside machines/transport/ opens a connection to
- * a machine, and nothing in packages/server/src starts a machine's program by name at all;
- * machines-transport-boundary.test.ts pins both — and then STRUCTURE: the connection is one,
+ * The guarantee is AUTHORITY first — nothing outside machines/transport/ may open ssh, and
+ * machines-transport-boundary.test.ts pins that — and then STRUCTURE: the connection is one,
  * and a second ask queues behind the first. The incident behind this seam (#561) grew where
  * it was absent — four call sites each opened their own channel, each judged the machine's
  * liveness from its own channel's state, and the judgements disagreed.
  *
- * THE ONE EXCEPTION is a machine with no `sh` to hold — a Windows sshd hands commands to
- * cmd.exe. `oneShot` and `copyTo` exist for that host alone, and a machine like that cannot be
- * connected (no session, no dial, no API) until it has a shell to hold. Serialised per
- * machine all the same (lane.ts), and so is `ready`.
+ * THE ONE EXCEPTION is a Windows remote: sshd there hands commands to cmd.exe, and there is no
+ * `sh` to hold a session on. `oneShot` and `copyTo` exist for that host alone — an install
+ * runs the PowerShell installer on its own connection — and a Windows machine cannot be
+ * connected (no session, no SOCKS, no API) until it has a shell to hold. Serialised per
+ * machine all the same (lane.ts).
  *
- * The handle is stateless on purpose: per-machine state stays in shell-session.ts, keyed by
+ * The handle is stateless on purpose: per-machine state stays in ssh-session.ts, keyed by
  * address, so holding a MachineConnection costs nothing and dropping one leaks nothing. The
- * address is `<kind>:<name>` — spelled here (addressOf) and read here (kindOfAddress), and
- * nowhere else.
+ * address is always `ssh:<alias>` — the one spelling every registry in machines/ uses.
  *
  * LIFETIME. A session a passing command opened is transient and idles out; one a connect
  * asked to HOLD is kept — reopened by the transport itself when it drops, until a disconnect
- * closes it. A held session outlives a platform generation: it is delivered through the
- * resource registry and claimed back by the next (shell-session.ts); a generation on its way
- * out closes only its transient sessions (closeAllConnections). No session is ever closed by
- * a pid remembered from before.
+ * closes it. Sessions belong to the generation that opened them: a platform generation on its
+ * way out closes all of its own (closeAllConnections), and the next re-holds what the record
+ * says was held. No session is ever closed by a pid remembered from before.
  *
- * CUT. A target built for this server's automatic work carries that work's signal (the
- * RemoteTarget's `signal`). When the work is cut, its running command ends the session it
- * rode, its requests are destroyed, and nothing more is started for it — a person's job on
- * that machine then has the connection to itself at once.
+ * CUT. A target built for this server's automatic work carries that work's signal (commands.ts's
+ * RemoteTarget). When the work is cut, its running command ends the session it rode, its requests
+ * are destroyed, and nothing more is started for it — a person's job on that machine then has
+ * the connection to itself at once.
  */
 import http from "node:http";
 import type net from "node:net";
+import { run, runWithInput } from "./exec.js";
 import {
   STOPPED,
   closeAllShells,
@@ -52,42 +47,14 @@ import {
   openShell,
   runOnShell,
   sessionOf,
-  shellOf,
-} from "./shell-session.js";
-import type { HeldSession, ShellSession } from "./shell-session.js";
+} from "./ssh-session.js";
+import type { ShellSession } from "./ssh-session.js";
+import { dialThroughSocks } from "./socks.js";
 import { inLane } from "./lane.js";
-import type { ExecResult, Machine, MachineForwards } from "../../mechanisms/machines.js";
-
-/**
- * A machine as the host addresses it: its kind, its name within the kind, the address both
- * make, and the kind's handle for it. Built by the service from the kinds it was given.
- */
-export interface RemoteTarget {
-  address: string;
-  kind: string;
-  name: string;
-  machine: Machine;
-  /** The installed program's Node over there, as a POSIX shell word (commands.ts remoteNode). */
-  node: string;
-  /**
-   * Present when the target was built for this server's own automatic work on the machine:
-   * aborted when that work is cut, which ends the command it has running and answers every
-   * later one without starting it.
-   */
-  signal?: AbortSignal;
-}
-
-/** The address a machine of `kind` named `name` is known by — the key of every registry in machines/. */
-export function addressOf(kind: string, name: string): string {
-  return `${kind}:${name}`;
-}
-
-/** The kind and the name an address was made of, or null when it is not one. */
-export function kindOfAddress(address: string): { kind: string; name: string } | null {
-  const at = address.indexOf(":");
-  if (at <= 0 || at === address.length - 1) return null;
-  return { kind: address.slice(0, at), name: address.slice(at + 1) };
-}
+import { noteSignIn, signInFor } from "./login.js";
+import { scpArgs, sshArgs } from "../commands.js";
+import type { ExecResult } from "./exec.js";
+import type { RemoteTarget } from "../commands.js";
 
 /**
  * The verbs a caller speaks to a machine with — what install-server.ts is written against,
@@ -101,8 +68,6 @@ export interface MachineChannel {
   ): Promise<ExecResult>;
   oneShot(command: string, opts?: { timeoutMs?: number; input?: Buffer }): Promise<ExecResult>;
   copyTo(localFiles: string[], remoteDir: string): Promise<ExecResult>;
-  /** The kind's reading of a failure, in words a person can act on, or null. */
-  diagnose(result: ExecResult): string | null;
 }
 
 /** Enough for an installer to download a release, or a store to cross a slow link. */
@@ -130,11 +95,7 @@ export class MachineConnection implements MachineChannel {
   readonly address: string;
 
   constructor(readonly target: RemoteTarget) {
-    this.address = target.address;
-  }
-
-  get #machine(): Machine {
-    return this.target.machine;
+    this.address = `ssh:${target.alias}`;
   }
 
   /** The signal of the work this target was built for, as a shell command's option. */
@@ -142,9 +103,9 @@ export class MachineConnection implements MachineChannel {
     return this.target.signal === undefined ? {} : { signal: this.target.signal };
   }
 
-  /** A command over the session — queued, output merged (shell-session.ts), in ExecResult shape. */
+  /** A command over the session — queued, output merged (ssh-session.ts), in ExecResult shape. */
   async exec(command: string): Promise<ExecResult> {
-    const result = await runOnShell(this.address, this.#machine, command, this.#cut());
+    const result = await runOnShell(this.address, this.target, command, this.#cut());
     return { code: result.code, stdout: result.output, stderr: "", timedOut: false };
   }
 
@@ -156,7 +117,7 @@ export class MachineConnection implements MachineChannel {
     command: string,
     opts: { input: Buffer; onLine?: (line: string) => void; timeoutMs?: number },
   ): Promise<ExecResult> {
-    const result = await runOnShell(this.address, this.#machine, command, {
+    const result = await runOnShell(this.address, this.target, command, {
       input: opts.input,
       ...(opts.onLine === undefined ? {} : { onLine: opts.onLine }),
       timeoutMs: opts.timeoutMs ?? BULK_TIMEOUT_MS,
@@ -167,12 +128,12 @@ export class MachineConnection implements MachineChannel {
 
   /** Brings the session up, or says why it cannot be. Transient: it idles out unused. */
   open(): Promise<{ ok: true; session: ShellSession } | { ok: false; detail: string }> {
-    return openShell(this.address, this.#machine);
+    return openShell(this.address, this.target);
   }
 
   /** Brings the session up and KEEPS it — see the module doc — or says why it cannot be. */
   hold(): Promise<{ ok: true; session: ShellSession } | { ok: false; detail: string }> {
-    return holdShell(this.address, this.#machine);
+    return holdShell(this.address, this.target);
   }
 
   /** Whether the session to this machine is a held one. */
@@ -185,29 +146,11 @@ export class MachineConnection implements MachineChannel {
     return sessionOf(this.address);
   }
 
-  /** The session as the kind is handed it (mechanisms/machines.ts). */
-  shell(): HeldSession {
-    return shellOf(this.address, this.#machine);
-  }
-
-  /**
-   * Gets the target ready to hold a shell (a container started). Only for what a person asked
-   * for — the automatic re-hold never calls it. Serialised per machine.
-   */
-  ready(): Promise<{ ok: true } | { ok: false; detail: string }> {
-    return inLane(this.address, () => this.#machine.ready());
-  }
-
-  /** This machine's kind's port forwards, or null when the kind has none. */
-  forwards(): MachineForwards | null {
-    return this.#machine.forwards();
-  }
-
-  /** A TCP connection to `127.0.0.1:<remotePort>` as seen from the machine, dialled by its kind over the session. */
+  /** A TCP connection to `127.0.0.1:<remotePort>` as seen from the machine — a channel in the session. */
   async dial(remotePort: number): Promise<net.Socket> {
     const opened = await this.open();
     if (!opened.ok) throw new Error(opened.detail);
-    return this.#machine.dial(remotePort, { session: this.shell(), node: this.target.node });
+    return dialThroughSocks(opened.session.socksPort, "127.0.0.1", remotePort);
   }
 
   /** An http.Agent whose every socket is a dial through the session — for node:http callers. */
@@ -242,20 +185,51 @@ export class MachineConnection implements MachineChannel {
   }
 
   /**
-   * A MACHINE WITHOUT A SHELL TO HOLD (see the module doc): a command outside the session, with
-   * an optional stdin payload. Serialised per machine here — the kind never queues.
+   * WINDOWS REMOTES ONLY (see the module doc): a command on its own ssh connection, with an
+   * optional stdin payload. Serialised per machine.
    */
   oneShot(command: string, opts: { timeoutMs?: number; input?: Buffer } = {}): Promise<ExecResult> {
-    return inLane(this.address, () => this.#machine.oneShot(command, opts));
+    const args = sshArgs(this.target, command);
+    const timeout = opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs };
+    return inLane(this.address, () =>
+      this.#signedIn("ssh", (launch) =>
+        opts.input !== undefined
+          ? runWithInput("ssh", args, { input: opts.input, ...timeout, ...launch })
+          : run("ssh", args, { ...timeout, ...launch }),
+      ),
+    );
   }
 
-  /** Local files copied into a directory on the machine, by its kind. Serialised per machine. */
+  /** WINDOWS REMOTES ONLY: local files copied into a remote directory over scp. Serialised per machine. */
   copyTo(localFiles: string[], remoteDir: string): Promise<ExecResult> {
-    return inLane(this.address, () => this.#machine.copyTo(localFiles, remoteDir));
+    return inLane(this.address, () =>
+      this.#signedIn("scp", (launch) =>
+        run("scp", scpArgs(this.target, localFiles, remoteDir), launch),
+      ),
+    );
   }
 
-  diagnose(result: ExecResult): string | null {
-    return this.#machine.diagnose(result);
+  /**
+   * A one-off ssh or scp, signed in the way this machine signs in (login.ts): refused before it
+   * starts when it may not be, and a refused password remembered when ssh's own exit says so.
+   */
+  async #signedIn(
+    program: "ssh" | "scp",
+    start: (launch: { env?: NodeJS.ProcessEnv; detached?: boolean }) => Promise<ExecResult>,
+  ): Promise<ExecResult> {
+    // Cut work starts nothing more, here as on the session.
+    if (this.target.signal?.aborted === true) {
+      return { code: 255, stdout: "", stderr: `${STOPPED.output}\n`, timedOut: false };
+    }
+    const login = await signInFor(this.target);
+    if (!login.ok) return { code: 255, stdout: "", stderr: `${login.detail}\n`, timedOut: false };
+    const { env, detached } = login.signIn;
+    const result = await start({ ...(env === undefined ? {} : { env }), detached });
+    // 255 is ssh's own failure (scp passes ssh's on as 1, with ssh's words on its stderr).
+    if (result.code === 255 || (program === "scp" && result.code !== 0)) {
+      noteSignIn(this.target, login.signIn, result.stderr);
+    }
+    return result;
   }
 }
 
@@ -266,15 +240,15 @@ export function connectionTo(target: RemoteTarget): MachineConnection {
 
 /**
  * Lets go of the connection to a machine, held or not. By address rather than on the handle:
- * a disconnect can outlive the resolvability of its target (a kind whose plugin is gone still
- * has a session to close). Only this generation's own registry is consulted — there is
- * deliberately no way to close a session by a pid remembered from before.
+ * a disconnect can outlive the resolvability of its target (an alias removed from the ssh
+ * config still has a session to close). Only this generation's own registry is consulted —
+ * there is deliberately no way to close a session by a pid remembered from before.
  */
 export function closeConnectionTo(address: string): void {
   closeShell(address);
 }
 
-/** This generation's transient connections closed, its held ones delivered — the platform's dispose effect. */
+/** Every connection this generation opened, closed — the platform's dispose effect. */
 export function closeAllConnections(): void {
   closeAllShells();
 }

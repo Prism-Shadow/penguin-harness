@@ -1,19 +1,29 @@
 /**
- * The local side of reaching a machine: a helper's output as bytes (a tarball to hand over),
- * and what a failed command says. Starting a machine's own program — ssh, wsl.exe, a
- * container CLI — is its kind's (mechanisms/machines.ts); nothing here names one.
+ * Running ssh and scp — the only impure corner of the remote install. Everything the
+ * commands say lives in commands.ts; this file just spawns them and reports what happened.
  *
  * No shell: argv goes straight to execFile, so nothing on this side interprets quotes,
- * spaces or `$`.
+ * spaces or `$`. The remote command string is the one place a shell is involved, and it is
+ * quoted by commands.ts for exactly that reason.
  *
- * Failures are returned, never thrown, and carry the far side's own stderr verbatim — a wrong
- * key, a host-key mismatch or a refused connection is the user's to read, and rewording
- * those diagnostics into our own vocabulary would only lose detail.
+ * Failures are returned, never thrown, and carry ssh's own stderr verbatim — a wrong key, a
+ * host-key mismatch or a refused connection is the user's to read, and rewording OpenSSH's
+ * diagnostics into our own vocabulary would only lose detail.
  */
 import { execFile, spawn } from "node:child_process";
-import type { ExecResult } from "../../mechanisms/machines.js";
 
-export type { ExecResult } from "../../mechanisms/machines.js";
+export interface ExecResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+  /**
+   * True when we killed it for running past its budget. Worth its own flag because a
+   * timeout is otherwise INDISTINGUISHABLE from a refusal: the child is killed before it
+   * says anything, so the result is a non-zero code with empty stderr — which reads as
+   * "the remote said no" when the truth is "the remote never answered in time".
+   */
+  timedOut: boolean;
+}
 
 /** Enough for a payload transfer over a slow link, short enough to not hang a menu forever. */
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
@@ -63,29 +73,6 @@ export function run(
           stderr: String(stderr),
           timedOut: killed && error !== null,
         });
-      },
-    );
-  });
-}
-
-/** A local helper's stdout as bytes — a tarball to hand to a machine as a heredoc. */
-export function runBytes(
-  file: string,
-  args: string[],
-): Promise<{ code: number; stdout: Buffer; stderr: string }> {
-  return new Promise((resolve) => {
-    execFile(
-      file,
-      args,
-      { encoding: "buffer", timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 256 * 1024 * 1024 },
-      (error, stdout, stderr) => {
-        const code =
-          error && typeof (error as NodeJS.ErrnoException & { code?: number }).code === "number"
-            ? ((error as NodeJS.ErrnoException & { code: number }).code as number)
-            : error
-              ? 1
-              : 0;
-        resolve({ code, stdout: Buffer.from(stdout), stderr: String(stderr) });
       },
     );
   });
