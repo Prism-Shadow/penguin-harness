@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/evolve",
   "version": "0.2.23",
-  "description": "RSI Loop: give an agent a real task. Subagents score its result, improve it and have fresh judges test it again; a program also faces unseen tests. A better result is yours. What worked becomes a lesson. If a similar task goes no worse with it, the agent goes up one version; if not, it stays as is.",
+  "description": "RSI Loop: give an agent a real task. Subagents score the result and improve it in rounds; fresh judges test it again, programs also on unseen tests. A result confirmed as better is yours. The agent goes up one version only if the lesson from it does no harm on a similar task; if not, it stays as is.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

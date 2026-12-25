@@ -4,10 +4,10 @@
  * accent's tint, a thin outline and full ink, as a chosen option has. So the state is told by the
  * fill and not by a hue, and the send button stays the loudest thing here. The words are the switch's name and
  * never change with the state, so nothing beside it moves; assistive technology hears the state
- * from `aria-pressed`. While the card holding the toolbar is narrower than its `@2xl` width (a side
- * panel open, a phone) the words hide and the mark stays, at the size of the icon triggers. They
- * go earlier than a picker's: those are a value, these a name. The tooltip says what the switch
- * does at every width, and starts with its name while the words are hidden.
+ * from `aria-pressed`. The words show while the toolbar has room for them beside its other controls
+ * (`useToolbarLabels`); short of it they hide and the mark stays, at the size of the icon triggers.
+ * They go earlier than a picker's: those are a value, these a name. The tooltip says what the
+ * switch does at every width, and starts with its name while the words are hidden.
  */
 import type { ReactNode } from "react";
 
@@ -48,12 +48,14 @@ export function ToolbarToggle({
       }`}
     >
       {glyph}
-      <span className="hidden whitespace-nowrap @2xl:block">{label}</span>
+      <span className="hidden whitespace-nowrap group-data-[labels=shown]/toolbar:block">
+        {label}
+      </span>
       <span
         aria-hidden
         data-tooltip={`${label}\n${tooltip}`}
         data-tooltip-content="text"
-        className="absolute inset-0 @2xl:hidden"
+        className="absolute inset-0 group-data-[labels=shown]/toolbar:hidden"
       />
     </button>
   );
