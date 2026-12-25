@@ -5,8 +5,8 @@ import {
   lineRequest,
   readingText,
   shortenedLines,
-  tooltipRequest,
-} from "@prismshadow/penguin-ui";
+  hintRequest,
+} from "./hint-text";
 
 function lineStyle(element: Element) {
   const style = getComputedStyle(element);
@@ -21,7 +21,7 @@ function lineStyle(element: Element) {
 export function contentHint(target: Element): TooltipHint | null {
   const anchor = target.closest("[data-tooltip]");
   if (anchor) {
-    const hint = tooltipRequest(anchor);
+    const hint = hintRequest(anchor);
     if (!hint || !hintAllowedFor(anchor, hint.extra)) return null;
     return { anchor, label: hint.label, side: hint.placement, code: hint.content === "code" };
   }
