@@ -341,7 +341,7 @@ export const nodes: MapNodeInput[] = [
       "Many of the features you use every day are plugins.",
     ),
     {
-      note: t("见「Skill 与插件」", "see the Skill tree"),
+      note: t("见「Skill」", "see Skill"),
       links: [doc("plugins", "随产品附带的插件", "Plugins that come with it")],
     },
   ),
