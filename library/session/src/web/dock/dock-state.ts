@@ -22,9 +22,12 @@
  * The draft page (scoped per Project) and pages with no Session use placeholder scopes; an
  * arrangement made while drafting is handed to the Session the first send creates
  * (adoptDockScope).
- * Everything persists (one localStorage entry, least-recently-used scopes aging out), so
- * a reload restores each conversation's docks. Sizes are the exception: how wide/tall the
- * user likes a dock is one preference, not one per conversation.
+ * Everything persists (one localStorage entry for all windows, each writing what it changed;
+ * least-recently-used scopes aging out), so a reload restores each conversation's docks. A page's
+ * tab (an app, a Session tool, the App Center) is stored with what brings the page back
+ * (`DockedPage`), written when it changes: the tab is there after a reload, and its page loads when
+ * it is shown. Sizes are the exception: how wide/tall the user likes a dock is one preference, not
+ * one per conversation.
  *
  * Closing a TAB removes it and leaves its dock where it is, on its start page once the last
  * one goes: only the dock's own controls put it away (its ×, the toolbar's toggle, the keyboard
@@ -55,6 +58,7 @@
  * toolbar toggles the docks, the global hotkey flips the terminal panel, AppLayout points the
  * scope at the route's conversation, and the chat page renders the docks.
  */
+import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import type { PanelId } from "./panel-registry";
 import { DOCK_RATIO_MAX } from "./bottom-dock-size";
 import { foldLegacyTerminalTabs } from "./legacy-terminal-tabs";
@@ -62,6 +66,8 @@ import { foldLegacyTerminalTabs } from "./legacy-terminal-tabs";
 const LAYOUT_KEY = "penguin.dock.layout";
 /** Scopes kept in storage; past that, the least recently touched conversations age out. */
 const MAX_SCOPES = 40;
+/** Windows' docks (`setDockScope`'s `windowKey`) are counted apart: neither ages the other out. */
+const MAX_WINDOWS = 20;
 
 export type DockPosition = "right" | "bottom";
 
@@ -109,6 +115,23 @@ function clampRatio(value: number): number {
   return Math.min(DOCK_RATIO_MAX, Math.max(DOCK_RATIO_MIN, value));
 }
 
+/**
+ * A page shown in a tab, as the tab remembers it: enough to name the tab and to open the page
+ * again. What another module vouched for (a Session's metadata) is not kept; it is asked anew.
+ */
+export type DockedPage = Pick<OpenPage, "id" | "kind" | "title" | "path" | "catalogDock"> & {
+  /** The Project it was opened in; an app's key means nothing in another. */
+  projectId: string;
+};
+
+interface KeptPage {
+  page: DockedPage;
+  /** The native panel this page stands in for (`openDockPage`), and whether that has its own tab. */
+  native?: { id: string; borrowed: boolean };
+}
+
+const isPageKey = (key: string) => key.startsWith(":");
+
 interface DockAreaState {
   tabs: DockTab[];
   /** tabKey of the shown tab; kept pointing at a member (or null when empty). */
@@ -137,10 +160,18 @@ interface ScopeLayout {
    * arrangement so a reload shows the same shell; one that has gone falls back to the default.
    */
   shell: string | null;
+  /** What the page tabs show, by tab key. An entry without its tab is left over and means nothing. */
+  pages: Map<string, DockedPage>;
 }
 
 function emptyScope(): ScopeLayout {
-  return { right: emptyArea(), bottom: emptyArea(), focus: "bottom", shell: null };
+  return {
+    right: emptyArea(),
+    bottom: emptyArea(),
+    focus: "bottom",
+    shell: null,
+    pages: new Map(),
+  };
 }
 
 /**
@@ -176,7 +207,7 @@ function writeJson(key: string, value: unknown): void {
  * versions, so a malformed entry has to degrade to an empty dock — this runs at module
  * load, where a throw would take the whole app down with it.
  */
-function sanitizeArea(raw: unknown): DockAreaState {
+function sanitizeArea(raw: unknown, pages: ReadonlyMap<string, unknown>): DockAreaState {
   const area = (raw ?? {}) as Partial<{
     tabs: unknown;
     active: unknown;
@@ -184,7 +215,13 @@ function sanitizeArea(raw: unknown): DockAreaState {
     putAway: unknown;
   }>;
   const tabs = (Array.isArray(area.tabs) ? area.tabs : [])
-    .map((key) => (typeof key === "string" ? parseTabKey(key) : null))
+    .map((key) =>
+      typeof key !== "string"
+        ? null
+        : pages.has(key)
+          ? ({ kind: "panel", panel: key } satisfies DockTab)
+          : parseTabKey(key),
+    )
     .filter((tab): tab is DockTab => tab !== null);
   // One tab per key: a duplicated stored entry would render two strips fighting over one active.
   const seen = new Set<string>();
@@ -204,32 +241,73 @@ function sanitizeArea(raw: unknown): DockAreaState {
   return { tabs: unique, active, open, putAway: !open && area.putAway === true };
 }
 
+const PAGE_KINDS: readonly unknown[] = ["window", "system", "catalog", "workbenches"];
+
+/** A stored page, or null: a tab can only ever open a page of this app. */
+function sanitizePage(key: string, stored: unknown): KeptPage | null {
+  const { page: raw, native } = (stored ?? {}) as { page?: unknown; native?: unknown };
+  const page = (raw ?? {}) as Partial<Record<string, unknown>>;
+  const { id, kind, title, path, catalogDock, projectId } = page;
+  if (typeof id !== "string" || key !== ":" + id || !PAGE_KINDS.includes(kind)) return null;
+  if (typeof title !== "string" || typeof projectId !== "string") return null;
+  if (typeof path !== "string" || !/^\/(?![/\\])/.test(path)) return null;
+  const standsFor = (native ?? {}) as Partial<Record<string, unknown>>;
+  return {
+    page: {
+      id,
+      kind: kind as DockedPage["kind"],
+      title,
+      path,
+      projectId,
+      ...(catalogDock === true ? { catalogDock } : {}),
+    },
+    ...(typeof standsFor.id === "string" && isPanelId(standsFor.id)
+      ? { native: { id: standsFor.id, borrowed: standsFor.borrowed === true } }
+      : {}),
+  };
+}
+
 function sanitizeScope(key: string, stored: unknown): ScopeLayout {
   const scope = (foldLegacyTerminalTabs(key, stored) ?? {}) as Partial<Record<string, unknown>>;
-  const right = sanitizeArea(scope.right);
-  const bottom = sanitizeArea(scope.bottom);
+  const kept = new Map<string, KeptPage>();
+  for (const [tab, value] of Object.entries((scope.pages ?? {}) as Record<string, unknown>)) {
+    const page = sanitizePage(tab, value);
+    if (page) kept.set(tab, page);
+  }
+  const right = sanitizeArea(scope.right, kept);
+  const bottom = sanitizeArea(scope.bottom, kept);
   // A panel key present in both docks keeps the right copy (sanitizeArea dedupes only within a dock).
   const rightKeys = new Set(right.tabs.map(tabKey));
   bottom.tabs = bottom.tabs.filter((tab) => !rightKeys.has(tabKey(tab)));
   if (bottom.active !== null && !bottom.tabs.some((tab) => tabKey(tab) === bottom.active))
     bottom.active = bottom.tabs.length > 0 ? tabKey(bottom.tabs[bottom.tabs.length - 1]!) : null;
-  return {
+  const layout: ScopeLayout = {
     right,
     bottom,
     focus: scope.focus === "right" ? "right" : "bottom",
     shell: typeof scope.shell === "string" && scope.shell !== "" ? scope.shell : null,
+    pages: new Map([...kept].map(([tab, { page }]) => [tab, page])),
   };
+  const loans = new Map<string, { id: string; borrowed: boolean }>();
+  for (const [tab, { native }] of kept)
+    if (native && findTab(tab, layout))
+      loans.set(tab, {
+        id: native.id,
+        borrowed: native.borrowed && findTab(native.id, layout) !== null,
+      });
+  if (loans.size) contextualPanels.set(layout, loans);
+  broughtBack.set(layout, new Set([...right.tabs, ...bottom.tabs].map(tabKey)));
+  return layout;
 }
 
-// Window-local running apps occupy ordinary dock tabs while attached. Only the
-// original panel IDs belong in a saved conversation arrangement.
+// What a dock was before a page came to it, for when the page moves off to another conversation.
 const beforePage = new WeakMap<
   DockAreaState,
   { active: string | null; open: boolean; putAway: boolean }
 >();
 const beforePageFocus = new WeakMap<ScopeLayout, DockPosition>();
 // A contextual workbench can temporarily present a native panel already in this layout.
-// Its stored tab and the user's chosen edge stay intact while the app occupies the right dock.
+// It stands where that panel does, whose stored tab stays intact meanwhile.
 const contextualPanels = new WeakMap<ScopeLayout, Map<string, { id: string; borrowed: boolean }>>();
 export function borrowedDockPanel(key: string): string | undefined {
   const panel = contextualPanels.get(layout)?.get(key);
@@ -246,50 +324,125 @@ function standIn(key: string, nativeId: string | null): void {
   }
 }
 
-export function openDockPage(key: string, nativeId: string | null): void {
-  standIn(key, nativeId);
-  openPanel(key, "right");
+/** The dock a page stands in: its own tab's, or that of the panel it stands in for. */
+function pageHome(key: string, nativeId: string | null): DockPosition | null {
+  return tabHome(key) ?? (nativeId === null ? null : panelDock(nativeId));
 }
 
+export function openDockPage(key: string, nativeId: string | null, position?: DockPosition): void {
+  const target = position ?? pageHome(key, nativeId) ?? "right";
+  standIn(key, nativeId);
+  showDockPage(key, target);
+}
+
+/** Shows a page's tab where it stands, or moves it to the dock that asked for it. */
+export function showDockPage(key: string, to?: DockPosition): void {
+  const home = tabHome(key);
+  if (to && home && to !== home) moveTab(key, to);
+  else openPanel(key, to);
+}
+
+/** Who asked for a page: a dock (its "+", its start page), or a page standing in one. */
+export interface PageAsker {
+  to?: DockPosition | undefined;
+  beside?: string | undefined;
+}
 /** The page the user asked to open just now; at most one is pending. */
-let revealing: string | null = null;
+let revealing: ({ key: string } & PageAsker) | null = null;
 
 /**
  * The user asked for this page (opening a tool beside a Session, docking a running app, choosing
  * a docked app or an App Center entry): when it pairs with its Session, its dock comes forward
- * even if the user had put it away. Called before the navigation that pairs it.
+ * even if the user had put it away. Called before the navigation that pairs it. The page opens in
+ * the dock that asked for it (`to`), else where it stands, else in the dock of the page it was
+ * asked from (`beside`), else on the right.
  */
-export function revealDockPage(key: string): void {
-  revealing = key;
+export function revealDockPage(key: string, asker: PageAsker = {}): void {
+  revealing = { key, ...asker };
 }
 
 /**
  * A page paired with the Session on screen takes its place in the dock (DockScope). `sameScope`
  * is false when the conversation has just come on screen. The page comes forward when the user
  * asked for it (revealDockPage), or when its dock is not put away — as it always did: a new page
- * opens in the right dock, an existing tab is shown. A dock the user put away stays away when
+ * opens, an existing tab is shown. A dock the user put away stays away when
  * the page only comes back with its Session (switching back, a reload) or its definition arrives:
  * a missing tab is added as the dock's shown tab, for the next open, and an existing one stays.
  * False when the page stays out of sight that way.
  */
 export function attachDockPage(key: string, nativeId: string | null, sameScope: boolean): boolean {
-  const requested = revealing === key;
-  if (requested) revealing = null;
-  const home = panelDock(key);
-  if (!requested && layout[home ?? "right"].putAway) {
+  const asker = revealing?.key === key ? revealing : null;
+  if (asker) revealing = null;
+  const tab = tabHome(key);
+  const position =
+    asker?.to ??
+    pageHome(key, nativeId) ??
+    (asker?.beside === undefined ? null : tabHome(asker.beside)) ??
+    "right";
+  if (!asker && layout[position].putAway) {
     standIn(key, nativeId);
-    if (home === null) insertTab({ kind: "panel", panel: key }, "right", false);
+    if (tab === null) insertTab({ kind: "panel", panel: key }, position, false);
     commit();
     return false;
   }
-  if (home === null || sameScope) openDockPage(key, nativeId);
+  // Shown already where it belongs, as when a reload brought it back.
+  if (tab === position && isTabShown(key)) {
+    if (!contextualPanels.get(layout)?.has(key)) standIn(key, nativeId);
+    activateTab(key);
+  } else if (tab !== position || sameScope) openDockPage(key, nativeId, position);
   else activateTab(key);
   return true;
 }
 
-function storedArea(area: DockAreaState) {
-  const tabs = area.tabs.map(tabKey).filter(isPanelId);
-  const transient = area.active !== null && !isPanelId(area.active);
+/**
+ * Keeps what a page tab shows, for the next time this window loads: called when the page takes
+ * its tab and when its address or title changes. Says nothing to the listeners: nothing on screen
+ * reads it while the page is open.
+ */
+export function keepDockPage(page: OpenPage, projectId: string): void {
+  const key = ":" + page.id;
+  if (!findTab(key)) return;
+  const { id, kind, title, path } = page;
+  const kept = { id, kind, title, path, projectId, ...(page.catalogDock && { catalogDock: true }) };
+  if (JSON.stringify(kept) === JSON.stringify(layout.pages.get(key))) return;
+  layout.pages.set(key, kept);
+  persist();
+}
+
+/**
+ * The page a tab shows, as it was kept, in the docks on screen or those of `owner` (a conversation,
+ * or its window by the window's page id); null for a panel's tab, and for one that isn't there.
+ */
+export function keptDockPage(key: string, owner = scope): DockedPage | null {
+  const entry = owner === scope ? layout : scopes[owner];
+  return entry && isPageKey(key) && findTab(key, entry) ? (entry.pages.get(key) ?? null) : null;
+}
+
+/** The kept page in front of each dock on screen that shows one, the dock touched last first. */
+export function frontDockPages(): DockedPage[] {
+  const views = dockViews();
+  const last = views.filter((view) => view.position === layout.focus);
+  return [...last, ...views.filter((view) => !last.includes(view))].flatMap((view) => {
+    const page = view.activeKey === null ? null : keptDockPage(view.activeKey);
+    return page ? [page] : [];
+  });
+}
+
+/** Tabs the last load of the window left here, until they are closed or opened by hand. */
+const broughtBack = new WeakMap<ScopeLayout, Set<string>>();
+
+/** Whether a panel's tab (or the page standing in for it) came back with the window's load. */
+export function panelBroughtBack(panel: string): boolean {
+  const back = broughtBack.get(layout);
+  if (!back?.size) return false;
+  const standsIn = [...(contextualPanels.get(layout) ?? [])].find(([, loan]) => loan.id === panel);
+  return back.has(standsIn?.[0] ?? panel);
+}
+
+function storedArea(area: DockAreaState, pages: ReadonlyMap<string, unknown>) {
+  const kept = (key: string) => isPanelId(key) || pages.has(key);
+  const tabs = area.tabs.map(tabKey).filter(kept);
+  const transient = area.active !== null && !kept(area.active);
   const prior = transient ? beforePage.get(area) : undefined;
   const prefer = prior?.active ?? area.active;
   return {
@@ -302,8 +455,8 @@ function storedArea(area: DockAreaState) {
 }
 
 function savedScope(s: ScopeLayout) {
-  const right = storedArea(s.right),
-    bottom = storedArea(s.bottom);
+  const right = storedArea(s.right, s.pages),
+    bottom = storedArea(s.bottom, s.pages);
   if (
     !right.tabs.length &&
     !bottom.tabs.length &&
@@ -314,12 +467,28 @@ function savedScope(s: ScopeLayout) {
   )
     return null;
   const active = s[s.focus].active;
+  const lost = active && !isPanelId(active) && !s.pages.has(active);
+  const loans = contextualPanels.get(s);
+  const pages: Record<string, KeptPage> = {};
+  for (const [key, page] of s.pages) {
+    const native = loans?.get(key);
+    if (findTab(key, s)) pages[key] = { page, ...(native ? { native } : {}) };
+  }
   return {
     right,
     bottom,
-    focus: active && !isPanelId(active) ? (beforePageFocus.get(s) ?? s.focus) : s.focus,
+    focus: lost ? (beforePageFocus.get(s) ?? s.focus) : s.focus,
     ...(s.shell !== null ? { shell: s.shell } : {}),
+    ...(Object.keys(pages).length ? { pages } : {}),
   };
+}
+
+/** A scope as storage keeps it: with the conversation it is a window of, if it is one. */
+type SavedEntry = NonNullable<ReturnType<typeof savedScope>> & { window?: string };
+function savedEntry(key: string, s: ScopeLayout): SavedEntry | null {
+  const value = savedScope(s);
+  const window = windowScopes.get(key);
+  return value && { ...value, ...(window !== undefined && { window }) };
 }
 
 interface StoredLayout {
@@ -331,7 +500,11 @@ function loadStored(): { scopes: Record<string, ScopeLayout>; bottomRatio: numbe
   const raw = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {});
   const scopes: Record<string, ScopeLayout> = {};
   if (typeof raw.scopes === "object" && raw.scopes !== null) {
-    for (const [key, value] of Object.entries(raw.scopes)) scopes[key] = sanitizeScope(key, value);
+    for (const [key, value] of Object.entries(raw.scopes)) {
+      scopes[key] = sanitizeScope(key, value);
+      const conversation = (value as { window?: unknown } | null)?.window;
+      if (typeof conversation === "string") windowScopes.set(key, conversation);
+    }
   }
   return {
     scopes,
@@ -339,10 +512,23 @@ function loadStored(): { scopes: Record<string, ScopeLayout>; bottomRatio: numbe
   };
 }
 
-let { scopes, bottomRatio: ratio } = loadStored();
-let scope = NO_SCOPE;
 /** A qualified window owns its layout separately from the historical bare Session id. */
 const windowScopes = new Map<string, string>();
+let { scopes, bottomRatio: ratio } = loadStored();
+/**
+ * What this window last read from storage or wrote there, by scope, and the ratio. The entry is one
+ * for every window of the browser, so only what differs from this is written: a conversation
+ * arranged in another window meanwhile stays as that one left it.
+ */
+const synced = new Map<string, string>();
+let syncedRatio = ratio;
+for (const [key, s] of Object.entries(scopes)) {
+  const entry = savedEntry(key, s);
+  if (entry) synced.set(key, JSON.stringify(entry));
+}
+/** Conversations deleted in this window: what their docks showed is not kept. */
+const deleted = new Set<string>();
+let scope = NO_SCOPE;
 // Unpacked into a local rather than read through `scopes[scope]` everywhere: the reads
 // are on every render path, and one live object per scope keeps switching cheap.
 let layout: ScopeLayout = scopes[scope] ?? emptyScope();
@@ -382,7 +568,7 @@ function sharePutAway(from: ScopeLayout, to: ScopeLayout): void {
 function persist(owner = scope, arrangement = layout): void {
   // An untouched scope is not worth a storage entry: visiting a conversation without ever
   // opening a dock would otherwise leave one behind for every conversation visited.
-  if (scopeIsEmpty(arrangement)) {
+  if (scopeIsEmpty(arrangement) || deleted.has(windowScopes.get(owner) ?? owner)) {
     const { [owner]: _dropped, ...rest } = scopes;
     scopes = rest;
   } else {
@@ -391,25 +577,47 @@ function persist(owner = scope, arrangement = layout): void {
     const { [owner]: _previous, ...rest } = scopes;
     scopes = { ...rest, [owner]: arrangement };
   }
-  writeScopes();
+  writeScopes(owner);
 }
 
-/** The size limit applies to saved layouts. A window-only tab cannot evict a saved conversation. */
-function writeScopes(): void {
-  const saved: Record<string, NonNullable<ReturnType<typeof savedScope>>> = {};
-  for (const [key, s] of Object.entries(scopes)) {
-    if (windowScopes.has(key)) continue;
-    const value = savedScope(s);
-    if (value) saved[key] = value;
-  }
-  const keys = Object.keys(saved);
-  for (const key of keys.slice(0, Math.max(0, keys.length - MAX_SCOPES))) {
+/**
+ * Brings this window's changes into storage (`synced`); `touched` becomes the most recent there.
+ * The size limits apply to saved layouts, the least recently touched first.
+ */
+function writeScopes(touched?: string): void {
+  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {});
+  const saved = { ...(stored.scopes as Record<string, SavedEntry | undefined> | undefined) };
+  for (const key of new Set([...synced.keys(), ...Object.keys(scopes)])) {
+    const entry = scopes[key] ? savedEntry(key, scopes[key]) : null;
+    const text = entry ? JSON.stringify(entry) : undefined;
+    const changed = text !== synced.get(key);
+    if (!changed && key !== touched) continue;
+    const kept = changed ? entry : saved[key];
     delete saved[key];
-    const entry = scopes[key]!;
-    if (![...entry.right.tabs, ...entry.bottom.tabs].some((t) => !isPanelId(tabKey(t))))
+    if (kept) saved[key] = kept;
+    if (text === undefined) synced.delete(key);
+    else synced.set(key, text);
+  }
+  const windowOf = (key: string) => windowScopes.get(key) ?? saved[key]?.window;
+  for (const key of Object.keys(saved)) if (deleted.has(windowOf(key) ?? key)) delete saved[key];
+  const windows = Object.keys(saved).filter((key) => windowOf(key) !== undefined);
+  for (const key of windows.slice(0, -MAX_WINDOWS)) delete saved[key];
+  const own = Object.keys(saved).filter((key) => windowOf(key) === undefined);
+  for (const key of own.slice(0, -MAX_SCOPES)) {
+    delete saved[key];
+    const entry = scopes[key];
+    if (entry && ![...entry.right.tabs, ...entry.bottom.tabs].some((t) => !isPanelId(tabKey(t))))
       delete scopes[key];
   }
-  writeJson(LAYOUT_KEY, { scopes: saved, bottomRatio: ratio });
+  const bottomRatio = ratio === syncedRatio ? (stored.bottomRatio ?? ratio) : ratio;
+  syncedRatio = ratio;
+  writeJson(LAYOUT_KEY, { scopes: saved, bottomRatio });
+}
+
+/** The conversation is deleted: what its docks showed goes from storage, and does not come back. */
+export function forgetDockScope(sessionId: string): void {
+  deleted.add(sessionId);
+  writeScopes();
 }
 
 const listeners = new Set<() => void>();
@@ -472,15 +680,36 @@ export function subscribeDock(listener: () => void): () => void {
  * conversation that is chosen, never clobbering one that has an arrangement of its own.
  */
 export function setDockScope(next: string | null, windowKey?: string): void {
+  const target = windowKey ?? next ?? NO_SCOPE;
+  if (next && windowKey) windowScopes.set(windowKey, next);
+  if (target !== scope) catchUp(target);
   if (next && windowKey) {
-    windowScopes.set(windowKey, next);
     const conversation = next === scope ? layout : scopes[next];
     const arrangement = scopes[windowKey] ?? emptyScope();
     if (conversation !== undefined) sharePutAway(conversation, arrangement);
     if (scopes[windowKey] === undefined && !scopeIsEmpty(arrangement))
       scopes = { ...scopes, [windowKey]: arrangement };
   }
-  switchScope(windowKey ?? next ?? NO_SCOPE, !windowKey && scope === NO_SCOPE);
+  switchScope(target, !windowKey && scope === NO_SCOPE);
+}
+
+/**
+ * Takes over what another window made of a conversation since this one last read or wrote it, as
+ * it comes on screen; what was changed here and is not written yet stays. Of two windows showing
+ * the same conversation, the last to change it decides.
+ */
+function catchUp(key: string): void {
+  const saved = (s: ScopeLayout | undefined) => {
+    const entry = s && savedEntry(key, s);
+    return entry ? JSON.stringify(entry) : undefined;
+  };
+  const stored = readJson<Partial<StoredLayout>>(LAYOUT_KEY, {}).scopes?.[key];
+  if (!stored || saved(scopes[key]) !== synced.get(key)) return;
+  const theirs = sanitizeScope(key, stored);
+  const text = saved(theirs);
+  if (text === undefined || text === synced.get(key)) return;
+  scopes = { ...scopes, [key]: theirs };
+  synced.set(key, text);
 }
 
 /**
@@ -586,9 +815,12 @@ function area(position: DockPosition): DockAreaState {
   return layout[position];
 }
 
-function findTab(key: string): { position: DockPosition; index: number } | null {
+function findTab(
+  key: string,
+  within: ScopeLayout = layout,
+): { position: DockPosition; index: number } | null {
   for (const position of ["right", "bottom"] as const) {
-    const index = layout[position].tabs.findIndex((tab) => tabKey(tab) === key);
+    const index = within[position].tabs.findIndex((tab) => tabKey(tab) === key);
     if (index !== -1) return { position, index };
   }
   return null;
@@ -710,7 +942,7 @@ export function isTabOnScreen(key: string): boolean {
 // ------------------------------------------------------------------------------ actions
 
 function activate(position: DockPosition, key: string): void {
-  if (revealing === key) revealing = null;
+  if (revealing?.key === key) revealing = null;
   const state = area(position);
   state.active = key;
   state.open = true;
@@ -748,6 +980,7 @@ function insertTab(tab: DockTab, position: DockPosition, show = true): void {
   if (!existing || existing.position !== position) {
     layout[position].tabs = [...layout[position].tabs, tab];
   }
+  if (!existing) broughtBack.get(layout)?.delete(key);
   if (show) activate(position, key);
   else layout[position].active = key;
 }
@@ -830,6 +1063,7 @@ export function clearDockPages(): void {
 
 /** Closes a tab. Its dock stays on screen, showing its start page once the last tab is gone. */
 export function removeTab(key: string): void {
+  if (isPageKey(key)) return closeDockPage(key);
   const found = findTab(key);
   if (!found) return;
   const state = area(found.position);
@@ -988,7 +1222,7 @@ export function isPanelOpen(id: PanelId): boolean {
   return false;
 }
 
-let sessionPanelOpener: ((id: PanelId) => boolean) | null = null;
+let sessionPanelOpener: ((id: PanelId, position?: DockPosition) => boolean) | null = null;
 export function setSessionPanelOpener(opener: typeof sessionPanelOpener): void {
   sessionPanelOpener = opener;
 }
@@ -999,7 +1233,7 @@ export function setSessionPanelOpener(opener: typeof sessionPanelOpener): void {
  * activates it. Idempotent when already shown.
  */
 export function openPanel(id: PanelId, position?: DockPosition, fallback?: DockPosition): void {
-  if (isPanelId(id) && sessionPanelOpener?.(id)) return;
+  if (isPanelId(id) && sessionPanelOpener?.(id, position)) return;
   openNativePanel(id, position, fallback);
 }
 

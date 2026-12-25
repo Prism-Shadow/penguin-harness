@@ -60,6 +60,7 @@ import type {
   SessionProcessesResponse,
   SessionResponse,
   SessionsResponse,
+  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsBatchResponse,
   SubagentMessageResponse,
@@ -90,9 +91,16 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal-events";
-import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
+import {
+  deleteSessionTree,
+  deletionUnderWay,
+  subagentsBelow,
+} from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
-import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
+import {
+  archiveWorkspaceGroup,
+  countWorkspaceGroup,
+} from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
@@ -203,7 +211,7 @@ import {
   registerWorkspaceFileRoutes,
   workspaceFilesRoutes,
 } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
-import { archivedSessionsRoutes } from "./archived-sessions.js";
+import { archivedSessionsRoutes, parseUntil } from "./archived-sessions.js";
 import { uploadsRoutes } from "./uploads.js";
 import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
 import { PreviewTokens } from "./preview.js";
@@ -773,29 +781,49 @@ export function sessionsBatchRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
  * workspace". Archives every active Session of one Workspace group (services/workspace-archive.ts),
  * the rows the sidebar has not loaded included, in one request: the sidebar holds ten rows a
  * group, and a group can hold hundreds. A group on a machine is asked of that machine through
- * the proxy, which archives its own Sessions.
+ * the proxy, which archives its own Sessions. GET says what it would archive, for the question
+ * that asks first; its `asOf` comes back as the archive's `until`.
  */
 export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  const rows = {
+    sessions: deps.sessionsRepo,
+    activeRows: deps.sessionService.activeRows.bind(deps.sessionService),
+  };
+  const groupOf = (raw: unknown): string => {
+    if (typeof raw !== "string" || raw.trim() === "") {
+      throw badRequest("workspaceGroup must be a non-empty string.");
+    }
+    return raw;
+  };
+
+  app.get("/", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const counted = await countWorkspaceGroup(
+      rows,
+      projectId,
+      groupOf(c.req.query("workspaceGroup")),
+      listingViewOfRequest(c),
+    );
+    return c.json(counted satisfies SessionsArchiveCount);
+  });
 
   app.post("/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const { workspaceGroup } = await readJson(c);
-    if (typeof workspaceGroup !== "string" || workspaceGroup.trim() === "") {
-      throw badRequest("workspaceGroup must be a non-empty string.");
-    }
-    const done = await archiveWorkspaceGroup(
+    const { workspaceGroup, until } = await readJson(c);
+    const archived = await archiveWorkspaceGroup(
       {
-        sessions: deps.sessionsRepo,
-        activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
+        ...rows,
         notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
       },
       projectId,
-      workspaceGroup,
+      groupOf(workspaceGroup),
       listingViewOfRequest(c),
+      until === undefined ? undefined : parseUntil(until),
     );
-    return c.json({ done } satisfies SessionsArchiveResponse);
+    return c.json(archived satisfies SessionsArchiveResponse);
   });
 
   return app;
@@ -2252,6 +2280,7 @@ export class SessionApiRoutes {
       schedulesRepo: this.schedulesRepo,
       sessionService,
       sessionsRepo,
+      projectEvents: this.projectEvents,
       traceIndex: this.traceIndex,
       workbenches: this.workbenches,
       drafts: this.drafts,
@@ -2301,14 +2330,19 @@ export class SessionApiRoutes {
               projectId: row.projectId,
             } satisfies SessionServiceEvent),
           ),
-        statusOf: (sessionId) => manager.statusOf(sessionId),
+        sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
+        subagentsBelow: (row) => subagentsBelow(deletion, row),
+        deletionUnderWay,
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
         machines: async (projectId) =>
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,
             alias,
-            request: api === null ? null : (method, path, body) => api.request(method, path, body),
+            request:
+              api === null
+                ? null
+                : (method, path, body, timeoutMs) => api.request(method, path, body, timeoutMs),
           })),
       }),
     });

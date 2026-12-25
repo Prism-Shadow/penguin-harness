@@ -112,7 +112,7 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
 | GET | `/api/me/archived-sessions/groups` | [设置 › 已归档对话](/settings#已归档对话)的分组：`?q=&source=&projectId=&servers=` → `{groups, total, asOf}` |
 | GET | `/api/me/archived-sessions` | 一个分组中的已归档 Session：`?projectId=&workspace=&limit=&before=&q=&source=` → `{sessions, hasMore}` |
 | POST | `/api/me/archived-sessions/unarchive` | 批量取消归档：`{sessionIds}` 或 `{filter}` → `{done, missing}` |
-| POST | `/api/me/archived-sessions/delete` | 批量删除：`{sessionIds}` 或 `{filter}` → `{done, missing}` |
+| POST | `/api/me/archived-sessions/delete` | 批量删除：`{sessionIds}` 或 `{filter}` → `{done, missing}`；`sessionIds` 旁带上 `until` 时，此后又有活动、归档或取消归档过的会话，以及正在使用的会话会保留，并列在 `kept` 中，其子 Agent 会话一并计算；过滤条件带 `until` 时也这样列出。`until` 旁再带上 `evenInUse: true` 时，运行中的会话会先中止再删除，只保留此后归档或取消归档过的 |
 | GET | `/api/me/storage` | [设置 › 存储空间](/settings#存储空间)的数字：按分类的字节数，按 Project 与 Agent 分项，管理员另有整个数据根 |
 | POST | `/api/me/storage/refresh` | 重新测量；应答同 `GET /api/me/storage` |
 | GET | `/api/me/storage/cleanup` | 此刻可以安全删除的条目：`?olderThanDays=` → `{measuredAt, olderThanDays, items}` |
@@ -131,13 +131,13 @@ curl -H "Authorization: Bearer $(cat ~/.penguin/data/api-token)" \
   - 过滤参数通用。`q` 按标题做不区分大小写的匹配，最多 200 个字符；没有标题的 Session 按其 Trace 的首轮标题匹配。`source` 取 `user`（亲手归档的）、`api`、`schedule`、`cli` 或 `workbench`。`projectId` 只看一个 Project，不存在或调用者无权进入时返回 `404` `project_not_found`。
   - `GET /api/me/archived-sessions/groups` 返回 `{groups: [{projectId, projectName, workspace, count, latest}], total, asOf}`，每个 Project 的每个 Workspace 一组。`workspace` 是 Workspace 路径，合并的临时 Workspace 记为 `temp`。`latest` 是组内最新的 `lastActiveAt`，分组按它从新到旧排列。`total` 是各组计数之和，`asOf` 是服务端取这些计数的时刻。`servers=here` 只返回本服务端的分组、不询问任何机器，`servers=machines` 只返回机器上的分组；Web App 分两次询问，一台不应答的机器因此不会拖住本服务端的分组。
   - `GET /api/me/archived-sessions` 按最近活动从新到旧分页读取一个分组。`projectId`、`workspace` 和 `limit`（1–100）必填，`before=<lastActiveAt>,<sessionId>` 与 Session 列表一样从已持有的最后一行之后继续。没有标题的行带上其 Trace 的首轮标题。
-  - 两个批量路由接受 `{sessionIds: [...]}`（1–500 个 id）或 `{filter: {q?, source?, projectId?, workspace?, until?, exclude?}}`（代表过滤条件匹配的全部已归档 Session），返回 `{done, missing}`。过滤条件的 `until` 是某次分组响应的 `asOf`：此时批量操作只作用于那一刻已归档、此后没有活动的 Session，计数之后才归档、新开或运行过的 Session 不受影响。`exclude`（1–500 个 id）把这些 Session 排除在外，即**全选**之后又取消勾选的行。每个 Session 都走与 `PATCH` 或 `DELETE /api/sessions/:id` 相同的路径，每个 Session 一个事件。取消归档时 `done` 只计原本已归档的 Session；删除则删除点名的每一个 Session，无论是否已归档，运行中的先中止，但按过滤条件删除时会跳过运行中的 Session，也不计入 `done`。`missing` 列出不存在或调用者无权访问的 id；过滤形式不会产生 `missing`。
+  - 两个批量路由接受 `{sessionIds: [...]}`（1–500 个 id）或 `{filter: {q?, source?, projectId?, workspace?, until?, exclude?}}`（代表过滤条件匹配的全部已归档 Session），返回 `{done, missing}`。过滤条件的 `until` 是某次分组响应的 `asOf`：此时批量操作只作用于那一刻已归档、此后没有活动的 Session，计数之后才归档、新开或运行过的 Session 不受影响。`exclude`（1–500 个 id）把这些 Session 排除在外，即**全选**之后又取消勾选的行。每个 Session 都走与 `PATCH` 或 `DELETE /api/sessions/:id` 相同的路径，每个 Session 一个事件。取消归档时 `done` 只计原本已归档的 Session；删除则删除点名的每一个 Session，无论是否已归档，运行中的先中止，但按过滤条件删除时会跳过使用中的 Session，也不计入 `done`。从接受一条消息起 Session 就算使用中，还在加载时也是。另一个批量请求正在删除的 Session，等它删完后计为已完成。`missing` 列出不存在或调用者无权访问的 id；过滤形式不会产生 `missing`。
 - `/api/me/storage` 及其子路由为[设置 › 存储空间](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage) 提供数据。它们由预装的 `storage` 插件的服务端模块提供，没有任何 Project 运行该模块的服务器对它们答 `404`。它们只测量本服务器的数据根，不含已连接的机器。
   - 数字在后台逐个单元测量——每个 Project 的文件夹一个单元，服务器自己的条目一个单元——只保存在内存中。`GET /api/me/storage` 对从未测量过的单元开始测量并立即应答：`measuring` 表示还有测量在进行，`measuredAt` 是所含单元中最早的测量时刻，在每个单元都测量过之前为 `null`。`POST /api/me/storage/refresh` 重新测量全部单元，正在进行的测量直接沿用。
   - `categories` 给出 `traces`、`agentState`、`workspaces`、`scratchpads`、`caches`、`logs`、`plugins` 与 `other` 的字节数，每个字节恰好计入其中一类。`bytes` 与 `categories` 是调用者拥有或参与的 Project 之和，`projects` 逐个列出这些 Project 及其 Agent。管理员另有 `server`：整个数据根的 `bytes` 与 `categories`、以 `otherProjects: {count, bytes}` 合计的其不能进入的 Project，以及 `entries` 中顶层每个非 Project 条目。
   - `GET /api/me/storage/cleanup` 先测量（数字不到一分钟的除外），再列出 `items`。每项带不透明的 `id`、`kind`（`scratchpad`、`workspace`、`agentCache` 或 `serverCache`）、`reason`（`orphan` 或 `idle`）、大小，以及缺省是否勾选（`selected`）。会话的草稿区在两种情况下列出：会话已不在且文件夹一天内没有改动；或会话未在使用、最近活动早于 `olderThanDays` 天（1–3650，缺省 7）。临时工作区只在没有任何 Project 的会话以它或其中的文件夹为 Workspace、且一天内没有改动时列出。Agent 的 `shared_env/<名称>/` 在它的会话都未在使用时列出，数据根的 `.cache/<名称>/` 只对管理员列出。
   - `POST /api/me/storage/cleanup` 需要本人登录：本地 API 令牌答 `403` `human_required`，与其他只能由本人进行的写操作相同。它逐条重新判定，并在同一步里把通过的文件夹移开，之后才开始的 Task 不会写进正在删除的文件夹；内容在后台删除，删完后重新测量。`skipped` 逐条写明留下的条目与原因：`in_use`、`gone`（调用者无权清理的条目也这样答）或 `failed`。成员只能清理自己可进入的 Project，管理员可以清理数据根上的一切。
-  - `GET /api/me/storage/sessions` 列出调用者的 Project 中属于某个列表的会话（子 Agent 会话随其父会话），按大小降序或按最近活动升序（`sort=size|age`），至多 500 条。`listing` 为 `all`、`active` 或 `archived`，`olderThanDays` 只留最近活动早于该天数的会话。每行的 `traceBytes` 是其 Trace 文件的大小，`scratchpadBytes` 是最近一次测量看到的草稿区大小，`running` 标出在使用中的会话。删除用 `POST /api/me/archived-sessions/delete` 与 `{sessionIds}`。
+  - `GET /api/me/storage/sessions` 列出调用者的 Project 中属于某个列表的会话（子 Agent 会话随其父会话），按大小降序或按最近活动升序（`sort=size|age`），至多 500 条。`listing` 为 `all`、`active` 或 `archived`，`olderThanDays` 只留最近活动早于该天数的会话。每行的 `traceBytes` 是其 Trace 文件的大小，`scratchpadBytes` 是最近一次测量看到的草稿区大小，`running` 标出在使用中的会话。`asOf` 是读取列表的时间。删除用 `POST /api/me/archived-sessions/delete` 与 `{sessionIds, until}`，`until` 填勾选时那份列表的 `asOf`，不要用后来读到的，此后又有活动的会话就会保留。
   - `POST /api/me/storage/reveal` 只在桌面应用自己的窗口中可用，同 Workspace 文件的 reveal；只有管理员可以显示数据根。
 
 ## 用户管理（仅管理员）
@@ -906,6 +906,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | --- | --- | --- |
 | GET | `/agents/:agentId/sessions` | 列出 Agent 的 Session 及运行状态，不论由哪个客户端创建；`excludeOrg=1` 则只要用户自己的那些 |
 | POST | `/agents/:agentId/sessions` | 创建 Session：`{modelId?, provider?, workspace?, approvalMode?, client?, source?}` → 201 `{session}` |
+| GET / POST | `/sessions/archive` | 统计 / 归档一个 Workspace 的 `active` Session（见下） |
 | GET | `/dirs?path=` | Workspace 选择器背后的服务器端目录浏览器 |
 | POST | `/dirs/access` | 桌面端：请 shell 以应用自身的身份读一次 macOS 拒绝的目录，让 macOS 询问用户：`{path}` → `{granted, packaged}` |
 | GET | `/dir-skills?path=` | 目录所带的 Skill，用于导入到新 Agent |
@@ -918,6 +919,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 - Session 列表接受可选查询参数。`limit` 和 `offset` 用于分页（`offset` 必须搭配 `limit`）。`category`（`active` 或 `archived`；`background` 返回 400）先过滤再分页；`workspaceGroup` 只保留一个 Workspace 的会话。`counts=1` 会在响应里附加 `counts`（整个列表按类别的总数，与取哪一页无关）、`workspaceCounts`（按 Workspace 路径统计的同类总数）、`workspaceLatest`（每个 Workspace 最新的 Session）和 `workspaceLatestActive`（每个 Workspace 最新的 `active` Session）。不带分页参数时，返回完整列表。
 - `order` 决定列表顺序：`created`（默认）按创建时间从新到旧；`activity` 按 `lastActiveAt` 从新到旧，时间相同时按 `sessionId` 降序，两者都按码点比较而非按区域设置排序。在 `order=activity` 下，`before=<lastActiveAt>,<sessionId>` 搭配 `limit` 以游标代替 `offset` 分页：只返回严格排在这个键之后的行，通常就是客户端已显示的最后一行。两页之间变为活跃的 Session 会移到游标之前，因此不会被再次返回，也不会让其他行漏掉。`before` 未搭配 `order=activity`、与 `offset` 同时出现、缺少 `limit`，或在第一个逗号处拆开后不是日期加合法 id，均返回 400。
 - `excludeOrg=1` 会把组织的工位会话、工单会话和子 Session 一并移出这一页以及 `counts=1` 的总数，这正是开发模式的列表所要的。取其他值返回 400。
+- `GET /sessions/archive?workspaceGroup=` 说明此刻归档一个 Workspace 会归档多少个 Session，不分 Agent：`{count, asOf}`。`POST /sessions/archive` 接受 `{workspaceGroup, until?}`，归档它们并返回 `{done, kept?}`，不会停止任何运行。把统计返回的 `asOf` 作为 `until` 传入时，此后创建或取消归档的 Session 不受影响，其 id 列在 `kept` 中。不带 `until` 则归档全部 `active` Session。
 - 创建时 `modelId` 和 `provider` 必须成对出现：要指定模型就传完整一对，两个都省略则使用 Project 的默认模型。只传一个返回 400。
 - 显式传入的 `workspace` 必须是已存在的目录，永远不会自动创建。省略时自动创建一个临时 Workspace。审批模式默认 `allow-all`。
 - `client` 是记录在数据行上的来源提示：CLI 发起的请求为 `"cli"`，默认 `"web"`。组织的工位会话和工单会话由服务器自己写入 `"org"`，Agent API 的运行新建的 Session 由服务器写入 `"api"`，这两个值客户端都不能发送。`excludeOrg` 用它剔除 `org` 行，Agent API 只延续 `api` 行；见 [Agent API](/agent-api#会话)。Trace 未记录 `source` 的 `"org"` 行（旧版本写下的，或尚未运行过的）读作 `company` 会话。

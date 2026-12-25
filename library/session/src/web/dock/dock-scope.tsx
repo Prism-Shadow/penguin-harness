@@ -3,6 +3,7 @@ import {
   existingDockPanel,
   pageSessionId,
   sessionAppPair,
+  subscribeUserEvents,
   useNarrow,
   usePageWorkspace,
   useProject,
@@ -15,15 +16,27 @@ import {
  * send creates; pages with no Session scope to a placeholder. A Session's paired tool page takes
  * its tab here; it brings a dock the user put away back only when the user asked for it. The
  * modules listening on `DockModule.scopeListeners` hear of each change first (dock-listeners.ts).
+ * A deleted conversation's docks are forgotten, wherever it was deleted.
  * Layout effect, not a plain one: it has to land before the chat page's docks paint, or the
  * outgoing conversation's docks flash on the incoming one.
  */
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { useLocation, useMatch } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
-import { setDockScope, attachDockPage, detachDockPage, setDockFullscreen } from "./dock-state";
+import {
+  attachDockPage,
+  detachDockPage,
+  dockVersion,
+  forgetDockScope,
+  frontDockPages,
+  keepDockPage,
+  setDockFullscreen,
+  setDockScope,
+  subscribeDock,
+  tabHome,
+} from "./dock-state";
 
 export function DockScope() {
   const sessionRoute = useMatch("/chat/:sessionId")?.params.sessionId;
@@ -74,10 +87,35 @@ export function DockScope() {
     const { workspace: shell, session } = paired.current;
     if (shell && session && shell.layout.focus !== session.id) shell.focus(session);
   }, [appId, existingPanel, scope, windowKey]);
+  // What the tab shows, kept as it changes: a quit or a crash gives no last chance to.
+  const app = pair ? pair.app : null;
+  const projectId = currentProject?.projectId;
+  useLayoutEffect(() => {
+    if (app && scope && projectId) keepDockPage(app, projectId);
+  }, [app, scope, windowKey, projectId]);
+  // A tab brought back by a reload opens its page once it is in front, not before: the page of the
+  // dock touched last beside the conversation, then the one that the other dock shows.
+  const version = useSyncExternalStore(subscribeDock, dockVersion);
+  useLayoutEffect(() => {
+    const { workspace: shell } = paired.current;
+    if (!scope || !shell || (!appId && shell.current?.kind !== "session")) return;
+    const front = frontDockPages().find(
+      (page) => !appId || !shell.layout.pages.some((open) => open.id === page.id),
+    );
+    if (front && front.projectId === projectId) shell.resumeDockedPage(front);
+  }, [version, scope, windowKey, appId, projectId]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
-    setDockFullscreen(narrow ? "bottom" : "right");
+    setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
+  useEffect(
+    () =>
+      subscribeUserEvents((ev) => {
+        const said = ev.type === "machine_event" ? ev.event : ev;
+        if (said.type === "session_deleted") forgetDockScope(said.sessionId);
+      }),
+    [],
+  );
   return null;
 }

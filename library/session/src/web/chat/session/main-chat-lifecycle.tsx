@@ -3,7 +3,6 @@ import {
   S,
   api,
   configuredCompactionLimit,
-  humanizeTokens,
   latestConversation,
   machineForSession,
   noteSessionSeen,
@@ -20,8 +19,8 @@ import {
 import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
@@ -44,7 +43,9 @@ import {
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
+import { changeCompactionLimit } from "./change-compaction-limit";
 import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
+import { useListedVisit } from "./listed-visit";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -86,8 +87,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     probeKey,
     probeFailedKey,
     setProbeFailedKey,
-    probeMissingKey,
     setProbeMissingKey,
+    setProbeError,
+    deleted,
+    missing,
+    unanswered,
+    wasOpen,
     routed,
     selected,
     stream,
@@ -154,32 +159,23 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const selectedOrgId = selected?.orgId ?? null;
   const selectedTitle = selected?.title ?? "";
   // An organization session joined by any route — a deep link, a ticket dialog, the history —
-  // joins the company sidebar's Temporary group here, once per VISIT: the ref marks the
-  // conversation entered, so the caches refreshing while the reader stays (the roster, the
-  // title) do not write again, and an entry the reader dismissed is not written back. Leaving
-  // and coming back is a new visit, and lists it again, the way opening it from its ticket
-  // does. Whether the session is a desk is the sidebar's draw-time call (org-session-groups
-  // filters the rows by the live roster on every render), and this is the list's one writer —
-  // the dialog that opens a session from a ticket only navigates.
-  const routedVisitRef = useRef<string | null>(null);
-  useEffect(() => {
-    const visit =
-      projectId && selectedSessionId && selectedAgentId && selectedOrgId
-        ? `${user?.userId ?? ""}|${projectId}|${selectedOrgId}|${selectedSessionId}`
-        : null;
-    if (visit === routedVisitRef.current) return;
-    routedVisitRef.current = visit;
-    if (visit === null || !projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId)
-      return;
-    openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
-      sessionId: selectedSessionId,
-      agentId: selectedAgentId,
-      title: selectedTitle,
-    });
-    // The visit is the conversation entered, not its caches or its title: the sidebar names
-    // the row from the organization's sessions route once that route has read the session.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.userId, projectId, selectedSessionId, selectedAgentId, selectedOrgId]);
+  // joins the company sidebar's Temporary group here, once per visit (listed-visit.ts). Whether the
+  // session is a desk is the sidebar's draw-time call (org-session-groups filters the rows by the
+  // live roster on every render), and this is the list's one writer — the dialog that opens a
+  // session from a ticket only navigates. The sidebar names the row from the organization's
+  // sessions route once that route has read the session.
+  useListedVisit(
+    routeSessionId,
+    projectId && selectedAgentId && selectedOrgId ? selectedSessionId : null,
+    () => {
+      if (!projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId) return;
+      openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
+        sessionId: selectedSessionId,
+        agentId: selectedAgentId,
+        title: selectedTitle,
+      });
+    },
+  );
 
   useEffect(() => {
     if (!draft && selectedSessionId && routeSessionId && routeSessionId !== selectedSessionId) {
@@ -267,29 +263,28 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
    * this page holds so the ring, the cutter and the small-window notice all move together.
    *
    * Compaction settings are re-read by the engine at every compaction checkpoint, so this
-   * applies to the conversation on screen without waiting for a rotation — which is what the
-   * toast says. Rejecting rather than swallowing the failure is what keeps the dialog open on
-   * the value the user typed.
+   * applies to the conversation on screen without waiting for a rotation. Rejecting rather than
+   * swallowing the failure is what keeps the dialog open on the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number): Promise<void> => {
-      if (!projectId || !selectedAgentId) return;
-      try {
-        await api.putAgentConfig(
-          projectId,
-          selectedAgentId,
-          { config: { compaction: { maxContextLength } } },
-          null,
-        );
-      } catch (e) {
-        toastApiError(e);
-        throw e;
-      }
-      setCompactionLimit(configuredCompactionLimit(maxContextLength));
-      agentConfigRefresher.current?.refresh(true);
-      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
+    async (to: number): Promise<void> => {
+      // Both ways to change it show only once the threshold is known.
+      if (!projectId || !selectedAgentId || compactionLimit === undefined) return;
+      const refresher = agentConfigRefresher.current;
+      await changeCompactionLimit({
+        projectId,
+        agentId: selectedAgentId,
+        machineId: null,
+        from: compactionLimit,
+        to,
+        onSaved: (tokens) => {
+          // Undo can come after the page went on to a conversation of another Agent.
+          if (agentConfigRefresher.current === refresher) setCompactionLimit(tokens);
+          agentConfigRefresher.current?.refresh(true);
+        },
+      });
     },
-    [projectId, selectedAgentId],
+    [projectId, selectedAgentId, compactionLimit],
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
@@ -356,8 +351,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // Read from `listed`, never from `selected`: the held Session above keeps the conversation
   // on screen through a refetch, but it must not tell the probe that the row is loaded — a
   // Session that really is gone has to keep probing until the lookup fails and releases both.
+  // One known to be deleted has nothing left to ask.
   const routeSessionPending =
     !!routeSessionId &&
+    !deleted &&
     listed === null &&
     (probeFailedKey !== probeKey || routeSessionUnowned || ownerReturned);
   /**
@@ -382,15 +379,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // Settled (row loaded, or the lookup already failed): nothing to probe — and a failed
     // key must not be re-probed just because the list's identity churned.
     if (!routeSessionPending) return;
-    // We deleted this Session ourselves: the row is gone from the list on purpose, so the
-    // lookup below could only 404 (and the server would record that as an error). Deleting
-    // the conversation you are looking at is the normal way to discard a Session fork, so
-    // this path runs on every such delete. Treat it as an already-failed probe, which
-    // releases the redirect effect below to move on to another conversation.
-    if (isSessionDeleted(routeSessionId)) {
-      setProbeFailedKey(probeKey);
-      return;
-    }
+    // Deleted a moment ago, before this page rendered again: the lookup below could only 404
+    // (and the server would record that as an error).
+    if (isSessionDeleted(routeSessionId)) return;
     // Deliberately NOT cancelled on re-run: this lookup is keyed by the routed Session, and
     // its answer stays valid across the list churn that re-runs this effect. Tying its
     // lifetime to one run is what made a deep link issue a dozen identical requests. One
@@ -434,9 +425,11 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
             scope.setOfflineOwner(null);
           }
           setProbeFailedKey(probeKey);
-          // Only an answer that the Session does not exist settles it as missing; a failure to
-          // get any answer is not that, and keeps the old way on.
+          // Only an answer that the Session does not exist settles it as missing. A failure to
+          // get any answer is not that: the page stays, and can ask again.
           if (cause instanceof ApiError && cause.status === 404) setProbeMissingKey(probeKey);
+          else if (cause !== null && !(cause instanceof ApiError && cause.code === "not_connected"))
+            setProbeError({ key: probeKey, cause });
         },
       },
     );
@@ -468,24 +461,34 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   }, [sessionsLoading, sessions, routeSessionId, addSession]);
 
   /**
-   * What becomes of the routed Session (session-project.ts): shown, still being looked for, a
-   * reason to open another conversation, or — the direct lookup said it does not exist — a
-   * dead link the page owns up to in place rather than swapping in some other conversation.
+   * What becomes of the routed Session (session-project.ts): shown, still being looked for, or
+   * gone — which the page owns up to in place rather than swapping in some other conversation.
    */
   const routeOutcome = routeSessionOutcome({
     shown: routed !== null,
     pending: routeSessionPending,
     routeSessionId,
-    deletedHere: routeSessionId !== null && isSessionDeleted(routeSessionId),
-    missing: probeKey !== null && probeMissingKey === probeKey,
+    deleted,
+    missing,
+    wasOpen,
+    unanswered: unanswered !== null,
   });
+  /** Asks again after a lookup that got no answer. */
+  const retryRoute = useCallback(() => {
+    setProbeError(null);
+    setProbeFailedKey(null);
+  }, [setProbeError, setProbeFailedKey]);
 
   // Auto-select the last conversation when the route doesn't select one: the most recently
   // ACTIVE loaded conversation of the user's own (`user` source), the same rule the collapsed
   // rail's entry follows — archived rows are hidden by choice and background Sessions were
   // opened by a program, so neither is auto-opened. If there is none, fall back to draft state
-  // (instead of auto-creating one). A routed id missing from the paged list isn't gone until
-  // the direct lookup fails, and one the lookup says does not exist is not replaced at all.
+  // (instead of auto-creating one). A route that names a conversation is never answered with
+  // another one, gone or not: whoever was typing in it would go on typing over there.
+  // From the plain `/chat` only the path is replaced: a dialog the address names (Project settings,
+  // a new Project) may have been opened while the list was still on its way.
+  const { search, hash } = useLocation();
+  const rest = routeSessionId ? "" : search + hash;
   useEffect(() => {
     if (sessionsLoading || draft) return;
     if (!scope.paneFocused || routeOutcome !== "redirect") return;
@@ -493,8 +496,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
     const last = latestConversation(withoutOrgSessions(sessions));
-    navigate(last ? `/chat/${last.sessionId}` : `/chat/${DRAFT_SESSION_ID}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, sessions, navigate]);
+    navigate(`/chat/${last ? last.sessionId : DRAFT_SESSION_ID}${rest}`, { replace: true });
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, rest, sessions, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //
@@ -877,6 +880,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routeProbe,
     addWhenListed,
     routeOutcome,
+    retryRoute,
     prevTaskRef,
     settledTurnSignal,
     setSettledTurnSignal,

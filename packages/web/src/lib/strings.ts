@@ -584,6 +584,8 @@ export const zh = {
     title: "终端",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "新建终端",
+    /** The terminal panel when the shell it showed ended while the app was closed or restarted. */
+    shellEnded: "之前打开的终端已经结束",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -728,6 +730,13 @@ export const zh = {
     running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** After the question about one conversation that is running. */
+    deleteStopsRun: "它正在运行，会先被停止。",
+    /** A delete nobody answered: how far it came is not known, and it may still be under way. */
+    deleteUnanswered: (reason: string): string =>
+      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
+    /** After a delete that left some: used since they were picked. */
+    kept: (n: number): string => `${n} 个对话在列出之后有了变化或正在使用，已保留`,
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
     deleteTitle: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
     deleteConfirm: (n: number): string =>
@@ -1460,6 +1469,8 @@ export const zh = {
     recent: "最近使用",
     /** The grid's own section, under the recent row. */
     allApps: "全部应用",
+    /** An app's tab in a conversation's panel, when the App Center no longer lists the app. */
+    appGone: "应用中心里现在没有这个应用，它可能已被删除或隐藏。",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**
@@ -1841,6 +1852,7 @@ export const zh = {
     close: "关闭",
     create: "创建",
     delete: "删除",
+    undo: "撤销",
     edit: "编辑",
     settings: "设置",
     confirm: "确认",
@@ -4791,9 +4803,14 @@ export const zh = {
       count > 0
         ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
         : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`,
-    /** The toast once a delete archived the group's conversations (the server's count). */
-    deleteWorkspaceArchived: (count: number) =>
-      `已归档 ${count} 个对话，可在「已归档对话」中取消归档。`,
+    /**
+     * The toast once a delete archived the group's conversations (the server's count). `stayed`: how
+     * many came in after the question was asked, and were left alone.
+     */
+    deleteWorkspaceArchived: (count: number, stayed: number) =>
+      stayed === 0
+        ? `已归档 ${count} 个对话，可在「已归档对话」中取消归档。`
+        : `已归档 ${count} 个对话。期间新来了 ${stayed} 个对话，没有归档，工作区也保留。`,
     /** A machine whose build predates the archive route refused the delete. */
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `${machine} 上的 PenguinHarness 版本较旧，还不能删除工作区。请先在「机器」页更新它。`,
@@ -5271,6 +5288,10 @@ export const zh = {
     /** The routed conversation does not exist (a stale link, or deleted elsewhere): said in place, never swapped for another conversation. */
     sessionNotFound: "会话不存在或已被删除",
     sessionNotFoundHint: "这个链接指向的会话已经不在了，或者你没有访问它的权限。",
+    /** The open conversation has gone: what its page says, over what was typed in it and not sent. */
+    sessionDeleted: "这个对话已被删除",
+    typedBefore: "你写好但没有发送的内容",
+    newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
     historyLoadFailed: "历史消息加载失败",
     /**
@@ -5450,10 +5471,17 @@ export const zh = {
     contextThresholdField: "压缩阈值（token）",
     contextThresholdInvalid: "必须是大于 0 的整数",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
-    /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
-    contextWindowUnderThreshold: (n: string, m: string): string =>
-      `当前模型的上下文窗口（${n}）小于压缩阈值（${m}），压缩会在窗口边缘触发。拖动上下文面板里的虚线，或在 Agent 设置中调低阈值，立即生效。`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
+    /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
+    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
+      `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,
+    /** The notice's title: the cause, ahead of the sentence that says what to change. */
+    contextWindowUnderThresholdTitle: "压缩会比你设置的更早开始",
+    /** The button that writes the size in force into the Agent's settings. */
+    contextWindowUnderThresholdFix: (startsAt: string): string => `改为 ${startsAt}`,
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**

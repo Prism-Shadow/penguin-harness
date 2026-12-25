@@ -12,6 +12,8 @@
  * - Opened for a Session from its tool entry (a scoped panel), the panel with no shell left shows
  *   the same centred New terminal button, with no empty strip above it, and the button starts a
  *   shell for that Session.
+ * - Brought back by the window's load after its shell ended, the panel says that it ended and
+ *   starts none until the button is pressed; closed and opened again, it starts one as usual.
  */
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +29,18 @@ import { S } from "../src/lib/strings";
 import { ThemeProvider } from "../src/state/theme";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
+
+/** What the window's last run left: a conversation with the terminal open on a shell. */
+const RESTARTED = vi.hoisted(() => {
+  const sessionId = "session-before-restart";
+  const scope = { projectId: "p", machineId: null, sessionId, agentId: "a", workspace: "/work" };
+  const terminal = { tabs: ["terminal"], active: "terminal", open: true };
+  localStorage.setItem(
+    "penguin.dock.layout",
+    JSON.stringify({ scopes: { [sessionId]: { bottom: terminal } } }),
+  );
+  return { sessionId, scope };
+});
 
 interface Shell {
   id: string;
@@ -287,6 +301,29 @@ describe("the terminal panel opened for a Session from its tool entry", () => {
     expect(strip()).toBeNull();
     expect(newTerminal()).not.toBeNull();
     expect(writes(fake)).toEqual(["DELETE"]);
+  });
+
+  it("says that its shell ended when the window comes back after a restart", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fake = stubFetch(answer);
+    held.clear();
+    const { sessionId, scope } = RESTARTED;
+    dock.setDockScope(sessionId);
+    // Until the page knows its Session the panel only waits: the shell may well be there.
+    await renderPanel();
+    expect(document.body.textContent).toContain(S.terminal.status.connecting);
+    await unmountAll();
+    terminal.setDockConversation({ sessionId, workspace: "/work", machineId: null });
+    const panel = await renderPanel(scope);
+    await waitFor(() => document.body.textContent!.includes(S.terminal.shellEnded));
+    expect(writes(fake)).toEqual([]);
+
+    await panel.close();
+    terminal.openTerminalPanel();
+    await panel.show(false);
+    await panel.show(true);
+    await waitFor(() => writes(fake).length > 0);
+    expect(document.body.textContent).not.toContain(S.terminal.shellEnded);
   });
 
   it("starts a shell for its Session from that button", async () => {

@@ -209,6 +209,7 @@ import type {
   SessionsResponse,
   SessionSwitchModelRequest,
   SessionBatchPageRequest,
+  SessionsArchiveCount,
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,
@@ -284,6 +285,7 @@ import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import { iconsOn } from "./machine-icons";
 import { ApiError, apiFetch, apiFetchStream, apiFetchWithMeta, apiUpload } from "./client";
 import { machineForSession, rememberSessionMachine } from "../lib/session-machines";
+import { askedBy, question } from "../lib/session-news";
 import { apiUrl } from "../lib/server-context";
 import { randomHex } from "../lib/random-id";
 import { activityCursorParam, type ActivityKey } from "../lib/session-grouping";
@@ -1108,19 +1110,38 @@ export const batchSessions = (
   });
 
 /**
+ * What `archiveWorkspaceSessions` would archive now, as the server that holds the group counts it:
+ * for the question that asks first.
+ */
+export const countWorkspaceSessions = (
+  projectId: string,
+  workspaceGroup: string,
+  machineId: string | null,
+) =>
+  apiFetch<SessionsArchiveCount>(
+    `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
+    { query: { workspaceGroup }, server: machineId },
+  );
+
+/**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
- * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request.
+ * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request. With
+ * `until`, the count's `asOf`, one that came in since stays and is named in the answer's `kept`.
  */
 export const archiveWorkspaceSessions = (
   projectId: string,
   workspaceGroup: string,
   machineId: string | null,
+  until?: string,
 ) =>
   apiFetch<SessionsArchiveResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
     {
       method: "POST",
-      body: { workspaceGroup } satisfies SessionsArchiveRequest,
+      body: {
+        workspaceGroup,
+        ...(until !== undefined ? { until } : {}),
+      } satisfies SessionsArchiveRequest,
       server: machineId,
     },
   );
@@ -1211,9 +1232,12 @@ export const forkSession = (sessionId: string, body: SessionForkRequest) =>
  * stream. Omitted, the id routes itself (lib/session-machines.ts).
  */
 export const getSession = (sessionId: string, machineId?: string | null) =>
-  apiFetch<SessionResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}`,
-    machineId === undefined ? {} : { server: machineId },
+  askedBy(
+    question(),
+    apiFetch<SessionResponse>(
+      `/api/sessions/${encodeURIComponent(sessionId)}`,
+      machineId === undefined ? {} : { server: machineId },
+    ),
   );
 
 export const patchSession = (
@@ -1221,11 +1245,14 @@ export const patchSession = (
   body: SessionPatchRequest,
   machineId?: string | null,
 ) =>
-  apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-    method: "PATCH",
-    body,
-    ...(machineId !== undefined && { server: machineId }),
-  });
+  askedBy(
+    question(Object.keys(body)),
+    apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "PATCH",
+      body,
+      ...(machineId !== undefined && { server: machineId }),
+    }),
+  );
 
 /**
  * Deletes a Session and its subagent children. A 204 (read as undefined) left nothing behind; a
@@ -1276,11 +1303,18 @@ export const listArchivedSessions = (
     },
   });
 
+/**
+ * How long a batch over Sessions may take to answer. It goes through them one by one, and a whole
+ * group holds any number, so the usual limit would report a failure while the server goes on.
+ */
+const SESSIONS_BATCH_ANSWER_MS = 30 * 60_000;
+
 /** Unarchives the named Sessions, or every archived one a filter matches: they return to the sidebar for good. */
 export const unarchiveSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/unarchive", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 /** Deletes the named Sessions, or every archived one a filter matches, with their subagent children. */
@@ -1288,6 +1322,7 @@ export const deleteSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/delete", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 // Messaging bindings ----------------------------------------------------------

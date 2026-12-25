@@ -21,6 +21,11 @@
  * - Given an archived Workspace, unarchiving one of its conversations puts the Workspace back in
  *   the list's per-Workspace counts with one active conversation.
  * - Given `temp`, the conversations of temporary Workspaces are archived and no named one.
+ * - Given a count of A (GET), it names how many an archive would take and when; given that time as the archive's `until`, a conversation created or unarchived since
+ *   stays, is named in `kept` and is announced to nobody.
+ * - Given an archived Workspace, a delete chosen from a list read before that deletes none of it. One
+ *   chosen from a list read since deletes what was archived, and neither what was used meanwhile nor
+ *   what had come in after the count; only the deleted are announced as deleted.
  */
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -28,6 +33,7 @@ import { requestBegin, sessionMeta, userText } from "@prismshadow/penguin-core";
 import type {
   ServerEvent,
   SessionSource,
+  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsResponse,
 } from "../src/api/types.js";
@@ -72,7 +78,12 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
    */
   async function seed(
     workspace: string,
-    opts: { agentId?: string; client?: "web" | "api" | "org"; source?: SessionSource } = {},
+    opts: {
+      agentId?: string;
+      client?: "web" | "api" | "org";
+      source?: SessionSource;
+      createdAt?: string;
+    } = {},
   ): Promise<string> {
     const sessionId = uniqueSessionId();
     const agentId = opts.agentId ?? AGENT;
@@ -87,7 +98,7 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
       title: null,
       client: opts.client ?? "web",
       hasTrace: opts.source !== undefined,
-      createdAt: STAMP,
+      createdAt: opts.createdAt ?? STAMP,
       lastActiveAt: STAMP,
     });
     if (opts.source !== undefined) {
@@ -280,5 +291,101 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
     expect(marks(auto).archivedAt).not.toBeNull();
     expect(marks(testWorkspace).archivedAt).not.toBeNull();
     expect(marks(named).archivedAt).toBeNull();
+  });
+
+  const count = (client: Client, group: string) =>
+    client.get(
+      `/api/projects/${projectId}/sessions/archive?workspaceGroup=${encodeURIComponent(group)}`,
+    );
+  const counted = async (group: string): Promise<SessionsArchiveCount> => {
+    const res = await count(owner, group);
+    expect(res.status).toBe(200);
+    return (await res.json()) as SessionsArchiveCount;
+  };
+
+  it("counts what it would archive", async () => {
+    const a = "/tmp/wsarch-counted";
+    const there = await seed(a);
+    await seed(a, { agentId: SECOND });
+    await seed(a, { client: "api" });
+    const byHand = await seed(a);
+    t.deps.sessionsRepo.setListing([byHand], "archived", STAMP);
+
+    const before = Date.now();
+    const { asOf, count: said } = await counted(a);
+    expect(said).toBe(2);
+    expect(Date.parse(asOf)).toBeGreaterThanOrEqual(before);
+    expect(marks(there).archivedAt).toBeNull();
+
+    expect((await count(owner, " ")).status).toBe(400);
+    expect((await count(stranger, a)).status).toBe(404);
+  });
+
+  it("leaves alone and names what came in after the count", async () => {
+    const a = "/tmp/wsarch-came-since";
+    const there = await seed(a);
+    const byHand = await seed(a);
+    t.deps.sessionsRepo.setListing([byHand], "archived", STAMP);
+    const { count: said, asOf } = await counted(a);
+    expect(said).toBe(1);
+    const later = new Date(Date.parse(asOf) + 1).toISOString();
+    const created = await seed(a, { createdAt: later });
+    t.deps.sessionsRepo.setListing([byHand], "kept", later);
+    const box = inbox(names.owner);
+
+    const res = await archive(owner, { workspaceGroup: a, until: asOf });
+    const answer = (await res.json()) as SessionsArchiveResponse;
+    expect({ ...answer, kept: answer.kept?.toSorted() }).toEqual({
+      done: said,
+      kept: [created, byHand].sort(),
+    });
+    expect(marks(there).archivedAt).not.toBeNull();
+    expect(await listed(AGENT, "active", a)).toEqual([created, byHand].sort());
+    expect(box.map((e) => e.sessionId)).toEqual([there]);
+
+    expect((await archive(owner, { workspaceGroup: a, until: "soon" })).status).toBe(400);
+    expect(await listed(AGENT, "active", a)).toHaveLength(2);
+  });
+
+  it("leaves to a delete only what it archived and nobody used since", async () => {
+    const a = `/tmp/wsarch-then-deleted-${uniqueSessionId()}`;
+    const [there, used] = [await seed(a), await seed(a)];
+    const { asOf } = await counted(a);
+    const later = new Date(Date.parse(asOf) + 1).toISOString();
+    const cameIn = await seed(a, { createdAt: later });
+    t.deps.sessionsRepo.touchLastActive(cameIn, later);
+    const all = [there, used, cameIn];
+    const remove = async (until: string) => {
+      const res = await owner.post("/api/me/archived-sessions/delete", { sessionIds: all, until });
+      expect(res.status).toBe(200);
+      const answer = (await res.json()) as { done: number; kept?: string[] };
+      return { ...answer, kept: answer.kept?.toSorted() };
+    };
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+    await pause();
+    expect(await (await archive(owner, { workspaceGroup: a, until: asOf })).json()).toEqual({
+      done: 2,
+      kept: [cameIn],
+    });
+    const deleted: string[] = [];
+    t.deps.channels.get(userChannelKey(names.owner)).subscribe((evt) => {
+      const event = evt.event === "server_event" ? (JSON.parse(evt.data) as ServerEvent) : null;
+      if (event?.type === "session_deleted") deleted.push(event.sessionId);
+    });
+
+    expect(await remove(asOf)).toMatchObject({ done: 0, kept: all.toSorted() });
+    expect(deleted).toEqual([]);
+
+    await pause();
+    const readAgain = await counted(a);
+    await pause();
+    const now = new Date().toISOString();
+    for (const id of [used, cameIn]) t.deps.sessionsRepo.touchLastActive(id, now);
+    expect(await remove(readAgain.asOf)).toMatchObject({
+      done: 1,
+      kept: [used, cameIn].toSorted(),
+    });
+    expect(all.map((id) => t.deps.sessionsRepo.findById(id) !== null)).toEqual([false, true, true]);
+    expect(deleted).toEqual([there]);
   });
 });

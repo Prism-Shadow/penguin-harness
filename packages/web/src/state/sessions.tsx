@@ -83,6 +83,8 @@ import type { UserEventHandler } from "./user-events";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
+import { nextNews, question, questionOf } from "../lib/session-news";
+import { noteProjectSeen } from "../lib/session-seen";
 import {
   forgetSessionMachines,
   machineForSession,
@@ -246,9 +248,10 @@ interface SessionsContextValue {
    * A Workspace group was archived whole (the sidebar's "delete workspace", already done on the
    * server): its loaded rows turn archived and its counted share leaves the active totals in one
    * update, so the group is gone before any event or reload lands; then one reload trues up.
-   * `groupKey` is the machine-qualified workspaceGroupKey the counts are stored under.
+   * `groupKey` is the machine-qualified workspaceGroupKey the counts are stored under. The rows in
+   * `kept` came in since and were left active, and the group stays with them.
    */
-  archiveGroup: (groupKey: string) => void;
+  archiveGroup: (groupKey: string, kept?: readonly string[]) => void;
   /**
    * Whether this client deleted the Session during this page's lifetime. A row missing from
    * the paged list normally means "not fetched yet", which the chat page resolves with a
@@ -433,7 +436,7 @@ interface SessionsStoreState {
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
   add: (session: SessionInfo) => void;
   remove: (sessionId: string) => void;
-  archiveGroup: (groupKey: string) => void;
+  archiveGroup: (groupKey: string, kept?: readonly string[]) => void;
   replace: (session: SessionInfo) => void;
   /**
    * A Session's listing changed somewhere — archived, unarchived or deleted, by this tab or
@@ -481,6 +484,19 @@ interface SessionsStoreState {
  * tombstone is that a re-visit of that dead id would fall back to the (404-ing) lookup again.
  */
 const DELETED_IDS_MAX = 500;
+
+/** Cap on the Sessions whose news is remembered, oldest out first: an answer is seconds away. */
+const NEWS_MAX = 500;
+
+/** What only the server's events move: a row that `replace()` brings may be behind them. */
+const RUN_FIELDS: ReadonlySet<string> = new Set([
+  "status",
+  "lastActiveAt",
+  "hasTrace",
+  "backgroundTasks",
+  "pendingApprovalCount",
+  "pendingFollowUpCount",
+] satisfies (keyof SessionInfo)[]);
 
 /**
  * Cap on remembered live statuses, for the same reason as DELETED_IDS_MAX: a very long-lived
@@ -614,6 +630,33 @@ export function createSessionsStore() {
    */
   let adoptSeq = 0;
   const adoptedAt = new Map<string, number>();
+  /**
+   * What was last heard of each Session besides the answers to this list's own questions, field by
+   * field and with its place in order: the server's events, and changes made here. An answer may
+   * have been read before anything heard since its question, so it never overwrites that (withNews).
+   */
+  const news = new Map<string, { fields: Partial<SessionInfo>; at: Record<string, number> }>();
+  const hear = (sessionId: string, fields: Partial<SessionInfo>) => {
+    const now = nextNews();
+    const known = news.get(sessionId);
+    const at = Object.fromEntries(Object.keys(fields).map((name) => [name, now]));
+    news.delete(sessionId);
+    news.set(sessionId, {
+      fields: { ...known?.fields, ...fields },
+      at: { ...known?.at, ...at },
+    });
+    const [oldest] = news.keys();
+    if (news.size > NEWS_MAX && oldest !== undefined) news.delete(oldest);
+  };
+  /** A row with what was heard since it was asked for. */
+  const withNews = (row: SessionInfo, { asked, sets } = questionOf(row)): SessionInfo => {
+    const known = news.get(row.sessionId);
+    if (known === undefined) return row;
+    const since = Object.entries(known.fields).filter(
+      ([name]) => (known.at[name] ?? 0) > asked && !sets.includes(name),
+    );
+    return since.length === 0 ? row : { ...row, ...Object.fromEntries(since) };
+  };
   /** Listing changes gathered for the next flush, by Session id: the last word on an id wins. */
   const pendingListing = new Map<string, ListingChange>();
   let listingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -708,7 +751,8 @@ export function createSessionsStore() {
      * it — a possible one-off drift self-heals on the next reload. A row of no sidebar list
      * (archived, subagent, company) is held for the page showing it and never counted.
      */
-    const insert = (session: SessionInfo) => {
+    const insert = (given: SessionInfo) => {
+      const session = withNews(given);
       // Only this Project's rows: a row handed in for a conversation of the Project just left
       // (a lookup that settled after the switch, a notification clicked later) is not this
       // list's, and held here it would put that Project's Agent under this one.
@@ -836,6 +880,7 @@ export function createSessionsStore() {
         if (!projectId || agentIds.length === 0) return;
         const g = ++gen;
         const adoptMark = adoptSeq;
+        const asking = question();
         // `loading` is not raised here. It means "no list of this context yet": it starts
         // raised, the Provider raises it again when the context (the Project, its Agent set)
         // changes, and the first applied list clears it. A re-read keeps what is shown — rows,
@@ -1012,8 +1057,9 @@ export function createSessionsStore() {
               if (p.workspaceLatestActive) {
                 foldStamps(nextWorkspaceLatestActive, r.agentId, r.source, p.workspaceLatestActive);
               }
-              for (const s of p.items) {
-                if (seen.has(s.sessionId) || deleted.has(s.sessionId)) continue;
+              for (const read of p.items) {
+                if (seen.has(read.sessionId) || deleted.has(read.sessionId)) continue;
+                const s = withNews(read, asking);
                 seen.add(s.sessionId);
                 nextSessions.push(s);
                 if (r.source !== null)
@@ -1292,6 +1338,7 @@ export function createSessionsStore() {
         }
         if (targets.length === 0 && settled.length === 0) return;
         const g = gen;
+        const asking = question();
         // One request per SOURCE, carrying every (Agent, cursor) it owes that source — the
         // same fan-out as reload(), and for the same reason: workspace grouping asks for one
         // page per group per Agent on first paint, which as individual requests was a second
@@ -1355,7 +1402,7 @@ export function createSessionsStore() {
           for (const row of r.items) {
             if (seen.has(row.sessionId) || deleted.has(row.sessionId)) continue;
             seen.add(row.sessionId);
-            appended.push(row);
+            appended.push(withNews(row, asking));
             rememberSessionMachine(row.sessionId, r.source);
           }
         }
@@ -1405,7 +1452,7 @@ export function createSessionsStore() {
           let fetched: SessionInfo | null = null;
           let gone = false;
           try {
-            fetched = (await api.getSession(sessionId, source)).session;
+            fetched = withNews((await api.getSession(sessionId, source)).session);
           } catch (err) {
             // A 404 is an answer (the Session is gone, or was never this server's), and so is a
             // 403 (an admin refused it: asking again on the next flip changes nothing); anything
@@ -1466,13 +1513,16 @@ export function createSessionsStore() {
         });
       },
 
-      archiveGroup: (groupKey) => {
+      archiveGroup: (groupKey, kept = []) => {
         // Invalidate any in-flight reload: read before the archive, it would bring the rows back.
         gen += 1;
         const inGroup = (s: SessionInfo) =>
           isSidebarRow(s) &&
           workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === groupKey;
-        const sessions = get().sessions.map((s) => (inGroup(s) ? { ...s, archived: true } : s));
+        const stay = get().sessions.filter((s) => inGroup(s) && kept.includes(s.sessionId));
+        const sessions = get().sessions.map((s) =>
+          inGroup(s) && !stay.includes(s) ? { ...s, archived: true } : s,
+        );
         // The group's whole counted share leaves the active totals, loaded rows or not: the server
         // archived all of it, and a share left standing would form the group again from counts.
         const countsByAgent = new Map(get().countsByAgent);
@@ -1480,15 +1530,17 @@ export function createSessionsStore() {
         for (const [agentId, byGroup] of get().workspaceCountsByAgent) {
           const share = byGroup[groupKey];
           if (share === undefined || !(share.active > 0)) continue;
+          const active = stay.filter((s) => s.agentId === agentId).length;
+          const gone = Math.max(0, share.active - active);
           workspaceCountsByAgent.set(agentId, {
             ...byGroup,
-            [groupKey]: { active: 0, archived: share.archived + share.active },
+            [groupKey]: { active, archived: share.archived + gone },
           });
           const total = countsByAgent.get(agentId);
           if (total !== undefined) {
             countsByAgent.set(agentId, {
-              active: Math.max(0, total.active - share.active),
-              archived: total.archived + share.active,
+              active: Math.max(0, total.active - gone),
+              archived: total.archived + gone,
             });
           }
         }
@@ -1496,7 +1548,8 @@ export function createSessionsStore() {
         void get().reload();
       },
 
-      replace: (session) => {
+      replace: (given) => {
+        const session = withNews(given);
         const old = get().sessions.find((s) => s.sessionId === session.sessionId);
         // Not held (the page's row fell out of a reload, say): put it in, so the page that sent
         // the PATCH shows its result.
@@ -1504,14 +1557,25 @@ export function createSessionsStore() {
           insert(session);
           return;
         }
+        // Only what changed: the rest of the row may be older than the answer to another change.
+        const changed = Object.entries(session).filter(
+          ([name, value]) =>
+            !RUN_FIELDS.has(name) &&
+            JSON.stringify(value) !== JSON.stringify(old[name as keyof SessionInfo]),
+        );
+        hear(session.sessionId, Object.fromEntries(changed));
         // An archive toggle moves the row between the lists, in place: keep the totals in step.
-        if (sessionCategory(old) !== sessionCategory(session)) {
+        const moved = sessionCategory(old) !== sessionCategory(session);
+        if (moved) {
           adjustCount(session, sessionCategory(old), -1);
           adjustCount(session, sessionCategory(session), 1);
         }
         set({
           sessions: get().sessions.map((s) => (s.sessionId === session.sessionId ? session : s)),
         });
+        // A reload on its way counts the row where it was, and lists it there: ask again, as
+        // flushListing does.
+        if (moved && reloadsInFlight > 0) void get().reload();
       },
 
       noteListingChange: (change) => {
@@ -1548,6 +1612,12 @@ export function createSessionsStore() {
        * ending, and company mode reads it for the Sessions this list never fetches.
        */
       setStatus: (sessionId, status, row) => {
+        const live = status === "running" || status === "compacting";
+        hear(sessionId, {
+          status,
+          ...(row !== undefined && { lastActiveAt: row.lastActiveAt }),
+          ...((live || row?.hasTrace === true) && { hasTrace: true }),
+        });
         const remembered = rememberStatus(get().liveStatuses, sessionId, status);
         // The remembered half of the write, empty when this status was already on record.
         const patch = remembered === get().liveStatuses ? {} : { liveStatuses: remembered };
@@ -1558,7 +1628,6 @@ export function createSessionsStore() {
           return;
         }
         const lastActiveAt = row?.lastActiveAt ?? target.lastActiveAt;
-        const live = status === "running" || status === "compacting";
         const hasTrace = target.hasTrace || row?.hasTrace === true || live;
         if (
           target.status === status &&
@@ -1584,6 +1653,7 @@ export function createSessionsStore() {
        * either way would re-render every row for nothing.
        */
       setTitle: (sessionId, title) => {
+        hear(sessionId, { title });
         const prev = get().sessions;
         const target = prev.find((s) => s.sessionId === sessionId);
         if (!target || target.title === title) return;
@@ -1599,6 +1669,7 @@ export function createSessionsStore() {
        * "has background work" test stays one `backgroundTasks !== undefined` check everywhere.
        */
       setBackgroundTasks: (sessionId, tasks) => {
+        hear(sessionId, { backgroundTasks: tasks });
         const prev = get().sessions;
         const target = prev.find((s) => s.sessionId === sessionId);
         if (!target) return;
@@ -1619,6 +1690,7 @@ export function createSessionsStore() {
 
       /** Same drop rule as `setBackgroundTasks`: an unlisted id is ignored, an equal count is a no-op. */
       setPendingApprovals: (sessionId, count) => {
+        hear(sessionId, { pendingApprovalCount: count });
         const prev = get().sessions;
         const target = prev.find((s) => s.sessionId === sessionId);
         if (!target || target.pendingApprovalCount === count) return;
@@ -2016,6 +2088,7 @@ export function SessionsProvider({
     // the rows themselves: dropped while they are still displayed, every one of them would
     // route at THIS server until the refetch lands.
     if (contextChanged) forgetSessionMachines();
+    noteProjectSeen(projectId);
     void store.getState().reload();
   }, [
     store,

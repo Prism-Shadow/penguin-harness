@@ -71,11 +71,15 @@ export function useSessionShortcuts(
       name: S.appCenter.title,
       glyph: ICONS.tiles,
       choose: () =>
-        workspace.openAppCenterBesideSession(selected.sessionId, {
-          projectId: selected.projectId,
-          machineId: host ? host.machineId : machineForSession(selected.sessionId),
-          session: selected,
-        }),
+        workspace.openAppCenterBesideSession(
+          selected.sessionId,
+          {
+            projectId: selected.projectId,
+            machineId: host ? host.machineId : machineForSession(selected.sessionId),
+            session: selected,
+          },
+          { to: position },
+        ),
     });
   }
   if (!options.hideEntry) return entries;

@@ -507,6 +507,7 @@ export const en: Strings = {
     title: "Terminal",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "New terminal",
+    shellEnded: "The terminal that was open here has ended",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -619,6 +620,11 @@ export const en: Strings = {
     running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    deleteStopsRun: " It is running and will be stopped first.",
+    deleteUnanswered: (reason: string): string =>
+      `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
+    kept: (n: number): string =>
+      `${n} ${n === 1 ? "chat" : "chats"} stayed: changed since ${n === 1 ? "it was" : "they were"} listed, or in use`,
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
     deleteConfirm: (n: number): string =>
       n === 1
@@ -1349,6 +1355,7 @@ export const en: Strings = {
     recent: "Recently used",
     /** The grid's own section, under the recent row. */
     allApps: "All apps",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
@@ -1714,6 +1721,7 @@ export const en: Strings = {
     close: "Close",
     create: "Create",
     delete: "Delete",
+    undo: "Undo",
     edit: "Edit",
     settings: "Settings",
     confirm: "Confirm",
@@ -4589,8 +4597,14 @@ export const en: Strings = {
       count > 0
         ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
         : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
-    deleteWorkspaceArchived: (count: number) =>
-      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
+    deleteWorkspaceArchived: (count: number, stayed: number) =>
+      `Archived ${count === 1 ? "1 chat" : `${count} chats`}. ${
+        stayed === 0
+          ? "Unarchive them under Archived chats."
+          : stayed === 1
+            ? "1 new chat came in meanwhile, so it stays and so does the workspace."
+            : `${stayed} new chats came in meanwhile, so they stay and so does the workspace.`
+      }`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
       `PenguinHarness on ${machine} is too old to delete a workspace. Update it on the Machines page first.`,
     tempWorkspaces: "Temporary workspaces",
@@ -5044,6 +5058,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionNotFound: "This conversation does not exist or was deleted",
     sessionNotFoundHint:
       "The conversation this link points to is gone, or you do not have access to it.",
+    sessionDeleted: "This conversation was deleted",
+    typedBefore: "What you typed and did not send",
+    newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
     machineAway: {
@@ -5203,10 +5220,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdInvalid: "Must be a whole number above 0",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
-    contextThresholdSaved: (n: string): string =>
-      `Compaction threshold changed to ${n}; it applies immediately`,
-    contextWindowUnderThreshold: (n: string, m: string): string =>
-      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the agent settings; it applies at once.`,
+    contextThresholdChanged: (from: string, to: string): string =>
+      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
+    contextThresholdRestored: (n: string): string =>
+      `This Agent's compaction threshold is back to ${n}.`,
+    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
+      `Compaction shortens older messages when a conversation gets long. You set this Agent to start it at ${set} tokens, but this model can hold only ${window}, so it starts at ${startsAt}.`,
+    /** The notice's title: the cause, ahead of the sentence that says what to change. */
+    contextWindowUnderThresholdTitle: "Compaction starts earlier than you set",
+    contextWindowUnderThresholdFix: (startsAt: string): string => `Change to ${startsAt}`,
     contextWindowUnderThresholdAction: "Open agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {

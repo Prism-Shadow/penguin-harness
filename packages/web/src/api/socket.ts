@@ -88,6 +88,14 @@ export interface SocketCallResult {
   body: unknown;
 }
 
+/** What a one-shot call may be told beyond its method and path. */
+export interface SocketCallOptions {
+  headers?: Record<string, string>;
+  body?: unknown;
+  /** How long the answer may take, when the work itself takes long; ANSWER_TIMEOUT_MS otherwise. */
+  answerTimeoutMs?: number;
+}
+
 interface PendingCall {
   method: string;
   path: string;
@@ -100,7 +108,7 @@ interface PendingCall {
 interface QueuedCall {
   method: string;
   path: string;
-  opts: { headers?: Record<string, string>; body?: unknown };
+  opts: SocketCallOptions;
   resolve: (r: SocketCallResult) => void;
   reject: (err: Error) => void;
   /**
@@ -461,11 +469,7 @@ export class ApiSocket {
    * answering, and with `identity_changed` if the page's identity moves while the call is
    * waiting to be sent or answered.
    */
-  call(
-    method: string,
-    path: string,
-    opts: { headers?: Record<string, string>; body?: unknown } = {},
-  ): Promise<SocketCallResult> {
+  call(method: string, path: string, opts: SocketCallOptions = {}): Promise<SocketCallResult> {
     return new Promise<SocketCallResult>((resolve, reject) => {
       const entry: QueuedCall = {
         method,
@@ -517,8 +521,9 @@ export class ApiSocket {
       return;
     }
     const { method, path } = entry;
+    const { answerTimeoutMs = ANSWER_TIMEOUT_MS, ...sent } = entry.opts;
     const id = this.#next++;
-    const frame: Record<string, unknown> = { id, call: { method, path, ...entry.opts } };
+    const frame: Record<string, unknown> = { id, call: { method, path, ...sent } };
     let text: string;
     try {
       text = JSON.stringify(frame);
@@ -535,7 +540,7 @@ export class ApiSocket {
       this.#calls.delete(id);
       const live = this.#state === "open" && this.#framesSeen > framesAtSend;
       console.warn(
-        `[api-socket] ${method} ${path}: no answer in ${ANSWER_TIMEOUT_MS} ms over a socket that is ${this.#describeLiveness()}; ` +
+        `[api-socket] ${method} ${path}: no answer in ${answerTimeoutMs} ms over a socket that is ${this.#describeLiveness()}; ` +
           (live
             ? "the socket carried frames meanwhile, so it is the endpoint that is silent"
             : "the socket itself went quiet"),
@@ -546,7 +551,7 @@ export class ApiSocket {
       // answers by dropping its forward.
       this.#cancel(id);
       entry.reject(new SocketTimeoutError(live));
-    }, ANSWER_TIMEOUT_MS);
+    }, answerTimeoutMs);
     this.#calls.set(id, {
       method,
       path,

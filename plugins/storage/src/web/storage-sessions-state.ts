@@ -7,10 +7,13 @@
  *   ago, the order); only the newest read lands, and the rows shown stay until it does. The
  *   server lists at most 500 and says when more matched.
  * - A running Session is listed but cannot be chosen. A read that opens with everything chosen
- *   (Clean up old chats) chooses every row but those. A read again keeps the choice on the rows
- *   it still lists that are not running, and drops the rest.
- * - Deleting sends exactly the chosen ids, at most 500 per request (the route's cap), takes those
- *   rows off the list at once, then reads it again.
+ *   (Clean up old chats) chooses every row but those. A tick is about the row as it stood: it
+ *   carries the time that row was read, whatever is read later, and a read that finds the row used,
+ *   archived or unarchived since, running, or not listed any more, drops it.
+ * - Deleting sends exactly the chosen ids, at most 500 per request (the route's cap), with the time
+ *   of their ticks, those of one time together: the server keeps a Session used since. What was sent
+ *   is off the list at once, then the list is read again. A server too old to say when it read the
+ *   list can't tell, so nothing is deleted there.
  *
  * A vanilla store, so the dialog's behaviour runs in Node against the fetch fake.
  */
@@ -21,7 +24,7 @@ import type {
   StorageSessionSort,
   StorageSessionsResponse,
 } from "../types";
-import { apiErrorText } from "@prismshadow/penguin-web-plugin";
+import { ApiError, apiErrorText } from "@prismshadow/penguin-web-plugin";
 import * as api from "./api";
 
 /** Ids one batch request may name (the route's own cap). */
@@ -70,10 +73,17 @@ export interface SessionsStoreState extends SessionsState {
   load: (filters: SessionFilters, options?: { chooseAll?: boolean }) => Promise<void>;
   /** Sets the choice; a running Session is never in it. */
   setSelected: (next: ReadonlySet<string>) => void;
-  /** Deletes the chosen Sessions; the number deleted, or null when the server refused. */
-  remove: () => Promise<number | null>;
+  /** Deletes the chosen Sessions not used since they were ticked; null when nothing went. */
+  remove: () => Promise<Removed | null>;
   /** Drops the answers still on their way (the dialog is closing). */
   dispose: () => void;
+}
+
+/** What a delete did. */
+export interface Removed {
+  deleted: number;
+  /** Left alone: used, archived or unarchived after the tick, or in use. */
+  kept: number;
 }
 
 /** A Session's size on the page: its Trace and, once measured, its scratchpad. */
@@ -86,15 +96,44 @@ export function chosenSessions(state: SessionsState): StorageSessionRow[] {
   return (state.list?.sessions ?? []).filter((row) => state.selected.has(row.sessionId));
 }
 
-/** The choice kept to the rows of `rows` that can be chosen. */
-const choosable = (rows: readonly StorageSessionRow[], wanted: (id: string) => boolean) =>
-  new Set(rows.filter((row) => !row.running && wanted(row.sessionId)).map((row) => row.sessionId));
+/** A tick: the row it was set on, and when that row was read. */
+interface Tick {
+  row: StorageSessionRow;
+  until: string;
+}
+
+/** Whether a row reads as it did when it was ticked. */
+const unchanged = (row: StorageSessionRow, ticked: StorageSessionRow) =>
+  !row.running && row.lastActiveAt === ticked.lastActiveAt && row.archived === ticked.archived;
 
 export function createSessionsStore(
-  onError: (message: string, error: unknown) => void = () => undefined,
+  /** `mayGoOn`: nobody knows how far the delete came, or whether the server still goes on. */
+  onError: (message: string, error: unknown, mayGoOn: boolean) => void = () => undefined,
 ) {
   let gen = 0;
+  /** The ticks behind `selected`, by id. */
+  const ticks = new Map<string, Tick>();
   return createStore<SessionsStoreState>((set, get) => {
+    /** Drops the ticks that `stays` refuses; answers the choice that is left. */
+    const choice = (stays: (id: string, tick: Tick) => boolean): ReadonlySet<string> => {
+      for (const [id, tick] of ticks) if (!stays(id, tick)) ticks.delete(id);
+      return new Set(ticks.keys());
+    };
+    /** Ticks the rows of `list` that `wanted` names and that can be chosen; one ticked stays as it was. */
+    const tick = (list: StorageSessionsResponse | null, wanted: (id: string) => boolean) => {
+      for (const row of list?.sessions ?? []) {
+        const id = row.sessionId;
+        if (row.running || !wanted(id) || ticks.has(id)) continue;
+        // The row can tell of activity after `asOf`: it is read a moment later.
+        const { asOf } = list!;
+        const until =
+          asOf === undefined || Date.parse(row.lastActiveAt) > Date.parse(asOf)
+            ? row.lastActiveAt
+            : asOf;
+        ticks.set(id, { row, until });
+      }
+    };
+
     const read = async (filters: SessionFilters, chooseAll: boolean) => {
       const g = ++gen;
       set({ filters, loading: true, error: null });
@@ -108,12 +147,13 @@ export function createSessionsStore(
           sort: filters.sort,
         });
         if (g !== gen) return;
-        const { selected } = get();
-        set({
-          list,
-          loading: false,
-          selected: choosable(list.sessions, chooseAll ? () => true : (id) => selected.has(id)),
+        const rows = new Map(list.sessions.map((row) => [row.sessionId, row]));
+        if (chooseAll) tick(list, () => true);
+        const selected = choice((id, ticked) => {
+          const row = rows.get(id);
+          return row !== undefined && unchanged(row, ticked.row);
         });
+        set({ list, loading: false, selected });
       } catch (err) {
         if (g !== gen) return;
         set({ loading: false, error: apiErrorText(err) });
@@ -130,33 +170,44 @@ export function createSessionsStore(
 
       load: (filters, options) => read(filters, options?.chooseAll === true),
 
-      setSelected: (next) =>
-        set({ selected: choosable(get().list?.sessions ?? [], (id) => next.has(id)) }),
+      setSelected: (next) => {
+        tick(get().list, (id) => next.has(id));
+        set({ selected: choice((id) => next.has(id)) });
+      },
 
       remove: async () => {
-        const ids = chosenSessions(get()).map((row) => row.sessionId);
-        if (ids.length === 0) return null;
+        const chosen = chosenSessions(get()).map((row) => row.sessionId);
+        if (chosen.length === 0 || get().list?.asOf === undefined) return null;
+        const byTime = new Map<string, string[]>();
+        for (const id of chosen) {
+          const { until } = ticks.get(id)!;
+          byTime.set(until, [...(byTime.get(until) ?? []), id]);
+        }
         set({ busy: true });
-        let done = 0;
+        const removed: Removed = { deleted: 0, kept: 0 };
         const gone = new Set<string>();
         try {
-          for (let i = 0; i < ids.length; i += BATCH_MAX) {
-            const part = ids.slice(i, i + BATCH_MAX);
-            const answer = await api.deleteSessions({ sessionIds: part });
-            done += answer.done;
-            for (const id of part) gone.add(id);
+          for (const [until, ids] of byTime) {
+            for (let i = 0; i < ids.length; i += BATCH_MAX) {
+              const part = ids.slice(i, i + BATCH_MAX);
+              const answer = await api.deleteSessions({ sessionIds: part, until });
+              removed.deleted += answer.done;
+              removed.kept += answer.kept?.length ?? 0;
+              for (const id of part) gone.add(id);
+            }
           }
-          return done;
+          return removed;
         } catch (err) {
-          onError(apiErrorText(err), err);
-          return done > 0 ? done : null;
+          const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
+          onError(apiErrorText(err), err, !refused);
+          return removed.deleted > 0 ? removed : null;
         } finally {
           // What was sent is off the list at once; the read below is the server's word on the rest.
           const list = get().list;
           if (list !== null && gone.size > 0) {
             set({
               list: { ...list, sessions: list.sessions.filter((row) => !gone.has(row.sessionId)) },
-              selected: new Set([...get().selected].filter((id) => !gone.has(id))),
+              selected: choice((id) => !gone.has(id)),
             });
           }
           set({ busy: false });
