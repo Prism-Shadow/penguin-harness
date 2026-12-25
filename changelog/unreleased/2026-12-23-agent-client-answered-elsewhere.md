@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `amsp`, `web`, `docs`
+- **PR:** [#2520](https://github.com/Prism-Shadow/penguin-harness/pull/2520)
 
 [中文版](2026-12-23-agent-client-answered-elsewhere.zh.md)
 

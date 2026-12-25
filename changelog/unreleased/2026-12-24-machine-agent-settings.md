@@ -3,6 +3,7 @@
 - **Date:** 2026-12-24
 - **Type:** fix
 - **Scope:** `session`
+- **PR:** [#2520](https://github.com/Prism-Shadow/penguin-harness/pull/2520), [#2466](https://github.com/Prism-Shadow/penguin-harness/pull/2466)
 
 [中文版](2026-12-24-machine-agent-settings.zh.md)
 

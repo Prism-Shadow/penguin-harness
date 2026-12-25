@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`
-- **PR:** [#2426](https://github.com/Prism-Shadow/penguin-harness/pull/2426)
+- **PR:** [#2520](https://github.com/Prism-Shadow/penguin-harness/pull/2520), [#2426](https://github.com/Prism-Shadow/penguin-harness/pull/2426)
 
 [中文版](2026-12-23-replaced-runtime-asks.zh.md)
 

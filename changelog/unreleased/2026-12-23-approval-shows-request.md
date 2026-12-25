@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`, `session`, `server`, `web`, `cli`
-- **PR:** [#2435](https://github.com/Prism-Shadow/penguin-harness/pull/2435)
+- **PR:** [#2520](https://github.com/Prism-Shadow/penguin-harness/pull/2520), [#2435](https://github.com/Prism-Shadow/penguin-harness/pull/2435)
 
 [中文版](2026-12-23-approval-shows-request.zh.md)
 

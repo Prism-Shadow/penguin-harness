@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`
-- **PR:** [#2419](https://github.com/Prism-Shadow/penguin-harness/pull/2419)
+- **PR:** [#2520](https://github.com/Prism-Shadow/penguin-harness/pull/2520), [#2419](https://github.com/Prism-Shadow/penguin-harness/pull/2419)
 
 [中文版](2026-12-23-background-report-survives.zh.md)
 
