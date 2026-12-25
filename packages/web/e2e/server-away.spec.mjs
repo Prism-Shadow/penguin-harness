@@ -259,7 +259,8 @@ for (const width of [1200, 820, 390]) {
       for (const dismissed of [false, true]) {
         await setAccountPrefs(page.request, { initialPasswordBannerDismissed: dismissed });
         const headers = open.map((one) =>
-          one.locator('main :is([data-slot="page-header"], [data-slot="settings-hero"])'),
+          // The page's own: a provider in the model library has one as well, further down.
+          one.locator('main :is([data-slot="page-header"], [data-slot="settings-hero"])').first(),
         );
         await Promise.all(
           open.map(async (one, i) => {
