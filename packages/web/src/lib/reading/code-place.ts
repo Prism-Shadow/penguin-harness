@@ -48,8 +48,7 @@ export function readCodePlace(box: HTMLElement): CodePlace {
  * box has no such line.
  */
 export function restoreCodePlace(box: HTMLElement, place: CodePlace): void {
-  const line =
-    place.line < 0 ? undefined : box.querySelectorAll(`${CHUNKS} > .line`)[place.line];
+  const line = place.line < 0 ? undefined : box.querySelectorAll(`${CHUNKS} > .line`)[place.line];
   if (line === undefined) {
     box.scrollTop = place.top;
   } else {

@@ -169,9 +169,7 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   // Escape closes it, and the paint goes with it.
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
-  expect(await page.evaluate(() => Array.from(CSS.highlights.keys()))).not.toContain(
-    "pk-find",
-  );
+  expect(await page.evaluate(() => Array.from(CSS.highlights.keys()))).not.toContain("pk-find");
 
   // --- Ctrl+Shift+F: every region at once, as a list. ---
   await page.keyboard.press("ControlOrMeta+Shift+f");
