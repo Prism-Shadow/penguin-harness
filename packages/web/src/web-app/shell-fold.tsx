@@ -100,6 +100,9 @@ class Fold {
     this.mark(true);
     this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
+    // Turned back before the card had left its place, it has no way to go: what the page is carried by
+    // would go on alone.
+    if (edge === null && this.carried !== null) return this.settle();
     // The card's motion is cancelled when it turns back, which is another turn, and when the card is
     // hidden (a window made as narrow as a phone's) or gone: then the fold is over.
     edge?.animation.finished.catch(() => {

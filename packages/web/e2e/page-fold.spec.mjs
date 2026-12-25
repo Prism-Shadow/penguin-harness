@@ -695,8 +695,9 @@ test("a panel that has just made room for the sidebar comes back from the edge",
 });
 
 /**
- * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms, with the
- * machine `busy` for as many ms in the frame that answers each. Tells of every frame, as it was
+ * Presses the sidebar's button beside a panel in full screen, and again after `turnAt` ms or, "at once",
+ * when the page has just turned and the edge has not left yet, with the machine `busy` for as many
+ * ms in the frame that answers each. Tells of every frame, as it was
  * painted, where the card's edge stood, the panel's first tab and what its body shows first, whether
  * the tab is seen there, and where the panel and the last button of its header ended.
  *
@@ -753,7 +754,16 @@ const foldBesideGrown = (page, side, turnAt, busy = 0) =>
       await new Promise(requestAnimationFrame);
       const start = performance.now();
       press();
-      let turned = turnAt === undefined;
+      let turned = turnAt === undefined || turnAt === "at once";
+      if (turnAt === "at once") {
+        const page = new MutationObserver(() => {
+          page.disconnect();
+          setTimeout(() => document.querySelector('[data-slot="window-nav"] button').click());
+        });
+        page.observe(document.querySelector(".ui-shell"), {
+          attributeFilter: ["data-page-folding"],
+        });
+      }
       while (performance.now() - start < 1200) {
         await new Promise(requestAnimationFrame);
         read();
@@ -879,6 +889,8 @@ for (const [name, side, pick] of [
       ["unfolding", true],
       ["folding, turned back", false, 100],
       ["unfolding, turned back", true, 100],
+      ["folding, turned back at once", false, "at once"],
+      ["unfolding, turned back at once", true, "at once"],
       ["folding on a busy machine", false, undefined, 70],
       ["unfolding on a busy machine", true, undefined, 70],
       ["folding, turned back on a busy machine", false, 100, 70],
