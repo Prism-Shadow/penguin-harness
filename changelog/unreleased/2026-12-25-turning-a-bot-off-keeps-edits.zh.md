@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `messaging`, `web`
+- **PR:** [#2494](https://github.com/Prism-Shadow/penguin-harness/pull/2494)
 
 [English](2026-12-25-turning-a-bot-off-keeps-edits.md)
 
