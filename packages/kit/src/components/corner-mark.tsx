@@ -10,8 +10,8 @@ const CORNERS: Record<Corner, string> = {
   "bottom-start": "start-0 bottom-0",
 }
 
-/** In a folded row: inside its rounded corner, which would cut it, and beside the icon in its middle, however tall the row is. */
-const IN_ROW = "end-0.5 top-[calc(50%-var(--spacing)*2.75)]"
+/** In a folded row: inside its corner, whose rounding cuts, and beside the icon, however tall the row is. */
+const IN_ROW = "end-0.5 top-1/2 -mt-2.75"
 
 const MARK =
   "pointer-events-none absolute transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)"
@@ -69,7 +69,7 @@ function CornerCount({
       aria-hidden
       data-slot="corner-count"
       className={cn(
-        "start-[calc(50%+var(--spacing))] -top-1 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums ring-1 ring-background",
+        "start-1/2 ms-1 -top-1 min-w-4 rounded-full px-1 text-center text-xs leading-4 font-semibold text-foreground tabular-nums ring-1 ring-background",
         MARK,
         // Opaque over a coloured icon, and pale enough for the text's own colour.
         tone === "attention"

@@ -701,7 +701,7 @@ function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
         <ControlIcon icon={PanelLeftOpenIcon} />
         {/* Beside the icon: over this small button it would cover it. As wide as "99+" for any
             number, so the title after it keeps its place while the number changes. */}
-        {waiting > 0 && <CornerCount count={waiting} className="static min-w-7 anim-fade" />}
+        {waiting > 0 && <CornerCount count={waiting} className="static ms-0 min-w-7 anim-fade" />}
       </SidebarTrigger>
       {/* The name fades out as a page's own header takes the bar's place, and back in when it
           goes (`display` waits for the fade: allow-discrete). */}

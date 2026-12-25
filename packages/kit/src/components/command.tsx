@@ -134,7 +134,7 @@ function CommandDialog({
         tabIndex={-1}
         className={cn(
           "pk-command-dialog overflow-hidden p-0",
-          variant === "search" ? "w-[calc(100%-2rem)]" : "top-1/3 translate-y-0",
+          variant !== "search" && "top-1/3 translate-y-0",
           className
         )}
         showCloseButton={showCloseButton}
