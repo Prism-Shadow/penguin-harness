@@ -153,7 +153,7 @@ WeChat connects through its official bot channel. There is no console and nothin
 > [!NOTE]
 > When the connection comes up, it skips messages sent more than 5 minutes earlier. A message sent within those 5 minutes, such as right after you turned the connection on or while the server restarted, is answered. This happens each time the connection is turned on or the server restarts.
 
-If a code expires before you scan it, a new one appears automatically. To bind a different WeChat account later, turn off the connection, then select **Scan again**.
+If a code expires before you scan it, a new one appears automatically. To bind a different WeChat account later, turn off the connection, then select **Scan again to connect**.
 
 WeChat differs from the other channels:
 

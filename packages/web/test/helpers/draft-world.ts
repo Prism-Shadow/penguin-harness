@@ -302,6 +302,7 @@ export function draftWorld(
           agentId: AGENT_ID,
           sessionId,
           source: "user",
+          session: info,
         });
       }
       return json({ session: info }, 201);

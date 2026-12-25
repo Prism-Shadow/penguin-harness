@@ -32,6 +32,7 @@ import {
 } from "react";
 import type { Location } from "react-router";
 import type { CSSProperties, ReactNode, RefObject } from "react";
+import { windowDrag } from "../lib/page-slot";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
@@ -421,16 +422,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           </KitSidebar>
         )}
         <ShellGround />
-        {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
-              wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
+        {/* Over a wallpaper the kit's shell leaves it clear, and the UI package's wallpaper rules, keyed
+              on `.ui-shell[data-wallpaper]`, the surfaces inside. */}
         <SidebarInset
           render={<div />}
           data-has-banner={bannerShown ? "" : undefined}
           data-phone-count={column.menuNote?.count ? "" : undefined}
-          className={cn(
-            "min-h-0 overflow-hidden",
-            background.image === null ? "bg-background" : "bg-transparent",
-          )}
         >
           {/* The outermost menu on a phone: it carries a count for EITHER trail, so its wording
                 is the combined one — naming one of two updates would point at the wrong trail.
@@ -460,12 +457,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 <TriangleAlertIcon />
                 <AlertDescription className="flex flex-wrap items-center gap-x-3">
                   {S.account.initialPasswordBanner}
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0"
-                    onClick={() => setChangePasswordOpen(true)}
-                  >
+                  <Button variant="link" size="sm" onClick={() => setChangePasswordOpen(true)}>
                     {S.account.changeNow}
                   </Button>
                 </AlertDescription>
@@ -647,13 +639,11 @@ function FoldingShell({
         } as CSSProperties
       }
     >
-      {/* The window is the chrome plane and the page a sheet laid on it (DESIGN.md §Elevation);
-          over a wallpaper the image is the window, so the page stays flat on it. */}
       <AppShell
         ref={shellRef}
         className="ui-shell"
-        variant={wallpaper ? "flat" : "sheet"}
-        data-sidebar={fullScreen ? "none" : shownCollapsed ? "collapsed" : "expanded"}
+        variant="panes"
+        {...(fullScreen ? { "data-sidebar": "none" } : {})}
         {...(wallpaper ? { "data-wallpaper": "" } : {})}
         {...(waits ? { "data-column-next": "" } : {})}
         {...(fold.atOnce ? { "data-column-at-once": "" } : {})}
@@ -696,7 +686,10 @@ function ShellSidebarColumn() {
  */
 function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
   return (
-    <AppShellHeader className="h-(--pane-header-height) gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
+    <AppShellHeader
+      {...windowDrag()}
+      className="h-(--pane-header-height) gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0"
+    >
       <SidebarTrigger aria-label={label} className={cn(waiting > 0 && "w-auto gap-1 px-1.5")}>
         <ControlIcon icon={PanelLeftOpenIcon} />
         {/* Beside the icon: over this small button it would cover it. As wide as "99+" for any

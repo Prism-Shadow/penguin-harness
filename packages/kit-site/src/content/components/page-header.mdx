@@ -102,11 +102,14 @@ The description stays in the page as its first line. A page with no `PageHeader`
 
 ### PageBar
 
-| Prop       | Type      | Default |
-| ---------- | --------- | ------- |
-| `disabled` | `boolean` | `false` |
+| Prop         | Type      | Default |
+| ------------ | --------- | ------- |
+| `disabled`   | `boolean` | `false` |
+| `windowDrag` | `boolean` | `false` |
 
 `disabled` draws no bar and leaves the header in the page, as on a phone. The page stays mounted when it changes.
+
+`windowDrag` lets the bar drag a desktop window whose top row it is. The buttons, links and fields on it stay clickable.
 
 Takes the props of a `div`.
 

@@ -1,10 +1,9 @@
 /**
  * The drawer's shaping of what hangs off a ticket (pure, unit tested): the operation history
  * the ticket's frontmatter carries — newest first, as a `principal · action [object] · time`
- * line — and the counts the two folded lists report from their closed headers.
+ * line.
  */
 import type {
-  OrgTicketDetail,
   OrgTicketHistoryAction,
   OrgTicketHistoryEntry,
   OrgTicketStatus,
@@ -58,21 +57,4 @@ export function ticketHistoryRows(history: readonly OrgTicketHistoryEntry[]): Ti
       return { ...base, action: entry.action };
     })
     .reverse();
-}
-
-export interface TicketSummaryCounts {
-  children: number;
-  sessions: number;
-  /** Per list: an empty one still shows its fold, with "none" where the count would be. */
-  childrenEmpty: boolean;
-  sessionsEmpty: boolean;
-}
-
-/** What each folded list's header counts: the child tickets, and the ticket's own sessions. */
-export function ticketSummaryCounts(
-  detail: Pick<OrgTicketDetail, "children" | "sessionItems">,
-): TicketSummaryCounts {
-  const children = detail.children.length;
-  const sessions = detail.sessionItems.length;
-  return { children, sessions, childrenEmpty: children === 0, sessionsEmpty: sessions === 0 };
 }

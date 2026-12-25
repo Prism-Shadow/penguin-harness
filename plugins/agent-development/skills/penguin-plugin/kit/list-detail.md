@@ -7,11 +7,12 @@ Import from `@prismshadow/penguin-kit`: `ListDetail`, `ListDetailList`, `ListDet
 ## Props
 
 - **ListDetail** `open?: boolean`, `onOpenChange?: (open: boolean) => void`
-- **ListDetailBack** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
+- **ListDetailBack** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `shape?: "default" | "pill"`, `unchanged?: boolean`
 
 ## Usage
 
 ```tsx
+import * as React from "react"
 import {
   ListDetail,
   ListDetailBack,
@@ -21,13 +22,21 @@ import {
 ```
 
 ```tsx
-<ListDetail open={open} onOpenChange={setOpen}>
-  <ListDetailList aria-label="Providers">…</ListDetailList>
-  <ListDetailContent>
-    <ListDetailBack>Providers</ListDetailBack>
-    …
-  </ListDetailContent>
-</ListDetail>
+export function Providers() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <ListDetail open={open} onOpenChange={setOpen}>
+      <ListDetailList aria-label="Providers">
+        {/* Choosing a row also calls setOpen(true). */}
+      </ListDetailList>
+      <ListDetailContent>
+        <ListDetailBack>Providers</ListDetailBack>
+        …
+      </ListDetailContent>
+    </ListDetail>
+  )
+}
 ```
 
 ## Composition
@@ -42,4 +51,4 @@ ListDetail
 
 The two columns depend on the component’s own width, not the window’s. From 32rem they stand side by side, and the list stays in view while the page scrolls.
 
-Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from.
+Below that, choosing a row opens it in place of the list, and `ListDetailBack` leads back. Focus moves with it: to the way back, then to the row it left from. The same happens when the page gets narrow or wide by itself, for example as a sidebar opens, and hides the row or the way back that had the focus.

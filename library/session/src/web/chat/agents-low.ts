@@ -20,9 +20,9 @@ export const SHOWN_WHEN_LOW =
  * - With hardly any room the box leaves its own to the conversation, unless somebody is typing.
  */
 export const ROOM_WHEN_LOW = [
-  "[@container_agents_(height<37rem)]:[&_[data-slot=message-scroller-content]]:pb-3",
-  "[@container_agents_(width<26rem)_and_(height<44rem)]:[&_[data-slot=message-scroller-content]]:pb-3",
-  "[@container_agents_(height<28rem)]:[&_[data-slot=prompt-input-details]]:hidden",
-  "[@container_agents_(height<28rem)]:[&_[data-sticky-head]]:static",
-  "[@container_agents_(height<14rem)]:[&_[data-slot=prompt-input-dock]:not(:focus-within)]:hidden",
+  "[@container_agents_(height<37rem)]:[--transcript-end:--spacing(3)]",
+  "[@container_agents_(width<26rem)_and_(height<44rem)]:[--transcript-end:--spacing(3)]",
+  "[@container_agents_(height<28rem)]:[--prompt-input-details-display:none]",
+  "[@container_agents_(height<28rem)]:[--message-scroller-head-position:static]",
+  "[@container_agents_(height<14rem)]:[--prompt-input-idle-display:none]",
 ].join(" ");

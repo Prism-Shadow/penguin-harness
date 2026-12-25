@@ -541,13 +541,9 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    // The market's row reads Open, and its badge counts this Agent.
+    // The market's row reads Open: it counts this Agent.
     const row = () => document.querySelector('[data-plugin="notes-kit"]');
-    await waitFor(
-      () =>
-        row()?.querySelector('[data-market-action="open"]') != null &&
-        row()!.textContent!.includes(en.plugins.marketAgentInstalls(1)),
-    );
+    await waitFor(() => row()?.querySelector('[data-market-action="open"]') != null);
     expect(asked()).toBe(before);
   });
 });

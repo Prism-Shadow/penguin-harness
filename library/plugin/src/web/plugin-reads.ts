@@ -13,9 +13,9 @@
  *   list for it — this server's own (machine null) and a machine's when it is in view — under
  *   {@link installedPluginsKey}.
  *
- * None is remembered across a reload: this server answers them in one request each. The
- * per-Agent installs, which a reload would otherwise lose for every machine, are
- * agent-installs.ts.
+ * None is remembered across a reload: this server answers them in one request each. (Of a library,
+ * the message box keeps its modes: the session library's prompt-modes.ts.) The per-Agent installs,
+ * which a reload would otherwise lose for every machine, are agent-installs.ts.
  */
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import type {

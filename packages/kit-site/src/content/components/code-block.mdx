@@ -396,6 +396,14 @@ One line of code.
 | `variant`   | `"default" \| "added" \| "removed" \| "highlighted"` | `"default"` | The state of the line.                   |
 | `className` | `string`                                             | -           | Additional classes to apply to the line. |
 
+### CodeBlockLines
+
+Many lines, in groups of 100. While the code is written, only its last group is drawn again, and the browser skips the groups out of view. With line numbers or wrapping, every line is laid out.
+
+| Prop    | Type                | Default | Description                                                            |
+| ------- | ------------------- | ------- | ---------------------------------------------------------------------- |
+| `lines` | `React.ReactNode[]` | -       | One node per line. A line that hasn't changed must be the same node. |
+
 ### CodeBlockFooter
 
 A row below the content, such as for a Show More button.

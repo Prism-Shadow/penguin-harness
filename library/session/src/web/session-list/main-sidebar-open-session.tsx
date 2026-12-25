@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransitio
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   createDeferredAction,
+  noteSessionPressed,
   noteSessionSeen,
   useDeferredAction,
   type DeferredActionController,
@@ -89,8 +90,10 @@ export function useMainSidebarOpenSession(
         setPendingNavPath(null);
       }
       clickedRowRef.current = latestRef.current.searching ? null : s.sessionId;
-      // The address changes a frame or two later, and what is typed until then is meant for it.
+      // The address changes a frame or two later, and what is typed until then is meant for it. So is
+      // the menu of a row that is right-clicked by then.
       typeInto(s.sessionId);
+      noteSessionPressed(s.sessionId);
       const token = activeSessionStore.setPending(s.sessionId);
       pendingTokenRef.current = token;
       sessionDeferredRef.current!.schedule(() => {

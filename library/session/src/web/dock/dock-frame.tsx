@@ -21,7 +21,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
-import { Dock, cn } from "@prismshadow/penguin-kit";
+import { Dock } from "@prismshadow/penguin-kit";
 import { useSwapFade } from "./dock-motion";
 import { readToken } from "../lib/motion-token";
 import { dockTransitionMs } from "./use-dock-mount";
@@ -456,14 +456,8 @@ export function DockFrame({
       data-open={open}
       data-fullscreen={lifted ? phase : undefined}
       style={rootStyle}
-      className={cn(
-        !animate && "transition-none",
-        animate &&
-          animateEntrance &&
-          !entranceDone &&
-          open &&
-          (position === "bottom" ? "starting:h-0!" : "starting:w-0!"),
-      )}
+      appear={animate && animateEntrance && !entranceDone}
+      className={animate ? undefined : "transition-none"}
       // The kit's dock opens and closes by its own size; what lays content over a panel by
       // coordinates (a session app's page) re-measures on the content box's transition end, so
       // the box hears of the dock's arriving too.

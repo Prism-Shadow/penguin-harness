@@ -2,7 +2,7 @@
  * Doodle on the kit. The theme sets the paper, the ink, the faces and the shadows; which boxes have
  * an outline is the kit's, the same in every theme (packages/kit/DESIGN.md, Theme packs).
  *
- * - Small grey text (a work group's step count and time, a model group's count) reads at 4.5:1 on
+ * - Small grey text (a work group's step count and time, a provider's number of models) reads at 4.5:1 on
  *   the paper it is written on.
  * - A notice and a password field show their whole edge, painted, in light and dark.
  * - The password reminder opens its dialog, whose fields the keyboard reaches; Escape closes it.
@@ -147,7 +147,7 @@ for (const [mode, lang, width] of [
 
     await page.goto(`/app.html?route=/models&${prefs}`);
     await expectCaptionInk(
-      page.locator('[data-slot="section-header"]').first().getByText(/^\d+$/).first(),
+      page.locator('main [data-group] [data-sidebar="menu-badge"]').getByText(/^\d+$/).first(),
     );
   });
 }

@@ -276,10 +276,11 @@ const fileUploadOverlayVariants = cva(
 
 /**
  * What a region shows while files are dragged over it, saying what letting go does. `veil` washes
- * the region and centres a dashed card (a chat column: "Attach to message"); `frame` rings it and
+ * the region and centres a small dashed card, as Empty draws it (a chat column: "Attach to message"); `frame` rings it and
  * pins the label at its foot, leaving the rows visible (a files panel: "Upload to src/"). It takes
  * no pointer events and is hidden from assistive tech, so the region needs an upload button of its
- * own. Renders nothing while nothing is dragged, unless `open` says otherwise.
+ * own. Renders nothing while nothing is dragged, unless `open` says otherwise; with `open` it needs
+ * no FileUpload around it.
  */
 function FileUploadOverlay({
   className,
@@ -301,8 +302,8 @@ function FileUploadOverlay({
     open?: boolean
   }) {
   const t = useKitStrings()
-  const { dragging } = useFileUpload()
-  if (!(open ?? dragging)) return null
+  const upload = React.useContext(FileUploadContext)
+  if (!(open ?? upload?.dragging)) return null
   return (
     <div
       aria-hidden

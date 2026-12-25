@@ -547,6 +547,29 @@ export function planOver(baseVersion: string, hmrDir: string | null): PushPlan {
   };
 }
 
+/** The file beside a shipped body (`install-image.gz`) that names what it holds: `install-image.json`. */
+export function shippedNamesFile(body: string): string {
+  return body.replace(/\.gz$/, "") + ".json";
+}
+
+/**
+ * The version of the image a release ships, read without unpacking it: a carried store has its
+ * harness.json, a body the names its packer wrote beside it (scripts/deploy.mjs `--out`). Null for
+ * a body without them.
+ */
+export function shippedVersion(baseVersion: string, body: string): string | null {
+  try {
+    const names = fs.statSync(body).isDirectory()
+      ? path.join(body, "harness.json")
+      : shippedNamesFile(body);
+    const text = fs.readFileSync(names, "utf8");
+    const { platform } = JSON.parse(text) as { platform?: { bundle?: unknown } };
+    return typeof platform?.bundle === "string" ? baseVersion + harnessSuffix(text) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The installed release around the process entry — its version, and the program directory
  * that holds the entry's `dist/` — or null when this process stands on no published release.

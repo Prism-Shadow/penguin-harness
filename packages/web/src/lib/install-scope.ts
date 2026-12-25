@@ -361,7 +361,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.pluginsLayout",
     scope: "browser",
-    why: "The plugin market's view, list or cards — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server, and the server copy is the truth.",
+    why: "The plugin market's view, list or cards — no longer read: the market has one view. It names nothing on the server.",
   },
   {
     kind: "exact",
@@ -471,7 +471,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "family",
     key: "penguin.catalog.",
     scope: "install",
-    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts): it names that machine's Agents and apps, so a sweep forgets the tab's copies too (forgetCatalogs).",
+    why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts), and the companies of each account and Project by name (localStorage): they name this root's Agents, apps and companies, so a sweep forgets the tab's copies too (forgetCatalogs).",
   },
   {
     kind: "family",
@@ -556,6 +556,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.promptModes.",
     scope: "install",
     why: "The composer switches a Session has on (hook package names), keyed by user and Session id: a new root has no such Session.",
+  },
+  {
+    kind: "family",
+    key: "penguin.libraryModes.",
+    scope: "install",
+    why: "The composer modes a server's library was last seen holding, per machine id: what the + menu lists until that server answers.",
   },
   {
     kind: "exact",

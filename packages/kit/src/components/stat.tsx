@@ -139,7 +139,8 @@ const StatDescription = part("div", "pk-stat-description", "wrap-anywhere")
 
 /**
  * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link to
- * the detail.
+ * the detail. In a `size="lg"` stat also the switches of what the page shows: they stand on the
+ * label's line, and under everything else where the stat is narrow.
  */
 function StatAction({ className, ref, ...props }: React.ComponentProps<"div">) {
   const localRef = React.useRef<HTMLDivElement>(null)

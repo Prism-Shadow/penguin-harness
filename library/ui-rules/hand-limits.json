@@ -1,9 +1,9 @@
 {
   "library/agent": {
     "box": 3,
-    "frame": 19,
+    "frame": 17,
     "reach": 3,
-    "resized": 9,
+    "resized": 5,
     "size": 2,
     "twin": 1
   },
@@ -25,41 +25,33 @@
     "resized": 1
   },
   "library/organization": {
-    "box": 8,
+    "box": 1,
     "excused-raw-control": 1,
     "excused-width": 1,
-    "forced": 1,
-    "frame": 6,
-    "reach": 3,
-    "repeat": 2,
-    "resized": 12,
-    "size": 5,
-    "svg": 1,
-    "twin": 1,
-    "width": 7
+    "resized": 10,
+    "twin": 1
   },
   "library/plugin": {
     "box": 8,
     "forced": 1,
     "frame": 7,
     "reach": 6,
-    "resized": 15,
+    "resized": 6,
     "size": 3,
     "svg": 1,
     "twin": 2
   },
   "library/session": {
-    "box": 11,
+    "box": 1,
     "color": 2,
+    "excused-box": 2,
     "excused-raw-control": 1,
-    "forced": 5,
-    "frame": 15,
-    "reach": 26,
-    "resized": 15,
-    "size": 27,
-    "svg": 2,
-    "twin": 4,
-    "width": 27
+    "excused-size": 1,
+    "excused-svg": 1,
+    "frame": 5,
+    "resized": 11,
+    "svg": 1,
+    "twin": 3
   },
   "library/setting": {
     "box": 3,
@@ -70,7 +62,7 @@
     "excused-size": 13,
     "excused-width": 5,
     "frame": 4,
-    "resized": 11
+    "resized": 7
   },
   "library/terminal": {
     "frame": 3,
@@ -88,7 +80,7 @@
     "svg": 1
   },
   "library/workspace": {
-    "box": 10,
+    "box": 9,
     "forced": 9,
     "frame": 6,
     "reach": 14,
@@ -101,13 +93,13 @@
     "reach": 1
   },
   "packages/kit": {
-    "color": 28,
     "excused-resized": 1,
+    "excused-shadow": 2,
+    "excused-size": 17,
     "forced": 61,
     "resized": 2,
-    "shadow": 14,
-    "size": 84,
-    "width": 24
+    "size": 6,
+    "width": 10
   },
   "packages/kit-site": {
     "box": 165,
@@ -177,7 +169,7 @@
     "reach": 14,
     "reduced-motion": 2,
     "repeat": 31,
-    "resized": 42,
+    "resized": 40,
     "size": 49,
     "small-text": 4,
     "svg": 4,
@@ -186,19 +178,16 @@
   "packages/web": {
     "box": 11,
     "color": 8,
-    "css": 95,
+    "css": 75,
     "excused-raw-control": 1,
     "excused-role": 1,
     "forced": 8,
-    "frame": 13,
+    "frame": 12,
     "reach": 1,
-    "resized": 12,
+    "resized": 7,
     "size": 19,
     "twin": 2,
     "width": 17
-  },
-  "plugins/backup": {
-    "resized": 4
   },
   "plugins/browser-automation": {
     "box": 2,
@@ -213,9 +202,8 @@
     "resized": 1
   },
   "plugins/use-bento-slides": {
-    "before": 7,
-    "css": 158,
-    "role": 2,
-    "svg": 4
+    "css": 17,
+    "excused-color": 2,
+    "excused-size": 1
   }
 }

@@ -833,7 +833,43 @@ function TooltipContent(allProps: TooltipContentProps) {
   return tooltipPortal(allProps)
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, useTooltipArea }
+/**
+ * A word or a mark that says more: `hint` shows under the pointer, and on focus, which it takes
+ * itself, so the keyboard reaches it too. A picture says `mark`: the hint, a sentence then, is also
+ * its name. `dotted` draws the line that promises an explanation, for a word in running text.
+ */
+function Hinted({
+  hint,
+  mark = false,
+  dotted = false,
+  side,
+  className,
+  ...props
+}: React.ComponentProps<"span"> & {
+  dotted?: boolean
+  side?: TooltipContentProps["side"]
+} & ({ hint: string; mark: true } | { hint: React.ReactNode; mark?: false })) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            data-slot="hinted"
+            {...(mark && { role: "img", "aria-label": hint as string })}
+            className={cn("pk-hinted", mark && "pk-hinted-mark", dotted && "pk-hinted-dotted", className)}
+            {...props}
+          />
+        }
+      />
+      <TooltipContent side={side} className="wrap-anywhere">
+        {hint}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+export { Hinted, Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, useTooltipArea }
 
 interface TooltipHint {
   anchor: Element

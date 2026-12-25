@@ -300,7 +300,8 @@ export function ChatOrZipImportDialog<T>({
                       rows={5}
                       readOnly
                       value={chatPrompt}
-                      className="max-h-48 font-mono text-xs"
+                      variant="code"
+                      className="max-h-48"
                     />
                   </Field>
                 </FieldGroup>

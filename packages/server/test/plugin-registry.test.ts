@@ -77,12 +77,14 @@ import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable } from "./plugin-fixtures.js";
 
-/** A listing's rows as the index wrote them, but for the icon, which the listing names by URL. */
-/** Rows without their icons, and without the source the listing says listed each (`listedBy`). */
-const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown }>(
+/** Rows as the index wrote them: without their icons, and without what only the listing says (`listedBy`, `onlyOn`). */
+const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown; onlyOn?: unknown }>(
   entries: readonly T[],
-): Omit<T, "icon" | "listedBy">[] =>
-  entries.map(({ icon: _icon, listedBy: _by, ...row }) => row as Omit<T, "icon" | "listedBy">);
+): Omit<T, "icon" | "listedBy" | "onlyOn">[] =>
+  entries.map(
+    ({ icon: _icon, listedBy: _by, onlyOn: _here, ...row }) =>
+      row as Omit<T, "icon" | "listedBy" | "onlyOn">,
+  );
 
 /** The first bytes of a PNG: as much of one as its format is told by. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -104,6 +106,7 @@ describe("parsePluginIndex", () => {
           {
             ...VALID_ENTRY,
             localInstall: { version: "9.9.9", libraryOnly: true, updateAvailable: false },
+            onlyOn: ["win32"],
           },
         ],
         "published",
@@ -836,6 +839,17 @@ describe("cachedRegistry", () => {
     expect(state.calls).toBe(2);
   });
 
+  it("fetches again at once after a person asked to", async () => {
+    const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
+    state.fail = "network down";
+    const cached = cachedRegistry(registry, { retryMs: 60_000, now: () => 0 });
+    await expect(cached.index()).rejects.toThrow(/network down/);
+    state.fail = null;
+    cached.askAgain?.();
+    expect(await cached.index()).toEqual([VALID_ENTRY]);
+    expect(state.calls).toBe(2);
+  });
+
   it("starts from a parked document and hands it back for parking", async () => {
     const { registry, state } = stubRegistry("remote", []);
     state.fail = "network down";
@@ -1168,6 +1182,16 @@ describe("the route's own merge", () => {
     expect(body.failures).toEqual([{ source: "dead", error: "published index answered HTTP 404" }]);
   });
 
+  it("names the systems of a package this machine cannot run, and of no other", async () => {
+    const here = { ...published, os: [process.platform] };
+    const away = { ...published, name: "@example/penguin-plugin-away", os: ["sunos"] };
+    const routes = pluginRegistryRoutes({
+      registries: [stubRegistry("published", [here, away]).registry],
+    });
+    const body = (await (await routes.request("/")).json()) as PluginIndexResponse;
+    expect(body.plugins.map((entry) => entry.onlyOn)).toEqual([undefined, ["sunos"]]);
+  });
+
   it("drops the icons of a published document a previous App fetched and parked", async () => {
     const offline = fakeFetch(() => {
       throw new TypeError("fetch failed");
@@ -1432,6 +1456,19 @@ describe("the route's own merge", () => {
 
       await vi.advanceTimersByTimeAsync(INDEX_RETRY_MS);
       await read(routes);
+      expect(remote.calls.length).toBeGreaterThan(fetched);
+    });
+
+    it("fetches again at once when the reader asks for it", async () => {
+      const remote = fakeFetch(() => {
+        throw fetchFailed("ETIMEDOUT");
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.runAllTimersAsync();
+      const fetched = remote.calls.length;
+      await routes.request("/?retry=1");
+      await vi.runAllTimersAsync();
       expect(remote.calls.length).toBeGreaterThan(fetched);
     });
   });
