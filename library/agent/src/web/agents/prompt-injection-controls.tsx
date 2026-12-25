@@ -21,13 +21,7 @@ import type {
   AgentSkillsConfigDto,
   AgentVaultConfigDto,
 } from "@prismshadow/penguin-library-agent/types";
-import {
-  Alert,
-  AlertAction,
-  AlertDescription,
-  Button,
-  toast,
-} from "@prismshadow/penguin-kit";
+import { Alert, AlertAction, AlertDescription, Button, toast } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useProject, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
@@ -254,6 +248,7 @@ export function usePromptInjection({
     <PromptFold
       id={`agent-${feature}-prompt`}
       title={promptStrings.promptSection}
+      unsaved={prompt.form.dirty}
       hint={promptStrings.promptSectionHint}
       placeholders={promptStrings.promptPlaceholders}
       footer={canEdit && <CardFormFooter at={prompt} />}

@@ -10,10 +10,7 @@ import {
   DescriptionListTerm,
 } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
-import {
-  SettingsBlock,
-  SettingsCard,
-} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { SettingsBlock, SettingsCard } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { SettingsFold } from "@prismshadow/penguin-library-setting/web/pages/fold";
 
 /** Each placeholder and what it is replaced with. */
@@ -43,6 +40,7 @@ export function PromptFold({
   title,
   hint,
   footer,
+  unsaved,
   placeholders,
   children,
 }: {
@@ -52,12 +50,18 @@ export function PromptFold({
   /** When the text reaches the model. */
   hint: string;
   footer?: ReactNode;
+  /** The text inside differs from the stored one: said on the fold, which may be closed over it. */
+  unsaved: boolean;
   placeholders: ReadonlyArray<readonly string[]>;
   /** `SettingsBlock`s with a `PromptArea` each. */
   children: ReactNode;
 }) {
   return (
-    <SettingsFold id={id} title={title} holds={S.agent.home.promptHolds}>
+    <SettingsFold
+      id={id}
+      title={title}
+      holds={unsaved ? S.agent.home.unsavedInside : S.agent.home.promptHolds}
+    >
       <SettingsCard footer={footer} footnote={hint}>
         {children}
       </SettingsCard>

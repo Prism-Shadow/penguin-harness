@@ -589,6 +589,7 @@ export function MemoryTab({
           <PromptFold
             id="agent-memory-prompt"
             title={S.memory.promptSection}
+            unsaved={prompts.form.dirty}
             hint={S.memory.promptSectionHint}
             placeholders={S.memory.promptPlaceholders}
             footer={<CardFormFooter at={prompts} />}

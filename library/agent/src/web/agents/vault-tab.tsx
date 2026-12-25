@@ -167,7 +167,7 @@ export function VaultTab({
           {alertStrip}
 
           <SettingsCard
-            title={S.vault.listTitle}
+            title={S.agent.tabVault}
             footnote={sentences(S.vault.desc, !isOwner && S.vault.readOnlyHint)}
           >
             {entries.length === 0 && <SettingsRow label={S.vault.empty} />}

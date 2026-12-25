@@ -48,12 +48,20 @@ import {
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { SettingsFold } from "@prismshadow/penguin-library-setting/web/pages/fold";
 import { AgentIdentityCard } from "./agent-overview-fields";
-import { ConversationRow, readConversations, type Conversation } from "./agent-conversations";
+import {
+  ConversationRow,
+  hasMessages,
+  readConversations,
+  type Conversation,
+} from "./agent-conversations";
 import { AGENT_AUTHORS } from "./agent-groups";
 import { kernelTabLabel } from "./kernel-labels";
 
 /** The rows of the last conversations. */
 const RECENT = 3;
+
+/** How many are read for them: those without a message are left out. */
+const RECENT_READ = 12;
 
 /** The days the cost counts, today included, as the row's line says. */
 const COST_DAYS = 30;
@@ -120,8 +128,8 @@ export function AgentHome({
 
   useEffect(() => {
     let on = true;
-    readConversations(projectId, agentId, machineId, RECENT)
-      .then((sessions) => on && setRecent(sessions))
+    readConversations(projectId, agentId, machineId, RECENT_READ)
+      .then((sessions) => on && setRecent(sessions.filter(hasMessages).slice(0, RECENT)))
       .catch(() => on && setRecent(undefined));
     // The usage of a machine's Agent is that machine's own.
     if (machineId === null)
@@ -136,6 +144,8 @@ export function AgentHome({
 
   const thinking = config.model?.thinkingLevel;
   const instructions = data.agentsMd.trim();
+  /** Holds the room of a value of the Agents' list until that is read: then it comes, and no row moves. */
+  const coming = <Skeleton className="w-14">0</Skeleton>;
   const parts =
     summary &&
     T.pluginsHint(
@@ -152,7 +162,7 @@ export function AgentHome({
         short={T.pluginsShort(summary.pluginCount, summary.pluginUpdates.length)}
       />
     ) : (
-      parts
+      (parts ?? coming)
     );
   const row = (tab: string, icon: RowIcon, label: string, value?: ReactNode) => (
     <SettingsLinkRow chevron icon={icon} label={label} value={value} to={partPath(tab)} />
@@ -228,16 +238,26 @@ export function AgentHome({
           "memory",
           BrainIcon,
           S.agent.tabMemory,
-          config.memory.enabled ? summary && T.memoryHint(summary.memoryCount) : T.off,
+          config.memory.enabled ? (summary ? T.memoryHint(summary.memoryCount) : coming) : T.off,
         )}
-        {row("vault", KeyRoundIcon, S.agent.tabVault, summary && T.keysHint(summary.vaultKeyCount))}
+        {row(
+          "vault",
+          KeyRoundIcon,
+          S.agent.tabVault,
+          summary ? T.keysHint(summary.vaultKeyCount) : coming,
+        )}
         {row(
           "schedules",
           AlarmClockIcon,
           S.agent.tabSchedules,
-          summary && T.schedulesHint(summary.scheduleCount),
+          summary ? T.schedulesHint(summary.scheduleCount) : coming,
         )}
-        {row("api", CodeIcon, S.agent.tabApi, summary && (summary.apiEnabled ? T.on : T.off))}
+        {row(
+          "api",
+          CodeIcon,
+          S.agent.tabApi,
+          summary ? (summary.apiEnabled ? T.on : T.off) : coming,
+        )}
       </SettingsCard>
       <SettingsCard title={T.conversations}>
         {recent === null &&
@@ -261,7 +281,7 @@ export function AgentHome({
             label={T.cost}
             description={cost ? T.costHint(COST_DAYS, cost.requests) : undefined}
             value={cost ? formatMoney(cost.cost, currency) : undefined}
-            to={`/usage?agentId=${encodeURIComponent(agentId)}`}
+            to={`/usage?agentId=${encodeURIComponent(agentId)}&range=${COST_DAYS}d`}
           />
         </SettingsCard>
       )}
@@ -277,6 +297,15 @@ export function AgentHome({
           />
         </AgentIdentityCard>
         <SettingsCard>
+          {config.kernelVersion !== null && (
+            <SettingsRow
+              icon={CloudCheckIcon}
+              label={T.defaults}
+              description={config.kernelOutdated ? T.updateTitle : T.defaultsLatest}
+            >
+              <span className="text-sm text-muted-foreground">{config.kernelVersion}</span>
+            </SettingsRow>
+          )}
           <SettingsRow
             icon={PackageIcon}
             label={T.exportTitle(config.version)}
