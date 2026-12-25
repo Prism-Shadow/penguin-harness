@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `web`, `organization`
+- **PR:** [#2490](https://github.com/Prism-Shadow/penguin-harness/pull/2490)
 
 [English](2026-12-25-company-draft-currency.md)
 
