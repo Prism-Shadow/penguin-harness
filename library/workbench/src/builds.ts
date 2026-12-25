@@ -1,0 +1,284 @@
+/**
+ * A workbench's compiled output, made once and loaded again for as long as it is what compiling
+ * would give.
+ *
+ * The output lies in the workbench's folder (`.build/<revision>/`), where its imports resolve.
+ * What it was made from lies apart, in the server's own part of the Agent's directory:
+ *
+ *   <agentDir>/workbench-builds/<id>.json   { key, pages, files: { <path>: <sha256> } }
+ *
+ * The key covers everything the output depends on: the source's revision, this server's code, the
+ * compiler and Node's declarations, the platform's interface table, the types the workbench was
+ * written against and the page runtime its pages were checked with. With the same key and files
+ * that still have their hashes, the checks that passed would pass again and the output would be
+ * the same, so neither is repeated. Anything else is compiled as if nothing were there: another
+ * version of the server, a file cut short or edited, a record that does not read.
+ *
+ * The record is not beside the output because a sandboxed Agent can be given its workbenches to
+ * write, and never this folder: output changed by hand, with a record of its own beside it,
+ * is compiled over. (An Agent that runs without a sandbox writes as the server's own user, here
+ * as in the source, which the server runs unconfined.) The code is handed on as the bytes that
+ * were hashed, so what is imported is what was checked and not a file that changed since.
+ *
+ * Not kept: a load that failed, and output that used something outside the source, such as a
+ * package the author installed (./source-host.ts): no revision covers it.
+ */
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import { registerHooks } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
+import type { IfaceQuestion } from "@prismshadow/penguin-library-http/iface-check";
+import {
+  compilerIdentity,
+  loadTypeScript,
+  nodeTypesIdentity,
+  nodeTypesRoot,
+} from "@prismshadow/penguin-library-http/typescript";
+import { buildWorkbench, type BuildJob, type BuildOutput } from "./build.js";
+import { BUILD_DIR } from "./compile.js";
+import { commitPages, discardPages, hasTsxPages } from "./compile-ui.js";
+import { harnessIdentity } from "./harness-types.js";
+import { digest } from "./source-host.js";
+import type { SourceFile } from "./repo.js";
+import { isSafeRelPath, UI_DIR, type WorkbenchFolder } from "./store.js";
+import { uiRuntimeIdentity, type WebFiles } from "./ui-runtime.js";
+
+const ENTRY_OUT = "index.js";
+
+/** Where an Agent's build records lie: no part of what its sandboxed commands may write. */
+export function buildRecordsDir(agentDir: string): string {
+  return path.join(agentDir, "workbench-builds");
+}
+
+const recordFile = (agentDir: string, id: string): string =>
+  path.join(buildRecordsDir(agentDir), `${id}.json`);
+
+interface BuildRecord {
+  key: string;
+  pages: boolean;
+  files: Record<string, string>;
+}
+
+/** Output ready to load. */
+export interface Build {
+  /** Imports the workbench's entry from the bytes that were checked. */
+  load(): Promise<unknown>;
+  /** Whether `.build/<revision>/ui/` holds compiled pages once committed. */
+  pages: boolean;
+  /** Puts the output in place for good: the load has succeeded. */
+  commit(): Promise<void>;
+  /** Lets go of what a failed load leaves aside. */
+  discard(): void;
+}
+
+/** What the builds need to know of the server; a test gives its own. */
+export interface BuildsHost {
+  /** The pushed build's assets, where its compiler lies. */
+  assets(): string | null;
+  platform(): IfaceTable & { hash?: string };
+  /** The interfaces a new workbench is given types for. */
+  keys: readonly string[];
+  web(): WebFiles;
+  now(): Date;
+  log(line: string): void;
+  /** The compiler as {@link compilerIdentity} names it. */
+  compiler?(): string;
+  /** The file with this server's code; by default the one this module runs from. */
+  codeFile?: string;
+}
+
+/** Stands for code run from its sources: there is no one file, so it holds for this process only. */
+const unbuilt = randomUUID();
+const codes = new Map<string, Promise<string | null>>();
+
+/**
+ * This server's code, as a text that differs when it does. A built server is one file (or names
+ * its other files by their content), so that file's hash says it. It is read once, when the
+ * server starts: an upgrade can replace the file under the running code. Null when it can't be
+ * read; nothing is kept then.
+ */
+function codeIdentity(file: string): Promise<string | null> {
+  let code = codes.get(file);
+  if (code === undefined) {
+    code = /\.m?js$/.test(file)
+      ? fs.readFile(file).then(digest, () => null)
+      : Promise.resolve(unbuilt);
+    codes.set(file, code);
+  }
+  return code;
+}
+
+const tables = new WeakMap<object, string>();
+function tableIdentity(table: IfaceTable): string {
+  let id = tables.get(table);
+  if (id === undefined) tables.set(table, (id = digest(JSON.stringify(table))));
+  return id;
+}
+
+export class WorkbenchBuilds {
+  private readonly code: Promise<string | null>;
+
+  constructor(private readonly host: BuildsHost) {
+    this.code = codeIdentity(host.codeFile ?? fileURLToPath(import.meta.url));
+  }
+
+  /**
+   * The output of `folder`: the kept one when it is still what compiling would give, else
+   * compiled now. `fresh` compiles in any case. Throws the load's error.
+   */
+  async build(
+    agentDir: string,
+    folder: WorkbenchFolder,
+    source: readonly SourceFile[],
+    questions: IfaceQuestion[],
+    fresh: boolean,
+  ): Promise<Build> {
+    const nodeTypes = nodeTypesRoot(this.host.assets());
+    const web = this.host.web();
+    // Everything but the types the workbench was written against, which a first build writes.
+    const parts = [
+      await this.code,
+      this.host.compiler?.() ?? compilerIdentity(this.host.assets()).id,
+      nodeTypesIdentity(nodeTypes),
+      tableIdentity(this.host.platform()),
+      folder.revision,
+      JSON.stringify(questions),
+      hasTsxPages(folder.files) ? await uiRuntimeIdentity(web) : "",
+    ];
+    const keyFor = (harness: string | null): string | null =>
+      harness === null || parts.includes(null) ? null : digest(JSON.stringify([...parts, harness]));
+
+    if (!fresh) {
+      const kept = await this.kept(agentDir, folder, keyFor(harnessIdentity(folder.dir)));
+      if (kept !== null) return kept;
+    }
+    const output = await this.compile({
+      folder,
+      source: new Map(source.map((file) => [file.rel, file.body])),
+      questions,
+      nodeTypes,
+      web,
+      now: this.host.now(),
+    });
+    const whole = output.closed && folder.unread.length === 0;
+    return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
+  }
+
+  /** Drops the record of a workbench that is gone. */
+  async forget(agentDir: string, id: string): Promise<void> {
+    await fs.rm(recordFile(agentDir, id), { force: true });
+  }
+
+  private async compile(job: BuildJob): Promise<BuildOutput> {
+    const ts = await loadTypeScript(this.host.assets());
+    return buildWorkbench(ts, this.host.platform(), this.host.keys, job);
+  }
+
+  private async kept(
+    agentDir: string,
+    folder: WorkbenchFolder,
+    key: string | null,
+  ): Promise<Build | null> {
+    if (key === null) return null;
+    let record: BuildRecord;
+    try {
+      record = JSON.parse(
+        await fs.readFile(recordFile(agentDir, folder.id), "utf8"),
+      ) as BuildRecord;
+      if (record.key !== key || record.files[ENTRY_OUT] === undefined) return null;
+    } catch {
+      return null;
+    }
+    const outDir = path.join(folder.dir, BUILD_DIR, folder.revision);
+    const files = new Map<string, Uint8Array>();
+    for (const [rel, hash] of Object.entries(record.files)) {
+      if (!isSafeRelPath(rel)) return null;
+      const body = await fs.readFile(path.join(outDir, ...rel.split("/"))).catch(() => null);
+      if (body === null || digest(body) !== hash) return null;
+      files.set(rel, body);
+    }
+    return {
+      load: () => importFrom(outDir, files),
+      pages: record.pages,
+      commit: async () => undefined,
+      discard: () => undefined,
+    };
+  }
+
+  private made(
+    agentDir: string,
+    folder: WorkbenchFolder,
+    output: BuildOutput,
+    key: string | null,
+  ): Build {
+    const outDir = path.join(folder.dir, BUILD_DIR, folder.revision);
+    const { files, staging } = output;
+    return {
+      load: () => importFrom(outDir, files),
+      pages: staging !== null,
+      commit: async () => {
+        if (staging !== null) commitPages(folder, staging);
+        try {
+          if (key === null) return await this.forget(agentDir, folder.id);
+          await this.record(agentDir, folder.id, {
+            key,
+            pages: staging !== null,
+            files: Object.fromEntries([...files].map(([rel, text]) => [rel, digest(text)])),
+          });
+        } catch (err) {
+          // Not kept (a full disk): the next start compiles again, this load stands.
+          const why = err instanceof Error ? err.message : String(err);
+          this.host.log(`[workbenches] ${folder.id}@${folder.revision}: build not kept: ${why}`);
+        }
+      },
+      discard: () => {
+        if (staging !== null) discardPages(staging);
+      },
+    };
+  }
+
+  private async record(agentDir: string, id: string, record: BuildRecord): Promise<void> {
+    const file = recordFile(agentDir, id);
+    const staged = `${file}.${process.pid}.tmp`;
+    await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+    try {
+      await fs.writeFile(staged, JSON.stringify(record));
+      await fs.rename(staged, file);
+    } catch (err) {
+      await fs.rm(staged, { force: true }).catch(() => undefined);
+      throw err;
+    }
+  }
+}
+
+/**
+ * Imports `index.js` of `outDir` with these bytes for the files of `outDir`: what its imports name
+ * still resolves from the folder, and is read from disk only where it is not among them.
+ */
+async function importFrom(
+  outDir: string,
+  files: ReadonlyMap<string, string | Uint8Array>,
+): Promise<unknown> {
+  // An import's URL carries the file's real path.
+  const at = await fs.realpath(outDir);
+  const bodies = new Map(
+    [...files]
+      .filter(([rel]) => !rel.startsWith(`${UI_DIR}/`))
+      .map(([rel, body]) => [pathToFileURL(path.join(at, ...rel.split("/"))).href, body]),
+  );
+  const hooks = registerHooks({
+    load(url, context, nextLoad) {
+      const body = bodies.get(url);
+      if (body === undefined) return nextLoad(url, context);
+      const format = url.endsWith(".json") ? "json" : url.endsWith(".cjs") ? "commonjs" : "module";
+      return { format, source: body, shortCircuit: true };
+    },
+  });
+  try {
+    return await import(pathToFileURL(path.join(at, ENTRY_OUT)).href);
+  } finally {
+    hooks.deregister();
+  }
+}

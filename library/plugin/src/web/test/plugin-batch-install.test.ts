@@ -13,8 +13,9 @@
  *    queued one; a queued or running row's own cancel cancels that item alone, the rest going
  *    on. A cancelled item reads Cancelled and is counted apart; an item past its server's commit
  *    point reads Finishing… and has no cancel.
+ * 6. A download goes on when its page is left, and its dock stays on screen with it.
  */
-import { act, createElement as h } from "react";
+import { Activity, act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
@@ -273,6 +274,56 @@ describe("PluginBatchInstallModal", () => {
       failed: [],
     });
     expect(modal.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("100");
+  });
+
+  it("goes on over the next page when its own is left, and reads the same on the way back", async () => {
+    const release = new Map<string, () => void>();
+    const runInstall = vi.fn(
+      (item: BatchPluginItem) =>
+        new Promise<object>((resolve) => release.set(item.specifier, () => resolve({}))),
+    );
+    const at = (mode: "visible" | "hidden") =>
+      h(Activity, {
+        mode,
+        children: h(PluginBatchInstallModal, {
+          open: true,
+          items: ITEMS,
+          runInstall,
+          onClose: vi.fn(),
+        }),
+      });
+    const { rerender } = await mount(at("visible"));
+    const phase = () =>
+      document.querySelector<HTMLElement>('[data-testid="batch-plugin-install-modal"]')!.dataset[
+        "phase"
+      ];
+    await click(document.querySelector('[data-testid="batch-install-confirm"]')!);
+    expect(phase()).toBe("running");
+
+    await rerender(at("hidden"));
+    await settle();
+    await act(async () => release.get("@acme/alpha")!());
+    await settle();
+    expect(runInstall).toHaveBeenCalledTimes(2);
+    await act(async () => release.get("@acme/beta")!());
+    await settle();
+    expect(phase()).toBe("done");
+
+    await rerender(at("visible"));
+    await settle();
+    expect(phase()).toBe("done");
+  });
+
+  it("starts no further plugin once its page is closed", async () => {
+    let release!: () => void;
+    const runInstall = vi.fn(() => new Promise<object>((resolve) => (release = () => resolve({}))));
+    const { unmount } = await mount(
+      h(PluginBatchInstallModal, { open: true, items: ITEMS, runInstall, onClose: vi.fn() }),
+    );
+    await click(document.querySelector('[data-testid="batch-install-confirm"]')!);
+    await unmount();
+    await act(async () => release());
+    expect(runInstall).toHaveBeenCalledTimes(1);
   });
 
   it("folds into one 32px progress bar with clear 'Downloading X/N plugins…' wording", async () => {

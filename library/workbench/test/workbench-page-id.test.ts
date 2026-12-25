@@ -7,6 +7,8 @@
  * - The same workbench keeps its page id across repeated listings in the same process.
  * - Removing a workbench or releasing its Agent drops the in-memory page id so a folder recreated
  *   under the same id receives a fresh one.
+ * - `known` answers the workbenches that have a page id, by name, and reads no folder: one nothing
+ *   has listed yet is not there, and asking neither loads it nor gives it an id.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -106,5 +108,21 @@ describe("a workbench's in-memory page id", () => {
     const [afterRelease] = await list();
     expect(afterRelease?.pageId).toMatch(/^page-/);
     expect(afterRelease?.pageId).not.toBe(secondId);
+  });
+
+  it("knows only the workbenches seen so far, without reading a folder", async () => {
+    await t.workbenches.releaseAgent(PROJECT, AGENT);
+    expect(t.workbenches.known(PROJECT, AGENT)).toEqual([]);
+    expect(t.workbenches.known(PROJECT, AGENT)).toEqual([]);
+
+    const [listed] = await list();
+    // The folder is out of reach: the answer comes from memory.
+    await fs.rename(dir, `${dir}.away`);
+    expect(t.workbenches.known(PROJECT, AGENT)).toEqual([
+      { id: "demo", name: "Demo", pageId: listed?.pageId },
+    ]);
+    // Another Agent whose id starts the same has none of them.
+    expect(t.workbenches.known(PROJECT, `${AGENT}2`)).toEqual([]);
+    await fs.rename(`${dir}.away`, dir);
   });
 });

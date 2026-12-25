@@ -28,6 +28,7 @@ import type {
   AppCenterShortcut,
   AppCenterUnavailable,
   IconRef,
+  KnownWorkbench,
   WorkbenchApprovalMode,
   WorkbenchDataLevel,
   WorkbenchDataPaths,
@@ -150,6 +151,12 @@ export abstract class WorkbenchHost {
 export abstract class Workbenches {
   /** Every workbench of the Agent, disabled ones included; the ones that run are loaded when stale. */
   abstract list(projectId: string, agentId: string): Promise<WorkbenchInfo[]>;
+  /**
+   * The Agent's workbenches this server process has given a page id, from memory: nothing is read,
+   * loaded or compiled. One that is missing here has opened no Session in this process, so this
+   * is enough to name the workbench a Session's `source` stands for.
+   */
+  abstract known(projectId: string, agentId: string): KnownWorkbench[];
   /**
    * One workbench as {@link list} gives it, loaded when it runs and is stale; null when the
    * Agent has no such workbench. The Agent's other workbenches are neither read nor loaded, so
