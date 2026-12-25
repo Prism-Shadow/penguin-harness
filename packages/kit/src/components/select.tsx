@@ -4,6 +4,7 @@ import { CheckIcon, ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "l
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
+import { goalOf, useCloseFocus } from "../lib/return-focus"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { PopupAnchorReset, usePopupPlacement } from "./popover"
@@ -79,6 +80,8 @@ function SelectContent({
   alignOffset = 0,
   alignItemWithTrigger: alignItemWithTriggerProp = true,
   collisionPadding,
+  finalFocus,
+  ref,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
@@ -89,6 +92,8 @@ function SelectContent({
   // and opens beside it, not over its trigger.
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   const alignItemWithTrigger = position.footprint === undefined && alignItemWithTriggerProp
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  const focus = useCloseFocus(popupRef, (by) => goalOf(finalFocus, by), true)
   return (
     <PagePortal>
       <SelectPrimitive.Positioner
@@ -107,6 +112,7 @@ function SelectContent({
             edge covers the trigger's instead of leaving a 1px sliver beside it. The List is
             the scroller; its scroll padding (MARK: Select) keeps options clear of the arrows. */}
         <PagePopup
+          ref={useComposedRefs(ref, popupRef)}
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           data-anchor-footprint={position.footprint}
@@ -114,6 +120,7 @@ function SelectContent({
             "pk-select-content pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--motion-from-scale:1]",
             className
           )}
+          {...focus}
           {...props}
         >
           <SelectScrollUpButton />

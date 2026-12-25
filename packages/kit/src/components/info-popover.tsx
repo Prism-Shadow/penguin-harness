@@ -5,6 +5,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { CircleHelpIcon } from "lucide-react"
 import { fill } from "../lib/duration"
 import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
+import { useCloseFocus } from "../lib/return-focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -71,6 +72,9 @@ function InfoPopover({
   const popupRef = React.useRef<HTMLDivElement>(null)
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const composedTriggerRef = useComposedRefs(ref, triggerRef)
+  // Focus goes back to the "?" only from inside the panel, never from a field the reader moved on to
+  // while a hover-opened panel closed.
+  const focus = useCloseFocus(popupRef, () => !!popupRef.current?.contains(document.activeElement), true)
   const panelId = React.useId()
   const waits = React.useRef({ open: delay, close: closeDelay })
   waits.current = { open: delay, close: closeDelay }
@@ -168,9 +172,7 @@ function InfoPopover({
               aria-label={name}
               // Focus stays on the "?"; Tab moves into the panel's links.
               initialFocus={false}
-              // Focus goes back to the "?" only from inside the panel, never from a field the
-              // reader moved on to while a hover-opened panel closed.
-              finalFocus={() => Boolean(popupRef.current?.contains(document.activeElement))}
+              {...focus}
               onPointerEnter={(event) =>
                 dispatch({ kind: "enter", part: "panel", pointerType: event.pointerType })
               }

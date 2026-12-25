@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { Dialog } from "@base-ui/react/dialog"
-import { usePageLeft } from "./page-overlays"
+import { useMenuLeft, usePageLeft } from "./page-overlays"
 
 // Plain comments in this file: a doc comment would go into the kit's declarations, which have a limit.
 
@@ -25,6 +25,8 @@ interface Stand {
 }
 
 let mouse = false
+// What was used last, in the words Base UI has for a `finalFocus`: "keyboard", "mouse", "touch", "pen".
+let used = ""
 
 // What had the focus before each window, menu and popover.
 const origins = new WeakMap<Element, () => Stand | null>()
@@ -56,6 +58,7 @@ if (typeof document !== "undefined") {
     ({ pointerType }) => {
       isMouse = pointerType === "mouse"
       isDown = mouse = true
+      used = pointerType || "mouse"
     },
     true
   )
@@ -66,7 +69,14 @@ if (typeof document !== "undefined") {
     // What it opens may take the button's place: then this is all that is known of it.
     if (last?.path[0] === target) last.pressed = false
   }
-  document.addEventListener("keydown", (event) => WORKS.test(event.key) && byKey(event), true)
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      used = "keyboard"
+      if (WORKS.test(event.key)) byKey(event)
+    },
+    true
+  )
   // A press that no pointer began is Space on a button, or a screen reader's.
   const press = (event: MouseEvent) => {
     if (!isDown || event.detail === 0) byKey(event)
@@ -170,6 +180,30 @@ function dropHeldKey() {
   for (const type of KEY_EVENTS) window.addEventListener(type, heard, true)
 }
 
+// What has closed and is still fading out, and when it began. Escape pressed again meanwhile is meant for
+// it: what stands behind it, a page of settings or a running answer, takes no Escape until it is gone.
+const fading = new Map<Element, number>()
+const FADES_AT_MOST = 1000
+function fadesOut(popup: Element | null | undefined) {
+  if (popup) fading.set(popup, performance.now())
+}
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || event.isComposing) return
+      for (const [popup, since] of fading) {
+        // A select's list stays on the page once it has been open, hidden.
+        const isSeen = popup.isConnected && popup.hasAttribute("data-closed") && !popup.closest("[hidden]")
+        if (!isSeen || performance.now() - since > FADES_AT_MOST) fading.delete(popup)
+      }
+      if (fading.size === 0) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    true
+  )
+
 // What has taken the focus since keeps it.
 function taken(leaving?: Element | null) {
   const at = document.activeElement
@@ -187,17 +221,18 @@ function back(from: Stand | null) {
 }
 
 // The field that had the focus before the popover has it again. Without one its button has, unless the
-// mouse was the last to press: Space would open the popover again. A window that an entry of it opened
-// keeps what it has.
+// mouse was the last to press: Space would open the popover again.
 function backFromPopover(popover: Element | null) {
-  const at = document.activeElement
-  const lost = !at || at === document.body || !!popover?.contains(at)
   const from = popover && origins.get(popover)?.()?.path[0]
-  if (lost && from?.isConnected && !from.closest("[inert]") && from.matches(FIELD)) return from
-  if (!mouse) return lost
+  if (from?.isConnected && !from.closest("[inert]") && from.matches(FIELD)) return from
+  if (!mouse) return true
+  const at = document.activeElement
   if (at instanceof HTMLElement && at.matches("[aria-haspopup]")) at.blur()
   return false
 }
+
+type FocusRule = Exclude<Dialog.Popup.Props["finalFocus"], boolean | React.RefObject<HTMLElement | null> | undefined>
+type Goal = ReturnType<FocusRule>
 
 const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?.trim()
 
@@ -293,6 +328,108 @@ function useReturnFocus(
   }
 }
 
+// The same for what hangs on a control and holds the focus, but is no window and no menu: a popover, a
+// select's list, a combobox. `goal` says where the focus goes: to an element, to what opened it (`true`),
+// or to nothing. It is asked as the popup starts to close, and again only for one that left the page in
+// one step. A control with a list is what a form goes on from (`toControl`), as a browser's own is; a
+// popover goes back to whoever was writing.
+//
+// What a press has given the focus to keeps it, and so does a window that an entry opened.
+function useCloseFocus(popup: React.RefObject<HTMLElement | null>, goal: FocusRule, toControl = false) {
+  const control = React.useRef<Stand | null>(null)
+  const isDone = React.useRef(false)
+  const isPageLeft = useMenuLeft()
+  const latest = React.useRef(goal)
+  latest.current = goal
+  const comesFrom = React.useCallback(
+    (el: Element | null) => (toControl ? null : el && origins.get(el)?.()) ?? control.current,
+    [toControl]
+  )
+  const giveBack = React.useCallback(() => {
+    const el = popup.current
+    if (!el || isPageLeft()) return
+    fadesOut(el)
+    const portal = el.closest(PORTAL)
+    // A field outside with a list under it goes on taking the key that is held in it.
+    if (portal?.contains(document.activeElement)) dropHeldKey()
+    // After the commit: in it, the field of a window that an entry opens may get the focus.
+    queueMicrotask(() => {
+      if (isPageLeft() || (el.isConnected && !el.hasAttribute("data-closed"))) return
+      const from = comesFrom(el)
+      const at = document.activeElement
+      const isInside = !!portal?.contains(at)
+      if (!isInside && at !== from?.path[0] && taken()) return void (isDone.current = true)
+      const to = latest.current(used as Parameters<FocusRule>[0])
+      if (to instanceof HTMLElement) to.focus({ preventScroll: true })
+      // Base UI knows the button, and gives it the focus once the popup has gone.
+      else if (to && !from) return
+      else if (to) back({ ...from!, pressed: false })
+      // Nobody gets it, and the popup keeps no key either. Tab goes on from its button.
+      else if (isInside && from?.path[0]?.isConnected) giveFocus({ ...from, pressed: true })
+      else if (isInside) (at as HTMLElement).blur()
+      isDone.current = true
+    })
+  }, [popup, isPageLeft, comesFrom])
+  return {
+    render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
+      <ClosingPopup {...props} open={state.open} {...{ popup, control, isDone, giveBack }} />
+    ),
+    finalFocus: ((by) => {
+      const el = popup.current
+      const isTaken = taken(el?.closest(PORTAL)) && document.activeElement !== comesFrom(el)?.path[0]
+      return !isDone.current && !isTaken && latest.current(by)
+    }) as FocusRule,
+  }
+}
+
+function ClosingPopup({
+  open,
+  popup,
+  control,
+  isDone,
+  giveBack,
+  onFocus,
+  ...props
+}: React.ComponentProps<"div"> & {
+  open: boolean
+  popup: React.RefObject<HTMLElement | null>
+  control: React.RefObject<Stand | null>
+  isDone: React.RefObject<boolean>
+  giveBack: () => void
+}) {
+  const wasOpen = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (open === wasOpen.current) return
+    wasOpen.current = open
+    if (!open) return giveBack()
+    isDone.current = false
+    control.current = null
+  }, [open, control, isDone, giveBack])
+  return (
+    <div
+      {...props}
+      // The control says that it is open, but no longer in the step that closes the popup.
+      onFocus={(event) => {
+        onFocus?.(event)
+        if (open && popup.current) control.current ??= standOf(controlOf(popup.current))
+      }}
+    />
+  )
+}
+
+/** What says it opens `popup`, or the list in it. */
+const controlOf = (popup: Element) =>
+  [...document.querySelectorAll("[aria-expanded=true][aria-controls]")].find((el) => {
+    const opens = document.getElementById(el.getAttribute("aria-controls")!)
+    return opens && popup.contains(opens) && !popup.contains(el)
+  })
+
+/** What a caller's `finalFocus` means: a place, or a rule that names one. */
+function goalOf(own: Dialog.Popup.Props["finalFocus"], by: Parameters<FocusRule>[0]): Goal {
+  if (typeof own === "function") return own(by)
+  return (own instanceof Object ? own.current : own) ?? true
+}
+
 function WindowPopup({
   open,
   popup,
@@ -347,8 +484,9 @@ function WindowPopup({
   React.useLayoutEffect(() => {
     if (open) return
     dropHeldKey()
+    fadesOut(popup.current)
     giveBack()
-  }, [open, giveBack])
+  }, [open, popup, giveBack])
   return <div {...props} />
 }
 
@@ -357,11 +495,14 @@ export {
   backInPlace,
   beforeField,
   dropHeldKey,
+  fadesOut,
   giveFocus,
+  goalOf,
   mouseInHand,
   origins,
   present,
   standOf,
+  useCloseFocus,
   useFieldReturnFocus,
   useReturnFocus,
   type Stand,
