@@ -4549,10 +4549,6 @@
     @apply bg-input-fill/25 dark:bg-input-fill/40 border-input/50;
   }
 
-  .pk-prompt-input-group[data-control-disabled] > .pk-input-group-addon:not(:has([role=status])) {
-    @apply opacity-50;
-  }
-
   /* What stands here is as far from the card's top as from its sides (the attachments bring half of
      it, room for a focus ring), and the text's own inset is all the room under it. */
   .pk-prompt-input-header {
