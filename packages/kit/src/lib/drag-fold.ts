@@ -42,10 +42,12 @@ export class DragFold {
       // Its own place: a heading that sticks to the top stands lower than that.
       else this.scrollBy(this.group.getBoundingClientRect().top - y)
     })
+    // What they hold comes once the headings are nearly there, or it lies over them on their way.
     const [first] = this.bodies
     if (!first?.animate || prefersReducedMotion(first)) return
-    const timing = timingOf(first, "effects-default")
-    for (const body of this.bodies) body.animate({ opacity: [0, 1] }, timing)
+    const delay = Number(timingOf(first, "spatial-default").duration) / 2
+    for (const body of this.bodies)
+      body.animate({ opacity: [0, 1] }, { ...timingOf(body, "effects-default"), delay, fill: "backwards" })
   }
 
   private get groups() {
