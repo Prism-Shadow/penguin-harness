@@ -385,9 +385,24 @@ if (process.env.NODE_ENV !== "production") InternalBackdrop.displayName = "Inter
   }`,
           "ToastRoot.mjs first measure",
         );
+        // The front one, until it is measured, has no height set on it (style-penguin.css): there is
+        // nothing to take away first. One behind already has the front one's, as two come at once.
+        const standing = replaceExact(
+          measured,
+          `    const previousHeight = element.style.height;
+    element.style.height = 'auto';
+    const height = element.offsetHeight;
+    element.style.height = previousHeight;`,
+          `    const unset = toast.transitionStatus === 'starting' && toast.height === undefined && domIndex === 0;
+    const previousHeight = element.style.height;
+    if (!unset) element.style.height = 'auto';
+    const height = element.offsetHeight;
+    if (!unset) element.style.height = previousHeight;`,
+          "ToastRoot.mjs height",
+        );
         // Only the end of its way out is waited for; asking at its start laid the page out again.
         const next = replaceExact(
-          measured,
+          standing,
           `  useOpenChangeComplete({
     open: toast.transitionStatus !== 'ending',`,
           `  useOpenChangeComplete({
