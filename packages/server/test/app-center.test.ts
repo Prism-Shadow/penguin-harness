@@ -84,6 +84,7 @@
  * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
@@ -745,22 +746,28 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const { dir, flip } = await flippable("flip");
     const agent = agentDir(t.root, PROJECT, DEFAULTED);
     const realpath = fs.realpath;
+    // Which switch a look at the disk belongs to. The watcher reads the same path when it likes.
+    const asking = new AsyncLocalStorage<"hide" | "show">();
     for (let round = 0; round < 2; round++) {
       // A slow disk: the first switch finds its Agent only after the second one has found it.
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
-      let reads = 0;
+      let looks = () => {};
+      const looking = new Promise<void>((resolve) => (looks = resolve));
       vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
-        const nth = asked === agent ? ++reads : 0;
-        if (nth === 1) await held;
+        const by = asked === agent ? asking.getStore() : undefined;
+        if (by === "hide") {
+          looks();
+          await held;
+        }
         const found = await realpath(asked);
-        if (nth === 2) setTimeout(release, 200);
+        if (by === "show") setTimeout(release, 200);
         return found;
       }) as typeof fs.realpath);
       try {
-        const hidden = owner.patch(flip, { show: false });
-        await vi.waitFor(() => expect(reads).toBe(1), { timeout: 60_000, interval: 1 });
-        const shown = owner.patch(flip, { show: true });
+        const hidden = asking.run("hide", () => owner.patch(flip, { show: false }));
+        await Promise.race([looking, hidden]);
+        const shown = asking.run("show", () => owner.patch(flip, { show: true }));
         expect([(await hidden).status, (await shown).status]).toEqual([200, 200]);
       } finally {
         release();
