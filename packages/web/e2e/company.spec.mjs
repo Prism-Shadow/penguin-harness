@@ -89,6 +89,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
 
   // The modal is a headed card; its fields are named by their labels (hint text included).
   await expect(page.getByRole("heading", { name: "新建组织" })).toBeVisible();
+  // The id is made from the name; this one is written, under Details.
+  await page.getByRole("button", { name: "详细", exact: true }).click();
   await page.getByRole("textbox", { name: /^组织 id/ }).fill(ORG);
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Plugin Marketplace");
   await page.getByRole("textbox", { name: /^使命/ }).fill(MISSION);
