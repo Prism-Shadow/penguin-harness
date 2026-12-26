@@ -1,5 +1,6 @@
 // A list at the left and the chosen thing at the right; on a phone one of the two, with a way back.
 // Take it where people go through many things and read each: recipes, messages, contacts, notes.
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `Recipe`, KINDS, what the right side shows and TEXT; delete `Example`.
 // Long names and long texts: kit/flows/long-content.md.
 import { useState } from "react";
