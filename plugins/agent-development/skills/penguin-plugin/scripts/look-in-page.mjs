@@ -54,8 +54,13 @@ export function inPage() {
     return `<${el.tagName.toLowerCase()}${id}${id ? "" : cls}>${text ? ` “${text}”` : ""}`;
   };
   // Only a dialog that covers the page: an open <dialog> may also stand in the page as a panel.
+  // The kit's carry no aria-modal: they hide the page behind them instead.
   const dialog = () =>
-    [...document.querySelectorAll("dialog:modal, [aria-modal=true], [role=alertdialog]")]
+    [
+      ...document.querySelectorAll(
+        "dialog:modal, [aria-modal=true], [role=alertdialog], [data-slot=dialog-content], [data-slot=sheet-content]",
+      ),
+    ]
       .filter(shown)
       .at(-1);
   const top = () => dialog() ?? document.body;
