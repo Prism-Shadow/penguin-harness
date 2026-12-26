@@ -715,8 +715,6 @@ export class DesktopBridgeModule {}
     AdminPluginRoutes,
     PluginCliCommandsProvider,
     PluginMarketRoutes,
-    SemanticIdModule,
-    SuggestIdRoutes,
     HarnessHistoryServiceProvider,
   ],
   exports: [HarnessHistoryIface],
