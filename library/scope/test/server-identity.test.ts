@@ -4,9 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { openBareDatabase, withSavepoint, type Db } from "@prismshadow/penguin-library-db";
+import { openDatabase, withSavepoint, type Db } from "@prismshadow/penguin-library-db";
 import { Directory, type ScopeFs } from "../src/nodes.js";
-import { SCOPE_SCHEMA_SQL } from "../src/schema.js";
+import { SCOPE_SCHEMA } from "../src/schema.js";
 import { ScopeNodesRepo } from "../src/scope-nodes-repo.js";
 import { encodeServerId, isValidServerIdText } from "../src/server-id.js";
 import { ServerIdentityModule, serverIdPath } from "../src/server-identity.js";
@@ -46,9 +46,8 @@ describe("Scope SQLite persistence (BASE-01 ServerIdentity + ScopeNodesRepo)", (
   function openCase(name: string) {
     const root = path.join(baseDir, name);
     fs.mkdirSync(root, { recursive: true });
-    const db = openBareDatabase(path.join(root, "web.db"));
+    const db = openDatabase(path.join(root, "web.db"), [SCOPE_SCHEMA]);
     openDbs.push(db);
-    db.exec(SCOPE_SCHEMA_SQL);
     const repo = new ScopeNodesRepo();
     Object.assign(repo, { db: db as unknown as Db });
     repo.setup();

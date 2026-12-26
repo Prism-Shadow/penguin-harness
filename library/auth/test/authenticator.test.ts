@@ -7,6 +7,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
+import { AUTH_SCHEMA } from "../src/schema.js";
 import { UsersRepo } from "../src/repos/users.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
@@ -21,7 +22,7 @@ describe("Authenticator, Authorizer, and AMR sessions", () => {
   const now = new Date("2026-12-25T12:00:00.000Z");
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [AUTH_SCHEMA]);
     const users = wire(UsersRepo, { db });
     authSessions = wire(AuthSessionsRepo, { db });
     users.insert({

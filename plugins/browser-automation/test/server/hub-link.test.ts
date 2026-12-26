@@ -33,6 +33,8 @@ import type {
 import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { MACHINE_SCHEMA } from "@prismshadow/penguin-library-machine";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { hubUpgrade } from "../../src/server/hub-ws.js";
 import { builtinBrowserRoutes } from "../../src/server/routes.js";
@@ -355,7 +357,7 @@ describe("the hub's endpoint", () => {
 
 describe("a plain server a hub connects to", () => {
   it("becomes a machine for its admin, and its members keep their own Chrome", async () => {
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [AUTH_SCHEMA, MACHINE_SCHEMA]);
     cleanups.push(() => db.close());
     const m = await machine({ flagged: false, db });
     const before = await json<BuiltinBrowserStatus>(await m.agent("GET", "/status"));

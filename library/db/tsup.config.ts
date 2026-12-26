@@ -1,13 +1,7 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: [
-    "src/database.ts",
-    "src/index.ts",
-    "src/migrations/index.ts",
-    "src/migrations/runner.ts",
-    "src/schema.ts",
-  ],
+  entry: ["src/index.ts"],
   format: ["esm"],
   target: "node24",
   dts: true,

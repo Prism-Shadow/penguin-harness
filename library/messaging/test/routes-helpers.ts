@@ -8,7 +8,11 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { SCOPE_SCHEMA_SQL, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { PROJECTS_SCHEMA } from "@prismshadow/penguin-library-project";
+import { SCOPE_SCHEMA, ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { AUTH_SCHEMA } from "../../auth/src/schema.js";
+import { MESSAGING_SCHEMA } from "../src/schema.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
@@ -57,8 +61,13 @@ export function stubBridge(): MessagingRouteDeps["messaging"] {
 
 /** The repos and the access decision one suite shares, on one in-memory database. */
 export function makeStores() {
-  const db = openDatabase(":memory:");
-  db.exec(SCOPE_SCHEMA_SQL);
+  const db = openDatabase(":memory:", [
+    AUTH_SCHEMA,
+    PROJECTS_SCHEMA,
+    SCOPE_SCHEMA,
+    SESSION_SCHEMA,
+    MESSAGING_SCHEMA,
+  ]);
   const scopeNodes = wire(ScopeNodesRepo, { db });
   scopeNodes.setup();
   const sessionsRepo = wire(SessionsRepo, { db });

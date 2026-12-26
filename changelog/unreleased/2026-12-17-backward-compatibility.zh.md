@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-17
 - **Type:** refactor
-- **Scope:** `server`, `library/project`, `library/workbench`, `core`, `amsp`
-- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241), [#2243](https://github.com/Prism-Shadow/penguin-harness/pull/2243)
+- **Scope:** `server`, `library/db`, `library/project`, `library/workbench`, `core`, `amsp`
+- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241), [#2243](https://github.com/Prism-Shadow/penguin-harness/pull/2243), [#2506](https://github.com/Prism-Shadow/penguin-harness/pull/2506)
 
 [English](2026-12-17-backward-compatibility.md)
 
@@ -28,3 +28,7 @@
 ## 历史 Trace 中的旧版 `PageSource` 读取
 
 `packages/amsp/src/records/page-id.ts` 中的 `isPageSource()`（`COMPAT(0.3.0)`）继续接受 PRFC-0029 与旧版 `page-YYYY-MM-DD-HH-mm-ss-<8 hex>` 来源，使历史 Trace 无需改写文件即可继续读取；用户无需操作。该读取逻辑在 0.3.0 不自动删除：L1 与 Scope / Workbench 维护者（`packages/amsp`、`packages/core`、`library/scope`）须在 0.3.0 另行策略评审后再决定是否可选收窄，确保保留的历史 Trace 不被静默误判。
+
+## 0.3.0 之前的 SQLite 升级与废弃表清理桥
+
+`packages/server/src/hmr/compat.ts`（`COMPAT(0.3.0)`）集中收口了无法纳入声明式 `DbModule.schemas` 仅扩展 DDL 的 0.2.x 数据库兼容桥，由 `packages/server/src/hmr/platform.ts` 中的两处调用触发：`runPreBootDbCompat()` 在 `DbModule.setup()` 应用领域与插件 schema 之前为 0.2.2 旧库一次性补齐并从 `usage_records`（否则 `created_at`）回填 `sessions.last_active_at`，确保插件对 `sessions(last_active_at)` 建索引在首次打开旧库时即可成功；`runPostBootDbCompat()` 通过只前进 `schema_migrations` 账本执行剩余两条废弃表清理（热切换时延迟执行的 `2026-09-02-drop-goal-state`，以及清理 `org_chat_state` / `org_chat_reads` 的 `2026-09-16-company-mode-channels`）。用户无需操作。到 0.3.0 不再支持直接从 0.2.x 数据库升级时，数据库与服务端维护者（`packages/server`、`library/db`）直接删除 `packages/server/src/hmr/compat.ts`、`packages/server/test/db/db-compat.test.ts` 以及 `packages/server/src/hmr/platform.ts` 中的两处调用即可（无需改动 `library/db` 任何公开 API）。

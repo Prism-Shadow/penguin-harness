@@ -57,6 +57,7 @@ import { UsageRepo } from "../src/repos/usage.js";
 import { UsageService } from "../src/usage-service.js";
 import type { PricingRates } from "../src/usage-service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { OBSERVABILITY_SCHEMA } from "../src/schema.js";
 import { enumerateBuckets, enumerateTsBuckets, formatLocalDate } from "../src/dates.js";
 import { switchTimeZone } from "./helpers/time-zone.js";
 import type { DatabaseSync } from "node:sqlite";
@@ -97,7 +98,7 @@ describe("usage-recorder", () => {
   };
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
     repo = wire(UsageRepo, { db: db });
     existing = new Set([CTX.projectId]);
   });
@@ -294,7 +295,7 @@ describe("usage-service (cost computed on the fly)", () => {
   };
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
     repo = wire(UsageRepo, { db: db });
     const errors = wire(ErrorsRepo, { db: db });
     service = (now: Date) =>
@@ -677,7 +678,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
   const DAY = "2026-07-06";
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
     repo = wire(UsageRepo, { db: db });
     svc = wire(UsageService, {
       usage: repo,
@@ -831,7 +832,7 @@ describe("usage-service model totals (unfiltered, for the models page)", () => {
   const lookup = async () => undefined;
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
     repo = wire(UsageRepo, { db: db });
     service = wire(UsageService, {
       usage: repo,
@@ -895,7 +896,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
   };
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
     repo = wire(UsageRepo, { db: db });
     const errors = wire(ErrorsRepo, { db: db });
     service = (now: Date) =>
@@ -1163,7 +1164,7 @@ describe("usage-service.queryErrors (error table paging)", () => {
   let service: UsageService;
 
   beforeEach(() => {
-    db = openDatabase(":memory:");
+    db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA]);
     errors = wire(ErrorsRepo, { db: db });
     service = wire(UsageService, {
       usage: wire(UsageRepo, { db: db }),

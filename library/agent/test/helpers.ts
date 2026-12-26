@@ -43,6 +43,12 @@ import type { Employment, UnreadableChart } from "../src/types.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { openDatabase } from "../../db/src/index.js";
+import { AGENT_API_SCHEMA } from "@prismshadow/penguin-library-agent-api";
+import { AUTH_SCHEMA } from "@prismshadow/penguin-library-auth";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { TRACE_SCHEMA } from "@prismshadow/penguin-library-trace";
+import { PROJECTS_SCHEMA } from "../../project/src/schema.js";
+import { SETTINGS_SCHEMA } from "../../setting/src/schema.js";
 
 // The library/db connection is reached by relative path on purpose: it is not a declared
 // dependency of this package, and a devDependency would move pnpm-lock.yaml, which this
@@ -218,7 +224,14 @@ export interface AgentWorldOpts {
  */
 export class AgentWorld {
   readonly root: string;
-  readonly db = openDatabase(":memory:");
+  readonly db = openDatabase(":memory:", [
+    AUTH_SCHEMA,
+    SETTINGS_SCHEMA,
+    PROJECTS_SCHEMA,
+    SESSION_SCHEMA,
+    AGENT_API_SCHEMA,
+    TRACE_SCHEMA,
+  ]);
   readonly access: TestAccess;
   readonly agentConfig: AgentConfigService;
   readonly snapshots: SnapshotService;

@@ -8,6 +8,8 @@ import { requestBegin, requestEnd, withOrigin } from "@prismshadow/penguin-core"
 import type { SessionTitleResult } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import { OBSERVABILITY_SCHEMA } from "../src/schema.js";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsageRepo } from "../src/repos/usage.js";
 // The title policy and the channel hub still live in the server's runtime half. This
@@ -22,7 +24,7 @@ import { UsageRecorder } from "../src/usage-recorder.js";
 it.each(["main", "child"])(
   "keeps the failed %s request when its title finishes first",
   async (kind) => {
-    const db = openDatabase(":memory:");
+    const db = openDatabase(":memory:", [OBSERVABILITY_SCHEMA, SESSION_SCHEMA]);
     const channels = new ChannelHub();
     const ctx = {
       projectId: "p",

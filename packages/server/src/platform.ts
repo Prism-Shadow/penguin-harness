@@ -1,4 +1,6 @@
+import { AgentApiSchema } from "@prismshadow/penguin-library-agent-api";
 import { DbModule } from "@prismshadow/penguin-library-db";
+import { MachineSchema } from "@prismshadow/penguin-library-machine";
 import {
   DataRootModule,
   ScopeIds,
@@ -9,6 +11,7 @@ import {
   ServerIdentity,
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
+import { SettingsSchema } from "@prismshadow/penguin-library-setting";
 import {
   Bind,
   Component,
@@ -223,11 +226,13 @@ import {
   ProjectEvents,
   ProjectLifecycle,
   Projects,
+  ProjectsSchema,
 } from "@prismshadow/penguin-library-project";
 import {
   ModelOAuth,
   ModelOffPeakSchedules,
   ModelProviderAuthTokens,
+  ModelSchema,
 } from "@prismshadow/penguin-library-model";
 import {
   AgentState,
@@ -236,6 +241,7 @@ import {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  SessionSchema,
 } from "@prismshadow/penguin-library-session";
 import { Workbenches } from "@prismshadow/penguin-library-workbench";
 import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
@@ -250,11 +256,17 @@ import { ThemeRoutes } from "./http/routes/themes.js";
 import {
   ErrorLog,
   Errors,
+  ObservabilitySchema,
   UsageQueries,
   UsageRecording,
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
-import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
+import {
+  TraceIndex,
+  TraceIndexStore,
+  Traces,
+  TraceSchema,
+} from "@prismshadow/penguin-library-trace";
 import {
   AgentConfig,
   AgentLifecycle,
@@ -266,6 +278,7 @@ import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting
 import {
   Admin,
   Auth,
+  AuthSchema,
   AuthSessions,
   Authenticator,
   Authorizer,
@@ -274,8 +287,8 @@ import {
   BackgroundImageStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
-import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import { OrgCache } from "@prismshadow/penguin-library-organization";
+import { MessagingBindings, MessagingSchema } from "@prismshadow/penguin-library-messaging";
+import { OrgCache, OrganizationSchema } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
@@ -304,6 +317,17 @@ import { AgentApiModule } from "./amsp/module.js";
 @Module({
   children: [
     RuntimeConfig,
+    AuthSchema,
+    SettingsSchema,
+    ProjectsSchema,
+    ModelSchema,
+    ObservabilitySchema,
+    TraceSchema,
+    SessionSchema,
+    AgentApiSchema,
+    MessagingSchema,
+    MachineSchema,
+    OrganizationSchema,
     ScopeSchema,
     DbModule,
     DataRootModule,

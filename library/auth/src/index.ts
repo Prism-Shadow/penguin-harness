@@ -10,7 +10,12 @@
  */
 export { Users, AuthSessions, Auth, Admin } from "./auth.js";
 export type { SessionVia, UserInfo } from "./auth.js";
-export { Authenticator, AuthenticatorService, AuthFactor, AuthFactorHost } from "./authenticator.js";
+export {
+  Authenticator,
+  AuthenticatorService,
+  AuthFactor,
+  AuthFactorHost,
+} from "./authenticator.js";
 export type {
   AuthContext,
   VerifiedAuth,
@@ -23,4 +28,5 @@ export type { AuthRequirement, AuthzDecision } from "./authorizer.js";
 export { UserDraftsStore, BackgroundImageStore } from "./account-data.js";
 export type { DraftWrite } from "./account-data.js";
 export type { UserRow } from "./repos/users.js";
+export { AUTH_SCHEMA, AuthSchema } from "./schema.js";
 export type { AuthSessionRow, SessionViaValue } from "./repos/auth-sessions.js";

@@ -18,6 +18,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
@@ -117,7 +118,7 @@ for (const { installed, legacy } of [
           createdAt: now,
           lastActiveAt: now,
         };
-        db = openDatabase(":memory:");
+        db = openDatabase(":memory:", [SESSION_SCHEMA]);
         const sessions = wire(SessionsRepo, { db: db });
         sessions.insert(row);
         channels = new ChannelHub();
