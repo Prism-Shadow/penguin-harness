@@ -10,8 +10,11 @@ copy `../compositions/<composition>.tsx` for a piece of a page that is written a
 - a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
-- a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
-- settings: **composition `settings-groups`**; settings-hero, inset-group, switch; flow `forms`
+- a sheet put together from a list, written in place, printed or saved as PDF: **start `document`**; card, table, field
+- work in stages: cards that move from column to column: **start `board`**; board
+- talking with an Agent, a chat: **start `chat`**; prompt-input; flow `streaming-output`
+- an app whose settings shape what it shows: **start `settings`**; settings-hero
+- settings: **composition `settings-groups`**; inset-group, switch; flow `forms`
 - the head of one thing's page: its name, how it stands, what to do with it: **composition `detail-head`**; page-header, status, description-list; flow `destructive-actions`
 - an app that needs setting up before its first use: **composition `setup-checklist`**; empty, stepper; flow `onboarding`
 
@@ -41,7 +44,6 @@ copy `../compositions/<composition>.tsx` for a piece of a page that is written a
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
 - rows to search, filter and act on, several at once: **composition `filter-list`**; item, checkbox, search-input; flow `search-and-filter`
-- work in stages: cards that move from column to column: board
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
@@ -97,7 +99,7 @@ copy `../compositions/<composition>.tsx` for a piece of a page that is written a
 
 - a question for an Agent: ask, wait, read the answer, try again: **composition `ask-agent`**; prompt-input, status, markdown; flow `background-tasks`
 - a person or an Agent named inside a text: mention
-- a chat: messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
+- messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
 - first ideas what to ask: suggestions; flow `onboarding`
 - the Agent asks something: questionnaire; flow `asking-the-user`
 - the Agent wants permission: confirmation, permission-rule; flow `tool-approval`

@@ -78,6 +78,8 @@ To see what a page will see, start a turn through your handler and run `node "<t
 
 ## In a TSX page
 
+The start `chat` does all of this (`useLive` in its page).
+
 The page SDK is served, not a file under `ui/`, so a literal `import("../sdk/workbench.js")` fails the check. Import it through a variable, which the compiler leaves alone, and type what you call:
 
 ```tsx

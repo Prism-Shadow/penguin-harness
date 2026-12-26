@@ -2,7 +2,7 @@
 /**
  * Makes an app from one of the starts, with its names and titles filled in:
  *
- *   node new.mjs <Workspace>/<name> <list|dashboard|detail|document> "<title>" "<标题>"
+ *   node new.mjs <Workspace>/<name> <board|chat|dashboard|detail|document|list|settings> "<title>" "<标题>"
  *
  * It writes a plugin package with the app in `workbenches/<name>/`. With --only-workbench the folder
  * named is the workbench itself, without a package around it. A folder that has files is left alone.

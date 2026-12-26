@@ -14,6 +14,8 @@ const exampleSources = import.meta.glob<string>("../examples/*.tsx", {
 })
 
 export interface PageModule {
+  /** The text names sizes in pixels (vite.config.ts, rehypeStatesPixels). */
+  statesPixels?: boolean
   default: ComponentType<{ components?: Record<string, unknown> }>
   frontmatter?: {
     title?: string

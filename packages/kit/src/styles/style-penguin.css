@@ -6894,7 +6894,7 @@
   }
 
   :is(.pk-badge, .pk-avatar-fallback, .pk-icon-tile, .pk-entity-card-media, .pk-item-media, .pk-empty-media, .pk-modality)[data-color] {
-    background-color: color-mix(in oklab, var(--hue) var(--tint-share), transparent);
+    background-color: color-mix(in oklab, var(--hue) var(--tint-share), var(--tint-ground, transparent));
     color: oklch(from var(--hue) var(--tint-mark) calc(c * var(--tint-mark-chroma)) h);
   }
 

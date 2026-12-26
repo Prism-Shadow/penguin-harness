@@ -210,7 +210,7 @@ export function ComponentPreview({
       dir={direction}
       className={cn(
         "kit-preview-stage flex w-full justify-center",
-        compact ? "p-6 sm:p-8" : "min-h-72 p-6 sm:p-10",
+        compact ? "px-4 py-6 sm:p-8" : "min-h-72 px-4 py-6 sm:p-10",
         align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
         previewClassName
       )}

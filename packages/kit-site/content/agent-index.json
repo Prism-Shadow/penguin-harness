@@ -9,8 +9,11 @@
         { "meet": "a list people add to, change, search", "start": "list", "parts": ["page-header", "item", "search-input", "empty"], "flow": "search-and-filter" },
         { "meet": "figures at a glance, a report", "start": "dashboard", "parts": ["stat", "section", "chart", "table"] },
         { "meet": "many things, one of them in full", "start": "detail", "parts": ["sidebar", "description-list", "section"] },
-        { "meet": "a sheet to fill in, print or save as PDF", "start": "document", "parts": ["card", "table", "field"] },
-        { "meet": "settings", "composition": "settings-groups", "parts": ["settings-hero", "inset-group", "switch"], "flow": "forms" },
+        { "meet": "a sheet put together from a list, written in place, printed or saved as PDF", "start": "document", "parts": ["card", "table", "field"] },
+        { "meet": "work in stages: cards that move from column to column", "start": "board", "parts": ["board"] },
+        { "meet": "talking with an Agent, a chat", "start": "chat", "parts": ["prompt-input"], "flow": "streaming-output" },
+        { "meet": "an app whose settings shape what it shows", "start": "settings", "parts": ["settings-hero"] },
+        { "meet": "settings", "composition": "settings-groups", "parts": ["inset-group", "switch"], "flow": "forms" },
         { "meet": "the head of one thing's page: its name, how it stands, what to do with it", "composition": "detail-head", "parts": ["page-header", "status", "description-list"], "flow": "destructive-actions" },
         { "meet": "an app that needs setting up before its first use", "composition": "setup-checklist", "parts": ["empty", "stepper"], "flow": "onboarding" }
       ]
@@ -44,7 +47,6 @@
       "rows": [
         { "meet": "rows with a title and a line under it", "parts": ["item", "motion-list", "glide-highlight"] },
         { "meet": "rows to search, filter and act on, several at once", "composition": "filter-list", "parts": ["item", "checkbox", "search-input"], "flow": "search-and-filter" },
-        { "meet": "work in stages: cards that move from column to column", "parts": ["board"] },
         { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
         { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
         { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line", "icon-text"] },
@@ -106,7 +108,7 @@
       "rows": [
         { "meet": "a question for an Agent: ask, wait, read the answer, try again", "composition": "ask-agent", "parts": ["prompt-input", "status", "markdown"], "flow": "background-tasks" },
         { "meet": "a person or an Agent named inside a text", "parts": ["mention"] },
-        { "meet": "a chat: messages, the box to write in", "parts": ["message-scroller", "message", "bubble", "prompt-input", "marker", "chat-header"], "flow": "streaming-output" },
+        { "meet": "messages, the box to write in", "parts": ["message-scroller", "message", "bubble", "prompt-input", "marker", "chat-header"], "flow": "streaming-output" },
         { "meet": "first ideas what to ask", "parts": ["suggestions"], "flow": "onboarding" },
         { "meet": "the Agent asks something", "parts": ["questionnaire"], "flow": "asking-the-user" },
         { "meet": "the Agent wants permission", "parts": ["confirmation", "permission-rule"], "flow": "tool-approval" },

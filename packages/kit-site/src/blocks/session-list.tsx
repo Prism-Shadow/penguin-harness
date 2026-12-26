@@ -1,23 +1,19 @@
 import * as React from "react"
-import { MessageCircleIcon, SquarePenIcon } from "lucide-react"
-// The session sidebar is PenguinHarness's own: every icon in it, its row menu included, is a Kubai
-// line icon sized by NavIcon to match Lucide. The empty pane beside it keeps Lucide.
 import {
-  MessageCircleIcon as KubaiMessageCircleIcon,
-} from "kubai-icons-react"
-import {
-  ArchiveIcon,
-  CalendarClockIcon,
-  HourglassIcon,
-  LoaderCircleIcon,
+  AlarmClockIcon,
+  CalendarIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  MessageSquareDotIcon,
   MoreHorizontalIcon,
-  PencilIcon,
   PinIcon,
-  PinOffIcon,
-  SquarePenIcon as KubaiSquarePenIcon,
-  TrashIcon,
+  SearchIcon,
+  SendIcon,
+  SlidersIcon,
+  SquarePenIcon,
 } from "kubai-icons-react/line"
-import { NavIcon } from "../site/nav-icon"
 
 import {
   Button,
@@ -25,16 +21,23 @@ import {
   ChatHeaderContent,
   ChatHeaderTitle,
   cn,
+  ConfirmDialog,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Empty,
-  EmptyContent,
-  EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
   MotionItem,
   MotionList,
@@ -43,368 +46,394 @@ import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
-  SidebarGroupContent,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarMenu,
   SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  Skeleton,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { minutesAgo, sessionClock, sessionDay, sessions as shared, type SessionId } from "./demo-data"
+import type { BlockMeta } from "../site/blocks"
+import { NavIcon } from "../site/nav-icon"
 
-export const meta = {
+import { projects, sessionDay, sessionList, sessions, type Session } from "./demo-data"
+
+export const meta: BlockMeta = {
   description: {
-    en: "Chat list grouped by last activity",
-    zh: "按最近活动分组的对话列表",
+    en: "Chat list grouped by workspace or time, with its menus",
+    zh: "按工作区或时间分组的对话列表，带右键菜单",
   },
   category: "lists",
   height: 720,
-  replaces: "PenguinHarness SessionRow and RowHoverActions",
-} as const
-
-type Live = "running" | "waiting" | "unread"
-type Session = {
-  id: string
-  title: { en: string; zh: string }
-  time: { en: string; zh: string }
-  live?: Live
-  scheduled?: boolean
-  channel?: boolean
+  replaces: "The Web App's chat list (library/session/src/web/session-list)",
 }
 
-// The sessions, from the shared list (demo-data.ts), newest first: each lands in its day's group,
-// with the clock time of its last activity, and its state marked when it runs or waits for the
-// person. The pinned ones stay in Pinned and are not listed again under their day.
-const pinnedIds: SessionId[] = ["releaseChecklist", "dependencyAudit"]
-const listedIds = (Object.keys(shared) as SessionId[])
-  .filter((id) => !pinnedIds.includes(id))
-  .sort((a, b) => minutesAgo(shared[a]) - minutesAgo(shared[b]))
-function toRow(id: SessionId): Session {
-  const s = shared[id]
-  return {
-    id,
-    title: s.title,
-    time: { en: sessionClock(s, "en"), zh: sessionClock(s, "zh") },
-    live: s.status === "running" ? "running" : s.status === "waiting" ? "waiting" : s.unread ? "unread" : undefined,
-    scheduled: s.scheduled,
-    channel: s.channel,
-  }
-}
-const sessions: { group: "pinned" | "today" | "yesterday" | "earlier"; items: Session[] }[] = [
-  { group: "pinned", items: pinnedIds.map(toRow) },
-  ...(["today", "yesterday", "earlier"] as const).map((group) => ({
-    group,
-    items: listedIds.filter((id) => sessionDay(shared[id]) === group).map(toRow),
-  })),
-]
+type GroupBy = "workspace" | "time"
+/** A chat of the shared list, or a new one, which has no more than its title. */
+type Chat = Pick<Session, "id" | "title" | "project"> & Partial<Session>
 
 const copy = {
   en: {
-    title: "Chats",
-    newSession: "New chat",
+    chats: "Workspaces",
+    recent: "Recent",
+    newChat: "New chat",
+    options: "List options",
     search: "Search chats",
-    groups: { pinned: "Pinned", today: "Today", yesterday: "Yesterday", earlier: "Earlier" },
-    running: "Running",
-    waiting: "Waiting for your approval",
-    unread: "Unread",
-    scheduled: "Runs on a schedule",
-    channel: "Relayed to a messaging channel",
+    noMatch: "No matching chats",
+    groupBy: "Group by",
+    by: { workspace: "Workspace", time: "Time" },
+    times: { day: "Past day", month: "Past month" },
+    marks: {
+      waiting: "Waiting for your approval",
+      running: "Running",
+      unread: "New reply",
+      scheduled: "Runs on a schedule",
+      channel: "Relayed to a messaging channel",
+      pinned: "Pinned",
+    },
     more: "More actions",
     pin: "Pin",
     unpin: "Unpin",
-    rename: "Rename",
+    copyId: "Copy ID",
     archive: "Archive",
     delete: "Delete",
-    noMatch: (query: string) => `No chats match “${query}”`,
-    clear: "Clear search",
-    noneOpen: "No chat open",
-    noneOpenHint: "Pick one on the left.",
-    loading: "Loading the conversation",
+    deleteAsk: (title: string) => `Delete “${title}”?`,
+    deleteWhat: "Its messages are deleted. Files in the workspace stay.",
   },
   zh: {
-    title: "对话",
-    newSession: "新建对话",
+    chats: "工作区",
+    recent: "最近",
+    newChat: "新建对话",
+    options: "列表选项",
     search: "搜索对话",
-    groups: { pinned: "已置顶", today: "今天", yesterday: "昨天", earlier: "更早" },
-    running: "运行中",
-    waiting: "等待审批",
-    unread: "未读",
-    scheduled: "按计划运行",
-    channel: "已转发到消息频道",
+    noMatch: "没有匹配的对话",
+    groupBy: "分组方式",
+    by: { workspace: "工作区", time: "时间" },
+    times: { day: "近一天", month: "近一月" },
+    marks: {
+      waiting: "等你审批",
+      running: "运行中",
+      unread: "运行结束，未读",
+      scheduled: "有待触发的定时任务",
+      channel: "已转发到消息频道",
+      pinned: "已置顶",
+    },
     more: "更多操作",
     pin: "置顶",
     unpin: "取消置顶",
-    rename: "重命名",
+    copyId: "复制 ID",
     archive: "归档",
     delete: "删除",
-    noMatch: (query: string) => `没有对话匹配「${query}」`,
-    clear: "清除搜索",
-    noneOpen: "没有打开的对话",
-    noneOpenHint: "从左侧选一个。",
-    loading: "正在载入对话",
+    deleteAsk: (title: string) => `删除「${title}」？`,
+    deleteWhat: "对话里的消息会被删除，工作区里的文件保留。",
   },
 }
 
-/** The live state's box: always reserved, so the title does not move when a run starts or ends. */
-function LiveMark({ live, t }: { live?: Live; t: (typeof copy)["en"] }) {
-  return (
-    <span className="flex size-4 shrink-0 items-center justify-center">
-      {live === "running" ? (
-        <NavIcon icon={LoaderCircleIcon} data-slot="spinner" role="status" aria-hidden={false} aria-label={t.running} box={14} className="animate-spin" />
-      ) : live === "waiting" ? (
-        <>
-          <NavIcon icon={HourglassIcon} box={14} className="text-warning-mark" />
-          <span className="sr-only">{t.waiting}</span>
-        </>
-      ) : live === "unread" ? (
-        <span className="sr-only">{t.unread}</span>
-      ) : null}
-    </span>
-  )
-}
-
-function SessionRow({
-  session,
-  active,
-  pinned,
-  onSelect,
-  onPin,
-  onRemove,
-  t,
-  lang,
-}: {
-  session: Session
-  active: boolean
-  pinned: boolean
-  onSelect: () => void
-  onPin: () => void
-  onRemove: () => void
-  t: (typeof copy)["en"]
-  lang: "en" | "zh"
-}) {
-  const title = session.title[lang]
-  return (
-    // A row that is archived or deleted fades out while the rows below close up; a pinned row
-    // travels to the Pinned group.
-    <MotionItem layoutId={session.id} render={<SidebarMenuItem />}>
-      <SidebarMenuButton isActive={active} onClick={onSelect}>
-        <LiveMark live={session.live} t={t} />
-        <span className={cn("min-w-0 flex-1 truncate", session.live === "unread" && "font-medium")}>{title}</span>
-        {session.channel ? (
-          <>
-            <NavIcon icon={KubaiMessageCircleIcon} box={14} className="text-muted-foreground" />
-            <span className="sr-only">{t.channel}</span>
-          </>
-        ) : null}
-        {session.scheduled ? (
-          <>
-            <NavIcon icon={CalendarClockIcon} box={14} className="text-muted-foreground" />
-            <span className="sr-only">{t.scheduled}</span>
-          </>
-        ) : null}
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-          {session.time[lang]}
-        </span>
-      </SidebarMenuButton>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} />}>
-          <NavIcon icon={MoreHorizontalIcon} />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="right" align="start">
-          <DropdownMenuItem onClick={onPin}>
-            {pinned ? <NavIcon icon={PinOffIcon} /> : <NavIcon icon={PinIcon} />}
-            {pinned ? t.unpin : t.pin}
-          </DropdownMenuItem>
-          <DropdownMenuItem>
-            <NavIcon icon={PencilIcon} />
-            {t.rename}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={onRemove}>
-            <NavIcon icon={ArchiveIcon} />
-            {t.archive}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={onRemove}>
-            <NavIcon icon={TrashIcon} />
-            {t.delete}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </MotionItem>
-  )
+function useCopy() {
+  const lang = useKitLocale() === "zh" ? "zh" : "en"
+  return { lang, t: copy[lang] } as const
 }
 
 export default function SessionList() {
-  const lang = useKitLocale() === "zh" ? "zh" : "en"
-  const t = copy[lang]
-  const [active, setActive] = React.useState<string | null>(null)
-  const [query, setQuery] = React.useState("")
-  const [list, setList] = React.useState(sessions)
-  // Rows that appear or go because of what the person typed change at once; only the list's own
-  // changes (new, archived, pinned) move.
-  const [typing, setTyping] = React.useState(false)
+  const { lang, t } = useCopy()
+  const [chats, setChats] = React.useState<Chat[]>(sessionList)
+  const [pinned, setPinned] = React.useState<string[]>([sessions.releaseChecklist.id])
+  const [open, setOpen] = React.useState<string>(sessions.uploadTest.id)
+  const [groupBy, setGroupBy] = React.useState<GroupBy>("workspace")
+  // Null while the search field is closed.
+  const [query, setQuery] = React.useState<string | null>(null)
+  const [deleting, setDeleting] = React.useState<Chat | null>(null)
   const created = React.useRef(0)
-  const q = query.trim().toLowerCase()
-  const groups = list
-    .map((g) => ({ ...g, items: g.items.filter((s) => !q || s.title[lang].toLowerCase().includes(q)) }))
-    .filter((g) => g.items.length > 0)
-  const current = list.flatMap((g) => g.items).find((s) => s.id === active)
+  const current = chats.find((chat) => chat.id === open)
 
-  const remove = (id: string) => {
-    setTyping(false)
-    drop(id)
-  }
-  const drop = (id: string) => setList((l) => l.map((g) => ({ ...g, items: g.items.filter((s) => s.id !== id) })))
-  // Pinning moves a session to the end of Pinned; unpinning puts it at the top of Today.
-  const togglePin = (id: string) => {
-    setTyping(false)
-    setList((l) => {
-      const session = l.flatMap((g) => g.items).find((s) => s.id === id)
-      if (!session) return l
-      const pinned = l.find((g) => g.group === "pinned")?.items.some((s) => s.id === id)
-      return l.map((g) => {
-        const items = g.items.filter((s) => s.id !== id)
-        if (g.group === "pinned" && !pinned) return { ...g, items: [...items, session] }
-        if (g.group === "today" && pinned) return { ...g, items: [session, ...items] }
-        return { ...g, items }
-      })
-    })
-  }
-  const create = () => {
-    setTyping(false)
+  const q = (query ?? "").trim().toLowerCase()
+  const found = chats.filter((chat) => chat.title[lang].toLowerCase().includes(q))
+  const groups =
+    groupBy === "workspace"
+      ? projects.map((name) => ({ id: name, name, chats: found.filter((chat) => chat.project === name) }))
+      : (["day", "month"] as const).map((id) => ({
+          id,
+          name: t.times[id],
+          chats: found.filter((chat) => (!chat.when || sessionDay(chat as Session) === "today") === (id === "day")),
+        }))
+
+  function create() {
     const id = `new-${created.current++}`
-    const now = new Date()
-    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
-    setList((l) =>
-      l.map((g) =>
-        g.group === "today"
-          ? { ...g, items: [{ id, title: { en: "New chat", zh: "新对话" }, time: { en: time, zh: time } }, ...g.items] }
-          : g
-      )
-    )
-    setActive(id)
+    setChats([{ id, title: { en: "New chat", zh: "新对话" }, project: current?.project ?? projects[0] }, ...chats])
+    setOpen(id)
+  }
+
+  /** What a chat's menu does. */
+  function act(chat: Chat, action: ActionId) {
+    if (action === "pin") setPinned(pinned.includes(chat.id) ? pinned.filter((id) => id !== chat.id) : [...pinned, chat.id])
+    if (action === "copyId") void navigator.clipboard?.writeText(chat.id)
+    if (action === "archive") setChats(chats.filter((c) => c.id !== chat.id))
+    if (action === "delete") setDeleting(chat)
   }
 
   return (
-    <SidebarProvider className="min-h-svh" style={{ "--sidebar-width": "19rem" } as React.CSSProperties}>
+    <SidebarProvider className="min-h-svh" style={{ "--sidebar-width": "20rem" } as React.CSSProperties}>
       <Sidebar collapsible="none" className="h-svh border-e max-md:w-full">
-        <SidebarHeader className="gap-2">
-          <div className="flex items-center justify-between gap-2 ps-2">
-            <h1 className="text-sm font-semibold">{t.title}</h1>
-            <Tooltip>
-              <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.newSession} onClick={create} />}>
-                <NavIcon icon={KubaiSquarePenIcon} />
-              </TooltipTrigger>
-              <TooltipContent>{t.newSession}</TooltipContent>
-            </Tooltip>
-          </div>
-          <SearchInput
-            value={query}
-            onValueChange={(value) => {
-              setTyping(true)
-              setQuery(value)
-            }}
-            placeholder={t.search}
-            aria-label={t.search}
-          />
-        </SidebarHeader>
-        <SidebarContent className="relative">
-          {groups.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t.noMatch(query.trim())}</EmptyTitle>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setTyping(true)
-                    setQuery("")
-                  }}
-                >
-                  {t.clear}
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : (
+        <SidebarContent className="pt-1">
+          <SidebarGroup className="py-0">
+            <div className="flex h-8 items-center gap-1 pt-1 text-muted-foreground">
+              {query === null ? (
+                <SidebarGroupLabel render={<h2 />} className="h-7 flex-1">
+                  {groupBy === "workspace" ? t.chats : t.recent}
+                </SidebarGroupLabel>
+              ) : (
+                <SearchInput
+                  autoFocus
+                  size="sm"
+                  className="flex-1"
+                  placeholder={t.search}
+                  aria-label={t.search}
+                  value={query}
+                  onValueChange={setQuery}
+                  onBlur={() => query === "" && setQuery(null)}
+                />
+              )}
+              <Tooltip>
+                <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label={t.newChat} onClick={create} />}>
+                  <NavIcon icon={SquarePenIcon} />
+                </TooltipTrigger>
+                <TooltipContent>{t.newChat}</TooltipContent>
+              </Tooltip>
+              <ListOptions groupBy={groupBy} onGroupBy={setGroupBy} onSearch={() => setQuery("")} />
+            </div>
+            {found.length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t.noMatch}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            ) : null}
+            {/* The groups share one `MotionListGroup`: grouped another way, a row travels to its new place. */}
             <MotionListGroup>
-              {/* The groups move too: a group label slides down as a pinned row arrives above it. */}
-              <MotionList animate={!typing}>
-              {groups.map((g) => (
-                <MotionItem key={g.group} render={<SidebarGroup />}>
-                  <SidebarGroupLabel>{t.groups[g.group]}</SidebarGroupLabel>
-                  <SidebarGroupContent>
-                    <SidebarMenu className="relative">
-                      {/* Filtering as the person types is instant: no motion on keystrokes. */}
-                      <MotionList animate={!typing}>
-                        {g.items.map((s) => (
-                          <SessionRow
-                            key={s.id}
-                            session={s}
-                            active={s.id === active}
-                            pinned={g.group === "pinned"}
-                            onSelect={() => setActive(s.id)}
-                            onPin={() => togglePin(s.id)}
-                            onRemove={() => remove(s.id)}
-                            t={t}
-                            lang={lang}
+              {groups
+                .filter((group) => group.chats.length > 0)
+                .map((group) => (
+                  <Group key={group.id} name={group.name} folder={groupBy === "workspace"}>
+                    {/* The list moves as a chat comes, goes or is pinned, and never while somebody types. */}
+                    <MotionList animate={query === null}>
+                      {[...group.chats]
+                        .sort((a, b) => Number(pinned.includes(b.id)) - Number(pinned.includes(a.id)))
+                        .map((chat) => (
+                          <ChatRow
+                            key={chat.id}
+                            chat={chat}
+                            active={chat.id === open}
+                            pinned={pinned.includes(chat.id)}
+                            onOpen={() => setOpen(chat.id)}
+                            onAct={(action) => act(chat, action)}
                           />
                         ))}
-                      </MotionList>
-                    </SidebarMenu>
-                  </SidebarGroupContent>
-                </MotionItem>
-              ))}
-              </MotionList>
+                    </MotionList>
+                  </Group>
+                ))}
             </MotionListGroup>
-          )}
+          </SidebarGroup>
         </SidebarContent>
       </Sidebar>
       <main className="flex min-w-0 flex-1 flex-col max-md:hidden">
-        {current ? (
-          <>
-            <ChatHeader>
-              <ChatHeaderContent>
-                <ChatHeaderTitle>{current.title[lang]}</ChatHeaderTitle>
-              </ChatHeaderContent>
-            </ChatHeader>
-            {/* A demo has no conversation to show: the pane holds its place as shadcn's blocks do. */}
-            <div role="status" aria-label={t.loading} className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
-              <Skeleton className="h-10 w-2/3 self-end rounded-3xl" />
-              <div className="flex flex-col gap-2">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-11/12" />
-                <Skeleton className="h-4 w-3/5" />
-              </div>
-              <Skeleton className="h-32 w-full rounded-xl" />
-            </div>
-          </>
-        ) : (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <MessageCircleIcon />
-              </EmptyMedia>
-              <EmptyTitle>{t.noneOpen}</EmptyTitle>
-              <EmptyDescription>{t.noneOpenHint}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button size="sm" onClick={create}>
-                <SquarePenIcon />
-                {t.newSession}
-              </Button>
-            </EmptyContent>
-          </Empty>
-        )}
+        <ChatHeader>
+          <ChatHeaderContent>
+            <ChatHeaderTitle>{current?.title[lang]}</ChatHeaderTitle>
+          </ChatHeaderContent>
+        </ChatHeader>
       </main>
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t.deleteAsk(deleting?.title[lang] ?? "")}
+        description={t.deleteWhat}
+        confirmLabel={t.delete}
+        variant="destructive"
+        onClose={() => setDeleting(null)}
+        onConfirm={() => {
+          setChats(chats.filter((chat) => chat !== deleting))
+          setDeleting(null)
+        }}
+      />
     </SidebarProvider>
+  )
+}
+
+/** How the list is grouped, and its search. The field takes the heading's place, so the list keeps still. */
+function ListOptions({ groupBy, onGroupBy, onSearch }: { groupBy: GroupBy; onGroupBy: (by: GroupBy) => void; onSearch: () => void }) {
+  const { t } = useCopy()
+  // Closed by the search row, the menu leaves the focus to the field that row opened.
+  const searching = React.useRef(false)
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger render={<DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={t.options} />} />}>
+          <NavIcon icon={SlidersIcon} />
+        </TooltipTrigger>
+        <TooltipContent>{t.options}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align="end"
+        className="w-52"
+        finalFocus={() => {
+          const keep = !searching.current
+          searching.current = false
+          return keep
+        }}
+      >
+        <DropdownMenuItem
+          onClick={() => {
+            searching.current = true
+            onSearch()
+          }}
+        >
+          <NavIcon icon={SearchIcon} />
+          {t.search}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>{t.groupBy}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={groupBy} onValueChange={onGroupBy}>
+            <DropdownMenuRadioItem value="workspace" closeOnClick>
+              <NavIcon icon={FolderIcon} />
+              {t.by.workspace}
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="time" closeOnClick>
+              <NavIcon icon={CalendarIcon} />
+              {t.by.time}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** A group folds by its name: a workspace has its folder in front, a stretch of time a chevron at the end. */
+function Group({ name, folder, children }: { name: string; folder: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = React.useState(true)
+  return (
+    <section aria-label={name} className="pb-0.5">
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            size="compact"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            icon={folder ? <NavIcon icon={open ? FolderOpenIcon : FolderIcon} /> : undefined}
+          >
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            {folder ? null : <NavIcon icon={open ? ChevronDownIcon : ChevronRightIcon} box={14} className="text-muted-foreground" />}
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      {open ? (
+        <SidebarMenu compact className="relative pt-0.5">
+          {children}
+        </SidebarMenu>
+      ) : null}
+    </section>
+  )
+}
+
+type ActionId = "pin" | "copyId" | "archive" | "delete"
+
+/** A chat's actions, in the menu of its "…" button and of a right click. Words only; each has its letter. */
+const actions: { id: ActionId; hotkey: string; last?: boolean }[] = [
+  { id: "pin", hotkey: "P" },
+  { id: "copyId", hotkey: "C", last: true },
+  { id: "archive", hotkey: "A" },
+  { id: "delete", hotkey: "Backspace" },
+]
+
+function ChatRow({
+  chat,
+  active,
+  pinned,
+  onOpen,
+  onAct,
+}: {
+  chat: Chat
+  active: boolean
+  pinned: boolean
+  onOpen: () => void
+  onAct: (action: ActionId) => void
+}) {
+  const { lang, t } = useCopy()
+  const mark = markOf(chat, pinned)
+  const items = (Item: typeof DropdownMenuItem | typeof ContextMenuItem, Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator) =>
+    actions.map(({ id, hotkey, last }) => (
+      <React.Fragment key={id}>
+        <Item hotkey={hotkey} variant={id === "delete" ? "destructive" : "default"} onClick={() => onAct(id)}>
+          {id === "pin" && pinned ? t.unpin : t[id]}
+        </Item>
+        {last ? <Separator /> : null}
+      </React.Fragment>
+    ))
+  return (
+    <ContextMenu>
+      <MotionItem layoutId={chat.id} render={<SidebarMenuItem />}>
+        <ContextMenuTrigger
+          render={
+            <SidebarMenuButton
+              size="compact"
+              isActive={active}
+              aria-current={active ? "page" : undefined}
+              icon={null}
+              onClick={onOpen}
+              className="max-md:pe-8 md:pe-1 pointer-coarse:pe-10"
+            />
+          }
+        >
+          <span className={cn("min-w-0 flex-1 truncate", chat.unread ? "font-semibold" : !active && "text-sidebar-foreground/80")}>
+            {chat.title[lang]}
+          </span>
+          {mark ? <Mark mark={mark} /> : null}
+        </ContextMenuTrigger>
+        {/* The button stands before the mark, in room the title leaves free. On a phone it is always there, after it. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} className={mark && "md:end-8 pointer-coarse:end-0"} />}>
+            <NavIcon icon={MoreHorizontalIcon} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" className="w-48">
+            {items(DropdownMenuItem, DropdownMenuSeparator)}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </MotionItem>
+      <ContextMenuContent className="w-48">{items(ContextMenuItem, ContextMenuSeparator)}</ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+type MarkId = keyof typeof copy.en.marks
+
+/** A row has room for one mark: the most urgent thing there is to say. */
+function markOf(chat: Chat, pinned: boolean): MarkId | undefined {
+  if (chat.status === "waiting" || chat.status === "running") return chat.status
+  if (chat.unread) return "unread"
+  if (chat.scheduled) return "scheduled"
+  if (chat.channel) return "channel"
+  return pinned ? "pinned" : undefined
+}
+
+function Mark({ mark }: { mark: MarkId }) {
+  const { t } = useCopy()
+  const icon = {
+    waiting: <StatusIcon status="pending" />,
+    running: <StatusIcon status="running" />,
+    unread: <NavIcon icon={MessageSquareDotIcon} box={14} className="text-info" />,
+    scheduled: <NavIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />,
+    channel: <NavIcon icon={SendIcon} box={14} className="text-muted-foreground" />,
+    pinned: <NavIcon icon={PinIcon} box={14} className="text-muted-foreground" />,
+  }[mark]
+  return (
+    <span role="img" aria-label={t.marks[mark]} className="ms-2 flex w-5 shrink-0 justify-center md:pointer-fine:ms-8">
+      {icon}
+    </span>
   )
 }

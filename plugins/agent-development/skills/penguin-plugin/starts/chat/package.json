@@ -1,0 +1,43 @@
+{
+  "name": "chat",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.01.01.1",
+    "appCenter": {
+      "title": "Writing help",
+      "titleZh": "写作助手",
+      "icon": "pen-line"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "penguin#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "penguin#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "chat.main",
+              "key": "main",
+              "title": "Writing help",
+              "titleZh": "写作助手",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html",
+                  "titleRow": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

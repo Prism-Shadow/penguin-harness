@@ -58,7 +58,7 @@ export function InsetGroupDemo() {
             <BotIcon />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle id="general-model">Show the model on replies</ItemTitle>
+            <ItemTitle id="general-model">Show the model</ItemTitle>
             <ItemDescription>Each reply names the model that wrote it.</ItemDescription>
           </ItemContent>
           <ItemActions>

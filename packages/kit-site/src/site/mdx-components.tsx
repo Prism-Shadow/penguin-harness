@@ -8,6 +8,7 @@ import { DesignIndex } from "./design-index"
 import { FullRules } from "./full-rules"
 import { Glossary } from "./glossary-view"
 import { PlaybackSpeed, SpringCurves, SpringRace } from "./motion-viz"
+import { SizesNote } from "./sizes"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
 import { Anatomy, Do, DoDont, Dont, Guidelines, Hero, PatternCode } from "./pattern-template"
@@ -185,6 +186,7 @@ export const mdxComponents = {
   SpringCurves,
   Glossary,
   SpringRace,
+  SizesNote,
   h2: heading(2),
   h3: heading(3),
   pre: Pre,

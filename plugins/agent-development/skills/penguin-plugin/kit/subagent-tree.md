@@ -89,7 +89,7 @@ export function SubagentTreeTasks() {
                 <AgentAvatar id="agent_researcher" size="sm" />
               </SubagentChipAvatar>
               <SubagentChipName>Researcher</SubagentChipName>
-              <SubagentChipDescription>Find where the tide tables come from</SubagentChipDescription>
+              <SubagentChipDescription className="max-sm:hidden">Find the tide tables</SubagentChipDescription>
               <SubagentTreeMeta>1m 4s</SubagentTreeMeta>
             </SubagentTreeRow>
           </SubagentTreeItem>
