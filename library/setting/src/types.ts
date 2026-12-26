@@ -547,11 +547,11 @@ export interface ServerSettingsUpdateRequest {
   /** Agent API switch; see `ServerSettings.agentApiEnabled`. */
   agentApiEnabled?: boolean;
   /**
-   * New proxy address. Accepted forms: any proxy URL undici's dispatcher takes —
-   * `http://`, `https://`, `socks5://` / `socks://`, credentials allowed — or bare
-   * `host[:port]` (normalized to `http://…`; only normalized values are stored, and the
-   * response echoes the stored form). Empty/whitespace-only or null clears the address
-   * (follow the environment variables); anything else is 400 `invalid_proxy_url`.
+   * New proxy address. Accepted forms: any explicit proxy URL undici's dispatcher takes —
+   * `http://`, `https://`, `socks5://` / `socks://`, credentials allowed (only normalized
+   * values are stored, and the response echoes the stored form). Empty/whitespace-only or
+   * null clears the address (follow the environment variables); anything else is 400
+   * `invalid_proxy_url`.
    */
   proxyUrl?: string | null;
   /**

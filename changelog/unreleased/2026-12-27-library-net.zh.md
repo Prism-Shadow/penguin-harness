@@ -12,7 +12,7 @@
 ## 细节
 
 - 新增仅依赖 `@prismshadow/penguin-core` 与 `undici` 的 `library/net`，提供 `./no-proxy`、`./proxy`、`./fetch-error`、`./proxy-probe` 子路径及根入口导出。
-- 将 `Proxy` 与 `ProxySettings` 从 `library/http/src/host-ports.ts` 和 `packages/server/src/net/proxy.ts` 迁入 `library/net/src/proxy.ts`，保持 `packages/server/src/ifaces.json` 中 `Proxy` DI 接口身份不变。
+- 将 `Proxy` 与 `ProxySettings` 从 `library/http/src/host-ports.ts` 和 `packages/server/src/net/proxy.ts` 迁入 `library/net/src/proxy.ts`，保持 `packages/server/src/ifaces.json` 中 `Proxy` DI 接口身份不变，并将 `normalizeProxyUrl` 简化为仅接受由 `URL.parse` 解析且经 undici 校验的完整 `scheme://…` 代理 URL（移除无协议的裸 `host[:port]` 简写）。
 - 将 `LOOPBACK_NO_PROXY`、`LOCAL_NETWORKS`、`mergedNoProxy`、`agentNoProxy` 与 `isLocalDestination` 迁入 `library/net/src/no-proxy.ts`（保留孤立 `*` 通配符），并将 `library/platform/src/agent-env.ts` 收敛为仅保留 `cliShimDir`。
 - 将 `packages/server/src/net/fetch-error.ts` 与 `library/plugin/src/fetch-error.ts` 中重复的 `fetchFailureText` 合并到 `library/net/src/fetch-error.ts`，统一 `AggregateError` 与 `cause` 链遍历。
 - 将模型厂商连通性探测从 `packages/server/src/services/proxy-probe.ts` 迁入 `library/net/src/proxy-probe.ts`，深冻结 `PROXY_PROBE_TARGETS`、在 `probeProxyReachability` 与 `probeProxyReachabilityOf` 中强制校验白名单并启用 `redirect: "manual"`，同时在 `library/setting/src/types.ts` 中重导出其 DTO 类型。

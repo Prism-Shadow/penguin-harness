@@ -132,40 +132,22 @@ export abstract class Proxy {
 }
 
 /**
- * Normalizes a proxy address to its canonical URL, or `null` when it is not acceptable.
- * Accepted forms: any proxy URL undici's dispatcher takes — `http://`, `https://` and
- * the `socks5://` / `socks://` schemes, credentials included — plus the bare
- * `host[:port]` / `host` shorthand (normalized to `http://…`). Beyond URL-parseability
- * the gate is acceptance by undici itself rather than a scheme list duplicated here:
- * `buildProxyDispatcher` constructs a `ProxyAgent` from the stored value at every startup,
- * and undici throws synchronously on schemes it cannot speak (`socks4`, `ftp`, …) —
- * persisting such a value would keep the server from booting again.
+ * Normalizes an explicit proxy URL to its canonical form, or `null` when it is not acceptable.
+ * Accepted forms: any `scheme://…` proxy URL undici's dispatcher takes (`http://`, `https://`,
+ * `socks5://`, `socks://`, credentials included). Beyond WHATWG `URL.parse`, the gate is
+ * acceptance by undici itself rather than a scheme list duplicated here: `buildProxyDispatcher`
+ * constructs a `ProxyAgent` from the stored value at every startup, and undici throws
+ * synchronously on schemes it cannot speak (`socks4`, `ftp`, …) — persisting such a value would
+ * keep the server from booting again.
  */
 export function normalizeProxyUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
-  // Explicit URLs must carry `://` so bare `host:port` shorthands like `http:8080` are not
-  // misparsed by WHATWG URL as `http://0.0.31.144`, and malformed single-slash forms like
-  // `https:/proxy.example` are rejected rather than rewritten.
-  let url: URL | null = null;
-  const direct = URL.parse(trimmed);
-  if (direct !== null && trimmed.toLowerCase().startsWith(`${direct.protocol}//`)) {
-    url = direct;
-  } else if (!trimmed.includes("/")) {
-    const shorthand = URL.parse(`http://${trimmed}`);
-    if (
-      shorthand !== null &&
-      shorthand.hostname !== "" &&
-      shorthand.pathname === "/" &&
-      shorthand.search === "" &&
-      shorthand.hash === "" &&
-      shorthand.username === "" &&
-      shorthand.password === ""
-    ) {
-      url = shorthand;
-    }
-  }
+  const url = URL.parse(trimmed);
   if (url === null || url.hostname === "") return null;
+  // Require standard `scheme://` authority syntax so WHATWG quirks like `http:8080`,
+  // `https:/host`, or backslash variants are not silently rewritten into a different target.
+  if (!trimmed.toLowerCase().startsWith(`${url.protocol}//`)) return null;
   // href is the canonical form (lowercased scheme, default ports dropped) that — unlike
   // origin, which drops credentials and reads "null" for non-special schemes like
   // socks — keeps the whole address intact; only the parser's bare trailing "/" (its normal

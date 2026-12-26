@@ -221,7 +221,7 @@ describe("admin server settings", () => {
     expect(noop.status).toBe(200);
     expect(((await noop.json()) as ServerSettingsResponse).settings.proxyForApp).toBe(false);
     // Address only: the switches keep their values…
-    await put({ proxyUrl: "proxy.corp.example:8080" });
+    await put({ proxyUrl: "http://proxy.corp.example:8080" });
     expect(await getSettings()).toMatchObject({
       proxyForApp: false,
       proxyForAgent: false,
@@ -251,8 +251,7 @@ describe("admin server settings", () => {
   });
 
   it("stores and echoes the proxy address in its normalized form", async () => {
-    // Bare host[:port] shorthand is read as http://; the unit suite covers the rest of the forms.
-    const res = await put({ proxyUrl: "  proxy.corp.example:8080 " });
+    const res = await put({ proxyUrl: "  HTTP://PROXY.CORP.EXAMPLE:8080/ " });
     expect(res.status).toBe(200);
     expect(((await res.json()) as ServerSettingsResponse).settings.proxyUrl).toBe(
       "http://proxy.corp.example:8080",
@@ -264,7 +263,12 @@ describe("admin server settings", () => {
     await put({ proxyUrl: "http://proxy.corp.example:8080" });
     // The normalizer is an injected port, so what "bad" means here is whatever it refuses:
     // the route's contract is never storing an un-normalized value.
-    for (const bad of ["socks4://proxy.corp.example:1080", "not a proxy", 42]) {
+    for (const bad of [
+      "proxy.corp.example:8080",
+      "socks4://proxy.corp.example:1080",
+      "not a proxy",
+      42,
+    ]) {
       const res = await put({ proxyUrl: bad });
       expect(res.status, String(bad)).toBe(400);
       expect(await errorCode(res)).toBe("invalid_proxy_url");

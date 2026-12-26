@@ -10,7 +10,7 @@
  * and Reset puts the stored address back. Both switches act on the SAVED address, so while the
  * address has unsaved edits they are disabled with a hint to save it first — a flip must never
  * leave the user unsure which address it applied to. The server validates and normalizes the
- * address (bare "host:port" is stored as "http://host:port"); a rejected address renders inline
+ * address (explicit `http(s)://…` or `socks5://…` URL); a rejected address renders inline
  * under the input, writes nothing, and the edit stays. Every write takes effect without a
  * restart.
  *

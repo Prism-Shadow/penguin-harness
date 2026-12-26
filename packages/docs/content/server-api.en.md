@@ -186,7 +186,7 @@ The proxy settings are two independent switches that share one optional explicit
 `proxyUrl` is the shared explicit address. It defaults to `null`, which means following the environment variables. PUT validates it as follows:
 
 - The value is trimmed, and an empty value or `null` clears the address.
-- Accepted values are the proxy URLs undici's dispatcher takes (`http://`, `https://`, and the experimental `socks5://` / `socks://`, with credentials allowed), plus a bare `host[:port]`, which is normalized to `http://host[:port]`. Only the normalized value is stored, and the response echoes it.
+- Accepted values are explicit proxy URLs undici's dispatcher takes (`http://`, `https://`, and the experimental `socks5://` / `socks://`, with credentials allowed). Only the normalized value is stored, and the response echoes it.
 - Anything else, whether unparseable or a scheme undici refuses such as `socks4://`, returns `400` with code `invalid_proxy_url`, and the rejected PUT writes nothing.
 
 In every on-state, the effective `NO_PROXY` includes `localhost,127.0.0.1,::1`, so loopback traffic is never proxied.

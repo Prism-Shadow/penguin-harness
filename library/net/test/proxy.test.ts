@@ -80,12 +80,11 @@ describe("normalizeProxyUrl", () => {
     expect(normalizeProxyUrl("http://proxy.corp.example")).toBe("http://proxy.corp.example");
   });
 
-  it("normalizes the bare host[:port] shorthand to http://", () => {
-    expect(normalizeProxyUrl("proxy.corp.example:8080")).toBe("http://proxy.corp.example:8080");
-    expect(normalizeProxyUrl("proxy.corp.example")).toBe("http://proxy.corp.example");
-    expect(normalizeProxyUrl("127.0.0.1:7890")).toBe("http://127.0.0.1:7890");
-    // A bare host whose name matches a URL scheme still takes the http:// shorthand.
-    expect(normalizeProxyUrl("http:8080")).toBe("http://http:8080");
+  it("rejects schemeless bare host[:port] inputs", () => {
+    expect(normalizeProxyUrl("proxy.corp.example:8080")).toBeNull();
+    expect(normalizeProxyUrl("proxy.corp.example")).toBeNull();
+    expect(normalizeProxyUrl("127.0.0.1:7890")).toBeNull();
+    expect(normalizeProxyUrl("http:8080")).toBeNull();
   });
 
   it("canonicalizes case, surrounding whitespace, trailing slash, and default ports", () => {

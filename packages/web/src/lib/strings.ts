@@ -7463,7 +7463,7 @@ export const zh = {
       already_compacted: "刚刚压缩过，之后还没有新的对话，无需重复压缩。",
       version_conflict: "快照版本不高于当前版本。",
       invalid_title: "标题无效。",
-      invalid_proxy_url: "代理地址无效：应为 http(s):// 或 socks5:// 代理 URL，或 主机[:端口]。",
+      invalid_proxy_url: "代理地址无效：应为 http(s):// 或 socks5:// 代理 URL。",
       invalid_resource_limit: "请填写大于零的整数。",
       invalid_attachment_limit: "上传限制无效：请填写允许范围内的整数 MB，且合计不低于单个上限。",
       invalid_trace: "该文件不是有效的 Trace 文件。",
