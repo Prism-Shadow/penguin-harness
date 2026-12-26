@@ -23,7 +23,7 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { TLSSocket } from "node:tls";
 import { format } from "node:url";
-import type { AuthVerifier, SessionVia } from "@prismshadow/penguin-library-auth";
+import type { Authenticator, SessionVia } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { parseCookieHeader, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 import { acceptsOrigin, sameOriginSite } from "@prismshadow/penguin-library-http/public-origin";
@@ -61,8 +61,8 @@ export interface UpgradeEndpoint {
 }
 
 export interface UpgradeDispatchDeps {
-  /** The narrow verification face (library/auth): a `user` endpoint's handshake checks the cookie through it. */
-  auth: AuthVerifier;
+  /** Authentication orchestrator (library/auth): a `user` endpoint's handshake checks cookies through it. */
+  authenticator: Authenticator;
   rule: OriginRule;
   log(line: string): void;
 }
@@ -126,12 +126,10 @@ function signedIn(
   } catch {
     return forbidden;
   }
-  const authed =
-    sessionCookies(parseCookieHeader(request.headers.cookie), target)
-      .map(({ token }) => deps.auth.authenticateWithMeta(token))
-      .find((a) => a !== null) ?? null;
-  if (authed === null) return { status: 401, text: "Unauthorized" };
-  return { caller: { user: authed.user, sessionVia: authed.via } };
+  const cookies = sessionCookies(parseCookieHeader(request.headers.cookie), target);
+  const verified = deps.authenticator.verifyRequest({ cookies });
+  if (verified === null) return { status: 401, text: "Unauthorized" };
+  return { caller: { user: verified.user, sessionVia: verified.via } };
 }
 
 function refuse(socket: Duplex, status: number, text: string): void {

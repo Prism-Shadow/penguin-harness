@@ -298,7 +298,7 @@ describe("local API token", () => {
           ? t.app
           : new Hono()
               .onError(handleError)
-              .use("*", authMiddleware(t.deps.authService, false))
+              .use("*", authMiddleware(t.deps.authenticator, false))
               .route("/api/remote", remoteRoutes({ authService: t.deps.authService }));
       const refused = await apiClient(app, cookie).post("/api/remote/session", {});
       expect(refused.status).toBe(403);

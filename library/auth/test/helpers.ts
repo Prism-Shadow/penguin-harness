@@ -30,7 +30,7 @@ export async function removeTempRoot(root: string): Promise<void> {
 export function desktopLoginCookie(db: DatabaseSync, now: Date = new Date()): string {
   const { token } = wire(AuthSessionsRepo, { db }).issue({
     userId: ADMIN_USER_ID,
-    via: "desktop",
+    amr: ["desktop"],
     now,
     ttlMs: 30 * 24 * 60 * 60 * 1000,
   });

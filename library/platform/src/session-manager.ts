@@ -205,7 +205,7 @@ import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
-import type { StartupHooks } from "./startup-hooks.js";
+import type { AppInitializers } from "./app-initializers.js";
 
 /**
  * 409 for when there's nothing to compact: give the specific reason rather than a
@@ -4790,7 +4790,7 @@ export class SessionsModule {
   @Use() private readonly state!: AgentState;
   @Use() private readonly recorder!: UsageRecording;
   @Use() private readonly errors!: Errors;
-  @Use() private readonly startupHooks!: StartupHooks;
+  @Use() private readonly appInitializers!: AppInitializers;
   @Use() private readonly modelScopeAuth!: ModelScopeAuth;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly traceIndex!: TraceIndex;
@@ -5012,18 +5012,14 @@ export class SessionsModule {
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
     };
     // Startup adoption sweep: fold Trace-only Sessions into the index, over the App's startup
-    // slot (the boot runs it once the whole tree is up). Fire-and-forget — a
+    // initializers (the boot runs it once the whole tree is up). Fire-and-forget — a
     // broken trace shard must not block the boot.
-    const startupHooks = this.startupHooks;
-    startupHooks.onStart(
-      "sessions.adopt-traces",
-      () => {
-        void sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
-          errors.record({ source: "process", err, code: "trace_adoption_failed" });
-        });
-      },
-      { priority: 400 },
-    );
+    const appInitializers = this.appInitializers;
+    appInitializers.onReady("sessions.adopt-traces", () => {
+      void sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
+        errors.record({ source: "process", err, code: "trace_adoption_failed" });
+      });
+    });
   }
 
   /**

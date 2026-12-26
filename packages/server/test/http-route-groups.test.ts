@@ -3,12 +3,6 @@
  * web contribution's data may not overwrite (http/routes/contributions.ts). Both modules are
  * wired by hand: the point is the assembly, not the tree around it.
  *
- * The auth stub here is the whole story of the narrow face (library/auth AuthVerifier): the
- * four members the gates ask for are all the HTTP core needs — a fat Auth is nowhere in sight.
- * The error sink and the access probe arrive as contributions too, so the same harness proves
- * the slot inversion: an error is recorded attributed through them, and answered — though not
- * recorded — with no sink at all.
- *
  * - Given a token-only group, missing or wrong Bearer credentials are refused.
  * - Given nested protected groups, one valid Bearer authenticates the request once.
  * - Given a Remote cookie already authenticated by an outer user group, a nested token-only
@@ -19,9 +13,9 @@ import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { AuthVerifier, UserFinder } from "@prismshadow/penguin-library-auth";
+import type { Authenticator, Authorizer } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { HttpModule, HttpErrorSink } from "../src/http/app.js";
+import { HttpModule, type HttpErrorSink } from "../src/http/app.js";
 import { HttpError, handleError } from "@prismshadow/penguin-library-http/errors";
 import { hmrRoutes } from "../src/hmr/routes.js";
 import { healthRoutes } from "../src/http/routes/health.js";
@@ -42,15 +36,36 @@ const USER: UserRow = {
   createdAt: "",
 };
 
-/** The minimal verification face: exactly what the HTTP core's gates ask of auth. */
-function verifierStub(asks: { apiTokens: string[]; cookies: string[] }): AuthVerifier {
+function authenticatorStub(
+  asks: { apiTokens: string[]; cookies: string[]; tokenUsers?: Record<string, UserRow> },
+  onBearer?: () => void,
+): Authenticator {
   return {
-    sessionTtlMs: 1000,
-    authenticateApiToken: (token: string) =>
-      asks.apiTokens.includes(token) ? { user: USER, via: "token" } : null,
-    authenticateWithMeta: (token: string) =>
-      asks.cookies.includes(token) ? { user: USER, via: "remote", renewed: false } : null,
-    sessionIsLive: (token: string) => asks.cookies.includes(token),
+    verifyRequest: (creds) => {
+      if (creds.bearer !== undefined && creds.bearer !== null) {
+        onBearer?.();
+        const user =
+          asks.tokenUsers?.[creds.bearer] ?? (asks.apiTokens.includes(creds.bearer) ? USER : null);
+        return user !== null
+          ? {
+              user,
+              context: { principalId: user.userId, isAdmin: user.isAdmin, amr: ["token"] },
+              via: "token",
+            }
+          : null;
+      }
+      if (creds.apiTokenOnly) return null;
+      const hit = creds.cookies?.some((c) => asks.cookies.includes(c.token));
+      return hit
+        ? {
+            user: USER,
+            context: { principalId: USER.userId, isAdmin: false, amr: ["remote"] },
+            via: "remote",
+          }
+        : null;
+    },
+    authenticate: () => Promise.reject(new Error("unused")),
+    logout: () => {},
   };
 }
 
@@ -73,11 +88,13 @@ function group({ only, ...g }: Group): Contributed {
   return { id, from: "test", data, code: app };
 }
 
-/** The same shape, but its handler throws: the core's onError is what answers it. */
-function throwingGroup({ only, ...g }: Group): Contributed {
+function throwingGroup(
+  { only, ...g }: Group,
+  makeError: () => Error = () => new Error("broken group"),
+): Contributed {
   const app = new Hono<AppEnv>();
   app.all(only ?? "*", () => {
-    throw new Error("broken group");
+    throw makeError();
   });
   const { id, ...data } = g;
   return { id, from: "test", data, code: app };
@@ -85,7 +102,11 @@ function throwingGroup({ only, ...g }: Group): Contributed {
 
 function assemble(
   groups: Group[],
-  extra: { contributions?: ClassCtx["contributions"]; userFinder?: UserFinder } = {},
+  extra: {
+    contributions?: ClassCtx["contributions"];
+    authenticator?: Authenticator;
+    settings?: { getAttachmentLimitsMb(): { attachmentMaxMb: number; attachmentTotalMb: number } };
+  } = {},
 ): {
   fetch(path: string, token?: string, cookie?: string): Promise<Response>;
   authentications(): number;
@@ -94,19 +115,16 @@ function assemble(
   const http = wire(HttpModule, {
     config: { trustProxy: false },
     log: { line: () => {} },
-    auth: {
-      ...verifierStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }),
-      authenticateApiToken: (token: string) => {
+    authenticator:
+      extra.authenticator ??
+      authenticatorStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }, () => {
         authentications += 1;
-        return token === TOKEN ? { user: USER, via: "token" } : null;
-      },
-    },
-    userFinder: extra.userFinder ?? { findById: () => null },
+      }),
+    users: { findById: (id: string) => (id === USER.userId ? USER : null) } as never,
   });
   http.setup({
     contributions: {
       routes: groups.map(group),
-      // The first contributions in: the sink records (attributed through the probe).
       errorSink: [{ id: "test.errorSink", from: "test", data: {}, code: { record: () => {} } }],
       accessProbe: [{ id: "test.accessProbe", from: "test", data: {}, code: {} }],
       ...extra.contributions,
@@ -230,7 +248,6 @@ describe("a web contribution", () => {
 });
 
 describe("the HTTP core's error sink", () => {
-  /** A group that always throws: its handler fails, so the core's onError answers it. */
   const failing: Group = {
     id: "broken",
     prefix: "/api/broken",
@@ -239,11 +256,25 @@ describe("the HTTP core's error sink", () => {
     only: "/:projectId",
   };
 
-  it("records a failed request through the contribution, attributed through the probe", async () => {
+  it("attributes concurrent multi-project failures to each owner without cross-request leakage", async () => {
+    const USER_B: UserRow = { ...USER, userId: "u2" };
+    const TOKEN_B = "token-b";
     const recorded: Array<{ source: string; err: unknown; ctx?: { projectId?: string } }> = [];
+    const { id, ...data } = failing;
+    const g = new Hono<AppEnv>();
+    g.all("/:projectId", async (c) => {
+      const pid = c.req.param("projectId");
+      await new Promise((r) => setTimeout(r, pid === "p1" ? 15 : 5));
+      throw new Error(`boom:${pid}:${c.var.user.userId}`);
+    });
     const app = assemble([], {
+      authenticator: authenticatorStub({
+        apiTokens: [],
+        cookies: [],
+        tokenUsers: { [TOKEN]: USER, [TOKEN_B]: USER_B },
+      }),
       contributions: {
-        routes: [throwingGroup(failing)],
+        routes: [{ id, from: "test", data, code: g }],
         errorSink: [
           {
             id: "test.errorSink",
@@ -254,59 +285,43 @@ describe("the HTTP core's error sink", () => {
             } satisfies HttpErrorSink,
           },
         ],
-        // A probe that says the URL's :projectId is accessible, so attribution answers it.
         accessProbe: [
           {
             id: "test.accessProbe",
             from: "test",
             data: {},
-            code: { canAccess: (userId: string, projectId: string) => projectId === "p1" },
+            code: {
+              canAccess: (userId: string, projectId: string) =>
+                (userId === "u1" && projectId === "p1") || (userId === "u2" && projectId === "p2"),
+            },
           },
         ],
       },
     });
 
-    const res = await app.fetch("/api/broken/p1", TOKEN);
-    expect(res.status).toBe(500);
-    expect(recorded).toHaveLength(1);
-    expect(recorded[0]).toMatchObject({ source: "http", ctx: { projectId: "p1" } });
+    const [resA, resB, resDenied] = await Promise.all([
+      app.fetch("/api/broken/p1", TOKEN),
+      app.fetch("/api/broken/p2", TOKEN_B),
+      app.fetch("/api/broken/p2", TOKEN),
+    ]);
+    expect([resA.status, resB.status, resDenied.status]).toEqual([500, 500, 500]);
+    expect(recorded).toHaveLength(3);
+    const byMsg = (msg: string) =>
+      recorded.filter((r) => r.err instanceof Error && r.err.message === msg);
+    expect(byMsg("boom:p1:u1").map((r) => r.ctx)).toEqual([{ projectId: "p1" }]);
+    expect(byMsg("boom:p2:u2").map((r) => r.ctx)).toEqual([{ projectId: "p2" }]);
+    expect(byMsg("boom:p2:u1").map((r) => r.ctx)).toEqual([undefined]);
   });
 
-  it("answers a failed request though it records nothing, when no sink is contributed", async () => {
-    const http = wire(HttpModule, {
-      config: { trustProxy: false },
-      log: { line: () => {} },
-      // The gate must pass (the admin's token): the failure this case cares about is the
-      // handler's, answered with no sink contributed — not the gate's own refusal.
-      auth: verifierStub({ apiTokens: [TOKEN], cookies: [] }),
-      userFinder: { findById: () => null },
+  it("answers a failed request without a sink and preserves the handler's error if sink or probe throws", async () => {
+    const noSink = assemble([], {
+      contributions: { routes: [throwingGroup(failing)], errorSink: [], accessProbe: [] },
     });
-    http.setup({
-      contributions: { routes: [throwingGroup(failing)] },
-    } as unknown as ClassCtx);
+    expect((await noSink.fetch("/api/broken/p1", TOKEN)).status).toBe(500);
 
-    const res = await http.http.fetch(
-      new Request("http://localhost/api/broken/p1", {
-        headers: { authorization: `Bearer ${TOKEN}` },
-      }),
-    );
-    expect(res.status).toBe(500);
-  });
-
-  it("answers the handler's error, not the sink's failure, when the sink is broken", async () => {
-    // The group throws an HttpError, whose public message handleError maps through: the
-    // assertion reads it back, proving the handler's error answered, not the sink's own.
-    const { id, ...data } = failing;
-    const broken: Contributed = (() => {
-      const g = new Hono<AppEnv>();
-      g.all(failing.only ?? "*", () => {
-        throw new HttpError(500, "internal", "broken group");
-      });
-      return { id, from: "test", data, code: g };
-    })();
-    const app = assemble([], {
+    const brokenSink = assemble([], {
       contributions: {
-        routes: [broken],
+        routes: [throwingGroup(failing, () => new HttpError(500, "internal", "broken group"))],
         errorSink: [
           {
             id: "test.errorSink",
@@ -319,8 +334,6 @@ describe("the HTTP core's error sink", () => {
             } satisfies HttpErrorSink,
           },
         ],
-        // The probe runs inside the same guarded block as the sink: a broken probe (throwing
-        // during attribution) must not take over the response either.
         accessProbe: [
           {
             id: "test.accessProbe",
@@ -335,48 +348,18 @@ describe("the HTTP core's error sink", () => {
         ],
       },
     });
-
-    // The handler's own error answers, mapped through handleError; a sink or probe failure
-    // inside onError must never replace it with something else, nor leave the response
-    // unsettled — and the message on the wire is the handler's, not the sink's.
-    const res = await app.fetch("/api/broken/p1", TOKEN);
+    const res = await brokenSink.fetch("/api/broken/p1", TOKEN);
     expect(res.status).toBe(500);
-    const body = (await res.json()) as { error: { message: string } };
-    expect(body.error.message).toBe("broken group");
+    expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
+      "broken group",
+    );
   });
 });
 
 describe("the health route", () => {
-  it("answers ok with no credential at all", async () => {
-    const app = healthRoutes();
-    const res = await app.request("http://localhost/");
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
-  });
-
-  it("answers through the assembled core, whose body cap reads the settings store first", async () => {
-    // The cap middleware derives the limit from the settings store per request; the probe
-    // must not depend on that read being healthy.
-    const app = assemble([
-      { id: "health", prefix: "/api/health", auth: "none", order: 4, only: "/" },
-    ]);
-    const res = await app.fetch("/api/health");
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ group: "health", user: "anonymous" });
-  });
-
-  it("still answers when the settings store is broken", async () => {
-    // The liveness probe is the one endpoint that must work while the server is unhealthy —
-    // here, with the store the cap middleware derives its limit from throwing.
-    const http = wire(HttpModule, {
-      config: { trustProxy: false },
-      log: { line: () => {} },
-      auth: verifierStub({ apiTokens: [], cookies: [] }),
-      userFinder: { findById: () => null },
-    });
-    http.setup({
+  it("answers ok anonymously through the assembled core even when bodyLimit throws", async () => {
+    const app = assemble([], {
       contributions: {
-        routes: [group({ id: "health", prefix: "/api/health", auth: "none", order: 4, only: "/" })],
         bodyLimit: [
           {
             id: "test.bodyLimit",
@@ -387,60 +370,52 @@ describe("the health route", () => {
             },
           },
         ],
+        routes: [
+          {
+            id: "HealthRoutes.routes",
+            from: "test",
+            data: { prefix: "/api/health", auth: "none", order: 4 },
+            code: healthRoutes(),
+          },
+        ],
       },
-    } as unknown as ClassCtx);
-
-    const res = http.http.fetch(new Request("http://localhost/api/health"));
-    await expect(res).resolves.toMatchObject({ status: 200 });
+    });
+    const res = await app.fetch("/api/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
   });
 });
 
-describe("the hot-update routes on the narrow face", () => {
-  /** The deps' shapes are the host's; only the auth face is what this file is about. */
-  const deps = () =>
-    ({
-      control: { endpoint: () => Promise.resolve(new Response("pushed")) },
-      config: { host: "127.0.0.1", trustProxy: false },
-      channels: { broadcast: () => {} },
-      resources: { register: () => () => {}, claim: () => undefined },
-    }) as unknown as Parameters<typeof hmrRoutes>[0];
-
-  /** The group's app served the way the HTTP core serves every group: errors mapped through handleError. */
-  const served = (deps: Parameters<typeof hmrRoutes>[0]) => {
+describe("the hot-update routes on Authenticator and Authorizer", () => {
+  it("allows a valid admin Bearer and rejects a wrong Bearer with 401", async () => {
+    const admin: UserRow = { ...USER, userId: "admin", isAdmin: true };
+    const authorizer: Authorizer = { check: () => ({ allowed: true }), require: () => {} };
     const app = new Hono<AppEnv>();
     app.onError(handleError);
-    app.route("/", hmrRoutes(deps));
-    return app;
-  };
-
-  it("lets the minimal AuthVerifier drive the gate: a valid Bearer is the admin's", async () => {
-    const admin: UserRow = { ...USER, userId: "admin", isAdmin: true };
-    const routes = served({
-      ...deps(),
-      auth: {
-        sessionTtlMs: 1000,
-        authenticateApiToken: (token: string) =>
-          token === TOKEN ? { user: admin, via: "token" } : null,
-        authenticateWithMeta: () => null,
-        sessionIsLive: () => false,
-      },
-    });
-    const res = await routes.request("http://localhost/assets/probe", {
+    app.route(
+      "/",
+      hmrRoutes({
+        control: { endpoint: () => Promise.resolve(new Response("pushed")) },
+        config: { host: "127.0.0.1", trustProxy: false },
+        channels: { broadcast: () => {} },
+        resources: { register: () => () => {}, claim: () => undefined },
+        authenticator: authenticatorStub({
+          apiTokens: [],
+          cookies: [],
+          tokenUsers: { [TOKEN]: admin },
+        }),
+        authorizer,
+      } as unknown as Parameters<typeof hmrRoutes>[0]),
+    );
+    const ok = await app.request("http://localhost/assets/probe", {
       method: "POST",
       headers: { authorization: `Bearer ${TOKEN}` },
     });
-    expect(res.status).toBe(200);
-  });
-
-  it("refuses a wrong credential before the endpoint runs", async () => {
-    const routes = served({
-      ...deps(),
-      auth: verifierStub({ apiTokens: [], cookies: [] }),
-    });
-    const res = await routes.request("http://localhost/assets/probe", {
+    expect(ok.status).toBe(200);
+    const denied = await app.request("http://localhost/assets/probe", {
       method: "POST",
       headers: { authorization: "Bearer nope" },
     });
-    expect(res.status).toBe(401);
+    expect(denied.status).toBe(401);
   });
 });

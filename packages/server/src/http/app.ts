@@ -35,7 +35,7 @@ import {
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
-import type { AuthVerifier, UserFinder } from "@prismshadow/penguin-library-auth";
+import type { Authenticator, Users } from "@prismshadow/penguin-library-auth";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 
 /**
@@ -126,17 +126,17 @@ export interface HttpSlots {
  * module that serves requests contributes its groups here as data (prefix, auth, order)
  * and binds the Hono app by id. Adding an endpoint is adding a line to a manifest.
  *
- * What it gates with is the narrow {@link AuthVerifier} face, and what its error handling
- * asks for — the sink a failed request is recorded to, and the Project-access probe that
- * attributes it — arrive as contributions (`HttpModule.errorSink`, `HttpModule.accessProbe`),
- * not as requirements: the HTTP core needs none of the business groups.
+ * What it gates with is the {@link Authenticator} contract, and what its error handling asks
+ * for — the sink a failed request is recorded to, and the Project-access probe that attributes
+ * it — arrive as contributions (`HttpModule.errorSink`, `HttpModule.accessProbe`), not as
+ * requirements: the HTTP core needs none of the business groups.
  */
 @Module()
 export class HttpModule {
   @Use() private readonly config!: Config;
   @Use() private readonly log!: Log;
-  @Use() private readonly auth!: AuthVerifier;
-  @Use() private readonly userFinder!: UserFinder;
+  @Use() private readonly authenticator!: Authenticator;
+  @Use() private readonly users!: Users;
   @Provide() http!: Http;
   /** Where a failed request goes (the first errorSink contribution), undefined when none. */
   private errorSink: HttpErrorSink | undefined;
@@ -167,26 +167,38 @@ export class HttpModule {
         auth: c.data.auth === "user" ? ("user" as const) : ("none" as const),
         code: c.code as WebSocketUpgrade,
       })),
-      { auth: this.auth, rule: originRule(this.config), log: (line) => this.log.line(line) },
+      {
+        authenticator: this.authenticator,
+        rule: originRule(this.config),
+        log: (line) => this.log.line(line),
+      },
     );
 
     // The HTTP surface, gated on the cookie; and the same surface once per socket user,
     // gated on that user — assembled lazily, since most users never open a socket, and kept,
     // since the one who did opens it on every page load. Hono copies a group's routes into
     // each parent it is mounted on, so mounting the groups twice shares handlers, not state.
-    const cookieGated = this.assemble(routes, authMiddleware(this.auth, this.config.trustProxy));
+    const cookieGated = this.assemble(
+      routes,
+      authMiddleware(this.authenticator, this.config.trustProxy),
+    );
     const asUser = new Map<string, Hono<AppEnv>>();
     const enteredAs = (userId: string): Hono<AppEnv> => {
       let app = asUser.get(userId);
       if (app === undefined) {
         app = this.assemble(routes, async (c, next) => {
-          const user = this.userFinder.findById(userId);
+          const user = this.users.findById(userId);
           if (user === null) throw new HttpError(401, "unauthorized", "Unknown user.");
           c.set("user", user);
-          // The handshake does not say how the cookie behind it was minted, so the most
-          // demanding kind is assumed; the routes whose answer turns on the kind never reach
-          // here, the socket declines them for HTTP (api/types.ts sessionKindPath).
+          // The socket handshake proves an interactive cookie session without forwarding a
+          // specific factor, so `amr: ["human"]` satisfies human checks while failing closed for
+          // concrete factors like "totp".
           c.set("sessionVia", "password");
+          c.set("authContext", {
+            principalId: user.userId,
+            isAdmin: user.isAdmin,
+            amr: ["human"],
+          });
           await next();
         });
         asUser.set(userId, app);
@@ -228,11 +240,12 @@ export class HttpModule {
         try {
           const projectId =
             probe !== undefined ? attributedProjectId(c, { access: probe }) : undefined;
-          sink.record({
+          const recorded = sink.record({
             source: "http",
             err,
             ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-          });
+          }) as unknown;
+          if (recorded instanceof Promise) void recorded.catch(() => {});
         } catch {
           // The failure is the sink's own; the response below stands.
         }
@@ -262,7 +275,8 @@ export class HttpModule {
     let capped: { size: number; mw: MiddlewareHandler } | null = null;
     app.use("/api/*", (c, next) => {
       // The liveness probe carries no body and must answer even while the settings store is
-      // broken — deriving the cap reads it, so the probe skips the cap entirely.
+      // broken — deriving the cap reads it, so the probe skips the cap entirely (full
+      // settings-independence also requires an updated runtime shell in src/app.ts).
       if (c.req.method === "GET" && c.req.path === "/api/health") return next();
       // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
       const size = isAgentImport(c.req.method, c.req.path)
@@ -293,7 +307,7 @@ export class HttpModule {
 
     // A group's own auth declaration applies to both HTTP and socket calls, independent of order.
     const authenticate = gate;
-    const authenticateToken = authMiddleware(this.auth, this.config.trustProxy, {
+    const authenticateToken = authMiddleware(this.authenticator, this.config.trustProxy, {
       apiTokenOnly: true,
     });
     const once: MiddlewareHandler<AppEnv> = (c, next) =>
