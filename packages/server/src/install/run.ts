@@ -1,40 +1,35 @@
 /**
- * Clean M3 manifest installer:
- * 1. Stages `@prismshadow/penguin-library-db` via `@prismshadow/penguin-library-plugin`.
- * 2. Boots the REAL PenguinHarness (`CorePlatformModule`) with `@penguinharness/onboarding`
- *    loaded through real `PluginHost`, real `AuthService` (`/api/auth/claim`), and real `HmrHost`.
- * 3. Downloads and verifies all remaining pinned packages (`library`, `web`, `plugin`, `asset`),
- *    pausing on error until the user clicks Retry in the Onboarding UI.
- * 4. Clears the temporary onboarding plugin and promotes in-place via existing `reassemble()` —
- *    keeping the exact same listener, DB, and authenticated `HttpOnly` session cookie!
+ * Manifest-driven first-launch installer driven inside the existing `boot.ts` product startup:
+ * - Never opens a second listener or `HmrHost`, never mutates `process.env`, and never touches
+ *   `HMR_TEST_PLUGINS_RESOURCE_ID`.
+ * - Validates `manifest.target` and `manifest.main` strictly against the running host.
+ * - On an incomplete Home, stages `@prismshadow/penguin-library-db` and the verified onboarding
+ *   plugin from `manifest.packages`, mounts that plugin only while `coreOnly` is active, fetches
+ *   the remaining packages with Retry support, and promotes in-place via the host's `reassemble()`.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { serve } from "@hono/node-server";
-import type http from "node:http";
-import type { AddressInfo } from "node:net";
-import { HmrHost } from "@prismshadow/penguin-hmr";
-import type { Auth } from "@prismshadow/penguin-library-auth";
-import { originRule } from "@prismshadow/penguin-library-http/public-origin";
-import { PluginHost, type LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
-import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { bootAppDeps, createApp } from "../app.js";
-import { resolveServerConfig } from "../config.js";
-import { HMR_TEST_PLUGINS_RESOURCE_ID } from "../hmr/capabilities.js";
-import { liveNode } from "../hmr/live-node.js";
-import {
-  APP_PLUGINS_DIR,
-  packagedPlatform,
-  PlatformIface,
-  platformImpl,
-  type PlatformApi,
-} from "../hmr/platform.js";
-import { attachUpgradeSeam, platformUpgradeDeps } from "../hmr/upgrade-seam.js";
+import { pathToFileURL } from "node:url";
+import { Hono } from "hono";
+import { parseManifest } from "@prismshadow/penguin-core/kernel";
+import { fetchableAddress } from "@prismshadow/penguin-library-plugin/registry-fetch";
+import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
+import type { ReassemblyChange } from "../hmr/capabilities.js";
+import type { AppPluginsRoot } from "../hmr/platform.js";
 import { fetchAndExtractPackage } from "./fetch.js";
-import { parseReleaseManifest, type ReleaseManifest, type ReleasePackage } from "./manifest.js";
+import {
+  HOST_PREFIX,
+  parseReleaseManifest,
+  type ReleaseManifest,
+  type ReleasePackage,
+} from "./manifest.js";
 
 const CORE_DB_PKG = "@prismshadow/penguin-library-db";
+const ONBOARDING_PKG = "@penguinharness/onboarding";
+const INSTALLED_MARKER = "installed-manifest.json";
+const HOST_PKG = "@prismshadow/penguin-server";
 
 export interface OnboardingStatus {
   phase: "installing" | "error" | "booting" | "ready";
@@ -44,6 +39,7 @@ export interface OnboardingStatus {
   registry: string;
   homePath: string;
   error?: string;
+  failedAt?: "installing" | "booting";
 }
 
 export interface OnboardingController {
@@ -51,38 +47,31 @@ export interface OnboardingController {
   requestRetry(): Promise<boolean> | boolean;
 }
 
-export interface ManifestInstallOptions {
-  manifest: ReleaseManifest | unknown;
-  registry: string;
-  homeDir: string;
-  installDir: string;
-  /** Standard plugin factory (e.g. `createOnboardingRuntimePlugin` from `@penguinharness/onboarding`). */
-  createOnboardingPlugin: (controller: OnboardingController) => LoadedPlugin;
-  host?: string;
-  port?: number;
-  fetchImpl?: typeof fetch;
-  /** Optional delay (ms) between package fetches for demos/visual pacing. */
-  paceMs?: number;
-  /** Called right after real CorePlatformModule is listening with the real claim URL. */
-  onReadyForOnboarding?: (info: { baseUrl: string; claimUrl: string; port: number }) => void;
-  /** Called after in-place promotion to full PlatformModule completes. */
-  onPromoted?: (info: { baseUrl: string; port: number }) => void;
+export interface ManifestInstallConfig {
+  readonly manifestPath: string;
+  readonly registry: string;
+  readonly homeDir: string;
+  readonly installDir: string;
+  readonly requiredAppPlugins?: readonly string[];
+  readonly fetchImpl?: typeof fetch;
 }
 
-export interface LiveManifestInstall {
-  readonly port: number;
-  readonly baseUrl: string;
-  readonly claimUrl: string;
+export interface PreparedManifestInstall {
+  readonly needsInstall: boolean;
+  readonly appPluginsDir: string;
+  readonly webDistDir: string;
+  readonly appPluginsOptions: Pick<AppPluginsRoot, "required" | "coreOnly" | "onboardingPlugins">;
   readonly completed: Promise<void>;
   getStatus(): OnboardingStatus;
-  close(): Promise<void>;
+  start(reassemble: (change?: ReassemblyChange) => Promise<boolean>): void;
+  close(): void;
 }
 
-function appPluginDest(appPluginsDir: string, pkgName: string): string {
-  return path.join(appPluginsDir, ...pkgName.split("/"));
+function pkgDirAt(base: string, pkgName: string): string {
+  return path.join(base, ...pkgName.split("/"));
 }
 
-async function ensureAppPluginsManifest(
+async function writeAppPluginsManifest(
   appPluginsDir: string,
   libraries: readonly ReleasePackage[],
 ): Promise<void> {
@@ -97,36 +86,219 @@ async function ensureAppPluginsManifest(
   );
 }
 
-export async function startManifestInstall(
-  opts: ManifestInstallOptions,
-): Promise<LiveManifestInstall> {
-  const manifest = parseReleaseManifest(opts.manifest);
-  const hostAddr = opts.host ?? "127.0.0.1";
-  const stageDir = path.join(opts.installDir, ".stage");
-  const appPluginsDir = path.join(opts.installDir, APP_PLUGINS_DIR);
-  const webDistDir = path.join(opts.installDir, "web-dist");
-  await fsp.mkdir(opts.homeDir, { recursive: true });
+async function writeInstalledMarker(
+  installDir: string,
+  manifestSha256: string,
+  manifest: ReleaseManifest,
+): Promise<void> {
+  const target = path.join(installDir, INSTALLED_MARKER);
+  const tmp = `${target}.${process.pid}.tmp`;
+  try {
+    await fsp.writeFile(
+      tmp,
+      `${JSON.stringify({ schemaVersion: 1, manifestSha256, version: manifest.version, main: manifest.main }, null, 2)}\n`,
+      "utf8",
+    );
+    await fsp.rename(tmp, target);
+  } catch (err) {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    throw err;
+  }
+}
+
+function manifestMatchesMarker(
+  installDir: string,
+  appPluginsDir: string,
+  webDistDir: string,
+  manifestSha256: string,
+  manifest: ReleaseManifest,
+): boolean {
+  const markerPath = path.join(installDir, INSTALLED_MARKER);
+  if (!fs.existsSync(markerPath)) return false;
+  try {
+    const marker = JSON.parse(fs.readFileSync(markerPath, "utf8")) as {
+      schemaVersion?: unknown;
+      manifestSha256?: unknown;
+    };
+    if (marker.schemaVersion !== 1 || marker.manifestSha256 !== manifestSha256) return false;
+  } catch {
+    return false;
+  }
+  for (const pkg of manifest.packages) {
+    if (pkg.role === "library") {
+      if (!fs.existsSync(path.join(pkgDirAt(appPluginsDir, pkg.name), "package.json")))
+        return false;
+    } else if (pkg.role === "web") {
+      if (!fs.existsSync(path.join(webDistDir, "index.html"))) return false;
+    } else if (pkg.role === "plugin" || pkg.role === "asset") {
+      if (
+        !fs.existsSync(path.join(installDir, "packages", ...pkg.name.split("/"), "package.json"))
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function resolveOnboardingPackage(manifest: ReleaseManifest): ReleasePackage {
+  const hostTarget = `${process.platform}-${process.arch}`;
+  if (manifest.target !== hostTarget) {
+    throw new Error(
+      `Release manifest target '${manifest.target}' does not match host '${hostTarget}'`,
+    );
+  }
+  const mainPkg = manifest.packages.find((p) => p.name === manifest.main)!;
+  if (mainPkg.role === "plugin") {
+    return mainPkg;
+  }
+  if (mainPkg.role === "host") {
+    const expectedHost = `${HOST_PREFIX}${manifest.target}`;
+    if (mainPkg.name !== expectedHost && mainPkg.name !== HOST_PKG) {
+      throw new Error(
+        `Release manifest main '${mainPkg.name}' does not match running host '${expectedHost}'`,
+      );
+    }
+    const onboarding = manifest.packages.find(
+      (p) => p.role === "plugin" && p.name === ONBOARDING_PKG,
+    );
+    if (!onboarding) {
+      throw new Error(`Release manifest with host main must include plugin ${ONBOARDING_PKG}`);
+    }
+    return onboarding;
+  }
+  throw new Error(
+    `Release manifest main '${mainPkg.name}' (role '${mainPkg.role}') cannot be started by this host`,
+  );
+}
+
+function resolveRuntimeEntry(pkgDir: string): string {
+  const meta = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8")) as {
+    main?: unknown;
+    exports?: Record<string, unknown>;
+  };
+  const runtimeExport = meta.exports?.["./runtime"];
+  const rawRel =
+    typeof runtimeExport === "string"
+      ? runtimeExport
+      : runtimeExport !== null && typeof runtimeExport === "object" && "import" in runtimeExport
+        ? (runtimeExport as { import?: unknown }).import
+        : meta.main;
+  if (typeof rawRel !== "string" || rawRel.length === 0) {
+    throw new Error(`Package at ${pkgDir} declares no ./runtime or main entry`);
+  }
+  const resolved = path.resolve(pkgDir, rawRel);
+  const rel = path.relative(pkgDir, resolved);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`Package entry '${rawRel}' escapes ${pkgDir}`);
+  }
+  return resolved;
+}
+
+async function loadOnboardingPlugin(
+  pkg: ReleasePackage,
+  pkgDir: string,
+  controller: OnboardingController,
+): Promise<LoadedPlugin> {
+  const entry = resolveRuntimeEntry(pkgDir);
+  const mod = (await import(pathToFileURL(entry).href)) as {
+    createOnboardingRuntimePlugin?: (
+      ctrl: OnboardingController,
+      createRouter: () => unknown,
+      parse: typeof parseManifest,
+    ) => LoadedPlugin;
+  };
+  if (typeof mod.createOnboardingRuntimePlugin !== "function") {
+    throw new Error(`Release entry '${pkg.name}' does not export createOnboardingRuntimePlugin`);
+  }
+  return mod.createOnboardingRuntimePlugin(controller, () => new Hono(), parseManifest);
+}
+
+function destFor(installDir: string, appPluginsDir: string, pkg: ReleasePackage): string {
+  if (pkg.role === "library") return pkgDirAt(appPluginsDir, pkg.name);
+  if (pkg.role === "web") return path.join(installDir, ".web-pkg");
+  return pkgDirAt(path.join(installDir, "packages"), pkg.name);
+}
+
+/**
+ * Resolves `PENGUIN_RELEASE_MANIFEST` + `PENGUIN_RELEASE_REGISTRY` for `boot.ts`.
+ * When all manifest packages are already verified on disk, returns `needsInstall: false`
+ * so normal full `PlatformModule` boot proceeds without mounting Onboarding.
+ */
+export async function prepareManifestInstall(
+  cfg: ManifestInstallConfig,
+): Promise<PreparedManifestInstall> {
+  if (!fetchableAddress(cfg.registry)) {
+    throw new Error(`Refused release registry address: ${cfg.registry}`);
+  }
+  const rawBytes = await fsp.readFile(cfg.manifestPath);
+  const manifestSha256 = createHash("sha256").update(rawBytes).digest("hex");
+  const manifest = parseReleaseManifest(JSON.parse(rawBytes.toString("utf8")));
+  const onboardingPkg = resolveOnboardingPackage(manifest);
+
+  const appPluginsDir = path.join(cfg.installDir, "app-plugins");
+  const webDistDir = path.join(cfg.installDir, "web-dist");
+  const stageDir = path.join(cfg.installDir, ".stage");
   const manifestLibraries = manifest.packages.filter((p) => p.role === "library");
-  await ensureAppPluginsManifest(appPluginsDir, manifestLibraries);
+  const libraryNames = manifestLibraries.map((p) => p.name);
 
-  // 1. Ensure `@prismshadow/penguin-library-db` is present so real CorePlatformModule can boot.
-  const dbPkg = manifest.packages.find((p) => p.name === CORE_DB_PKG);
+  if (cfg.requiredAppPlugins && cfg.requiredAppPlugins.length > 0) {
+    const missing = cfg.requiredAppPlugins.filter((name) => !libraryNames.includes(name));
+    if (missing.length > 0) {
+      throw new Error(
+        `Release manifest is missing required library packages: ${missing.join(", ")}`,
+      );
+    }
+  }
+
+  const dbPkg = manifest.packages.find((p) => p.role === "library" && p.name === CORE_DB_PKG);
   if (!dbPkg) {
-    throw new Error(`Release manifest must include ${CORE_DB_PKG}`);
-  }
-  const dbDest = appPluginDest(appPluginsDir, dbPkg.name);
-  if (!fs.existsSync(path.join(dbDest, "package.json"))) {
-    await fetchAndExtractPackage(dbPkg, dbDest, {
-      registry: opts.registry,
-      stageDir,
-      ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
-    });
+    throw new Error(`Release manifest must include library ${CORE_DB_PKG}`);
   }
 
-  // Remaining downloadable packages (libraries besides db + web + optional plugins/assets).
+  if (manifestMatchesMarker(cfg.installDir, appPluginsDir, webDistDir, manifestSha256, manifest)) {
+    const readyStatus: OnboardingStatus = {
+      phase: "ready",
+      fetched: manifest.packages.length,
+      total: manifest.packages.length,
+      name: "PenguinHarness is ready",
+      registry: cfg.registry,
+      homePath: cfg.homeDir,
+    };
+    return {
+      needsInstall: false,
+      appPluginsDir,
+      webDistDir,
+      appPluginsOptions: { required: libraryNames },
+      completed: Promise.resolve(),
+      getStatus: () => ({ ...readyStatus }),
+      start: () => {},
+      close: () => {},
+    };
+  }
+
+  await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
+
+  const fetchOpts = {
+    registry: cfg.registry,
+    stageDir,
+    ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
+  };
+
+  // Stage minimal-core DB and the manifest-pinned onboarding entry before CorePlatformModule boots.
+  const dbDest = pkgDirAt(appPluginsDir, dbPkg.name);
+  if (!fs.existsSync(path.join(dbDest, "package.json"))) {
+    await fetchAndExtractPackage(dbPkg, dbDest, fetchOpts);
+  }
+  const onboardingDest = destFor(cfg.installDir, appPluginsDir, onboardingPkg);
+  if (!fs.existsSync(path.join(onboardingDest, "package.json"))) {
+    await fetchAndExtractPackage(onboardingPkg, onboardingDest, fetchOpts);
+  }
+
   const remaining: ReleasePackage[] = manifest.packages.filter(
     (p) =>
       p.name !== CORE_DB_PKG &&
+      p.name !== onboardingPkg.name &&
       (p.role === "library" || p.role === "web" || p.role === "plugin" || p.role === "asset"),
   );
 
@@ -135,207 +307,154 @@ export async function startManifestInstall(
     fetched: 1,
     total: remaining.length + 1,
     name: remaining[0]?.name ?? "",
-    registry: opts.registry,
-    homePath: opts.homeDir,
+    registry: cfg.registry,
+    homePath: cfg.homeDir,
   };
   let retryWake: (() => void) | null = null;
   let closed = false;
+  let mode: "core" | "full" = "core";
+  let started = false;
+  let resolveCompleted!: () => void;
+  const completed = new Promise<void>((resolve) => {
+    resolveCompleted = resolve;
+  });
 
-  const pluginHost = new PluginHost();
-  const onboardingPlugin = opts.createOnboardingPlugin({
+  const controller: OnboardingController = {
     getStatus: () => ({ ...status }),
     requestRetry: () => {
       if (status.phase !== "error" || retryWake === null) return false;
       const wake = retryWake;
       retryWake = null;
-      status = { ...status, phase: "installing", error: undefined };
+      const nextPhase = status.failedAt === "booting" ? "booting" : "installing";
+      status = { ...status, phase: nextPhase, error: undefined, failedAt: undefined };
       wake();
       return true;
     },
-  });
-  pluginHost.use(onboardingPlugin);
-
-  // 2. Boot REAL PenguinHarness in minimal-core mode (`CorePlatformModule`).
-  const reassembleRef: { current: (() => Promise<boolean>) | null } = { current: null };
-  const prevAllowCore = process.env.PENGUIN_ALLOW_CORE_BOOT;
-  process.env.PENGUIN_ALLOW_CORE_BOOT = "1";
-
-  const config = {
-    ...resolveServerConfig({ PENGUIN_HOME: opts.homeDir }),
-    root: opts.homeDir,
-    host: hostAddr,
-    port: opts.port ?? 0,
-    dbPath: path.join(opts.homeDir, "web.db"),
-    webDist: webDistDir,
-    seedAdminPassword: null,
   };
-  const hmrHost = new HmrHost<PlatformApi>(opts.homeDir, {
-    ...packagedPlatform,
-    iface: PlatformIface,
-    impl: {
-      create: (ctx, context, children) =>
-        platformImpl.create(ctx, context, children, (r) => {
-          reassembleRef.current = () => r();
-        }),
-    },
-  });
 
-  const deps = await bootAppDeps(
-    config,
-    [],
-    undefined,
-    pluginHost,
-    hmrHost,
-    undefined,
-    appPluginsDir,
-  );
-  const app = createApp(deps);
+  const onboardingPlugin = await loadOnboardingPlugin(onboardingPkg, onboardingDest, controller);
 
-  // 3. Seed real admin + mint real one-time /api/auth/claim token (ZERO edits to library/auth).
-  const liveAuth = liveNode<Auth>(deps, "IdentityModule", "Auth");
-  await liveAuth().seedAdmin();
-  const claimToken = liveAuth().mintFirstLogin();
-  if (!claimToken) {
-    throw new Error("AuthService did not mint a first-login claim token");
-  }
-
-  // 4. Bind real HTTP server + real WebSocket upgrade seams on the requested host/port.
-  const server = serve({
-    fetch: app.fetch,
-    hostname: hostAddr,
-    port: opts.port ?? 0,
-  });
-  const log = (line: string) => console.log(line);
-  attachTerminalWebSocket(server as http.Server, {
-    hmr: deps.hmr,
-    ...originRule(deps.config),
-    get authService() {
-      return liveAuth();
-    },
-    desktopLink: deps.desktopLink,
-    log,
-  });
-  attachUpgradeSeam(server as http.Server, platformUpgradeDeps(deps.hmr, log));
-  await new Promise<void>((resolve, reject) => {
-    server.once("listening", () => resolve());
-    server.once("error", reject);
-  });
-  const port = (server.address() as AddressInfo).port;
-  config.port = port;
-  const publicHost = hostAddr === "127.0.0.1" || hostAddr === "0.0.0.0" ? "localhost" : hostAddr;
-  const baseUrl = `http://${publicHost}:${port}`;
-  const claimUrl = `${baseUrl}/api/auth/claim?token=${encodeURIComponent(claimToken)}`;
-  opts.onReadyForOnboarding?.({ baseUrl, claimUrl, port });
-
-  // 5. Background installation loop with Retry support -> in-place `reassemble()` promotion.
-  const completed = (async () => {
-    try {
-      let index = 0;
-      while (index < remaining.length) {
-        if (closed) return;
-        const pkg = remaining[index]!;
-        status = {
-          ...status,
-          phase: "installing",
-          fetched: index + 1,
-          name: `${pkg.name}@${pkg.version}`,
-          error: undefined,
-        };
-        if (opts.paceMs && opts.paceMs > 0) {
-          await new Promise((r) => setTimeout(r, opts.paceMs));
-        }
-        if (closed) return;
-
-        const dest =
-          pkg.role === "library"
-            ? appPluginDest(appPluginsDir, pkg.name)
-            : pkg.role === "web"
-              ? path.join(opts.installDir, ".web-pkg")
-              : path.join(opts.installDir, "packages", ...pkg.name.split("/"));
-
-        try {
-          await fetchAndExtractPackage(pkg, dest, {
-            registry: opts.registry,
-            stageDir,
-            ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
-          });
-          if (pkg.role === "web") {
-            const distSrc = fs.existsSync(path.join(dest, "dist", "index.html"))
-              ? path.join(dest, "dist")
-              : dest;
-            await fsp.rm(webDistDir, { recursive: true, force: true });
-            await fsp.cp(distSrc, webDistDir, { recursive: true });
-          }
-          index += 1;
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          status = {
-            ...status,
-            phase: "error",
-            name: `${pkg.name}@${pkg.version}`,
-            error: message,
-          };
-          await new Promise<void>((resolve) => {
-            retryWake = resolve;
-          });
-        }
-      }
-
-      if (closed) return;
-      status = {
-        ...status,
-        phase: "booting",
-        fetched: remaining.length + 1,
-        name: "Starting PenguinHarness…",
-        error: undefined,
-      };
-      const pace = opts.paceMs ?? 0;
-      if (pace > 0) {
-        await new Promise((r) => setTimeout(r, Math.min(pace * 2, 600)));
-      }
-
-      // Clear temporary onboarding runtime plugin so full webDist takes over `/` cleanly,
-      // then promote CorePlatformModule -> full PlatformModule in-place via existing reassemble()!
-      hmrHost.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, null);
-      const reassemble = reassembleRef.current;
-      if (reassemble === null) {
-        throw new Error("Harness reassemble handle not available");
-      }
-      const ok = await reassemble();
-      if (!ok) {
-        throw new Error("Harness failed to promote to full PlatformModule");
-      }
-      status = {
-        ...status,
-        phase: "ready",
-        name: "PenguinHarness is ready",
-      };
-      opts.onPromoted?.({ baseUrl, port });
-    } finally {
-      if (prevAllowCore === undefined) delete process.env.PENGUIN_ALLOW_CORE_BOOT;
-      else process.env.PENGUIN_ALLOW_CORE_BOOT = prevAllowCore;
-    }
-  })();
+  const waitForRetry = async (
+    failedAt: "installing" | "booting",
+    name: string,
+    err: unknown,
+  ): Promise<void> => {
+    const message = err instanceof Error ? err.message : String(err);
+    status = { ...status, phase: "error", failedAt, name, error: message };
+    await new Promise<void>((resolve) => {
+      retryWake = resolve;
+    });
+  };
 
   return {
-    port,
-    baseUrl,
-    claimUrl,
+    needsInstall: true,
+    appPluginsDir,
+    webDistDir,
+    appPluginsOptions: {
+      required: libraryNames,
+      coreOnly: () => mode === "core",
+      onboardingPlugins: [onboardingPlugin],
+    },
     completed,
     getStatus: () => ({ ...status }),
-    async close() {
+    start(reassemble: (change?: ReassemblyChange) => Promise<boolean>): void {
+      if (started || closed) return;
+      started = true;
+      void (async () => {
+        try {
+          let index = 0;
+          while (index < remaining.length) {
+            if (closed) return;
+            const pkg = remaining[index]!;
+            status = {
+              ...status,
+              phase: "installing",
+              fetched: index + 1,
+              name: `${pkg.name}@${pkg.version}`,
+              error: undefined,
+            };
+            const dest = destFor(cfg.installDir, appPluginsDir, pkg);
+            try {
+              await fetchAndExtractPackage(pkg, dest, fetchOpts);
+              if (pkg.role === "web") {
+                const distSrc = fs.existsSync(path.join(dest, "dist", "index.html"))
+                  ? path.join(dest, "dist")
+                  : dest;
+                await fsp.rm(webDistDir, { recursive: true, force: true });
+                await fsp.cp(distSrc, webDistDir, { recursive: true });
+              }
+              index += 1;
+            } catch (err) {
+              if (closed) return;
+              await waitForRetry("installing", `${pkg.name}@${pkg.version}`, err);
+            }
+          }
+
+          while (!closed) {
+            status = {
+              ...status,
+              phase: "booting",
+              fetched: remaining.length + 1,
+              name: "Starting PenguinHarness…",
+              error: undefined,
+            };
+            try {
+              const markerPath = path.join(cfg.installDir, INSTALLED_MARKER);
+              let prevMarker: Buffer | null = null;
+              let wroteMarker = false;
+              const ok = await reassemble({
+                write: async () => {
+                  try {
+                    prevMarker = await fsp.readFile(markerPath);
+                  } catch (err) {
+                    if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+                      prevMarker = null;
+                    }
+                  }
+                  await writeInstalledMarker(cfg.installDir, manifestSha256, manifest);
+                  wroteMarker = true;
+                  mode = "full";
+                },
+                undo: async () => {
+                  mode = "core";
+                  if (wroteMarker) {
+                    if (prevMarker !== null) {
+                      const tmp = `${markerPath}.${process.pid}.restore.tmp`;
+                      try {
+                        await fsp.writeFile(tmp, prevMarker);
+                        await fsp.rename(tmp, markerPath);
+                      } catch {
+                        await fsp.rm(tmp, { force: true }).catch(() => {});
+                      }
+                    } else {
+                      await fsp.rm(markerPath, { force: true }).catch(() => {});
+                    }
+                  }
+                },
+              });
+              if (!ok) {
+                throw new Error("Harness failed to promote to full PlatformModule");
+              }
+              status = { ...status, phase: "ready", name: "PenguinHarness is ready" };
+              return;
+            } catch (err) {
+              if (closed) return;
+              await waitForRetry("booting", "PenguinHarness", err);
+            }
+          }
+        } finally {
+          resolveCompleted();
+        }
+      })();
+    },
+    close(): void {
       closed = true;
-      if (retryWake) {
-        const w = retryWake;
+      if (retryWake !== null) {
+        const wake = retryWake;
         retryWake = null;
-        w();
+        wake();
       }
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      try {
-        deps.hmr.dispose();
-        deps.channels.dispose();
-        deps.db.close();
-      } catch {}
+      if (!started) resolveCompleted();
     },
   };
 }

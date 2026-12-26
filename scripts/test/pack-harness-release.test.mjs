@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
 import { libraryPluginPackages, stageAppPlugins } from "../lib/app-plugins.mjs";
-import { composeManifest, packHarnessRelease } from "../pack-harness-release.mjs";
+import { composeManifest, packHarnessRelease, packHostPackage } from "../pack-harness-release.mjs";
 
 const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
 const SETTING = "@prismshadow/penguin-library-setting";
@@ -228,5 +228,18 @@ it("discriminates library module plugins via generated ifaces.json and preserves
     assert.equal(fs.readFileSync(path.join(dest, "keep.txt"), "utf8"), "intact");
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+it("packHostPackage rejects invalid, universal, or mismatched host targets", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-pack-host-bad-"));
+  try {
+    for (const bad of ["universal", "linux-universal", "../evil", ""]) {
+      assert.throws(() => packHostPackage({ target: bad, outDir: dir }), /invalid host target/);
+    }
+    const other = process.platform === "darwin" ? "linux-x64" : "darwin-arm64";
+    assert.throws(() => packHostPackage({ target: other, outDir: dir }), /cannot pack host target/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
