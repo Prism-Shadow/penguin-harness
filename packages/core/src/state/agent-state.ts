@@ -612,10 +612,7 @@ function sameDirIdentity(a: BigIntStats, b: BigIntStats): boolean {
  * version's manifest or frontmatter with another version's icon (or mixing files during
  * `folderHoldsExactly`).
  */
-async function readDirConsistent<T>(
-  dir: string,
-  read: () => Promise<T | null>,
-): Promise<T | null> {
+async function readDirConsistent<T>(dir: string, read: () => Promise<T | null>): Promise<T | null> {
   for (let attempt = 0; attempt < MAX_DIR_READ_ATTEMPTS; attempt++) {
     const before = await fs.lstat(dir, { bigint: true }).catch(() => null);
     if (before === null || !before.isDirectory()) return null;
@@ -633,11 +630,7 @@ async function readDirConsistent<T>(
  * never walks a replacement swapped into `dir`. Returns `false` only when contention warrants a
  * retry for `attempt`.
  */
-async function moveAsideDirectory(
-  dir: string,
-  trash: string[],
-  attempt: number,
-): Promise<boolean> {
+async function moveAsideDirectory(dir: string, trash: string[], attempt: number): Promise<boolean> {
   const aside = path.join(path.dirname(dir), `.old.${randomUUID()}`);
   try {
     await fs.rename(dir, aside);
