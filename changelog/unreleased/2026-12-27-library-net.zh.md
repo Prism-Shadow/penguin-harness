@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** refactor
 - **Scope:** `library/net`, `server`, `library/http`, `library/platform`, `library/plugin`
+- **PR:** [#2545](https://github.com/Prism-Shadow/penguin-harness/pull/2545)
 
 [English](2026-12-27-library-net.md)
 
