@@ -583,11 +583,9 @@ function Conversation() {
               <MessageScrollerItem>
                 <Asked text={t.reply} at={uploadRun.answeredAt} />
               </MessageScrollerItem>
-              {turns.length === 0 ? (
-                <MessageScrollerItem>
-                  <SearchRun running={running} />
-                </MessageScrollerItem>
-              ) : null}
+              <MessageScrollerItem>
+                <SearchRun running={running && turns.length === 0} />
+              </MessageScrollerItem>
               {turns.map((turn) => (
                 <MessageScrollerItem key={turn.id} scrollAnchor={turn.role === "user"}>
                   {turn.role === "user" ? <Asked text={turn.text} /> : <Markdown>{turn.text}</Markdown>}
