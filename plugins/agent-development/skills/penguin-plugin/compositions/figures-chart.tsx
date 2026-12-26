@@ -1,5 +1,6 @@
 // A row of figures and the chart they come from: sales, visits, hours, costs, by kind and by week.
 // Take it where people ask "how is it going, and what is it made of?".
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `Sale`, the kinds, the three figures and TEXT; delete `Example`.
 // Which chart fits: reference/any-page.md. A long wait or a failure: kit/flows/loading.md.
 import { useState } from "react";

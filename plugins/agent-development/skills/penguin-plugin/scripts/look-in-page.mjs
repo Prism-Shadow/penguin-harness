@@ -563,7 +563,7 @@ export function inPage() {
       return out;
     },
     /** For look-design.mjs, which measures the same page. */
-    tools: { style, shown, rgba, name, words, behind, top, forReaders },
+    tools: { style, shown, rgba, name, words, behind, top, forReaders, lines, left, wall },
     dialogOpen: () => Boolean(dialog()),
     layout(state) {
       const out = [];

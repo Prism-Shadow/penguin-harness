@@ -1,5 +1,6 @@
 // A dialog that creates a thing or edits one, with errors beside their fields.
 // Take it for a form of up to about eight fields; a longer one is a page or the steps of `steps`.
+// Copy it with cp, then change the copy.
 // Replace `Product`, the fields, what is checked and TEXT; delete `Example`.
 // When it checks, and what an error says: kit/flows/forms.md.
 import { useRef, useState, type FormEvent } from "react";

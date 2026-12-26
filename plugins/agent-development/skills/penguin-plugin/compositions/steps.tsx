@@ -1,5 +1,6 @@
 // Several steps in a row, each checked before the next, and a last look before it is done (a wizard).
 // Take it where one answer decides what comes next, or a form is too long for one sight; else `edit-dialog`.
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `Workshop`, STEPS, the fields of each step and TEXT; delete `Example`.
 // When it checks, and what an error says: kit/flows/forms.md.
 import { useEffect, useRef, useState, type FormEvent } from "react";

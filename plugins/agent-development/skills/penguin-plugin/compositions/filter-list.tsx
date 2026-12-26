@@ -1,5 +1,6 @@
 // A list with a search, a filter and actions on several rows at once.
 // Take it for expenses, orders, files, contacts: whatever people look up, or tidy up by the dozen.
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `Expense`, `KINDS`, what a row shows, the two actions and TEXT; delete `Example`.
 // How it behaves: kit/flows/search-and-filter.md, kit/flows/destructive-actions.md.
 import { useRef, useState } from "react";

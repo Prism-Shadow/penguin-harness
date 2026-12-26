@@ -13,3 +13,5 @@ Agent 为你编写应用时，除了整页模板和单个组件，现在还有�
 - 片段在 `skills/penguin-plugin/compositions/`；`ask-agent-handler.ts` 是 `ask-agent.tsx` 的服务端部分。
 - Skill 的索引把片段写在组件之前；名称和文件对不上时，生成脚本会停下。
 - 测试按服务端的方式编译每个片段，用 UI 规则检查，并画出它的所有状态。
+- Skill 直接给出复制片段的命令；每个片段都写明，边距来自外面的 `PageFrame`。
+- `look.mjs --design` 新增规则 `against-the-edge`：文字离页面侧边不到 12 px、控件不到 8 px 时会指出来。

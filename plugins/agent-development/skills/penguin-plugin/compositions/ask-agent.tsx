@@ -1,7 +1,9 @@
 // Work for an Agent: ask, see that it works, stop it, read the answer, try again.
 // Take it where the app hands a question or a text to an Agent and keeps what comes back.
-// The handler part is ask-agent-handler.ts beside this file: copy both. Replace what a job asks for
-// and TEXT; delete `Example`. More on it: reference/agent-work.md, kit/flows/background-tasks.md.
+// Copy it with cp, and its handler part ask-agent-handler.ts too, then change the copies.
+// This one goes into a `PageFrame`, which gives it its margin.
+// Replace what a job asks for and TEXT; delete `Example`. More on it: reference/agent-work.md,
+// kit/flows/background-tasks.md.
 import { useEffect } from "react";
 import { BotIcon, CircleAlertIcon, RotateCwIcon } from "lucide-react";
 // prettier-ignore

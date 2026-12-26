@@ -1,5 +1,6 @@
 // Taking in files, by choosing or dropping them: how far each one is, and what to do with a failed one.
 // Take it for receipts, pictures, documents that the app keeps or gives to an Agent.
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `ACCEPT`, `MOST`, what a stored file shows and TEXT; delete `Example`. In the handler the
 // bytes arrive as `req.bytes` (reference/host.md), and files belong into `dataDir` (reference/data.md).
 import { useRef, useState } from "react";

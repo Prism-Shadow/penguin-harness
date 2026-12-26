@@ -48,6 +48,9 @@ describe("the compositions", () => {
     const top = /^(?:\/\/.*\n)+/.exec(text)![0];
     expect(top).toMatch(/\bTake it\b/);
     expect(top).toMatch(/\bReplace\b/);
+    // Not one brings a margin of its own; the dialog's page needs none from it.
+    expect(top).toMatch(/\bCopy it with cp\b/);
+    if (name !== "edit-dialog") expect(top).toContain("goes into a `PageFrame`");
     const files = [...text.matchAll(/\b(?:kit\/flows|reference)\/[\w-]+\.md\b/g)].map((m) => m[0]);
     expect(files.length).toBeGreaterThan(0);
     for (const file of files) expect(existsSync(path.join(skill, file)), file).toBe(true);

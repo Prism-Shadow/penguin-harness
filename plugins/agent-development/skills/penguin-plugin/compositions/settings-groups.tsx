@@ -1,5 +1,6 @@
 // Settings in groups: a switch and a choice hold at once, typed values wait for Save.
 // Take it for an app's own settings, or the settings of one thing in it.
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `Settings`, the rows and TEXT: a group for each subject, its icons in one color; delete `Example`.
 // How a form checks and says what is wrong: kit/flows/forms.md.
 import { useState, type ReactNode } from "react";

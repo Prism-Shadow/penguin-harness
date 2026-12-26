@@ -1,5 +1,6 @@
 // Nothing there yet, and the few steps that lead to the first real use; then the app itself.
 // Take it where an app is of no use before something is set up. One missing thing alone is an Empty.
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace STEPS, what each button opens and TEXT; delete `Example`. Three or four steps, no more.
 // What to say to somebody new: kit/flows/onboarding.md, kit/flows/empty-states.md.
 import { useEffect, useRef, useState, type ReactNode } from "react";

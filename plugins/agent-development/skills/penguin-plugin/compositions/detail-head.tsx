@@ -1,5 +1,6 @@
 // The head of one thing's page: what it is, how it stands, and what can be done with it.
 // Take it on top of a project, an order, a contract, a patient; its content follows under it.
+// Copy it with cp, then change the copy. It goes into a `PageFrame`, which gives it its margin.
 // Replace `Project`, KINDS, the facts and TEXT; delete `Example`. Pass undefined for a thing that is gone.
 // How a delete asks, and when Undo is enough: kit/flows/destructive-actions.md.
 import { useState } from "react";
