@@ -313,7 +313,7 @@ export default function ChatBlock() {
 function WindowButtons({ onSearch }: { onSearch: () => void }) {
   const { t } = useCopy()
   return (
-    <div className={cn("absolute start-0 top-0 z-20 hidden h-(--shell-row) items-center gap-0.75 ps-2.5 md:flex", TOP_ROW)}>
+    <div className={cn("absolute start-0 top-0 z-raised hidden h-(--shell-row) items-center gap-0.75 ps-2.5 md:flex", TOP_ROW)}>
       <Tooltip>
         <TooltipTrigger render={<SidebarTrigger aria-label={t.sidebar} className="not-hover:aria-expanded:bg-transparent" />}>
           <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
