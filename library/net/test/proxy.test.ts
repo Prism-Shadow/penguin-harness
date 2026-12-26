@@ -22,15 +22,13 @@ import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Agent, fetch as undiciFetch, getGlobalDispatcher, setGlobalDispatcher } from "undici";
+import { agentNoProxy, isLocalDestination, mergedNoProxy } from "../src/no-proxy.js";
 import {
   LocalFirstDispatcher,
-  agentNoProxy,
   applyProxySettings,
   buildProxyDispatcher,
   envProxyAgentOptions,
   installGlobalProxyDispatcher,
-  isLocalDestination,
-  mergedNoProxy,
   normalizeProxyUrl,
 } from "../src/proxy.js";
 
@@ -59,6 +57,11 @@ describe("mergedNoProxy", () => {
     expect(mergedNoProxy({ NO_PROXY: " example.com ,, other.example " })).toBe(
       "example.com,other.example,localhost,127.0.0.1,::1",
     );
+  });
+
+  it("preserves the wildcard '*' unchanged in mergedNoProxy and agentNoProxy", () => {
+    expect(mergedNoProxy({ NO_PROXY: "*" })).toBe("*");
+    expect(agentNoProxy({ NO_PROXY: "*" })).toBe("*");
   });
 });
 

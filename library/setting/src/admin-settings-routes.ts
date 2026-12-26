@@ -199,8 +199,8 @@ export function adminSettingsRoutes(deps: AdminSettingsRouteDeps): Hono<AppEnv> 
     // Mirror the app switch + address into the process: rebuilds the global fetch
     // dispatcher (live change, no restart; a no-op when nothing effectively changed).
     // Through the claimed capability, not a direct import: this route runs inside the
-    // platform bundle, whose own copy of net/proxy.js never installed the process
-    // dispatcher and would only record the settings (see AppDeps.proxyControl).
+    // platform bundle, whose own copy of `@prismshadow/penguin-library-net` never installed
+    // the process dispatcher and would only record the settings (see AppDeps.proxyControl).
     deps.proxyControl({
       proxyForApp: deps.serverSettingsRepo.getProxyForApp(),
       proxyUrl: deps.serverSettingsRepo.getProxyUrl(),

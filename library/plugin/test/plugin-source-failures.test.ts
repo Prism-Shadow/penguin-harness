@@ -18,7 +18,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import type { PluginIndexResponse } from "../src/types.js";
-import { fetchFailureText } from "@prismshadow/penguin-library-net";
+import { fetchFailureText } from "@prismshadow/penguin-library-net/fetch-error";
 import {
   httpPluginRegistry,
   indexChannelOf,

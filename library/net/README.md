@@ -14,16 +14,16 @@ L1 outbound networking library for PenguinHarness: process-global HTTP/HTTPS/SOC
 | --- | --- |
 | `.` | Barrel re-exporting all four modules below |
 | `./no-proxy` | `LOOPBACK_NO_PROXY`, `LOCAL_NETWORKS`, `mergedNoProxy`, `agentNoProxy`, `isLocalDestination` |
-| `./proxy` | `Proxy` (`@Interface()`), `ProxySettings`, `LocalFirstDispatcher`, `normalizeProxyUrl`, `envProxyAgentOptions`, `buildProxyDispatcher`, `installGlobalProxyDispatcher`, `applyProxySettings`, plus re-exports from `./no-proxy` |
+| `./proxy` | `Proxy` (`@Interface()`), `ProxySettings`, `LocalFirstDispatcher`, `normalizeProxyUrl`, `envProxyAgentOptions`, `buildProxyDispatcher`, `installGlobalProxyDispatcher`, `applyProxySettings` |
 | `./fetch-error` | `fetchFailureText` |
-| `./proxy-probe` | `PROXY_PROBE_TARGETS`, `PROXY_PROBE_TIMEOUT_MS`, `ProxyProbeProvider`, `ProxyProbeOutcome`, `ProxyProbeTarget`, `ProxyProbeResult`, `ProxyProbeAttempt`, `classifyProxyProbe`, `proxyProbeTarget`, `probeProxyReachabilityOf` |
+| `./proxy-probe` | `PROXY_PROBE_TARGETS`, `PROXY_PROBE_TIMEOUT_MS`, `ProxyProbeProvider`, `ProxyProbeOutcome`, `ProxyProbeTarget`, `ProxyProbeResult`, `ProxyProbeAttempt`, `ProxyProbeOptions`, `classifyProxyProbe`, `proxyProbeTarget`, `probeProxyReachability`, `probeProxyReachabilityOf` |
 
 ## Runtime Contract
 
 1. **Dispatcher-only hook**: `installGlobalProxyDispatcher()` swaps Node 24's process-global undici dispatcher (`setGlobalDispatcher`) without replacing `globalThis.fetch`, preserving Node's built-in `Request` / `Response` / `Headers` classes. `applyProxySettings()` updates the dispatcher live without a restart.
 2. **Local-first bypass**: `LocalFirstDispatcher` sends literal loopback, RFC1918 private, link-local, and ULA CIDR ranges (`LOCAL_NETWORKS`), plus `localhost` / `*.localhost` / `*.local`, directly without touching the configured proxy. `mergedNoProxy()` always preserves `localhost,127.0.0.1,::1`; `agentNoProxy()` adds the CIDR ranges and `.local` for launched agent subprocesses.
 3. **Strict URL normalization**: `normalizeProxyUrl()` trims input, upgrades bare `host[:port]` to `http://`, and verifies acceptance with `new ProxyAgent({ uri })` so unsupported schemes (`socks4://`, `ftp://`, etc.) are rejected before persistence.
-4. **Credential-free reachability probe**: `probeProxyReachabilityOf()` issues a single unauthenticated `GET` against a target from the fixed `PROXY_PROBE_TARGETS` allowlist (never caller-supplied URLs), treats any HTTP status as `reachable`, and classifies transport failures as `timeout`, `dns`, `refused`, `tls`, or `network`.
+4. **Credential-free reachability probe**: `probeProxyReachability()` and `probeProxyReachabilityOf()` enforce the fixed `PROXY_PROBE_TARGETS` allowlist (rejecting non-allowlisted URLs without making a request), issue a single unauthenticated `GET` with `redirect: "manual"`, treat any HTTP status (including 3xx/401/403) as `reachable`, and classify transport failures as `timeout`, `dns`, `refused`, `tls`, or `network`.
 
 ## Non-Goals (Owned Elsewhere)
 

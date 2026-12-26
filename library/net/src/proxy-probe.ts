@@ -99,12 +99,18 @@ const TLS_CODES = new Set([
  */
 function errorCodeChain(err: unknown): string[] {
   const codes: string[] = [];
-  let current: unknown = err;
-  for (let depth = 0; current instanceof Error && depth < 8; depth += 1) {
-    const { code } = current as { code?: unknown };
+  const seen = new Set<object>();
+  const walk = (node: unknown, depth: number): void => {
+    if (!(node instanceof Error) || depth >= 8 || seen.has(node)) return;
+    seen.add(node);
+    const { code } = node as { code?: unknown };
     if (typeof code === "string") codes.push(code);
-    current = current.cause;
-  }
+    if (node instanceof AggregateError) {
+      for (const one of node.errors) walk(one, depth + 1);
+    }
+    walk(node.cause, depth + 1);
+  };
+  walk(err, 0);
   return codes;
 }
 
@@ -145,6 +151,9 @@ async function probeTarget(
   try {
     const res = await fetchImpl(target.url, {
       method: "GET",
+      // Never follow redirects off the allowlisted host: a 3xx reply from the target itself
+      // already proves reachability and keeps status/latency scoped to that host.
+      redirect: "manual",
       // No Authorization, no x-api-key, no environment fallback: this probe is
       // unauthenticated by design.
       headers: { accept: "application/json", "user-agent": userAgent() },
@@ -176,20 +185,44 @@ export function proxyProbeTarget(provider: string): ProxyProbeTarget | null {
   return PROXY_PROBE_TARGETS.find((t) => t.provider === provider) ?? null;
 }
 
+export interface ProxyProbeOptions {
+  /** Injection point for tests; defaults to global `fetch`, which uses the active proxy dispatcher. */
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
 /**
- * Probes one target over the process outbound path. Never throws: every failure mode is
- * returned as an outcome, including timeout.
+ * Probes one allowlisted provider by id over the process outbound path, returning `null`
+ * when `provider` is not in `PROXY_PROBE_TARGETS`. Never throws on transport failures.
+ */
+export async function probeProxyReachability(
+  provider: string,
+  options: ProxyProbeOptions = {},
+): Promise<ProxyProbeResult | null> {
+  const canonical = proxyProbeTarget(provider);
+  if (canonical === null) return null;
+  return probeTarget(
+    canonical,
+    options.fetchImpl ?? fetch,
+    options.timeoutMs ?? PROXY_PROBE_TIMEOUT_MS,
+  );
+}
+
+/**
+ * Probes one canonical target from `PROXY_PROBE_TARGETS` over the process outbound path.
+ * Rejects non-allowlisted targets with `RangeError` before issuing any network request;
+ * transport failures (including timeout) are returned as an outcome rather than thrown.
  */
 export async function probeProxyReachabilityOf(
   target: ProxyProbeTarget,
-  options: {
-    /** Injection point for tests; defaults to global `fetch`, which uses the active proxy dispatcher. */
-    fetchImpl?: typeof fetch;
-    timeoutMs?: number;
-  } = {},
+  options: ProxyProbeOptions = {},
 ): Promise<ProxyProbeResult> {
+  const canonical = proxyProbeTarget(target.provider);
+  if (canonical === null || canonical.url !== target.url) {
+    throw new RangeError(`Unknown proxy probe target: ${target.provider}`);
+  }
   return probeTarget(
-    target,
+    canonical,
     options.fetchImpl ?? fetch,
     options.timeoutMs ?? PROXY_PROBE_TIMEOUT_MS,
   );

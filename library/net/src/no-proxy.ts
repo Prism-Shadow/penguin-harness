@@ -38,6 +38,7 @@ export function mergedNoProxy(env: NodeJS.ProcessEnv = process.env): string {
   const raw = env.no_proxy ?? env.NO_PROXY ?? "";
   // Same separators undici's parser accepts (comma or whitespace).
   const entries = raw.split(/[,\s]/).filter((e) => e !== "");
+  if (entries.includes("*")) return "*";
   const present = new Set(entries.map((e) => e.toLowerCase()));
   for (const name of LOOPBACK_NO_PROXY) {
     if (!present.has(name)) entries.push(name);
@@ -52,7 +53,9 @@ export function mergedNoProxy(env: NodeJS.ProcessEnv = process.env): string {
  * the same destinations this server does. A tool that does not read CIDR entries skips them.
  */
 export function agentNoProxy(env: NodeJS.ProcessEnv = process.env): string {
-  const entries = mergedNoProxy(env).split(",");
+  const merged = mergedNoProxy(env);
+  if (merged === "*") return "*";
+  const entries = merged.split(",");
   const present = new Set(entries.map((e) => e.toLowerCase()));
   for (const entry of [...LOCAL_NETWORKS.filter((range) => range !== "::1/128"), ".local"]) {
     if (!present.has(entry)) entries.push(entry);

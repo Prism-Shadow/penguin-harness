@@ -34,7 +34,7 @@ describe("fetchFailureText", () => {
     ).toBe("fetch failed (socket closed [ECONNRESET])");
   });
 
-  it("flattens AggregateError causes and deduplicates repeated layers", () => {
+  it("flattens both root and nested AggregateError causes and deduplicates repeated layers", () => {
     const agg = new AggregateError(
       [
         errno("connect ETIMEDOUT 192.0.2.1:443", "ETIMEDOUT"),
@@ -45,6 +45,9 @@ describe("fetchFailureText", () => {
     );
     expect(fetchFailureText(new TypeError("fetch failed", { cause: agg }))).toBe(
       "fetch failed (connect ETIMEDOUT 192.0.2.1:443; connect ENETUNREACH 2001:db8::1:443)",
+    );
+    expect(fetchFailureText(agg)).toBe(
+      "connect ETIMEDOUT 192.0.2.1:443; connect ENETUNREACH 2001:db8::1:443",
     );
   });
 

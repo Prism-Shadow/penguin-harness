@@ -27,6 +27,15 @@ function layerWords(err: unknown): string {
  * reaches, so a cause that loops back on itself cannot hang it.
  */
 export function fetchFailureText(err: unknown): string {
+  if (err instanceof AggregateError && err.errors.length > 0) {
+    const parts: string[] = [];
+    for (const one of err.errors) {
+      const words = layerWords(one);
+      if (!parts.includes(words)) parts.push(words);
+    }
+    const head = err.message.trim();
+    return head === "" ? parts.join("; ") : `${head} (${parts.join("; ")})`;
+  }
   const head = layerWords(err);
   const under: string[] = [];
   let current: unknown = err instanceof Error ? err.cause : undefined;

@@ -45,15 +45,7 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { Agent, Dispatcher, EnvHttpProxyAgent, ProxyAgent, setGlobalDispatcher } from "undici";
-import {
-  LOOPBACK_NO_PROXY,
-  LOCAL_NETWORKS,
-  agentNoProxy,
-  isLocalDestination,
-  mergedNoProxy,
-} from "./no-proxy.js";
-
-export { LOOPBACK_NO_PROXY, LOCAL_NETWORKS, agentNoProxy, isLocalDestination, mergedNoProxy };
+import { isLocalDestination, mergedNoProxy } from "./no-proxy.js";
 
 /**
  * Sends each request to `direct` when its destination is local (`isLocalDestination`)
