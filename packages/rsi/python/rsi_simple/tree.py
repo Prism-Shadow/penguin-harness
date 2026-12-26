@@ -5,6 +5,9 @@ import math
 from .copy import copy_candidate, copy_files, copy_record
 
 
+MAX_SAFE_INTEGER = 9007199254740991
+
+
 def _is_integer(value) -> bool:
     # Mirrors JS Number.isInteger: integer-valued floats count, booleans do not.
     if isinstance(value, bool):
@@ -15,13 +18,18 @@ def _is_integer(value) -> bool:
 
 
 def _to_version(value):
-    if not _is_integer(value) or value < 1:
+    if not _is_integer(value) or value < 1 or value > MAX_SAFE_INTEGER:
         return None
     return int(value)
 
 
 def _finite_number(value) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _validate_record_for_attach(record) -> None:
@@ -62,6 +70,8 @@ class CandidateTree:
             raise TypeError("note must be a string")
         copied_files = copy_files(files)
         parent = self._live(parent_version)
+        if self._next_version > MAX_SAFE_INTEGER:
+            raise ValueError("candidate version limit exceeded")
         version = self._next_version
         self._next_version += 1
         candidate = {
@@ -269,8 +279,8 @@ class CandidateTree:
                 seen.add(parent)
                 parent = tree._candidates[parent]["parent_version"]
         next_version = json.get("next_version")
-        if not _is_integer(next_version):
-            raise ValueError("next_version must be an integer")
+        if not _is_integer(next_version) or abs(next_version) > MAX_SAFE_INTEGER:
+            raise ValueError("next_version must be a safe integer")
         tree._next_version = max(int(next_version), max_version + 1)
         tree._effective = set()
         for raw_ver in json["effective_versions"]:

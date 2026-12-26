@@ -31,6 +31,12 @@ def mulberry32(seed):
 
 
 def rand_int(rng, n: int) -> int:
-    if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) or int(n) != n or n < 1:
+    if isinstance(n, bool) or not isinstance(n, (int, float)):
+        raise ValueError("n must be a positive integer")
+    try:
+        is_fin = math.isfinite(n)
+    except OverflowError as exc:
+        raise ValueError("n must be a positive integer") from exc
+    if not is_fin or int(n) != n or n < 1:
         raise ValueError("n must be a positive integer")
     return int(rng() * int(n))

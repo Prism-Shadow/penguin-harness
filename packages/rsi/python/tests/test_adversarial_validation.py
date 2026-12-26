@@ -535,6 +535,98 @@ class TestTreeBankAndCanonicalHardening(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(verify_proof_integrity({"proof_sha256": 123}))
         self.assertFalse(verify_proof_integrity({"proof_sha256": "abc", "bad": float("nan")}))
 
+    async def test_safe_integer_tokens_int_sums_and_no_overflow_errors(self):
+        max_safe = (1 << 53) - 1
+        tree = CandidateTree({"AGENTS.md": "same"})
+
+        # Normal evaluation must return exact int token counts, not floats.
+        normal = await evaluate(ONE_CASE, tree.get(1), OkRollout(), FixedJudge(80), runs_per_case=2)
+        self.assertIsNone(normal["failure_code"])
+        self.assertIs(type(normal["metrics"]["tokens"]["input"]), int)
+        self.assertIs(type(normal["metrics"]["tokens"]["output"]), int)
+        self.assertEqual(normal["metrics"]["tokens"], {"input": 2, "output": 2})
+
+        # Per-rollout huge int (10**309) and 2**53 must void cleanly without OverflowError or grading.
+        for huge in (max_safe + 1, 10**309):
+            judge = FixedJudge(80)
+            rec = await evaluate(
+                ONE_CASE,
+                tree.get(1),
+                OkRollout(lambda _i, h=huge: {"output": "ok", "cost_usd": 0.01, "duration_ms": 10, "tokens": {"input": h, "output": 1}}),
+                judge,
+                runs_per_case=2,
+            )
+            self.assertEqual(rec["failure_code"], "evaluation_failed")
+            self.assertIsNone(rec["metrics"])
+            self.assertEqual(judge.calls, 0)
+
+        # Two safe-integer rollouts whose sum exceeds MAX_SAFE_INTEGER must void cleanly.
+        sum_overflow = await evaluate(
+            ONE_CASE,
+            tree.get(1),
+            OkRollout(lambda i: {"output": "ok", "cost_usd": 0.01, "duration_ms": 10, "tokens": {"input": max_safe if i == 0 else 1, "output": 1}}),
+            FixedJudge(80),
+            runs_per_case=2,
+        )
+        self.assertEqual(sum_overflow["failure_code"], "evaluation_failed")
+        self.assertIsNone(sum_overflow["metrics"])
+        self.assertIsNone(sum_overflow["evaluation_id"])
+
+        # Huge int 10**309 in update(), CandidateTree.best(), and rand_int() must not raise OverflowError.
+        v2 = tree.commit(1, {"AGENTS.md": "same"})
+        chal = await evaluate(ONE_CASE, v2, OkRollout(), FixedJudge(90), runs_per_case=2)
+        before = tree.to_json()
+        for tampered, expected_reason in (
+            ({**chal, "metrics": {**chal["metrics"], "cost_usd": 10**309}}, "incomplete_matrix"),
+            ({**chal, "metrics": {**chal["metrics"], "tokens": {"input": 10**309, "output": 1}}}, "incomplete_matrix"),
+            ({**chal, "runs_per_case": 10**309}, "runs_asymmetry"),
+            ({**chal, "per_case": [{**chal["per_case"][0], "min": 10**309}]}, "incomplete_evidence"),
+        ):
+            res = await update(tree, ONE_CASE, normal, tampered, RUNTIME)
+            self.assertFalse(res["approved"])
+            self.assertEqual(res["reasons"], [expected_reason])
+            self.assertEqual(tree.to_json(), before)
+
+        tree.attach_evaluation({**chal, "metrics": {**chal["metrics"], "score": 10**309}})
+        self.assertIsNone(tree.best())
+
+        with self.assertRaises(ValueError):
+            rand_int(mulberry32(1), 10**309)
+
+    async def test_tree_safe_version_limit_and_update_non_jcs_benchmark(self):
+        max_safe = (1 << 53) - 1
+        base = CandidateTree({"AGENTS.md": "root"}).to_json()
+
+        unsafe_next = deepcopy(base)
+        unsafe_next["next_version"] = max_safe + 1
+        with self.assertRaisesRegex(ValueError, "next_version"):
+            CandidateTree.from_json(unsafe_next)
+
+        at_limit = deepcopy(base)
+        at_limit["next_version"] = max_safe
+        restored = CandidateTree.from_json(at_limit)
+        last = restored.commit(1, {"AGENTS.md": "last"})
+        self.assertEqual(last["version"], max_safe)
+        with self.assertRaisesRegex(ValueError, "limit"):
+            restored.commit(1, {"AGENTS.md": "overflow"})
+        self.assertEqual(restored.get(max_safe)["files"]["AGENTS.md"], "last")
+
+        # Non-JCS benchmark extra field in update() must return benchmark_mismatch, not crash.
+        tree = CandidateTree({"AGENTS.md": "base"})
+        baseline = await evaluate(ONE_CASE, tree.get(1), OkRollout(), FixedJudge(50), runs_per_case=2)
+        v2 = tree.commit(1, {"AGENTS.md": "better"})
+        challenger = await evaluate(ONE_CASE, v2, OkRollout(), FixedJudge(90), runs_per_case=2)
+        before = tree.to_json()
+        non_jcs_bench = {
+            "id": "bench-one",
+            "status": "published",
+            "cases": [{"id": "CASE-1", "prompt": "Answer the prompt.", "extra": float("nan")}],
+        }
+        res = await update(tree, non_jcs_bench, baseline, challenger, RUNTIME)
+        self.assertFalse(res["approved"])
+        self.assertEqual(res["reasons"], ["benchmark_mismatch"])
+        self.assertEqual(tree.to_json(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,12 +14,18 @@ from .rng import mulberry32
 
 DEFAULT_CONCURRENCY = 4
 MAX_CONCURRENCY = 8
+MAX_SAFE_INTEGER = 9007199254740991
 
 _FAILURE_CODES = ("invalid_request", "benchmark_invalid", "version_changed", "evaluation_failed")
 
 
 def _finite(value) -> bool:
-    return type(value) in (float, int) and math.isfinite(value)
+    if type(value) not in (float, int):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _is_integer(value) -> bool:
@@ -36,6 +42,10 @@ def _is_positive_int(value) -> bool:
 
 def _is_non_negative_int(value) -> bool:
     return _is_integer(value) and value >= 0
+
+
+def _is_safe_non_negative_int(value) -> bool:
+    return _is_integer(value) and 0 <= value <= MAX_SAFE_INTEGER
 
 
 def _is_non_negative_finite(value) -> bool:
@@ -62,11 +72,11 @@ def _validate_rollout_result(raw):
     if not isinstance(tokens, dict):
         raise ValueError("invalid rollout usage: tokens must be an object")
     input_tokens = tokens.get("input")
-    if not _is_non_negative_int(input_tokens):
-        raise ValueError("invalid rollout usage: tokens.input must be a non-negative integer")
+    if not _is_safe_non_negative_int(input_tokens):
+        raise ValueError("invalid rollout usage: tokens.input must be a safe non-negative integer")
     output_tokens = tokens.get("output")
-    if not _is_non_negative_int(output_tokens):
-        raise ValueError("invalid rollout usage: tokens.output must be a non-negative integer")
+    if not _is_safe_non_negative_int(output_tokens):
+        raise ValueError("invalid rollout usage: tokens.output must be a safe non-negative integer")
     return output, {
         "cost_usd": _normalize_zero(cost_usd),
         "duration_ms": _normalize_zero(duration_ms),
@@ -82,8 +92,8 @@ def _valid_metrics_usage(metrics: dict) -> bool:
     return (
         metrics["cost_usd"] >= 0
         and metrics["duration_ms"] >= 0
-        and _is_non_negative_int(tokens["input"])
-        and _is_non_negative_int(tokens["output"])
+        and _is_safe_non_negative_int(tokens["input"])
+        and _is_safe_non_negative_int(tokens["output"])
     )
 
 
@@ -337,8 +347,8 @@ async def evaluate(
         "cost_usd": _sum(o["rollout"]["cost_usd"] for o in scored),
         "duration_ms": _sum(o["rollout"]["duration_ms"] for o in scored),
         "tokens": {
-            "input": _sum(o["rollout"]["tokens"]["input"] for o in scored),
-            "output": _sum(o["rollout"]["tokens"]["output"] for o in scored),
+            "input": sum((o["rollout"]["tokens"]["input"] for o in scored), 0),
+            "output": sum((o["rollout"]["tokens"]["output"] for o in scored), 0),
         },
     }
     if not _complete_metrics(metrics) or not _valid_metrics_usage(metrics):
@@ -473,7 +483,11 @@ async def update(
             return invalid("invalid_usage")
         if not isinstance(record.get("bundle_sha256"), str) or not isinstance(record.get("evaluation_id"), str):
             return invalid("evaluation_id_mismatch")
-    if benchmark_content_sha256(benchmark) != baseline.get("benchmark_content_sha256"):
+    try:
+        benchmark_sha = benchmark_content_sha256(benchmark)
+    except (ValueError, TypeError):
+        return invalid("benchmark_mismatch")
+    if benchmark_sha != baseline.get("benchmark_content_sha256"):
         return invalid("benchmark_mismatch")
     if benchmark.get("status") != "published":
         return invalid("benchmark_not_published")
@@ -520,14 +534,7 @@ async def update(
     # a record with an out-of-range score is void whatever its means say.
     for record in (baseline, challenger):
         for entry in record["per_case"]:
-            if any(
-                isinstance(score, bool)
-                or not isinstance(score, (int, float))
-                or score < 0
-                or score > 100
-                or not math.isfinite(score)
-                for score in entry["scores"]
-            ):
+            if any(not _finite(score) or score < 0 or score > 100 for score in entry["scores"]):
                 return invalid("invalid_score")
 
     # Nor may the evidence contradict the metrics: every per-case mean, spread and the overall

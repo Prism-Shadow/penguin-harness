@@ -66,17 +66,25 @@ export class ExperienceBank {
   }
 
   static fromJSON(json: ExperienceBankJson): ExperienceBank {
-    if (!isPlainObject(json) || !Array.isArray(json.entries)) {
+    if (!isPlainObject(json)) {
+      throw new TypeError("invalid experience bank JSON");
+    }
+    const { entries } = json;
+    if (!Array.isArray(entries)) {
       throw new TypeError("invalid experience bank JSON");
     }
     const bank = new ExperienceBank();
-    for (const raw of json.entries) {
-      if (!isPlainObject(raw) || typeof raw.id !== "string" || !raw.id) {
+    for (const raw of entries) {
+      if (!isPlainObject(raw)) {
+        throw new TypeError("experience entry id must be a non-empty string");
+      }
+      const { id } = raw;
+      if (typeof id !== "string" || !id) {
         throw new TypeError("experience entry id must be a non-empty string");
       }
       const fields = validateContent(raw);
-      if (bank.entries.some((existing) => existing.id === raw.id)) continue;
-      bank.entries.push({ id: raw.id, ...fields });
+      if (bank.entries.some((existing) => existing.id === id)) continue;
+      bank.entries.push({ id, ...fields });
     }
     return bank;
   }

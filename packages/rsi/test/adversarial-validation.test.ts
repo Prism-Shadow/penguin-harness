@@ -781,4 +781,169 @@ describe("CandidateTree, ExperienceBank, and canonicalize hardening", () => {
       false,
     );
   });
+
+  it("voids unsafe integer token counts and token sum overflow past MAX_SAFE_INTEGER", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "same" });
+    const judge = vi.fn(async () => ({ score: 80 }));
+    const unsafePerRun = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: tree.get(1),
+      rollout: {
+        async run() {
+          return {
+            output: "ok",
+            cost_usd: 0.01,
+            duration_ms: 10,
+            tokens: { input: Number.MAX_SAFE_INTEGER + 1, output: 1 },
+          };
+        },
+      },
+      evaluator: { judge },
+      runs_per_case: 2,
+    });
+    expect(unsafePerRun.failure_code).toBe("evaluation_failed");
+    expect(unsafePerRun.metrics).toBeNull();
+    expect(judge).not.toHaveBeenCalled();
+
+    // Two valid safe-integer rollouts whose sum exceeds MAX_SAFE_INTEGER must also void.
+    const sumOverflow = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: tree.get(1),
+      rollout: {
+        async run({ run_index }) {
+          return {
+            output: "ok",
+            cost_usd: 0.01,
+            duration_ms: 10,
+            tokens: { input: run_index === 0 ? Number.MAX_SAFE_INTEGER : 1, output: 1 },
+          };
+        },
+      },
+      evaluator: fixedJudge(80),
+      runs_per_case: 2,
+    });
+    expect(sumOverflow.failure_code).toBe("evaluation_failed");
+    expect(sumOverflow.metrics).toBeNull();
+    expect(sumOverflow.evaluation_id).toBeNull();
+  });
+
+  it("rejects unsafe integer versions and guards commit() at MAX_SAFE_INTEGER", () => {
+    const base = new CandidateTree({ "AGENTS.md": "root" }).toJSON();
+    // next_version = 2**53 must be rejected at restore so commit() cannot reuse/overwrite it.
+    const unsafeNext = structuredClone(base);
+    unsafeNext.next_version = Number.MAX_SAFE_INTEGER + 1;
+    expect(() => CandidateTree.fromJSON(unsafeNext)).toThrow(/next_version/);
+
+    // candidate.version = 2**53 must also be rejected.
+    const unsafeCand = structuredClone(base);
+    unsafeCand.candidates.push({
+      version: Number.MAX_SAFE_INTEGER + 1,
+      parent_version: 1,
+      agent_state_version: `v${Number.MAX_SAFE_INTEGER + 1}`,
+      files: { "AGENTS.md": "x" },
+      status: "committed",
+      note: "",
+      reject_reason: null,
+    });
+    expect(() => CandidateTree.fromJSON(unsafeCand)).toThrow(/candidate version/);
+
+    // Committing once at MAX_SAFE_INTEGER succeeds; the second commit must throw, not reuse.
+    const atLimit = structuredClone(base);
+    atLimit.next_version = Number.MAX_SAFE_INTEGER;
+    const restored = CandidateTree.fromJSON(atLimit);
+    const last = restored.commit(1, { "AGENTS.md": "last" });
+    expect(last.version).toBe(Number.MAX_SAFE_INTEGER);
+    expect(() => restored.commit(1, { "AGENTS.md": "overflow" })).toThrow(/limit/);
+    expect(restored.get(Number.MAX_SAFE_INTEGER).files["AGENTS.md"]).toBe("last");
+  });
+
+  it("handles non-JCS and non-cloneable benchmark extra fields without uncaught throws", async () => {
+    const tree = new CandidateTree({ "AGENTS.md": "base" });
+    const baseline = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: tree.get(1),
+      rollout: okRollout(),
+      evaluator: fixedJudge(50),
+      runs_per_case: 2,
+    });
+    const v2 = tree.commit(1, { "AGENTS.md": "better" });
+    const challenger = await evaluate({
+      benchmark: oneCaseBenchmark,
+      candidate: v2,
+      rollout: okRollout(),
+      evaluator: fixedJudge(90),
+      runs_per_case: 2,
+    });
+    const before = tree.toJSON();
+
+    const nonCloneableBench = {
+      id: "bench-one",
+      status: "published",
+      cases: [{ id: "CASE-1", prompt: "Answer the prompt.", fn: () => 1 }],
+    } as unknown as Benchmark;
+    const evalNonCloneable = await evaluate({
+      benchmark: nonCloneableBench,
+      candidate: tree.get(1),
+      rollout: okRollout(),
+      evaluator: fixedJudge(50),
+    });
+    expect(evalNonCloneable.failure_code).toBe("benchmark_invalid");
+
+    const nonJcsBench = {
+      id: "bench-one",
+      status: "published",
+      cases: [{ id: "CASE-1", prompt: "Answer the prompt.", extra: Number.NaN }],
+    } as unknown as Benchmark;
+    for (const badBench of [nonJcsBench, nonCloneableBench]) {
+      const res = await update({
+        tree,
+        benchmark: badBench,
+        baseline,
+        challenger,
+        runtime,
+      });
+      expect(res.approved).toBe(false);
+      expect(res.reasons).toEqual(["benchmark_mismatch"]);
+      expect(tree.toJSON()).toEqual(before);
+    }
+  });
+
+  it("defeats TOCTOU getters in CandidateTree.fromJSON and ExperienceBank.fromJSON", () => {
+    const base = new CandidateTree({ "AGENTS.md": "root" }).toJSON();
+    let statusReads = 0;
+    const trickyRoot = {
+      version: 1,
+      parent_version: null,
+      agent_state_version: "v1",
+      files: { "AGENTS.md": "root" },
+      note: "root",
+      reject_reason: null,
+      get status() {
+        statusReads += 1;
+        return statusReads === 1 ? "committed" : "HACKED_STATUS";
+      },
+    };
+    const restoredTree = CandidateTree.fromJSON({
+      ...base,
+      candidates: [trickyRoot as never],
+    });
+    expect(statusReads).toBe(1);
+    expect(restoredTree.get(1).status).toBe("committed");
+
+    let idReads = 0;
+    const trickyEntry = {
+      get id() {
+        idReads += 1;
+        return idReads === 1 ? "valid-id" : null;
+      },
+      text: "lesson",
+      agent_state_version: "v1",
+      benchmark_id: "b",
+    };
+    const restoredBank = ExperienceBank.fromJSON({
+      entries: [trickyEntry as never],
+    });
+    expect(idReads).toBe(1);
+    expect(restoredBank.list()[0]!.id).toBe("valid-id");
+  });
 });

@@ -19,23 +19,25 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
-function validateRecordForAttach(record: unknown): asserts record is EvaluationRecord {
+function validateAndCopyRecord(record: unknown): EvaluationRecord {
   if (!isPlainObject(record)) throw new TypeError("evaluation record must be an object");
-  if (!Number.isInteger(record.runs_per_case)) {
+  const snapshot = { ...record };
+  if (!Number.isInteger(snapshot.runs_per_case)) {
     throw new Error("runs_per_case must be an integer");
   }
-  if (!Array.isArray(record.per_case) || !Array.isArray(record.failed_runs)) {
+  if (!Array.isArray(snapshot.per_case) || !Array.isArray(snapshot.failed_runs)) {
     throw new TypeError("evaluation record per_case and failed_runs must be arrays");
   }
   if (
-    record.metrics !== null &&
-    (!isPlainObject(record.metrics) || !isPlainObject(record.metrics.tokens))
+    snapshot.metrics !== null &&
+    (!isPlainObject(snapshot.metrics) || !isPlainObject(snapshot.metrics.tokens))
   ) {
     throw new TypeError("evaluation record metrics must be null or an object with tokens");
   }
+  return copyRecord(snapshot as unknown as EvaluationRecord);
 }
 
 // The gate's promotion path lives outside the class so no public method can advance the
@@ -81,6 +83,9 @@ export class CandidateTree {
     if (typeof note !== "string") throw new TypeError("note must be a string");
     const copiedFiles = copyFiles(files);
     this.live(parentVersion);
+    if (!Number.isSafeInteger(this.nextVersion)) {
+      throw new Error("candidate version limit exceeded");
+    }
     const version = this.nextVersion++;
     const candidate: Candidate = {
       version,
@@ -171,9 +176,9 @@ export class CandidateTree {
   }
 
   attachEvaluation(record: EvaluationRecord): void {
-    validateRecordForAttach(record);
-    this.versionOf(record.agent_state_version);
-    this.evaluations.set(record.agent_state_version, copyRecord(record));
+    const copied = validateAndCopyRecord(record);
+    this.versionOf(copied.agent_state_version);
+    this.evaluations.set(copied.agent_state_version, copied);
   }
 
   evaluationOf(version: number): EvaluationRecord | null {
@@ -226,48 +231,66 @@ export class CandidateTree {
   }
 
   static fromJSON(json: CandidateTreeJson): CandidateTree {
+    if (!isPlainObject(json)) {
+      throw new TypeError("invalid candidate tree JSON");
+    }
+    const {
+      candidates: rawCandidates,
+      effective_versions: rawEffectiveVersions,
+      evaluations: rawEvaluations,
+      next_version: rawNextVersion,
+      current_version: rawCurrentVersion,
+    } = json;
     if (
-      !isPlainObject(json) ||
-      !Array.isArray(json.candidates) ||
-      !Array.isArray(json.effective_versions) ||
-      !isPlainObject(json.evaluations)
+      !Array.isArray(rawCandidates) ||
+      !Array.isArray(rawEffectiveVersions) ||
+      !isPlainObject(rawEvaluations)
     ) {
       throw new TypeError("invalid candidate tree JSON");
     }
     const tree = new CandidateTree({});
     tree.candidates.clear();
     let maxVersion = 0;
-    for (const candidate of json.candidates) {
+    for (const candidate of rawCandidates) {
       if (!isPlainObject(candidate)) throw new TypeError("candidate must be an object");
-      if (!isPositiveInteger(candidate.version)) {
-        throw new Error(`not a candidate version: ${candidate.version}`);
+      const {
+        version,
+        parent_version: parentVersion,
+        agent_state_version: agentStateVersion,
+        status,
+        note,
+        reject_reason: rejectReason,
+        files: rawFiles,
+      } = candidate;
+      if (!isPositiveInteger(version)) {
+        throw new Error(`not a candidate version: ${version}`);
       }
-      if (tree.candidates.has(candidate.version)) {
-        throw new Error(`duplicate candidate version v${candidate.version}`);
+      if (tree.candidates.has(version)) {
+        throw new Error(`duplicate candidate version v${version}`);
       }
-      if (candidate.agent_state_version !== `v${candidate.version}`) {
-        throw new Error(`v${candidate.version} names ${candidate.agent_state_version}`);
+      if (agentStateVersion !== `v${version}`) {
+        throw new Error(`v${version} names ${String(agentStateVersion)}`);
       }
-      if (candidate.status !== "committed" && candidate.status !== "rejected") {
-        throw new Error(`invalid status for v${candidate.version}: ${String(candidate.status)}`);
+      if (status !== "committed" && status !== "rejected") {
+        throw new Error(`invalid status for v${version}: ${String(status)}`);
       }
-      if (typeof candidate.note !== "string") {
-        throw new TypeError(`note for v${candidate.version} must be a string`);
+      if (typeof note !== "string") {
+        throw new TypeError(`note for v${version} must be a string`);
       }
-      if (candidate.reject_reason !== null && typeof candidate.reject_reason !== "string") {
-        throw new TypeError(`reject_reason for v${candidate.version} must be a string or null`);
+      if (rejectReason !== null && typeof rejectReason !== "string") {
+        throw new TypeError(`reject_reason for v${version} must be a string or null`);
       }
-      const files = copyFiles(candidate.files as Record<string, string>);
-      tree.candidates.set(candidate.version, {
-        version: candidate.version,
-        parent_version: candidate.parent_version as number | null,
-        agent_state_version: candidate.agent_state_version,
+      const files = copyFiles(rawFiles as Record<string, string>);
+      tree.candidates.set(version, {
+        version,
+        parent_version: parentVersion as number | null,
+        agent_state_version: agentStateVersion,
         files,
-        status: candidate.status,
-        note: candidate.note,
-        reject_reason: candidate.reject_reason,
+        status,
+        note,
+        reject_reason: rejectReason,
       });
-      maxVersion = Math.max(maxVersion, candidate.version);
+      maxVersion = Math.max(maxVersion, version);
     }
     const root = tree.candidates.get(1);
     if (!root) throw new Error("a tree must carry its root v1");
@@ -295,35 +318,35 @@ export class CandidateTree {
       }
     }
     // A persisted next_version below the highest born version would reuse a version.
-    if (typeof json.next_version !== "number" || !Number.isInteger(json.next_version)) {
-      throw new Error("next_version must be an integer");
+    if (typeof rawNextVersion !== "number" || !Number.isSafeInteger(rawNextVersion)) {
+      throw new Error("next_version must be a safe integer");
     }
-    tree.nextVersion = Math.max(json.next_version, maxVersion + 1);
+    tree.nextVersion = Math.max(rawNextVersion, maxVersion + 1);
     tree.effective.clear();
-    for (const version of json.effective_versions) {
+    for (const version of rawEffectiveVersions) {
       if (!isPositiveInteger(version) || !tree.candidates.has(version)) {
         throw new Error(`approved version v${version} is not in the tree`);
       }
       tree.effective.add(version);
     }
     if (!tree.effective.has(1)) throw new Error("the root is always approved");
-    if (!isPositiveInteger(json.current_version)) {
-      throw new Error(`unknown version v${json.current_version}`);
+    if (!isPositiveInteger(rawCurrentVersion)) {
+      throw new Error(`unknown version v${rawCurrentVersion}`);
     }
-    tree.currentVersion = json.current_version;
+    tree.currentVersion = rawCurrentVersion;
     if (tree.get(tree.currentVersion).status === "rejected") {
       throw new Error("the current version is rejected");
     }
     if (!tree.effective.has(tree.currentVersion)) {
       throw new Error("the current version was never approved");
     }
-    for (const [key, record] of Object.entries(json.evaluations)) {
+    for (const [key, rawRecord] of Object.entries(rawEvaluations)) {
       tree.versionOf(key);
-      validateRecordForAttach(record);
-      if (record.agent_state_version !== key) {
-        throw new Error(`evaluation key ${key} does not match ${record.agent_state_version}`);
+      const copied = validateAndCopyRecord(rawRecord);
+      if (copied.agent_state_version !== key) {
+        throw new Error(`evaluation key ${key} does not match ${copied.agent_state_version}`);
       }
-      tree.evaluations.set(key, copyRecord(record));
+      tree.evaluations.set(key, copied);
     }
     return tree;
   }

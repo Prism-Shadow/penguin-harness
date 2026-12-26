@@ -42,11 +42,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isPositiveInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
 }
 
 function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isNonNegativeFinite(value: unknown): value is number {
@@ -83,10 +83,10 @@ function validateRolloutResult(raw: unknown): {
   }
   const { input, output: outputTokens } = tokens;
   if (!isNonNegativeInteger(input)) {
-    throw new Error("invalid rollout usage: tokens.input must be a non-negative integer");
+    throw new Error("invalid rollout usage: tokens.input must be a safe non-negative integer");
   }
   if (!isNonNegativeInteger(outputTokens)) {
-    throw new Error("invalid rollout usage: tokens.output must be a non-negative integer");
+    throw new Error("invalid rollout usage: tokens.output must be a safe non-negative integer");
   }
   return {
     output,
@@ -105,9 +105,9 @@ function validMetricsUsage(m: Metrics): boolean {
   return (
     m.cost_usd >= 0 &&
     m.duration_ms >= 0 &&
-    Number.isInteger(m.tokens.input) &&
+    Number.isSafeInteger(m.tokens.input) &&
     m.tokens.input >= 0 &&
-    Number.isInteger(m.tokens.output) &&
+    Number.isSafeInteger(m.tokens.output) &&
     m.tokens.output >= 0
   );
 }
@@ -237,20 +237,30 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
   // detached from the caller, so a mid-run edit to a prompt, a case id or the array cannot mix
   // scoring under the digest sealed here. Every later read uses this snapshot, never the caller.
   const rawCases = isPlainObject(options.benchmark) ? options.benchmark.cases : undefined;
+  let cloneFailed = false;
+  let clonedCases: Benchmark["cases"] = [];
+  if (Array.isArray(rawCases)) {
+    try {
+      clonedCases = Array.from(rawCases, (c) => structuredClone(c));
+    } catch {
+      cloneFailed = true;
+      clonedCases = [];
+    }
+  }
   const benchmark: Benchmark = {
     id: isPlainObject(options.benchmark) ? (options.benchmark.id as string) : ("" as string),
     status: isPlainObject(options.benchmark)
       ? (options.benchmark.status as Benchmark["status"])
       : "draft",
-    cases: Array.isArray(rawCases)
-      ? Array.from(rawCases, (c) => structuredClone(c))
-      : ([] as Benchmark["cases"]),
+    cases: clonedCases,
   };
   let benchmarkSha = "";
-  try {
-    benchmarkSha = await benchmarkContentSha256(benchmark);
-  } catch {
-    benchmarkSha = "";
+  if (!cloneFailed) {
+    try {
+      benchmarkSha = await benchmarkContentSha256(benchmark);
+    } catch {
+      benchmarkSha = "";
+    }
   }
   // Sealed before any cell runs: the record names the snapshot it was asked to evaluate.
   const stateSha = await stateSha256(files);
@@ -268,6 +278,7 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
   };
   const ids = benchmark.cases.map((c) => (isPlainObject(c) ? c.id : undefined));
   if (
+    cloneFailed ||
     !isPlainObject(options.benchmark) ||
     typeof benchmark.id !== "string" ||
     !benchmark.id ||
@@ -463,7 +474,14 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   const { tree } = options;
   const baseline = structuredClone(options.baseline);
   const challenger = structuredClone(options.challenger);
-  const benchmark = structuredClone(options.benchmark);
+  let benchmark: Benchmark;
+  let benchmarkCloneFailed = false;
+  try {
+    benchmark = structuredClone(options.benchmark);
+  } catch {
+    benchmark = null as unknown as Benchmark;
+    benchmarkCloneFailed = true;
+  }
   const runtime = structuredClone(options.runtime);
   const override = structuredClone(options.override);
   const { gate_policy: policy = "score_strict" } = options;
@@ -489,6 +507,7 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   )
     return invalid("invalid_request");
   if (
+    benchmarkCloneFailed ||
     !isPlainObject(benchmark) ||
     typeof benchmark.id !== "string" ||
     !benchmark.id ||
@@ -569,8 +588,13 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     if (typeof record.bundle_sha256 !== "string" || typeof record.evaluation_id !== "string")
       return invalid("evaluation_id_mismatch");
   }
-  if ((await benchmarkContentSha256(benchmark)) !== baseline.benchmark_content_sha256)
+  let benchmarkSha: string;
+  try {
+    benchmarkSha = await benchmarkContentSha256(benchmark);
+  } catch {
     return invalid("benchmark_mismatch");
+  }
+  if (benchmarkSha !== baseline.benchmark_content_sha256) return invalid("benchmark_mismatch");
   if (benchmark.status !== "published") return invalid("benchmark_not_published");
   if (failed) return refuse(["incomplete_matrix"]);
 

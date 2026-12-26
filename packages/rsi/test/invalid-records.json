@@ -39,6 +39,8 @@
   ["metrics.tokens.output", "invalid_usage", -1],
   ["metrics.tokens.input", "invalid_usage", 1.5],
   ["metrics.tokens.output", "invalid_usage", 0.5],
+  ["metrics.tokens.input", "invalid_usage", 9007199254740992],
+  ["metrics.tokens.output", "invalid_usage", 9007199254740992],
   ["per_case.0.min", "inconsistent_evidence", -999],
   ["per_case.0.max", "inconsistent_evidence", 9999],
   ["per_case.0.stddev", "inconsistent_evidence", -1]
