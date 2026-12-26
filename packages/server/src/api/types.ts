@@ -489,6 +489,7 @@ export type {
   DefaultModelUpdateRequest,
   PresetSyncRequest,
 } from "@prismshadow/penguin-library-model/models-routes";
+// Penguin Go & ModelScope key authorization (/api/projects/:projectId/{platform,modelscope}-auth, owner-only).
 export type {
   ModelScopeAuthFlowErrorCode,
   ModelScopeAuthFlowStatusResponse,
@@ -680,8 +681,6 @@ export type {
   AgentTraceSessionFile,
   AgentTraceSessionGroup,
   AgentTracesResponse,
-  ContextFileShare,
-  ContextToolShare,
   CostParts,
   HistoryFileFact,
   HistoryFileKey,
@@ -704,9 +703,6 @@ export type {
   MessagesPageInfo,
   MessagesResponse,
   RequestSpan,
-  SessionCategory,
-  SessionCategoryCounts,
-  SessionContextParts,
   ToolCallSpan,
   TraceAnalysisResponse,
   TraceEventsResponse,
@@ -715,7 +711,6 @@ export type {
   TraceImportResponse,
   TraceModelSegment,
   TraceOtherSpan,
-  TracePosition,
   TraceTaskStats,
   TraceToolSpan,
   UsageTrendPointInTrace,
