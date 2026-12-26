@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { MoreHorizontalIcon, PackageIcon } from "lucide-react";
+import { CalendarRangeIcon, MoreHorizontalIcon, PackageIcon, WrenchIcon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +48,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemMedia,
   ItemSeparator,
   ItemTitle,
   NumberInput,
@@ -66,13 +67,30 @@ import {
   useFormDraft,
   useGuardedClose,
   useKitLocale,
+  type KindColor,
   type KitLocale,
 } from "@prismshadow/penguin-kit";
 
-type Order = { id: string; name: string; amount: number; due: string; note: string; done: boolean };
+/** What tells the orders apart: each kind has its icon and its color, wherever it stands. */
+const KINDS = {
+  sale: { color: "blue", icon: PackageIcon },
+  repair: { color: "violet", icon: WrenchIcon },
+  rental: { color: "teal", icon: CalendarRangeIcon },
+} satisfies Record<string, { color: KindColor; icon: typeof PackageIcon }>;
+type Kind = keyof typeof KINDS;
+
+type Order = {
+  id: string;
+  name: string;
+  kind: Kind;
+  amount: number;
+  due: string;
+  note: string;
+  done: boolean;
+};
 type Draft = Omit<Order, "id" | "amount"> & { id?: string; amount: number | null };
 
-const NEW: Draft = { name: "", amount: null, due: "", note: "", done: false };
+const NEW: Draft = { name: "", kind: "sale", amount: null, due: "", note: "", done: false };
 
 const en = {
   orders: "Orders",
@@ -104,6 +122,8 @@ const en = {
   notSaved: "The order wasn't saved. Try again.",
   notRemoved: "The order wasn't deleted. Try again.",
   customer: "Customer",
+  kind: "Kind",
+  kinds: { sale: "Sale", repair: "Repair", rental: "Rental" },
   amount: "Amount in dollars",
   dueDay: "Due",
   note: "Note",
@@ -143,6 +163,8 @@ const TEXT: Record<KitLocale, typeof en> = {
     notSaved: "订单没有保存，请重试。",
     notRemoved: "订单没有删除，请重试。",
     customer: "客户",
+    kind: "类型",
+    kinds: { sale: "销售", repair: "维修", rental: "租赁" },
     amount: "金额（美元）",
     dueDay: "到期日",
     note: "备注",
@@ -282,60 +304,66 @@ function App() {
               </Empty>
             ) : (
               <ItemGroup flush>
-                {shown.map((order, i) => (
-                  <Fragment key={order.id}>
-                    {i > 0 ? <ItemSeparator /> : null}
-                    <Item>
-                      <ItemContent>
-                        <ItemTitle>{order.name}</ItemTitle>
-                        <ItemDescription>
-                          {[order.due && t.due(day(order.due)), order.note]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </ItemDescription>
-                      </ItemContent>
-                      <ItemContent className="items-end">
-                        <span className="tabular-nums">{money(order.amount)}</span>
-                        {order.done ? <Status status="success">{t.done}</Status> : null}
-                      </ItemContent>
-                      <ItemActions>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={t.actions(order.name)}
-                              />
-                            }
-                          >
-                            <MoreHorizontalIcon />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => setDraft(order)}>
-                              {t.change}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                void save({ ...order, done: !order.done }, order).catch(() =>
-                                  toast.add({ title: t.notSaved }),
-                                )
+                {shown.map((order, i) => {
+                  const { color, icon: Icon } = KINDS[order.kind];
+                  return (
+                    <Fragment key={order.id}>
+                      {i > 0 ? <ItemSeparator /> : null}
+                      <Item>
+                        <ItemMedia color={color}>
+                          <Icon />
+                        </ItemMedia>
+                        <ItemContent>
+                          <ItemTitle>{order.name}</ItemTitle>
+                          <ItemDescription>
+                            {[t.kinds[order.kind], order.due && t.due(day(order.due)), order.note]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </ItemDescription>
+                        </ItemContent>
+                        <ItemContent className="items-end">
+                          <span className="tabular-nums">{money(order.amount)}</span>
+                          {order.done ? <Status status="success">{t.done}</Status> : null}
+                        </ItemContent>
+                        <ItemActions>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  aria-label={t.actions(order.name)}
+                                />
                               }
                             >
-                              {order.done ? t.openAgain : t.markDone}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() => setLeaving(order)}
-                            >
-                              {t.remove}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </ItemActions>
-                    </Item>
-                  </Fragment>
-                ))}
+                              <MoreHorizontalIcon />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem onClick={() => setDraft(order)}>
+                                {t.change}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  void save({ ...order, done: !order.done }, order).catch(() =>
+                                    toast.add({ title: t.notSaved }),
+                                  )
+                                }
+                              >
+                                {order.done ? t.openAgain : t.markDone}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() => setLeaving(order)}
+                              >
+                                {t.remove}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </ItemActions>
+                      </Item>
+                    </Fragment>
+                  );
+                })}
               </ItemGroup>
             )}
           </div>
@@ -462,6 +490,20 @@ function OrderForm(props: {
                   aria-invalid={pressed && noName}
                 />
                 {pressed && noName ? <FieldError>{t.refused.name}</FieldError> : null}
+              </Field>
+              <Field>
+                <FieldLabel id="kind">{t.kind}</FieldLabel>
+                <Segmented
+                  aria-labelledby="kind"
+                  value={draft.kind}
+                  onValueChange={(kind) => set({ kind: kind as Kind })}
+                >
+                  {(Object.keys(KINDS) as Kind[]).map((kind) => (
+                    <SegmentedItem key={kind} value={kind}>
+                      {t.kinds[kind]}
+                    </SegmentedItem>
+                  ))}
+                </Segmented>
               </Field>
               <Field data-invalid={pressed && noAmount ? true : undefined}>
                 <FieldLabel htmlFor="amount">{t.amount}</FieldLabel>

@@ -22,7 +22,7 @@ Never invent customers, reviews, sales or results that the user could take for r
 ## What somebody entered stays
 
 - **Undo puts back only what was taken**, into the page as it is now. Never put a whole older state back: words typed since would go with it.
-- **The page can be open in two windows.** A save sends what was changed, or what the page knew before, so that it doesn't write over the other window. The starts `list` and `document` do it.
+- **The page can be open in two windows.** A save sends what was changed, or what the page knew before, so that it doesn't write over the other window. The starts `list`, `board`, `settings` and `document` do it.
 - **What is finished keeps its own words and prices.** A sent quote doesn't change when a product does.
 
 ## Trial records

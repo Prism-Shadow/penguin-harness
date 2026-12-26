@@ -10,7 +10,7 @@ and copy `../starts/<start>/` for a whole page.
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
 - a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
-- settings: settings-hero, inset-group, switch; flow `forms`
+- settings: **start `settings`**; settings-hero, inset-group, switch; flow `forms`
 
 **Things people enter**
 
@@ -36,7 +36,7 @@ and copy `../starts/<start>/` for a whole page.
 **Things people see**
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
-- work in stages: cards that move from column to column: board
+- work in stages: cards that move from column to column: **start `board`**; board
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
@@ -91,7 +91,7 @@ and copy `../starts/<start>/` for a whole page.
 **Working with an Agent**
 
 - a person or an Agent named inside a text: mention
-- a chat: messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
+- a chat: messages, the box to write in: **start `chat`**; message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
 - first ideas what to ask: suggestions; flow `onboarding`
 - the Agent asks something: questionnaire; flow `asking-the-user`
 - the Agent wants permission: confirmation, permission-rule; flow `tool-approval`

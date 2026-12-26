@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.38
+version: 2026.12.26.1
 ---
 
 # Penguin Plugins
@@ -21,7 +21,7 @@ This page is all you need before you write the first file. Everything else stand
 
 `<skill>` is this Skill's directory. `<name>` holds letters, digits, `-` and `_`, and isn't the name of a plugin that is there already. The app already runs inside PenguinHarness: it needs no `penguin-sdk`, and the user isn't asked about an SDK, an API or keys.
 
-1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list` for things people add to, change and search; `dashboard` for figures; `detail` for many things and one of them in full; `document` for a sheet put together from a list, written in place and printed.
+1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list` for things people add to, change and search; `dashboard` for figures; `detail` for many things and one of them in full; `document` for a sheet put together from a list, written in place and printed; `board` for work in stages; `chat` for talking with an Agent; `settings` for an app whose settings shape what it shows.
    ```bash
    node "<skill>/scripts/new.mjs" "<Workspace>/<name>" <start> "<title>" "<标题>"
    ```
@@ -92,7 +92,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
 - a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
-- settings: settings-hero, inset-group, switch; flow `forms`
+- settings: **start `settings`**; settings-hero, inset-group, switch; flow `forms`
 
 **Things people enter**
 
@@ -118,7 +118,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 **Things people see**
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
-- work in stages: cards that move from column to column: board
+- work in stages: cards that move from column to column: **start `board`**; board
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
@@ -173,7 +173,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 **Working with an Agent**
 
 - a person or an Agent named inside a text: mention
-- a chat: messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
+- a chat: messages, the box to write in: **start `chat`**; message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
 - first ideas what to ask: suggestions; flow `onboarding`
 - the Agent asks something: questionnaire; flow `asking-the-user`
 - the Agent wants permission: confirmation, permission-rule; flow `tool-approval`

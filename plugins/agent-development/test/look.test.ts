@@ -253,6 +253,21 @@ describe.skipIf(browser === undefined)("the look at a drawn page", { timeout: 24
     }
   });
 
+  it("takes the kit's dialog for one, and leaves the dimmed page behind it alone", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
+    try {
+      const form = page(`<h1>Stock</h1><p id="behind">Behind</p>
+        <div id="box" role="dialog" data-slot="dialog-content" hidden><label>Name <input></label></div>`);
+      const opens = path.join(dir, "open.js");
+      await writeFile(opens, `box.hidden = false; behind.style.color = "#ccc";`);
+      const { out } = await look(["--url", form, "--dialog", opens]);
+      expect(out).not.toContain("it is no real dialog");
+      expect(out).not.toContain("<p#behind>");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("saves its four pictures in one run, and says which one it could not take", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "look-test-"));
     try {

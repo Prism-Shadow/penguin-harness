@@ -10,7 +10,7 @@
         { "meet": "figures at a glance, a report", "start": "dashboard", "parts": ["stat", "section", "chart", "table"] },
         { "meet": "many things, one of them in full", "start": "detail", "parts": ["sidebar", "description-list", "section"] },
         { "meet": "a sheet to fill in, print or save as PDF", "start": "document", "parts": ["card", "table", "field"] },
-        { "meet": "settings", "parts": ["settings-hero", "inset-group", "switch"], "flow": "forms" }
+        { "meet": "settings", "start": "settings", "parts": ["settings-hero", "inset-group", "switch"], "flow": "forms" }
       ]
     },
     {
@@ -40,7 +40,7 @@
       "title": "Things people see",
       "rows": [
         { "meet": "rows with a title and a line under it", "parts": ["item", "motion-list", "glide-highlight"] },
-        { "meet": "work in stages: cards that move from column to column", "parts": ["board"] },
+        { "meet": "work in stages: cards that move from column to column", "start": "board", "parts": ["board"] },
         { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
         { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
         { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line", "icon-text"] },
@@ -101,7 +101,7 @@
       "title": "Working with an Agent",
       "rows": [
         { "meet": "a person or an Agent named inside a text", "parts": ["mention"] },
-        { "meet": "a chat: messages, the box to write in", "parts": ["message-scroller", "message", "bubble", "prompt-input", "marker", "chat-header"], "flow": "streaming-output" },
+        { "meet": "a chat: messages, the box to write in", "start": "chat", "parts": ["message-scroller", "message", "bubble", "prompt-input", "marker", "chat-header"], "flow": "streaming-output" },
         { "meet": "first ideas what to ask", "parts": ["suggestions"], "flow": "onboarding" },
         { "meet": "the Agent asks something", "parts": ["questionnaire"], "flow": "asking-the-user" },
         { "meet": "the Agent wants permission", "parts": ["confirmation", "permission-rule"], "flow": "tool-approval" },

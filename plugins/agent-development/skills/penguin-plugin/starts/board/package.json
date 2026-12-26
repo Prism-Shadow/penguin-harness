@@ -1,0 +1,43 @@
+{
+  "name": "board",
+  "version": "0.1.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.01.01.1",
+    "appCenter": {
+      "title": "Tasks",
+      "titleZh": "任务",
+      "icon": "square-kanban"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "penguin#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "penguin#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "board.main",
+              "key": "main",
+              "title": "Tasks",
+              "titleZh": "任务",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html",
+                  "titleRow": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -44,6 +44,8 @@ Route the Save command and Ctrl+S / Cmd+S through one save operation. Keyboard e
 
 ## Chat inside a workbench
 
+Begin with the start `chat`: it has the list of conversations, a draft for each, the answer while it is written, stop, a failed question and its retry.
+
 Give each conversation its own Session, drafts, attachments and busy state. Route progress, errors and results by the conversation and turn that started the request. When a background reply arrives, update its list entry without moving focus or replacing the open conversation.
 
 Switching conversations must preserve the running turn and its latest progress. Keep its live reader within the connection limit or poll in the background and reconnect when the user returns. On reload, check every pending job by its saved ID without resending the message.
