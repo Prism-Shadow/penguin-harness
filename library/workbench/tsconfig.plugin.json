@@ -2,11 +2,13 @@
   "extends": "../../tsconfig.workspace.json",
   "compilerOptions": {
     "paths": {
+      "@prismshadow/amsp/records": ["../../packages/amsp/src/records.ts"],
       "@prismshadow/penguin-core/kernel": ["../../packages/core/src/kernel/index.ts"],
       "@prismshadow/penguin-core/plugin": ["../../packages/core/src/plugin/index.ts"],
       "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-library-db": ["../../library/db/src/index.ts"],
-      "@prismshadow/penguin-library-http/*": ["../../library/http/src/*"]
+      "@prismshadow/penguin-library-http/*": ["../../library/http/src/*"],
+      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"]
     }
   },
   "files": ["src/plugin.ts"]

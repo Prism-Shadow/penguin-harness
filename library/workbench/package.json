@@ -93,6 +93,10 @@
       "types": "./dist/migrate-state.d.ts",
       "import": "./dist/migrate-state.js"
     },
+    "./page": {
+      "types": "./dist/page.d.ts",
+      "import": "./dist/page.js"
+    },
     "./page-html": {
       "types": "./dist/page-html.d.ts",
       "import": "./dist/page-html.js"

@@ -33,7 +33,19 @@ export default {
                   if (state?.phase !== "error") {
                     return { status: 409, body: { error: "not_in_error_state" } };
                   }
-                  await host.setState({ action: "retry" });
+                  try {
+                    await host.setState({ action: "retry" });
+                  } catch (err) {
+                    if (
+                      typeof err === "object" &&
+                      err !== null &&
+                      "code" in err &&
+                      (err as { code?: unknown }).code === "retry_unavailable"
+                    ) {
+                      return { status: 409, body: { error: "retry_unavailable" } };
+                    }
+                    throw err;
+                  }
                   return { status: 202, body: { ok: true } };
                 }
                 return { status: 404, body: { error: "not_found" } };

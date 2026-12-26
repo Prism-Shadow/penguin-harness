@@ -1,0 +1,442 @@
+/**
+ * Minimal directory-first Workbench runtime (`Workbench` / `WorkbenchPage` / `WorkbenchModule`).
+ *
+ * Separates opening one precompiled workbench folder and managing its `pageId` lifecycle from
+ * multi-tenant Project/Agent routing, HTTP URL projection (`uiBase`), static file serving,
+ * App Center catalogs, watchers, and Git history:
+ *
+ * - `describe(dir)` reads `<dir>/package.json` statically without compiling, booting, or reserving
+ *   a `pageId`.
+ * - `open(dir, opts?)` boots a precompiled ESM folder (`package.json#main`) into a live
+ *   `WorkbenchPage`, reserving a `pageId` via `ScopeIds` unless the caller supplies one (for
+ *   immutable-directory hot reloads: `open(newDir, { pageId: oldPage.pageId, createHost })` bound
+ *   to the same shared state store, then `oldPage.dispose()`).
+ * - `page.dispose()` disposes the module tree (idempotent).
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  bootModules,
+  Component,
+  Interface,
+  Module,
+  parseManifest,
+  Use,
+  type ClassCtx,
+  type IfaceDecl,
+  type IfaceTable,
+  type Manifest,
+  type ModuleDef,
+  type ModuleTree,
+  type Resources,
+} from "@prismshadow/penguin-core/kernel";
+import type { PageSource } from "@prismshadow/amsp/records";
+import { containedFile, isSafeRelPath } from "@prismshadow/penguin-library-http/contained-file";
+import type { Clock, Log } from "@prismshadow/penguin-library-http/host-ports";
+import {
+  formatLocalCalendarDate,
+  formatServerPageId,
+  type ScopeIds,
+} from "@prismshadow/penguin-library-scope";
+import { WorkbenchNotFound } from "./errors.js";
+import type { WorkbenchHost, WorkbenchMain } from "./mechanism.js";
+import type { WorkbenchPlatformTable } from "./ports.js";
+import { readFolder, readState, writeState } from "./store.js";
+import { normalizeLegacyWorkbenchManifest } from "./workbench-compat.js";
+
+const HOST_MODULE = "Host";
+const ROOT_MODULE = "Workbench";
+const HOST_IFACE = "penguin#WorkbenchHost";
+const MAIN_IFACE = "penguin#WorkbenchMain";
+const WEB_MODULE = "WebModule";
+const WEB_IFACE = "penguin.server#WebShell";
+const OPEN_WEB_SLOTS = ["sessionTabs"] as const;
+
+/** Static metadata read from `<dir>/package.json` without compiling, booting, or reserving a `pageId`. */
+export interface WorkbenchDescription {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string | null;
+  readonly revision: string;
+  readonly manifests: readonly Manifest[];
+}
+
+/** One live opened workbench instance bound to a `pageId`. */
+export interface WorkbenchPage {
+  readonly dir: string;
+  readonly pageId: PageSource;
+  readonly revision: string;
+  readonly manifests: readonly Manifest[];
+  readonly tree: ModuleTree;
+  /** Root module's `WorkbenchMain` handler, or `null` when the package provides none or after `dispose()`. */
+  readonly main: WorkbenchMain | null;
+  /** True once `dispose()` has retired this page. */
+  readonly disposed: boolean;
+  /** Disposes the module tree (idempotent). */
+  dispose(): void;
+}
+
+/** Context handed to `WorkbenchOpenOptions.createHost`. */
+export interface WorkbenchHostContext {
+  readonly id: string;
+  readonly dir: string;
+  readonly pageId: PageSource;
+  readonly isDisposed: () => boolean;
+  readonly state: {
+    get(): unknown;
+    set(next: unknown): Promise<void>;
+  };
+  readonly log: (message: string) => void;
+}
+
+/** Optional bindings for `Workbench.open`. */
+export interface WorkbenchOpenOptions {
+  /**
+   * Reuse an existing `pageId` when swapping to a new immutable directory (e.g. a compiled
+   * `.build/<rev>` or upgraded package folder). When omitted, `Workbench` allocates a fresh ID.
+   * For stateful swaps across different directories, bind `getState` / `setState` to a shared
+   * state store via `createHost` (otherwise the default `state.json` is scoped to `dir`).
+   */
+  pageId?: PageSource;
+  /**
+   * Override `WorkbenchHost` members published into the workbench tree.
+   * Any omitted member falls back to `createMinimalWorkbenchHost(ctx)` (`pageId`, `state.json`, `log`,
+   * and clear errors for unavailable Session/Agent/dataDir calls).
+   */
+  createHost?: (
+    ctx: WorkbenchHostContext,
+  ) => Partial<Omit<WorkbenchHost, "pageId">> | Promise<Partial<Omit<WorkbenchHost, "pageId">>>;
+}
+
+/**
+ * Directory-first Workbench opener and live `WorkbenchPage` contract.
+ *
+ * Parallel to `AgentOpener` in `@prismshadow/penguin-library-session`: the caller chooses the
+ * directory on disk; this contract never infers `<root>/projects/<p>/agents/<a>` paths, never
+ * rewrites UI URLs (`uiBase`), and never serves static files.
+ */
+@Interface()
+export abstract class Workbench {
+  /** Pure static read of `<dir>/package.json`; never compiles, boots, or allocates a `pageId`. */
+  abstract describe(dir: string): Promise<WorkbenchDescription>;
+  /** Boot precompiled ESM folder `<dir>` into a live `WorkbenchPage`. */
+  abstract open(dir: string, opts?: WorkbenchOpenOptions): Promise<WorkbenchPage>;
+}
+
+/**
+ * Builds a minimal `WorkbenchHost` backed by `pageId`, `state.json`, and `log`.
+ * Callers supply partial `overrides` only for the host members they support; unprovided
+ * Session/Agent/dataDir members throw a clear error when called.
+ */
+function createMinimalWorkbenchHost(
+  ctx: WorkbenchHostContext,
+  overrides: Partial<Omit<WorkbenchHost, "pageId">> = {},
+): WorkbenchHost {
+  const unavailable = (name: string): never => {
+    throw new Error(`WorkbenchHost.${name} is not available in this host`);
+  };
+  return {
+    pageId: ctx.pageId,
+    listAgents: overrides.listAgents ?? (() => unavailable("listAgents")),
+    createSession: overrides.createSession ?? (() => unavailable("createSession")),
+    run: overrides.run ?? (() => unavailable("run")),
+    sessionStatus: overrides.sessionStatus ?? (() => unavailable("sessionStatus")),
+    sessionTitle: overrides.sessionTitle ?? (() => unavailable("sessionTitle")),
+    sessionResult: overrides.sessionResult ?? (() => unavailable("sessionResult")),
+    subscribe: overrides.subscribe ?? (() => unavailable("subscribe")),
+    dataPaths: overrides.dataPaths ?? (() => unavailable("dataPaths")),
+    socketPath: overrides.socketPath ?? (() => unavailable("socketPath")),
+    getState: overrides.getState ?? (() => ctx.state.get()),
+    setState: overrides.setState ?? ((next) => ctx.state.set(next)),
+    log: overrides.log ?? ((message) => ctx.log(message)),
+  };
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+interface ParsedPackage {
+  main: string | null;
+  manifests: Manifest[];
+}
+
+/** Reads `package.json`: verifies `"type": "module"`, parses `penguin.modules`, and extracts `main`. */
+export async function readWorkbenchPackage(dir: string): Promise<ParsedPackage> {
+  const raw = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8")) as {
+    type?: unknown;
+    main?: unknown;
+    penguin?: { modules?: unknown };
+  };
+  if (raw.type !== "module") {
+    throw new Error('package.json must set "type": "module" (a workbench is an ES module)');
+  }
+  const list = raw.penguin?.modules;
+  if (!Array.isArray(list) || list.length === 0) {
+    throw new Error("package.json#penguin.modules must list at least the `Workbench` module");
+  }
+  const manifests = list.map((doc, i) => {
+    try {
+      return normalizeLegacyWorkbenchManifest(parseManifest(doc), HOST_IFACE, MAIN_IFACE);
+    } catch (err) {
+      throw new Error(`package.json#penguin.modules[${i}]: ${messageOf(err)}`);
+    }
+  });
+  return {
+    main: typeof raw.main === "string" && raw.main.trim() !== "" ? raw.main.trim() : null,
+    manifests,
+  };
+}
+
+async function resolvePrecompiledEntry(dir: string, main: string | null): Promise<string> {
+  if (main === null) {
+    throw new Error('package.json must declare "main" pointing to a precompiled ESM entry');
+  }
+  const rel = main.replace(/^\.\//, "");
+  if (!isSafeRelPath(rel)) {
+    throw new Error(`package.json#main must be a safe relative path inside the workbench: ${main}`);
+  }
+  const entry = await containedFile(dir, rel);
+  if (entry === null) {
+    throw new Error(`package.json#main entry does not exist inside the workbench: ${main}`);
+  }
+  return entry;
+}
+
+/** Pairs declared manifests with the ESM module's default export `{ modules }` and injects `pageId`. */
+export async function loadWorkbenchDefs(
+  manifests: readonly Manifest[],
+  entry: string,
+  pageId: PageSource,
+  opts: { requireMain?: boolean } = {},
+): Promise<ModuleDef> {
+  const mod = (await import(pathToFileURL(entry).href)) as {
+    default?: { modules?: Record<string, ModuleDef["create"] | { create: ModuleDef["create"] }> };
+  };
+  const code = mod.default?.modules;
+  if (code === null || typeof code !== "object") {
+    throw new Error("the default export must be { modules: { <name>: { create } } }");
+  }
+  const defs = new Map<string, ModuleDef>();
+  for (const manifest of manifests) {
+    const found = code[manifest.name];
+    const rawCreate = typeof found === "function" ? found : found?.create;
+    if (typeof rawCreate !== "function") {
+      throw new Error(
+        `package.json names module '${manifest.name}' but the default export has no create() for it`,
+      );
+    }
+    const bound = typeof found === "function" ? rawCreate : rawCreate.bind(found);
+    defs.set(manifest.name, {
+      manifest,
+      create: (ctx, context) => bound(Object.assign(ctx, { pageId }), context),
+    });
+  }
+  for (const def of defs.values()) {
+    def.children = def.manifest.children.map((ref) => {
+      const name = typeof ref === "string" ? ref : ref.keyed;
+      const child = defs.get(name);
+      if (!child) {
+        throw new Error(
+          `module '${def.manifest.name}' lists child '${name}', which package.json does not declare`,
+        );
+      }
+      return child;
+    });
+  }
+  const root = defs.get(ROOT_MODULE);
+  if (!root) {
+    throw new Error(`package.json#penguin.modules must include a module named '${ROOT_MODULE}'`);
+  }
+  if (
+    opts.requireMain &&
+    !Object.values(root.manifest.provides).some((ref) => ref === MAIN_IFACE)
+  ) {
+    throw new Error(`module '${ROOT_MODULE}' must provide "${MAIN_IFACE}"`);
+  }
+  return root;
+}
+
+const noResources: Resources = {
+  register: () => () => {},
+  claim: () => undefined,
+};
+
+/** Published `WorkbenchHost` declaration from the host's interface table. */
+export function hostDecl(table: IfaceTable): IfaceDecl {
+  const decl = table.ifaces[HOST_IFACE];
+  if (!decl) throw new Error(`${HOST_IFACE} is not in ifaces.json (regenerate it)`);
+  return decl;
+}
+
+/** Published `WebModule` slots opened to workbenches from the host's interface table. */
+export function webSlotsDecl(table: IfaceTable): IfaceDecl {
+  const decl = table.ifaces[WEB_IFACE];
+  if (!decl) throw new Error(`${WEB_IFACE} is not in ifaces.json (regenerate it)`);
+  const slots: IfaceDecl["slots"] = {};
+  for (const name of OPEN_WEB_SLOTS) {
+    const slot = decl.slots[name];
+    if (!slot) throw new Error(`${WEB_IFACE} declares no slot '${name}' (regenerate it)`);
+    slots[name] = slot;
+  }
+  return { name: "WorkbenchWebSlots", methods: {}, slots };
+}
+
+@Component()
+export class DirectoryWorkbench implements Workbench {
+  @Use() private readonly scopeIds!: ScopeIds;
+  @Use() private readonly clock!: Clock;
+  @Use() private readonly log!: Log;
+  @Use() private readonly platformTable!: WorkbenchPlatformTable;
+
+  private resources: ClassCtx["resources"] | null = null;
+  private disposed = false;
+  private readonly live = new Set<WorkbenchPage>();
+
+  setup(ctx: ClassCtx): void {
+    this.resources = ctx.resources;
+    ctx.effect(() => {
+      this.disposed = true;
+      for (const page of [...this.live]) {
+        try {
+          page.dispose();
+        } catch (err) {
+          this.log.line(`[workbench] page dispose error during shutdown: ${messageOf(err)}`);
+        }
+      }
+      this.live.clear();
+    });
+  }
+
+  async describe(dir: string): Promise<WorkbenchDescription> {
+    const resolved = this.resolveDir(dir);
+    const id = path.basename(resolved);
+    const folder = await readFolder(resolved, id);
+    if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
+    const { manifests } = await readWorkbenchPackage(resolved);
+    return {
+      id: folder.id,
+      name: folder.pkg.name,
+      version: folder.pkg.version,
+      revision: folder.revision,
+      manifests,
+    };
+  }
+
+  async open(dir: string, opts: WorkbenchOpenOptions = {}): Promise<WorkbenchPage> {
+    if (this.disposed) throw new Error("workbench service disposed");
+    const resolved = this.resolveDir(dir);
+    const id = path.basename(resolved);
+    const folder = await readFolder(resolved, id);
+    if (folder === null) throw new WorkbenchNotFound(`no workbench at ${resolved}`);
+    const { main: mainField, manifests } = await readWorkbenchPackage(resolved);
+    const entry = await resolvePrecompiledEntry(resolved, mainField);
+    if (this.disposed) throw new Error("workbench service disposed");
+
+    const pageId = opts.pageId ?? this.allocatePageId();
+    const root = await loadWorkbenchDefs(manifests, entry, pageId);
+    const table = this.platformTable.table();
+    let stateValue: unknown = await readState(resolved);
+    let pageDisposed = false;
+
+    const hostCtx: WorkbenchHostContext = {
+      id,
+      dir: resolved,
+      pageId,
+      isDisposed: () => pageDisposed || this.disposed,
+      state: {
+        get: () => stateValue,
+        set: async (next: unknown) => {
+          if (pageDisposed || this.disposed) throw new Error("workbench instance disposed");
+          const normalized = next ?? null;
+          await writeState(resolved, normalized);
+          stateValue = normalized;
+        },
+      },
+      log: (message: string) => this.log.line(`[workbench ${id}] ${message}`),
+    };
+
+    let tree: ModuleTree;
+    try {
+      const hostOverrides = opts.createHost ? await opts.createHost(hostCtx) : undefined;
+      if (this.disposed) throw new Error("workbench service disposed");
+      const host = createMinimalWorkbenchHost(hostCtx, hostOverrides);
+      tree = await bootModules(root, {
+        ifaces: table,
+        resources: this.resources ?? noResources,
+        published: {
+          ifaces: {
+            [HOST_MODULE]: { host: hostDecl(table) },
+            [WEB_MODULE]: { web: webSlotsDecl(table) },
+          },
+          values: { [HOST_MODULE]: { host }, [WEB_MODULE]: { web: {} } },
+        },
+      });
+    } catch (err) {
+      pageDisposed = true;
+      throw err;
+    }
+    if (this.disposed) {
+      pageDisposed = true;
+      tree.dispose();
+      throw new Error("workbench service disposed");
+    }
+
+    let main: WorkbenchMain | null;
+    try {
+      const mainAlias = Object.entries(root.manifest.provides).find(
+        ([, ref]) => ref === MAIN_IFACE,
+      )?.[0];
+      main = mainAlias === undefined ? null : tree.api<WorkbenchMain>(ROOT_MODULE, mainAlias);
+    } catch (err) {
+      pageDisposed = true;
+      tree.dispose();
+      throw err;
+    }
+
+    const page: WorkbenchPage = {
+      dir: resolved,
+      pageId,
+      revision: folder.revision,
+      manifests,
+      tree,
+      get main() {
+        return pageDisposed ? null : main;
+      },
+      get disposed() {
+        return pageDisposed;
+      },
+      dispose: () => {
+        if (pageDisposed) return;
+        pageDisposed = true;
+        this.live.delete(page);
+        tree.dispose();
+      },
+    };
+    this.live.add(page);
+    return page;
+  }
+
+  private resolveDir(dir: string): string {
+    if (!dir.trim()) throw new Error("Workbench directory path must be non-empty.");
+    return path.resolve(dir);
+  }
+
+  private allocatePageId(): PageSource {
+    const localDate = formatLocalCalendarDate(this.clock.now());
+    const suffix = this.scopeIds.allocateSuffix("page", localDate);
+    return formatServerPageId(localDate, suffix);
+  }
+}
+
+/**
+ * Exports the minimal directory-first `Workbench` contract backed by `DirectoryWorkbench`.
+ *
+ * Requires only `ScopeIds` (`library/scope`), `WorkbenchPlatformTable`, `Clock`, and `Log`.
+ */
+@Module({
+  children: [DirectoryWorkbench],
+  exports: [Workbench],
+})
+export class WorkbenchModule {}

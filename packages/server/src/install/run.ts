@@ -3,19 +3,27 @@
  * - Never opens a second listener or `HmrHost`, never mutates `process.env`, and never touches
  *   `HMR_TEST_PLUGINS_RESOURCE_ID`.
  * - Validates `manifest.target` and `manifest.main` strictly against the running host.
- * - On an incomplete Home, stages `@prismshadow/penguin-library-db` and the verified onboarding
- *   plugin from `manifest.packages`, mounts that plugin only while `coreOnly` is active, fetches
- *   the remaining packages with Retry support, and promotes in-place via the host's `reassemble()`.
+ * - On an incomplete Home, stages the minimal libraries (`db`, `scope`, `workbench`) and the
+ *   verified `@penguinharness/onboarding` package from `manifest.packages`, opens its precompiled
+ *   Onboarding Workbench via `Workbench.open()` under `/api/workbenches/onboarding/{ui,api}` only
+ *   while `coreOnly` is active, fetches the remaining packages with Retry support, and promotes
+ *   in-place via the host's `reassemble()`.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
-import { parseManifest } from "@prismshadow/penguin-core/kernel";
-import { AddressError, fetchableAddress } from "@prismshadow/penguin-library-plugin/registry-fetch";
+import { parseManifest, type ModuleDef } from "@prismshadow/penguin-core/kernel";
+import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
+import { AddressError, fetchableAddress } from "@prismshadow/penguin-library-plugin/registry-fetch";
+import type { Workbench } from "@prismshadow/penguin-library-workbench/page";
+import {
+  workbenchApiRouter,
+  workbenchUiEntryPath,
+} from "@prismshadow/penguin-library-workbench/routes";
 import type { ReassemblyChange } from "../hmr/capabilities.js";
 import type { AppPluginsRoot } from "../hmr/platform.js";
 import { fetchAndExtractPackage } from "./fetch.js";
@@ -26,12 +34,19 @@ import {
   type ReleasePackage,
 } from "./manifest.js";
 
-const CORE_DB_PKG = "@prismshadow/penguin-library-db";
+/** Minimum libraries staged before booting `CorePlatformModule` to serve the onboarding workbench. */
+const ONBOARDING_PREFETCH_PKGS = [
+  "@prismshadow/penguin-library-db",
+  "@prismshadow/penguin-library-scope",
+  "@prismshadow/penguin-library-workbench",
+] as const;
+const ONBOARDING_PREFETCH_SET = new Set<string>(ONBOARDING_PREFETCH_PKGS);
 const ONBOARDING_PKG = "@penguinharness/onboarding";
 const INSTALLED_MARKER = "installed-manifest.json";
 const HOST_PKG = "@prismshadow/penguin-server";
 const BOOTSTRAP_RETRY_DELAYS_MS = [250, 750] as const;
 const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+export const ONBOARDING_WORKBENCH_PREFIX = "/api/workbenches/onboarding";
 
 export interface OnboardingStatus {
   phase: "installing" | "error" | "booting" | "ready";
@@ -62,7 +77,10 @@ export interface PreparedManifestInstall {
   readonly needsInstall: boolean;
   readonly appPluginsDir: string;
   readonly webDistDir: string;
-  readonly appPluginsOptions: Pick<AppPluginsRoot, "required" | "coreOnly" | "onboardingPlugins">;
+  readonly appPluginsOptions: Pick<
+    AppPluginsRoot,
+    "required" | "coreOnly" | "coreSpecifiers" | "onboardingPlugins"
+  >;
   readonly completed: Promise<void>;
   getStatus(): OnboardingStatus;
   start(reassemble: (change?: ReassemblyChange) => Promise<boolean>): void;
@@ -83,7 +101,8 @@ async function writeAppPluginsManifest(
   );
   await fsp.writeFile(
     path.join(appPluginsDir, "package.json"),
-    `${JSON.stringify({ private: true, dependencies }, null, 2)}\n`,
+    `${JSON.stringify({ private: true, dependencies }, null, 2)}
+`,
     "utf8",
   );
 }
@@ -98,7 +117,8 @@ async function writeInstalledMarker(
   try {
     await fsp.writeFile(
       tmp,
-      `${JSON.stringify({ schemaVersion: 1, manifestSha256, version: manifest.version, main: manifest.main }, null, 2)}\n`,
+      `${JSON.stringify({ schemaVersion: 1, manifestSha256, version: manifest.version, main: manifest.main }, null, 2)}
+`,
       "utf8",
     );
     await fsp.rename(tmp, target);
@@ -118,18 +138,26 @@ function manifestMatchesMarker(
   const markerPath = path.join(installDir, INSTALLED_MARKER);
   if (!fs.existsSync(markerPath)) return false;
   try {
-    const marker = JSON.parse(fs.readFileSync(markerPath, "utf8")) as {
-      schemaVersion?: unknown;
+    const parsed = JSON.parse(fs.readFileSync(markerPath, "utf8")) as {
       manifestSha256?: unknown;
+      version?: unknown;
+      main?: unknown;
     };
-    if (marker.schemaVersion !== 1 || marker.manifestSha256 !== manifestSha256) return false;
+    if (
+      parsed.manifestSha256 !== manifestSha256 ||
+      parsed.version !== manifest.version ||
+      parsed.main !== manifest.main
+    ) {
+      return false;
+    }
   } catch {
     return false;
   }
   for (const pkg of manifest.packages) {
     if (pkg.role === "library") {
-      if (!fs.existsSync(path.join(pkgDirAt(appPluginsDir, pkg.name), "package.json")))
+      if (!fs.existsSync(path.join(pkgDirAt(appPluginsDir, pkg.name), "package.json"))) {
         return false;
+      }
     } else if (pkg.role === "web") {
       if (!fs.existsSync(path.join(webDistDir, "index.html"))) return false;
     } else if (pkg.role === "plugin" || pkg.role === "asset") {
@@ -174,46 +202,131 @@ function resolveOnboardingPackage(manifest: ReleaseManifest): ReleasePackage {
   );
 }
 
-function resolveRuntimeEntry(pkgDir: string): string {
-  const meta = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8")) as {
-    main?: unknown;
-    exports?: Record<string, unknown>;
-  };
-  const runtimeExport = meta.exports?.["./runtime"];
-  const rawRel =
-    typeof runtimeExport === "string"
-      ? runtimeExport
-      : runtimeExport !== null && typeof runtimeExport === "object" && "import" in runtimeExport
-        ? (runtimeExport as { import?: unknown }).import
-        : meta.main;
-  if (typeof rawRel !== "string" || rawRel.length === 0) {
-    throw new Error(`Package at ${pkgDir} declares no ./runtime or main entry`);
+function resolveOnboardingWorkbenchDir(pkg: ReleasePackage, pkgDir: string): string {
+  let rawRel = "workbenches/onboarding";
+  const ifacesPath = path.join(pkgDir, "ifaces.json");
+  if (fs.existsSync(ifacesPath)) {
+    const parsed = JSON.parse(fs.readFileSync(ifacesPath, "utf8")) as {
+      modules?:
+        | Array<{ contributes?: Record<string, unknown> }>
+        | Record<string, { contributes?: Record<string, unknown> }>;
+    };
+    const mods = Array.isArray(parsed.modules)
+      ? parsed.modules
+      : Object.values(parsed.modules ?? {});
+    for (const mod of mods) {
+      const list = mod.contributes?.["PluginLibraryModule.workbenches"];
+      if (!Array.isArray(list)) continue;
+      const first = list.find(
+        (entry): entry is { path: string } =>
+          entry !== null &&
+          typeof entry === "object" &&
+          typeof (entry as { path?: unknown }).path === "string" &&
+          (entry as { path: string }).path.length > 0,
+      );
+      if (first) {
+        rawRel = first.path;
+        break;
+      }
+    }
   }
   const resolved = path.resolve(pkgDir, rawRel);
   const rel = path.relative(pkgDir, resolved);
   if (rel.startsWith("..") || path.isAbsolute(rel)) {
-    throw new Error(`Package entry '${rawRel}' escapes ${pkgDir}`);
+    throw new Error(`Release entry '${pkg.name}' workbench path '${rawRel}' escapes ${pkgDir}`);
+  }
+  if (!fs.existsSync(path.join(resolved, "package.json"))) {
+    throw new Error(`Release entry '${pkg.name}' declares no workbench package at ${resolved}`);
   }
   return resolved;
 }
 
-async function loadOnboardingPlugin(
-  pkg: ReleasePackage,
-  pkgDir: string,
+function mountOnboardingWorkbenchPlugin(
+  workbenchDir: string,
   controller: OnboardingController,
-): Promise<LoadedPlugin> {
-  const entry = resolveRuntimeEntry(pkgDir);
-  const mod = (await import(pathToFileURL(entry).href)) as {
-    createOnboardingRuntimePlugin?: (
-      ctrl: OnboardingController,
-      createRouter: () => unknown,
-      parse: typeof parseManifest,
-    ) => LoadedPlugin;
+): LoadedPlugin {
+  const uiPrefix = `${ONBOARDING_WORKBENCH_PREFIX}/ui`;
+  const apiPrefix = `${ONBOARDING_WORKBENCH_PREFIX}/api`;
+  const mod: ModuleDef = {
+    manifest: parseManifest({
+      name: "OnboardingWorkbenchRoutes",
+      requires: { workbench: { iface: "penguin#Workbench" } },
+      provides: {},
+      contributes: {
+        "HttpModule.routes": [
+          { id: "OnboardingWorkbenchRoutes.ui", prefix: uiPrefix, auth: "none", order: 50 },
+          { id: "OnboardingWorkbenchRoutes.api", prefix: apiPrefix, auth: "user", order: 50 },
+          { id: "OnboardingWorkbenchRoutes.entry", prefix: "/", auth: "none", order: 950 },
+        ],
+      },
+      children: [],
+    }),
+    async create(ctx) {
+      const workbench = ctx.use.workbench as Workbench;
+      const page = await workbench.open(workbenchDir, {
+        createHost: () => ({
+          getState: () => controller.getStatus(),
+          async setState(next) {
+            if ((next as { action?: unknown } | null)?.action === "retry") {
+              const accepted = await controller.requestRetry();
+              if (!accepted) {
+                throw Object.assign(new Error("Retry is not available"), {
+                  code: "retry_unavailable",
+                });
+              }
+            }
+          },
+        }),
+      });
+      ctx.effect(() => page.dispose());
+      const uiEntryRel = workbenchUiEntryPath(page);
+      if (
+        uiEntryRel === null ||
+        !uiEntryRel.startsWith("ui/") ||
+        (await containedFile(page.dir, uiEntryRel)) === null
+      ) {
+        page.dispose();
+        throw new Error(
+          `Onboarding workbench at ${page.dir} declares no contained ui/* iframe entry`,
+        );
+      }
+      const ui = new Hono();
+      ui.use(
+        "/*",
+        serveStatic({
+          root: path.join(page.dir, "ui"),
+          rewriteRequestPath: (p) => p.slice(uiPrefix.length) || "/",
+          onFound: (_file, c) => {
+            c.header("cache-control", "no-store");
+            c.header("x-penguin-page-id", page.pageId);
+          },
+        }),
+      );
+      const api = workbenchApiRouter(page, apiPrefix);
+      const entry = new Hono();
+      entry.get(
+        "/",
+        () =>
+          new Response(null, {
+            status: 302,
+            headers: {
+              location: `${ONBOARDING_WORKBENCH_PREFIX}/${uiEntryRel}`,
+              "cache-control": "no-store",
+              "x-penguin-page-id": page.pageId,
+            },
+          }),
+      );
+      return {
+        api: {},
+        bind: {
+          "OnboardingWorkbenchRoutes.ui": ui,
+          "OnboardingWorkbenchRoutes.api": api,
+          "OnboardingWorkbenchRoutes.entry": entry,
+        },
+      };
+    },
   };
-  if (typeof mod.createOnboardingRuntimePlugin !== "function") {
-    throw new Error(`Release entry '${pkg.name}' does not export createOnboardingRuntimePlugin`);
-  }
-  return mod.createOnboardingRuntimePlugin(controller, () => new Hono(), parseManifest);
+  return { specifier: ONBOARDING_PKG, modules: [mod], replaces: [] };
 }
 
 function destFor(installDir: string, appPluginsDir: string, pkg: ReleasePackage): string {
@@ -284,9 +397,13 @@ export async function prepareManifestInstall(
     }
   }
 
-  const dbPkg = manifest.packages.find((p) => p.role === "library" && p.name === CORE_DB_PKG);
-  if (!dbPkg) {
-    throw new Error(`Release manifest must include library ${CORE_DB_PKG}`);
+  const prefetchPkgs: ReleasePackage[] = [];
+  for (const coreName of ONBOARDING_PREFETCH_PKGS) {
+    const corePkg = manifest.packages.find((p) => p.role === "library" && p.name === coreName);
+    if (!corePkg) {
+      throw new Error(`Release manifest must include library ${coreName}`);
+    }
+    prefetchPkgs.push(corePkg);
   }
 
   if (manifestMatchesMarker(cfg.installDir, appPluginsDir, webDistDir, manifestSha256, manifest)) {
@@ -312,34 +429,47 @@ export async function prepareManifestInstall(
 
   await writeAppPluginsManifest(appPluginsDir, manifestLibraries);
 
+  const downloadAbort = new AbortController();
+  const baseFetch = cfg.fetchImpl ?? globalThis.fetch;
+  const cancellableFetch: typeof fetch = (input, init) => {
+    const signal =
+      init?.signal != null
+        ? AbortSignal.any([init.signal, downloadAbort.signal])
+        : downloadAbort.signal;
+    return baseFetch(input, { ...init, signal });
+  };
   const fetchOpts = {
     registry: cfg.registry,
     stageDir,
-    ...(cfg.fetchImpl ? { fetchImpl: cfg.fetchImpl } : {}),
+    fetchImpl: cancellableFetch,
   };
 
-  // Stage minimal-core DB and the manifest-pinned onboarding entry before CorePlatformModule boots.
-  // Retry only transient HTTP statuses with a small bound so a single 503 does not strand first boot.
-  const dbDest = pkgDirAt(appPluginsDir, dbPkg.name);
-  if (!fs.existsSync(path.join(dbDest, "package.json"))) {
-    await fetchBootstrapPackage(dbPkg, dbDest, fetchOpts);
+  // Stage minimal-core libraries (`db`, `scope`, `workbench`) and the manifest-pinned onboarding
+  // package before CorePlatformModule boots. Retry only transient HTTP statuses with a small bound
+  // so a single 503 does not strand first boot.
+  for (const corePkg of prefetchPkgs) {
+    const coreDest = pkgDirAt(appPluginsDir, corePkg.name);
+    if (!fs.existsSync(path.join(coreDest, "package.json"))) {
+      await fetchBootstrapPackage(corePkg, coreDest, fetchOpts);
+    }
   }
   const onboardingDest = destFor(cfg.installDir, appPluginsDir, onboardingPkg);
   if (!fs.existsSync(path.join(onboardingDest, "package.json"))) {
     await fetchBootstrapPackage(onboardingPkg, onboardingDest, fetchOpts);
   }
+  const onboardingWorkbenchDir = resolveOnboardingWorkbenchDir(onboardingPkg, onboardingDest);
 
   const remaining: ReleasePackage[] = manifest.packages.filter(
     (p) =>
-      p.name !== CORE_DB_PKG &&
+      !ONBOARDING_PREFETCH_SET.has(p.name) &&
       p.name !== onboardingPkg.name &&
       (p.role === "library" || p.role === "web" || p.role === "plugin" || p.role === "asset"),
   );
 
   let status: OnboardingStatus = {
     phase: "installing",
-    fetched: 1,
-    total: remaining.length + 1,
+    fetched: ONBOARDING_PREFETCH_PKGS.length,
+    total: remaining.length + ONBOARDING_PREFETCH_PKGS.length,
     name: remaining[0]?.name ?? "",
     registry: cfg.registry,
     homePath: cfg.homeDir,
@@ -356,7 +486,7 @@ export async function prepareManifestInstall(
   const controller: OnboardingController = {
     getStatus: () => ({ ...status }),
     requestRetry: () => {
-      if (status.phase !== "error" || retryWake === null) return false;
+      if (closed || status.phase !== "error" || retryWake === null) return false;
       const wake = retryWake;
       retryWake = null;
       const nextPhase = status.failedAt === "booting" ? "booting" : "installing";
@@ -366,7 +496,7 @@ export async function prepareManifestInstall(
     },
   };
 
-  const onboardingPlugin = await loadOnboardingPlugin(onboardingPkg, onboardingDest, controller);
+  const onboardingPlugin = mountOnboardingWorkbenchPlugin(onboardingWorkbenchDir, controller);
 
   const waitForRetry = async (
     failedAt: "installing" | "booting",
@@ -387,6 +517,7 @@ export async function prepareManifestInstall(
     appPluginsOptions: {
       required: libraryNames,
       coreOnly: () => mode === "core",
+      coreSpecifiers: ONBOARDING_PREFETCH_PKGS,
       onboardingPlugins: [onboardingPlugin],
     },
     completed,
@@ -403,7 +534,7 @@ export async function prepareManifestInstall(
             status = {
               ...status,
               phase: "installing",
-              fetched: index + 1,
+              fetched: index + ONBOARDING_PREFETCH_PKGS.length,
               name: `${pkg.name}@${pkg.version}`,
               error: undefined,
             };
@@ -428,7 +559,7 @@ export async function prepareManifestInstall(
             status = {
               ...status,
               phase: "booting",
-              fetched: remaining.length + 1,
+              fetched: remaining.length + ONBOARDING_PREFETCH_PKGS.length,
               name: "Starting PenguinHarness…",
               error: undefined,
             };
@@ -491,7 +622,7 @@ export async function prepareManifestInstall(
                 throw new Error("Harness failed to promote to full PlatformModule");
               }
               status = { ...status, phase: "ready", name: "PenguinHarness is ready" };
-              return;
+              break;
             } catch (err) {
               if (closed) return;
               await waitForRetry("booting", "PenguinHarness", err);
@@ -504,12 +635,13 @@ export async function prepareManifestInstall(
     },
     close(): void {
       closed = true;
-      if (retryWake !== null) {
-        const wake = retryWake;
+      downloadAbort.abort();
+      if (retryWake) {
+        const w = retryWake;
         retryWake = null;
-        wake();
+        w();
       }
-      if (!started) resolveCompleted();
+      resolveCompleted();
     },
   };
 }
