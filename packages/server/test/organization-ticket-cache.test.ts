@@ -158,4 +158,47 @@ describe("listTickets mtime cache", () => {
     expect(thirdB[0]!.raw).toBe(firstB[0]!.raw);
     expect(thirdB[0]!.parsed).toBe(firstB[0]!.parsed);
   });
+
+  test("an atomic rewrite with the same byte size and mtime is still re-parsed", async () => {
+    const p = await write("2026-10", "in_progress", "2026-10-01-alpha", "Alpha");
+    const before = await fs.stat(p);
+    await store.listTickets(org);
+
+    // Same length as "Alpha" (5 bytes), replaced via atomicWriteFile (new inode) with preserved mtime.
+    await store.writeTicket(org, "2026-10-01-alpha", "in_progress", ticket("Bravo", "in_progress"));
+    await fs.utimes(p, before.atime, before.mtime);
+
+    const next = await store.listTickets(org);
+    expect(next[0]!.parsed.ok).toBe(true);
+    if (!next[0]!.parsed.ok) throw new Error("parse failed");
+    expect(next[0]!.parsed.value.title).toBe("Bravo");
+  });
+
+  test("trashing an organization clears only its own cache bucket", async () => {
+    const orgA = store.dir("p1", "acme");
+    const orgB = store.dir("p1", "other");
+    const writeAt = async (dir: string, id: string, title: string) => {
+      const p = path.join(dir, "tickets", "2026-10", "in_progress", `${id}.md`);
+      await fs.mkdir(path.dirname(p), { recursive: true });
+      await fs.writeFile(p, serializeTicket(ticket(title, "in_progress")));
+      return p;
+    };
+
+    const pA = await writeAt(orgA, "2026-10-01-alpha", "Alpha");
+    await writeAt(orgB, "2026-10-01-beta", "Beta");
+    const beforeA = await fs.stat(pA);
+    await store.listTickets(orgA);
+    const firstB = await store.listTickets(orgB);
+
+    await store.trash("p1", "acme", "2026-10-01T00:00:00.000Z");
+    const afterTrashB = await store.listTickets(orgB);
+    expect(afterTrashB[0]!.raw).toBe(firstB[0]!.raw);
+    expect(afterTrashB[0]!.parsed).toBe(firstB[0]!.parsed);
+
+    const recreatedA = await writeAt(orgA, "2026-10-01-alpha", "Bravo");
+    await fs.utimes(recreatedA, beforeA.atime, beforeA.mtime);
+    const nextA = await store.listTickets(orgA);
+    if (!nextA[0]!.parsed.ok) throw new Error("parse failed");
+    expect(nextA[0]!.parsed.value.title).toBe("Bravo");
+  });
 });

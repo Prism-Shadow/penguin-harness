@@ -11,11 +11,11 @@ The organization read endpoints reuse three pieces of work they used to repeat o
 
 ## Ticket board
 
-Listing the board still stats every ticket file, and reuses the document it read and parsed while the file's modification time and size are both unchanged. A file is stat-ed again after the read, and a file that changed in between is left out of the cache rather than cached under a version it no longer has. Cache entries are bucketed per organization directory and unseen files are pruned only from that organization's bucket at the end of the pass, so listing multiple organizations does not evict one another's caches.
+Listing the board still stats every ticket file, and reuses the document it read and parsed while the file's inode, modification time and size are all unchanged. A file is stat-ed again after the read, and a file that changed in between is left out of the cache rather than cached under a version it no longer has. Cache entries are bucketed per organization directory, unseen files are pruned only from that organization's bucket at the end of the pass, and removing or trashing an organization drops only its own bucket, so listing or deleting one organization does not disturb another's cache.
 
 ## Spend
 
-A period's spend is kept per project, organization and period for three seconds: the chart, the board, the organization list and the finance page used to scan the same usage records once each. The calls that pass an empty ticket set keep computing every time, because an answer built without tickets differs from one built with them.
+A period's spend is kept per project, organization and period for three seconds: the chart, the board, the organization list and the finance page used to scan the same usage records once each. Mutations that change spend inputs (organization deletion, timezone changes, chart reporting-line changes, ticket parent changes, and started, booked or attached sessions) clear that organization's cached entries and advance a monotonic per-organization epoch so delayed pre-mutation reads cannot repopulate stale spend, while unrelated organizations and background usage updates keep the three-second window. The calls that pass an empty ticket set keep computing every time, because an answer built without tickets differs from one built with them.
 
 ## Session cache
 
