@@ -12,6 +12,7 @@
  * come from `system_config.yaml`.
  */
 import { randomUUID } from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -562,6 +563,7 @@ export async function installSkill(
 }
 
 const MAX_REPLACE_ATTEMPTS = 32;
+const MAX_DIR_READ_ATTEMPTS = 8;
 
 function isRenameContention(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException | null)?.code;
@@ -579,6 +581,80 @@ function isMoveAsideContention(err: unknown): boolean {
   return code === "EBUSY" || code === "EPERM" || code === "EACCES";
 }
 
+function sameDirIdentity(a: BigIntStats, b: BigIntStats): boolean {
+  return a.dev === b.dev && a.ino === b.ino && a.ctimeNs === b.ctimeNs;
+}
+
+/**
+ * Reads multiple files from a Skill or Hook directory only when the directory identity stays
+ * stable across the read, preventing a concurrent `replaceSkillDirectory` swap from pairing one
+ * version's manifest or frontmatter with another version's icon.
+ */
+async function readDirConsistent<T>(
+  dir: string,
+  read: () => Promise<T | null>,
+): Promise<T | null> {
+  for (let attempt = 0; attempt < MAX_DIR_READ_ATTEMPTS; attempt++) {
+    const before = await fs.lstat(dir, { bigint: true }).catch(() => null);
+    if (before === null || !before.isDirectory()) return null;
+    const value = await read();
+    const after = await fs.lstat(dir, { bigint: true }).catch(() => null);
+    if (after !== null && after.isDirectory() && sameDirIdentity(before, after)) {
+      return value;
+    }
+  }
+  return null;
+}
+
+/**
+ * Moves `dir` to a dot-prefixed sibling so listings ignore it immediately and recursive deletion
+ * never walks a replacement swapped into `dir`. Returns `false` only when contention warrants a
+ * retry for `attempt`.
+ */
+async function moveAsideDirectory(
+  dir: string,
+  trash: string[],
+  attempt: number,
+): Promise<boolean> {
+  const aside = path.join(path.dirname(dir), `.old.${randomUUID()}`);
+  try {
+    await fs.rename(dir, aside);
+    trash.push(aside);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === "EXDEV") {
+      // OverlayFS lower-layer directories can reject same-parent rename with EXDEV.
+      await fs.rm(dir, { recursive: true, force: true });
+      return true;
+    }
+    if (code === "ENOENT") return true;
+    if (isMoveAsideContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+      await new Promise((r) => setTimeout(r, 5));
+      return false;
+    }
+    throw err;
+  }
+}
+
+async function removeDirectoryEntries(trash: string[]): Promise<void> {
+  if (trash.length === 0) return;
+  await Promise.all(
+    trash.map((p) => fs.rm(p, { recursive: true, force: true }).catch(() => undefined)),
+  );
+}
+
+async function removeDirectoryAside(dir: string): Promise<void> {
+  const trash: string[] = [];
+  try {
+    for (let attempt = 0; ; attempt++) {
+      if (await moveAsideDirectory(dir, trash, attempt)) break;
+    }
+  } finally {
+    await removeDirectoryEntries(trash);
+  }
+}
+
 /**
  * Replaces one Skill (or Hook) directory with exactly `files` (relative path → content,
  * subdirectories created as needed).
@@ -588,8 +664,9 @@ function isMoveAsideContention(err: unknown): boolean {
  * listings), moves any existing directory aside with a single `rename(dir, .old.<uuid>)`
  * (falling back to `rm` on OverlayFS `EXDEV`), and renames the staged tree into place. Moving
  * aside shrinks the absence window to two renames instead of a recursive `rm`; if another
- * concurrent writer places `dir` in between, the swap retries with a fresh move-aside so
- * last-writer-wins with a coherent tree.
+ * concurrent writer places `dir` in between, the swap retries with a fresh move-aside so the
+ * last successful `rename(staging, dir)` wins with a coherent tree (not necessarily the last
+ * promise to return, because superseded trash is removed after the swap).
  *
  * Failure contract (same as prior `rm` + `rename`): a failure during staging leaves the live
  * directory untouched; a failure during the final swap leaves `dir` absent rather than corrupt
@@ -628,23 +705,7 @@ export async function replaceSkillDirectory(
     if (failed !== undefined) throw failed.reason;
 
     for (let attempt = 0; ; attempt++) {
-      const aside = path.join(parent, `.old.${randomUUID()}`);
-      try {
-        await fs.rename(dir, aside);
-        trash.push(aside);
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException | null)?.code;
-        if (code === "EXDEV") {
-          // OverlayFS lower-layer directories can reject same-parent rename with EXDEV.
-          await fs.rm(dir, { recursive: true, force: true });
-        } else if (code !== "ENOENT") {
-          if (isMoveAsideContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
-            await new Promise((r) => setTimeout(r, 5));
-            continue;
-          }
-          throw err;
-        }
-      }
+      if (!(await moveAsideDirectory(dir, trash, attempt))) continue;
       try {
         await fs.rename(staging, dir);
         swapped = true;
@@ -661,15 +722,11 @@ export async function replaceSkillDirectory(
     if (!swapped) {
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
     }
-    if (trash.length > 0) {
-      await Promise.all(
-        trash.map((p) => fs.rm(p, { recursive: true, force: true }).catch(() => undefined)),
-      );
-    }
+    await removeDirectoryEntries(trash);
   }
 }
 
-/** Uninstalls a Skill: deletes the entire `skills/<name>/` directory; idempotent, no error if it doesn't exist. */
+/** Uninstalls a Skill: moves `skills/<name>/` aside and removes it; idempotent when absent. */
 export async function removeSkill(
   root: string,
   projectId: string,
@@ -679,10 +736,7 @@ export async function removeSkill(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   assertValidId("skill_name", name);
-  await fs.rm(path.join(skillsDir(root, projectId, agentId), name), {
-    recursive: true,
-    force: true,
-  });
+  await removeDirectoryAside(path.join(skillsDir(root, projectId, agentId), name));
 }
 
 /** An installed Skill entry: frontmatter metadata (including an optional short description) + the icon in its directory, if any. */
@@ -721,23 +775,28 @@ export async function listInstalledSkills(
     // A Skill name never starts with a dot (assertValidId), so a dot-prefixed directory is
     // this Agent's staging directory, mid-install or left behind by an interrupted one.
     if (entry.name.startsWith(".")) continue;
-    let raw: string;
-    try {
-      raw = await fs.readFile(path.join(dir, entry.name, "SKILL.md"), "utf8");
-    } catch {
-      continue;
-    }
-    const icon = await readInstalledIcon(path.join(dir, entry.name));
+    const skillDir = path.join(dir, entry.name);
+    const loaded = await readDirConsistent(skillDir, async () => {
+      let raw: string;
+      try {
+        raw = await fs.readFile(path.join(skillDir, "SKILL.md"), "utf8");
+      } catch {
+        return null;
+      }
+      const icon = await readInstalledIcon(skillDir);
+      return { raw, icon };
+    });
+    if (loaded === null) continue;
     // The directory name is the Skill's identity (install / uninstall / Prompt read guidance all
     // address by directory name): frontmatter only supplies display fields like description; when
     // its `name` doesn't match the directory name (a hand-written or network-sourced Skill), the
     // directory name always wins — otherwise the model would read a nonexistent path using the
     // injected name, and the API couldn't uninstall it either.
-    const parsed = parseSkillFrontmatter(raw);
+    const parsed = parseSkillFrontmatter(loaded.raw);
     skills.push({
       ...(parsed ?? { description: "", version: "" }),
       name: entry.name,
-      ...(icon !== undefined ? { icon } : {}),
+      ...(loaded.icon !== undefined ? { icon: loaded.icon } : {}),
     });
   }
   return skills.sort((a, b) => a.name.localeCompare(b.name));
@@ -1109,7 +1168,7 @@ export async function installHook(
   ]);
 }
 
-/** Uninstalls a hook package: deletes the entire `hooks/<name>/` directory; idempotent. */
+/** Uninstalls a hook package: moves `hooks/<name>/` aside and removes it; idempotent. */
 export async function removeHook(
   root: string,
   projectId: string,
@@ -1119,10 +1178,7 @@ export async function removeHook(
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
   assertValidId("skill_name", name);
-  await fs.rm(path.join(hooksDir(root, projectId, agentId), name), {
-    recursive: true,
-    force: true,
-  });
+  await removeDirectoryAside(path.join(hooksDir(root, projectId, agentId), name));
 }
 
 /** An installed hook package: its manifest plus the directory its commands resolve against. */
@@ -1158,10 +1214,19 @@ export async function listInstalledHooks(
   for (const entry of entries) {
     if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
     const dir = path.join(base, entry.name);
-    const manifest = await readHookManifest(dir);
-    if (manifest === null) continue;
-    const icon = await readInstalledIcon(dir);
-    hooks.push({ ...manifest, name: entry.name, dir, ...(icon !== undefined ? { icon } : {}) });
+    const loaded = await readDirConsistent(dir, async () => {
+      const manifest = await readHookManifest(dir);
+      if (manifest === null) return null;
+      const icon = await readInstalledIcon(dir);
+      return { manifest, icon };
+    });
+    if (loaded === null) continue;
+    hooks.push({
+      ...loaded.manifest,
+      name: entry.name,
+      dir,
+      ...(loaded.icon !== undefined ? { icon: loaded.icon } : {}),
+    });
   }
   return hooks.sort((a, b) => a.name.localeCompare(b.name));
 }

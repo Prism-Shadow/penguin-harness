@@ -298,6 +298,131 @@ describe("listInstalledSkills", () => {
   });
 });
 
+describe("concurrent installSkill / listInstalledSkills / removeSkill", () => {
+  it("never pairs SKILL.md metadata from one install with another install's icon during concurrent updates", async () => {
+    const iconA = svgIcon('<svg><rect id="a" /></svg>');
+    const iconB = svgIcon('<svg><rect id="b" /></svg>');
+    const bodyA = "---\nname: race-meta\nversion: 2026.12.01.1\n---\n\nBody A\n";
+    const bodyB = "---\nname: race-meta\nversion: 2026.12.01.2\n---\n\nBody B\n";
+    const textA = new TextDecoder().decode(iconA.bytes);
+    const textB = new TextDecoder().decode(iconB.bytes);
+    await install("race-meta", bodyA, iconA);
+
+    let stop = false;
+    const torn: string[] = [];
+    const reader = (async () => {
+      while (!stop) {
+        const items = await list();
+        if (items.length === 0) continue; // brief move-aside absence window is allowed
+        const item = items[0]!;
+        const iconText = item.icon ? new TextDecoder().decode(item.icon.bytes) : "<none>";
+        const expected = item.version === "2026.12.01.1" ? textA : textB;
+        if (iconText !== expected) torn.push(`version=${item.version} icon=${iconText}`);
+      }
+    })();
+
+    const writer = async (body: string, icon: IconImage) => {
+      for (let i = 0; i < 60; i++) {
+        await install("race-meta", body, icon);
+      }
+    };
+    await Promise.all([writer(bodyA, iconA), writer(bodyB, iconB)]);
+    stop = true;
+    await reader;
+
+    expect(torn).toEqual([]);
+    const [finalSkill] = await list();
+    expect(finalSkill?.name).toBe("race-meta");
+    const finalIcon = finalSkill?.icon ? new TextDecoder().decode(finalSkill.icon.bytes) : "<none>";
+    expect(finalIcon).toBe(finalSkill?.version === "2026.12.01.1" ? textA : textB);
+    expect(await fs.readdir(skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID))).toEqual([
+      "race-meta",
+    ]);
+  });
+
+  it("keeps the skill directory whole or absent when installSkill races removeSkill", async () => {
+    const aux: Record<string, string> = {};
+    for (let i = 0; i < 20; i++) aux[`reference/f${i}.txt`] = `val-${i}\n`;
+    const base = skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const target = path.join(base, "race-rm");
+
+    for (let round = 0; round < 40; round++) {
+      const results = await Promise.allSettled([
+        installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+          name: "race-rm",
+          content: "---\nname: race-rm\nversion: 1\n---\n\nWhole\n",
+          files: aux,
+        }),
+        removeSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, "race-rm"),
+      ]);
+      expect(results.every((r) => r.status === "fulfilled")).toBe(true);
+      expect((await fs.readdir(base)).filter((e) => e.startsWith("."))).toEqual([]);
+      const present = await fs.access(target).then(
+        () => true,
+        () => false,
+      );
+      if (present) {
+        await expect(fs.access(path.join(target, "SKILL.md"))).resolves.toBeUndefined();
+        expect((await fs.readdir(path.join(target, "reference"))).sort()).toHaveLength(20);
+      }
+    }
+  });
+
+  it("preserves a complete prior or newer skill when a competing install fails during staging", async () => {
+    const iconV1 = svgIcon('<svg><rect id="v1" /></svg>');
+    const iconV2 = svgIcon('<svg><rect id="v2" /></svg>');
+    const iconBad = svgIcon('<svg><rect id="bad" /></svg>');
+    const base = skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+
+    await installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+      name: "guard-skill",
+      content: "---\nname: guard-skill\nversion: 2026.12.01.1\n---\n\nPrior v1\n",
+      icon: iconV1,
+      files: { "reference/doc.md": "v1\n", "reference/v1-only.txt": "keep\n" },
+    });
+
+    // A failing install alone must leave the complete prior install untouched.
+    await expect(
+      installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+        name: "guard-skill",
+        content: "---\nname: guard-skill\nversion: 2026.12.01.99\n---\n\nBad\n",
+        icon: iconBad,
+        files: { "SKILL.md/nested": "boom", "reference/doc.md": "bad\n" },
+      }),
+    ).rejects.toThrow();
+    expect(await fs.readFile(skillMd("guard-skill"), "utf8")).toContain("Prior v1");
+    expect(await fs.readFile(skillIcon("guard-skill"), "utf8")).toBe('<svg><rect id="v1" /></svg>');
+    expect(await fs.readFile(skillFile("guard-skill", "reference/doc.md"), "utf8")).toBe("v1\n");
+    expect(await fs.readFile(skillFile("guard-skill", "reference/v1-only.txt"), "utf8")).toBe(
+      "keep\n",
+    );
+    expect(await fs.readdir(base)).toEqual(["guard-skill"]);
+
+    // Racing a failing install with a valid v2 install must never drop or mix v2.
+    const failing = installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+      name: "guard-skill",
+      content: "---\nname: guard-skill\nversion: 2026.12.01.99\n---\n\nBad\n",
+      icon: iconBad,
+      files: { "SKILL.md/nested": "boom", "reference/doc.md": "bad\n" },
+    });
+    const succeeding = installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+      name: "guard-skill",
+      content: "---\nname: guard-skill\nversion: 2026.12.01.2\n---\n\nNewer v2\n",
+      icon: iconV2,
+      files: { "reference/doc.md": "v2\n" },
+    });
+    await expect(failing).rejects.toThrow();
+    await expect(succeeding).resolves.toBeUndefined();
+
+    const [installed] = await list();
+    expect(installed?.version).toBe("2026.12.01.2");
+    expect(new TextDecoder().decode(installed?.icon?.bytes)).toBe('<svg><rect id="v2" /></svg>');
+    expect(await fs.readFile(skillFile("guard-skill", "reference/doc.md"), "utf8")).toBe("v2\n");
+    await expect(fs.access(skillFile("guard-skill", "reference/v1-only.txt"))).rejects.toThrow();
+    expect(await fs.readdir(base)).toEqual(["guard-skill"]);
+  });
+});
+
 describe("skillMetadataSection / assembleSystemPrompt injection", () => {
   it("renders one `- \\`name\\` — description` line per skill; empty input renders empty", () => {
     expect(skillMetadataSection([])).toBe("");

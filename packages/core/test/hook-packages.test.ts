@@ -20,10 +20,11 @@ import {
   installHook,
   listInstalledHooks,
   predatesEveryPromptHooks,
+  removeHook,
   systemConfigPath,
   userPromptTrigger,
 } from "../src/index.js";
-import type { HookManifest, SystemConfig } from "../src/index.js";
+import type { HookManifest, IconImage, SystemConfig } from "../src/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
 
@@ -248,5 +249,129 @@ describe("the Agent-level hook switch", () => {
     } finally {
       again.dispose();
     }
+  });
+});
+
+describe("concurrent installHook / listInstalledHooks / removeHook", () => {
+  const hookSvg = (text: string): IconImage => ({
+    format: "svg",
+    bytes: new TextEncoder().encode(text),
+    tint: false,
+  });
+
+  const manifestFor = (name: string, version: string): HookManifest => ({
+    name,
+    description: `Hook ${version}`,
+    version,
+    stop: [],
+    pre_tool_use: [],
+    user_prompt: [{ command: "run.mjs", timeout: 5 }],
+  });
+
+  it("never pairs hooks.json from one install with another install's icon during concurrent updates", async () => {
+    const iconA = hookSvg('<svg><rect id="a" /></svg>');
+    const iconB = hookSvg('<svg><rect id="b" /></svg>');
+    const textA = new TextDecoder().decode(iconA.bytes);
+    const textB = new TextDecoder().decode(iconB.bytes);
+    const manifestA = manifestFor("race-hook", "2026.12.01.1");
+    const manifestB = manifestFor("race-hook", "2026.12.01.2");
+    await installHook(tmpRoot, ...ids, manifestA, { "run.mjs": "/* a */\n" }, iconA);
+
+    let stop = false;
+    const torn: string[] = [];
+    const reader = (async () => {
+      while (!stop) {
+        const items = await listInstalledHooks(tmpRoot, ...ids);
+        if (items.length === 0) continue; // brief move-aside absence window is allowed
+        const item = items[0]!;
+        const iconText = item.icon ? new TextDecoder().decode(item.icon.bytes) : "<none>";
+        const expected = item.version === "2026.12.01.1" ? textA : textB;
+        if (iconText !== expected) torn.push(`version=${item.version} icon=${iconText}`);
+      }
+    })();
+
+    const writer = async (manifest: HookManifest, icon: IconImage, body: string) => {
+      for (let i = 0; i < 60; i++) {
+        await installHook(tmpRoot, ...ids, manifest, { "run.mjs": body }, icon);
+      }
+    };
+    await Promise.all([
+      writer(manifestA, iconA, "/* a */\n"),
+      writer(manifestB, iconB, "/* b */\n"),
+    ]);
+    stop = true;
+    await reader;
+
+    expect(torn).toEqual([]);
+    const [finalHook] = await listInstalledHooks(tmpRoot, ...ids);
+    expect(finalHook?.name).toBe("race-hook");
+    const finalIcon = finalHook?.icon ? new TextDecoder().decode(finalHook.icon.bytes) : "<none>";
+    expect(finalIcon).toBe(finalHook?.version === "2026.12.01.1" ? textA : textB);
+    expect(await fs.readdir(hooksDir(tmpRoot, ...ids))).toEqual(["race-hook"]);
+  });
+
+  it("keeps the hook directory whole or absent when installHook races removeHook", async () => {
+    const aux: Record<string, string> = {};
+    for (let i = 0; i < 20; i++) aux[`scripts/f${i}.mjs`] = `export const v = ${i};\n`;
+    const base = hooksDir(tmpRoot, ...ids);
+    const target = path.join(base, "race-rm-hook");
+    const manifest = manifestFor("race-rm-hook", "2026.12.01.1");
+
+    for (let round = 0; round < 40; round++) {
+      const results = await Promise.allSettled([
+        installHook(tmpRoot, ...ids, manifest, aux),
+        removeHook(tmpRoot, ...ids, "race-rm-hook"),
+      ]);
+      expect(results.every((r) => r.status === "fulfilled")).toBe(true);
+      expect((await fs.readdir(base)).filter((e) => e.startsWith("."))).toEqual([]);
+      const present = await fs.access(target).then(
+        () => true,
+        () => false,
+      );
+      if (present) {
+        await expect(fs.access(path.join(target, "hooks.json"))).resolves.toBeUndefined();
+        expect(await fs.readdir(path.join(target, "scripts"))).toHaveLength(20);
+      }
+    }
+  });
+
+  it("preserves a complete prior or newer hook when a competing install fails during staging", async () => {
+    const iconV1 = hookSvg('<svg><rect id="v1" /></svg>');
+    const iconV2 = hookSvg('<svg><rect id="v2" /></svg>');
+    const iconBad = hookSvg('<svg><rect id="bad" /></svg>');
+    const base = hooksDir(tmpRoot, ...ids);
+    const target = path.join(base, "guard-hook");
+
+    await installHook(
+      tmpRoot,
+      ...ids,
+      manifestFor("guard-hook", "2026.12.01.1"),
+      { "run.mjs": "v1\n", "v1-only.txt": "keep\n" },
+      iconV1,
+    );
+
+    const failing = installHook(
+      tmpRoot,
+      ...ids,
+      manifestFor("guard-hook", "2026.12.01.99"),
+      { "hooks.json/nested": "boom", "run.mjs": "bad\n" },
+      iconBad,
+    );
+    const succeeding = installHook(
+      tmpRoot,
+      ...ids,
+      manifestFor("guard-hook", "2026.12.01.2"),
+      { "run.mjs": "v2\n" },
+      iconV2,
+    );
+    await expect(failing).rejects.toThrow();
+    await expect(succeeding).resolves.toBeUndefined();
+
+    const [installed] = await listInstalledHooks(tmpRoot, ...ids);
+    expect(installed?.version).toBe("2026.12.01.2");
+    expect(new TextDecoder().decode(installed?.icon?.bytes)).toBe('<svg><rect id="v2" /></svg>');
+    expect(await fs.readFile(path.join(target, "run.mjs"), "utf8")).toBe("v2\n");
+    await expect(fs.access(path.join(target, "v1-only.txt"))).rejects.toThrow();
+    expect(await fs.readdir(base)).toEqual(["guard-hook"]);
   });
 });
