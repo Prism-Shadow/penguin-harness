@@ -7,11 +7,10 @@
  *   Plugins page's notice that counts what waits, and the Plugins nav entry's dot. Only the administrator reads it; for anyone else
  *   it reads as nothing known. A decision brings the new list back and hands it over at once
  *   ({@link acceptPluginModuleRequests}).
- * - **The event** (`plugin_modules_changed`, no payload) comes on the user channel when an install
- *   or a decision changed a module on this server — and wrapped as a `machine_event` for a
- *   machine's. The ledger is read again on it (and on `resync_required`, after which nothing missed
- *   is known); {@link onPluginModulesChanged} hands it to a page that shows module states of its
- *   own, which reads again what it shows. The event never raises a toast.
+ * - **The event** (`contributions_changed`, no payload) comes on the user channel when a server
+ *   re-assembly changed what runs — and wrapped as a `machine_event` for a machine's — and
+ *   `resync_required` arrives on reconnect when missed events cannot be replayed. Both the ledger
+ *   and {@link useOnPluginModulesChanged} re-read on either signal. Neither raises a toast.
  */
 import { useEffect, useRef } from "react";
 import type { PluginModuleRequestsResponse, ServerEvent } from "@prismshadow/penguin-server/api";
@@ -25,26 +24,22 @@ const ledger = createReadStore<PluginModuleRequestsResponse>();
 const keyOf = (server: string | null): string => `plugin-modules\u0000${server ?? ""}`;
 
 /**
- * The server a module event is about: null for this server's own, a machine's id for one it
- * relayed, undefined for any other event.
+ * The server whose module state may have moved: null for this server's own, a machine's id for
+ * one it relayed, undefined for any other event. Both `contributions_changed` and
+ * `resync_required` (missed events after reconnect) trigger a re-read.
  */
 export function moduleEventServer(event: ServerEvent): string | null | undefined {
-  if (event.type === "contributions_changed") return null;
-  if (event.type === "machine_event" && event.event.type === "contributions_changed") {
+  if (event.type === "contributions_changed" || event.type === "resync_required") return null;
+  if (
+    event.type === "machine_event" &&
+    (event.event.type === "contributions_changed" || event.event.type === "resync_required")
+  ) {
     return event.machineId;
   }
   return undefined;
 }
 
 subscribeUserEvents((event) => {
-  if (event.type === "resync_required") {
-    ledger.invalidate(keyOf(null));
-    return;
-  }
-  if (event.type === "machine_event" && event.event.type === "resync_required") {
-    ledger.invalidate(keyOf(event.machineId));
-    return;
-  }
   const server = moduleEventServer(event);
   if (server !== undefined) ledger.invalidate(keyOf(server));
 });

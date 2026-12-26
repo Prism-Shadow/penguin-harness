@@ -710,9 +710,8 @@ function stateOf(
 ): { state: PluginModuleState; reason?: string } {
   const unmet = running.unsatisfied.get(pkg);
   if (running.loaded.has(pkg)) {
-    return unmet !== undefined
-      ? { state: "unsatisfied", reason: unmet.reason }
-      : { state: "running" };
+    if (unmet?.disabled === true) return { state: "unsatisfied", reason: unmet.reason };
+    return unmet !== undefined ? { state: "running", reason: unmet.reason } : { state: "running" };
   }
   const failure = running.skipped.get(pkg);
   if (failure !== undefined) return { state: "failed", reason: failure };

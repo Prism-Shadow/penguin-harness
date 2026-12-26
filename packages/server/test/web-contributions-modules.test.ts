@@ -37,28 +37,55 @@ const board = moduleOf({
   contributes: {},
   children: [],
 });
-/** Contributes to a slot this build lacks: the contribution is dropped, the module runs. */
+/** Contributes to a missing slot alongside a valid page: only the missing slot is dropped, the module and page stay. */
 const partial = moduleOf({
   name: "PartialModule",
   requires: {},
   provides: {},
-  contributes: { "nowhere.slot": [{ id: "partial.x" }] },
+  contributes: {
+    "nowhere.slot": [{ id: "partial.x" }],
+    "WebModule.pages": [
+      {
+        id: "partial.ok",
+        key: "partial-ok",
+        path: "/partial-ok",
+        nav: "none",
+        admin: false,
+        renderer: { iframe: { src: "/partial.html", namespace: "partial" } },
+      },
+    ],
+  },
   children: [],
 });
-/** Stands in for a platform node under an interface no table carries: left out. */
+/** Stands in for a platform node under an interface no table carries: left out whole, with its page. */
 const unmet = moduleOf({
   name: "ServerSettingsRepo",
   requires: {},
-  provides: { Settings: "@prismshadow/penguin-server#Nope" },
-  contributes: {},
+  provides: { Settings: "penguin.server#Nope" },
+  contributes: {
+    "WebModule.pages": [
+      {
+        id: "unmet.page",
+        key: "unmet-page",
+        path: "/unmet-page",
+        nav: "none",
+        admin: false,
+        renderer: { iframe: { src: "/unmet.html", namespace: "unmet" } },
+      },
+    ],
+  },
   children: [],
 });
 
-async function modulesOf(t: TestApp): Promise<string[] | undefined> {
+async function contributionsOf(t: TestApp): Promise<ContributionsResponse> {
   const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
   const res = await admin.get("/api/contributions");
   expect(res.status).toBe(200);
-  return ((await res.json()) as ContributionsResponse).modules;
+  return (await res.json()) as ContributionsResponse;
+}
+
+async function modulesOf(t: TestApp): Promise<string[] | undefined> {
+  return (await contributionsOf(t)).modules;
 }
 
 describe("the server modules /api/contributions names", () => {
@@ -81,7 +108,10 @@ describe("the server modules /api/contributions names", () => {
     host.use({ specifier: "@acme/partial", modules: [partial], replaces: [] });
     host.use({ specifier: "@acme/unmet", modules: [], replaces: [unmet] });
     t = await createTestApp({ plugins: host });
-    expect(await modulesOf(t)).toEqual(["BoardModule", "PartialModule"]);
+    const body = await contributionsOf(t);
+    expect(body.modules).toEqual(["BoardModule", "PartialModule"]);
+    expect(body.pages.map((p) => p.key)).toContain("partial-ok");
+    expect(body.pages.map((p) => p.key)).not.toContain("unmet-page");
   });
 
   it("tells every signed-in tab to re-read once a plugin change re-assembled the App", async () => {
@@ -113,6 +143,16 @@ describe("the server modules /api/contributions names", () => {
         [{ type: "contributions_changed" }],
       );
       expect(await modulesOf(t)).toEqual(["AcmeBoard"]);
+
+      // Disabling the whole plugin re-assembles without it and announces contributions_changed again.
+      const disabled = await admin.put("/api/projects/default_project/plugins/installed", {
+        plugins: [],
+      });
+      expect(disabled.status).toBe(200);
+      expect(told.filter((e) => (e as { type?: string }).type === "contributions_changed")).toEqual(
+        [{ type: "contributions_changed" }, { type: "contributions_changed" }],
+      );
+      expect(await modulesOf(t)).toEqual([]);
     } finally {
       if (programEntry !== undefined) process.argv[1] = programEntry;
     }
