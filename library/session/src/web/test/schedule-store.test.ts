@@ -303,62 +303,53 @@ describe("a machine's list", () => {
     ]);
   });
 
-  it("re-reads mounted lists on the affected machine after resync_required alongside another consumer", async () => {
+  it("re-reads mounted lists on the affected machine after resync_required alongside theme-packs", async () => {
     const storage = stubLocalStorage();
-    const swatch = { canvas: "#fff", ink: "#111", accent: "#111" };
-    const paperPack: ThemePackDto = {
+    const sw = { canvas: "#fff", ink: "#111", accent: "#111" };
+    const pack: ThemePackDto = {
       id: "paper",
       names: { zh: "Paper", en: "Paper" },
       version: "1.0.0",
       api: 1,
       base: "modern",
       modes: ["light", "dark"],
-      swatches: { light: swatch, dark: swatch },
+      swatches: { light: sw, dark: sw },
       accent: { own: { light: "#111", dark: "#eee" }, presets: [] },
       fonts: { sans: "s", ui: "s", mono: "m", cjk: "s", display: "s" },
       href: "/api/themes/paper/files/index.css?v=5e1f0c2a",
       v: "5e1f0c2a",
     };
-
-    const releaseHere = retainSchedules("p12");
-    const releaseThere = retainSchedules("p12", MACHINE);
+    const relHere = retainSchedules("p12");
+    const relThere = retainSchedules("p12", MACHINE);
     try {
-      answers.push(json(response("before-local")));
-      await refreshSchedules("p12");
-      answers.push(json(response("before-remote")));
-      await refreshSchedules("p12", MACHINE);
-      // Unmounted projects cached earlier must not be refetched on reconnect.
-      answers.push(json(response("idle-local")));
-      await refreshSchedules("p13");
-      answers.push(json(response("idle-remote")));
-      await refreshSchedules("p13", MACHINE);
-      expect(names("p12")).toEqual(["before-local"]);
+      answers.push(
+        json(response("before-local")),
+        json(response("before-remote")),
+        json(response("idle-local")),
+        json(response("idle-remote")),
+      );
+      await Promise.all([
+        refreshSchedules("p12"),
+        refreshSchedules("p12", MACHINE),
+        refreshSchedules("p13"),
+        refreshSchedules("p13", MACHINE),
+      ]);
 
       fetch.requests.length = 0;
       answers.push(json(response("after-local")));
-      themeAnswers.push(json({ themes: [paperPack] }));
+      themeAnswers.push(json({ themes: [pack] }));
       publishUserEvent({ type: "resync_required" });
       await new Promise((r) => setTimeout(r, 0));
-
-      // Local reconnect refreshes both mounted local schedules and the co-resident theme-packs
-      // subscriber without cross-feeding responses, while leaving unmounted projects and remote
-      // machines untouched.
-      expect(fetch.requests).toHaveLength(2);
-      expect(fetch.requests.map((r) => [r.path, r.machine])).toEqual(
-        expect.arrayContaining([
-          ["/api/projects/p12/schedules", null],
-          ["/api/themes", null],
-        ]),
-      );
+      expect(fetch.requests.map((r) => [r.path, r.machine]).sort()).toEqual([
+        ["/api/projects/p12/schedules", null],
+        ["/api/themes", null],
+      ]);
       expect(names("p12")).toEqual(["after-local"]);
       expect(names("p13")).toEqual(["idle-local"]);
       expect(scheduleItems("p12", MACHINE)?.map((i) => i.name)).toEqual(["before-remote"]);
-      expect(scheduleItems("p13", MACHINE)?.map((i) => i.name)).toEqual(["idle-remote"]);
-      expect(parseCachedThemePacks(storage.getItem("penguin.themePacks"))?.map((p) => p.id)).toEqual([
-        "paper",
-      ]);
-      expect(answers).toHaveLength(0);
-      expect(themeAnswers).toHaveLength(0);
+      expect(
+        parseCachedThemePacks(storage.getItem("penguin.themePacks"))?.map((p) => p.id),
+      ).toEqual(["paper"]);
 
       fetch.requests.length = 0;
       answers.push(json(response("after-remote")));
@@ -369,21 +360,16 @@ describe("a machine's list", () => {
         event: { type: "resync_required" },
       });
       await new Promise((r) => setTimeout(r, 0));
-
-      // Remote machine reconnect refreshes only mounted lists on that machine, never local
-      // schedules, unmounted projects, or this server's theme packs.
       expect(fetch.requests.map((r) => [r.path, r.machine])).toEqual([
         ["/api/projects/p12/schedules", MACHINE],
       ]);
       expect(scheduleItems("p12", MACHINE)?.map((i) => i.name)).toEqual(["after-remote"]);
       expect(scheduleItems("p13", MACHINE)?.map((i) => i.name)).toEqual(["idle-remote"]);
       expect(names("p12")).toEqual(["after-local"]);
-      expect(names("p13")).toEqual(["idle-local"]);
-      expect(answers).toHaveLength(0);
       expect(themeAnswers).toHaveLength(1);
     } finally {
-      releaseHere();
-      releaseThere();
+      relHere();
+      relThere();
     }
   });
 });

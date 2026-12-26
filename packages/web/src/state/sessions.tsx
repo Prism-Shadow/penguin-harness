@@ -1763,6 +1763,27 @@ export function applyUserEvent(
   }
 }
 
+/**
+ * Routes a hub-level `server_event` from the machines aggregate (`openMachineEvents`'s
+ * `onHubEvent`). A bare hub `resync_required` refreshes the list and fans out a `machine_event`
+ * resync to every watched remote machine without firing local `machines_changed`.
+ */
+export function applyHubEvent(
+  store: SessionsStore,
+  ev: ServerEvent,
+  onWebUpdated: () => void,
+): void {
+  if (ev.type === "resync_required") {
+    store.setState({ liveStatuses: new Map() });
+    void store.getState().reload();
+    for (const machineId of store.getState().machineIds) {
+      publishUserEvent({ type: "machine_event", machineId, event: ev });
+    }
+    return;
+  }
+  applyUserEvent(store, ev, onWebUpdated);
+}
+
 /** The list's rows, pages and totals — everything in the store that is read for one Project. */
 type ListedState = Pick<
   SessionsStoreState,
@@ -2011,7 +2032,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, ev, () => window.location.reload());
+        applyHubEvent(store, ev, () => window.location.reload());
       },
     });
     return () => conn.close();

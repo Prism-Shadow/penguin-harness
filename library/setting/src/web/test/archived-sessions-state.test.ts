@@ -641,6 +641,11 @@ describe("the archive page", () => {
     store.getState().noteEvent({ type: "session_title", sessionId: "a-00", title: "Renamed" });
     await vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DELAY_MS);
     expect(fetch.requests).toEqual([]);
+
+    store.getState().noteEvent({ type: "resync_required" });
+    await vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DELAY_MS);
+    await vi.runAllTimersAsync();
+    expect(groupReads()).toEqual(["here", "machines"]);
   });
 
   it("redraws a held row's run state where it stands, reading nothing again", async () => {

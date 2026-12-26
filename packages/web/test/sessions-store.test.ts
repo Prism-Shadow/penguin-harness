@@ -99,6 +99,7 @@ import type {
 import {
   LISTING_CHANGE_DELAY_MS,
   MACHINE_REST_MIN_MS,
+  applyHubEvent,
   applyUserEvent,
   createSessionsStore,
   liveSessionStatuses,
@@ -125,6 +126,8 @@ import {
   type FetchRequest,
 } from "./helpers/fetch";
 
+import { subscribeUserEvents } from "../src/lib/amsp/user-events";
+import { subscribeMachinesChanged } from "../src/state/machines";
 import { stubLocalStorage } from "./helpers/storage";
 
 /** A server's answer for one Agent: its list, or an HTTP failure. */
@@ -1020,8 +1023,7 @@ describe("a Session that becomes active", () => {
       "/api/sessions/vanished",
     ]);
     await Promise.all(all.map((id) => adopted(store, id, null, NOW)));
-    for (const id of all)
-      applyUserEvent(store, sessionState(id, LATER, "idle"), () => undefined);
+    for (const id of all) applyUserEvent(store, sessionState(id, LATER, "idle"), () => undefined);
     expect(sessionLookups()).toHaveLength(4);
     expect(ids(store)).toEqual([]);
   });
@@ -1520,7 +1522,8 @@ describe("property: every list is a prefix of its activity order, and loads only
             row.lastActiveAt = new Date(clock).toISOString();
             const loaded = store.getState().sessions.some((s) => s.sessionId === row.sessionId);
             const lookups = sessionLookups().length;
-            applyUserEvent(store,
+            applyUserEvent(
+              store,
               sessionState(row.sessionId, row.lastActiveAt),
               () => undefined,
               source,
@@ -1644,4 +1647,32 @@ describe("events arriving from a machine", () => {
       expect(count).toBe(reloads);
     },
   );
+
+  it("a bare hub resync_required reloads once and fans out machine_event resync to watched machines without local machines_changed", () => {
+    const store = boot(["M1", "M2"]);
+    let reloads = 0;
+    let machinesChanged = 0;
+    const forwarded: ServerEvent[] = [];
+    store.setState({
+      reload: async () => {
+        reloads += 1;
+      },
+    });
+    const stopMachines = subscribeMachinesChanged(() => {
+      machinesChanged += 1;
+    });
+    const stopEvents = subscribeUserEvents((ev) => forwarded.push(ev));
+    try {
+      applyHubEvent(store, { type: "resync_required" }, () => undefined);
+    } finally {
+      stopEvents();
+      stopMachines();
+    }
+    expect(reloads).toBe(1);
+    expect(machinesChanged).toBe(0);
+    expect(forwarded).toEqual([
+      { type: "machine_event", machineId: "M1", event: { type: "resync_required" } },
+      { type: "machine_event", machineId: "M2", event: { type: "resync_required" } },
+    ]);
+  });
 });
