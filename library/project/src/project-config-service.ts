@@ -2704,7 +2704,10 @@ export class ProjectConfigService implements ProjectConfigStore {
     if (removedCount === 0 && !forcePruneProvider) return { table: raw, removedCount: 0 };
     const isRemoved = (val: unknown): boolean => {
       const p = optRef(val);
-      return p !== undefined && removedKeys.has(refKey(p.provider, p.model_id));
+      if (p === undefined) return false;
+      return forcePruneProvider
+        ? p.provider === providerToPrune
+        : removedKeys.has(refKey(p.provider, p.model_id));
     };
     const next: RawTable = { ...raw, models: nextModels };
     if (isRemoved(raw.default_model)) delete next.default_model;
@@ -2855,16 +2858,13 @@ export class ProjectConfigService implements ProjectConfigStore {
 
       case "removeGroup": {
         await this.mutateRaw(projectId, (raw) => {
-          const hadProvider =
-            providerInfo(req.provider) === undefined &&
-            Object.prototype.hasOwnProperty.call(asTable(raw.providers), req.provider);
-          const { table, removedCount } = this.pruneRemovedModels(
+          const { table } = this.pruneRemovedModels(
             raw,
             (m) => optStr(m.provider) === req.provider,
             req.provider,
             true,
           );
-          const didChange = removedCount > 0 || hadProvider;
+          const didChange = !sameValue(raw, table);
           return { table: didChange ? table : raw, result: undefined, changed: didChange };
         });
         this.promotions?.replaceProvider(projectId, req.provider, []);

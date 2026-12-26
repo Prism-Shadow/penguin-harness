@@ -1109,6 +1109,9 @@ export async function addModel(
       (m) => m.provider === provider && m.model_id === entry.model_id,
     );
     const existing = idx >= 0 ? cfg.models[idx] : undefined;
+    // Capture before mutating `row` in place (assertModelEntry may return the same object ref).
+    const prevClientType = existing?.client_type;
+    const prevBaseUrl = existing?.base_url;
     const rawModels = Array.isArray(table.models) ? table.models : (table.models = []);
     const row: Record<string, unknown> =
       idx >= 0 && isTable(rawModels[idx]) ? rawModels[idx] : { provider, model_id: entry.model_id };
@@ -1165,13 +1168,9 @@ export async function addModel(
     const nextClientType =
       entry.client_type !== undefined
         ? canonicalClientType(presentString(entry.client_type))
-        : existing?.client_type;
-    const nextBaseUrl =
-      entry.base_url !== undefined ? presentString(entry.base_url) : existing?.base_url;
-    if (
-      existing &&
-      (existing.client_type !== nextClientType || existing.base_url !== nextBaseUrl)
-    ) {
+        : prevClientType;
+    const nextBaseUrl = entry.base_url !== undefined ? presentString(entry.base_url) : prevBaseUrl;
+    if (existing && (prevClientType !== nextClientType || prevBaseUrl !== nextBaseUrl)) {
       delete row.audio_input;
     }
 

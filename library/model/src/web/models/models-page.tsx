@@ -3460,6 +3460,7 @@ function ModelDialog({
     group,
     form.provider,
     form.modelId,
+    form.clientType,
     probeClientType,
     form.baseUrl,
     form.apiKeyInput,
@@ -3774,7 +3775,9 @@ function ModelDialog({
    * detection, so a late result cannot clobber a choice the user just made.
    */
   const pickProtocol = (clientType: ProtocolClientType | null) => {
+    if (saving) return;
     detectSeq.current++;
+    detectInFlight.current = null;
     setDetecting(false);
     setDetectFailed(false);
     if (openingRow !== null && form.provider === openingRow.provider) {
@@ -4482,6 +4485,7 @@ function ModelDialog({
                 detecting={detecting}
                 tone={detectFailed ? "warn" : null}
                 follow={followGroup}
+                disabled={saving}
                 onPick={pickProtocol}
               />
             </div>

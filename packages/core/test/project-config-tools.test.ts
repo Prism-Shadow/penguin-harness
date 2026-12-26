@@ -108,6 +108,8 @@ describe("the [tools] table", () => {
         'model_id = "m1"',
         'api_key = "sk-row"',
         'created_at = "2026-01-01T00:00:00Z"',
+        'base_url = "https://old.example/v1"',
+        "audio_input = true",
         'custom_row_tag = "keep-me"',
         "",
         "[[models]]",
@@ -132,7 +134,12 @@ describe("the [tools] table", () => {
     expect(
       (await setVisionModel(root, PROJECT, { provider: "custom", model_id: "m1" })).vision_model,
     ).toEqual({ provider: "custom", model_id: "m1" });
-    await addModel(root, PROJECT, { provider: "custom", model_id: "m1", api_key: null });
+    await addModel(root, PROJECT, {
+      provider: "custom",
+      model_id: "m1",
+      api_key: null,
+      base_url: "https://new.example/v1",
+    });
     await addModel(root, PROJECT, {
       provider: "custom",
       model_id: "m2",
@@ -152,6 +159,7 @@ describe("the [tools] table", () => {
     expect(rows[0]).toMatchObject({ custom_row_tag: "keep-me" });
     expect(rows[0]?.api_key).toBeUndefined();
     expect(rows[0]?.created_at).toBeUndefined();
+    expect(rows[0]?.audio_input).toBeUndefined();
     expect(rows[1]?.pricing).toBeUndefined();
   });
 });
