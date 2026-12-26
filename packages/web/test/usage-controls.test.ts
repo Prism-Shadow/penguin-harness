@@ -17,6 +17,7 @@
  * - Empty buckets are dropped (a request with no tokens still counts), shortening the axis and
  *   marking breaks where buckets were skipped; per-entity counts stay with their buckets.
  */
+import { KIND_COLORS, kindColorOf, type KindColor } from "@prismshadow/penguin-kit";
 import { describe, expect, it } from "vitest";
 import type { UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
@@ -172,33 +173,47 @@ describe("bucket labels", () => {
 
 describe("entitySlots", () => {
   const order = ["claude", "deepseek-flash", "deepseek-search", "gpt-image"];
+  /** Colours by name, so that a case says which two things share one. */
+  const own: Record<string, KindColor> = {
+    claude: "violet",
+    "deepseek-flash": "blue",
+    "deepseek-search": "blue",
+    "gpt-image": "pink",
+  };
+  const colorOf = (key: string) => own[key] ?? kindColorOf(key);
+  const colors = (keys: string[], of = colorOf) =>
+    entitySlots(keys, order, of).map((slot) => KIND_COLORS[slot]);
 
-  it("an entity's slot is its place in the Project-wide order, not among the drawn ones", () => {
-    expect(
-      entitySlots(["deepseek-flash", "claude", "gpt-image", "deepseek-search"], order),
-    ).toEqual([1, 0, 3, 2]);
+  it("an entity has the colour it has on a tag or in a list", () => {
+    expect(colors(["gpt-image", "claude", "deepseek-flash"])).toEqual(["pink", "violet", "blue"]);
+    expect(entitySlots(["any-model"], order)).toEqual([
+      KIND_COLORS.indexOf(kindColorOf("any-model")),
+    ]);
   });
 
-  it("a filter that removes one entity leaves every other entity's slot where it was", () => {
-    const all = ["deepseek-flash", "claude", "gpt-image", "deepseek-search"];
-    const before = new Map(all.map((k, i) => [k, entitySlots(all, order)[i]]));
-    const filtered = ["deepseek-flash", "gpt-image", "deepseek-search"];
-    const after = entitySlots(filtered, order);
-    filtered.forEach((k, i) => expect(after[i]).toBe(before.get(k)));
+  it("of two with one colour, the later in the Project-wide order takes a free one", () => {
+    expect(colors(["deepseek-search", "deepseek-flash", "claude"])).toEqual([
+      "teal",
+      "blue",
+      "violet",
+    ]);
   });
 
-  it("two drawn entities on one slot (more entities than colours): the later in the order moves to a free slot", () => {
-    const wide = ["a", "b", "c", "d", "e", "f", "g", "h"];
-    // a → 0, g → 6 % 6 = 0 taken, so g moves on to 1 (b is not drawn).
-    expect(entitySlots(["g", "a", "c"], wide)).toEqual([1, 0, 2]);
-    // Distinct slots for every drawn entity, up to the palette size.
-    const slots = entitySlots(["a", "g", "b", "h"], wide);
-    expect(new Set(slots).size).toBe(4);
-    expect(slots.every((s) => s >= 0 && s < CHART_SLOTS)).toBe(true);
+  it("a filter leaves the colour of whatever has its own", () => {
+    const drawn = ["gpt-image", "claude", "deepseek-flash", "deepseek-search"];
+    expect(colors(drawn)).toEqual(["pink", "violet", "blue", "teal"]);
+    expect(colors(drawn.slice(1))).toEqual(["violet", "blue", "teal"]);
   });
 
   it("an entity missing from the order comes after it", () => {
-    expect(entitySlots(["new", "claude"], order)).toEqual([4, 0]);
+    expect(colors(["new", "claude"], () => "violet")).toEqual(["blue", "violet"]);
+  });
+
+  it("as many as are drawn by name never share a colour", () => {
+    const keys = Array.from({ length: MAX_NAMED_SERIES }, (_, i) => `m-${i}`);
+    const slots = entitySlots(keys, keys, () => "teal");
+    expect(new Set(slots).size).toBe(MAX_NAMED_SERIES);
+    expect(slots.every((s) => s >= 0 && s < CHART_SLOTS)).toBe(true);
   });
 
   it("foldEntitySeries keeps each named entity's slot", () => {

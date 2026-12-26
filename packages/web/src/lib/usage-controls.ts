@@ -11,6 +11,7 @@
  * "last 24 hours" serves hours, and every calendar range is drawn per day,
  * week or month by its length.
  */
+import { KIND_COLORS, kindColorsOf, type KindColor } from "@prismshadow/penguin-kit";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import { cacheHitRate, formatMonthDay } from "./format";
 
@@ -143,8 +144,7 @@ export function bucketFullLabel(g: UsageGranularity, key: string, locale: "zh" |
 export interface EntityCounts {
   label: string;
   /**
-   * The entity's chart colour slot (0-based, `--kind-<slot + 1>`), from a filter-independent
-   * order (entitySlots): a filter removes series and never repaints the ones that stay.
+   * The entity's chart colour slot (0-based, `--kind-<slot + 1>`), from its id (entitySlots).
    */
   slot?: number;
   requests: number[];
@@ -171,33 +171,23 @@ export const MAX_NAMED_SERIES = 4;
 export const CHART_SLOTS = 6;
 
 /**
- * Colour slots for the entities a chart draws by name, keyed to the entity rather than to its
- * place among the drawn ones. `order` is the Project-wide list (the response's `agentIds` /
- * `models`: distinct over the Project, sorted, never filtered), so an entity's slot is its index
- * there, modulo the palette. When two drawn entities land on one slot (more entities in the
- * Project than colours), the one later in `order` takes the next slot no drawn entity holds.
- * Keys missing from `order` come after it. Returns one slot per key, in the keys' order.
+ * Colour slots for the entities a chart draws by name: each one's own colour, the one it has in a list
+ * or on a tag (`colorOf`), and where two drawn entities share it, another for the one later in `order`.
+ * `order` is the Project-wide list (the response's `agentIds` / `models`: distinct over the Project,
+ * sorted, never filtered); keys missing from it come after it. Returns one slot per key, in the keys'
+ * order.
  */
 export function entitySlots(
   keys: readonly string[],
   order: readonly string[],
-  size = CHART_SLOTS,
+  colorOf?: (key: string) => KindColor,
 ): number[] {
-  const rank = (k: string, i: number) => {
-    const at = order.indexOf(k);
-    return at >= 0 ? at : order.length + i;
-  };
-  const byRank = keys.map((k, i) => ({ i, r: rank(k, i) })).sort((a, b) => a.r - b.r);
-  const taken = new Set<number>();
-  const slots: number[] = new Array<number>(keys.length).fill(0);
-  for (const { i, r } of byRank) {
-    let slot = r % size;
-    // A chart names at most MAX_NAMED_SERIES (< CHART_SLOTS) entities, so a free slot exists.
-    for (let step = 0; step < size && taken.has(slot); step++) slot = (slot + 1) % size;
-    taken.add(slot);
-    slots[i] = slot;
-  }
-  return slots;
+  const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length);
+  const colors = kindColorsOf(
+    [...keys].sort((a, b) => rank(a) - rank(b)),
+    colorOf,
+  );
+  return keys.map((key) => KIND_COLORS.indexOf(colors.get(key)!));
 }
 
 /**

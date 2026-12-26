@@ -245,6 +245,7 @@ import {
 import { ProviderConnect } from "./provider-connect";
 import { ProviderList } from "./provider-list";
 import { ProviderPane } from "./provider-pane";
+import { KindTile } from "./kind-tile";
 import { byKind } from "./model-kinds";
 import { ModelFacts, ModelHeader } from "./model-facts";
 import { ModelUse, ModelUses } from "./model-uses";
@@ -1718,9 +1719,17 @@ export function ModelsPage() {
         }
         onChangeKey={isOwner ? () => setSettingsFor(id) : undefined}
         table={table(
-          byKind(group.rows).map(({ kind, rows }) => ({
+          byKind(group.rows).map(({ kind, rows }, _, parts) => ({
             id: kind,
             name: S.models.kinds[kind],
+            ...(parts.length > 1 && {
+              title: (
+                <span className="flex items-center gap-2">
+                  <KindTile kind={kind} />
+                  {S.models.kinds[kind]}
+                </span>
+              ),
+            }),
             rows,
             group: connection,
             answered: answered(group.rows),

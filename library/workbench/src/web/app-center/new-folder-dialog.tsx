@@ -39,8 +39,7 @@ import {
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-kit";
-import { ServerIcon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { MachineTile, S } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "./app-tile";
 import type { GridApp, GridFolder, GridItem } from "./arrangement";
 import { FOLDER_NAME_MAX } from "./folder-name-dialog";
@@ -215,7 +214,7 @@ function NewFolderForm({
                 >
                   {group.machineId !== null && (
                     <div className="flex items-center gap-2 pt-2 text-sm font-medium text-muted-foreground">
-                      <ServerIcon className="size-4" />
+                      <MachineTile id={group.machineId} />
                       {group.label}
                     </div>
                   )}

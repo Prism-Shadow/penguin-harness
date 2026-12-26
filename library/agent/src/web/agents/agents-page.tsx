@@ -12,8 +12,8 @@
  *
  * A machine's Agents are that machine's own (lib/agent-location.ts), and they sit in the same
  * list as this server's, the way the sidebar mixes machine Workspaces with local ones: one order
- * for all (lib/machine-agent-lists.ts `mixAgents`), each machine row carrying the machine (the
- * server icon and its name, muted) after the Agent's name; a machine's copy of an Agent already
+ * for all (lib/machine-agent-lists.ts `mixAgents`), each machine row carrying the machine (its
+ * tile, in the machine's own color, and its name) after the Agent's name; a machine's copy of an Agent already
  * listed (the same id) sits under it as a compact row that is the machine alone, its icon and
  * name under the Agent's name. Every control on such a card acts on that
  * machine — its settings page there, a new chat in its temporary workspace, its delete. A machine
@@ -86,7 +86,6 @@ import {
   PlugIcon,
   PlusIcon,
   RefreshCwIcon,
-  ServerIcon,
   SettingsIcon,
   Trash2Icon,
   TriangleAlertIcon,
@@ -125,6 +124,7 @@ import {
   failureNode,
   ListFailedAlert,
   MENU_KEY,
+  MachineTile,
   ThingMenu,
   ThingMenuButton,
   type RowActionItem,
@@ -170,16 +170,16 @@ export function AgentApiMark({ enabled }: { enabled: boolean }) {
 }
 
 /**
- * The machine an Agent lives on: the server icon and the machine's name, muted. Never the
+ * The machine an Agent lives on: the machine's tile and its name, muted. Never the
  * bracketed `[SSH: …]` id, which is how a Workspace path is written, not how a row is named.
  */
-export function AgentMachineMark({ label }: { label: string }) {
+export function AgentMachineMark({ id, label }: { id: string; label: string }) {
   return (
     <span
       data-agent-machine={label}
       className="inline-flex min-w-0 items-center gap-1.5 text-sm font-normal text-muted-foreground"
     >
-      <ServerIcon aria-hidden className="size-3.5 shrink-0" />
+      <MachineTile id={id} />
       <span className="min-w-0 truncate">{label}</span>
     </span>
   );
@@ -250,10 +250,12 @@ export function AgentNameLink({
   /** What following the link also does (make it the current Agent); null for plain text. */
   onFollow: (() => void) | null;
 }) {
+  const shown =
+    label === undefined ? name : <AgentMachineMark id={machineId ?? label} label={label} />;
   if (onFollow === null)
     return (
       <span data-agent-name={name} className="min-w-0 truncate">
-        {label === undefined ? name : <AgentMachineMark label={label} />}
+        {shown}
       </span>
     );
   return (
@@ -264,7 +266,7 @@ export function AgentNameLink({
       {...(label === undefined ? {} : { "aria-label": `${name} ${label}` })}
       className="min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
-      {label === undefined ? name : <AgentMachineMark label={label} />}
+      {shown}
     </Link>
   );
 }
@@ -767,10 +769,10 @@ export function AgentsPage() {
                 {a.agentId}
               </span>
             )}
-            {/* The machine the Agent lives on: its icon and name, muted. */}
+            {/* The machine the Agent lives on: its tile and name. */}
             {on !== null && (
               <Tip label={S.agent.onMachineHint(on.machine.label)}>
-                <AgentMachineMark label={on.machine.label} />
+                <AgentMachineMark id={on.machine.machineId} label={on.machine.label} />
               </Tip>
             )}
             {plug}

@@ -671,6 +671,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       ...(entry.client_type !== undefined ? { clientType: entry.client_type } : {}),
       ...(entry.base_url !== undefined ? { credential: { baseUrl: entry.base_url } } : {}),
       ...(entry.vision === false ? { vision: false } : {}),
+      ...(catalog?.tool ? { chatEligible: false } : {}),
       ...(pricing ? { pricing } : {}),
       ...(discount !== undefined && entry.provider !== PENGUIN_GO_PROVIDER_ID ? { discount } : {}),
       ...(envKeys[entry.provider] ?? {}),

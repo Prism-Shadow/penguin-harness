@@ -399,7 +399,11 @@ export function AppCenterPage() {
         shortcut.system === undefined ? [] : (notes.get(shortcut.workbenchId) ?? []),
       ),
     );
-    return { note: note?.text ?? null, waiting: note && noteLabel(note) };
+    return {
+      note: note?.text ?? null,
+      waiting: note && noteLabel(note),
+      tone: note?.updates ? ("updates" as const) : ("waiting" as const),
+    };
   };
   /**
    * The system apps' shortcuts, the same objects from one render to the next as the server's are:
@@ -966,7 +970,7 @@ export function AppCenterPage() {
   const emptyState = (title: string) => (
     <Empty variant="outline">
       <EmptyHeader>
-        <EmptyMedia variant="icon">
+        <EmptyMedia color="blue">
           <LayoutGridIcon />
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>

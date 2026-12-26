@@ -7,6 +7,7 @@
  *   before it only where the rows' marks differ (OpenRouter), as one mark on every row says nothing.
  *   After it stand, as quiet words, "Preview", what the Project uses the model for, and a key of its
  *   own, or none that reaches it while its provider has one.
+ *   What the Project uses is the one of them in color.
  * - What it reads besides text, the context window, the lifetime Tokens once there are some, and the
  *   price billed right now for what goes in and what comes out, with what it saves before it. Every
  *   bucket of the price is its hover note. A speed test adds its readings as a column.
@@ -18,6 +19,7 @@
 import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { ProviderConnectionDto } from "@prismshadow/penguin-server/api";
 import {
+  Badge,
   Button,
   Modalities,
   Spinner,
@@ -252,7 +254,12 @@ function ModelTableRow({
     </Tooltip>
   );
   /** What stands after its name: what it is used for, then what is its own. */
-  const words: { id: string; label: string; title?: string | undefined }[] = [
+  const words: {
+    id: string;
+    label: string;
+    title?: string | undefined;
+    chosen?: boolean;
+  }[] = [
     ...(preview ? [{ id: "preview", label: S.models.preview }] : []),
     // What it reads and what it costs have columns of their own.
     ...modelTags({
@@ -262,7 +269,12 @@ function ModelTableRow({
       isVisionModel: facts.isVisionModel,
       fastMode: row.fastMode,
       free: false,
-    }).map((tag) => ({ id: tag.key, label: tag.label, title: tag.title })),
+    }).map((tag) => ({
+      id: tag.key,
+      label: tag.label,
+      title: tag.title,
+      chosen: tag.tone === "info",
+    })),
   ];
   if (key.source === "model") words.push({ id: "key", label: S.models.ownKey, title: key.masked });
   else if (group?.apiKeyMasked && !canUse(row, group, answered)) {
@@ -316,11 +328,18 @@ function ModelTableRow({
                   >
                     {name}
                   </TableRowButton>
-                  {words.map(({ id, label, title }) => (
-                    <span key={id} data-word={id} className="text-xs text-muted-foreground">
-                      {title === undefined ? label : note(title, label)}
-                    </span>
-                  ))}
+                  {words.map(({ id, label, title, chosen }) => {
+                    const word = title === undefined ? label : note(title, label);
+                    return chosen ? (
+                      <Badge key={id} data-word={id} color="blue">
+                        {word}
+                      </Badge>
+                    ) : (
+                      <span key={id} data-word={id} className="text-xs text-muted-foreground">
+                        {word}
+                      </span>
+                    );
+                  })}
                 </div>
                 <span
                   className={cn(

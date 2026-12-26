@@ -90,6 +90,7 @@ import {
 import { machineChip } from "@prismshadow/penguin-library-machine/web/machine-detail-view";
 import { readMachine, updateNotice } from "@prismshadow/penguin-library-machine/web/machines-view";
 import {
+  MachineMedia,
   ReportIssueAction,
   formatShortDateTime,
   S,
@@ -267,6 +268,7 @@ const KIT: ReadonlySet<unknown> = new Set(Object.values(kit));
 /** These read state or context, so let React render them when reading static markup. */
 const STATEFUL: ReadonlySet<unknown> = new Set([
   LogFold,
+  MachineMedia,
   RetryRow,
   ReportIssueAction,
   ThingMenu,
