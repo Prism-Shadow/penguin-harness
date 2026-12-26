@@ -705,12 +705,14 @@ async function createInner(
     terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
   }
   // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
-  // module registered its initializers on the slot while the tree was created; the boot runs
-  // them here — after the plugins mounted, so a plugin's initializers are in the run, and a
-  // late plugin that fails the boot does so before any initializer has started anything.
+  // module contributed its callbacks to `AppInitializersModule.init` / `ready`; the boot runs
+  // them here — after the plugins mounted, so a plugin's initializers are included, and a late
+  // plugin that fails the boot does so before any initializer has started anything.
   // A failing pass is logged and left to its own callback; the boot itself is done.
   const appInitializers: AppInitializers | null =
-    business === null ? null : tree.api<AppInitializers>("RuntimeModule", "AppInitializers");
+    business === null
+      ? null
+      : tree.api<AppInitializers>("AppInitializersModule", "appInitializers");
   await appInitializers?.run();
   // Said in the three places someone looks: the log, the error record an admin sees in every
   // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own

@@ -4,11 +4,11 @@
  * @prismshadow/penguin-library-organization — this file only binds the ports the library
  * declares (the deps seam the runtime runs through) and keeps the module node.
  */
-import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { AppInitializers } from "@prismshadow/penguin-library-platform/app-initializers";
+import type { AppInitializerFn } from "@prismshadow/penguin-library-platform/app-initializers";
 import { userChannelKey } from "../../http/routes/events.js";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
@@ -47,7 +47,11 @@ import { OrganizationScheduler } from "@prismshadow/penguin-library-organization
  * is started by the boot (one reconcile pass, no backfill) and
  * stopped with this App, like every other timer in the tree.
  */
-@Module()
+@Module({
+  contributes: {
+    "AppInitializersModule.ready": [{ id: "company.scheduler-start" }],
+  },
+})
 export class OrganizationModule {
   @Use() private readonly config!: Config;
   @Use() private readonly channels!: Channels;
@@ -68,10 +72,9 @@ export class OrganizationModule {
   @Use() private readonly settings!: Settings;
   @Use() private readonly messagingRepo!: MessagingBindings;
   @Use() private readonly pluginModules!: PluginModules;
-  /** The App's startup initializers: the scheduler's first reconcile pass is registered there (see setup). */
-  @Use() private readonly appInitializers!: AppInitializers;
   @Provide() orgService!: OrgService;
   @Provide() orgScheduler!: OrgScheduler;
+  @Bind("company.scheduler-start") startScheduler!: AppInitializerFn;
   setup({ effect }: ClassCtx) {
     const channels = this.channels as ChannelHub;
     const agentService = this.agentService;
@@ -170,15 +173,15 @@ export class OrganizationModule {
     });
     effect(() => unsubscribe());
     // Startup: company mode's scheduler, with the scheduler's lifetime and the same startup
-    // rule (reconcile once, no backfill), over the App's startup initializers — the boot runs
-    // it once the whole tree is up. Not on the boot path: a pass can fire a
+    // rule (reconcile once, no backfill), contributed to `AppInitializersModule.ready` — the
+    // boot runs it once the whole tree is up. Not on the boot path: a pass can fire a
     // missed slot, and a fire can reach the network (a model's credential refresh) before it
     // is queued — the port is announced and local pages are served without waiting on it.
-    this.appInitializers.onReady("company.scheduler-start", () => {
+    this.startScheduler = () => {
       void orgScheduler.start().catch((err: unknown) => {
         this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
       });
-    });
+    };
     // Only active while this App is; the successor's start() reconciles from the files.
     effect(() => orgScheduler.stop());
   }

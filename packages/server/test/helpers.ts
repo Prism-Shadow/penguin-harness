@@ -57,7 +57,6 @@ import type {
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import type { MachinesService } from "../src/machines/service.js";
-import type { AppInitializers } from "../src/runtime/app-initializers.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -507,6 +506,7 @@ export function replacementsFor(
       {
         orgService: o.orgService,
         orgScheduler: { start: async () => {}, stop: () => {} },
+        startScheduler: () => undefined,
       },
     ]);
   }
@@ -529,29 +529,21 @@ export function replacementsFor(
     const history = wired?.history;
     // Closed with the App, as the module's own generation closes it (test cleanup).
     if (wired !== null && root !== undefined) replacedHistorySyncs.set(root, wired.sync);
-    // The supplied instance stands in for the module's own: the tree keeps the fields it
-    // carries and fills the rest, so this setup mirrors the one thing the module's setup
-    // does that a plain double would otherwise lose — registering the fire-and-forget
-    // reconnect sweep on the startup slot, exactly as machines/service.ts registers it.
-    // The slot is read from the BOOT's resolved wiring (ctx.use), not from the instance's
-    // field: the tree fills a supplied instance's missing @Use fields once, so across a
-    // re-assembly the field would still name generation 1's slot, and the registration
-    // would land on a dead generation. Read per boot, it binds to whatever slot this
-    // generation actually serves.
-    const machinesNode = {
-      machines,
-      routes: machinesRoutes({ machines, access: accessDouble(), events }),
-      serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
-      sessionForward: machineSessionForward(machines, { sockets, events, history }),
-    };
-    (machinesNode as { setup?: (ctx: ModuleCtx) => void }).setup = (ctx) => {
-      const initializers = (ctx.use as Record<string, unknown>).appInitializers as
-        AppInitializers | undefined;
-      initializers?.onReady("machines.reconnect", () => {
-        void machines.start().catch(() => {});
-      });
-    };
-    out.push([MachinesModule, machinesNode]);
+    // The supplied instance stands in for the module's own: bind the same fire-and-forget
+    // reconnect callback (`machines.reconnect`) that `MachinesModule` contributes to
+    // `AppInitializersModule.ready`.
+    out.push([
+      MachinesModule,
+      {
+        machines,
+        routes: machinesRoutes({ machines, access: accessDouble(), events }),
+        serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
+        sessionForward: machineSessionForward(machines, { sockets, events, history }),
+        reconnect: () => {
+          void machines.start().catch(() => {});
+        },
+      },
+    ]);
   }
   return out;
 }
