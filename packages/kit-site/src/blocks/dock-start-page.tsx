@@ -22,7 +22,6 @@ import {
   DockResizeHandle,
   DockTab,
   DockTabList,
-  ScrollArea,
   Text,
   Toggle,
   Tooltip,
@@ -38,31 +37,31 @@ const changes = sessionChanges(sessions.fixFlaky)
 
 export const meta = {
   description: {
-    en: "Start page of an empty Dock",
-    zh: "空 Dock 的起始页",
+    en: "The side panel before anything is open in it",
+    zh: "侧边面板还没有打开内容时的启动页",
   },
   category: "chat",
   height: 640,
-  replaces: "PenguinHarness DockPicker and LaunchGrid",
+  replaces: "The Web App's dock start page (library/session/src/web/dock/dock-start-page.tsx)",
 } as const
 
-type AppId = "terminal" | "builtin-browser" | "workspace" | "tasks" | "memory" | "trace"
+type AppId = "terminal" | "workspace" | "memory" | "trace" | "schedules" | "builtin-browser"
 
-const apps: AppId[] = ["terminal", "builtin-browser", "workspace", "tasks", "memory", "trace"]
+const apps: AppId[] = ["terminal", "workspace", "memory", "trace", "schedules", "builtin-browser"]
 
 const copy = {
   en: {
     session: sessions.fixFlaky.title.en,
     body: `The agent edited ${changes.files} files and is waiting for you to approve a shell command.`,
     dock: "Side panel",
-    open: "Open in the panel",
+    start: "Start page",
     newTab: "New tab",
-    apps: { terminal: "Terminal", "builtin-browser": "Browser", workspace: "Files", tasks: "Tasks", memory: "Memory", trace: "Trace" } as Record<AppId, string>,
+    apps: { terminal: "Terminal", workspace: "Files", memory: "Memory", trace: "Traces", schedules: "Scheduled tasks", "builtin-browser": "Browser" } as Record<AppId, string>,
     bodies: {
       terminal: "$ pnpm test\n✓ 128 passed\nDone in 14.2s",
       "builtin-browser": "localhost:5173 is serving the app.",
       workspace: `${changes.files} files changed, ${changes.added} insertions, ${changes.removed} deletions`,
-      tasks: "One task is running: pnpm test --watch",
+      schedules: "Nightly dependency audit runs at 02:00.",
       memory: "Ask about the retry budget before merging.",
       trace: "12 steps, 3 of them edits",
     } as Record<AppId, string>,
@@ -71,14 +70,14 @@ const copy = {
     session: sessions.fixFlaky.title.zh,
     body: `Agent 改了 ${changes.files} 个文件，正在等你批准一条 shell 命令。`,
     dock: "侧边面板",
-    open: "在面板中打开",
+    start: "启动页",
     newTab: "新标签页",
-    apps: { terminal: "终端", "builtin-browser": "浏览器", workspace: "文件", tasks: "任务", memory: "记忆", trace: "Trace" } as Record<AppId, string>,
+    apps: { terminal: "命令行终端", workspace: "文件浏览", memory: "记忆", trace: "Trace 观测", schedules: "定时任务", "builtin-browser": "浏览器" } as Record<AppId, string>,
     bodies: {
       terminal: "$ pnpm test\n✓ 128 passed\nDone in 14.2s",
       "builtin-browser": "localhost:5173 正在提供应用。",
       workspace: `${changes.files} 个文件有改动，新增 ${changes.added} 行，删除 ${changes.removed} 行`,
-      tasks: "正在运行一个任务：pnpm test --watch",
+      schedules: "每晚依赖审计在 02:00 运行。",
       memory: "合并之前先问一下重试预算。",
       trace: "共 12 步，其中 3 步是编辑",
     } as Record<AppId, string>,
@@ -87,8 +86,9 @@ const copy = {
 
 function StartPage({ label, names, onOpen }: { label: string; names: Record<AppId, string>; onOpen: (id: AppId) => void }) {
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <DestinationGrid aria-label={label} className="p-4">
+    // In the middle of the panel, and scrolled from the top once the panel is too low for them.
+    <div className="flex min-h-0 flex-1 overflow-y-auto">
+      <DestinationGrid aria-label={label} className="m-auto w-full p-4">
         {apps.map((app) => (
           <DestinationItem key={app}>
             <DestinationCard onClick={() => onOpen(app)}>
@@ -100,7 +100,7 @@ function StartPage({ label, names, onOpen }: { label: string; names: Record<AppI
           </DestinationItem>
         ))}
       </DestinationGrid>
-    </ScrollArea>
+    </div>
   )
 }
 
@@ -149,13 +149,13 @@ export default function DockStartPage() {
         onOpenChange={setOpen}
         value={value}
         onValueChange={(v) => setValue(v as AppId)}
-        style={{ "--dock-size": side === "right" ? "24rem" : "20rem" } as React.CSSProperties}
+        style={{ "--dock-size": side === "right" ? "26rem" : "24rem" } as React.CSSProperties}
       >
         <DockResizeHandle />
         <DockHeader>
           {tabs.length === 0 ? (
             <Text variant="caption" className="flex-1 truncate px-2">
-              {t.open}
+              {t.start}
             </Text>
           ) : null}
           <DockTabList>
@@ -175,7 +175,7 @@ export default function DockStartPage() {
             <DockClose />
           </DockActions>
         </DockHeader>
-        {value === null ? <StartPage label={t.open} names={t.apps} onOpen={launch} /> : null}
+        {value === null ? <StartPage label={t.start} names={t.apps} onOpen={launch} /> : null}
         {tabs.map((id) => (
           <DockContent key={id} value={id} className="p-4 text-sm whitespace-pre-wrap">
             {t.bodies[id]}

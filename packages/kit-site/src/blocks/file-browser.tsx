@@ -1,14 +1,11 @@
 import * as React from "react"
-import { RefreshCwIcon, SquareArrowOutUpRightIcon } from "lucide-react"
+import { FileIcon as FileGlyph, FolderTreeIcon, RefreshCwIcon, SquareArrowOutUpRightIcon } from "lucide-react"
 
 import {
   BreadcrumbTrail,
   Button,
   ChatHeader,
   ChatHeaderActions,
-  ChatHeaderContent,
-  ChatHeaderDescription,
-  ChatHeaderTitle,
   CodeBlock,
   CodeBlockContent,
   CodeBlockCopyButton,
@@ -16,6 +13,7 @@ import {
   Empty,
   EmptyContent,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
   FileIcon,
   Image,
@@ -25,6 +23,7 @@ import {
   ResizablePanelGroup,
   ScrollArea,
   SearchInput,
+  Toggle,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -43,6 +42,7 @@ const copy = {
     files: "Files",
     open: "Open in editor",
     refresh: "Refresh",
+    tree: "File tree",
     placeholder: "Choose a file to preview it",
     path: "File path",
     none: (query: string) => `No file matches “${query}”`,
@@ -54,7 +54,8 @@ const copy = {
     files: "文件",
     open: "在编辑器中打开",
     refresh: "刷新",
-    placeholder: "选择一个文件即可预览",
+    tree: "文件树",
+    placeholder: "选择一个文件以预览",
     path: "文件路径",
     none: (query: string) => `没有文件匹配「${query}」`,
     clear: "清除搜索",
@@ -74,10 +75,10 @@ export const meta = {
   category: "files",
   featured: true,
   height: 640,
-  replaces: "PenguinHarness FileBrowser, FilesFrame, TreePane and PreviewPane",
+  replaces: "The Web App's Files panel (library/workspace/src/web/files)",
 } as const
 
-type Node = { name: string; path: string; children?: Node[] }
+type Node = { name: string; path: string; size?: string; children?: Node[] }
 
 const tree: Node[] = [
   {
@@ -92,20 +93,20 @@ const tree: Node[] = [
             name: "src",
             path: "packages/kit/src",
             children: [
-              { name: "index.ts", path: "packages/kit/src/index.ts" },
-              { name: "button.tsx", path: "packages/kit/src/button.tsx" },
-              { name: "dialog.tsx", path: "packages/kit/src/dialog.tsx" },
+              { name: "index.ts", path: "packages/kit/src/index.ts", size: "2.4 KB" },
+              { name: "button.tsx", path: "packages/kit/src/button.tsx", size: "812 B" },
+              { name: "dialog.tsx", path: "packages/kit/src/dialog.tsx", size: "3.1 KB" },
             ],
           },
-          { name: "DESIGN.md", path: "packages/kit/DESIGN.md" },
-          { name: "ice-shelf.svg", path: "packages/kit/ice-shelf.svg" },
-          { name: "package.json", path: "packages/kit/package.json" },
+          { name: "DESIGN.md", path: "packages/kit/DESIGN.md", size: "402 B" },
+          { name: "ice-shelf.svg", path: "packages/kit/ice-shelf.svg", size: "5.6 KB" },
+          { name: "package.json", path: "packages/kit/package.json", size: "1.2 KB" },
         ],
       },
     ],
   },
-  { name: "README.md", path: "README.md" },
-  { name: "pnpm-workspace.yaml", path: "pnpm-workspace.yaml" },
+  { name: "README.md", path: "README.md", size: "4.8 KB" },
+  { name: "pnpm-workspace.yaml", path: "pnpm-workspace.yaml", size: "96 B" },
 ]
 
 const sources: Record<string, string> = {
@@ -165,7 +166,8 @@ function Entries({ nodes, query }: { nodes: Node[]; query: string }) {
       <TreeItem key={n.path} value={n.path}>
         <TreeItemLabel title={n.path}>
           <FileIcon type={n.children ? "folder" : "file"} name={n.name} />
-          <span className="truncate">{n.name}</span>
+          <span className="min-w-0 flex-1 truncate">{n.name}</span>
+          {n.size ? <span className="ps-2 text-xs text-muted-foreground tabular-nums">{n.size}</span> : null}
         </TreeItemLabel>
         {n.children ? (
           <TreeGroup>
@@ -180,7 +182,7 @@ function CodePreview({ path, code }: { path: string; code: string }) {
   const lines = useHighlightedCode(code, lang(path))
   return (
     <CodeBlock>
-      <CodeBlockContent>
+      <CodeBlockContent lineNumbers>
         {lines.map((line, i) => (
           <CodeBlockLine key={i}>{line}</CodeBlockLine>
         ))}
@@ -189,37 +191,46 @@ function CodePreview({ path, code }: { path: string; code: string }) {
   )
 }
 
-function Preview({ path }: { path: string }) {
+function codeOf(path: string) {
+  return sources[path] ?? `// ${path}`
+}
+
+function Preview({ path }: { path: string | null }) {
   const t = useCopy()
-  const code = sources[path] ?? `// ${path}\n// ${t.placeholder}`
-  const isImage = path.endsWith(".svg")
-  const isText = path.endsWith(".md") && path in sources
+  if (path === null) {
+    return (
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FileGlyph />
+          </EmptyMedia>
+          <EmptyTitle>{t.placeholder}</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
+    )
+  }
   return (
-    <div className="flex h-full min-w-0 flex-col">
-      <ChatHeader>
-        <BreadcrumbTrail items={path.split("/").map((label) => ({ label }))} aria-label={t.path} className="flex-1" />
-        <ChatHeaderActions>
-          {isImage || isText ? null : <CodeBlockCopyButton value={code} size="icon-sm" />}
-          <Tooltip>
-            <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.open} />}>
-              <SquareArrowOutUpRightIcon />
-            </TooltipTrigger>
-            <TooltipContent>{t.open}</TooltipContent>
-          </Tooltip>
-        </ChatHeaderActions>
-      </ChatHeader>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="p-4">
-          {isImage ? (
-            <Image src={`${base}/images/ice-shelf.svg`} alt={t.image} className="aspect-video max-w-xl" />
-          ) : isText ? (
-            <Markdown className="max-w-2xl">{sources[path]}</Markdown>
-          ) : (
-            <CodePreview path={path} code={code} />
-          )}
-        </div>
-      </ScrollArea>
-    </div>
+    <ScrollArea className="h-full">
+      <div className="p-4">
+        {path.endsWith(".svg") ? (
+          <Image src={`${base}/images/ice-shelf.svg`} alt={t.image} className="aspect-video max-w-xl" />
+        ) : path.endsWith(".md") && path in sources ? (
+          <Markdown className="max-w-2xl">{sources[path]}</Markdown>
+        ) : (
+          <CodePreview path={path} code={codeOf(path)} />
+        )}
+      </div>
+    </ScrollArea>
+  )
+}
+
+/** An icon button of the bars, with its name as the hint. */
+function Action({ label, children, ...props }: { label: string } & React.ComponentProps<typeof Button>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={label} {...props} />}>{children}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -227,25 +238,35 @@ const folderPaths = folders(tree)
 
 export default function FileBrowser() {
   const t = useCopy()
-  const [selected, setSelected] = React.useState("packages/kit/src/button.tsx")
+  const isMobile = useIsMobile()
+  const [selected, setSelected] = React.useState<string | null>("packages/kit/src/button.tsx")
+  const [showTree, setShowTree] = React.useState(true)
   const [query, setQuery] = React.useState("")
   const [expanded, setExpanded] = React.useState(() => folderPaths)
-  const isMobile = useIsMobile()
   const search = query.trim()
+
+  function open(path: string) {
+    if (folderPaths.includes(path)) return
+    setSelected(path)
+    // One column on a phone: a file takes the place of the tree.
+    if (isMobile) setShowTree(false)
+  }
+
   const files = (
     <div className="flex h-full flex-col">
-      <div className="p-2">
-        <SearchInput value={query} onValueChange={setQuery} placeholder={t.find} aria-label={t.find} />
+      <div className="flex items-center gap-1 border-b p-2">
+        <SearchInput size="sm" value={query} onValueChange={setQuery} placeholder={t.find} aria-label={t.find} className="min-w-0 flex-1" />
+        <Action label={t.refresh}>
+          <RefreshCwIcon />
+        </Action>
       </div>
       {tree.some((node) => matches(node, search.toLowerCase())) ? (
         <ScrollArea className="min-h-0 flex-1">
-          <div className="p-2 pt-0">
+          <div className="p-2">
             <Tree
               aria-label={t.files}
-              value={selected}
-              onValueChange={(v) => {
-                if (!folderPaths.includes(v)) setSelected(v)
-              }}
+              value={selected ?? undefined}
+              onValueChange={open}
               expanded={search ? folderPaths : expanded}
               onExpandedChange={setExpanded}
             >
@@ -270,30 +291,45 @@ export default function FileBrowser() {
 
   return (
     <main className="flex h-svh flex-col">
+      {/* One bar for both columns: the tree's switch, where the open file is, and what can be done with it. */}
       <ChatHeader>
-        <ChatHeaderContent>
-          <ChatHeaderTitle>penguin-harness</ChatHeaderTitle>
-          <ChatHeaderDescription>main</ChatHeaderDescription>
-        </ChatHeaderContent>
-        <ChatHeaderActions>
-          <Tooltip>
-            <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.refresh} />}>
-              <RefreshCwIcon />
-            </TooltipTrigger>
-            <TooltipContent>{t.refresh}</TooltipContent>
-          </Tooltip>
-        </ChatHeaderActions>
+        <Tooltip>
+          <TooltipTrigger render={<Toggle size="icon-sm" aria-label={t.tree} pressed={showTree} onPressedChange={setShowTree} />}>
+            <FolderTreeIcon />
+          </TooltipTrigger>
+          <TooltipContent>{t.tree}</TooltipContent>
+        </Tooltip>
+        <BreadcrumbTrail
+          items={["penguin-harness", ...(selected?.split("/") ?? [])].map((label) => ({ label }))}
+          aria-label={t.path}
+          className="min-w-0 flex-1"
+        />
+        {selected ? (
+          <ChatHeaderActions>
+            {selected.endsWith(".svg") ? null : <CodeBlockCopyButton value={codeOf(selected)} size="icon-sm" />}
+            <Action label={t.open}>
+              <SquareArrowOutUpRightIcon />
+            </Action>
+          </ChatHeaderActions>
+        ) : null}
       </ChatHeader>
-      {/* On a phone the preview stands under the files, on a wide screen beside them. */}
-      <ResizablePanelGroup key={isMobile ? "phone" : "wide"} orientation={isMobile ? "vertical" : "horizontal"} className="min-h-0 flex-1">
-        <ResizablePanel defaultSize={isMobile ? "40%" : "28%"} minSize="18%">
-          {files}
-        </ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel defaultSize={isMobile ? "60%" : "72%"} minSize="30%">
-          <Preview path={selected} />
-        </ResizablePanel>
-      </ResizablePanelGroup>
+      {isMobile ? (
+        <div className="min-h-0 flex-1">{showTree ? files : <Preview path={selected} />}</div>
+      ) : (
+        <ResizablePanelGroup key={String(showTree)} orientation="horizontal" className="min-h-0 flex-1">
+          {showTree ? (
+            <>
+              <ResizablePanel defaultSize="28%" minSize="18%">
+                {files}
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+            </>
+          ) : null}
+          <ResizablePanel defaultSize={showTree ? "72%" : "100%"} minSize="30%">
+            <Preview path={selected} />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      )}
     </main>
   )
 }
