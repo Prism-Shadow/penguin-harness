@@ -246,7 +246,7 @@ function liveTree(boot: Omit<ServerBoot, "tree">, initial: ModuleTree): ServerBo
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 /** Installed `app-plugins/` directory owned by this host (`dist/` when packaged, checkout staging in `src/`). */
-export function defaultAppPluginsDir(): string {
+function defaultAppPluginsDir(): string {
   const serverDir = serverPackageDir();
   if (serverDir !== null) {
     const rel = path.relative(path.resolve(serverDir), path.resolve(APP_DIR));
