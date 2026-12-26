@@ -1,7 +1,7 @@
 /**
  * Core authentication contract (`Authenticator`) and its extensible factor slot.
  */
-import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Interface, ModuleBootError, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { tokensEqual } from "./api-token.js";
@@ -62,12 +62,15 @@ export abstract class AuthFactor {
   abstract verify(payload: unknown): Promise<{
     readonly principalId: string;
     readonly amr: string;
-    readonly user?: UserRow;
   }>;
 }
 
-/** Extension slots hosted by {@link Authenticator}. */
-export interface AuthenticatorSlots {
+/** Child-only interface carrying the `Authenticator.factors` slot (not re-exported by parent modules). */
+@Interface()
+export abstract class AuthFactorHost {}
+
+/** Extension slots hosted by {@link AuthFactorHost} on the `Authenticator` module node. */
+export interface AuthFactorHostSlots {
   factors: Slot<{}, Opaque<"AuthFactor", AuthFactor>>;
 }
 
@@ -102,7 +105,13 @@ export class AuthenticatorService implements Authenticator {
 
   setup(ctx?: ClassCtx): void {
     for (const c of ctx?.contributions?.factors ?? []) {
-      this.registerFactor(c.code as AuthFactor);
+      if (this.factors.has(c.id)) {
+        throw new ModuleBootError(
+          `duplicate AuthFactor id "${c.id}" contributed by ${c.from}`,
+          [{ path: c.from, kind: "duplicate-id", id: c.id, other: "Authenticator" }],
+        );
+      }
+      this.factors.set(c.id, c.code as AuthFactor);
     }
   }
 
@@ -159,7 +168,7 @@ export class AuthenticatorService implements Authenticator {
         `Factor "${input.factor}" returned reserved AMR "${amrTag}".`,
       );
     }
-    const user = verified.user ?? this.users.findById(verified.principalId);
+    const user = this.users.findById(verified.principalId);
     if (user === null) {
       throw new HttpError(401, "invalid_credentials", "Incorrect username or password.");
     }
@@ -193,7 +202,10 @@ export class AuthenticatorService implements Authenticator {
     if (!session) return null;
     const nowMs = this.clock.now().getTime();
     const expiresAt = Date.parse(session.expiresAt);
-    if (!(expiresAt > nowMs)) return null;
+    if (!(expiresAt > nowMs)) {
+      if (allowRenew) this.authSessions.delete(tokenHash);
+      return null;
+    }
     const user = this.users.findById(session.userId);
     if (user === null) return null;
 

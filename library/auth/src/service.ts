@@ -8,7 +8,7 @@
  */
 import type { UserInfo, SessionVia, Auth, AuthSessions, Users } from "./auth.js";
 import type { Authenticator } from "./authenticator.js";
-import type { PasswordFactor } from "./factors/password.js";
+
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -34,6 +34,12 @@ export abstract class AuthConfig {
 @Interface()
 export abstract class AuthClock {
   abstract now(): Date;
+}
+
+/** Throttle reset hook shared with the built-in password factor on password changes. */
+@Interface()
+export abstract class PasswordThrottle {
+  abstract resetThrottle(userId: string): void;
 }
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -81,7 +87,7 @@ export class AuthService implements Auth {
   @Use() private readonly users!: Users;
   @Use() private readonly authSessions!: AuthSessions;
   @Use() private readonly authenticator!: Authenticator;
-  private readonly passwordFactor?: Pick<PasswordFactor, "resetThrottle">;
+  @Use() private readonly passwordThrottle!: PasswordThrottle;
   /**
    * Process-scoped auth values (runtime-state.ts). Held by the RUNTIME so the link a boot
    * printed survives a platform push; everything else about auth is rebuilt with the App.
@@ -249,7 +255,7 @@ export class AuthService implements Auth {
       this.authSessions.deleteByUserAndAmr(userId, "setup");
       this.state.firstLoginToken = null;
     }
-    this.passwordFactor?.resetThrottle(userId);
+    this.passwordThrottle.resetThrottle(userId);
   }
 
   /** Ends a session: delegates to {@link Authenticator.logout}. */

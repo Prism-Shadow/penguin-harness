@@ -5,7 +5,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { wire } from "@prismshadow/penguin-core/kernel";
+import { ModuleBootError, wire } from "@prismshadow/penguin-core/kernel";
+import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { UsersRepo } from "../src/repos/users.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { newAuthRuntimeState } from "../src/runtime-state.js";
@@ -68,12 +69,46 @@ describe("Authenticator, Authorizer, and AMR sessions", () => {
     });
     expect(verified?.context.amr).toEqual(["webauthn"]);
 
+    authenticator.registerFactor({
+      id: "missing-amr",
+      verify: async () => ({ principalId: "alice", amr: undefined as unknown as string }),
+    });
     await expect(authenticator.authenticate({ factor: "bad-comma", payload: {} })).rejects.toThrow();
     await expect(authenticator.authenticate({ factor: "bad-reserved", payload: {} })).rejects.toThrow();
+    await expect(authenticator.authenticate({ factor: "missing-amr", payload: {} })).rejects.toThrow();
     await expect(authenticator.authenticate({ factor: "ghost", payload: {} })).rejects.toMatchObject({
       status: 401,
       code: "invalid_credentials",
     });
+
+    // Contributed factors register under manifest `c.id`, and collisions attribute to `c.from`.
+    authenticator.setup({
+      contributions: {
+        factors: [
+          {
+            id: "plugin.oidc",
+            from: "OidcPlugin",
+            data: {},
+            code: { id: "oidc", verify: async () => ({ principalId: "alice", amr: "oidc" }) },
+          },
+        ],
+      },
+    } as unknown as ClassCtx);
+    expect((await authenticator.authenticate({ factor: "plugin.oidc", payload: {} })).context.amr).toEqual(["oidc"]);
+    expect(() =>
+      authenticator.setup({
+        contributions: {
+          factors: [{ id: "passkey", from: "BadPlugin", data: {}, code: { id: "other", verify: async () => ({ principalId: "alice", amr: "x" }) } }],
+        },
+      } as unknown as ClassCtx),
+    ).toThrow(ModuleBootError);
+
+    // Expired cookies stay intact under `renew: false` and are deleted on normal verification.
+    const expired = authSessions.issue({ userId: "alice", amr: ["password"], now: new Date(now.getTime() - 7_200_000), ttlMs: 1_000 });
+    expect(authenticator.verifyRequest({ cookies: [{ name: "penguin_session", token: expired.token }], renew: false })).toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM auth_sessions WHERE expires_at = ?").get(expired.expiresAt)).toEqual({ n: 1 });
+    expect(authenticator.verifyRequest({ cookies: [{ name: "penguin_session", token: expired.token }] })).toBeNull();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM auth_sessions WHERE expires_at = ?").get(expired.expiresAt)).toEqual({ n: 0 });
   });
 
   it("evaluates admin and AMR requirements including human vs token and socket-only human", () => {

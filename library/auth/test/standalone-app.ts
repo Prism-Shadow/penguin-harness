@@ -202,7 +202,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     users,
     authSessions,
     authenticator,
-    passwordFactor,
+    passwordThrottle: passwordFactor,
     state,
     provisioner: { provisionInitialProject: async () => {} },
     config,

@@ -5,7 +5,13 @@
 import { Module, Provide, Use, wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { AuthState, Clock, Config } from "../hmr/capabilities.js";
-import type { Auth, AuthSessions, Authenticator, Users } from "@prismshadow/penguin-library-auth";
+import type {
+  Auth,
+  AuthFactorHost,
+  AuthSessions,
+  Authenticator,
+  Users,
+} from "@prismshadow/penguin-library-auth";
 import { AuthenticatorService } from "@prismshadow/penguin-library-auth/authenticator";
 import { PasswordFactor } from "@prismshadow/penguin-library-auth/factors/password";
 import type { PasswordHasher } from "@prismshadow/penguin-library-auth/password";
@@ -24,6 +30,7 @@ export class AuthServiceProvider {
   @Use() private readonly clock!: Clock;
   @Use() private readonly hasher!: PasswordHasher;
   @Provide() authenticator!: Authenticator;
+  @Provide() factorHost!: AuthFactorHost;
   @Provide() service!: Auth;
 
   setup(ctx: ClassCtx) {
@@ -42,10 +49,11 @@ export class AuthServiceProvider {
     authenticator.registerFactor(passwordFactor);
     authenticator.setup(ctx);
     this.authenticator = authenticator;
+    this.factorHost = {};
 
     this.service = Object.assign(new AuthService(), {
       authenticator,
-      passwordFactor,
+      passwordThrottle: passwordFactor,
       users: this.users,
       authSessions: this.authSessions,
       state: this.state,

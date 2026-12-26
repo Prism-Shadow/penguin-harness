@@ -12,8 +12,7 @@ import type { Users } from "../auth.js";
 import type { AuthFactor } from "../authenticator.js";
 import { verifyAccountPassword } from "../password.js";
 import type { PasswordHasher } from "../password.js";
-import type { UserRow } from "../repos/users.js";
-import type { AuthClock } from "../service.js";
+import type { AuthClock, PasswordThrottle } from "../service.js";
 
 const LOGIN_FREE_ATTEMPTS = 5;
 const LOGIN_BACKOFF_START_MS = 1000;
@@ -26,7 +25,7 @@ export interface PasswordFactorPayload {
 }
 
 @Component()
-export class PasswordFactor implements AuthFactor {
+export class PasswordFactor implements AuthFactor, PasswordThrottle {
   readonly id = "password";
 
   @Use() private readonly users!: Users;
@@ -40,9 +39,7 @@ export class PasswordFactor implements AuthFactor {
     this.loginFailures.delete(userId);
   }
 
-  async verify(
-    payload: unknown,
-  ): Promise<{ readonly principalId: string; readonly amr: string; readonly user: UserRow }> {
+  async verify(payload: unknown): Promise<{ readonly principalId: string; readonly amr: string }> {
     const body = payload as Partial<PasswordFactorPayload> | null | undefined;
     if (typeof body?.userId !== "string" || typeof body?.password !== "string") {
       throw new HttpError(400, "invalid_credentials", "Username and password are required.");
@@ -78,7 +75,7 @@ export class PasswordFactor implements AuthFactor {
     }
 
     this.loginFailures.delete(userId);
-    return { principalId: row.userId, amr: "password", user: row };
+    return { principalId: row.userId, amr: "password" };
   }
 
   private async loginDummyHash(): Promise<string> {

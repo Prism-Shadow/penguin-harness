@@ -10,13 +10,13 @@
  */
 export { Users, AuthSessions, Auth, Admin } from "./auth.js";
 export type { SessionVia, UserInfo } from "./auth.js";
-export { Authenticator, AuthenticatorService, AuthFactor } from "./authenticator.js";
+export { Authenticator, AuthenticatorService, AuthFactor, AuthFactorHost } from "./authenticator.js";
 export type {
   AuthContext,
   VerifiedAuth,
   RequestCredentials,
   AuthOutcome,
-  AuthenticatorSlots,
+  AuthFactorHostSlots,
 } from "./authenticator.js";
 export { Authorizer, AuthorizerService } from "./authorizer.js";
 export type { AuthRequirement, AuthzDecision } from "./authorizer.js";

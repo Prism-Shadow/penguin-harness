@@ -14,8 +14,8 @@ export type SessionViaValue = "password" | "desktop" | "setup" | "cli" | "remote
 const AMR_TAG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
 /** Validates a single RFC 8176 AMR identifier (lowercase ASCII, no commas or whitespace). */
-export function assertValidAmrTag(tag: string): string {
-  if (!AMR_TAG_PATTERN.test(tag)) {
+export function assertValidAmrTag(tag: unknown): string {
+  if (typeof tag !== "string" || !AMR_TAG_PATTERN.test(tag)) {
     throw new Error(`Invalid AMR tag: ${JSON.stringify(tag)}`);
   }
   return tag;
