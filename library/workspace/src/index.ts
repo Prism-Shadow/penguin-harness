@@ -57,3 +57,4 @@ export {
   resolveDirectorySkills,
 } from "./directory-skills.js";
 export type { SkillSourceDir, DirectorySkill, DirectorySkillEntry } from "./directory-skills.js";
+export { default } from "./plugin.js";
