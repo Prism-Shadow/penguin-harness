@@ -12,10 +12,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import {
-  ORG_CONFIG_DEFAULTS,
-  parseTicket,
-} from "@prismshadow/penguin-library-organization/files";
+import { ORG_CONFIG_DEFAULTS, parseTicket } from "@prismshadow/penguin-library-organization/files";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { computeSpend } from "@prismshadow/penguin-library-organization/runtime/budget";
@@ -300,7 +297,7 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
     expect(
       (await owner.post(`/api/projects/${projectId}/members`, { userId: "admin" })).status,
     ).toBeLessThan(300);
-    const sessionApi = tokenClient(t.app, t.deps.authService.localApiToken());
+    const sessionApi = tokenClient(t.app, t.deps.authService.localApiToken()!);
     const deps = (t.deps.orgService as unknown as { deps: OrgDeps }).deps;
     const costs = new Map<string, number>();
     let calls = 0;
@@ -361,7 +358,23 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       detail: (await (await owner.get(`${orgBase}/tickets/${ticketId}`)).json()) as OrgTicketDetail,
       overview: (await (await owner.get(orgBase)).json()) as OrganizationDetail,
     });
-    return { t, owner, sessionApi, deps, costs, projectId, base, deskId, workId, seedOrg, readAll, calls: () => calls, resetCalls: () => { calls = 0; } };
+    return {
+      t,
+      owner,
+      sessionApi,
+      deps,
+      costs,
+      projectId,
+      base,
+      deskId,
+      workId,
+      seedOrg,
+      readAll,
+      calls: () => calls,
+      resetCalls: () => {
+        calls = 0;
+      },
+    };
   }
 
   it("exposes fresh ticket state and booked spend without evicting an unrelated org or surviving delete/recreate", async () => {
@@ -373,7 +386,13 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       f.costs.set(otherDesk, 7);
 
       const ticketId = (
-        (await (await f.owner.post(`${f.base}/tickets`, { title: "Alpha", owner: `agent:${CEO}`, priority: "P2" })).json()) as OrgTicketDetail
+        (await (
+          await f.owner.post(`${f.base}/tickets`, {
+            title: "Alpha",
+            owner: `agent:${CEO}`,
+            priority: "P2",
+          })
+        ).json()) as OrgTicketDetail
       ).ticketId;
       await f.owner.post(`${otherBase}/tickets`, { title: "Other", owner: "agent:other_ceo" });
       await f.readAll(ticketId);
@@ -384,7 +403,10 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       if (found === null || !found.parsed.ok) throw new Error("expected ticket on disk");
       const fullPath = path.join(orgDir, found.relPath);
       const before = await fs.stat(fullPath);
-      await f.deps.store.writeTicket(orgDir, ticketId, found.column, { ...found.parsed.value, priority: "P1" });
+      await f.deps.store.writeTicket(orgDir, ticketId, found.column, {
+        ...found.parsed.value,
+        priority: "P1",
+      });
       await fs.utimes(fullPath, before.atime, before.mtime);
       const rewritten = await f.readAll(ticketId);
       expect(rewritten.board.columns.proposed[0]?.priority).toBe("P1");
@@ -397,7 +419,10 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       f.costs.set(otherDesk, 99);
       f.resetCalls();
       const submitted = (await (
-        await f.sessionApi.post(`${f.base}/tickets/${ticketId}/move`, { status: "review", sessionId: f.deskId })
+        await f.sessionApi.post(`${f.base}/tickets/${ticketId}/move`, {
+          status: "review",
+          sessionId: f.deskId,
+        })
       ).json()) as OrgTicketDetail;
       expect(submitted).toMatchObject({ status: "review", sessions: [f.deskId], cost: 5 });
       // moveTicket runs reconcile (bypassing spendCache) then ticket() (warming spendCache);
@@ -407,16 +432,23 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       expect(afterMove.board.columns.review[0]).toMatchObject({ status: "review", cost: 5 });
       expect(afterMove.detail).toMatchObject({ status: "review", cost: 5 });
       expect(afterMove.overview.pending.reviewTickets[0]).toMatchObject({ ticketId, cost: 5 });
-      expect(((await (await f.owner.get(`${otherBase}/finance`)).json()) as OrgFinanceResponse).total).toBe(7);
+      expect(
+        ((await (await f.owner.get(`${otherBase}/finance`)).json()) as OrgFinanceResponse).total,
+      ).toBe(7);
       expect(f.calls()).toBe(afterSubmit);
 
       // Delete then recreate inside the same account must not resurrect deleted ticket or spend.
       expect((await f.owner.delete(f.base)).status).toBe(200);
-      expect(((await (await f.owner.get(`${otherBase}/finance`)).json()) as OrgFinanceResponse).total).toBe(7);
+      expect(
+        ((await (await f.owner.get(`${otherBase}/finance`)).json()) as OrgFinanceResponse).total,
+      ).toBe(7);
       expect(f.calls()).toBe(afterSubmit);
       await f.seedOrg(ORG, CEO, "session-2026-09-01-09-15-00-0abc0004");
       expect(((await (await f.owner.get(f.base)).json()) as OrganizationDetail).spend.cost).toBe(0);
-      expect(((await (await f.owner.get(`${f.base}/tickets`)).json()) as OrgTicketsResponse).columns.review).toEqual([]);
+      expect(
+        ((await (await f.owner.get(`${f.base}/tickets`)).json()) as OrgTicketsResponse).columns
+          .review,
+      ).toEqual([]);
       expect(f.calls()).toBe(afterSubmit + 1);
     } finally {
       await f.t.cleanup();
@@ -432,7 +464,7 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       expect(
         (await owner.post(`/api/projects/${projectId}/members`, { userId: "admin" })).status,
       ).toBeLessThan(300);
-      const sessionApi = tokenClient(t.app, t.deps.authService.localApiToken());
+      const sessionApi = tokenClient(t.app, t.deps.authService.localApiToken()!);
 
       // Local pricing config only (no live model call); real UsageService computes session costs.
       const model = { provider: "custom", modelId: "m-local" };
@@ -510,8 +542,12 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       let delayedOnce = false;
       let enteredStale!: () => void;
       let releaseStale!: () => void;
-      const staleEntered = new Promise<void>((r) => { enteredStale = r; });
-      const staleGate = new Promise<void>((r) => { releaseStale = r; });
+      const staleEntered = new Promise<void>((r) => {
+        enteredStale = r;
+      });
+      const staleGate = new Promise<void>((r) => {
+        releaseStale = r;
+      });
       deps.usage.costBySession = async (p, sessionIds, fromTs, toTs) => {
         calls++;
         const result = await realCost(p, sessionIds, fromTs, toTs);
@@ -531,11 +567,16 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       ).ticketId;
 
       // Prewarm ticket detail, board, and overview: unattached $3 stays outside the org.
-      const before = (await (await owner.get(`${base}/tickets/${ticketId}`)).json()) as OrgTicketDetail;
+      const before = (await (
+        await owner.get(`${base}/tickets/${ticketId}`)
+      ).json()) as OrgTicketDetail;
       expect(before.sessions).toEqual([]);
       expect(before.history.map((h) => h.action)).toEqual(["created", "assigned"]);
       expect(before.cost).toBe(0);
-      expect(((await (await owner.get(`${base}/tickets`)).json()) as OrgTicketsResponse).columns.proposed[0]?.cost).toBe(0);
+      expect(
+        ((await (await owner.get(`${base}/tickets`)).json()) as OrgTicketsResponse).columns
+          .proposed[0]?.cost,
+      ).toBe(0);
       expect(((await (await owner.get(base)).json()) as OrganizationDetail).spend.cost).toBe(0);
 
       // Pause a pre-attach finance read inside real costBySession on the explicit period key.
@@ -573,9 +614,14 @@ describe("board, detail, and overview consistency over real HTTP routes", () => 
       releaseStale();
       expect(((await (await stalePromise).json()) as OrgFinanceResponse).total).toBe(0);
 
-      expect(((await (await owner.get(`${base}/tickets/${ticketId}`)).json()) as OrgTicketDetail).cost).toBe(2);
+      expect(
+        ((await (await owner.get(`${base}/tickets/${ticketId}`)).json()) as OrgTicketDetail).cost,
+      ).toBe(2);
       expect(((await (await owner.get(base)).json()) as OrganizationDetail).spend.cost).toBe(2);
-      expect(((await (await owner.get(`${base}/finance?period=${period}`)).json()) as OrgFinanceResponse).total).toBe(2);
+      expect(
+        ((await (await owner.get(`${base}/finance?period=${period}`)).json()) as OrgFinanceResponse)
+          .total,
+      ).toBe(2);
     } finally {
       await t.cleanup();
     }
