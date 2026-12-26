@@ -40,7 +40,8 @@
  * 2026-11-19; and MiniMax M4 (MiniMax, OpenRouter and TokenDance), GLM-5.4 (Z.AI and
  * OpenRouter), Qwen 4 35B A3B (OpenRouter) and Gemini Nano Banana 3 (Google and OpenRouter), per
  * the registry MMSP 0.5.13 is to ship: 2026-12-09; and GPT-6.3 Astra (OpenAI and OpenRouter),
- * per MMSP 0.6.0's registry: 2026-12-11).
+ * per MMSP 0.6.0's registry: 2026-12-11; and the TrustedRouter group, from its public catalog
+ * API: 2026-12-26).
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
@@ -67,27 +68,27 @@
  * inclusionai/ling-3.0-flash:free listing (delisted from OpenRouter, removed 2026-08-18),
  * embedding models and Bedrock. Direct-vendor ids are
  * auto-routed by MMSP and leave client_type unset; gateway groups (OpenRouter,
- * Fireworks AI, SiliconFlow, JellyToken, Atlas Cloud, Runcrate, TokenDance, OpenCode Go, Qwen
- * Pay-As-You-Go and Qwen Token Plan) can't be auto-routed, so every gateway row **always
- * pins an explicit client_type** and names its preset base URL. ModelScope's rows pin one
- * protocol too (see below).
+ * Fireworks AI, SiliconFlow, JellyToken, Atlas Cloud, Runcrate, TrustedRouter, TokenDance,
+ * OpenCode Go, Qwen Pay-As-You-Go and Qwen Token Plan) can't be auto-routed, so every
+ * gateway row **always pins an explicit client_type** and names its preset base URL.
+ * ModelScope's rows pin one protocol too (see below).
  * These are reference values, never runtime fallbacks: a new Project's file receives them
  * once — a group's shared endpoint and protocol in its `[providers.<id>]` table
  * (presetProviderTable), a row's own only where it differs from its group's
  * (catalogModelEntry) — as do "Add new models" and "Restore defaults"; from then on the file
  * alone says where a request goes (effectiveConnection reads no catalog).
- * Six groups pin at GROUP level as well (ModelProviderInfo.clientType, read
+ * Seven groups pin at GROUP level as well (ModelProviderInfo.clientType, read
  * through providerClientType), so that a model the user adds there speaks the same protocol
  * as the presets: vLLM, whose added models inherit the local server's address its table is
- * seeded with, and OpenRouter, TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose inherit
- * the gateway's — see each group's own block comment.
+ * seeded with, and OpenRouter, TokenDance, SiliconFlow, Atlas Cloud, Runcrate and
+ * TrustedRouter, whose inherit the gateway's — see each group's own block comment.
  * That pin is load-bearing, not decoration: MMSP's AutoLLMClient routes an unpinned id by
  * the family its spelling begins with and never looks at base_url (MMSP's routedClientType), so
  * an unpinned gateway id would be placed by its own spelling — `deepseek-ai/DeepSeek-V4` would
  * reach DeepSeek's official client aimed at a gateway, and `openai/gpt-5.6-sol` would throw
  * outright (no known family begins with "openai/"). Gateway protocols are pinned:
- * - `openai-responses` for OpenRouter chat and hand-added models, with `openai-image`
- *   pinned on its dedicated image endpoint;
+ * - `openai-responses` for OpenRouter and TrustedRouter chat and hand-added models, with
+ *   `openai-image` pinned on OpenRouter's dedicated image endpoint;
  * - `openai-chat` for the other OpenAI-compatible gateway rows (the generic Chat Completions
  *   client — the bare "openai" spelling is a deprecated upstream alias, see
  *   canonicalClientType);
@@ -216,12 +217,12 @@ export interface ModelProviderInfo {
   balance?: ModelProviderBalance;
   /**
    * The group takes models the user adds by hand: `custom` and vLLM, whose rows point at an
-   * endpoint the catalog cannot know, and the five gateways whose catalogs list a fraction of
-   * what they serve — OpenRouter, TokenDance, SiliconFlow, Atlas Cloud and Runcrate — where an
-   * added model follows the group's connection (its endpoint, key and protocol) exactly as the
-   * presets do. Every other built-in group carries its catalog presets and the rows it already
-   * stores, and nothing else. Read it through isAddableGroup, which also answers for
-   * user-defined groups.
+   * endpoint the catalog cannot know, and the six gateways whose catalogs list a fraction of
+   * what they serve — OpenRouter, TokenDance, SiliconFlow, Atlas Cloud, Runcrate and
+   * TrustedRouter — where an added model follows the group's connection (its endpoint, key and
+   * protocol) exactly as the presets do. Every other built-in group carries its catalog presets and
+   * the rows it already stores, and nothing else. Read it through isAddableGroup, which also
+   * answers for user-defined groups.
    */
   addable?: boolean;
   /**
@@ -229,10 +230,10 @@ export interface ModelProviderInfo {
    *
    * Set it where the group itself decides the answer for a row the catalog does not list:
    * every group that takes hand-added models and speaks one protocol (vLLM, OpenRouter,
-   * TokenDance, SiliconFlow, Atlas Cloud, Runcrate). The other gateways hold catalog rows only,
-   * each carrying its own pin, and `custom` / user-defined groups deliberately declare
-   * nothing — their whole point is that the protocol is detected from the endpoint or picked
-   * by hand, and a pin here would take that choice away.
+   * TokenDance, SiliconFlow, Atlas Cloud, Runcrate, TrustedRouter). The other gateways hold
+   * catalog rows only, each carrying its own pin, and `custom` / user-defined groups deliberately
+   * declare nothing — their whole point is that the protocol is detected from the endpoint or
+   * picked by hand, and a pin here would take that choice away.
    *
    * Where it IS set, a new Project writes it as the group's `[providers.<id>]` protocol
    * (catalogGroupConnection), and the rows — models added by hand included — follow that
@@ -375,6 +376,7 @@ const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 const MODELSCOPE_BASE_URL = "https://api-inference.modelscope.cn/v1";
 const ATLASCLOUD_BASE_URL = "https://api.atlascloud.ai/v1";
 const RUNCRATE_BASE_URL = "https://api.runcrate.ai/v1";
+const TRUSTEDROUTER_BASE_URL = "https://api.trustedrouter.com/v1";
 export const PENGUIN_GO_BASE_URL = "https://go.penguin.ooo/api/v1";
 
 /** OpenCode Go's OpenAI-protocol base: the clients append /chat/completions or /responses. */
@@ -445,17 +447,17 @@ const DEEPSEEK_CONNECT_TOOLS = {
  * moves when the curation changes: a Project that has ever reordered its groups has every
  * key stored already, so it keeps the arrangement its user built.
  *
- * The nine gateway groups — OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate,
- * TokenDance, OpenCode Go, Qwen Pay-As-You-Go and Qwen Token Plan — reach their models
- * through MMSP's generic protocol clients (`openai-responses` for OpenRouter, `openai-chat`
- * for the rest, and all three generic clients within OpenCode Go). Those clients read the
- * vendor variables (**OPENAI_API_KEY / OPENAI_BASE_URL**, and ANTHROPIC_* for OpenCode Go's `ant-messages`
- * rows) when the credential is blank, not the gateway's own variable names, so every gateway
- * group records the OPENAI_* pair as the fact it is. A new Project writes each gateway's base
- * URL on its group, so MMSP refuses a keyless gateway row rather than reading a variable: the
- * variable holds the user's OpenAI (or Anthropic) key, and a gateway is neither. ModelScope
- * also records the OPENAI_* pair; its group credential is an api-inference access token taken
- * from the config alone.
+ * The ten gateway groups — OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate,
+ * TrustedRouter, TokenDance, OpenCode Go, Qwen Pay-As-You-Go and Qwen Token Plan — reach
+ * their models through MMSP's generic protocol clients (`openai-responses` for OpenRouter and
+ * TrustedRouter, `openai-chat` for the rest, and all three generic clients within OpenCode Go).
+ * Those clients read the vendor variables (**OPENAI_API_KEY / OPENAI_BASE_URL**, and ANTHROPIC_*
+ * for OpenCode Go's `ant-messages` rows) when the credential is blank, not the gateway's own
+ * variable names, so every gateway group records the OPENAI_* pair as the fact it is. A new Project
+ * writes each gateway's base URL on its group, so MMSP refuses a keyless gateway row rather than
+ * reading a variable: the variable holds the user's OpenAI (or Anthropic) key, and a gateway is
+ * neither. ModelScope also records the OPENAI_* pair; its group credential is an api-inference
+ * access token taken from the config alone.
  */
 export const MODEL_PROVIDERS: ModelProviderInfo[] = [
   {
@@ -624,6 +626,19 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     // open-weight models the gateway serves, so the group takes models added by hand, which
     // follow the group.
     clientType: "openai-chat",
+    addable: true,
+  },
+  {
+    id: "trustedrouter",
+    label: "TrustedRouter",
+    envKey: "OPENAI_API_KEY",
+    envBaseUrlKey: "OPENAI_BASE_URL",
+    apiKeyUrl: "https://trustedrouter.com/console/api-keys?utm_source=penguin-harness",
+    modelsUrl: "https://trustedrouter.com/models?utm_source=penguin-harness",
+    gatewayBaseUrl: TRUSTEDROUTER_BASE_URL,
+    // As OpenRouter: Responses throughout, and the catalog lists a fraction of what the gateway
+    // serves, so the group takes models added by hand, which follow the group.
+    clientType: "openai-responses",
     addable: true,
   },
   {
@@ -2363,6 +2378,227 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: false,
     clientType: "openai-chat",
     baseUrl: RUNCRATE_BASE_URL,
+  },
+  // -- TrustedRouter (gateway: OpenAI-compatible protocol, preset base URL). Read 2026-12-26 from
+  // the public catalog API (GET https://api.trustedrouter.com/v1/models, no credential required):
+  // the ids exactly as listed, context windows, input modalities and prices. The API's `pricing`
+  // figures are USD per token (`prompt`, `completion`, `input_cache_read`); the rows convert them
+  // to USD per million tokens. The presets are current models of the vendors the other groups
+  // preset, plus Meta's and Mistral's. The listing marks each one `supports_responses`, so the
+  // rows and hand-added models speak Responses, as on OpenRouter. The API publishes no
+  // cache-write price, so cache_write carries the input price; a request that writes a cache on a
+  // vendor charging extra for it (Anthropic, OpenAI) is then under-costed. The Haiku 5.5, GPT and
+  // Grok rows step up with prompt size (`pricing.tiers`: above 100K, 272K and 200K tokens) and
+  // record the base tier. Rows run in dictionary order by id.
+  {
+    modelId: "anthropic/claude-fable-5.1",
+    displayName: "Claude Fable 5.1",
+    provider: "trustedrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.26375, 10.55, 52.75),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "anthropic/claude-haiku-5.5",
+    displayName: "Claude Haiku 5.5",
+    provider: "trustedrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.01055, 0.1055, 0.5275),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "anthropic/claude-opus-5.5",
+    displayName: "Claude Opus 5.5",
+    provider: "trustedrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.211, 4.22, 21.1),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "anthropic/claude-sonnet-5.5",
+    displayName: "Claude Sonnet 5.5",
+    provider: "trustedrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.1055, 2.11, 10.55),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "deepseek/deepseek-v4-pro-0813",
+    displayName: "DeepSeek V4 Pro 0813",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.13926, 1.3926, 4.1778),
+    supportsVision: false,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "deepseek/deepseek-v4.1-flash",
+    displayName: "DeepSeek V4.1 Flash",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.01, 0.01055, 0.2532),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "google/gemini-3.8-flash",
+    displayName: "Gemini 3.8 Flash",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.079125, 0.79125, 3.95625),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "google/gemini-4-argon",
+    displayName: "Gemini 4 Argon",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.211, 4.22, 21.1),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "google/gemini-4-neon",
+    displayName: "Gemini 4 Neon",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.15825, 3.165, 15.825),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "meta/muse-spark-1.3",
+    displayName: "Muse Spark 1.3",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.15825, 1.31875, 4.48375),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "minimax/minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.05275, 0.844, 3.2705),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "mistralai/mistral-large-4",
+    displayName: "Mistral Large 4",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.07385, 0.7385, 2.2155),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "moonshotai/kimi-k3.1-pro",
+    displayName: "Kimi K3.1 Pro",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.1899, 0.199395, 4.1567),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "openai/gpt-6-luna",
+    displayName: "GPT-6 Luna",
+    provider: "trustedrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.01055, 0.1055, 0.5275),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "openai/gpt-6.2-sol",
+    displayName: "GPT-6.2 Sol",
+    provider: "trustedrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.1055, 2.11, 10.55),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "openai/gpt-6.3-astra",
+    displayName: "GPT-6.3 Astra",
+    provider: "trustedrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.422, 8.44, 42.2),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "qwen/qwen4-max",
+    displayName: "Qwen4 Max",
+    provider: "trustedrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.074905, 1.490715, 4.4732),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "tencent/hy4",
+    displayName: "Hy4",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.022155, 0.439935, 1.319278),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "x-ai/grok-4.7",
+    displayName: "Grok 4.7",
+    provider: "trustedrouter",
+    contextWindow: 500000,
+    pricing: usd(0.5275, 2.11, 6.33),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "z-ai/glm-5.3",
+    displayName: "GLM-5.3",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.18779, 0.1899, 1.477),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
+  },
+  {
+    modelId: "z-ai/glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "trustedrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.13715, 0.7385, 2.321),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: TRUSTEDROUTER_BASE_URL,
   },
   // -- TokenDance (gateway: OpenAI-compatible protocol, preset base URL). Re-read in full on
   // 2026-10-10 from two public APIs that need no credential: the gateway's catalog (GET
@@ -4778,9 +5014,9 @@ export function providerInfo(providerId: string): ModelProviderInfo | undefined 
  * The protocol a group pins on every one of its entries (ModelProviderInfo.clientType), or
  * undefined when the group pins none — an unknown id (a user-defined group) included.
  *
- * Six groups pin: vLLM, whose models are served by the user's own vLLM adapter,
- * OpenRouter, whose chat models speak the Responses API at its preset base
- * URL, and TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose models all speak Chat
+ * Seven groups pin: vLLM, whose models are served by the user's own vLLM adapter,
+ * OpenRouter and TrustedRouter, whose chat models speak the Responses API at their preset base
+ * URLs, and TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose models all speak Chat
  * Completions (TokenDance's presets pin their own client where the gateway serves one that
  * carries the thinking level).
  *
@@ -4859,10 +5095,10 @@ export function vendorClientType(providerId: string): string | undefined {
 
 /**
  * Whether models may be added to this group by hand: `custom`, vLLM, OpenRouter, TokenDance,
- * SiliconFlow, Atlas Cloud, Runcrate (ModelProviderInfo.addable) and every user-defined group,
- * i.e. an id this catalog does not know. Every other built-in group — the first-party vendors
- * and the other gateways — carries its catalog presets and the rows it already stores: the
- * models page offers no add-model entry point there, and the models PUT and the CLI's
+ * SiliconFlow, Atlas Cloud, Runcrate, TrustedRouter (ModelProviderInfo.addable) and every
+ * user-defined group, i.e. an id this catalog does not know. Every other built-in group — the
+ * first-party vendors and the other gateways — carries its catalog presets and the rows it already
+ * stores: the models page offers no add-model entry point there, and the models PUT and the CLI's
  * `config model add` refuse a new row that is not a preset (unaddableModel).
  */
 export function isAddableGroup(providerId: string): boolean {
@@ -4903,6 +5139,9 @@ export function retainedCatalogPricing(
  */
 export function modelHomepageUrl(provider: string, modelId: string): string | undefined {
   if (provider === "openrouter") return `https://openrouter.ai/${modelId}`;
+  if (provider === "trustedrouter") {
+    return `https://trustedrouter.com/models/${modelId}?utm_source=penguin-harness`;
+  }
   if (provider === "qwen-token-plan") {
     return `https://www.qianwenai.com/models/${modelId}`;
   }

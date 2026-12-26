@@ -43,7 +43,7 @@ description: 为 Project 添加模型，设置 API key 和默认模型，选择�
 
 - 分组的余额：TokenDance、Penguin Go 和 DeepSeek 分组有 key 之后显示；点击金额打开菜单，可以置顶或更新余额，见[账户余额](#账户余额)；
 - 连接状态：TokenDance、Penguin Go 和 ModelScope 未连接时为**未连接**，点击即开始连接；已连接时为一个**已连接**菜单，内含**同步模型**（仅 Penguin Go）、**重新连接**和**断开连接**，见[连接账户](#连接账户)；
-- **添加模型**（加号图标）：只在 **Custom**、**vLLM**、**OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud**、**Runcrate** 和你创建的分组，见[添加模型](#添加模型)；
+- **添加模型**（加号图标）：只在 **Custom**、**vLLM**、**OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud**、**Runcrate**、**TrustedRouter** 和你创建的分组，见[添加模型](#添加模型)；
 - 测速与**设置**（齿轮）：每个分组（包括 **Custom**）都以这两个按钮收尾，因而在每个分组都对齐在同一条右缘上，见[测速](#测速)。齿轮打开一个菜单：先是该分组的排序，然后是**分组设置…**，见[分组设置](#分组设置)。
 
 TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推荐连接 TokenDance 钱包，这样分组里的模型不用手动配置密钥。横幅上的**连接**与分组标题栏上的是同一个流程。点击 × 可以在当前浏览器里隐藏横幅。
@@ -112,14 +112,14 @@ TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推�
 
 ## 添加模型
 
-**添加模型**只在 **Custom**、**vLLM**、**OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud**、**Runcrate** 和你创建的分组的标题栏上。其余内置分组（厂商分组与其余网关分组）只承载内置模型，见[只承载内置模型](#只承载内置模型)。
+**添加模型**只在 **Custom**、**vLLM**、**OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud**、**Runcrate**、**TrustedRouter** 和你创建的分组的标题栏上。其余内置分组（厂商分组与其余网关分组）只承载内置模型，见[只承载内置模型](#只承载内置模型)。
 
 1. 在分组标题上，点击**添加模型**（加号图标）。
 2. 在**模型 ID** 里输入模型 id，必须与供应商 API 要求的完全一致，例如 `qwen3-32b`。**获取模型 id** 会打开供应商的模型列表。
 3. 可选：在**模型名称**里输入显示名。显示名为空时直接显示模型 id。
 4. 确认**分组**：默认是你点击的那个分组标题栏所在的分组。
 5. 可选：展开默认折叠的**详细配置**，填写其余各项。新模型继承分组的连接信息，其中的连接字段都是覆盖值：
-   - **API key** 与**自定义 base URL**：分组设置了该字段时，占位文字为「留空继承分组设置」；留空即跟随分组，填写的值即成为该模型自己的值。只要模型或分组带的 base URL 不是客户端的缺省端点，模型就必须有 key，自己的或分组密钥都可以：环境里的 key 只发往那个端点。在 **OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud** 和 **Runcrate** 留空 base URL 即使用分组上的网关端点；其余分组必填，除非分组设置里已经给出。
+   - **API key** 与**自定义 base URL**：分组设置了该字段时，占位文字为「留空继承分组设置」；留空即跟随分组，填写的值即成为该模型自己的值。只要模型或分组带的 base URL 不是客户端的缺省端点，模型就必须有 key，自己的或分组密钥都可以：环境里的 key 只发往那个端点。在 **OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud**、**Runcrate** 和 **TrustedRouter** 留空 base URL 即使用分组上的网关端点；其余分组必填，除非分组设置里已经给出。
    - 协议：在 base URL 字段的后缀里选择，或用**检测协议**探测，见[检测自定义模型的协议](#检测自定义模型的协议)。
    - **上下文窗口**：模型的上下文窗口大小，单位是 Token。模型不在内置模型目录里时，留空会保存为 1000000。
    - **最大输出长度**：每次请求最多输出的 Token 数。留空则使用 Agent 的设置；上下文较小的模型建议调低这个值。
@@ -132,18 +132,18 @@ TokenDance 分组还没有 key 时，所有分组上方会有一条横幅，推�
 
 新模型使用哪种协议，取决于所在的分组：
 
-- **vLLM** 使用 `openai-chat-vllm-adapter`，**OpenRouter** 使用 `openai-responses`，**TokenDance**、**SiliconFlow**、**Atlas Cloud** 和 **Runcrate** 使用 `openai-chat`，即新建 Project 时写进分组设置的协议。模型本身不存协议，跟随分组。
+- **vLLM** 使用 `openai-chat-vllm-adapter`，**OpenRouter** 和 **TrustedRouter** 使用 `openai-responses`，**TokenDance**、**SiliconFlow**、**Atlas Cloud** 和 **Runcrate** 使用 `openai-chat`，即新建 Project 时写进分组设置的协议。模型本身不存协议，跟随分组。
 - **Custom** 和你创建的分组：分组设置了协议时用分组的；否则在 base URL 字段里选择协议，或者检测协议。见[检测自定义模型的协议](#检测自定义模型的协议)。
 
 ### 只承载内置模型
 
-除 **Custom**、**vLLM**、**OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud** 和 **Runcrate** 以外，每个内置分组只承载 PenguinHarness 内置模型目录里的模型。这些分组的 key 按分组统一管理，组里有哪些模型由目录决定。
+除 **Custom**、**vLLM**、**OpenRouter**、**TokenDance**、**SiliconFlow**、**Atlas Cloud**、**Runcrate** 和 **TrustedRouter** 以外，每个内置分组只承载 PenguinHarness 内置模型目录里的模型。这些分组的 key 按分组统一管理，组里有哪些模型由目录决定。
 
 - 这些分组没有**添加模型**，**模型配置**的分组下拉里也不提供把模型移进这些分组。
 - 服务端会拒绝往这些分组新增不属于该分组内置模型的条目：保存时提示「该分组只承载内置模型」。`penguin config model add` 同样拒绝。删掉的内置模型可以重新加回来，**同步新增模型**做的就是这件事。
 - 这些分组里已有的模型原样保留，包括此前你在网关分组里自行添加的。它们照常可用，可以编辑、在本组内改名或删除。
 - 厂商分组（DeepSeek、Google Gemini、OpenAI、Anthropic、Z.AI、Moonshot、MiniMax）只支持厂商自己的 API。如果其中某个模型的 id 无法按这种方式路由，它会带上警示，并提供**移到自定义分组**。OpenAI 兼容的端点请放进 **Custom** 分组。
-- 网关分组沿用新建 Project 时为它写入的协议：OpenRouter 使用 `openai-responses`，其余 OpenAI 兼容网关使用 OpenAI Chat Completions。Penguin Go 模型共享分组的 `mmsp` 协议；OpenCode Go 的内置模型各自保存自己的协议。
+- 网关分组沿用新建 Project 时为它写入的协议：OpenRouter 和 TrustedRouter 使用 `openai-responses`，其余 OpenAI 兼容网关使用 OpenAI Chat Completions。Penguin Go 模型共享分组的 `mmsp` 协议；OpenCode Go 的内置模型各自保存自己的协议。
 
 ### 编辑或删除模型
 
@@ -538,6 +538,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | siliconflow | — | OpenAI 兼容网关，预置 base URL `https://api.siliconflow.cn/v1` |
 | atlascloud | — | Atlas Cloud（OpenAI 兼容网关），预置 base URL `https://api.atlascloud.ai/v1`；模型 id 带厂商前缀（如 `deepseek-ai/deepseek-v4.1-flash`） |
 | runcrate | — | Runcrate（开源权重模型的 OpenAI 兼容网关），预置 base URL `https://api.runcrate.ai/v1`；id 就是上游仓库名（如 `deepseek-ai/DeepSeek-V4.1-Flash`） |
+| trustedrouter | — | TrustedRouter（OpenAI 兼容网关），预置 base URL `https://api.trustedrouter.com/v1`，使用 Responses 客户端；模型 id 带厂商前缀（如 `anthropic/claude-opus-5.5`），可添加的 id 见其[模型页](https://trustedrouter.com/models?utm_source=penguin-harness) |
 | zhipu | `ZAI_API_KEY` | |
 | moonshot | `MOONSHOT_API_KEY` | |
 | minimax | `MINIMAX_API_KEY` | `MiniMax-M4`、`MiniMax-M3.1-Flash` 与 `MiniMax-M3`，上下文窗口均为 1,000,000 Token，支持视觉，按 id 路由到 MiniMax 官方的 Responses 客户端（`minimax-official`）；无预置 base URL，请求发往 `https://api.minimax.io/v1`，除非 `MINIMAX_BASE_URL` 另有指定；接受 Token Plan 订阅密钥或按量付费 API key |
@@ -547,7 +548,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | vllm | — | 自托管 vLLM 服务器：协议固定为 `openai-chat-vllm-adapter`，新建 Project 的 base URL 为 `http://127.0.0.1:8000/v1`，八个预置模型价格均为 0（见[连接本地或自托管端点](#连接本地或自托管端点)） |
 | custom | — | 任意 OpenAI 协议端点；自带一个预置模型 Atria Dawn（Anthropic Messages API，地址 `api.atria-asi.ai`，需要自己的 key，上下文窗口 256K，供应商公布价格之前定价 $0） |
 
-OpenAI 兼容网关分组（openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan）走的是 MMSP 通用的 OpenAI 协议客户端，对应变量是 `OPENAI_API_KEY`；其中没有 key 的条目会被拒绝，而不是把你的 OpenAI key 发过去。custom 和自建分组里自身或分组带 base URL 的条目同样如此，除非那正是其协议客户端自己的缺省端点；任何一层都不带时，读取其协议客户端的那对变量（见[设置 API key](#设置-api-key)）。vLLM 条目带 base URL 而没有 key 时则不带 key 发出请求，因为 vLLM 服务器只有用 key 启动时才校验 key。ModelScope 的凭据是 api-inference token，三条预置都固定使用通用 Responses 协议；没有 key 的 ModelScope 条目同样会被拒绝。TokenDance 若还以能携带思考等级的协议提供某条预置，该条目改为在网关的 base URL 上固定使用那个客户端：厂商自己的客户端（`zai-official`、`moonshot-official`、`minimax-official` 或 `deepseek-official`），或 `openai-responses`、`ant-messages`。网关只以 Chat Completions 提供的条目，以及手动添加的模型，仍走分组的通用 Chat Completions 客户端，它不发送思考等级。
+OpenAI 兼容网关分组（openrouter / fireworks / siliconflow / atlascloud / runcrate / trustedrouter / tokendance / qwen-pay-as-you-go / qwen-token-plan）走的是 MMSP 通用的 OpenAI 协议客户端，对应变量是 `OPENAI_API_KEY`；其中没有 key 的条目会被拒绝，而不是把你的 OpenAI key 发过去。custom 和自建分组里自身或分组带 base URL 的条目同样如此，除非那正是其协议客户端自己的缺省端点；任何一层都不带时，读取其协议客户端的那对变量（见[设置 API key](#设置-api-key)）。vLLM 条目带 base URL 而没有 key 时则不带 key 发出请求，因为 vLLM 服务器只有用 key 启动时才校验 key。ModelScope 的凭据是 api-inference token，三条预置都固定使用通用 Responses 协议；没有 key 的 ModelScope 条目同样会被拒绝。TokenDance 若还以能携带思考等级的协议提供某条预置，该条目改为在网关的 base URL 上固定使用那个客户端：厂商自己的客户端（`zai-official`、`moonshot-official`、`minimax-official` 或 `deepseek-official`），或 `openai-responses`、`ant-messages`。网关只以 Chat Completions 提供的条目，以及手动添加的模型，仍走分组的通用 Chat Completions 客户端，它不发送思考等级。
 
 - OpenRouter 分组的对话预置模型，以及你添加到该分组的任何模型，都使用 Responses 客户端（`client_type = "openai-responses"`），因为 OpenRouter 在同一个 base URL 上为它转售的每一个模型提供 Responses API。图像预置 `google/gemini-nano-banana-3` 和 `google/gemini-nano-banana-2.1` 是例外：它们在同一个 base URL 上固定使用 Images 客户端（`client_type = "openai-image"`）。
 - 其他网关的预置模型使用 Chat Completions 客户端（`client_type = "openai-chat"`）。
@@ -722,9 +723,11 @@ core 按**端点主机**决定这些请求头（`packages/core/src/llm/app-attri
 | `openrouter.ai` | `X-OpenRouter-Title` | `PenguinHarness` |
 | `openrouter.ai` | `X-OpenRouter-Categories` | `cli-agent,personal-agent` |
 | `tokendance.space` | `X-App-URL` | `https://penguin.ooo/` |
+| `trustedrouter.com` | `HTTP-Referer` | `https://penguin.ooo/` |
+| `trustedrouter.com` | `X-Title` | `PenguinHarness` |
 | `opencode.ai` | `x-opencode-session` | Session id；不属于任何 Session 的请求（连通性测试、视觉探测）各自使用一个新生成的 id |
 
-其他端点，包括所有直连厂商和不读取这类请求头的网关，都不会收到额外的请求头。OpenRouter 和 TokenDance 的请求头只表明应用身份。OpenCode 的请求头标明对话，因为那个网关靠它来路由和缓存每段对话，并拒绝没有标明对话的请求；没有任何请求头携带用户或 Agent 的信息。
+其他端点，包括所有直连厂商和不读取这类请求头的网关，都不会收到额外的请求头。OpenRouter、TokenDance 和 TrustedRouter 的请求头只表明应用身份。OpenCode 的请求头标明对话，因为那个网关靠它来路由和缓存每段对话，并拒绝没有标明对话的请求；没有任何请求头携带用户或 Agent 的信息。
 
 ## 工作原理
 
