@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { ModuleBootError, wire } from "@prismshadow/penguin-core/kernel";
+import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { UsersRepo } from "../src/repos/users.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
@@ -81,7 +81,7 @@ describe("Authenticator, Authorizer, and AMR sessions", () => {
       code: "invalid_credentials",
     });
 
-    // Contributed factors register under manifest `c.id`, and collisions attribute to `c.from`.
+    // Contributed factors register under manifest `c.id`.
     authenticator.setup({
       contributions: {
         factors: [
@@ -95,13 +95,6 @@ describe("Authenticator, Authorizer, and AMR sessions", () => {
       },
     } as unknown as ClassCtx);
     expect((await authenticator.authenticate({ factor: "plugin.oidc", payload: {} })).context.amr).toEqual(["oidc"]);
-    expect(() =>
-      authenticator.setup({
-        contributions: {
-          factors: [{ id: "passkey", from: "BadPlugin", data: {}, code: { id: "other", verify: async () => ({ principalId: "alice", amr: "x" }) } }],
-        },
-      } as unknown as ClassCtx),
-    ).toThrow(ModuleBootError);
 
     // Expired cookies stay intact under `renew: false` and are deleted on normal verification.
     const expired = authSessions.issue({ userId: "alice", amr: ["password"], now: new Date(now.getTime() - 7_200_000), ttlMs: 1_000 });

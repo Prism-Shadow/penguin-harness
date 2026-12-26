@@ -120,7 +120,7 @@ import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
-import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
+import { AuthServiceProvider, InitialProjectProvisioner, PasswordFactorProvider } from "./auth/service.js";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import {
   Scheduler,
@@ -411,6 +411,7 @@ export class RuntimeModule {}
     ScryptHasher,
     LiveStreamRegistry,
     AuthorizerService,
+    PasswordFactorProvider,
     AuthServiceProvider,
     AdminService,
     AdminRoutes,

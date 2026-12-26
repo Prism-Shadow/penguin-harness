@@ -1,7 +1,7 @@
 /**
  * Core authentication contract (`Authenticator`) and its extensible factor slot.
  */
-import { Component, Interface, ModuleBootError, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Opaque, Slot } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { tokensEqual } from "./api-token.js";
@@ -104,13 +104,8 @@ export class AuthenticatorService implements Authenticator {
   private readonly factors = new Map<string, AuthFactor>();
 
   setup(ctx?: ClassCtx): void {
+    // Contribution IDs are checked for global uniqueness by the kernel before setup() runs.
     for (const c of ctx?.contributions?.factors ?? []) {
-      if (this.factors.has(c.id)) {
-        throw new ModuleBootError(
-          `duplicate AuthFactor id "${c.id}" contributed by ${c.from}`,
-          [{ path: c.from, kind: "duplicate-id", id: c.id, other: "Authenticator" }],
-        );
-      }
       this.factors.set(c.id, c.code as AuthFactor);
     }
   }

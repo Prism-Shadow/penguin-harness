@@ -2,11 +2,12 @@
  * Assembly for the auth domain library (@prismshadow/penguin-library-auth): binds the library's
  * structural ports to server capabilities and hosts the `Authenticator.factors` slot.
  */
-import { Module, Provide, Use, wire } from "@prismshadow/penguin-core/kernel";
+import { Bind, Module, Provide, Use, wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { AuthState, Clock, Config } from "../hmr/capabilities.js";
 import type {
   Auth,
+  AuthFactor,
   AuthFactorHost,
   AuthSessions,
   Authenticator,
@@ -15,9 +16,40 @@ import type {
 import { AuthenticatorService } from "@prismshadow/penguin-library-auth/authenticator";
 import { PasswordFactor } from "@prismshadow/penguin-library-auth/factors/password";
 import type { PasswordHasher } from "@prismshadow/penguin-library-auth/password";
-import { AuthService, InitialProjectProvisioner } from "@prismshadow/penguin-library-auth/service";
+import {
+  AuthService,
+  InitialProjectProvisioner,
+  PasswordThrottle,
+} from "@prismshadow/penguin-library-auth/service";
 
 export * from "@prismshadow/penguin-library-auth/service";
+
+/**
+ * Contributes the built-in `"password"` factor through the normal `Authenticator.factors` slot
+ * so the kernel statically detects any plugin colliding with `"password"` before boot.
+ */
+@Module({
+  contributes: {
+    "Authenticator.factors": [{ id: "password" }],
+  },
+})
+export class PasswordFactorProvider {
+  @Use() private readonly users!: Users;
+  @Use() private readonly hasher!: PasswordHasher;
+  @Use() private readonly clock!: Clock;
+  @Provide() throttle!: PasswordThrottle;
+  @Bind("password") factor!: AuthFactor;
+
+  setup() {
+    const built = wire(PasswordFactor, {
+      users: this.users,
+      hasher: this.hasher,
+      clock: this.clock,
+    });
+    this.throttle = built;
+    this.factor = built;
+  }
+}
 
 @Module({ name: "Authenticator" })
 export class AuthServiceProvider {
@@ -29,16 +61,12 @@ export class AuthServiceProvider {
   @Use() private readonly config!: Config;
   @Use() private readonly clock!: Clock;
   @Use() private readonly hasher!: PasswordHasher;
+  @Use() private readonly passwordThrottle!: PasswordThrottle;
   @Provide() authenticator!: Authenticator;
   @Provide() factorHost!: AuthFactorHost;
   @Provide() service!: Auth;
 
   setup(ctx: ClassCtx) {
-    const passwordFactor = wire(PasswordFactor, {
-      users: this.users,
-      hasher: this.hasher,
-      clock: this.clock,
-    });
     const authenticator = wire(AuthenticatorService, {
       authSessions: this.authSessions,
       users: this.users,
@@ -46,14 +74,13 @@ export class AuthServiceProvider {
       config: this.config,
       clock: this.clock,
     });
-    authenticator.registerFactor(passwordFactor);
     authenticator.setup(ctx);
     this.authenticator = authenticator;
     this.factorHost = {};
 
     this.service = Object.assign(new AuthService(), {
       authenticator,
-      passwordThrottle: passwordFactor,
+      passwordThrottle: this.passwordThrottle,
       users: this.users,
       authSessions: this.authSessions,
       state: this.state,
