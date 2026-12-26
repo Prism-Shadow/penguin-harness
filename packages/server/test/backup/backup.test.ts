@@ -243,12 +243,12 @@ describe("Backup & move: process log output", () => {
       try {
         await realApp?.cleanup();
       } finally {
-        if (webDist !== undefined) {
-          await fs.rm(webDist, { recursive: true, force: true });
-        }
         logSpy.mockRestore();
         warnSpy.mockRestore();
         errSpy.mockRestore();
+        if (webDist !== undefined) {
+          await fs.rm(webDist, { recursive: true, force: true });
+        }
       }
     }
   });

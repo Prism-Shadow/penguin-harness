@@ -440,13 +440,6 @@ export async function readPluginDeclaration(
   };
 }
 
-/**
- * The package's generated table (`ifaces.json` beside its `package.json`, the nearest one
- * above the resolved entry file), read by core's reader (plugin/table.ts): the manifest of every
- * decorated class, the signature of every interface they name. A package is a plugin by being
- * listed; the table is its MODULE payload, and a package without one ships no modules
- * (`manifests` empty). Null only when no `package.json` is above the file at all.
- */
 /** The nearest `package.json` above `file`, or null when none exists. */
 function packageJsonAbove(file: string): string | null {
   for (let dir = path.dirname(file); ;) {
@@ -458,6 +451,13 @@ function packageJsonAbove(file: string): string | null {
   }
 }
 
+/**
+ * The package's generated table (`ifaces.json` beside its `package.json`, the nearest one
+ * above the resolved entry file), read by core's reader (plugin/table.ts): the manifest of every
+ * decorated class, the signature of every interface they name. A package is a plugin by being
+ * listed; the table is its MODULE payload, and a package without one ships no modules
+ * (`manifests` empty). Null only when no `package.json` is above the file at all.
+ */
 async function readPackageTable(file: string | null): Promise<{
   where: string;
   ifaces: IfaceTable;
