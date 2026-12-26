@@ -218,6 +218,7 @@
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-net": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
     "hono": "4.13.24"
   },

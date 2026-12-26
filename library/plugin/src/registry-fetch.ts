@@ -14,7 +14,7 @@
  */
 import { userAgent } from "@prismshadow/penguin-core/version";
 import { fetchWithFallback } from "./mirror-fetch.js";
-import { fetchFailureText } from "./fetch-error.js";
+import { fetchFailureText } from "@prismshadow/penguin-library-net/fetch-error";
 import { InstallCancelled, installSignal, isInstallCancelled } from "./install-cancel.js";
 
 /** Long enough for a registry document over a slow link; short enough that a dead address is not a hang. */

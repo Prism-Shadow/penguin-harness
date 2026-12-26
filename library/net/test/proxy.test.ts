@@ -22,17 +22,15 @@ import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Agent, fetch as undiciFetch, getGlobalDispatcher, setGlobalDispatcher } from "undici";
+import { agentNoProxy, isLocalDestination, mergedNoProxy } from "../src/no-proxy.js";
 import {
   LocalFirstDispatcher,
-  agentNoProxy,
   applyProxySettings,
   buildProxyDispatcher,
   envProxyAgentOptions,
   installGlobalProxyDispatcher,
-  isLocalDestination,
-  mergedNoProxy,
   normalizeProxyUrl,
-} from "../src/net/proxy.js";
+} from "../src/proxy.js";
 
 describe("mergedNoProxy", () => {
   it("yields exactly the loopback names when the environment has no NO_PROXY", () => {
@@ -60,6 +58,15 @@ describe("mergedNoProxy", () => {
       "example.com,other.example,localhost,127.0.0.1,::1",
     );
   });
+
+  it("preserves a lone wildcard '*' and strips stray '*' from mixed lists", () => {
+    expect(mergedNoProxy({ NO_PROXY: "*" })).toBe("*");
+    expect(agentNoProxy({ NO_PROXY: "*" })).toBe("*");
+    expect(mergedNoProxy({ NO_PROXY: "example.com,*" })).toBe(
+      "example.com,localhost,127.0.0.1,::1",
+    );
+    expect(agentNoProxy({ NO_PROXY: "example.com,*" })).not.toContain("*");
+  });
 });
 
 describe("normalizeProxyUrl", () => {
@@ -73,10 +80,11 @@ describe("normalizeProxyUrl", () => {
     expect(normalizeProxyUrl("http://proxy.corp.example")).toBe("http://proxy.corp.example");
   });
 
-  it("normalizes the bare host[:port] shorthand to http://", () => {
-    expect(normalizeProxyUrl("proxy.corp.example:8080")).toBe("http://proxy.corp.example:8080");
-    expect(normalizeProxyUrl("proxy.corp.example")).toBe("http://proxy.corp.example");
-    expect(normalizeProxyUrl("127.0.0.1:7890")).toBe("http://127.0.0.1:7890");
+  it("rejects schemeless bare host[:port] inputs", () => {
+    expect(normalizeProxyUrl("proxy.corp.example:8080")).toBeNull();
+    expect(normalizeProxyUrl("proxy.corp.example")).toBeNull();
+    expect(normalizeProxyUrl("127.0.0.1:7890")).toBeNull();
+    expect(normalizeProxyUrl("http:8080")).toBeNull();
   });
 
   it("canonicalizes case, surrounding whitespace, trailing slash, and default ports", () => {
@@ -91,6 +99,8 @@ describe("normalizeProxyUrl", () => {
     );
     // URL's canonical form drops a scheme-default port; the connection is identical.
     expect(normalizeProxyUrl("http://proxy.corp.example:80")).toBe("http://proxy.corp.example");
+    // Empty query suffixes are preserved intact instead of losing '?' to trailing-slash trimming.
+    expect(normalizeProxyUrl("http://proxy.corp.example/?")).toBe("http://proxy.corp.example/?");
   });
 
   it("keeps IPv6 literals bracketed", () => {
@@ -124,6 +134,9 @@ describe("normalizeProxyUrl", () => {
     // Unparseable shapes.
     expect(normalizeProxyUrl("http://")).toBeNull();
     expect(normalizeProxyUrl("socks5://")).toBeNull();
+    expect(normalizeProxyUrl("https:/proxy.corp.example")).toBeNull();
+    expect(normalizeProxyUrl("https:/proxy.corp.example:3128/x://../..")).toBeNull();
+    expect(normalizeProxyUrl("mailto:user@proxy.corp.example")).toBeNull();
     expect(normalizeProxyUrl("not a proxy")).toBeNull();
     expect(normalizeProxyUrl("proxy.corp.example:port")).toBeNull();
     expect(normalizeProxyUrl("")).toBeNull();

@@ -1,0 +1,64 @@
+{
+  "name": "@prismshadow/penguin-library-net",
+  "version": "0.2.23",
+  "description": "L1 outbound networking: process-global HTTP/HTTPS/SOCKS5 proxy dispatcher, local-first CIDR bypass, NO_PROXY helpers, fetch failure formatting, and provider reachability probes.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/net"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./no-proxy": {
+      "types": "./dist/no-proxy.d.ts",
+      "import": "./dist/no-proxy.js"
+    },
+    "./proxy": {
+      "types": "./dist/proxy.d.ts",
+      "import": "./dist/proxy.js"
+    },
+    "./fetch-error": {
+      "types": "./dist/fetch-error.d.ts",
+      "import": "./dist/fetch-error.js"
+    },
+    "./proxy-probe": {
+      "types": "./dist/proxy-probe.d.ts",
+      "import": "./dist/proxy-probe.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "undici": "^7.29.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

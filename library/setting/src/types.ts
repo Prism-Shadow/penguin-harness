@@ -547,11 +547,11 @@ export interface ServerSettingsUpdateRequest {
   /** Agent API switch; see `ServerSettings.agentApiEnabled`. */
   agentApiEnabled?: boolean;
   /**
-   * New proxy address. Accepted forms: any proxy URL undici's dispatcher takes —
-   * `http://`, `https://`, `socks5://` / `socks://`, credentials allowed — or bare
-   * `host[:port]` (normalized to `http://…`; only normalized values are stored, and the
-   * response echoes the stored form). Empty/whitespace-only or null clears the address
-   * (follow the environment variables); anything else is 400 `invalid_proxy_url`.
+   * New proxy address. Accepted forms: any explicit proxy URL undici's dispatcher takes —
+   * `http://`, `https://`, `socks5://` / `socks://`, credentials allowed (only normalized
+   * values are stored, and the response echoes the stored form). Empty/whitespace-only or
+   * null clears the address (follow the environment variables); anything else is 400
+   * `invalid_proxy_url`.
    */
   proxyUrl?: string | null;
   /**
@@ -569,36 +569,17 @@ export interface ServerSettingsUpdateRequest {
   attachmentTotalMb?: number;
 }
 
-/**
- * The endpoints the proxy reachability probe covers. A fixed list: the route takes a provider
- * id from this set and never a URL, so nothing a caller sends decides what the server fetches.
- *
- * GLM is two entries rather than one because it is two hosts: Z.AI serves the global endpoint
- * and BigModel the mainland one, they are reached over different routes, and a proxy can carry
- * one and not the other.
- */
-export type ProxyProbeProvider =
-  "openai" | "anthropic" | "gemini" | "deepseek" | "zai" | "bigmodel";
+import type {
+  ProxyProbeOutcome,
+  ProxyProbeProvider,
+  ProxyProbeResult,
+  ProxyProbeTarget,
+} from "@prismshadow/penguin-library-net";
 
-/**
- * One probe's verdict. `reachable` means an HTTP answer arrived, whatever its status — a
- * rejected credential still proves the whole path works. The rest are transport failures,
- * named so a proxy that swallows connections can be told apart from one whose address does
- * not resolve: `timeout` (no answer within the probe's window), `dns` (the name never
- * became an address), `refused` (the connection was refused at the TCP level), `tls` (the
- * handshake or the certificate failed) and `network` (anything else).
- */
-export type ProxyProbeOutcome = "reachable" | "timeout" | "dns" | "refused" | "tls" | "network";
+export type { ProxyProbeOutcome, ProxyProbeProvider };
 
-/**
- * One probe target. Served before any probe runs so the page can list what it is about to
- * request — the URLs are the concrete answer to "what does no API key mean here".
- */
-export interface ProxyProbeTargetDto {
-  provider: ProxyProbeProvider;
-  /** The exact URL a probe requests, unauthenticated. */
-  url: string;
-}
+/** One probe target served before any probe runs. */
+export type ProxyProbeTargetDto = ProxyProbeTarget;
 
 /** What the probe endpoint would request, without requesting it. */
 export interface ProxyProbeTargetsResponse {
@@ -606,13 +587,7 @@ export interface ProxyProbeTargetsResponse {
 }
 
 /** One provider's probe result. */
-export interface ProxyProbeDto extends ProxyProbeTargetDto {
-  outcome: ProxyProbeOutcome;
-  /** Wall time in milliseconds until the answer's headers arrived, or until the attempt failed. */
-  ms: number;
-  /** The HTTP status, present only when `outcome` is `reachable`. */
-  status?: number;
-}
+export type ProxyProbeDto = ProxyProbeResult;
 
 /**
  * One probe's answer. The route measures a single target per call: the page asks for all of

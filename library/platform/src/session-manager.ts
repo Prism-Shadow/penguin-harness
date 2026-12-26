@@ -105,7 +105,8 @@ import type {
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
-import { agentNoProxy, cliShimDir } from "./agent-env.js";
+import { agentNoProxy } from "@prismshadow/penguin-library-net/no-proxy";
+import { cliShimDir } from "./agent-env.js";
 import {
   HttpError,
   isMissingCredential,

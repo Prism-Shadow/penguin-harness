@@ -7193,7 +7193,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       version_conflict: "The snapshot's version is not newer than the current one.",
       invalid_title: "The title is invalid.",
       invalid_proxy_url:
-        "Invalid proxy address — use an http(s):// or socks5:// proxy URL, or host[:port].",
+        "Invalid proxy address — use a full proxy URL such as http(s):// or socks5://.",
       invalid_resource_limit: "Enter a positive whole number.",
       invalid_attachment_limit:
         "Invalid upload limit — use a whole number of MB inside the allowed range, with the total no lower than the per-file limit.",

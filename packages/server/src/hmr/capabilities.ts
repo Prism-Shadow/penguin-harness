@@ -8,7 +8,7 @@
  * - it is runtime MECHANISM the platform must not re-implement (authentication, the SSE
  *   channel hub, the proxy dispatcher — a pushed bundle carries its own copy of every
  *   module, so a bundle-side `applyProxySettings` would only update the bundle's copy of
- *   net/proxy.js, which never installed the process dispatcher);
+ *   `@prismshadow/penguin-library-net`, which never installed the process dispatcher);
  * - or it is a live object that must be ONE per process (the SQLite handle — web.db is
  *   single-writer; the ServerConfig object — the listen callback writes the real port
  *   back into it and every reader must observe that write).
@@ -33,11 +33,10 @@ import {
   HmrControl,
   Log,
   Paths,
-  Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
+import { Proxy, type ProxySettings } from "@prismshadow/penguin-library-net";
 import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "./platform.js";
 
@@ -271,7 +270,7 @@ export const RESOURCE_IFACES_RESOURCE_ID = "platform.resourceInterfaces";
  * declarations about them.
  */
 
-/** Applies proxy settings to the RUNTIME's global dispatcher (see net/proxy.ts). */
+/** Applies proxy settings to the RUNTIME's global dispatcher (see `@prismshadow/penguin-library-net`). */
 export type ProxyControl = (settings: ProxySettings) => void;
 
 /** Everything buildAppDeps needs, claimed in one place. */
@@ -415,12 +414,12 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  */
 
 /**
- * The interface classes for the published capabilities are declared once in the library
- * package (`@prismshadow/penguin-library-http/host-ports`), so a domain library can name
- * the same handles without reaching into the server. This file imports and re-exports
- * them: the re-export keeps every server-side consumer's import site here, and the
- * Runtime* providers below are the compile-time proof that the claimed objects still
- * satisfy the published classes.
+ * The interface classes for the published capabilities are declared in their owning leaf
+ * libraries (`@prismshadow/penguin-library-http/host-ports`, `@prismshadow/penguin-library-db`,
+ * `@prismshadow/penguin-library-net`), so a domain library can name the same handles without
+ * reaching into the server. This file imports and re-exports them: the re-export keeps every
+ * server-side consumer's import site here, and the Runtime* providers below are the
+ * compile-time proof that the claimed objects still satisfy the published classes.
  */
 export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
 

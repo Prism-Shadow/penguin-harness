@@ -18,13 +18,11 @@
  *
  * GET /api/admin/settings/proxy-probe names the model provider hosts the reachability probe
  * would request; POST .../proxy-probe/:provider measures one of them — unauthenticated, see
- * services/proxy-probe.ts.
+ * `@prismshadow/penguin-library-net/proxy-probe`.
  *
  * The route group is this package's (it drives this package's own Settings mechanism); the
- * server's values it needs — the URL normalizer, the proxy dispatcher applier and the
- * reachability probe — arrive as injected ports on {@link AdminSettingsRouteDeps}, wired by
- * the server's component (AdminRoutes, `http/routes/admin.ts`), because they live in packages
- * this one cannot depend on. The server's `http/routes/admin-settings.ts` is a re-export shim.
+ * runtime proxy control and outbound probe ports arrive on {@link AdminSettingsRouteDeps},
+ * wired by the server's component (`AdminRoutes`, `http/routes/admin.ts`).
  */
 import type { Settings } from "./setting.js";
 import { readResourceLimit, writeResourceLimit, type ResourceLimit } from "./resource-limits.js";
@@ -33,7 +31,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import { optionalBoolean, readJson } from "@prismshadow/penguin-library-http/validate";
-import type { ProxySettings } from "@prismshadow/penguin-library-http/host-ports";
+import type { ProxySettings } from "@prismshadow/penguin-library-net";
 import { MAX_ATTACHMENT_MB, MIN_ATTACHMENT_MB } from "./attachment-limits.js";
 import type {
   ProxyProbeDto,
@@ -46,18 +44,18 @@ import type {
 
 /** What this route group reaches — bound by its module (the server's src/modules). */
 export interface AdminSettingsRouteDeps {
-  /** Mirrors the app switch + address into the process (the server's net/proxy.ts applier). */
+  /** Mirrors the app switch + address into the process (`@prismshadow/penguin-library-net` `applyProxySettings`). */
   proxyControl: (settings: ProxySettings) => void;
   serverSettingsRepo: Settings;
-  /** The server's proxy-address normalizer (net/proxy.ts normalizeProxyUrl): null when the value cannot normalize. */
+  /** Proxy-address normalizer (`@prismshadow/penguin-library-net` `normalizeProxyUrl`): null when invalid. */
   normalizeProxyUrl: (value: string) => string | null;
-  /** The fixed probe target list, served before any probe runs (the server's services/proxy-probe.ts). */
+  /** The fixed probe target list, served before any probe runs (`@prismshadow/penguin-library-net`). */
   proxyProbeTargets: readonly (ProxyProbeTargetDto & { provider: ProxyProbeProvider })[];
   /** One provider's target by its id, from the fixed list; null for an unknown id. */
   proxyProbeTarget: (
     provider: string,
   ) => (ProxyProbeTargetDto & { provider: ProxyProbeProvider }) | null;
-  /** Measures one target over the process's outbound path (the server's services/proxy-probe.ts). */
+  /** Measures one target over the process's outbound path (`@prismshadow/penguin-library-net`). */
   probeProxyReachabilityOf: (
     target: ProxyProbeTargetDto & { provider: ProxyProbeProvider },
   ) => Promise<ProxyProbeDto>;
@@ -78,7 +76,7 @@ function parseProxyUrl(value: unknown, normalize: (value: string) => string | nu
   throw new HttpError(
     400,
     "invalid_proxy_url",
-    "proxyUrl must be a proxy URL undici supports — http(s)://host[:port] or socks5://host[:port] — or bare host[:port] (empty or null clears it).",
+    "proxyUrl must be a full proxy URL undici supports — e.g. http(s)://host[:port] or socks5://host[:port] (empty or null clears it).",
   );
 }
 
@@ -201,8 +199,8 @@ export function adminSettingsRoutes(deps: AdminSettingsRouteDeps): Hono<AppEnv> 
     // Mirror the app switch + address into the process: rebuilds the global fetch
     // dispatcher (live change, no restart; a no-op when nothing effectively changed).
     // Through the claimed capability, not a direct import: this route runs inside the
-    // platform bundle, whose own copy of net/proxy.js never installed the process
-    // dispatcher and would only record the settings (see AppDeps.proxyControl).
+    // platform bundle, whose own copy of `@prismshadow/penguin-library-net` never installed
+    // the process dispatcher and would only record the settings (see AppDeps.proxyControl).
     deps.proxyControl({
       proxyForApp: deps.serverSettingsRepo.getProxyForApp(),
       proxyUrl: deps.serverSettingsRepo.getProxyUrl(),
@@ -236,7 +234,7 @@ export function adminSettingsRoutes(deps: AdminSettingsRouteDeps): Hono<AppEnv> 
     }
     // Plain global fetch on purpose — the runtime's fetch resolves, per call, the proxy
     // dispatcher the startup entry installed. No credential is attached anywhere below,
-    // including from the process environment (see services/proxy-probe.ts).
+    // including from the process environment (see `@prismshadow/penguin-library-net`).
     const probe = await deps.probeProxyReachabilityOf(target);
     return c.json({ probe } satisfies ProxyProbeResponse);
   });

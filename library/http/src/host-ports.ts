@@ -13,7 +13,7 @@
  * The plain types alongside them are structural port types: member-for-member restatements
  * of shapes the server or a dependent library owns, declared here because importing the
  * owner would point the dependency the wrong way (`library/session` depends on this
- * package; `net/proxy.ts` and `services/cli-shim.ts` are server code). The server file
+ * package; `services/cli-shim.ts` is server code). The server file
  * keeps the compile-time proofs that pin each copy to the shape it restates.
  */
 import { Interface, Opaque } from "@prismshadow/penguin-core/kernel";
@@ -64,23 +64,6 @@ export abstract class Channels {
   abstract broadcast(prefix: string, data: unknown, event?: string): void;
   abstract dispose(): void;
   abstract setActivityProbe(probe: (key: string) => boolean): void;
-}
-
-/**
- * The outbound-proxy settings the runtime's global fetch dispatcher follows. The structural
- * twin of the server's `net/proxy.ts` `ProxySettings`, which this package cannot import.
- */
-export interface ProxySettings {
-  /** The "application uses the proxy" switch (default on). */
-  proxyForApp: boolean;
-  /** Explicit proxy URL (normalized); null = follow the proxy environment variables. */
-  proxyUrl: string | null;
-}
-
-/** The global fetch dispatcher's settings — runtime-owned, since only the runtime's copy of net/proxy.js installed that dispatcher. */
-@Interface()
-export abstract class Proxy {
-  abstract apply(settings: ProxySettings): void;
 }
 
 /** Where an offered CLI comes from: an explicit entry, the checkout's source, or its build. */
