@@ -352,34 +352,61 @@ export interface ModelFieldPatch {
 }
 
 /**
- * Scoped mutation on `PATCH /api/projects/:p/models` (owner): every field is optional and applied
- * atomically against fresh on-disk rows under lock, leaving untouched rows, untouched fields of an
- * edited row, unrelated pointers, `[tools]`, and unknown keys intact. Older 0.2.x servers that do
- * not support `PATCH /models` answer 404 instead of silently replacing the table.
+ * Scoped single-operation mutation on `PATCH /api/projects/:p/models` (owner): each request
+ * performs one atomic operation against fresh on-disk rows under lock, leaving unrelated rows,
+ * untouched fields, staged groups, `[tools]` bindings, and unknown keys intact. Older 0.2.x
+ * servers that do not support `PATCH /models` answer 404 instead of silently replacing the table.
  *
  * COMPAT(0.3.0): Move scoped updates onto `/models` (`PUT`) and migrate callers off `PATCH /models`.
  * COMPAT(0.4.0): Remove `PATCH /models` and `ModelsPatchRequest`.
  */
-export interface ModelsPatchRequest {
-  /** Update one existing row by its loaded identity with changed fields only (409 on conflict). */
-  update?: { ref: ModelRefDto; patch: ModelFieldPatch };
-  /** Add one or more new rows (409 if any target pair already exists on disk). */
-  add?: Omit<ModelUpdateEntry, "renamedFrom">[];
-  /** Explicit row removals (only those named rows are deleted). */
-  remove?: ModelRefDto[];
-  /** Explicit group removals: deletes every row in each named provider. */
-  removeProviders?: string[];
-  /** User-defined group names that must not already exist (in rows or `[providers]`); 409 if taken. */
-  createProviders?: string[];
-  /** Group connection changes, merged per provider. */
-  providers?: Record<string, ProviderConnectionUpdate>;
-  /** Explicit default-model change (omitted keeps on-disk default, following renames / clearing if deleted). */
-  defaultModel?: ModelRefDto;
-  /** Set as default model only if no valid default model is currently stored under lock. */
-  defaultIfUnset?: ModelRefDto;
-  /** Explicit vision-model change (omitted keeps on-disk vision model, `null` clears it). */
-  visionModel?: ModelRefDto | null;
-}
+export type ModelsPatchRequest =
+  | {
+      op: "setVisionModel";
+      /** Target configured model (`vision !== false`), or `null` to clear. */
+      visionModel: ModelRefDto | null;
+    }
+  | {
+      op: "update";
+      /** Loaded identity of the row to update (409 if removed, renamed, or duplicated on disk). */
+      ref: ModelRefDto;
+      /** Changed fields only; omitted fields stay untouched. */
+      patch: ModelFieldPatch;
+      /** Also set the updated (or renamed) row as `default_model`. */
+      setDefault?: boolean;
+      /** Also set the updated (or renamed) row as `vision_model`. */
+      setVisionModel?: boolean;
+    }
+  | {
+      op: "add";
+      /** New model entry (409 if the pair already exists on disk). */
+      model: Omit<ModelUpdateEntry, "renamedFrom">;
+      /** Require `model.provider` to be a brand-new user-defined group (409 if already exists). */
+      createGroup?: boolean;
+      /** `"set"` sets `default_model` unconditionally; `"ifUnset"` promotes only if unset and chat-eligible. */
+      defaultMode?: "set" | "ifUnset";
+      /** Also set the added row as `vision_model`. */
+      setVisionModel?: boolean;
+    }
+  | {
+      op: "remove";
+      /** Identity of the single row to delete. */
+      ref: ModelRefDto;
+    }
+  | {
+      op: "removeGroup";
+      /** Provider group whose rows (and custom `[providers.<id>]` table) are deleted. */
+      provider: string;
+    }
+  | {
+      op: "createGroup";
+      /** Brand-new user-defined group name (409 if already exists in rows or `[providers]`). */
+      provider: string;
+      /** Group connection written once to `[providers.<provider>]`. */
+      connection: ProviderConnectionUpdate;
+      /** Rows imported under `provider`. */
+      models: Omit<ModelUpdateEntry, "renamedFrom">[];
+    };
 
 /**
  * One tool-model binding as `GET …/models/tool-bindings` lists it: a plugin's declaration

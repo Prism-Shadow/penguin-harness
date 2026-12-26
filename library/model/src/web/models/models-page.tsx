@@ -858,10 +858,27 @@ export function connectionPlaceholders(
   return { apiKey, baseUrl };
 }
 
+function rowPricingOf(row: RowState): ModelUpdateEntry["pricing"] {
+  const cr = Number(row.cacheRead.trim());
+  const cwr = Number(row.cacheWrite.trim());
+  const out = Number(row.output.trim());
+  if (
+    row.cacheRead.trim() &&
+    row.cacheWrite.trim() &&
+    row.output.trim() &&
+    Number.isFinite(cr) &&
+    Number.isFinite(cwr) &&
+    Number.isFinite(out)
+  ) {
+    return { cacheRead: cr, cacheWrite: cwr, output: out, ...row.modalityPrices };
+  }
+  return undefined;
+}
+
 /**
- * Row edit state -> wire entry (exported for unit tests): the single funnel into the config PUT.
- * A model sends only what it sets of its own; `group` is its group's stored connection, against
- * which a blank protocol is judged (see protocolForPersist).
+ * Row edit state -> wire entry (exported for unit tests): used for creating new rows (`op: "add"`
+ * / `op: "createGroup"`) and legacy full-table PUT. A model sends only what it sets of its own;
+ * `group` is its group's stored connection, against which a blank protocol is judged.
  */
 export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelUpdateEntry {
   // provider and modelId are always submitted as separate fields ((provider, modelId) is the entry's unique key, no concatenation).
@@ -898,19 +915,8 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (row.fastMode) entry.fastMode = true;
   // No override travels as nothing (omitting clears the stored one).
   if (row.thinkingLevels !== null) entry.thinkingLevels = row.thinkingLevels;
-  const cr = Number(row.cacheRead.trim());
-  const cwr = Number(row.cacheWrite.trim());
-  const out = Number(row.output.trim());
-  if (
-    row.cacheRead.trim() &&
-    row.cacheWrite.trim() &&
-    row.output.trim() &&
-    Number.isFinite(cr) &&
-    Number.isFinite(cwr) &&
-    Number.isFinite(out)
-  ) {
-    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out, ...row.modalityPrices };
-  }
+  const pricing = rowPricingOf(row);
+  if (pricing !== undefined) entry.pricing = pricing;
   // The promotion is never sent: the server keeps the stored one unless this entry renames
   // the row or changes its price.
   if (row.apiKeyInput.trim()) entry.apiKey = row.apiKeyInput.trim();
@@ -924,49 +930,84 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
 }
 
 /**
- * Computes the changed-fields-only patch between the loaded row (`before`) and the submitted
- * draft (`after`), mirroring `providerSettingsUpdate`: untouched fields are omitted so concurrent
- * edits to other fields of the same row survive; explicitly cleared optional fields travel as
- * `null` (or `fastMode: false` / `clearApiKey: true`).
+ * Serializes ONLY the fields the user explicitly touched (`dirty`) in the edit dialog, comparing
+ * each directly against the raw opening row so creation defaults, background sync refreshes, and
+ * untouched fields never leak into `PATCH /models`.
  */
-export function diffModelRow(
-  before: RowState,
-  after: RowState,
-  beforeGroup?: ProviderConnectionDto,
-  afterGroup?: ProviderConnectionDto,
+export function buildModelFieldPatch(
+  opening: RowState,
+  next: RowState,
+  dirty: ReadonlySet<keyof RowState>,
+  nextGroup?: ProviderConnectionDto,
 ): ModelFieldPatch {
-  const effectiveAfterGroup =
-    afterGroup !== undefined || after.provider !== before.provider ? afterGroup : beforeGroup;
-  const prev = rowToEntry(before, beforeGroup);
-  const next = rowToEntry(after, effectiveAfterGroup);
   const patch: ModelFieldPatch = {};
-  if (next.provider !== prev.provider) patch.provider = next.provider;
-  if (next.modelId !== prev.modelId) patch.modelId = next.modelId;
-  if (next.displayName !== prev.displayName) patch.displayName = next.displayName ?? null;
-  if (next.contextWindow !== prev.contextWindow) {
-    patch.contextWindow = next.contextWindow ?? null;
+  if (dirty.has("provider") && next.provider !== opening.provider) patch.provider = next.provider;
+  if (dirty.has("modelId") && next.modelId !== opening.modelId) patch.modelId = next.modelId;
+  if (dirty.has("displayName")) {
+    const prevName = opening.displayName?.trim();
+    const nextName = next.displayName?.trim();
+    if (nextName !== prevName) patch.displayName = nextName ?? null;
   }
-  // Compare against the opening row's actual stored override (not creation-defaulted
-  // prev.clientType) so picking or detecting `openai-chat` on a custom row with no stored
-  // protocol writes it, while clearing to follow a group with a protocol sends `null`.
-  const beforeStoredClient = before.clientType.trim() || undefined;
-  if (after.clientType.trim() !== before.clientType.trim() || after.provider !== before.provider) {
-    if (next.clientType !== beforeStoredClient) {
-      patch.clientType = next.clientType ?? null;
+  if (dirty.has("contextWindow")) {
+    const parseCw = (s: string) => {
+      const n = Number(s.trim());
+      return s.trim() && Number.isFinite(n) ? n : undefined;
+    };
+    const prevCw = parseCw(opening.contextWindow);
+    const nextCw = parseCw(next.contextWindow);
+    if (nextCw !== prevCw) patch.contextWindow = nextCw ?? null;
+  }
+  if (dirty.has("clientType") || dirty.has("provider")) {
+    const prevClient = opening.clientType.trim() || null;
+    const nextClient =
+      protocolForPersist(
+        next.provider,
+        next.clientType,
+        inheritedConnection(next.provider, next.modelId, nextGroup),
+      ) || null;
+    if (nextClient !== prevClient) patch.clientType = nextClient;
+  }
+  if (dirty.has("vision") && next.vision !== opening.vision) {
+    patch.vision = next.vision ? null : false;
+  }
+  if (dirty.has("maxTokens")) {
+    const parseMt = (s: string) => {
+      const n = Number(s.trim());
+      return s.trim() && Number.isFinite(n) && n > 0 ? n : undefined;
+    };
+    const prevMt = parseMt(opening.maxTokens);
+    const nextMt = parseMt(next.maxTokens);
+    if (nextMt !== prevMt) patch.maxTokens = nextMt ?? null;
+  }
+  if (dirty.has("fastMode") && next.fastMode !== opening.fastMode) {
+    patch.fastMode = next.fastMode;
+  }
+  if (
+    dirty.has("thinkingLevels") &&
+    JSON.stringify(next.thinkingLevels) !== JSON.stringify(opening.thinkingLevels)
+  ) {
+    patch.thinkingLevels = next.thinkingLevels;
+  }
+  if (
+    dirty.has("cacheRead") ||
+    dirty.has("cacheWrite") ||
+    dirty.has("output") ||
+    dirty.has("modalityInputs") ||
+    dirty.has("modalityPrices")
+  ) {
+    const prevPricing = rowPricingOf(opening);
+    const nextPricing = rowPricingOf(next);
+    if (JSON.stringify(nextPricing) !== JSON.stringify(prevPricing)) {
+      patch.pricing = nextPricing ?? null;
     }
   }
-  if (next.vision !== prev.vision) patch.vision = next.vision ?? null;
-  if (next.maxTokens !== prev.maxTokens) patch.maxTokens = next.maxTokens ?? null;
-  if (Boolean(next.fastMode) !== Boolean(prev.fastMode)) patch.fastMode = Boolean(next.fastMode);
-  if (JSON.stringify(next.thinkingLevels) !== JSON.stringify(prev.thinkingLevels)) {
-    patch.thinkingLevels = next.thinkingLevels ?? null;
+  if (dirty.has("apiKeyInput") && next.apiKeyInput.trim()) {
+    patch.apiKey = next.apiKeyInput.trim();
   }
-  if (JSON.stringify(next.pricing) !== JSON.stringify(prev.pricing)) {
-    patch.pricing = next.pricing ?? null;
+  if (dirty.has("clearApiKey") && next.clearApiKey) patch.clearApiKey = true;
+  if (dirty.has("baseUrl") && next.baseUrl.trim() !== opening.originalBaseUrl.trim()) {
+    patch.baseUrl = next.baseUrl.trim() || null;
   }
-  if (next.apiKey !== undefined) patch.apiKey = next.apiKey;
-  if (next.clearApiKey) patch.clearApiKey = true;
-  if (next.baseUrl !== undefined) patch.baseUrl = next.baseUrl;
   return patch;
 }
 
@@ -1037,10 +1078,7 @@ export function ModelsPage() {
   const usageOf = (row: RowState | undefined): UsageTarget[] =>
     row ? usageTargets(rowRef(row), toolBindings.bindings, locale) : [];
   /** Frozen opening snapshot of the row being edited (survives background sync refreshes until close/save). */
-  const [editing, setEditing] = useState<{
-    row: RowState;
-    group?: ProviderConnectionDto;
-  } | null>(null);
+  const [editing, setEditing] = useState<RowState | null>(null);
   /**
    * Whether the dialog about to open should already have moved its row into the custom
    * group: set by a card's "move to custom group" action, which is a shortcut into the
@@ -1425,9 +1463,10 @@ export function ModelsPage() {
     const groupConn = applyProviderUpdate(providers[name], connection);
     const ok = await persistPatch(
       {
-        add: addedRows.map((r) => rowToEntry(r, groupConn)),
-        createProviders: [name],
-        providers: { [name]: connection },
+        op: "createGroup",
+        provider: name,
+        connection,
+        models: addedRows.map((r) => rowToEntry(r, groupConn)),
       },
       done,
     );
@@ -1435,8 +1474,8 @@ export function ModelsPage() {
     setAddGroupOpen(false);
     return true;
   };
-  const editingRow = editing?.row;
-  const editingRef = editing ? rowRef(editing.row) : null;
+  const editingRow = editing ?? undefined;
+  const editingRef = editing ? rowRef(editing) : null;
   const closeModelDialog = () => {
     setEditing(null);
     setEditingMovedToCustom(false);
@@ -1891,13 +1930,13 @@ export function ModelsPage() {
                         .map((target) => target.title)}
                       onOpen={() => {
                         setEditingMovedToCustom(false);
-                        setEditing({ row, group: providers[row.provider] });
+                        setEditing(row);
                       }}
                       onMoveToCustom={
                         isOwner
                           ? () => {
                               setEditingMovedToCustom(true);
-                              setEditing({ row, group: providers[row.provider] });
+                              setEditing(row);
                             }
                           : undefined
                       }
@@ -2187,7 +2226,10 @@ export function ModelsPage() {
             if (removed.length === 0) return;
             // Same pointer rule as single-model delete: a default/vision reference into the
             // deleted group is dropped, otherwise the server rejects the dangling pair.
-            void persistPatch({ removeProviders: [target] }, S.models.groupDeleted(removed.length));
+            void persistPatch(
+              { op: "removeGroup", provider: target },
+              S.models.groupDeleted(removed.length),
+            );
           }}
           confirmLabel={S.common.delete}
           cancelLabel={S.common.cancel}
@@ -2299,7 +2341,7 @@ export function ModelsPage() {
           onClose={closeModelDialog}
           // The dialog stays open, its draft intact, until the write answers; it closes only
           // once the table holds what it sent.
-          onSubmit={async (next, action) => {
+          onSubmit={async (next, action, dirtyFields) => {
             const isNew = addingTo !== null;
             let ok: boolean;
             if (action === "use") {
@@ -2310,30 +2352,36 @@ export function ModelsPage() {
               // Delete by the **identity as loaded**, leaving concurrent rows and pointers intact.
               const removed = next.original ?? editingRef;
               if (!removed) return false;
-              ok = await persistPatch({ remove: [removed] });
+              ok = await persistPatch({ op: "remove", ref: removed });
+            } else if (isNew) {
+              ok = await persistPatch({
+                op: "add",
+                model: rowToEntry(next, providers[next.provider]),
+                ...(addingNewGroup && next.provider === addingTo ? { createGroup: true } : {}),
+                defaultMode: action === "setDefault" ? "set" : "ifUnset",
+                ...(action === "setVisionModel" ? { setVisionModel: true } : {}),
+              });
+            } else if (editing !== null && editingRef !== null) {
+              const patch = buildModelFieldPatch(
+                editing,
+                next,
+                dirtyFields,
+                providers[next.provider],
+              );
+              const setDefault = action === "setDefault";
+              const setVisionModel = action === "setVisionModel";
+              ok =
+                Object.keys(patch).length === 0 && !setDefault && !setVisionModel
+                  ? true
+                  : await persistPatch({
+                      op: "update",
+                      ref: editingRef,
+                      patch,
+                      ...(setDefault ? { setDefault: true } : {}),
+                      ...(setVisionModel ? { setVisionModel: true } : {}),
+                    });
             } else {
-              const ref = rowRef(next);
-              const patchBody: ModelsPatchRequest = {};
-              if (isNew) {
-                patchBody.add = [rowToEntry(next, providers[next.provider])];
-                if (addingNewGroup && next.provider === addingTo) {
-                  patchBody.createProviders = [next.provider];
-                }
-                if (action !== "setDefault") patchBody.defaultIfUnset = ref;
-              } else if (editing !== null && editingRef !== null) {
-                const fieldPatch = diffModelRow(
-                  editing.row,
-                  next,
-                  editing.group,
-                  providers[next.provider],
-                );
-                if (Object.keys(fieldPatch).length > 0) {
-                  patchBody.update = { ref: editingRef, patch: fieldPatch };
-                }
-              }
-              if (action === "setDefault") patchBody.defaultModel = ref;
-              if (action === "setVisionModel") patchBody.visionModel = ref;
-              ok = Object.keys(patchBody).length === 0 ? true : await persistPatch(patchBody);
+              ok = false;
             }
             if (ok) closeModelDialog();
             return ok;
@@ -3266,11 +3314,32 @@ function ModelDialog({
   usageBusy: boolean;
   onClose: () => void;
   /** Writes the row; resolves with whether it landed (the host closes the dialog when it did). */
-  onSubmit: (row: RowState, action: DialogAction) => Promise<boolean>;
+  onSubmit: (
+    row: RowState,
+    action: DialogAction,
+    dirtyFields: ReadonlySet<keyof RowState>,
+  ) => Promise<boolean>;
 }) {
   // Capture the opening row as loaded so background refreshes while the dialog is open do not
   // make untouched prices look edited on save.
   const [openingRow] = useState<RowState | null>(() => row);
+  // Explicit set of fields touched in this dialog (including move-to-custom and explicit probes)
+  // so PATCH /models sends only intentional edits and never infers diffs from creation defaults.
+  const [dirtyKeys, setDirtyKeys] = useState<ReadonlySet<keyof RowState>>(() =>
+    movedToCustom ? new Set<keyof RowState>(["provider", "clientType"]) : new Set(),
+  );
+  const markDirty = (keys: Iterable<keyof RowState>) => {
+    setDirtyKeys((prev) => {
+      let next: Set<keyof RowState> | null = null;
+      for (const k of keys) {
+        if (!prev.has(k)) {
+          next ??= new Set(prev);
+          next.add(k);
+        }
+      }
+      return next ?? prev;
+    });
+  };
   // What the dialog opens on, and what a close compares the draft with: the stored row, the row
   // already moved into the custom group when the dialog was opened to make that move, or a blank
   // model. Pricing input is displayed/entered in the current currency; converted back to USD
@@ -3431,6 +3500,7 @@ function ModelDialog({
     ) {
       setDetectedInputs(null);
     }
+    markDirty(Object.keys(patch) as (keyof RowState)[]);
     draft.patch(patch);
   };
 
@@ -3681,9 +3751,11 @@ function ModelDialog({
       if (res.outcome === "supported" || res.outcome === "unsupported") {
         // Commit the connection and answer together. User edits go through set() above.
         if (!form.clientType.trim() && body.clientType) {
+          markDirty(["clientType", "baseUrl"]);
           draft.patch({ clientType: body.clientType, baseUrl: body.baseUrl ?? "" });
         }
         const supported = res.outcome === "supported";
+        if (kind === "vision") markDirty(["vision"]);
         setDetectedInputs((prev) => ({ ...prev, [kind]: supported }));
         if (supported) toastSuccess(vision ? S.models.detectVisionOk : S.models.detectAudioOk);
         else toastInfo(vision ? S.models.detectVisionNo : S.models.detectAudioNo);
@@ -3924,22 +3996,24 @@ function ModelDialog({
     let closed = false;
     try {
       // On edit, only run implicit protocol detection/fallback when identity or connection fields
-      // actually changed so a name-only save never overwrites a concurrent protocol edit.
+      // were actually touched so a name-only save never overwrites a concurrent protocol edit.
+      const submitDirty = new Set(dirtyKeys);
       const connectionOrIdentityChanged =
         isNew ||
-        openingRow === null ||
-        next.provider !== openingRow.provider ||
-        next.modelId !== openingRow.modelId ||
-        next.clientType.trim() !== openingRow.clientType.trim() ||
-        next.baseUrl.trim() !== openingRow.originalBaseUrl.trim() ||
-        next.apiKeyInput.trim() !== "" ||
-        next.clearApiKey;
+        submitDirty.has("provider") ||
+        submitDirty.has("modelId") ||
+        submitDirty.has("clientType") ||
+        submitDirty.has("baseUrl") ||
+        submitDirty.has("apiKeyInput") ||
+        submitDirty.has("clearApiKey");
       if (
         connectionOrIdentityChanged &&
         needsProtocolDetectOnSave(action, next.provider, next.clientType, inherited)
       ) {
         // Joins a run already started from the Detect button rather than probing twice.
         const detected = await runDetect("save");
+        submitDirty.add("clientType");
+        if (detected?.baseUrl !== undefined) submitDirty.add("baseUrl");
         next = {
           ...next,
           clientType: detected?.clientType ?? DEFAULT_CUSTOM_CLIENT_TYPE,
@@ -3949,7 +4023,7 @@ function ModelDialog({
           ...(detected?.baseUrl !== undefined ? { baseUrl: detected.baseUrl } : {}),
         };
       }
-      closed = await onSubmit(next, action);
+      closed = await onSubmit(next, action, submitDirty);
     } finally {
       if (!closed) setSaving(false);
     }

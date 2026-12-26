@@ -426,71 +426,87 @@ function parseModelFieldPatch(raw: unknown, label: string): ModelFieldPatch {
   return patch;
 }
 
-function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
-  const req: ModelsPatchRequest = {};
-  if (body.update !== undefined) {
-    if (body.update === null || typeof body.update !== "object" || Array.isArray(body.update)) {
-      throw badRequest("update must be an object with ref and patch.");
-    }
-    const u = body.update as Record<string, unknown>;
-    req.update = {
-      ref: parseRef(u.ref, "update.ref"),
-      patch: parseModelFieldPatch(u.patch, "update.patch"),
-    };
-  }
-  if (body.add !== undefined) {
-    if (!Array.isArray(body.add)) throw badRequest("add must be an array.");
-    req.add = body.add.map((item, i) => parseModelUpdateEntry(item, `add[${i}]`, false));
-  }
-  if (body.remove !== undefined) {
-    if (!Array.isArray(body.remove)) throw badRequest("remove must be an array.");
-    req.remove = body.remove.map((item, i) => parseRef(item, `remove[${i}]`));
-  }
-  if (body.removeProviders !== undefined) {
-    if (!Array.isArray(body.removeProviders)) throw badRequest("removeProviders must be an array.");
-    req.removeProviders = body.removeProviders.map((item, i) => {
-      if (typeof item !== "string" || item.trim().length === 0 || item.length > 64) {
-        throw badRequest(
-          `removeProviders[${i}] must be a non-empty string of at most 64 characters.`,
-        );
-      }
-      return item;
-    });
-  }
-  if (body.createProviders !== undefined) {
-    if (!Array.isArray(body.createProviders)) throw badRequest("createProviders must be an array.");
-    req.createProviders = body.createProviders.map((item, i) => {
-      if (typeof item !== "string") {
-        throw badRequest(`createProviders[${i}] must be a string.`);
-      }
-      return requireProviderId(item, `createProviders[${i}]`);
-    });
-  }
-  if (body.providers !== undefined) req.providers = parseProvidersMap(body.providers);
-  if (body.defaultModel !== undefined) {
-    req.defaultModel = parseRef(body.defaultModel, "defaultModel");
-  }
-  if (body.defaultIfUnset !== undefined) {
-    req.defaultIfUnset = parseRef(body.defaultIfUnset, "defaultIfUnset");
-  }
-  if (body.visionModel !== undefined) {
-    req.visionModel = body.visionModel === null ? null : parseRef(body.visionModel, "visionModel");
-  }
-  return req;
+function parseOptionalBool(value: unknown, label: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "boolean") throw badRequest(`${label} must be a boolean.`);
+  return value;
 }
 
-function isEmptyModelsPatch(req: ModelsPatchRequest): boolean {
-  return (
-    req.update === undefined &&
-    (req.add === undefined || req.add.length === 0) &&
-    (req.remove === undefined || req.remove.length === 0) &&
-    (req.removeProviders === undefined || req.removeProviders.length === 0) &&
-    (req.createProviders === undefined || req.createProviders.length === 0) &&
-    (req.providers === undefined || Object.keys(req.providers).length === 0) &&
-    req.defaultModel === undefined &&
-    req.defaultIfUnset === undefined &&
-    req.visionModel === undefined
-  );
+function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
+  switch (body.op) {
+    case "setVisionModel": {
+      if (body.visionModel === undefined) {
+        throw badRequest("visionModel must be null or a { provider, modelId } object.");
+      }
+      return {
+        op: "setVisionModel",
+        visionModel: body.visionModel === null ? null : parseRef(body.visionModel, "visionModel"),
+      };
+    }
+    case "update": {
+      const setDefault = parseOptionalBool(body.setDefault, "setDefault");
+      const setVisionModel = parseOptionalBool(body.setVisionModel, "setVisionModel");
+      return {
+        op: "update",
+        ref: parseRef(body.ref, "ref"),
+        patch: parseModelFieldPatch(body.patch, "patch"),
+        ...(setDefault !== undefined ? { setDefault } : {}),
+        ...(setVisionModel !== undefined ? { setVisionModel } : {}),
+      };
+    }
+    case "add": {
+      const createGroup = parseOptionalBool(body.createGroup, "createGroup");
+      const setVisionModel = parseOptionalBool(body.setVisionModel, "setVisionModel");
+      let defaultMode: "set" | "ifUnset" | undefined;
+      if (body.defaultMode !== undefined) {
+        if (body.defaultMode !== "set" && body.defaultMode !== "ifUnset") {
+          throw badRequest('defaultMode must be "set" or "ifUnset".');
+        }
+        defaultMode = body.defaultMode;
+      }
+      return {
+        op: "add",
+        model: parseModelUpdateEntry(body.model, "model", false),
+        ...(createGroup !== undefined ? { createGroup } : {}),
+        ...(defaultMode !== undefined ? { defaultMode } : {}),
+        ...(setVisionModel !== undefined ? { setVisionModel } : {}),
+      };
+    }
+    case "remove":
+      return { op: "remove", ref: parseRef(body.ref, "ref") };
+    case "removeGroup":
+      return {
+        op: "removeGroup",
+        provider: requireString(body, "provider", { minLen: 1, maxLen: 64, label: "provider" }),
+      };
+    case "createGroup": {
+      const provider = requireProviderId(
+        requireString(body, "provider", { minLen: 1, maxLen: 64, label: "provider" }),
+        "provider",
+      );
+      if (!Array.isArray(body.models)) throw badRequest("models must be an array.");
+      const models = body.models.map((item, i) =>
+        parseModelUpdateEntry(item, `models[${i}]`, false),
+      );
+      for (let i = 0; i < models.length; i++) {
+        if (models[i]!.provider !== provider) {
+          throw badRequest(
+            `models[${i}].provider must match provider ${JSON.stringify(provider)}.`,
+          );
+        }
+      }
+      return {
+        op: "createGroup",
+        provider,
+        connection: parseProviderUpdate(body.connection, "connection"),
+        models,
+      };
+    }
+    default:
+      throw badRequest(
+        'op must be one of "setVisionModel", "update", "add", "remove", "removeGroup", or "createGroup".',
+      );
+  }
 }
 
 /** Validate the PUT request body and shape it into a ModelsUpdateRequest (rejects any shape errors). */
@@ -589,9 +605,6 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const req = parseModelsPatch(await readJson(c));
-    if (isEmptyModelsPatch(req)) {
-      return c.json(await deps.projectConfigService.getModels(projectId));
-    }
     const res = await deps.projectConfigService.patchModels(projectId, req);
     modelConfigChanged(deps, projectId);
     return c.json(res);

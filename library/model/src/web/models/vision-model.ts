@@ -12,5 +12,5 @@ export async function putVisionModel(
   projectId: string,
   model: ModelRefDto,
 ): Promise<ModelsResponse> {
-  return api.patchModels(projectId, { visionModel: model });
+  return api.patchModels(projectId, { op: "setVisionModel", visionModel: model });
 }

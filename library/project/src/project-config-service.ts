@@ -2475,7 +2475,6 @@ export class ProjectConfigService implements ProjectConfigStore {
             defaultModel: req.defaultModel,
             visionModel: req.visionModel,
             toolModels: req.toolModels,
-            pruneEmptyCustomProviders: "all",
           }),
           result: { promotionPlan, clearModelScopeProviderAuthToken },
         };
@@ -2493,26 +2492,14 @@ export class ProjectConfigService implements ProjectConfigStore {
     renamed: ReadonlyMap<string, ModelRefDto>,
     pointers: {
       defaultModel?: ModelRefDto;
-      fallbackDefaultModel?: ModelRefDto;
       visionModel?: ModelRefDto | null;
       toolModels?: Record<string, ModelRefDto>;
-      /** `"all"` for legacy whole-table PUT; a targeted set for PATCH so staged empty groups survive. */
-      pruneEmptyCustomProviders: "all" | ReadonlySet<string>;
-      /** When set (PATCH), only prune `[tools]` bindings targeting rows actually removed by this request. */
-      removedInPatch?: ReadonlySet<string>;
     },
   ): RawTable {
     // A user-defined group exists by its rows: once none is left, its connection goes too.
     // Built-in groups keep theirs — the group is still on the page, and its key with it.
-    // On PATCH, only custom groups touched by removal or row-move are pruned so staged connections survive.
     for (const provider of Object.keys(providersTable)) {
       if (providerInfo(provider) !== undefined) continue;
-      if (
-        pointers.pruneEmptyCustomProviders !== "all" &&
-        !pointers.pruneEmptyCustomProviders.has(provider)
-      ) {
-        continue;
-      }
       if (nextModels.some((m) => m.provider === provider)) continue;
       delete providersTable[provider];
     }
@@ -2522,10 +2509,6 @@ export class ProjectConfigService implements ProjectConfigStore {
       provider: ref.provider,
       model_id: ref.modelId,
     });
-    const sameRawRef = (rawVal: unknown, ref: ModelRefDto): boolean => {
-      const prev = optRef(rawVal);
-      return prev !== undefined && prev.provider === ref.provider && prev.model_id === ref.modelId;
-    };
 
     let nextDefaultRaw: RawTable | undefined;
     if (pointers.defaultModel !== undefined) {
@@ -2534,13 +2517,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           `defaultModel must be included in models: ${showRef(pointers.defaultModel.provider, pointers.defaultModel.modelId)}.`,
         );
       }
-      nextDefaultRaw = toRaw(
-        pointers.defaultModel,
-        pointers.removedInPatch !== undefined &&
-          sameRawRef(raw.default_model, pointers.defaultModel)
-          ? raw.default_model
-          : undefined,
-      );
+      nextDefaultRaw = toRaw(pointers.defaultModel);
     } else {
       const prevRef = optRef(raw.default_model);
       if (prevRef !== undefined) {
@@ -2550,26 +2527,6 @@ export class ProjectConfigService implements ProjectConfigStore {
         };
         if (seen.has(refKey(followed.provider, followed.modelId))) {
           nextDefaultRaw = toRaw(followed, raw.default_model);
-        }
-      }
-      if (nextDefaultRaw === undefined && pointers.fallbackDefaultModel !== undefined) {
-        if (
-          !seen.has(
-            refKey(pointers.fallbackDefaultModel.provider, pointers.fallbackDefaultModel.modelId),
-          )
-        ) {
-          throw badRequest(
-            `defaultIfUnset must be included in models: ${showRef(pointers.fallbackDefaultModel.provider, pointers.fallbackDefaultModel.modelId)}.`,
-          );
-        }
-        // Only auto-promote chat-eligible models (never install a tool-only model as chat default).
-        if (
-          catalogEntryFor(
-            pointers.fallbackDefaultModel.provider,
-            pointers.fallbackDefaultModel.modelId,
-          )?.tool !== true
-        ) {
-          nextDefaultRaw = toRaw(pointers.fallbackDefaultModel);
         }
       }
     }
@@ -2590,12 +2547,7 @@ export class ProjectConfigService implements ProjectConfigStore {
           `visionModel must not point to a model annotated as not supporting images: ${showRef(pointers.visionModel.provider, pointers.visionModel.modelId)}.`,
         );
       }
-      nextVisionRaw = toRaw(
-        pointers.visionModel,
-        pointers.removedInPatch !== undefined && sameRawRef(raw.vision_model, pointers.visionModel)
-          ? raw.vision_model
-          : undefined,
-      );
+      nextVisionRaw = toRaw(pointers.visionModel);
     } else {
       const prevRef = optRef(raw.vision_model);
       if (prevRef !== undefined) {
@@ -2629,14 +2581,11 @@ export class ProjectConfigService implements ProjectConfigStore {
           nextTools[key] = entry;
           continue;
         }
-        const rawKey = refKey(ref.provider, ref.model_id);
-        const followed = renamed.get(rawKey) ?? {
+        const followed = renamed.get(refKey(ref.provider, ref.model_id)) ?? {
           provider: ref.provider,
           modelId: ref.model_id,
         };
-        if (pointers.removedInPatch !== undefined) {
-          if (!pointers.removedInPatch.has(rawKey)) nextTools[key] = toRaw(followed, entry);
-        } else if (seen.has(refKey(followed.provider, followed.modelId))) {
+        if (seen.has(refKey(followed.provider, followed.modelId))) {
           nextTools[key] = toRaw(followed, entry);
         }
       }
@@ -2697,11 +2646,9 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * Scoped mutation on `PATCH /api/projects/:p/models`: updates one row by changed fields only,
-   * adds new rows, removes named rows/groups, merges group connections, or flips default/vision
-   * pointers under the existing OS lock without touching unrelated rows, untouched fields, or
-   * unknown keys. Returns `409 model_conflict` when an update targets a removed/renamed row or an
-   * add/rename collides with an existing pair.
+   * Scoped single-operation mutation on `PATCH /api/projects/:p/models`: each `op` mutates only
+   * its addressed fields under the existing OS lock, leaving unrelated rows, untouched fields,
+   * staged custom groups, `[tools]` bindings, and unknown keys intact.
    *
    * COMPAT(0.3.0): Consolidate scoped updates onto `/models` (`PUT`) and retire full-table replace.
    * COMPAT(0.4.0): Remove `PATCH /models` once all clients/machines are on v0.3.0+.
@@ -2712,45 +2659,290 @@ export class ProjectConfigService implements ProjectConfigStore {
     );
   }
 
+  private assertGroupAbsent(raw: RawTable, prevModels: RawTable[], provider: string): void {
+    const prevProviders = asTable(raw.providers);
+    if (
+      providerInfo(provider) !== undefined ||
+      prevModels.some((m) => optStr(m.provider) === provider) ||
+      Object.prototype.hasOwnProperty.call(prevProviders, provider)
+    ) {
+      throw new HttpError(
+        409,
+        "model_conflict",
+        `Model group ${JSON.stringify(provider)} already exists. Refresh and try again.`,
+        undefined,
+        { provider },
+      );
+    }
+  }
+
+  private patchProviderSidecars(
+    projectId: string,
+    provider: string,
+    opts: {
+      drop?: ReadonlySet<string>;
+      setDiscount?: { modelId: string; discount: number | null };
+    },
+  ): void {
+    if (this.promotions !== undefined) {
+      const rows = this.promotions
+        .list(projectId)
+        .filter(
+          (p) =>
+            p.provider === provider &&
+            !opts.drop?.has(p.modelId) &&
+            p.modelId !== opts.setDiscount?.modelId,
+        );
+      if (opts.setDiscount !== undefined && opts.setDiscount.discount !== null) {
+        rows.push({
+          provider,
+          modelId: opts.setDiscount.modelId,
+          discount: opts.setDiscount.discount,
+        });
+      }
+      this.promotions.replaceProvider(projectId, provider, rows);
+    }
+    if (this.offPeakSchedules !== undefined && opts.drop !== undefined && opts.drop.size > 0) {
+      const rows = this.offPeakSchedules
+        .list(projectId)
+        .filter((p) => p.provider === provider && !opts.drop!.has(p.modelId));
+      this.offPeakSchedules.replaceProvider(projectId, provider, rows);
+    }
+  }
+
   private async patchModelsUnlocked(
     projectId: string,
     req: ModelsPatchRequest,
   ): Promise<ModelsResponse> {
-    this.checkDiscount(req.update?.patch.discount, "update.patch.discount");
-    (req.add ?? []).forEach((entry, i) => this.checkDiscount(entry.discount, `add[${i}].discount`));
+    const toRaw = (ref: ModelRefDto, base?: unknown): RawTable => ({
+      ...asTable(base),
+      provider: ref.provider,
+      model_id: ref.modelId,
+    });
+    const matchesRawRef = (val: unknown, ref: ModelRefDto): boolean => {
+      const parsed = optRef(val);
+      return (
+        parsed !== undefined && parsed.provider === ref.provider && parsed.model_id === ref.modelId
+      );
+    };
 
-    const { promotionPlan, clearModelScopeProviderAuthToken } = await this.mutateRaw(
-      projectId,
-      (raw) => {
-        const prevModels = asArray(raw.models);
-        const prevProviders = asTable(raw.providers);
-        for (const provider of req.createProviders ?? []) {
-          const hasRows = prevModels.some((m) => optStr(m.provider) === provider);
-          const hasTable = Object.prototype.hasOwnProperty.call(prevProviders, provider);
-          if (providerInfo(provider) !== undefined || hasRows || hasTable) {
+    switch (req.op) {
+      case "setVisionModel": {
+        await this.mutateRaw(projectId, (raw) => {
+          const next: RawTable = { ...raw };
+          if (req.visionModel === null) {
+            if (raw.vision_model === undefined) return { table: raw, result: undefined };
+            delete next.vision_model;
+            return { table: next, result: undefined };
+          }
+          const target = asArray(raw.models).find((m) =>
+            entryMatches(m, req.visionModel!.provider, req.visionModel!.modelId),
+          );
+          if (target === undefined) {
+            throw badRequest(
+              `visionModel must be included in models: ${showRef(req.visionModel.provider, req.visionModel.modelId)}.`,
+            );
+          }
+          if (target.vision === false) {
+            throw badRequest(
+              `visionModel must not point to a model annotated as not supporting images: ${showRef(req.visionModel.provider, req.visionModel.modelId)}.`,
+            );
+          }
+          next.vision_model = toRaw(
+            req.visionModel,
+            matchesRawRef(raw.vision_model, req.visionModel) ? raw.vision_model : undefined,
+          );
+          return { table: next, result: undefined };
+        });
+        return this.getModels(projectId);
+      }
+
+      case "remove": {
+        const removed = await this.mutateRaw(projectId, (raw) => {
+          const prevModels = asArray(raw.models);
+          const nextModels = prevModels.filter(
+            (m) => !entryMatches(m, req.ref.provider, req.ref.modelId),
+          );
+          if (nextModels.length === prevModels.length) return { table: raw, result: false };
+          const next: RawTable = { ...raw, models: nextModels };
+          if (matchesRawRef(raw.default_model, req.ref)) delete next.default_model;
+          if (matchesRawRef(raw.vision_model, req.ref)) delete next.vision_model;
+          if (raw.tools !== undefined) {
+            const nextTools: RawTable = {};
+            for (const [k, entry] of Object.entries(asTable(raw.tools))) {
+              if (k.trim() !== "" && matchesRawRef(entry, req.ref)) continue;
+              nextTools[k] = entry;
+            }
+            if (Object.keys(nextTools).length > 0) next.tools = nextTools;
+            else delete next.tools;
+          }
+          if (
+            providerInfo(req.ref.provider) === undefined &&
+            !nextModels.some((m) => optStr(m.provider) === req.ref.provider)
+          ) {
+            const providersTable: RawTable = { ...asTable(raw.providers) };
+            delete providersTable[req.ref.provider];
+            next.providers = providersTable;
+          }
+          return { table: next, result: true };
+        });
+        if (removed) {
+          this.patchProviderSidecars(projectId, req.ref.provider, {
+            drop: new Set([req.ref.modelId]),
+          });
+        }
+        return this.getModels(projectId);
+      }
+
+      case "removeGroup": {
+        await this.mutateRaw(projectId, (raw) => {
+          const prevModels = asArray(raw.models);
+          const removedIds = new Set<string>();
+          const nextModels: RawTable[] = [];
+          for (const m of prevModels) {
+            if (optStr(m.provider) === req.provider) {
+              const id = optStr(m.model_id);
+              if (id) removedIds.add(id);
+              continue;
+            }
+            nextModels.push(m);
+          }
+          const isRemoved = (val: unknown): boolean => {
+            const parsed = optRef(val);
+            return (
+              parsed !== undefined &&
+              parsed.provider === req.provider &&
+              removedIds.has(parsed.model_id)
+            );
+          };
+          const next: RawTable = { ...raw, models: nextModels };
+          if (isRemoved(raw.default_model)) delete next.default_model;
+          if (isRemoved(raw.vision_model)) delete next.vision_model;
+          if (raw.tools !== undefined) {
+            const nextTools: RawTable = {};
+            for (const [k, entry] of Object.entries(asTable(raw.tools))) {
+              if (k.trim() !== "" && isRemoved(entry)) continue;
+              nextTools[k] = entry;
+            }
+            if (Object.keys(nextTools).length > 0) next.tools = nextTools;
+            else delete next.tools;
+          }
+          if (providerInfo(req.provider) === undefined) {
+            const providersTable: RawTable = { ...asTable(raw.providers) };
+            delete providersTable[req.provider];
+            next.providers = providersTable;
+          }
+          return { table: next, result: undefined };
+        });
+        this.promotions?.replaceProvider(projectId, req.provider, []);
+        this.offPeakSchedules?.replaceProvider(projectId, req.provider, []);
+        return this.getModels(projectId);
+      }
+
+      case "createGroup": {
+        req.models.forEach((entry, i) =>
+          this.checkDiscount(entry.discount, `models[${i}].discount`),
+        );
+        await this.mutateRaw(projectId, (raw) => {
+          const prevModels = asArray(raw.models);
+          this.assertGroupAbsent(raw, prevModels, req.provider);
+          const { providersTable, nextProviders } = this.applyProviderPatches(raw, {
+            [req.provider]: req.connection,
+          });
+          const seen = new Set<string>();
+          const added: RawTable[] = [];
+          for (const entry of req.models) {
+            const key = refKey(entry.provider, entry.modelId);
+            if (seen.has(key)) {
+              throw badRequest(
+                `models contains a duplicate model reference: ${showRef(entry.provider, entry.modelId)}.`,
+              );
+            }
+            seen.add(key);
+            this.assertRowPolicy(
+              entry.provider,
+              entry.modelId,
+              entry.clientType,
+              undefined,
+              nextProviders,
+              { checkRoutable: true, checkAddable: true },
+            );
+            added.push(this.buildEntryRow(entry, undefined, raw, nextProviders));
+          }
+          return {
+            table: { ...raw, providers: providersTable, models: [...prevModels, ...added] },
+            result: undefined,
+          };
+        });
+        const newPromos = req.models
+          .filter((m) => typeof m.discount === "number")
+          .map((m) => ({ provider: m.provider, modelId: m.modelId, discount: m.discount! }));
+        if (newPromos.length > 0) {
+          this.promotions?.replaceProvider(projectId, req.provider, newPromos);
+        }
+        return this.getModels(projectId);
+      }
+
+      case "add": {
+        const entry = req.model;
+        this.checkDiscount(entry.discount, "model.discount");
+        await this.mutateRaw(projectId, (raw) => {
+          const prevModels = asArray(raw.models);
+          if (req.createGroup) this.assertGroupAbsent(raw, prevModels, entry.provider);
+          if (prevModels.some((m) => entryMatches(m, entry.provider, entry.modelId))) {
             throw new HttpError(
               409,
               "model_conflict",
-              `Model group ${JSON.stringify(provider)} already exists. Refresh and try again.`,
+              `Model ${showRef(entry.provider, entry.modelId)} already exists. Refresh and try again.`,
               undefined,
-              { provider },
+              { provider: entry.provider, modelId: entry.modelId },
             );
           }
+          const nextProviders = parseProviderTable(asTable(raw.providers)) ?? {};
+          this.assertRowPolicy(
+            entry.provider,
+            entry.modelId,
+            entry.clientType,
+            undefined,
+            nextProviders,
+            { checkRoutable: true, checkAddable: true },
+          );
+          const nextRow = this.buildEntryRow(entry, undefined, raw, nextProviders);
+          const nextModels = [...prevModels, nextRow];
+          const ref: ModelRefDto = { provider: entry.provider, modelId: entry.modelId };
+          if (req.setVisionModel && nextRow.vision === false) {
+            throw badRequest(
+              `visionModel must not point to a model annotated as not supporting images: ${showRef(ref.provider, ref.modelId)}.`,
+            );
+          }
+          const next: RawTable = { ...raw, models: nextModels };
+          if (req.defaultMode === "set") {
+            next.default_model = toRaw(ref);
+          } else if (req.defaultMode === "ifUnset") {
+            const cur = optRef(raw.default_model);
+            const hasValidDefault =
+              cur !== undefined &&
+              nextModels.some((m) => entryMatches(m, cur.provider, cur.model_id));
+            if (!hasValidDefault && catalogEntryFor(ref.provider, ref.modelId)?.tool !== true) {
+              next.default_model = toRaw(ref);
+            }
+          }
+          if (req.setVisionModel) next.vision_model = toRaw(ref);
+          return { table: next, result: undefined };
+        });
+        if (typeof entry.discount === "number") {
+          this.patchProviderSidecars(projectId, entry.provider, {
+            setDiscount: { modelId: entry.modelId, discount: entry.discount },
+          });
         }
+        return this.getModels(projectId);
+      }
 
-        const { providersTable, nextProviders, clearModelScopeProviderAuthToken } =
-          this.applyProviderPatches(raw, req.providers);
-
-        const removedProviders = new Set(req.removeProviders ?? []);
-        const removedKeys = new Set((req.remove ?? []).map((r) => refKey(r.provider, r.modelId)));
-        const pruneProviders = new Set<string>(removedProviders);
-
-        // Validate update and add destinations against the locked pre-request identities BEFORE
-        // applying removals so mixed remove+add/rename cannot bypass conflicts or rebind pointers.
-        let updateResultKey: string | undefined;
-        let updatedWorkingIdx = -1;
-        if (req.update !== undefined) {
-          const { ref, patch } = req.update;
+      case "update": {
+        const { ref, patch } = req;
+        this.checkDiscount(patch.discount, "patch.discount");
+        const outcome = await this.mutateRaw(projectId, (raw) => {
+          const prevModels = asArray(raw.models);
           const matches = prevModels.filter((m) => entryMatches(m, ref.provider, ref.modelId));
           if (matches.length === 0) {
             throw new HttpError(
@@ -2770,92 +2962,21 @@ export class ProjectConfigService implements ProjectConfigStore {
               { provider: ref.provider, modelId: ref.modelId },
             );
           }
-          const srcKey = refKey(ref.provider, ref.modelId);
-          if (removedProviders.has(ref.provider) || removedKeys.has(srcKey)) {
-            throw new HttpError(
-              409,
-              "model_conflict",
-              `Model ${showRef(ref.provider, ref.modelId)} cannot be updated and removed in the same request.`,
-              undefined,
-              { provider: ref.provider, modelId: ref.modelId },
-            );
-          }
+          const sourceIdx = prevModels.findIndex((m) => entryMatches(m, ref.provider, ref.modelId));
+          const prev = prevModels[sourceIdx]!;
           const nextProvider = patch.provider ?? ref.provider;
           const nextModelId = patch.modelId ?? ref.modelId;
           const isRename = nextProvider !== ref.provider || nextModelId !== ref.modelId;
-          updateResultKey = refKey(nextProvider, nextModelId);
-          if (
-            isRename &&
-            (prevModels.some((m) => entryMatches(m, nextProvider, nextModelId)) ||
-              removedProviders.has(nextProvider) ||
-              removedKeys.has(updateResultKey))
-          ) {
+          if (isRename && prevModels.some((m) => entryMatches(m, nextProvider, nextModelId))) {
             throw new HttpError(
               409,
               "model_conflict",
-              `Model ${showRef(nextProvider, nextModelId)} already exists or conflicts with a removal. Refresh and try again.`,
+              `Model ${showRef(nextProvider, nextModelId)} already exists. Refresh and try again.`,
               undefined,
               { provider: nextProvider, modelId: nextModelId },
             );
           }
-        }
-
-        const addedKeys = new Set<string>();
-        for (const entry of req.add ?? []) {
-          const key = refKey(entry.provider, entry.modelId);
-          if (addedKeys.has(key)) {
-            throw badRequest(
-              `add contains a duplicate model reference: ${showRef(entry.provider, entry.modelId)}.`,
-            );
-          }
-          addedKeys.add(key);
-          if (
-            prevModels.some((m) => entryMatches(m, entry.provider, entry.modelId)) ||
-            key === updateResultKey ||
-            removedProviders.has(entry.provider) ||
-            removedKeys.has(key)
-          ) {
-            throw new HttpError(
-              409,
-              "model_conflict",
-              `Model ${showRef(entry.provider, entry.modelId)} already exists. Refresh and try again.`,
-              undefined,
-              { provider: entry.provider, modelId: entry.modelId },
-            );
-          }
-        }
-
-        const working: RawTable[] = [];
-        const actuallyRemovedKeys = new Set<string>();
-        for (const m of prevModels) {
-          const prov = optStr(m.provider);
-          const id = optStr(m.model_id);
-          if (prov && (removedProviders.has(prov) || (id && removedKeys.has(refKey(prov, id))))) {
-            pruneProviders.add(prov);
-            if (id) actuallyRemovedKeys.add(refKey(prov, id));
-            continue;
-          }
-          working.push(m);
-        }
-
-        const renamed = new Map<string, ModelRefDto>();
-        type PromotionPlanItem = {
-          provider: string;
-          modelId: string;
-          declared: number | null | undefined;
-          keep: boolean;
-          samePrice: boolean;
-        };
-        const touchedPromos = new Map<string, PromotionPlanItem>();
-
-        if (req.update !== undefined) {
-          const { ref, patch } = req.update;
-          const sourceIdx = working.findIndex((m) => entryMatches(m, ref.provider, ref.modelId));
-          const prev = working[sourceIdx]!;
-          const nextProvider = patch.provider ?? ref.provider;
-          const nextModelId = patch.modelId ?? ref.modelId;
-          const isRename = nextProvider !== ref.provider || nextModelId !== ref.modelId;
-          if (nextProvider !== ref.provider) pruneProviders.add(ref.provider);
+          const nextProviders = parseProviderTable(asTable(raw.providers)) ?? {};
           const nextClientType =
             patch.clientType !== undefined
               ? (canonicalClientType(patch.clientType ?? undefined) ?? undefined)
@@ -2869,158 +2990,150 @@ export class ProjectConfigService implements ProjectConfigStore {
             { checkRoutable: isRename, checkAddable: isRename && nextProvider !== ref.provider },
           );
 
-          const next: RawTable = { ...prev, provider: nextProvider, model_id: nextModelId };
-          delete next.request_model_id;
+          const nextRow: RawTable = { ...prev, provider: nextProvider, model_id: nextModelId };
+          delete nextRow.request_model_id;
           const catNew = catalogEntryFor(nextProvider, nextModelId);
           if (patch.displayName !== undefined) {
-            this.applyDisplayName(next, patch.displayName, catNew?.displayName);
+            this.applyDisplayName(nextRow, patch.displayName, catNew?.displayName);
           }
           if (patch.contextWindow !== undefined) {
-            if (patch.contextWindow === null) delete next.context_window;
-            else next.context_window = patch.contextWindow;
+            if (patch.contextWindow === null) delete nextRow.context_window;
+            else nextRow.context_window = patch.contextWindow;
           }
           if (patch.clientType !== undefined) {
-            if (patch.clientType === null || patch.clientType === "") delete next.client_type;
-            else next.client_type = canonicalClientType(patch.clientType);
+            if (patch.clientType === null || patch.clientType === "") delete nextRow.client_type;
+            else nextRow.client_type = canonicalClientType(patch.clientType);
           }
           if (patch.vision !== undefined) {
-            if (patch.vision === null) delete next.vision;
-            else next.vision = patch.vision;
+            if (patch.vision === null) delete nextRow.vision;
+            else nextRow.vision = patch.vision;
           }
           if (patch.maxTokens !== undefined) {
-            if (patch.maxTokens === null) delete next.max_tokens;
-            else next.max_tokens = patch.maxTokens;
+            if (patch.maxTokens === null) delete nextRow.max_tokens;
+            else nextRow.max_tokens = patch.maxTokens;
           }
           if (patch.fastMode !== undefined) {
-            if (patch.fastMode === true) next.fast_mode = true;
-            else delete next.fast_mode;
+            if (patch.fastMode === true) nextRow.fast_mode = true;
+            else delete nextRow.fast_mode;
           }
           if (patch.thinkingLevels !== undefined) {
             const override =
               patch.thinkingLevels === null
                 ? undefined
                 : storedThinkingOverride(patch.thinkingLevels);
-            if (override !== undefined) next.thinking_levels = override;
-            else delete next.thinking_levels;
+            if (override !== undefined) nextRow.thinking_levels = override;
+            else delete nextRow.thinking_levels;
           }
           if (patch.pricing !== undefined) {
-            if (patch.pricing === null) delete next.pricing;
-            else next.pricing = pricingTableOf(patch.pricing);
+            if (patch.pricing === null) delete nextRow.pricing;
+            else nextRow.pricing = pricingTableOf(patch.pricing);
           }
           if (patch.clearApiKey) {
-            delete next.api_key;
-            delete next.created_at;
+            delete nextRow.api_key;
+            delete nextRow.created_at;
           }
           if (patch.apiKey !== undefined) {
-            next.api_key = patch.apiKey;
-            next.created_at = new Date().toISOString();
+            nextRow.api_key = patch.apiKey;
+            nextRow.created_at = new Date().toISOString();
           }
-          if (patch.baseUrl === null) delete next.base_url;
-          else if (patch.baseUrl !== undefined) next.base_url = patch.baseUrl;
+          if (patch.baseUrl === null) delete nextRow.base_url;
+          else if (patch.baseUrl !== undefined) nextRow.base_url = patch.baseUrl;
 
+          const nextRef: ModelRefDto = { provider: nextProvider, modelId: nextModelId };
           this.stripInvalidatedAudioInput(
             prev,
-            next,
+            nextRow,
             ref,
-            { provider: nextProvider, modelId: nextModelId },
+            nextRef,
             raw,
             nextProviders,
             isRename,
           );
-          working[sourceIdx] = next;
-          updatedWorkingIdx = sourceIdx;
+          if (req.setVisionModel && nextRow.vision === false) {
+            throw badRequest(
+              `visionModel must not point to a model annotated as not supporting images: ${showRef(nextRef.provider, nextRef.modelId)}.`,
+            );
+          }
+
+          const nextModels = [...prevModels];
+          nextModels[sourceIdx] = nextRow;
+          const next: RawTable = { ...raw, models: nextModels };
+
           if (isRename) {
-            renamed.set(refKey(ref.provider, ref.modelId), {
-              provider: nextProvider,
-              modelId: nextModelId,
-            });
+            if (matchesRawRef(raw.default_model, ref)) {
+              next.default_model = toRaw(nextRef, raw.default_model);
+            }
+            if (matchesRawRef(raw.vision_model, ref)) {
+              if (nextRow.vision === false) delete next.vision_model;
+              else next.vision_model = toRaw(nextRef, raw.vision_model);
+            }
+            if (raw.tools !== undefined) {
+              const nextTools: RawTable = {};
+              for (const [k, entry] of Object.entries(asTable(raw.tools))) {
+                nextTools[k] =
+                  k.trim() !== "" && matchesRawRef(entry, ref) ? toRaw(nextRef, entry) : entry;
+              }
+              next.tools = nextTools;
+            }
+            if (
+              nextProvider !== ref.provider &&
+              providerInfo(ref.provider) === undefined &&
+              !nextModels.some((m) => optStr(m.provider) === ref.provider)
+            ) {
+              const providersTable: RawTable = { ...asTable(raw.providers) };
+              delete providersTable[ref.provider];
+              next.providers = providersTable;
+            }
+          } else if (nextRow.vision === false && matchesRawRef(raw.vision_model, ref)) {
+            delete next.vision_model;
+          }
+
+          if (req.setDefault) {
+            next.default_model = toRaw(
+              nextRef,
+              matchesRawRef(next.default_model, nextRef) ? next.default_model : undefined,
+            );
+          }
+          if (req.setVisionModel) {
+            next.vision_model = toRaw(
+              nextRef,
+              matchesRawRef(next.vision_model, nextRef) ? next.vision_model : undefined,
+            );
           }
           const samePrice =
             !isRename &&
             (patch.pricing === undefined ||
               samePricing(patch.pricing ?? undefined, pricingDtoOf(prev.pricing)));
-          touchedPromos.set(refKey(nextProvider, nextModelId), {
-            provider: nextProvider,
-            modelId: nextModelId,
-            declared: patch.discount,
-            keep: patch.discount === undefined && samePrice,
-            samePrice,
-          });
-        }
+          return {
+            table: next,
+            result: { nextProvider, nextModelId, isRename, samePrice },
+          };
+        });
 
-        // Group connection changes can alter the effective route of untouched rows that inherit
-        // from that group; strip stale audio_input overrides on any retained row whose route changed.
-        const patchedProviders = new Set(Object.keys(req.providers ?? {}));
-        if (patchedProviders.size > 0) {
-          for (let i = 0; i < working.length; i++) {
-            if (i === updatedWorkingIdx) continue;
-            const prev = working[i]!;
-            const prov = optStr(prev.provider);
-            const id = optStr(prev.model_id);
-            if (!prov || !id || !patchedProviders.has(prov)) continue;
-            if (typeof prev.audio_input !== "boolean") continue;
-            const next: RawTable = { ...prev };
-            const rowRef = { provider: prov, modelId: id };
-            this.stripInvalidatedAudioInput(prev, next, rowRef, rowRef, raw, nextProviders, false);
-            working[i] = next;
+        // Sidecars only change on rename, price change, or explicit discount change.
+        const dropOld = outcome.isRename || !outcome.samePrice;
+        if (dropOld || patch.discount !== undefined) {
+          if (outcome.nextProvider === ref.provider) {
+            this.patchProviderSidecars(projectId, ref.provider, {
+              ...(dropOld ? { drop: new Set([ref.modelId]) } : {}),
+              ...(patch.discount !== undefined
+                ? { setDiscount: { modelId: outcome.nextModelId, discount: patch.discount } }
+                : {}),
+            });
+          } else {
+            this.patchProviderSidecars(projectId, ref.provider, {
+              drop: new Set([ref.modelId]),
+            });
+            if (typeof patch.discount === "number") {
+              this.patchProviderSidecars(projectId, outcome.nextProvider, {
+                setDiscount: { modelId: outcome.nextModelId, discount: patch.discount },
+              });
+            }
           }
         }
-
-        for (const entry of req.add ?? []) {
-          const key = refKey(entry.provider, entry.modelId);
-          this.assertRowPolicy(
-            entry.provider,
-            entry.modelId,
-            entry.clientType,
-            undefined,
-            nextProviders,
-            { checkRoutable: true, checkAddable: true },
-          );
-          working.push(this.buildEntryRow(entry, undefined, raw, nextProviders));
-          touchedPromos.set(key, {
-            provider: entry.provider,
-            modelId: entry.modelId,
-            declared: entry.discount,
-            keep: false,
-            samePrice: false,
-          });
-        }
-
-        const seen = new Set<string>();
-        const promotionPlan: PromotionPlanItem[] = [];
-        for (const m of working) {
-          const prov = optStr(m.provider);
-          const id = optStr(m.model_id);
-          if (!prov || !id) continue;
-          const k = refKey(prov, id);
-          // Emit at most one sidecar row per pair so hand-edited duplicate TOML rows never violate SQLite PKs.
-          if (seen.has(k)) continue;
-          seen.add(k);
-          promotionPlan.push(
-            touchedPromos.get(k) ?? {
-              provider: prov,
-              modelId: id,
-              declared: undefined,
-              keep: true,
-              samePrice: true,
-            },
-          );
-        }
-
-        return {
-          table: this.finalizeModelsTable(raw, providersTable, working, seen, renamed, {
-            defaultModel: req.defaultModel,
-            fallbackDefaultModel: req.defaultIfUnset,
-            visionModel: req.visionModel,
-            pruneEmptyCustomProviders: pruneProviders,
-            removedInPatch: actuallyRemovedKeys,
-          }),
-          result: { promotionPlan, clearModelScopeProviderAuthToken },
-        };
-      },
-    );
-    this.reconcileModelSidecars(projectId, promotionPlan, clearModelScopeProviderAuthToken);
-    return this.getModels(projectId);
+        return this.getModels(projectId);
+      }
+    }
   }
 
   /**

@@ -87,7 +87,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelsPage,
-  diffModelRow,
+  buildModelFieldPatch,
   toRow,
 } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -219,13 +219,49 @@ function modelsServer(
         refuse = false;
         return apiError(400, "invalid_models", "refused by the test");
       }
-      const rmProviders = new Set(body.removeProviders ?? []);
-      const rmKeys = new Set((body.remove ?? []).map((r) => `${r.provider}:${r.modelId}`));
-      const nextModels = table.models.filter(
-        (m) => !rmProviders.has(m.provider) && !rmKeys.has(`${m.provider}:${m.modelId}`),
-      );
-      if (body.update !== undefined) {
-        const { ref, patch } = body.update;
+      const nextModels = [...table.models];
+      let defaultModel = table.defaultModel;
+      if (body.op === "remove") {
+        const idx = nextModels.findIndex(
+          (m) => m.provider === body.ref.provider && m.modelId === body.ref.modelId,
+        );
+        if (idx >= 0) nextModels.splice(idx, 1);
+      } else if (body.op === "removeGroup") {
+        for (let i = nextModels.length - 1; i >= 0; i--) {
+          if (nextModels[i]!.provider === body.provider) nextModels.splice(i, 1);
+        }
+      } else if (body.op === "add") {
+        const e = body.model;
+        nextModels.push(
+          model({
+            provider: e.provider,
+            modelId: e.modelId,
+            ...(e.displayName !== undefined ? { displayName: e.displayName } : {}),
+            ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {}),
+            ...(e.clientType !== undefined ? { clientType: e.clientType } : {}),
+            ...(e.pricing !== undefined ? { pricing: e.pricing } : {}),
+            ...(typeof e.baseUrl === "string" ? { credential: { baseUrl: e.baseUrl } } : {}),
+          }),
+        );
+        if (body.defaultMode === "set" || (body.defaultMode === "ifUnset" && !defaultModel)) {
+          defaultModel = { provider: e.provider, modelId: e.modelId };
+        }
+      } else if (body.op === "createGroup") {
+        for (const e of body.models) {
+          nextModels.push(
+            model({
+              provider: e.provider,
+              modelId: e.modelId,
+              ...(e.displayName !== undefined ? { displayName: e.displayName } : {}),
+              ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {}),
+              ...(e.clientType !== undefined ? { clientType: e.clientType } : {}),
+              ...(e.pricing !== undefined ? { pricing: e.pricing } : {}),
+              ...(typeof e.baseUrl === "string" ? { credential: { baseUrl: e.baseUrl } } : {}),
+            }),
+          );
+        }
+      } else if (body.op === "update") {
+        const { ref, patch } = body;
         const idx = nextModels.findIndex(
           (m) => m.provider === ref.provider && m.modelId === ref.modelId,
         );
@@ -272,31 +308,14 @@ function modelsServer(
           if (patch.displayName === null) delete merged.displayName;
           if (patch.pricing === null) delete merged.pricing;
           nextModels[idx] = merged;
+          if (body.setDefault)
+            defaultModel = { provider: merged.provider, modelId: merged.modelId };
         }
-      }
-      for (const entry of body.add ?? []) {
-        nextModels.push(
-          model({
-            provider: entry.provider,
-            modelId: entry.modelId,
-            ...(entry.displayName !== undefined ? { displayName: entry.displayName } : {}),
-            ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {}),
-            ...(entry.clientType !== undefined ? { clientType: entry.clientType } : {}),
-            ...(entry.pricing !== undefined ? { pricing: entry.pricing } : {}),
-            ...(typeof entry.baseUrl === "string"
-              ? { credential: { baseUrl: entry.baseUrl } }
-              : {}),
-          }),
-        );
       }
       table = {
         providers: table.providers,
         models: nextModels,
-        ...(body.defaultModel !== undefined
-          ? { defaultModel: body.defaultModel }
-          : table.defaultModel !== undefined
-            ? { defaultModel: table.defaultModel }
-            : {}),
+        ...(defaultModel !== undefined ? { defaultModel } : {}),
       };
       return json(table);
     }
@@ -419,9 +438,11 @@ async function fetchList(firstId: string) {
   await waitFor(() => pickBox(firstId) !== undefined);
 }
 
-/** The model ids a PUT wrote under `group`, in the order sent. */
-const idsIn = (put: ModelsPatchRequest, group: string) =>
-  (put.add ?? []).filter((m) => m.provider === group).map((m) => m.modelId);
+/** The model ids a PATCH wrote under `group`, in the order sent. */
+const idsIn = (put: ModelsPatchRequest, group: string) => {
+  const entries = put.op === "createGroup" ? put.models : put.op === "add" ? [put.model] : [];
+  return entries.filter((m) => m.provider === group).map((m) => m.modelId);
+};
 
 const promptOpen = () => hasButton(en.common.discard);
 
@@ -486,9 +507,9 @@ describe("the model config dialog", () => {
     expect(field(en.models.modelId).value).toBe("nova-2");
     expect(card("nova-2")).toBeUndefined();
     expect(server.inputProbes).toEqual([]);
-    expect(server.puts[0]!.add?.find((m) => m.modelId === "nova-2")).not.toHaveProperty(
-      "audioInput",
-    );
+    const put = server.puts[0]!;
+    expect(put.op).toBe("add");
+    if (put.op === "add") expect(put.model).not.toHaveProperty("audioInput");
   });
 
   it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
@@ -507,7 +528,8 @@ describe("the model config dialog", () => {
     await type(field(en.models.displayName), "Atlas Prime");
     await click(button(en.common.save));
     await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.update).toEqual({
+    expect(server.puts[0]).toEqual({
+      op: "update",
       ref: { provider: "custom", modelId: "atlas-1" },
       patch: { displayName: "Atlas Prime" },
     });
@@ -531,9 +553,10 @@ describe("the model config dialog", () => {
     await click(button(en.models.addAction));
     await waitFor(() => server.puts.length === 1);
     expect(server.inputProbes).toEqual([]);
-    expect(server.puts[0]!.add).toContainEqual(
-      expect.objectContaining({ modelId: "nova-2", audioInput: false }),
-    );
+    expect(server.puts[0]).toMatchObject({
+      op: "add",
+      model: expect.objectContaining({ modelId: "nova-2", audioInput: false }),
+    });
   });
 
   it("probes and adds an unknown custom id on the same compatible route", async () => {
@@ -560,14 +583,15 @@ describe("the model config dialog", () => {
       { path: "/api/projects/p1/models/detect-audio", body },
       { path: "/api/projects/p1/models/detect-vision", body },
     ]);
-    expect(server.puts[0]!.add).toEqual([
-      expect.objectContaining({
+    expect(server.puts[0]).toMatchObject({
+      op: "add",
+      model: expect.objectContaining({
         modelId: "nova-2",
         clientType: "openai-responses",
         vision: false,
         audioInput: true,
       }),
-    ]);
+    });
   });
 
   it("drops a detected answer on a protocol change but preserves a manual choice", async () => {
@@ -581,9 +605,12 @@ describe("the model config dialog", () => {
     expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
     await click(button(en.models.addAction));
     await waitFor(() => server.puts.length === 1);
-    const added = server.puts[0]!.add!.find((m) => m.modelId === "nova-2")!;
-    expect(added.clientType).toBe("openai-responses");
-    expect(added).not.toHaveProperty("audioInput");
+    const put = server.puts[0]!;
+    expect(put.op).toBe("add");
+    if (put.op === "add") {
+      expect(put.model.clientType).toBe("openai-responses");
+      expect(put.model).not.toHaveProperty("audioInput");
+    }
   });
 
   it("keeps manual input choices when detection fails or the request is refused", async () => {
@@ -667,7 +694,8 @@ describe("the model config dialog", () => {
     await type(field(en.models.displayName), "Atlas Prime");
     await click(button(en.common.save));
     await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.update).toEqual({
+    expect(server.puts[0]).toEqual({
+      op: "update",
       ref: { provider: "custom", modelId: "atlas-1" },
       patch: { displayName: "Atlas Prime" },
     });
@@ -798,7 +826,12 @@ describe("the model config dialog", () => {
     await click(button(en.models.setDefault));
     await click(button(en.common.confirm));
     await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.defaultModel).toEqual(ref(ATLAS));
+    expect(server.puts[0]).toEqual({
+      op: "update",
+      ref: ref(ATLAS),
+      patch: {},
+      setDefault: true,
+    });
     expect(server.patches).toHaveLength(2);
   });
 
@@ -890,12 +923,17 @@ describe("the model config dialog", () => {
     await waitFor(() => server.puts.length === 1);
 
     const put = server.puts[0]!;
+    expect(put.op).toBe("createGroup");
     expect(idsIn(put, "acme")).toEqual(["m-a", "m-c"]);
     expect(idsIn(put, "custom")).toEqual([]);
-    expect(put.add).toHaveLength(2);
-    expect(put.providers).toEqual({
-      acme: { baseUrl: "https://acme.example/v1", clientType: "openai-chat", apiKey: "sk-acme" },
-    });
+    if (put.op === "createGroup") {
+      expect(put.models).toHaveLength(2);
+      expect(put.connection).toEqual({
+        baseUrl: "https://acme.example/v1",
+        clientType: "openai-chat",
+        apiKey: "sk-acme",
+      });
+    }
     await waitFor(() => dialogs().length === 0);
     // Two imported; the repeated m-b is skipped, the unticked m-b is not counted.
     expect(toastStore.getState().items.map((t) => t.text)).toContain(en.models.groupImported(2, 1));
@@ -1067,15 +1105,20 @@ describe("the model config dialog", () => {
     await waitFor(() => server.puts.length === 1);
 
     const put = server.puts[0]!;
+    expect(put.op).toBe("createGroup");
     expect(idsIn(put, "acme")).toEqual(["m-x", "m-y"]);
     expect(idsIn(put, "custom")).toEqual([]);
-    expect(put.providers).toEqual({
-      acme: { baseUrl: "https://acme.example/v1", clientType: "openai-chat", apiKey: "sk-acme" },
-    });
-    // Bare rows that follow the group, like imported ones.
-    const added = put.add!.find((m) => m.modelId === "m-x")!;
-    expect(added.baseUrl).toBeUndefined();
-    expect(added.clientType).toBeUndefined();
+    if (put.op === "createGroup") {
+      expect(put.connection).toEqual({
+        baseUrl: "https://acme.example/v1",
+        clientType: "openai-chat",
+        apiKey: "sk-acme",
+      });
+      // Bare rows that follow the group, like imported ones.
+      const added = put.models.find((m) => m.modelId === "m-x")!;
+      expect(added.baseUrl).toBeUndefined();
+      expect(added.clientType).toBeUndefined();
+    }
     await waitFor(() => dialogs().length === 0);
     expect(toastStore.getState().items.map((t) => t.text)).toContain(
       en.models.groupManualAdded(2, 1),
@@ -1115,7 +1158,7 @@ describe("the model config dialog", () => {
     expect(server.puts).toHaveLength(0);
   });
 
-  it("diffModelRow emits explicit openai-chat on a blank custom row and omits untouched blank contextWindow", () => {
+  it("buildModelFieldPatch emits only explicitly dirty fields without creation-default leaks", () => {
     const base = toRow(
       model({
         provider: "custom",
@@ -1124,15 +1167,15 @@ describe("the model config dialog", () => {
         contextWindow: undefined,
       }),
     );
-    expect(diffModelRow(base, { ...base, displayName: "Renamed" })).toEqual({
-      displayName: "Renamed",
-    });
-    expect(diffModelRow(base, { ...base, clientType: "openai-chat" })).toEqual({
-      clientType: "openai-chat",
-    });
+    expect(
+      buildModelFieldPatch(base, { ...base, displayName: "Renamed" }, new Set(["displayName"])),
+    ).toEqual({ displayName: "Renamed" });
+    expect(
+      buildModelFieldPatch(base, { ...base, clientType: "openai-chat" }, new Set(["clientType"])),
+    ).toEqual({ clientType: "openai-chat" });
     const withCtx = toRow(model({ provider: "custom", modelId: "m-ctx", contextWindow: 128000 }));
-    expect(diffModelRow(withCtx, { ...withCtx, contextWindow: "" })).toEqual({
-      contextWindow: null,
-    });
+    expect(
+      buildModelFieldPatch(withCtx, { ...withCtx, contextWindow: "" }, new Set(["contextWindow"])),
+    ).toEqual({ contextWindow: null });
   });
 });
