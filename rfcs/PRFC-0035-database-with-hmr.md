@@ -90,7 +90,7 @@ During module setup, the database module validates every contribution on its sch
 1. Every contribution must be a dense array whose elements structurally match a `SqlStatement` (string `kind` and `sql`) or an `ExpandStep` (non-empty string `name` and synchronous function `up`). Structural matching avoids cross-bundle `instanceof` fragility when plugins carry their own SDK copy.
 2. If any contribution is malformed, setup fails before executing any sibling schema.
 3. Duplicate `ExpandStep` names across any set of contributions are rejected before declarative DDL executes.
-4. `ExpandStep` callbacks must be synchronous because the underlying connection and savepoint frame are synchronous; they receive a narrow query-only `Db` handle (`prepare` and `exec`, never `close()`) that is revoked when the callback returns, and async functions or returned `Promise` values are rejected.
+4. `ExpandStep` callbacks must be synchronous because the underlying connection and savepoint frame are synchronous; they receive the narrow query-only `Db` handle (`prepare` and `exec`, never `close()`), and async functions or returned `Promise` values are rejected.
 5. Declarative DDL executes inside one savepoint in phase order (`CreateTable` -> `AddColumn` -> `CreateIndex` -> `DropIndex` -> other `SqlStatement`). In the `AddColumn` phase, SQLite's `duplicate column name:` error is treated as an idempotent no-op; any other error aborts and rolls back the entire declarative savepoint.
 6. Each `ExpandStep` executes as a `swapSafe: true` entry in the shared forward-only named migration ledger (`schema_migrations`), committing its work together with its ledger row in one savepoint.
 
@@ -178,4 +178,4 @@ Short-lived CLI tools and status probes open the database strictly in existing-o
 
 ### v1.0.0
 
-- Initial version defining host-owned HMR SQLite connection lifecycle, zero-option decentralized `DbModule` schema slot, typed expand-only SQL statement markers, forward-only `schema_migrations` ledger (without destructive `down` / `rollbackTo`), scoped `Db` callback handles, composable savepoint transactions, and pre-v0.3.0 compatibility isolation in `packages/server/src/hmr/compat.ts`.
+- Initial version defining host-owned HMR SQLite connection lifecycle, zero-option decentralized `DbModule` schema slot, typed expand-only SQL statement markers, forward-only `schema_migrations` ledger (without destructive `down` / `rollbackTo`), narrow `Db` callback handles, composable savepoint transactions, and pre-v0.3.0 compatibility isolation in `packages/server/src/hmr/compat.ts`.

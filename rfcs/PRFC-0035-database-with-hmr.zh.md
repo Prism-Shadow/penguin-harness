@@ -90,7 +90,7 @@ HMR 下的数据库由四条清晰边界构成：
 1. 每份贡献必须是稠密数组，且每个元素结构上符合 `SqlStatement`（字符串 `kind` 与 `sql`）或 `ExpandStep`（非空字符串 `name` 与同步函数 `up`）。采用结构化校验以兼容插件自带独立 SDK 副本带来的跨 bundle `instanceof` 差异。
 2. 只要有任一贡献非法，在执行任何兄弟 schema 之前直接失败。
 3. 任意贡献集合中出现重复的 `ExpandStep` 名称时，在执行声明式 DDL 之前直接拒绝。
-4. 由于底层连接与 savepoint 帧是同步的，`ExpandStep` 回调必须同步；回调仅接收在同步调用结束即失活的窄查询句柄 `Db`（仅 `prepare` 与 `exec`，无 `close()`），异步函数或返回 `Promise` 会被拒绝。
+4. 由于底层连接与 savepoint 帧是同步的，`ExpandStep` 回调必须同步；回调仅接收窄查询句柄 `Db`（仅 `prepare` 与 `exec`，无 `close()`），异步函数或返回 `Promise` 会被拒绝。
 5. 声明式 DDL 在单个 savepoint 内按 `CreateTable` -> `AddColumn` -> `CreateIndex` -> `DropIndex` -> 其他 `SqlStatement` 顺序执行。`AddColumn` 阶段仅把 SQLite 的 `duplicate column name:` 视作幂等跳过；其他任何错误都会中止并回滚整个声明式 savepoint。
 6. 每个 `ExpandStep` 以 `swapSafe: true` 写入共享的只前进具名迁移账本（`schema_migrations`），步骤逻辑与账本记录在同一个 savepoint 内原子提交。
 
@@ -178,4 +178,4 @@ Schema slot 上的原语只允许扩展表/列、操作派生索引或执行具�
 
 ### v1.0.0
 
-- 初始版本：定义宿主独占的 HMR SQLite 连接生命周期、零选项去中心化 `DbModule` schema slot、类型化仅扩展 SQL 语句标记、只前进 `schema_migrations` 账本（无破坏性 `down` / `rollbackTo`）、限定作用域的 `Db` 回调句柄、可组合 savepoint 事务以及收口于 `packages/server/src/hmr/compat.ts` 的 v0.3.0 前兼容隔离。
+- 初始版本：定义宿主独占的 HMR SQLite 连接生命周期、零选项去中心化 `DbModule` schema slot、类型化仅扩展 SQL 语句标记、只前进 `schema_migrations` 账本（无破坏性 `down` / `rollbackTo`）、窄查询 `Db` 回调句柄、可组合 savepoint 事务以及收口于 `packages/server/src/hmr/compat.ts` 的 v0.3.0 前兼容隔离。
