@@ -92,7 +92,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
 - a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
-- settings: settings-hero, inset-group, switch; flow `forms`
+- settings: **start `settings`**; settings-hero, inset-group, switch; flow `forms`
 
 **Things people enter**
 
