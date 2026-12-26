@@ -927,14 +927,11 @@ async function createInner(
       if (remote?.attach(ws, ref, url, log) === true) return;
       bindTerminalStream(ws, ref, url, log);
     },
-    business: () => business,
-    // Process exit wants the startup hooks' stops and the manager's graceful ≤5s drain —
-    // both awaited HERE, in the order the App comes down: a hook closes what its start
-    // opened before the sessions wrap up, the sessions drain before the disposal that
-    // follows, and the disposal calls stop() again, which is a no-op by then.
     beforeDispose: stopStartupHooks,
+    business: () => business,
+    // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
+    // effect cannot await — exposed for index.ts's shutdown to call before disposing.
     shutdown: async () => {
-      await stopStartupHooks();
       if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
     },
     drained: () => stopping,
@@ -1148,7 +1145,10 @@ export const platformImpl = {
         });
       },
       business: () => inner.api.business(),
-      shutdown: () => inner.api.shutdown(),
+      shutdown: async () => {
+        await inner.api.beforeDispose?.();
+        await inner.api.shutdown();
+      },
       drained: () => drained,
     };
   },
