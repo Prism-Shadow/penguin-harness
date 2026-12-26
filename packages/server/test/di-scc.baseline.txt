@@ -3,21 +3,13 @@
 // reaches the other.
 //
 // This list only shrinks: never add a line; delete each line whose edge your change retires.
-AgentApiModule -> AgentsModule
-AgentApiModule -> ObservabilityModule
-AgentApiModule -> ProjectsModule
-AgentApiModule -> SessionRuntimeModule
-AgentApiModule -> TracesModule
-AgentsModule -> AgentApiModule
 AgentsModule -> ObservabilityModule
 AgentsModule -> PluginModulesModule
 AgentsModule -> ProjectsModule
 AgentsModule -> SessionRuntimeModule
 AgentsModule -> TracesModule
 AgentsModule -> WorkbenchesModule
-CompanyModule -> AgentApiModule
 CompanyModule -> AgentsModule
-CompanyModule -> MessagingHubModule
 CompanyModule -> ObservabilityModule
 CompanyModule -> PluginModulesModule
 CompanyModule -> ProjectsModule
@@ -37,14 +29,11 @@ ModelToolsModule -> ProjectsModule
 ModelToolsModule -> SessionRuntimeModule
 ObservabilityModule -> ProjectsModule
 PluginModulesModule -> ProjectsModule
-ProjectsModule -> AgentApiModule
-ProjectsModule -> CompanyModule
 ProjectsModule -> MachinesModule
 ProjectsModule -> ObservabilityModule
 ProjectsModule -> PluginModulesModule
 ProjectsModule -> SessionRuntimeModule
 ProjectsModule -> TracesModule
-SessionRuntimeModule -> AgentApiModule
 SessionRuntimeModule -> AgentsModule
 SessionRuntimeModule -> CompanyModule
 SessionRuntimeModule -> MachinesModule
@@ -56,7 +45,6 @@ SessionRuntimeModule -> TracesModule
 SessionRuntimeModule -> WorkbenchesModule
 TracesModule -> ProjectsModule
 TracesModule -> SessionRuntimeModule
-WorkbenchesModule -> AgentsModule
 WorkbenchesModule -> MachinesModule
 WorkbenchesModule -> ProjectsModule
 WorkbenchesModule -> SessionRuntimeModule

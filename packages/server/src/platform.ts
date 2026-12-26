@@ -187,7 +187,6 @@ import { ModelOAuth } from "@prismshadow/penguin-library-model/model";
 import {
   AgentState,
   Schedules,
-  type Scheduling,
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
@@ -364,7 +363,7 @@ export class IdentityModule {}
 })
 export class ProjectsModule {}
 
-/** Session lifecycle, driver registry, agent state store, schedules, title generation, and session/scheduler HTTP routes. */
+/** Session lifecycle, driver registry, agent state store, schedules, title generation, and session HTTP routes. */
 @Module({
   children: [
     SessionsRepo,
@@ -376,7 +375,6 @@ export class ProjectsModule {}
     DefaultTitleGenerators,
     SessionsModule,
     SessionApiRoutes,
-    SchedulerRoutes,
     EventsRoutes,
     PreviewModule,
     HostAgentTasksProvider,
@@ -633,6 +631,7 @@ export class PluginModulesModule {}
     SandboxModule,
     AgentStateHistorySettingsModule,
     SessionForwardRoutes,
+    SchedulerRoutes,
     HistoryRoutes,
     HistoryLinesRoutes,
     WorkbenchesModule,
