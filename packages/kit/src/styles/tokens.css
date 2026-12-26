@@ -102,6 +102,8 @@
   --font-mono: var(--font-mono);
 
   --color-control-thumb: var(--control-thumb);
+  --color-control-on: var(--control-on);
+  --color-control-on-foreground: var(--control-on-foreground);
   --color-picker-handle: var(--picker-handle);
   --color-lightbox-scrim: var(--lightbox-scrim);
   --color-lightbox-ink: var(--lightbox-ink);
@@ -523,6 +525,9 @@
 @layer components {
 :root {
   --control-thumb: oklch(1 0 0);
+  /* What lies on a control that is on (a knob, a check, a dot): white, or black where the fill is so
+     light that white falls under 3:1. Read from the fill, so it holds for any accent. */
+  --control-on-foreground: oklch(from var(--control-on) clamp(0.16, (0.65 - l) * 1000, 1) 0 h);
   --picker-handle: oklch(1 0 0);
   --picker-handle-shadow: oklch(0 0 0 / 0.3);
   --picker-hue-gradient: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
@@ -592,6 +597,10 @@
      lightest alpha that keeps 3:1 against white, the card and muted (WCAG 1.4.11; light 3.14/3.14/
      3.10, dark at /0.35 3.14/3.23/3.14), since nothing else identifies those controls. */
   --control-edge: oklch(0 0 0 / 0.43);
+  /* A control that is on, and how far a slider or a progress bar is. A theme's or a person's own
+     accent takes its place (theme-pack.css). Deeper than the focus ring, which has a gap besides. */
+  --control-on-l: 0.55;
+  --control-on: oklch(var(--control-on-l) 0.2 260);
   --ring: oklch(0.6 0.14 248);
   /* The 1px edge every elevated surface keeps (Windows: "stroke width 1" at every elevation).
      --edge on overlays and cards (foreground/10 in light, colorNeutralStrokeAlpha white 10% in
@@ -744,6 +753,7 @@
   --brand-foreground: oklch(0.205 0 0);
   --brand-ink: oklch(0.83 0.15 84);
 
+  --control-on-l: 0.62;
   --success: oklch(0.72 0.13 162);
   --success-foreground: oklch(0.18 0.03 162);
   --warning: oklch(0.76 0.15 58);

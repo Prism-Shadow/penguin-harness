@@ -41,6 +41,15 @@
   --input: var(--ui-line-emphasis);
   --input-fill: var(--ui-line-emphasis);
   --control-edge: var(--ui-fg-muted);
+  /* A control that is on wears the theme's accent, or the one a person picked, if that is a colour;
+     where the accent is the theme's ink it keeps the kit's blue. The share is 1 for a colour and 0 for
+     an ink: Primer's, the bluest, has a chroma of 0.034. */
+  --accent-is-color: clamp(0, (c - 0.05) * 1000, 1);
+  --control-on: oklch(from var(--ui-accent)
+      calc(l * var(--accent-is-color) + var(--control-on-l) * (1 - var(--accent-is-color)))
+      calc(c * var(--accent-is-color) + 0.2 * (1 - var(--accent-is-color)))
+      calc(h * var(--accent-is-color) + 260 * (1 - var(--accent-is-color)))
+  );
 
   /* Status. The kit draws status as text, an icon or an edge far more often than as a fill
      (FieldError, an invalid border, a status word), so destructive, success and info take the
@@ -133,6 +142,11 @@
   --font-sans-latin: var(--ui-font-sans);
   --font-heading: var(--ui-font-display, var(--font-sans));
   --font-mono: var(--ui-font-mono);
+}
+
+/* Two greys that are a person's pick, not a theme's ink. */
+:root:is([data-theme="modern"][data-accent="slate"], [data-theme="doodle"][data-accent="ink"]) {
+  --accent-is-color: 1;
 }
 
 /* Over a desktop window's own material (`data-vibrancy`, AppShell) secondary text sits on a colour

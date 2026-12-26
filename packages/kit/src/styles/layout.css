@@ -600,9 +600,9 @@
 @source inline("group-data-nested-drawer-swiping/drawer-popup:opacity-100");
 @source inline("group-data-over/dock-drop:bg-ring/15");
 @source inline("group-data-over/dock-drop:border-ring");
-@source inline("group-data-pressed/option:bg-primary");
-@source inline("group-data-pressed/option:border-primary");
-@source inline("group-data-pressed/option:text-primary-foreground");
+@source inline("group-data-pressed/option:bg-control-on");
+@source inline("group-data-pressed/option:border-control-on");
+@source inline("group-data-pressed/option:text-control-on-foreground");
 @source inline("group-data-swiping/drawer-popup:select-none");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:border-t-0");
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
