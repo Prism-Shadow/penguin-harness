@@ -44,13 +44,14 @@ import {
   TableRow,
   Truncate,
   UsageBar,
+  formatTokenCount,
   useKitLocale,
   type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
 import type { BlockMeta } from "../site/blocks"
 
-import { models as allModels, sessionCost, sessionList, todayCost, tokensByModel, tokensLabel, usagePeriod, usd, type Lang } from "./demo-data"
+import { models as allModels, sessionCost, sessionList, todayCost, tokensByModel, usagePeriod, usd, type Lang } from "./demo-data"
 
 export const meta: BlockMeta = {
   description: {
@@ -68,13 +69,13 @@ type Measure = "cost" | "tokens"
 const copy = {
   en: {
     title: "Cost Center",
-    period: "Period",
+    period: "Date range",
     days: (n: number) => `Last ${n} days`,
     model: "Model",
     allModels: "All models",
     measure: "Shown in the chart",
-    more: (share: string) => `${share} more than before`,
-    less: (share: string) => `${share} less than before`,
+    more: (share: string, days: number) => `${share} more than the ${days} days before`,
+    less: (share: string, days: number) => `${share} less than the ${days} days before`,
     cost: "Cost",
     tokens: "Tokens",
     chats: "Chats",
@@ -89,13 +90,13 @@ const copy = {
   },
   zh: {
     title: "成本中心",
-    period: "时间范围",
+    period: "日期范围",
     days: (n: number) => `近 ${n} 天`,
     model: "模型",
     allModels: "全部模型",
     measure: "图表显示",
-    more: (share: string) => `比之前多 ${share}`,
-    less: (share: string) => `比之前少 ${share}`,
+    more: (share: string, days: number) => `比前 ${days} 天多 ${share}`,
+    less: (share: string, days: number) => `比前 ${days} 天少 ${share}`,
     cost: "成本",
     tokens: "Token",
     chats: "对话",
@@ -161,7 +162,7 @@ export default function DashboardBlock() {
   const [measure, setMeasure] = React.useState<Measure>("cost")
   const days = period === "7" ? 7 : 30
   const usage = useUsage(days, model)
-  const figure = (value: number) => (measure === "cost" ? usd(value) : tokensLabel(value, lang))
+  const figure = (value: number) => (measure === "cost" ? usd(value) : formatTokenCount(value))
   const periods = ["7", "30"].map((value) => ({ value, label: t.days(Number(value)) }))
   const choices = [{ label: t.allModels, value: "all" }, ...models.map((m) => ({ label: m.name, value: m.id as string }))]
 
@@ -199,7 +200,7 @@ export default function DashboardBlock() {
                     {usd(usage.cost)}
                     {/* Only the total is known for the period before. */}
                     {model === "all" ? (
-                      <StatUnit>{(usage.change < 0 ? t.less : t.more)(`${Math.abs(usage.change * 100).toFixed(1)}%`)}</StatUnit>
+                      <StatUnit>{(usage.change < 0 ? t.less : t.more)(`${Math.abs(usage.change * 100).toFixed(1)}%`, days)}</StatUnit>
                     ) : null}
                   </StatValue>
                   <StatAction>
@@ -210,7 +211,7 @@ export default function DashboardBlock() {
                   </StatAction>
                   <StatDescription className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
                     <span>
-                      {t.tokens} {tokensLabel(usage.tokens, lang)}
+                      {t.tokens} {formatTokenCount(usage.tokens)}
                     </span>
                     <span>
                       {t.chats} {usage.chats.toLocaleString("en")}
@@ -332,7 +333,7 @@ function UsageTable({ title, first, rows }: { title: string; first: string; rows
                     items={[{ key: row.key, label: t.cost, value: row.cost, display: usd(row.cost), color: row.color }]}
                   />
                 </TableCell>
-                <TableCell className="hidden text-end text-muted-foreground tabular-nums sm:table-cell">{tokensLabel(row.tokens, lang)}</TableCell>
+                <TableCell className="hidden text-end text-muted-foreground tabular-nums sm:table-cell">{formatTokenCount(row.tokens)}</TableCell>
                 <TableCell className="text-end tabular-nums">{usd(row.cost)}</TableCell>
               </TableRow>
             ))}

@@ -1,3 +1,5 @@
+import { formatTokenCount } from "@prismshadow/penguin-kit"
+
 import type { Lang } from "../site/prefs"
 import {
   activeSessions,
@@ -9,7 +11,6 @@ import {
   sessions as sessionRecords,
   type Session,
   spendByProject,
-  tokensLabel,
   waitingSessions,
   week,
   weekday,
@@ -75,7 +76,7 @@ const en = {
   usage: {
     title: "Model usage",
     description: "Last 7 days, all chats.",
-    total: tokensLabel(week.tokens, "en"),
+    total: formatTokenCount(week.tokens),
     totalLabel: "tokens",
     bars: [
       { label: "Cached input", value: 62 },
@@ -177,7 +178,7 @@ const zh: CardContent = {
   usage: {
     title: "模型用量",
     description: "近 7 天，所有对话。",
-    total: tokensLabel(week.tokens, "zh"),
+    total: formatTokenCount(week.tokens),
     totalLabel: "Token",
     bars: [
       { label: "缓存命中的输入", value: 62 },

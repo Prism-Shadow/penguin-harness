@@ -66,11 +66,11 @@ const providers = [
 ]
 
 const catalog = [
-  { ...models.opus, context: "200k" },
-  { ...models.sonnet, context: "200k" },
-  { ...models.haiku, context: "200k" },
-  { ...models.gpt, context: "400k" },
-  { ...models.gptMini, context: "400k" },
+  { ...models.opus, context: "200K" },
+  { ...models.sonnet, context: "200K" },
+  { ...models.haiku, context: "200K" },
+  { ...models.gpt, context: "400K" },
+  { ...models.gptMini, context: "400K" },
   { ...models.gemini, context: "1M" },
 ]
 

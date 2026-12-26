@@ -541,11 +541,6 @@ export function percentChange(now: number, before: number, digits = 1) {
 /** "$104.40" */
 export const usd = (n: number) => `$${n.toFixed(2)}`
 
-/** A token count in the page language: 4.39M / 439 万. */
-export function tokensLabel(n: number, lang: Lang) {
-  return lang === "zh" ? `${Math.round(n / 10_000)} 万` : `${(n / 1_000_000).toFixed(2).replace(/0$/, "")}M`
-}
-
 /** The per-session budget a run pauses at, and where it warns: the dollars are `sessionLimits.budget`; the costliest session, Migrate settings forms to Field, is at $3.71 and 412K tokens, under both. */
 export const sessionBudget = { cost: sessionLimits.budget, tokens: 500_000, warnPercent: 80 }
 /** How far the 0.2.20 download has got: the status page's "Downloading 0.2.20, 64%". */
