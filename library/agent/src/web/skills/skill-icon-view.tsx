@@ -7,19 +7,15 @@
  * The caller names the kind through `fallback`; never a letter or a per-name mark.
  *
  * `SkillIcon` is the bare mark (inline beside a name: the composer's chips and pick list);
- * `SkillTile` is the muted square the rows and cards lead with. A DTO icon is an image the
+ * `SkillTile` is the square, in a color of the name's own, the rows and cards lead with. A DTO icon is an image the
  * server serves by URL, drawn by `IconImage` below: a monochrome SVG as a mask in the
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
  */
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { IconTile, cn } from "@prismshadow/penguin-kit";
+import { IconTile, cn, kindColorOf } from "@prismshadow/penguin-kit";
 import { BookOpenIcon, type LucideIcon } from "lucide-react";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
-
-/** A generated cover's hue (the plugin cover's palette), named as the cover names it. */
-export type { CoverHue } from "./skill-tile-colors";
-export { skillTileHue } from "./skill-tile-colors";
 
 /** The mark drawn when an image is unavailable. */
 export type SkillFallback = LucideIcon;
@@ -122,20 +118,19 @@ export function SkillIcon({
 }
 
 /**
- * The square a row or card leads with: the icon at `glyph` px inside a `size` px box on the muted
- * tile, or the kind's mark (`fallback`) when there is none or it does not load. Decorative — the
- * name beside it is the carrier. `name` is kept for callers; the tile no longer takes a colour per
- * name, since colour is for status and the sidebar's destinations.
+ * The square a row or card leads with: the icon at `glyph` px inside a `size` px box in the
+ * color of its name, or the kind's mark (`fallback`) when there is none or it does not load. Decorative — the
+ * name beside it is the carrier.
  */
 export function SkillTile({
   icon,
-  name: _name,
+  name,
   fallback,
   size = 36,
   glyph = 20,
 }: {
   icon?: IconRef;
-  /** The subject's name (kept for callers). */
+  /** The subject's name, which gives the color. */
   name: string;
   /** Drawn without an icon: the book for a skill, the hook for a hook package. */
   fallback?: SkillFallback;
@@ -145,7 +140,7 @@ export function SkillTile({
   glyph?: number;
 }) {
   return (
-    <IconTile size={size}>
+    <IconTile size={size} color={kindColorOf(name)}>
       <SkillIcon icon={icon} fallback={fallback} size={glyph} />
     </IconTile>
   );

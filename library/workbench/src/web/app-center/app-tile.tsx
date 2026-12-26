@@ -44,6 +44,7 @@ import {
   AgentAvatar,
   AppIcon,
   AppIconOwned,
+  Badge,
   DestinationCard,
   DestinationCardBadge,
   DestinationCardIcon,
@@ -180,23 +181,46 @@ function TileBadge({ kind }: { kind: TileBadgeKind | null }) {
   );
 }
 
+/**
+ * What a card's words are about: something that waits for the person, updates to take, or neither (the
+ * app runs), which stays quiet.
+ */
+type TileTone = "waiting" | "updates" | undefined;
+
 /** The words beside a card's icon (the kit's `DestinationCardNote`), fading in and out. */
-function TileWords({ words }: { words: string | null }) {
+function TileWords({ words, tone }: { words: string | null; tone: TileTone }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const last = useRef(words);
-  if (words !== null) last.current = words;
+  const last = useRef({ words, tone });
+  if (words !== null) last.current = { words, tone };
   const mounted = usePresence(ref, words !== null);
-  useSwapFade(ref, last.current);
+  useSwapFade(ref, last.current.words);
   if (!mounted) return null;
   return (
     <DestinationCardNote ref={ref} aria-hidden data-tile-words>
-      {last.current}
+      {last.current.tone === undefined ? (
+        last.current.words
+      ) : (
+        <Badge
+          color={last.current.tone === "updates" ? "blue" : undefined}
+          variant={last.current.tone === "updates" ? undefined : "warning"}
+        >
+          {last.current.words}
+        </Badge>
+      )}
     </DestinationCardNote>
   );
 }
 
 /** What a card marks: nothing is set up for one that never had a mark, which most never have. */
-function TileMarks({ kind = null, words }: { kind?: TileBadgeKind | null; words: string | null }) {
+function TileMarks({
+  kind = null,
+  words,
+  tone,
+}: {
+  kind?: TileBadgeKind | null;
+  words: string | null;
+  tone?: TileTone;
+}) {
   const [marked, setMarked] = useState(kind !== null);
   const [said, setSaid] = useState(words !== null);
   if (kind !== null && !marked) setMarked(true);
@@ -204,7 +228,7 @@ function TileMarks({ kind = null, words }: { kind?: TileBadgeKind | null; words:
   return (
     <>
       {marked && <TileBadge kind={kind} />}
-      {said && <TileWords words={words} />}
+      {said && <TileWords words={words} tone={tone} />}
     </>
   );
 }
@@ -228,6 +252,7 @@ export const AppTile = memo(function AppTile({
   running,
   note,
   waiting,
+  tone,
   copy = false,
   onOpen,
 }: {
@@ -243,8 +268,9 @@ export const AppTile = memo(function AppTile({
   running: boolean;
   /** What is waiting on the app's page (a system app's trail), as a sentence; null for none. */
   note: string | null;
-  /** The same in a word or two, for the card. */
+  /** The same in a word or two, for the card, and what they are about. */
   waiting: string | null;
+  tone?: TileTone;
   /**
    * A second tile of an app the grid also shows (recently used, a search result): it carries no
    * trigger id and names its app in `data-app-copy`, so a lookup by the app's key finds the grid's.
@@ -311,6 +337,7 @@ export const AppTile = memo(function AppTile({
         <TileMarks
           kind={failed ? "failed" : building ? "building" : null}
           words={running ? S.appCenter.running : waiting}
+          tone={running ? undefined : tone}
         />
       </DestinationCard>
     </DestinationItem>
@@ -484,6 +511,7 @@ export const FolderTile = memo(function FolderTile({
   running,
   note,
   waiting,
+  tone,
   expanded,
   onExpandedChange,
   panel,
@@ -495,6 +523,7 @@ export const FolderTile = memo(function FolderTile({
   /** What is waiting on the pages of the apps inside, as a sentence and in a word; null for none. */
   note: string | null;
   waiting: string | null;
+  tone?: TileTone;
   expanded: boolean;
   onExpandedChange: (id: string, open: boolean) => void;
   panel: ReactNode;
@@ -509,7 +538,7 @@ export const FolderTile = memo(function FolderTile({
       icons={folder.apps.slice(0, waiting === null ? 4 : 2).map((app) => (
         <TileIcon key={app.id} shortcut={app.shortcut} size={MINI_PX} owner={ownerOf(app)} />
       ))}
-      marks={<TileMarks words={waiting} />}
+      marks={<TileMarks words={waiting} tone={tone} />}
       expanded={expanded}
       onExpandedChange={onExpandedChange}
       panel={panel}

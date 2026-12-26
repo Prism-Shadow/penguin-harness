@@ -1,6 +1,7 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import type { Colored } from "../lib/kind-color"
 import { truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -37,15 +38,17 @@ const badgeVariants = cva(
   }
 )
 
+/** `color` says which kind it is, in place of a `variant`; a status keeps its variant (`success`, `warning`). */
 function Badge({
   className,
-  variant = "default",
+  color,
+  variant = color ? null : "default",
   size,
   shape,
   render,
   children,
   ...props
-}: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
+}: Colored<useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>>) {
   return useRender({
     defaultTagName: "span",
     props: mergeProps<"span">(
@@ -60,6 +63,7 @@ function Badge({
     state: {
       slot: "badge",
       variant,
+      color,
     },
   })
 }

@@ -1009,7 +1009,7 @@
 
   /* MARK: Checkbox */
   .pk-checkbox {
-    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground dark:data-indeterminate:bg-primary data-indeterminate:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-mark border group-data-[has-disabled]/field:opacity-50 group-data-[focus-visible]/field-label:not-data-checked:not-data-indeterminate:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-primary group-data-[focus-visible]/field-label:data-indeterminate:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-control-on data-checked:text-control-on-foreground dark:data-checked:bg-control-on data-checked:border-control-on data-indeterminate:bg-control-on data-indeterminate:text-control-on-foreground dark:data-indeterminate:bg-control-on data-indeterminate:border-control-on aria-invalid:aria-checked:border-control-on aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-mark border group-data-[has-disabled]/field:opacity-50 group-data-[focus-visible]/field-label:not-data-checked:not-data-indeterminate:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-control-on group-data-[focus-visible]/field-label:data-indeterminate:border-control-on;
   }
 
   /* The check draws in from its start (a clip-path wipe on the fast spatial spring) and fades out
@@ -1789,7 +1789,7 @@
   }
 
   .pk-field-label {
-    @apply has-data-checked:bg-primary/5 has-data-checked:border-primary dark:has-data-checked:bg-primary/10 gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 data-[has-field]:rounded-lg data-[has-field]:border data-[has-field]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 data-[has-field]:data-[focus-visible]:ring-ring data-[has-field]:data-[focus-visible]:ring-2 data-[has-field]:data-[focus-visible]:ring-offset-2 data-[has-field]:data-[focus-visible]:ring-offset-background *:data-[slot=field]:p-2.5;
+    @apply has-data-checked:bg-control-on/5 has-data-checked:border-control-on dark:has-data-checked:bg-control-on/10 gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 data-[has-field]:rounded-lg data-[has-field]:border data-[has-field]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 data-[has-field]:data-[focus-visible]:ring-ring data-[has-field]:data-[focus-visible]:ring-2 data-[has-field]:data-[focus-visible]:ring-offset-2 data-[has-field]:data-[focus-visible]:ring-offset-background *:data-[slot=field]:p-2.5;
   }
 
   .pk-field-title {
@@ -2534,7 +2534,7 @@
   }
 
   .pk-progress-indicator {
-    @apply bg-primary;
+    @apply bg-control-on;
   }
 
   .pk-progress-label {
@@ -2612,7 +2612,7 @@
   }
 
   .pk-radio-group-item {
-    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full group-data-[focus-visible]/field-label:not-data-checked:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-control-on data-checked:text-control-on-foreground dark:data-checked:bg-control-on data-checked:border-control-on aria-invalid:aria-checked:border-control-on aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full group-data-[focus-visible]/field-label:not-data-checked:border-control-edge group-data-[focus-visible]/field-label:data-checked:border-control-on;
   }
 
   /* The chosen circle fills on effects.fast (MOTION) as its dot grows from half size (fast spatial
@@ -2622,7 +2622,7 @@
   }
 
   .pk-radio-group-indicator-icon {
-    @apply bg-primary-foreground absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
+    @apply bg-control-on-foreground absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
   }
 
   /* MARK: Picture Choice */
@@ -2631,7 +2631,7 @@
     @apply relative block overflow-hidden bg-background ring-1 ring-foreground/15 outline-ring transition-shadow duration-(--duration-state) ease-(--ease-out) group-hover/picture:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-offset-6 peer-disabled:opacity-50;
 
     .peer[data-checked] ~ & {
-      @apply ring-2 ring-primary ring-offset-2 ring-offset-card;
+      @apply ring-2 ring-control-on ring-offset-2 ring-offset-card;
     }
   }
 
@@ -3057,7 +3057,7 @@
   }
 
   .pk-slider-range {
-    @apply bg-primary;
+    @apply bg-control-on;
   }
 
   /* A click on the track glides the thumb and the fill to the value on the fast spatial spring
@@ -3167,20 +3167,18 @@
      the knob travels exactly its own width and never leaves the track at any --spacing. round()
      keeps the knob on whole pixels when a theme pack sets a fractional unit (0.28rem: 16px knob in
      a 36x20 track).
-     On is the stronger of the two in both modes: a solid track far from its plane, dark in light
-     (`primary`) and light in dark (the ink itself, whatever a pack's accent is), with the knob in
-     the opposite tone. Off is quiet: in light the `input` fill inside the `control-edge` edge; in
+     On is the stronger of the two in both modes: a solid track in the colour of a control that is on,
+     with the knob white, or black on a light accent. Off is quiet: in light the `input` fill inside the `control-edge` edge; in
      dark an outline and a knob of the ink at half strength, 3:1 on every plane, over no fill. */
   .pk-switch {
     --switch-thumb: calc(var(--spacing) * 3.5);
-    --switch-on: var(--primary);
     --switch-off: var(--control-edge);
 
     width: calc(var(--switch-thumb) * 2 + 4px);
     height: calc(var(--switch-thumb) + 4px);
     padding: 1px;
 
-    @apply data-checked:bg-(--switch-on) data-unchecked:bg-input dark:data-unchecked:bg-transparent data-unchecked:border-(--switch-off) focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
+    @apply data-checked:bg-control-on data-unchecked:bg-input dark:data-unchecked:bg-transparent data-unchecked:border-(--switch-off) focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border data-checked:border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-data-[focus-visible]/field-label:ring-0;
 
     &[data-size="sm"] {
       --switch-thumb: calc(var(--spacing) * 2.5);
@@ -3195,14 +3193,12 @@
     }
 
     &:is(.dark *) {
-      --switch-on: var(--foreground);
-      --control-thumb: var(--background);
       --switch-off: color-mix(in oklab, var(--foreground) 50%, transparent);
     }
   }
 
   .pk-switch-thumb {
-    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
+    @apply size-(--switch-thumb) transition-[translate,background-color] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) bg-control-thumb shadow-sm data-checked:bg-control-on-foreground dark:data-unchecked:bg-(--switch-off) rounded-full data-checked:translate-x-(--switch-thumb) data-unchecked:translate-x-0 rtl:data-checked:-translate-x-(--switch-thumb);
   }
 
   /* MARK: Table */
@@ -3386,8 +3382,8 @@
     @apply border-input hover:bg-muted aria-pressed:bg-sidebar-accent border bg-transparent aria-pressed:border-transparent;
   }
 
-  /* On as a Switch is on (MARK: Switch): `primary` in light, the ink itself in dark, whatever a
-     pack's accent is, with the text in the opposite tone. */
+  /* On is `primary` in light and the ink itself in dark, whatever a pack's accent is, with the text in
+     the opposite tone: words need more contrast than a switch's knob, so not the colour of a control. */
   .pk-toggle-variant-solid {
     --toggle-on: var(--primary);
     --toggle-on-text: var(--primary-foreground);
@@ -3755,15 +3751,15 @@
   }
 
   .pk-questionnaire-choice {
-    @apply border-input dark:bg-input-fill/20 not-data-checked:hover:bg-muted/50 dark:not-data-checked:hover:bg-input-fill/50 data-checked:border-primary/40 data-checked:bg-muted dark:data-checked:bg-muted data-invalid:border-destructive gap-2.5 rounded-lg border bg-transparent px-3 py-2.5 text-sm;
+    @apply border-input dark:bg-input-fill/20 not-data-checked:hover:bg-muted/50 dark:not-data-checked:hover:bg-input-fill/50 data-checked:border-control-on/40 data-checked:bg-muted dark:data-checked:bg-muted data-invalid:border-destructive gap-2.5 rounded-lg border bg-transparent px-3 py-2.5 text-sm;
   }
 
   .pk-questionnaire-choice-indicator {
-    @apply border-control-edge dark:bg-input-fill/30 group-data-checked/questionnaire-choice:bg-primary dark:group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground group-data-checked/questionnaire-choice:border-primary size-4 translate-y-[--spacing(0.45)] group-data-[has-description]/questionnaire-choice:translate-y-0.5 rounded-mark;
+    @apply border-control-edge dark:bg-input-fill/30 group-data-checked/questionnaire-choice:bg-control-on dark:group-data-checked/questionnaire-choice:bg-control-on group-data-checked/questionnaire-choice:text-control-on-foreground group-data-checked/questionnaire-choice:border-control-on size-4 translate-y-[--spacing(0.45)] group-data-[has-description]/questionnaire-choice:translate-y-0.5 rounded-mark;
   }
 
   .pk-questionnaire-choice-indicator-dot {
-    @apply bg-primary-foreground size-2;
+    @apply bg-control-on-foreground size-2;
   }
 
   .pk-questionnaire-choice-indicator-check {
@@ -6858,13 +6854,56 @@
   }
 
   /* MARK: Modalities */
-  /* A wash of the tile's hue (a colour for kinds) under an icon mixed toward ink, which keeps 4.5:1. */
   .pk-modality {
-    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md bg-current/14 [&_svg]:size-3.25;
+    @apply inline-flex size-5.5 shrink-0 items-center justify-center rounded-md [&_svg]:size-3.25;
+  }
 
-    svg {
-      color: color-mix(in oklab, currentColor 70%, var(--foreground));
-    }
+  /* MARK: Color */
+  /* `color` on a part names one of the colours for kinds. One recipe for all of them: a pale ground
+     of the hue under a deep tone of it, brighter for a mark than for words (tokens.css, --tint-*). */
+  [data-color="blue"] {
+    --hue: var(--kind-1);
+  }
+
+  [data-color="orange"] {
+    --hue: var(--kind-2);
+  }
+
+  [data-color="teal"] {
+    --hue: var(--kind-3);
+  }
+
+  [data-color="violet"] {
+    --hue: var(--kind-4);
+  }
+
+  [data-color="olive"] {
+    --hue: var(--kind-5);
+  }
+
+  [data-color="pink"] {
+    --hue: var(--kind-6);
+  }
+
+  [data-color="green"] {
+    --hue: var(--kind-7);
+  }
+
+  .pk-item-media[data-color] {
+    @apply size-8 rounded-md;
+  }
+
+  :is(.pk-badge, .pk-avatar-fallback, .pk-icon-tile, .pk-entity-card-media, .pk-item-media, .pk-empty-media, .pk-modality)[data-color] {
+    background-color: color-mix(in oklab, var(--hue) var(--tint-share), var(--tint-ground, transparent));
+    color: oklch(from var(--hue) var(--tint-mark) calc(c * var(--tint-mark-chroma)) h);
+  }
+
+  .pk-badge[data-color] {
+    color: oklch(from var(--hue) var(--tint-word) calc(c * var(--tint-word-chroma)) h);
+  }
+
+  .pk-progress-root[data-color] .pk-progress-indicator {
+    background-color: var(--hue);
   }
 
   /* MARK: Meta Line */
@@ -7578,7 +7617,7 @@
   }
 
   .pk-staged-progress-fill {
-    @apply bg-primary rounded-full;
+    @apply bg-control-on rounded-full;
   }
 
   .pk-staged-progress-stage[data-state='stopped'] .pk-staged-progress-fill {
@@ -7806,7 +7845,7 @@
     }
 
     & :where(li.task-list-item > input[type="checkbox"]) {
-      @apply me-2 size-3.5 translate-y-0.5 accent-primary;
+      @apply me-2 size-3.5 translate-y-0.5 accent-control-on;
     }
 
     /* A chip of code with no space in it (a token: 'penguin-kit', a path) moves to the next line
@@ -7974,10 +8013,10 @@
     @apply py-2;
   }
 
-  /* A GFM task's box: the Checkbox recipe (16px, 4px corners, control edge; checked fills with
-     primary and a 14px check), read-only but never dimmed. Centred on the item's first line. */
+  /* A GFM task's box: the Checkbox recipe (16px, 4px corners, control edge; checked fills
+     with the colour of a control that is on and a 14px check), read-only but never dimmed. Centred on the item's first line. */
   .pk-markdown-task-box {
-    @apply me-2 inline-flex size-4 shrink-0 translate-y-[calc((1lh-100%)/2)] items-center justify-center rounded-mark border border-control-edge align-top text-primary-foreground dark:bg-input-fill/30 data-checked:border-primary data-checked:bg-primary dark:data-checked:bg-primary [&>svg]:size-3.5;
+    @apply me-2 inline-flex size-4 shrink-0 translate-y-[calc((1lh-100%)/2)] items-center justify-center rounded-mark border border-control-edge align-top text-control-on-foreground dark:bg-input-fill/30 data-checked:border-control-on data-checked:bg-control-on dark:data-checked:bg-control-on [&>svg]:size-3.5;
   }
 
   /* A code chip keeps the punctuation after it on its own line (rehypePunctAfterCode). */

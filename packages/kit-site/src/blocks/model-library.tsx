@@ -241,7 +241,7 @@ function Provider({ provider, rows }: { provider: (typeof providers)[number]; ro
               <TableCell className="whitespace-normal">
                 <span className="flex flex-wrap items-center gap-2">
                   {m.name}
-                  {m.id === models.opus.id ? <Badge variant="secondary">{t.default}</Badge> : null}
+                  {m.id === models.opus.id ? <Badge color="blue">{t.default}</Badge> : null}
                 </span>
               </TableCell>
               <TableCell className="text-end text-muted-foreground tabular-nums">{m.context}</TableCell>

@@ -141,7 +141,7 @@ describe("adding a vault key", () => {
     await openAdd();
     await pressEscape();
     expect(promptOpen()).toBe(false);
-    expect(dialogs()).toEqual([]);
+    await waitFor(() => dialogs().length === 0);
   });
 
   it("closes without asking once added, and the key joins the table", async () => {

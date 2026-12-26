@@ -144,7 +144,7 @@ export function Settings() {
 ```
 
 - **Icons** are `lucide-react` components passed as children, by their `…Icon` names (`PlusIcon`, not `Plus`). The kit sizes them; pass no `size`.
-- **Styling** is `className`, merged with `cn()` so yours wins. There are no `style`-shaped props (`width`, `gap`, `color`). Use semantic color classes only.
+- **Styling** is `className`, merged with `cn()` so yours wins. There are no `style`-shaped props (`width`, `gap`); `color` on a part names a kind, never a CSS color. Use semantic color classes only.
 - **Copy** comes from you: the kit holds no product strings beyond its own labels, which `KitProvider` translates.
 
 Porting Radix-era shadcn/ui code? Every habit that needs a different spelling, and why, is in [references/coming-from-radix.md](references/coming-from-radix.md).
@@ -176,6 +176,7 @@ These are deliberate. A prop you pass always wins over the kit's default.
 The full design language is [references/design.md](references/design.md), long: search its headings and read the section you need. The rules an agent breaks most:
 
 - **Semantic color tokens only**: `bg-primary`, `text-muted-foreground`, `border-border`, `bg-chart-1`. Never palette utilities (`bg-blue-500`), hex or `rgb()`. A chart of one measure takes `var(--chart-1)`; named series and the parts of a whole take `var(--kind-1)` … `var(--kind-7)`, never steps of the ramp.
+- **Color on the things, never on the ground.** Badge, IconTile, ItemMedia, EntityCardMedia, EmptyMedia, AvatarFallback and Progress take a `color` (`blue`, `orange`, `teal`, `violet`, `olive`, `pink`, `green`) that tells kinds apart: a category, a machine, a type. `kindColorOf(id)` and `kindColorsOf(ids)` give a thing the same color in a list, on a tag and in a chart. Three or four in one view; beside a status only `blue`, `teal`, `violet` and `pink`; never a tinted page, card or border.
 - **One primary action per view.** Primary is ink (`variant="default"`); the rest are `outline`, `secondary` or `ghost`.
 - **Gold (`brand`) is the logo**, and at most one primary call to action per view. It never marks a state: no active marker, no “live” dot, no stripe, underline, outline or chart series, and no gold text on white.
 - **Status colors** (`success`, `warning`, `destructive`, `info`) go on an icon, a dot or a word that stands alone; beside its icon the word stays muted. Never on a stripe, an outline round a card, an underline or a large tinted panel (an `Alert` keeps the card surface; only its icon takes the hue). A status in a list is an icon and a word, not a badge. Running work stays quiet: color marks what failed or waits for the person. See [status](references/patterns/status.md).

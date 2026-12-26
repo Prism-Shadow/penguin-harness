@@ -22,6 +22,9 @@ const lines = [
   'export { useHighlightedCode } from "./hooks/use-highlighted-code"',
   'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
   'export { spring, type SpringPreset } from "./lib/spring"',
+  // One name for a color everywhere: a part's `color`, a chart's series, the color of a thing by its id.
+  'export { KIND_COLORS, kindColorOf, kindColorsOf, kindPaint, type KindColor } from "./lib/kind-color"',
+  'export { agentColorOf } from "./lib/agent-mascot"',
   'export { formatTokenCount } from "./lib/format"',
   // For an app that gives a page its new width in one step: the message box's row takes its words then.
   'export { fitPromptInputDetails } from "./lib/prompt-input-layout"',

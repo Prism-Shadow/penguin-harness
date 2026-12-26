@@ -459,9 +459,6 @@ const widthInEm = (text: string) => [...text].reduce((sum, c) => sum + (c > "\u2
 /** A provider's name as wide as this is never cut, and a longer one never cut shorter. */
 const WHOLE_PROVIDER = 7.5;
 
-/** A tag's Badge: what the Project chose is filled, what the price adds is outlined. */
-const tagVariant = (tag: ModelTag) => (tag.tone === "info" ? "secondary" : "outline");
-
 /** One line that can be chosen. */
 const Line = memo(function Line({
   id,
@@ -556,7 +553,13 @@ const Line = memo(function Line({
             </span>
           )}
           {spelled.map((tag) => (
-            <Badge key={tag.key} variant={tagVariant(tag)} className={cn(small)}>
+            // What the Project chose is in color, as in the model library.
+            <Badge
+              key={tag.key}
+              color={tag.tone === "info" ? "blue" : undefined}
+              variant={tag.tone === "info" ? undefined : "outline"}
+              className={cn(small)}
+            >
               {tag.label}
             </Badge>
           ))}

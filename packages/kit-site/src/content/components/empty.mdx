@@ -80,6 +80,12 @@ Use `variant="muted"` to set the empty state on a quiet background.
   previewClassName="h-96 p-0"
 />
 
+## Color
+
+Give the icon a `color` when the page is empty the first time somebody opens it. Use the color its things have later. This differs from shadcn/ui.
+
+<ComponentPreview name="empty-color" />
+
 ## Avatar
 
 Use the `EmptyMedia` component to display an avatar in the empty state.
@@ -154,6 +160,7 @@ Use the `EmptyMedia` component to display the media of the empty state such as a
 | Prop        | Type                  | Default   |
 | ----------- | --------------------- | --------- |
 | `variant`   | `"default" \| "icon"` | `default` |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - |
 | `className` | `string`              | -         |
 
 ```tsx

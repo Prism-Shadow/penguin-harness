@@ -30,7 +30,6 @@ import {
   ItemActions,
   ItemContent,
   ItemFooter,
-  ItemMedia,
   ItemTitle,
   MetaLine,
   MetaLineItem,
@@ -45,12 +44,12 @@ import {
   InfoIcon,
   MessageSquarePlusIcon,
   PlayIcon,
-  ServerIcon,
   SettingsIcon,
   UploadIcon,
   CopyIcon,
 } from "lucide-react";
 import {
+  MachineMedia,
   S,
   cardBodyClick,
   MENU_KEY,
@@ -458,9 +457,7 @@ export function MachineRow({
       getItems={menu}
       render={<Item data-machine={machine.id} onClick={cardBodyClick(onOpen)} />}
     >
-      <ItemMedia variant="icon">
-        <ServerIcon />
-      </ItemMedia>
+      <MachineMedia id={machine.local ? null : (machine.machineId ?? machine.id)} />
       <ItemContent className="min-w-40">
         <ItemTitle className="flex-wrap">
           <span className="break-all">{machineName(machine)}</span>

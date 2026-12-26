@@ -58,7 +58,7 @@ function OptionListItem({
         className={cn(
           "mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-4",
           icon === undefined &&
-            "border border-control-edge text-transparent group-data-disabled/option:border-border group-data-pressed/option:border-primary group-data-pressed/option:bg-primary group-data-pressed/option:text-primary-foreground [&>svg]:size-3",
+            "border border-control-edge text-transparent group-data-disabled/option:border-border group-data-pressed/option:border-control-on group-data-pressed/option:bg-control-on group-data-pressed/option:text-control-on-foreground [&>svg]:size-3",
           icon === undefined && (multiple ? "rounded-xs" : "rounded-full")
         )}
       >

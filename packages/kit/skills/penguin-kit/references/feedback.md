@@ -93,6 +93,10 @@ Progress
     └── ProgressIndicator
 ```
 
+### Color
+
+Several bars in one list can each have the `color` of what they count. A bar that stands alone keeps the color of a control that is on. This differs from shadcn/ui.
+
 ## Usage Bar
 
 One stacked bar that shows how a total splits into its parts.

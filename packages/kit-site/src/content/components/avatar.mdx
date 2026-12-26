@@ -124,6 +124,12 @@ An `AvatarFallback` with no children draws the default: a person glyph at half t
 
 <ComponentPreview name="avatar-fallback" />
 
+## Color
+
+Give the default glyph a `color` where teams or people without a picture stand together. `kindColorOf(id)` keeps it the same everywhere. This differs from shadcn/ui.
+
+<ComponentPreview name="avatar-color" />
+
 ## Agent Avatar
 
 `AgentAvatar` uses a rounded square to distinguish an Agent from a person. Pass a stable `id` and an optional image URL in `src`. A missing or failed image shows a penguin whose color and outfit follow the id through renames.
@@ -164,6 +170,7 @@ Shows when the image fails to load. Takes every Base UI Avatar Fallback prop.
 | Prop        | Type                    | Default    | Description                                             |
 | ----------- | ----------------------- | ---------- | ------------------------------------------------------- |
 | `kind`      | `"person" \| "group"`   | `"person"` | The default glyph, drawn when there are no children.    |
+| `color`     | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | -          | A pale ground of this color, with the glyph in a deep tone of it. |
 | `children`  | `ReactNode`             | -          | Replaces the default glyph, such as an icon.            |
 | `className` | `string`                | -          |                                                         |
 

@@ -22,6 +22,8 @@ import {
   AlertTitle,
   Button,
   AgentAvatar,
+  agentColorOf,
+  kindColorOf,
   Card,
   CardContent,
   DatePicker,
@@ -332,9 +334,8 @@ function UsageOverview() {
       name: modelLabel({ provider, modelId }),
     }));
 
-  // One list for the chart and for the ranking, most first by what is counted. A named entity's
-  // colour slot comes from the Project-wide lists (never filtered), so a filter that removes one
-  // leaves every other one's colour where it was.
+  // One list for the chart and for the ranking, most first by what is counted. An Agent has the colour
+  // of its penguin and a model the one of its name, unless two of them would then look the same.
   const entries = (
     split === "model"
       ? modelSeries.map((s) => ({
@@ -355,6 +356,7 @@ function UsageOverview() {
   const slots = entitySlots(
     entries.slice(0, MAX_NAMED_SERIES).map((e) => e.key),
     split === "model" ? (data?.models ?? []).map(refKey) : (data?.agentIds ?? []),
+    split === "model" ? kindColorOf : agentColorOf,
   );
   const entities: EntityCounts[] = entries.map((e, i) => ({
     label: e.label,

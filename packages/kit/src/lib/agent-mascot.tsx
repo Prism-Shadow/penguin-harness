@@ -1,3 +1,5 @@
+import { idHash, type KindColor } from "./kind-color"
+
 /**
  * The Agent drawing. The palette and accessory order and the FNV-1a split match the
  * original Agent avatars, so an Agent retains its colour and outfit across surfaces and renames.
@@ -21,13 +23,19 @@ const PALETTE = [
 const ACCESSORIES = ["none", "scarf", "beanie", "cap", "headphones", "sprout", "bow", "glasses"] as const
 type AgentAccessory = (typeof ACCESSORIES)[number]
 
+/** The color for kinds nearest to each coat; green goes with teal, as two charted Agents may stand side by side. */
+const COAT_COLORS: readonly KindColor[] = [
+  "orange", "orange", "olive", "olive", "teal", "teal", "teal", "blue", "blue", "violet", "pink", "pink",
+]
+
+const coatOf = (hash: number) => Math.round((hash % 360) / 30) % PALETTE.length
+
+/** The color of an Agent in a chart or on a tag: its penguin's. */
+export const agentColorOf = (id: string): KindColor => COAT_COLORS[coatOf(idHash(id))]
+
 function appearance(id: string) {
-  let hash = 2166136261
-  for (let i = 0; i < id.length; i++) {
-    hash = Math.imul(hash ^ id.charCodeAt(i), 16777619)
-  }
-  hash >>>= 0
-  const slot = Math.round((hash % 360) / 30) % PALETTE.length
+  const hash = idHash(id)
+  const slot = coatOf(hash)
   const [tile, coat, face, mark, blush] = PALETTE[slot]
   const accent = PALETTE[(slot + PALETTE.length / 2) % PALETTE.length][1]
   const accessory = ACCESSORIES[Math.floor(hash / 360) % ACCESSORIES.length]

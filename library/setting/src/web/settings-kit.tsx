@@ -83,6 +83,7 @@ import {
   ItemNext,
   ItemTitle,
   KeepRoom,
+  type KindColor,
   Progress,
   ProgressLabel,
   Section,
@@ -1398,10 +1399,12 @@ export type RowIcon = KubaiIconComponent;
  */
 export function RowMedia({
   icon,
+  color,
   tile,
   media,
 }: {
   icon?: RowIcon | undefined;
+  color?: KindColor | undefined;
   /** What stands in the soft tile where it is no line icon: the dot of a state. */
   tile?: ReactNode;
   media?: ReactNode;
@@ -1413,7 +1416,11 @@ export function RowMedia({
       </ItemMedia>
     );
   if (icon === undefined && !shown(tile)) return null;
-  return <ItemMedia variant="icon">{icon ? <ControlIcon icon={icon} /> : tile}</ItemMedia>;
+  return (
+    <ItemMedia variant="icon" color={color}>
+      {icon ? <ControlIcon icon={icon} /> : tile}
+    </ItemMedia>
+  );
 }
 
 /**
@@ -1694,6 +1701,7 @@ export function SettingsSelectRow<T extends string>({
  */
 export function SettingsLinkRow({
   icon,
+  color,
   label,
   to,
   value,
@@ -1705,6 +1713,8 @@ export function SettingsLinkRow({
   ariaLabel,
 }: {
   icon?: RowIcon;
+  /** The kind of thing it leads to, where the rows of a page are of several. */
+  color?: KindColor;
   label: ReactNode;
   to: string;
   value?: ReactNode;
@@ -1725,7 +1735,7 @@ export function SettingsLinkRow({
       data-settings-anchor={anchor}
       className="group/link scroll-mt-6 text-start"
     >
-      <RowMedia icon={icon} media={media} />
+      <RowMedia icon={icon} color={color} media={media} />
       <ItemContent>
         <ItemTitle className="font-normal">
           <span className="min-w-0 text-pretty">{label}</span>

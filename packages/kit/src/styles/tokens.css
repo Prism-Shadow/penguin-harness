@@ -102,6 +102,8 @@
   --font-mono: var(--font-mono);
 
   --color-control-thumb: var(--control-thumb);
+  --color-control-on: var(--control-on);
+  --color-control-on-foreground: var(--control-on-foreground);
   --color-picker-handle: var(--picker-handle);
   --color-lightbox-scrim: var(--lightbox-scrim);
   --color-lightbox-ink: var(--lightbox-ink);
@@ -523,6 +525,9 @@
 @layer components {
 :root {
   --control-thumb: oklch(1 0 0);
+  /* What lies on a control that is on (a knob, a check, a dot): white, or black where the fill is so
+     light that white falls under 3:1. Read from the fill, so it holds for any accent. */
+  --control-on-foreground: oklch(from var(--control-on) clamp(0.16, (0.65 - l) * 1000, 1) 0 h);
   --picker-handle: oklch(1 0 0);
   --picker-handle-shadow: oklch(0 0 0 / 0.3);
   --picker-hue-gradient: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
@@ -592,6 +597,10 @@
      lightest alpha that keeps 3:1 against white, the card and muted (WCAG 1.4.11; light 3.14/3.14/
      3.10, dark at /0.35 3.14/3.23/3.14), since nothing else identifies those controls. */
   --control-edge: oklch(0 0 0 / 0.43);
+  /* A control that is on, and how far a slider or a progress bar is. A theme's or a person's own
+     accent takes its place (theme-pack.css). Deeper than the focus ring, which has a gap besides. */
+  --control-on-l: 0.55;
+  --control-on: oklch(var(--control-on-l) 0.2 260);
   --ring: oklch(0.6 0.14 248);
   /* The 1px edge every elevated surface keeps (Windows: "stroke width 1" at every elevation).
      --edge on overlays and cards (foreground/10 in light, colorNeutralStrokeAlpha white 10% in
@@ -644,6 +653,15 @@
   --kind-5: oklch(0.505 0.104 101);
   --kind-6: oklch(0.66 0.21 340);
   --kind-7: oklch(0.6 0.17 141);
+  /* A part in one of them (`color`): how much of the hue its pale ground takes, and the lightness and
+     the share of the chroma of the words and of the marks on it. One recipe for all seven: words keep
+     4.5:1 and marks 3:1 on a page, a card, a tile, a popup, a muted fill and the sidebar of every
+     built-in theme (packages/theme-pack/test/contrast.test.ts). */
+  --tint-share: 14%;
+  --tint-word: 0.42;
+  --tint-word-chroma: 0.8;
+  --tint-mark: 0.52;
+  --tint-mark-chroma: 0.9;
 
   /* The sidebar is part of the window chrome: one plane with the title bar. */
   --sidebar: var(--chrome);
@@ -735,6 +753,7 @@
   --input: oklch(1 0 0 / 0.15);
   --input-fill: var(--input);
   --control-edge: oklch(1 0 0 / 0.35);
+  --control-on-l: 0.62;
   --ring: oklch(0.7 0.13 248);
   --edge: oklch(1 0 0 / 0.1);
   --edge-soft: oklch(1 0 0 / 0.07);
@@ -766,6 +785,11 @@
   --kind-5: oklch(0.697 0.14 97);
   --kind-6: oklch(0.69 0.2 350);
   --kind-7: oklch(0.695 0.17 147);
+  --tint-share: 22%;
+  --tint-word: 0.88;
+  --tint-word-chroma: 0.55;
+  --tint-mark: 0.78;
+  --tint-mark-chroma: 0.9;
 
   --sidebar: var(--chrome);
   --sidebar-accent: oklch(1 0 0 / 0.1);

@@ -52,6 +52,26 @@ Use `variant="success"`, `"warning"`, `"info"` or `"destructive"` for a status i
 
 <ComponentPreview name="badge-colors" />
 
+## Color
+
+`color` tells kinds apart: a category, a source, a type. It takes the place of `variant` and says nothing about how something went. This differs from shadcn/ui.
+
+<ComponentPreview name="badge-color" />
+
+Let `kindColorsOf` choose. A thing then has the same color in a list, on a tag and in a chart, and up to four that stand together never share one. For one thing alone there is `kindColorOf(id, own)`, where `own` is what a person chose.
+
+```tsx
+import { Badge, kindColorsOf } from "@prismshadow/penguin-kit"
+
+const colors = kindColorsOf(["Design", "Events", "Travel"])
+
+export const Kind = ({ name }: { name: string }) => <Badge color={colors.get(name)}>{name}</Badge>
+```
+
+<ComponentPreview name="badge-color-of" />
+
+Keep to three or four colors in one view. Beside a status use `blue`, `teal`, `violet` or `pink`: the others can read as a warning or a success.
+
 ## Count, dot and label
 
 Show a count, a dot or a label such as "Beta". Cap counts at `99+`, and make a dot from an empty badge with `size-2 rounded-full p-0`. Put the count in the button's `aria-label` and hide the badge with `aria-hidden`.
@@ -70,11 +90,12 @@ Show a count, a dot or a label such as "Beta". Cap counts at `99+`, and make a d
 
 ### Badge
 
-`variant` picks the treatment: `success`, `warning`, `info` and `destructive` are for status; pass `render` to make the badge a link.
+`variant` picks the treatment: `success`, `warning`, `info` and `destructive` are for status, `color` for kinds; pass `render` to make the badge a link.
 
 | Prop        | Type                                                                          | Default     |
 | ----------- | ----------------------------------------------------------------------------- | ----------- |
 | `variant`   | `"default" \| "secondary" \| "destructive" \| "success" \| "warning" \| "info" \| "outline" \| "ghost" \| "link"` | `"default"` |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - |
 | `size` | `"sm" \| "default" \| "lg"` | `"default"` |
 | `shape` | `"default" \| "circle"` | `"default"` |
 | `className` | `string`                                                                      | -           |

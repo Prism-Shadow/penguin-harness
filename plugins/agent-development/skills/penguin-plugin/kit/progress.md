@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Progress`, `ProgressTrack`, `ProgressIn
 
 ## Props
 
-- **Progress** `aria-valuetext?: string`, `format?: NumberFormatOptions`, `getAriaValueText?: (formattedValue: string, value: number | null) => string`, `locale?: Locale | readonly (string | Locale)[] | string`, `max?: number`, `min?: number`, `value: number`, `variant?: "default" | "destructive" | "success" | "warning"`
+- **Progress** `aria-valuetext?: string`, `value: number`, `max?: number`, `min?: number`, `format?: NumberFormatOptions`, `locale?: Locale | readonly (string | Locale)[] | string`, `getAriaValueText?: (formattedValue: string, value: number | null) => string`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `variant?: "default" | "destructive" | "success" | "warning"`
 
 ## Usage
 
@@ -45,22 +45,25 @@ Progress
     └── ProgressIndicator
 ```
 
+## Color
+
+Several bars in one list can each have the `color` of what they count. A bar that stands alone keeps the color of a control that is on. This differs from shadcn/ui.
+
 ## A whole example
 
 ```tsx
-import { Progress, ProgressLabel } from "@prismshadow/penguin-kit"
+import { Progress, ProgressLabel, ProgressValue } from "@prismshadow/penguin-kit"
 
-export function ProgressVariant() {
+export function ProgressColor() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-5">
-      <Progress value={100} variant="success">
-        <ProgressLabel>Backup, finished</ProgressLabel>
+      <Progress value={62} color="violet">
+        <ProgressLabel>Design</ProgressLabel>
+        <ProgressValue />
       </Progress>
-      <Progress value={86} variant="warning">
-        <ProgressLabel>Disk, nearly full</ProgressLabel>
-      </Progress>
-      <Progress value={98} variant="destructive">
-        <ProgressLabel>Queue, too full</ProgressLabel>
+      <Progress value={38} color="teal">
+        <ProgressLabel>Travel</ProgressLabel>
+        <ProgressValue />
       </Progress>
     </div>
   )

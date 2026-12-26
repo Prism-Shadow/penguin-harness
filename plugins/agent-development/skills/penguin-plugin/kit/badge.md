@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `Badge`, `badgeVariants`.
 
 ## Props
 
-- **Badge** `variant?`, `size?: "default" | "lg" | "sm"`, `shape?: "circle" | "default"`
+- **Badge** `variant?`, `size?: "default" | "lg" | "sm"`, `shape?: "circle" | "default"`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`
 
 ## Usage
 
@@ -17,6 +17,22 @@ import { Badge } from "@prismshadow/penguin-kit"
 ```tsx
 <Badge variant="secondary">Badge</Badge>
 ```
+
+## Color
+
+`color` tells kinds apart: a category, a source, a type. It takes the place of `variant` and says nothing about how something went. This differs from shadcn/ui.
+
+Let `kindColorsOf` choose. A thing then has the same color in a list, on a tag and in a chart, and up to four that stand together never share one. For one thing alone there is `kindColorOf(id, own)`, where `own` is what a person chose.
+
+```tsx
+import { Badge, kindColorsOf } from "@prismshadow/penguin-kit"
+
+const colors = kindColorsOf(["Design", "Events", "Travel"])
+
+export const Kind = ({ name }: { name: string }) => <Badge color={colors.get(name)}>{name}</Badge>
+```
+
+Keep to three or four colors in one view. Beside a status use `blue`, `teal`, `violet` or `pink`: the others can read as a warning or a success.
 
 ## Size
 

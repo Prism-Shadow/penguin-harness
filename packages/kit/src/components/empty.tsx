@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import type { Colored } from "../lib/kind-color"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
@@ -40,15 +41,18 @@ const emptyMediaVariants = cva(
   }
 )
 
+/** The icon over the title. `color` puts it on a pale tile of that color. */
 function EmptyMedia({
   className,
-  variant = "default",
+  color,
+  variant = color ? "icon" : "default",
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof emptyMediaVariants>) {
+}: Colored<React.ComponentProps<"div">> & VariantProps<typeof emptyMediaVariants>) {
   return (
     <div
       data-slot="empty-icon"
       data-variant={variant}
+      data-color={color}
       className={cn(emptyMediaVariants({ variant, className }))}
       {...props}
     />

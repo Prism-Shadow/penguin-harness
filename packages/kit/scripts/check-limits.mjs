@@ -53,20 +53,22 @@ function budget(label, actual, limit) {
 // 420 more of styles for the variants of the last screens made by hand (kit/last-variants, 12-25), whose
 // classes left the screens: 650 in and 100 to spare for the screens' own finds, 330 out again where recipes said
 // the same twice.
+// 400 of JavaScript and 400 of styles for the parts' `color`, the colors a thing gets from its id and the color
+// of a control that is on (kit/component-colours, 12-26).
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  276_900,
+  277_300,
 );
-budget("Kit CSS (gzip)", size(css), 79_430);
+budget("Kit CSS (gzip)", size(css), 79_830);
 // No page loads the declarations: our own type check does, and an Agent that writes a page reads the
 // same declarations in one file (build-workbench.mjs). 331,330 in use since lean-types.mjs leaves out
 // what says nothing to a reader (369,447 before), and 5 %. 2,300 more for the names and the one line
-// each of those variants has.
+// each of those variants has. 2,700 more for `color` on seven parts and the five names behind it (12-26).
 const themes = declarations.filter((f) => /^(?:themes|fonts)[\\/]/.test(f));
 const bytes = (files) =>
   files.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0);
-budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 351_500);
+budget("Kit declarations", bytes(declarations.filter((f) => !themes.includes(f))), 354_200);
 // The themes' code (`/boot`, `/themes`, `/credits`) is no part of the index: only the app's own shell
 // and its Appearance page import it, and no Agent's page gets it. 43,946 in use, and 5 %.
 budget("The themes' declarations", bytes(themes), 46_143);

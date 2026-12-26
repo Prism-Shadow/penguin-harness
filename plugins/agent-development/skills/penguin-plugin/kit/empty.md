@@ -7,7 +7,7 @@ Import from `@prismshadow/penguin-kit`: `Empty`, `EmptyHeader`, `EmptyTitle`, `E
 ## Props
 
 - **Empty** `variant?: "default" | "muted" | "outline"`
-- **EmptyMedia** `variant?: "default" | "icon"`
+- **EmptyMedia** `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `variant?: "default" | "icon"`
 
 ## Usage
 
@@ -55,6 +55,10 @@ Empty
 │   └── EmptyDescription
 └── EmptyContent
 ```
+
+## Color
+
+Give the icon a `color` when the page is empty the first time somebody opens it. Use the color its things have later. This differs from shadcn/ui.
 
 ## A whole example
 

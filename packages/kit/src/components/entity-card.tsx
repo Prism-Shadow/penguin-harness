@@ -2,6 +2,7 @@ import type * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import type { Colored } from "../lib/kind-color"
 import { textOf, truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
@@ -48,16 +49,18 @@ const entityCardMediaVariants = cva("pk-entity-card-media flex shrink-0 items-ce
   defaultVariants: { variant: "icon" },
 })
 
-/** The lead: an icon tile, or with `variant="image"` a picture (on top of a vertical card). */
+/** The lead: an icon tile, in a `color` where that tells kinds apart, or with `variant="image"` a picture (on top of a vertical card). */
 function EntityCardMedia({
   className,
   variant = "icon",
+  color,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof entityCardMediaVariants>) {
+}: Colored<React.ComponentProps<"div">> & VariantProps<typeof entityCardMediaVariants>) {
   return (
     <div
       data-slot="entity-card-media"
       data-variant={variant}
+      data-color={color}
       className={cn(entityCardMediaVariants({ variant }), className)}
       {...props}
     />

@@ -14,8 +14,7 @@
  */
 import type { ReactNode } from "react";
 import { AppIcon, Button, DestinationGrid } from "@prismshadow/penguin-kit";
-import { ServerIcon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { MachineTile, S } from "@prismshadow/penguin-web/internal";
 
 import { FolderCard, ICON_PX, PANEL_COLUMNS, TilePlaceholder } from "./app-tile";
 import { gridAppOf, type GridApp } from "./arrangement";
@@ -52,7 +51,7 @@ function MachineSection({
       className="flex flex-col gap-2"
     >
       <h3 className="flex min-w-0 items-center gap-1.5 px-4 text-xs font-medium text-muted-foreground">
-        <ServerIcon aria-hidden className="size-3.5 shrink-0" />
+        <MachineTile id={machine.machineId} />
         <span className="truncate">{machine.label}</span>
       </h3>
       {line !== null && (

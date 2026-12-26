@@ -2,24 +2,28 @@
 
 import type * as React from "react"
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress"
+import type { Colored } from "../lib/kind-color"
 import { cn } from "../lib/utils"
 
 /**
  * How far something got. `variant` colors the bar when the share itself is the news: `success` for
  * done, `warning` for nearly full, `destructive` for too full. Say so in words beside it too.
+ * `color` says whose bar it is, where several stand together.
  */
 function Progress({
   className,
   children,
   value,
   variant = "default",
+  color,
   ...props
-}: ProgressPrimitive.Root.Props & { variant?: "default" | "success" | "warning" | "destructive" }) {
+}: Colored<ProgressPrimitive.Root.Props> & { variant?: "default" | "success" | "warning" | "destructive" }) {
   return (
     <ProgressPrimitive.Root
       value={value}
       data-slot="progress"
       data-variant={variant}
+      data-color={color}
       className={cn("pk-progress-root group/progress flex flex-wrap gap-3", className)}
       {...props}
     >

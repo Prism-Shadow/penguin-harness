@@ -46,6 +46,10 @@
  *   and the secondary text at 4.5:1 and a mark at 3:1 over a black and over a white picture, and
  *   that the picture shows through.
  *
+ * - the kit's colours for kinds and its colour of a control that is on, as tokens.css and
+ *   theme-pack.css give them: words on a colour's pale ground at 4.5:1 and marks at 3:1, and a
+ *   control where it stands at 3:1 with its tick at 3:1, for the packs' accents and every preset.
+ *
  * `fg-subtle` has no floor in light — placeholder and disabled ink, which WCAG exempts, and
  * Primer's is the app's — and holds 4.5:1 in dark, where timestamps and meta text read from it.
  *
@@ -1115,6 +1119,125 @@ describe("the accent's tint under the person's own words", () => {
             );
           }
         }
+        expect(failures, `\n${failures.join("\n")}\n`).toEqual([]);
+      });
+    }
+  }
+});
+
+/** CSS of the kit by its variables: what `:root` and `.dark` say in tokens.css. */
+const KIT_TOKENS = (() => {
+  const css = kitStyle("tokens.css");
+  const dark = css.indexOf("\n.dark {");
+  const read = (text: string) =>
+    new Map([...text.matchAll(/^\s*(--[\w-]+):\s*([^;]+);/gm)].map((m) => [m[1]!, m[2]!]));
+  const light = read(css.slice(0, dark));
+  return { light, dark: new Map([...light, ...read(css.slice(dark))]) } as const;
+})();
+const kitNumber = (mode: ThemeModeName, name: string) =>
+  Number.parseFloat(KIT_TOKENS[mode].get(name)!);
+/** A colour written `oklch(L C H)`. */
+type Lch = readonly [number, number, number];
+const lchOf = (value: string) =>
+  /^oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(value)!.slice(1).map(Number) as unknown as Lch;
+const paint = ([l, c, h]: Lch, a = 1): Rgba => ({ ...parseColor(`oklch(${l} ${c} ${h})`)!, a });
+
+/** A colour as `oklch(L C H)`. */
+function oklchOf({ r, g, b }: Rgba): Lch {
+  const [R, G, B] = [r, g, b].map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    Math.hypot(x, y),
+    (Math.atan2(y, x) * 180) / Math.PI,
+  ];
+}
+
+describe("the kit's colours for kinds, and a control that is on", () => {
+  const GROUNDS = [
+    "--ui-shell-main-bg",
+    "--ui-surface",
+    "--ui-surface-muted",
+    "--ui-overlay",
+    "--ui-shell-field",
+  ] as const;
+  const kinds = (mode: ThemeModeName) =>
+    Array.from({ length: 7 }, (_, i) => lchOf(KIT_TOKENS[mode].get(`--kind-${i + 1}`)!));
+
+  for (const id of THEME_IDS) {
+    const theme = themeAnalysis(id)!;
+    for (const mode of THEME_MODES) {
+      const resolverFor =
+        (accent: string | null): Resolve =>
+        (name) => {
+          const preset = accent === null ? null : (theme.accents.get(accent) ?? null);
+          const value = resolveThemeValue(name, mode, theme, baseTheme, preset);
+          return (value === null ? null : parseColor(value)) ?? `${name} is not a colour`;
+        };
+      const grounds = GROUNDS.map(
+        (name) => [name, opaqueBackground(name, mode, resolverFor(null)) as Rgba] as const,
+      );
+      // The ground of the App Center's tiles, `--tile` in tokens.css: a step lighter than a card.
+      const [cardL, cardC, cardH] = oklchOf(
+        opaqueBackground("--ui-surface", mode, resolverFor(null)) as Rgba,
+      );
+      const tile = paint([Math.min(1, cardL + 0.08), cardC * Math.min(1, 2 - 2 * cardL), cardH]);
+
+      it(`${id} ${mode}: words on a colour's pale ground clear 4.5:1 and marks 3:1, on every surface`, () => {
+        const share = kitNumber(mode, "--tint-share") / 100;
+        const failures = kinds(mode).flatMap(([l, c, h], i) =>
+          [...grounds, ["--tile", tile] as const].flatMap(([name, ground]) => {
+            const tint = composite(paint([l, c, h], share), ground);
+            return (
+              [
+                ["word", 4.5],
+                ["mark", 3],
+              ] as const
+            ).flatMap(([what, min]) => {
+              const ink = paint([
+                kitNumber(mode, `--tint-${what}`),
+                c * kitNumber(mode, `--tint-${what}-chroma`),
+                h,
+              ]);
+              const ratio = contrastRatio(ink, tint);
+              return ratio >= min
+                ? []
+                : [`${what} of --kind-${i + 1} on ${name}: ${ratio.toFixed(2)}:1`];
+            });
+          }),
+        );
+        expect(failures, `\n${failures.join("\n")}\n`).toEqual([]);
+      });
+
+      it(`${id} ${mode}: a control that is on clears 3:1 where it stands, and its tick on it`, () => {
+        const failures = [null, ...THEME_ACCENT_PRESETS[id]].flatMap((accent) => {
+          const own = resolverFor(accent)("--ui-accent") as Rgba;
+          const [lightness, chroma] = oklchOf(own);
+          // The two greys theme-pack.css names are a pick, so they are worn as they are.
+          const picked = accent === "slate" || accent === "ink";
+          const l = kitNumber(mode, "--control-on-l");
+          const worn = chroma > 0.05 || picked ? own : paint([l, 0.2, 260]);
+          const tick = (worn === own ? lightness : l) >= 0.65 ? paint([0.16, 0, 0]) : WHITE;
+          const said = accent ?? "own accent";
+          return [
+            ...(contrastRatio(tick, worn) >= 3
+              ? []
+              : [`${said}: tick ${contrastRatio(tick, worn).toFixed(2)}:1`]),
+            ...grounds
+              .filter(([name]) => name !== "--ui-shell-field")
+              // A picked accent is held to the page and the card, as ACCENT_PAIRS holds it above.
+              .filter(([name]) => accent === null || name !== "--ui-surface-muted")
+              .filter(([, ground]) => contrastRatio(worn, ground) < 3)
+              .map(([n, ground]) => `${said} on ${n}: ${contrastRatio(worn, ground).toFixed(2)}:1`),
+          ];
+        });
         expect(failures, `\n${failures.join("\n")}\n`).toEqual([]);
       });
     }

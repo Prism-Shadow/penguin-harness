@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { kindPaint } from "../lib/kind-color"
 import { cn } from "../lib/utils"
 import * as RechartsPrimitive from "recharts"
 import type { TooltipValueType } from "recharts"
@@ -101,7 +102,7 @@ ${colorConfig
     const color =
       itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
       itemConfig.color
-    return color ? `  --color-${key}: ${color};` : null
+    return color ? `  --color-${key}: ${kindPaint(color)};` : null
   })
   .join("\n")}
 }
@@ -520,7 +521,7 @@ function ChartSwatch({
   style,
   ...props
 }: Omit<React.ComponentProps<"span">, "color"> & {
-  /** Any CSS color; `var(--kind-1)` … `var(--kind-7)` for kinds. */
+  /** A color for kinds by name (`"violet"`), or any CSS color. */
   color: string
   shape?: "square" | "dash"
 }) {
@@ -535,7 +536,7 @@ function ChartSwatch({
         shape === "dash" ? "items-center gap-1" : "h-2 w-2 rounded-[calc(var(--radius-xs)/2)] bg-current",
         className
       )}
-      style={{ color, ...style }}
+      style={{ color: kindPaint(color), ...style }}
       {...props}
     >
       {shape === "dash" && (
@@ -584,7 +585,7 @@ interface ChartKeyItem {
   /** Stable across renders; names the entry to `activeKey` and the callbacks. */
   key: string
   label: React.ReactNode
-  /** Any CSS color; `var(--kind-1)` … `var(--kind-7)` for kinds. */
+  /** A color for kinds by name (`"violet"`), or any CSS color. */
   color: string
   /** `dash` for a dashed line. */
   shape?: "square" | "dash"

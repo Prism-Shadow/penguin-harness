@@ -19,6 +19,7 @@ import {
   SettingsHeroMedia,
   SettingsHeroTitle,
   AgentAvatar,
+  type KindColor,
 } from "@prismshadow/penguin-kit";
 import {
   AlarmClockIcon,
@@ -179,8 +180,19 @@ export function AgentHome({
   ) : (
     coming
   );
-  const row = (tab: string, icon: RowIcon, label: string, value?: ReactNode) => (
-    <SettingsLinkRow chevron icon={icon} label={label} value={value} to={partPath(tab)} />
+  /**
+   * The rows in four kinds, a color each: what it is told and how it runs, what it can use, what it
+   * keeps, and what starts it besides a chat.
+   */
+  const row = (tab: string, color: KindColor, icon: RowIcon, label: string, value?: ReactNode) => (
+    <SettingsLinkRow
+      chevron
+      icon={icon}
+      color={color}
+      label={label}
+      value={value}
+      to={partPath(tab)}
+    />
   );
 
   return (
@@ -227,6 +239,7 @@ export function AgentHome({
       <SettingsCard>
         {row(
           "prompt",
+          "blue",
           FileTextIcon,
           S.agent.tabPrompt,
           <ByRoom
@@ -236,13 +249,15 @@ export function AgentHome({
         )}
         {row(
           "tools",
+          "violet",
           WrenchIcon,
           S.agent.tabTools,
           <Facts text={T.toolsHint(config.toolsBuiltin.length, config.mcpServers.length)} />,
         )}
-        {row("plugins", BlocksIcon, S.agent.tabPlugins, plugins)}
+        {row("plugins", "violet", BlocksIcon, S.agent.tabPlugins, plugins)}
         {row(
           "runtime",
+          "blue",
           GaugeIcon,
           S.agent.tabRuntime,
           <ByRoom
@@ -254,24 +269,28 @@ export function AgentHome({
       <SettingsCard>
         {row(
           "memory",
+          "pink",
           BrainIcon,
           S.agent.tabMemory,
           config.memory.enabled ? (summary ? T.memoryHint(summary.memoryCount) : coming) : T.off,
         )}
         {row(
           "vault",
+          "pink",
           KeyRoundIcon,
           S.agent.tabVault,
           summary ? T.keysHint(summary.vaultKeyCount) : coming,
         )}
         {row(
           "schedules",
+          "teal",
           AlarmClockIcon,
           S.agent.tabSchedules,
           summary ? T.schedulesHint(summary.scheduleCount) : coming,
         )}
         {row(
           "api",
+          "teal",
           CodeIcon,
           S.agent.tabApi,
           summary ? (summary.apiEnabled ? T.on : T.off) : coming,
