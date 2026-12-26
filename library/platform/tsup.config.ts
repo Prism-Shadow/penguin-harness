@@ -8,6 +8,7 @@ export default defineConfig({
     "src/scheduler.ts",
     "src/preview-token.ts",
     "src/agent-env.ts",
+    "src/app-initializers.ts",
   ],
   format: ["esm"],
   target: "node24",

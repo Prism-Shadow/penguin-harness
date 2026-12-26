@@ -50,7 +50,7 @@ import type {
   ScheduleNotification,
   ScheduleStatus,
 } from "@prismshadow/penguin-library-session/schedules";
-import { Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Interface, Opaque, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { Channels, Clock, Paths } from "@prismshadow/penguin-library-http/host-ports";
@@ -61,6 +61,7 @@ import type {
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { AppInitializerFn } from "./app-initializers.js";
 
 // The display status of a registered task lives in the session library (schedules restack);
 // this re-export keeps the server's own import paths stable.
@@ -151,7 +152,11 @@ export interface ScheduleEntryView {
   queued: boolean;
 }
 
-@Component()
+@Component({
+  contributes: {
+    "AppInitializersModule.ready": [{ id: "schedules.start" }],
+  },
+})
 export class Scheduler implements Scheduling {
   private intervalMs: number = TICK_INTERVAL_MS;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -182,11 +187,22 @@ export class Scheduler implements Scheduling {
   @Use() private readonly clock!: Clock;
   /** Who a scheduled run acts for: the schedule's creator. Absent where a test wires the scheduler by hand. */
   @Use() private readonly drivers?: SessionDrivers;
+  @Bind("schedules.start") startSchedule!: AppInitializerFn;
   private now(): number {
     return this.clock.now().getTime();
   }
 
   setup({ effect }: ClassCtx): void {
+    // Startup: startup reconciliation (missed, don't backfill) + periodic scan, contributed to
+    // `AppInitializersModule.ready` — the boot runs it once the whole tree is up. Not on
+    // the boot path: a pass can fire a missed slot, and a fire can reach the network (a
+    // model's credential refresh) before it is queued — the port is announced and local
+    // pages are served without waiting on it.
+    this.startSchedule = () => {
+      void this.start().catch((err: unknown) => {
+        this.errors.record({ source: "process", err, code: "scheduler_start_failed" });
+      });
+    };
     // Only active while this App is; the successor's start() reconciles missed fires.
     effect(() => this.stop());
   }

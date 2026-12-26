@@ -12,7 +12,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
-import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
+import type { ModuleTree, ModuleClass, ModuleCtx } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
 import { HmrHost } from "@prismshadow/penguin-hmr";
 import {
@@ -506,6 +506,7 @@ export function replacementsFor(
       {
         orgService: o.orgService,
         orgScheduler: { start: async () => {}, stop: () => {} },
+        startScheduler: () => undefined,
       },
     ]);
   }
@@ -528,6 +529,9 @@ export function replacementsFor(
     const history = wired?.history;
     // Closed with the App, as the module's own generation closes it (test cleanup).
     if (wired !== null && root !== undefined) replacedHistorySyncs.set(root, wired.sync);
+    // The supplied instance stands in for the module's own: bind the same fire-and-forget
+    // reconnect callback (`machines.reconnect`) that `MachinesModule` contributes to
+    // `AppInitializersModule.ready`.
     out.push([
       MachinesModule,
       {
@@ -535,6 +539,9 @@ export function replacementsFor(
         routes: machinesRoutes({ machines, access: accessDouble(), events }),
         serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
         sessionForward: machineSessionForward(machines, { sockets, events, history }),
+        reconnect: () => {
+          void machines.start().catch(() => {});
+        },
       },
     ]);
   }

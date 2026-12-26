@@ -71,6 +71,7 @@ import type { SessionManager } from "@prismshadow/penguin-library-platform/sessi
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
+import type { AppInitializers } from "@prismshadow/penguin-library-platform/app-initializers";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import ifaceTable from "../ifaces.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
@@ -703,6 +704,16 @@ async function createInner(
     business = tree;
     terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
   }
+  // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
+  // module contributed its callbacks to `AppInitializersModule.init` / `ready`; the boot runs
+  // them here — after the plugins mounted, so a plugin's initializers are included, and a late
+  // plugin that fails the boot does so before any initializer has started anything.
+  // A failing pass is logged and left to its own callback; the boot itself is done.
+  const appInitializers: AppInitializers | null =
+    business === null
+      ? null
+      : tree.api<AppInitializers>("AppInitializersModule", "appInitializers");
+  await appInitializers?.run();
   // Said in the three places someone looks: the log, the error record an admin sees in every
   // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
   // row on the installed-plugins page. One record per plugin: the code carries the specifier,
