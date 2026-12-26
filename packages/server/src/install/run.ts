@@ -14,7 +14,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Hono } from "hono";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
-import { fetchableAddress } from "@prismshadow/penguin-library-plugin/registry-fetch";
+import { AddressError, fetchableAddress } from "@prismshadow/penguin-library-plugin/registry-fetch";
 import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
 import type { ReassemblyChange } from "../hmr/capabilities.js";
 import type { AppPluginsRoot } from "../hmr/platform.js";
@@ -30,6 +30,8 @@ const CORE_DB_PKG = "@prismshadow/penguin-library-db";
 const ONBOARDING_PKG = "@penguinharness/onboarding";
 const INSTALLED_MARKER = "installed-manifest.json";
 const HOST_PKG = "@prismshadow/penguin-server";
+const BOOTSTRAP_RETRY_DELAYS_MS = [250, 750] as const;
+const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
 
 export interface OnboardingStatus {
   phase: "installing" | "error" | "booting" | "ready";
@@ -220,6 +222,37 @@ function destFor(installDir: string, appPluginsDir: string, pkg: ReleasePackage)
   return pkgDirAt(path.join(installDir, "packages"), pkg.name);
 }
 
+async function fetchBootstrapPackage(
+  pkg: ReleasePackage,
+  destDir: string,
+  opts: Parameters<typeof fetchAndExtractPackage>[2],
+): Promise<void> {
+  const maxAttempts = BOOTSTRAP_RETRY_DELAYS_MS.length + 1;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await fetchAndExtractPackage(pkg, destDir, opts);
+      return;
+    } catch (err) {
+      const transient =
+        err instanceof AddressError &&
+        err.status !== null &&
+        TRANSIENT_HTTP_STATUSES.has(err.status);
+      if (!transient) throw err;
+      if (attempt >= BOOTSTRAP_RETRY_DELAYS_MS.length) {
+        throw new Error(
+          `${pkg.name}@${pkg.version}: ${err.message} after ${maxAttempts} attempts; continue with your installed launcher and PENGUIN_HOME, PENGUIN_RELEASE_MANIFEST, and PENGUIN_RELEASE_REGISTRY set`,
+          { cause: err },
+        );
+      }
+      const delayMs = BOOTSTRAP_RETRY_DELAYS_MS[attempt]!;
+      console.warn(
+        `[install] transient HTTP ${err.status} fetching ${pkg.name}@${pkg.version} (attempt ${attempt + 1}/${maxAttempts}); retrying in ${delayMs}ms`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
 /**
  * Resolves `PENGUIN_RELEASE_MANIFEST` + `PENGUIN_RELEASE_REGISTRY` for `boot.ts`.
  * When all manifest packages are already verified on disk, returns `needsInstall: false`
@@ -286,13 +319,14 @@ export async function prepareManifestInstall(
   };
 
   // Stage minimal-core DB and the manifest-pinned onboarding entry before CorePlatformModule boots.
+  // Retry only transient HTTP statuses with a small bound so a single 503 does not strand first boot.
   const dbDest = pkgDirAt(appPluginsDir, dbPkg.name);
   if (!fs.existsSync(path.join(dbDest, "package.json"))) {
-    await fetchAndExtractPackage(dbPkg, dbDest, fetchOpts);
+    await fetchBootstrapPackage(dbPkg, dbDest, fetchOpts);
   }
   const onboardingDest = destFor(cfg.installDir, appPluginsDir, onboardingPkg);
   if (!fs.existsSync(path.join(onboardingDest, "package.json"))) {
-    await fetchAndExtractPackage(onboardingPkg, onboardingDest, fetchOpts);
+    await fetchBootstrapPackage(onboardingPkg, onboardingDest, fetchOpts);
   }
 
   const remaining: ReleasePackage[] = manifest.packages.filter(
@@ -402,6 +436,7 @@ export async function prepareManifestInstall(
               const markerPath = path.join(cfg.installDir, INSTALLED_MARKER);
               let prevMarker: Buffer | null = null;
               let wroteMarker = false;
+              let undoError: unknown;
               const ok = await reassemble({
                 write: async () => {
                   try {
@@ -418,21 +453,41 @@ export async function prepareManifestInstall(
                 undo: async () => {
                   mode = "core";
                   if (wroteMarker) {
+                    wroteMarker = false;
                     if (prevMarker !== null) {
                       const tmp = `${markerPath}.${process.pid}.restore.tmp`;
                       try {
                         await fsp.writeFile(tmp, prevMarker);
                         await fsp.rename(tmp, markerPath);
-                      } catch {
+                      } catch (err) {
+                        undoError = err;
+                        console.warn(
+                          `[install] failed to restore previous ${INSTALLED_MARKER} after aborted promotion:`,
+                          err,
+                        );
                         await fsp.rm(tmp, { force: true }).catch(() => {});
                       }
                     } else {
-                      await fsp.rm(markerPath, { force: true }).catch(() => {});
+                      try {
+                        await fsp.rm(markerPath, { force: true });
+                      } catch (err) {
+                        undoError = err;
+                        console.warn(
+                          `[install] failed to remove ${INSTALLED_MARKER} after aborted promotion:`,
+                          err,
+                        );
+                      }
                     }
                   }
                 },
               });
               if (!ok) {
+                if (undoError !== undefined) {
+                  throw new Error(
+                    `Harness failed to promote to full PlatformModule, and could not roll back ${INSTALLED_MARKER}: ${undoError instanceof Error ? undoError.message : String(undoError)}`,
+                    { cause: undoError },
+                  );
+                }
                 throw new Error("Harness failed to promote to full PlatformModule");
               }
               status = { ...status, phase: "ready", name: "PenguinHarness is ready" };

@@ -285,12 +285,23 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       outDir: goodOutDir,
     });
 
-    // Real local HTTP registry serving stock npm-pack tarballs with ONE transient 503 on Setting.
+    // Real local HTTP registry serving stock npm-pack tarballs with transient 503s on Db and Setting.
+    let failedDbOnce = false;
+    let dbRequests = 0;
     let failedSettingOnce = false;
     let registryRequests = 0;
     const registryServer = http.createServer((req, res) => {
       registryRequests += 1;
       const reqPath = req.url ?? "/";
+      if (reqPath.includes("penguin-library-db")) {
+        dbRequests += 1;
+        if (!failedDbOnce) {
+          failedDbOnce = true;
+          res.writeHead(503, { "content-type": "text/plain" });
+          res.end("Transient upstream 503");
+          return;
+        }
+      }
       if (!failedSettingOnce && reqPath.includes("penguin-library-setting")) {
         failedSettingOnce = true;
         res.writeHead(503, { "content-type": "text/plain" });
@@ -483,6 +494,29 @@ describe("M3 shipped cold-start manifest install via dist/index.js", { timeout: 
       const restartLang = await fetch(`${restartUrl}/api/languages`, { headers: { cookie } });
       expect(restartLang.status).toBe(200);
       expect(restartLang.headers.get("x-penguin-app-source")).toBe(APP_MARKER);
+      expect(dbRequests).toBe(2);
+      expect(registryRequests).toBe(requestsBeforeRestart);
+
+      // 3b. Stale deleted PENGUIN_RELEASE_MANIFEST on a completed Home is skipped without reading
+      //     the file or contacting the registry.
+      await restarted.stop();
+      restarted = undefined;
+      const stalePortFile = path.join(work, "stale.port");
+      restarted = spawnCliWeb(portBefore, {
+        PENGUIN_HOME: homeDir,
+        PENGUIN_INSTALL_DIR: unrelatedProgramDir,
+        PENGUIN_WEB_DIST: path.join(REPO_ROOT, "packages", "web", "dist"),
+        PENGUIN_RELEASE_MANIFEST: path.join(work, "stale-deleted-manifest.json"),
+        PENGUIN_RELEASE_REGISTRY: registryUrl,
+        PENGUIN_PORT_FILE: stalePortFile,
+      });
+      const stalePort = await waitForPortFile(restarted, stalePortFile);
+      const staleUrl = `http://${new URL(baseUrl).hostname}:${stalePort}`;
+      expect((await fetch(`${staleUrl}/api/me`, { headers: { cookie } })).status).toBe(200);
+      expect(
+        (await fetch(`${staleUrl}/api/onboarding/status`, { headers: { cookie } })).status,
+      ).toBe(404);
+      expect(restarted.output()).toContain("skipping PENGUIN_RELEASE_MANIFEST");
       expect(registryRequests).toBe(requestsBeforeRestart);
 
       // 4. Offline marker-write failure: pure "Retry startup" enters the main app with zero registry hits.

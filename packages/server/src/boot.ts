@@ -145,7 +145,9 @@ class PenguinProduct {
 
   private async prepareManifest(): Promise<void> {
     const installDir = path.join(this.config.root, "install");
-    const hasInstalledManifest = fs.existsSync(path.join(installDir, "installed-manifest.json"));
+    const hasInstalledManifest =
+      fs.statSync(path.join(installDir, "installed-manifest.json"), { throwIfNoEntry: false })?.isFile() ===
+      true;
     const manifestPath = process.env.PENGUIN_RELEASE_MANIFEST?.trim();
     const harnessManifest = path.join(this.config.root, "hmr", "harness.json");
     if (fs.existsSync(harnessManifest)) {
@@ -162,11 +164,17 @@ class PenguinProduct {
       }
       return;
     }
-    if (!manifestPath) {
-      if (hasInstalledManifest) {
-        this.installedDir = installDir;
-        this.config.webDist = path.join(installDir, "web-dist");
+    if (hasInstalledManifest) {
+      if (manifestPath) {
+        console.warn(
+          `[server] existing install/installed-manifest.json found in ${this.config.root}; skipping PENGUIN_RELEASE_MANIFEST (${path.resolve(manifestPath)}) and continuing with the existing Home`,
+        );
       }
+      this.installedDir = installDir;
+      this.config.webDist = path.join(installDir, "web-dist");
+      return;
+    }
+    if (!manifestPath) {
       return;
     }
     const registry = process.env.PENGUIN_RELEASE_REGISTRY?.trim();
