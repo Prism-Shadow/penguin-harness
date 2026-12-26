@@ -51,6 +51,7 @@
         { "meet": "what happened, in order", "parts": ["timeline"] },
         { "meet": "folders, files, things inside things", "parts": ["tree", "file-icon"] },
         { "meet": "who reports to whom: people or teams joined by lines", "parts": ["org-chart"] },
+        { "meet": "kinds told apart by color: a category, a source, a type", "parts": ["badge", "icon-tile", "item"] },
         { "meet": "a state such as running, done, failed", "parts": ["status", "badge"], "flow": "status" },
         { "meet": "a count or a dot on an icon", "parts": ["corner-mark"] },
         { "meet": "a picture, several pictures, a film", "parts": ["image", "carousel", "video", "aspect-ratio"] },

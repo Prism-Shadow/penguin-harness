@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:5b5cf3f0e775 */}
+{/* en: sha256:f7e8f6276fb8 */}
 
 <ComponentPreview name="entity-card-demo" />
 
@@ -69,6 +69,12 @@ EntityCard
 
 <ComponentPreview name="entity-card-grid" />
 
+## 颜色 \{#color\}
+
+`EntityCardMedia` 上的 `color` 说明卡片属于哪一种。卡片本身不带颜色。
+
+<ComponentPreview name="entity-card-color" />
+
 ## 纵向 \{#vertical\}
 
 以图片开头的卡片，用 `orientation="vertical"` 配合 `EntityCardMedia variant="image"`。
@@ -90,6 +96,7 @@ EntityCard
 
 | 属性 | 类型 | 默认值 | 说明 |
 | --------- | --------------------- | -------- | ----------------------------------------------------- |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - | 它代表的种类，画成这种颜色的淡色底块。 |
 | `variant` | `"icon" \| "image"`   | `"icon"` | 图标方块，或图片（纵向时占满宽度）。 |
 
 ### EntityCardTitle

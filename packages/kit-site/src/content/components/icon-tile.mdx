@@ -32,6 +32,12 @@ import { IconTile } from "@prismshadow/penguin-kit"
 - `dashed`: the place of something not chosen yet.
 - `brand`: under a maker's one-color mark, with the corner of an app icon.
 
+## Color
+
+`color` puts the icon on a pale ground of one of seven hues, where the tiles of a list stand for different kinds.
+
+<ComponentPreview name="icon-tile-color" />
+
 ## Accessibility
 
 The tile is hidden from screen readers. Write the name beside it, or label the control it stands in.
@@ -45,4 +51,5 @@ Takes every `span` prop.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `size` | `number` | `36` | Its edge in px at the default text size. The icon in it is half as large, unless it brings a size. |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - | The kind it stands for. It takes the place of the grey ground. |
 | `variant` | `"muted" \| "dashed" \| "brand"` | `"muted"` | The ground it draws. |

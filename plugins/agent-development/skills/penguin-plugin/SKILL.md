@@ -47,12 +47,13 @@ A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself
 
 1. **Find the part before you write.** For anything the start lacks, find its line below and read `kit/<part>.md`: its props and a whole example. For how a delete, a form or a wait behaves, read `kit/flows/<flow>.md`.
 2. **Use each part as it is.** Its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, no box with a border and round corners, and reach into no part (`[&_svg]:…`, `!`). A missing part is put together from smaller ones.
-3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-sm text-muted-foreground`. Colors only by the theme's names: `bg-muted`, `text-foreground`, `text-muted-foreground`, `text-destructive`; in a chart `var(--chart-1)`. Write each class out whole; one put together while the page runs does nothing.
-4. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too.
-5. **The title and the main button go into `AppTitleRow`**, as in the starts: the app shows them on its window's top row. No second title on the page.
-6. **One answer first.** Say the one thing the page is opened for, large; the rest is quiet. One filled button a page, for what people come to do. No box around everything, no fact twice, no text that explains a button.
-7. **What gives the page its character gets the room and the weight**: the document, the chart, the board. Forms and choices stand at its side.
-8. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked as an example and gone with one press, never invented customers, reviews or results that could pass for real: [any-page.md](reference/any-page.md).
+3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-sm text-muted-foreground`. Write each class out whole; one put together while the page runs does nothing.
+4. **Color on the things, never on the ground.** Page, cards and borders stay as they are. Where people tell kinds apart (a category, a source, a type), give the Badge, IconTile, ItemMedia, EntityCardMedia, Progress or chart series a `color`: `kindColorsOf(ids)` picks one for each, the same everywhere, or write `"blue"`, `"teal"`, `"violet"`, `"pink"`. Three or four in one view. How something went is the part's `variant` (`success`, `warning`, `destructive`), never a `color`. Words in classes take `text-foreground`, `text-muted-foreground`, `text-destructive`; one measure in a chart takes `var(--chart-1)`.
+5. **Every word in both languages**, in `TEXT` at the top of the page, as in the starts. Sums and days go through `useText()` too.
+6. **The title and the main button go into `AppTitleRow`**, as in the starts: the app shows them on its window's top row. No second title on the page.
+7. **One answer first.** Say the one thing the page is opened for, large; the rest is quiet. One filled button a page, for what people come to do. No box around everything, no fact twice, no text that explains a button.
+8. **What gives the page its character gets the room and the weight**: the document, the chart, the board. Forms and choices stand at its side.
+9. **It opens at work, not as an empty form.** An app that needs products, prices or categories brings a few, marked as an example and gone with one press, never invented customers, reviews or results that could pass for real: [any-page.md](reference/any-page.md).
 
 The server sets up stylesheet, fonts, theme, language, tooltips and the place for `toast.add({ title })`. A page imports `react`, `react-dom/client`, `@prismshadow/penguin-kit`, `lucide-react`, `recharts` and your own files under `ui/` (`./rows.js` for `rows.tsx`). Any other import fails the load.
 
@@ -128,6 +129,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - what happened, in order: timeline
 - folders, files, things inside things: tree, file-icon
 - who reports to whom: people or teams joined by lines: org-chart
+- kinds told apart by color: a category, a source, a type: badge, icon-tile, item
 - a state such as running, done, failed: status, badge; flow `status`
 - a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio

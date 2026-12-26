@@ -123,6 +123,10 @@ ItemGroup
     └── ItemFooter
 ```
 
+### Color
+
+`color` puts the icon on a pale tile, where the rows of a list lead to different kinds of things. A list of one kind stays grey. This differs from shadcn/ui.
+
 ### Group
 
 Use `ItemGroup` to group related items together. This differs from shadcn/ui: directly in a `CardContent`, the rows of a group without a frame line up with the card’s text by themselves. Such a row takes no `px-*` of its own: its padding is what the alignment counts on.
@@ -328,6 +332,22 @@ import { Badge } from "@prismshadow/penguin-kit"
 <Badge variant="secondary">Badge</Badge>
 ```
 
+### Color
+
+`color` tells kinds apart: a category, a source, a type. It takes the place of `variant` and says nothing about how something went. This differs from shadcn/ui.
+
+Let `kindColorsOf` choose. A thing then has the same color in a list, on a tag and in a chart, and up to four that stand together never share one. For one thing alone there is `kindColorOf(id, own)`, where `own` is what a person chose.
+
+```tsx
+import { Badge, kindColorsOf } from "@prismshadow/penguin-kit"
+
+const colors = kindColorsOf(["Design", "Events", "Travel"])
+
+export const Kind = ({ name }: { name: string }) => <Badge color={colors.get(name)}>{name}</Badge>
+```
+
+Keep to three or four colors in one view. Beside a status use `blue`, `teal`, `violet` or `pink`: the others can read as a warning or a success.
+
 ### Size
 
 `sm` fits in a dense row. `lg` holds a button at its end, for a filter that can be taken away: put an `icon-xs` ghost button last in it, and the badge makes it round.
@@ -407,6 +427,10 @@ AvatarGroup
 │   └── AvatarBadge
 └── AvatarGroupCount
 ```
+
+### Color
+
+Give the default glyph a `color` where teams or people without a picture stand together. `kindColorOf(id)` keeps it the same everywhere. This differs from shadcn/ui.
 
 ## Typography
 
@@ -534,6 +558,10 @@ Empty
 │   └── EmptyDescription
 └── EmptyContent
 ```
+
+### Color
+
+Give the icon a `color` when the page is empty the first time somebody opens it. Use the color its things have later. This differs from shadcn/ui.
 
 ## Skeleton
 

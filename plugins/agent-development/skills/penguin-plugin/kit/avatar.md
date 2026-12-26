@@ -9,7 +9,7 @@ Import from `@prismshadow/penguin-kit`: `AgentAvatar`, `Avatar`, `AvatarImage`, 
 - **AgentAvatar** `id: string`, `src?: string`, `size?: "default" | "lg" | "sm" | "xs" | number`
 - **Avatar** `size?: "default" | "lg" | "sm"`
 - **AvatarImage** `onLoadingStatusChange?: (status: ImageLoadingStatus) => void`, `keepMounted?: boolean`
-- **AvatarFallback** `delay?: number`, `kind?: "group" | "person"`
+- **AvatarFallback** `delay?: number`, `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `kind?: "group" | "person"`
 - **AvatarBadge** `variant?: "default" | "plain" | "success"`
 
 ## Usage
@@ -56,36 +56,32 @@ AvatarGroup
 └── AvatarGroupCount
 ```
 
+## Color
+
+Give the default glyph a `color` where teams or people without a picture stand together. `kindColorOf(id)` keeps it the same everywhere. This differs from shadcn/ui.
+
 ## A whole example
 
 ```tsx
-import { Avatar, AvatarFallback } from "@prismshadow/penguin-kit"
+import { Avatar, AvatarFallback, kindColorOf } from "@prismshadow/penguin-kit"
 
-export function AvatarFallbackDemo() {
+const teams = [
+  { id: "team-design", name: "Design" },
+  { id: "team-support", name: "Support" },
+  { id: "team-events", name: "Events" },
+]
+
+export function AvatarColor() {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <Avatar size="sm">
-          <AvatarFallback />
-        </Avatar>
-        <Avatar>
-          <AvatarFallback />
-        </Avatar>
-        <Avatar size="lg">
-          <AvatarFallback />
-        </Avatar>
-      </div>
-      <div className="flex items-center gap-3">
-        <Avatar size="sm">
-          <AvatarFallback kind="group" />
-        </Avatar>
-        <Avatar>
-          <AvatarFallback kind="group" />
-        </Avatar>
-        <Avatar size="lg">
-          <AvatarFallback kind="group" />
-        </Avatar>
-      </div>
+    <div className="flex flex-wrap items-center gap-6 text-sm">
+      {teams.map((team) => (
+        <span key={team.id} className="flex items-center gap-2">
+          <Avatar>
+            <AvatarFallback kind="group" color={kindColorOf(team.id)} />
+          </Avatar>
+          {team.name}
+        </span>
+      ))}
     </div>
   )
 }

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8ccb7d7e5708 */}
+{/* en: sha256:42bf6e3bcfe9 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -92,6 +92,12 @@ ItemGroup
 用 `ItemMedia` 配合 `variant="icon"` 显示图标。
 
 <ComponentPreview name="item-icon" />
+
+## 颜色 \{#color\}
+
+列表的各行通向不同种类的东西时，用 `color` 给图标一个淡色底块。只有一种东西的列表保持灰色。这一点和 shadcn/ui 不同。
+
+<ComponentPreview name="item-color" />
 
 ## 头像 \{#avatar\}
 
@@ -256,6 +262,7 @@ export function TicketRow({ onOpen }: { onOpen: () => void }) {
 | 属性 | 类型 | 默认值 |
 | --------- | -------------------------------- | ----------- |
 | `variant` | `"default" \| "icon" \| "image"` | `"default"` |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - |
 | `align` | `"center"` | - |
 
 有描述时，媒体与标题对齐。描述是这一行唯一的文字时，设 `align="center"`。

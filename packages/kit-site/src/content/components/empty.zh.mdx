@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:8d971a1ae251 */}
+{/* en: sha256:755e91dd8e20 */}
 
 <ComponentPreview
   name="empty-demo"
@@ -82,6 +82,12 @@ Empty
   previewClassName="h-96 p-0"
 />
 
+## 颜色 \{#color\}
+
+第一次打开还没有内容的页面时，给图标设 `color`，用里面的东西以后会有的颜色。这一点和 shadcn/ui 不同。
+
+<ComponentPreview name="empty-color" />
+
 ## 头像 \{#avatar\}
 
 用 `EmptyMedia` 在空状态中显示头像。
@@ -156,6 +162,7 @@ Empty
 | 属性        | 类型                  | 默认值    |
 | ----------- | --------------------- | --------- |
 | `variant`   | `"default" \| "icon"` | `default` |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - |
 | `className` | `string`              | -         |
 
 ```tsx

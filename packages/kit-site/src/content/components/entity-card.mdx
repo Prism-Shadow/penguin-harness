@@ -67,6 +67,12 @@ Lay cards out with a CSS grid. Render the title as a `button` when it opens a di
 
 <ComponentPreview name="entity-card-grid" />
 
+## Color
+
+`color` on `EntityCardMedia` says which kind a card is of. The card itself stays quiet.
+
+<ComponentPreview name="entity-card-color" />
+
 ## Vertical
 
 Use `orientation="vertical"` with `EntityCardMedia variant="image"` for a card led by a picture.
@@ -88,6 +94,7 @@ A card whose title is a stretched link or button is an interactive card, as `Car
 
 | Prop      | Type                  | Default  | Description                                           |
 | --------- | --------------------- | -------- | ----------------------------------------------------- |
+| `color`   | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - | The kind it stands for, as a pale tile of that color. |
 | `variant` | `"icon" \| "image"`   | `"icon"` | An icon tile, or a picture (full width when vertical). |
 
 ### EntityCardTitle

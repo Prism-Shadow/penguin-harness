@@ -8,7 +8,7 @@ Import from `@prismshadow/penguin-kit`: `Item`, `ItemButton`, `ItemMedia`, `Item
 
 - **Item** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`, `interactive?: boolean`, `selected?: boolean`
 - **ItemButton** `variant?: "default" | "muted" | "outline"`, `size?: "default" | "sm" | "xs"`
-- **ItemMedia** `variant?: "default" | "icon" | "image"`, `align?: "center"`
+- **ItemMedia** `color?: "blue" | "green" | "olive" | "orange" | "pink" | "teal" | "violet"`, `variant?: "default" | "icon" | "image"`, `align?: "center"`
 - **ItemActions** `beside?: boolean`
 - **ItemGroup** `variant?: "default" | "muted" | "outline"`, `flush?: boolean`
 - **ItemSeparator** `orientation?: "horizontal" | "vertical"`
@@ -66,6 +66,10 @@ ItemGroup
     ├── ItemNext
     └── ItemFooter
 ```
+
+## Color
+
+`color` puts the icon on a pale tile, where the rows of a list lead to different kinds of things. A list of one kind stays grey. This differs from shadcn/ui.
 
 ## Group
 

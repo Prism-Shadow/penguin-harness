@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/avatar#api-reference
 ---
 
-{/* en: sha256:40c1965f9d70 */}
+{/* en: sha256:617152b413da */}
 
 <ComponentPreview
   name="avatar-demo"
@@ -126,6 +126,12 @@ AvatarGroup
 
 <ComponentPreview name="avatar-fallback" />
 
+## 颜色 \{#color\}
+
+没有图片的团队或用户放在一起时，给默认图形设 `color`。`kindColorOf(id)` 让它在各处颜色相同。这一点和 shadcn/ui 不同。
+
+<ComponentPreview name="avatar-color" />
+
 ## Agent 头像 \{#agent-avatar\}
 
 `AgentAvatar` 用圆角方形头像区分 Agent 和用户。传入稳定的 `id` 和可选的图片地址 `src`。没有图片或加载失败时显示企鹅，颜色和配饰都由 `id` 决定，改名后也不变。
@@ -166,6 +172,7 @@ AvatarGroup
 | 属性 | 类型 | 默认值 | 说明 |
 | ----------- | ----------------------- | ---------- | ------------------------------ |
 | `kind` | `"person" \| "group"` | `"person"` | 没有子元素时绘制的默认图标。 |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - | 底色是这种颜色的淡色，图形是它的深色调。 |
 | `children` | `ReactNode` | - | 替换默认图标，例如换成一个图标。 |
 | `className` | `string` | - | |
 

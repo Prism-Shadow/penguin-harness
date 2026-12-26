@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:26f5eb468569 */}
+{/* en: sha256:b44093a25945 */}
 
 <ComponentPreview name="badge-demo" />
 
@@ -54,6 +54,26 @@ import { Badge } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="badge-colors" />
 
+## 颜色 \{#color\}
+
+`color` 用来区分种类：一个分类、一个来源、一种类型。它代替 `variant`，不表示事情进展如何。这一点和 shadcn/ui 不同。
+
+<ComponentPreview name="badge-color" />
+
+颜色交给 `kindColorsOf` 来选。同一样东西在列表里、标签上和图表里颜色相同，放在一起的最多四个互不重色。只有一样东西时用 `kindColorOf(id, own)`，`own` 是用户自己选的颜色。
+
+```tsx
+import { Badge, kindColorsOf } from "@prismshadow/penguin-kit"
+
+const colors = kindColorsOf(["Design", "Events", "Travel"])
+
+export const Kind = ({ name }: { name: string }) => <Badge color={colors.get(name)}>{name}</Badge>
+```
+
+<ComponentPreview name="badge-color-of" />
+
+一个视图里最多用三到四种颜色。旁边有状态时用 `blue`、`teal`、`violet` 或 `pink`：其他几种可能被看成警告或成功。
+
 ## 计数、圆点和标签 \{#count-dot-and-label\}
 
 显示计数、圆点，或「Beta」这样的标签。计数最多显示到 `99+`；圆点用空徽标加 `size-2 rounded-full p-0` 做成。把计数写进按钮的 `aria-label`，并用 `aria-hidden` 隐藏徽标。
@@ -72,11 +92,12 @@ import { Badge } from "@prismshadow/penguin-kit"
 
 ### Badge \{#badge\}
 
-`variant` 决定样式：`success`、`warning`、`info` 和 `destructive` 用于状态；要把徽标做成链接，传入 `render`。
+`variant` 决定样式：`success`、`warning`、`info` 和 `destructive` 用于状态，`color` 用于种类；要把徽标做成链接，传入 `render`。
 
 | 属性 | 类型 | 默认值 |
 | ----------- | ----------------------------------------------------------------------------- | ----------- |
 | `variant` | `"default" \| "secondary" \| "destructive" \| "success" \| "warning" \| "info" \| "outline" \| "ghost" \| "link"` | `"default"` |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - |
 | `size` | `"sm" \| "default" \| "lg"` | `"default"` |
 | `shape` | `"default" \| "circle"` | `"default"` |
 | `className` | `string` | - |

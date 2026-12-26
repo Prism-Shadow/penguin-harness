@@ -47,6 +47,7 @@ and copy `../starts/<start>/` for a whole page.
 - what happened, in order: timeline
 - folders, files, things inside things: tree, file-icon
 - who reports to whom: people or teams joined by lines: org-chart
+- kinds told apart by color: a category, a source, a type: badge, icon-tile, item
 - a state such as running, done, failed: status, badge; flow `status`
 - a count or a dot on an icon: corner-mark
 - a picture, several pictures, a film: image, carousel, video, aspect-ratio
