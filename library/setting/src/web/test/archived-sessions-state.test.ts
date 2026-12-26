@@ -642,10 +642,11 @@ describe("the archive page", () => {
     await vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DELAY_MS);
     expect(fetch.requests).toEqual([]);
 
+    // After a local /api/events reconnect, resync_required rereads only this server, not machines.
     store.getState().noteEvent({ type: "resync_required" });
     await vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DELAY_MS);
     await vi.runAllTimersAsync();
-    expect(groupReads()).toEqual(["here", "machines"]);
+    expect(groupReads()).toEqual(["here"]);
   });
 
   it("redraws a held row's run state where it stands, reading nothing again", async () => {
@@ -693,6 +694,47 @@ describe("the archive page", () => {
     const pages = fetch.requests.filter((r) => r.path === "/api/me/archived-sessions");
     expect(pages.map((r) => r.query.get("machineId")).sort()).toEqual([MACHINE, null]);
     expect(store.getState().unreachable).toEqual(["nas"]);
+  });
+
+  it("resync_required from one server refreshes only that server when local and remote share workspace /a", async () => {
+    vi.useFakeTimers();
+    rows = [...run("l", "/a", 2, 100), ...machineRun("m", "/a", 2, 200)];
+    const store = createArchiveStore();
+    await store.getState().load(ALL);
+
+    // Local disconnect refreshes only "here" and local rows, leaving remote /a untouched.
+    fetch.requests.length = 0;
+    rows = [...run("l2", "/a", 1, 100), ...machineRun("m-stale", "/a", 2, 200)];
+    store.getState().noteEvent({ type: "resync_required" });
+    await vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DELAY_MS);
+    await vi.runAllTimersAsync();
+    expect(groupReads()).toEqual(["here"]);
+    expect(
+      fetch.requests
+        .filter((r) => r.path === "/api/me/archived-sessions")
+        .map((r) => r.query.get("machineId")),
+    ).toEqual([null]);
+    expect(shownIds(store, "/a")).toEqual(["l2-00"]);
+    expect(shownIds(store, "/a", MACHINE)).toEqual(["m-00", "m-01"]);
+
+    // Remote MACHINE disconnect refreshes only "machines" and MACHINE rows, leaving local /a untouched.
+    fetch.requests.length = 0;
+    rows = [...run("l-stale", "/a", 1, 100), ...machineRun("m2", "/a", 1, 200)];
+    store.getState().noteEvent({
+      type: "machine_event",
+      machineId: MACHINE,
+      event: { type: "resync_required" },
+    });
+    await vi.advanceTimersByTimeAsync(ARCHIVE_REFRESH_DELAY_MS);
+    await vi.runAllTimersAsync();
+    expect(groupReads()).toEqual(["machines"]);
+    expect(
+      fetch.requests
+        .filter((r) => r.path === "/api/me/archived-sessions")
+        .map((r) => r.query.get("machineId")),
+    ).toEqual([MACHINE]);
+    expect(shownIds(store, "/a")).toEqual(["l2-00"]);
+    expect(shownIds(store, "/a", MACHINE)).toEqual(["m2-00"]);
   });
 
   it("lists this server's groups while the machines' answer is out, and adds theirs when it lands", async () => {

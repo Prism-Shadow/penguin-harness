@@ -105,6 +105,12 @@ import {
   liveSessionStatuses,
   watermarkFor,
 } from "../src/state/sessions";
+import { subscribeMachinesChanged } from "../src/state/machines";
+import {
+  refreshSchedules,
+  retainSchedules,
+  scheduleItems,
+} from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
 import {
   SIDEBAR_PAGE_SIZE,
   aggregateWorkspaceCounts,
@@ -126,8 +132,6 @@ import {
   type FetchRequest,
 } from "./helpers/fetch";
 
-import { subscribeUserEvents } from "../src/lib/amsp/user-events";
-import { subscribeMachinesChanged } from "../src/state/machines";
 import { stubLocalStorage } from "./helpers/storage";
 
 /** A server's answer for one Agent: its list, or an HTTP failure. */
@@ -1023,7 +1027,8 @@ describe("a Session that becomes active", () => {
       "/api/sessions/vanished",
     ]);
     await Promise.all(all.map((id) => adopted(store, id, null, NOW)));
-    for (const id of all) applyUserEvent(store, sessionState(id, LATER, "idle"), () => undefined);
+    for (const id of all)
+      applyUserEvent(store, sessionState(id, LATER, "idle"), () => undefined);
     expect(sessionLookups()).toHaveLength(4);
     expect(ids(store)).toEqual([]);
   });
@@ -1522,8 +1527,7 @@ describe("property: every list is a prefix of its activity order, and loads only
             row.lastActiveAt = new Date(clock).toISOString();
             const loaded = store.getState().sessions.some((s) => s.sessionId === row.sessionId);
             const lookups = sessionLookups().length;
-            applyUserEvent(
-              store,
+            applyUserEvent(store,
               sessionState(row.sessionId, row.lastActiveAt),
               () => undefined,
               source,
@@ -1648,31 +1652,160 @@ describe("events arriving from a machine", () => {
     },
   );
 
-  it("a bare hub resync_required reloads once and fans out machine_event resync to watched machines without local machines_changed", () => {
-    const store = boot(["M1", "M2"]);
-    let reloads = 0;
-    let machinesChanged = 0;
-    const forwarded: ServerEvent[] = [];
-    store.setState({
-      reload: async () => {
-        reloads += 1;
-      },
-    });
-    const stopMachines = subscribeMachinesChanged(() => {
-      machinesChanged += 1;
-    });
-    const stopEvents = subscribeUserEvents((ev) => forwarded.push(ev));
-    try {
-      applyHubEvent(store, { type: "resync_required" }, () => undefined);
-    } finally {
-      stopEvents();
-      stopMachines();
-    }
-    expect(reloads).toBe(1);
-    expect(machinesChanged).toBe(0);
-    expect(forwarded).toEqual([
-      { type: "machine_event", machineId: "M1", event: { type: "resync_required" } },
-      { type: "machine_event", machineId: "M2", event: { type: "resync_required" } },
+  it("resync_required refreshes only the disconnected server when two servers share Project, Agent and Workspace names", async () => {
+    served.set(key(null, "a1"), [
+      session("s-here", { workspace: "/repo", title: "Here v1", lastActiveAt: "2026-09-01T10:00:00.000Z" }),
     ]);
+    served.set(key("M1", "a1"), [
+      session("s-m1", { workspace: "/repo", title: "M1 v1", lastActiveAt: "2026-09-01T09:00:00.000Z" }),
+    ]);
+    served.set(key("M2", "a1"), [
+      session("s-m2", { workspace: "/repo", title: "M2 v1", lastActiveAt: "2026-09-01T08:00:00.000Z" }),
+    ]);
+    const store = boot(["M1", "M2"]);
+    await store.getState().reload();
+    expect(store.getState().sessions.map((s) => [s.sessionId, s.title])).toEqual([
+      ["s-here", "Here v1"],
+      ["s-m1", "M1 v1"],
+      ["s-m2", "M2 v1"],
+    ]);
+
+    // Remember live statuses for unlisted Sessions on two different servers.
+    const deskRunning = (sessionId: string): ServerEvent => ({
+      type: "session_state",
+      sessionId,
+      projectId: "other",
+      state: "running",
+      lastActiveAt: "2026-09-01T10:00:00.000Z",
+      hasTrace: true,
+    });
+    applyUserEvent(store, deskRunning("desk-here"), () => undefined, null);
+    applyUserEvent(store, deskRunning("desk-m1"), () => undefined, "M1");
+
+    // Local /api/events disconnect -> resync_required: only this server is fetched.
+    served.set(key(null, "a1"), [
+      session("s-here", { workspace: "/repo", title: "Here v2", lastActiveAt: "2026-09-01T10:05:00.000Z" }),
+    ]);
+    served.set(key("M1", "a1"), [
+      session("s-m1", { workspace: "/repo", title: "M1 UNEXPECTED", lastActiveAt: "2026-09-01T09:05:00.000Z" }),
+    ]);
+    fetch.requests.length = 0;
+    applyUserEvent(store, { type: "resync_required" }, () => undefined, null);
+    await vi.waitFor(() =>
+      expect(store.getState().sessions.find((s) => s.sessionId === "s-here")?.title).toBe("Here v2"),
+    );
+    expect(fetch.requests.map((r) => r.machine)).toEqual([null]);
+    expect(store.getState().sessions.find((s) => s.sessionId === "s-m1")?.title).toBe("M1 v1");
+    expect(store.getState().sessions.find((s) => s.sessionId === "s-m2")?.title).toBe("M2 v1");
+    expect(store.getState().liveStatuses.has("desk-here")).toBe(false);
+    expect(store.getState().liveStatuses.get("desk-m1")).toBe("running");
+
+    // Remote M1 disconnect -> machine_event resync_required: only M1 is fetched.
+    applyUserEvent(store, deskRunning("desk-here-2"), () => undefined, null);
+    served.set(key(null, "a1"), [
+      session("s-here", { workspace: "/repo", title: "Here UNEXPECTED", lastActiveAt: "2026-09-01T10:10:00.000Z" }),
+    ]);
+    served.set(key("M1", "a1"), [
+      session("s-m1", { workspace: "/repo", title: "M1 v2", lastActiveAt: "2026-09-01T09:10:00.000Z" }),
+    ]);
+    fetch.requests.length = 0;
+    applyUserEvent(store, { type: "resync_required" }, () => undefined, "M1");
+    await vi.waitFor(() =>
+      expect(store.getState().sessions.find((s) => s.sessionId === "s-m1")?.title).toBe("M1 v2"),
+    );
+    expect(fetch.requests.map((r) => r.machine)).toEqual(["M1"]);
+    expect(store.getState().sessions.find((s) => s.sessionId === "s-here")?.title).toBe("Here v2");
+    expect(store.getState().sessions.find((s) => s.sessionId === "s-m2")?.title).toBe("M2 v1");
+    expect(store.getState().liveStatuses.has("desk-m1")).toBe(false);
+    expect(store.getState().liveStatuses.get("desk-here-2")).toBe("running");
+  });
+
+  it("a bare hub aggregate resync_required refreshes both remote machines across sessions and schedules without touching this server", async () => {
+    served.set(key(null, "a1"), [
+      session("s-here", { workspace: "/repo", title: "Here v1", lastActiveAt: "2026-09-01T10:00:00.000Z" }),
+    ]);
+    served.set(key("M1", "a1"), [
+      session("s-m1", { workspace: "/repo", title: "M1 v1", lastActiveAt: "2026-09-01T09:00:00.000Z" }),
+    ]);
+    served.set(key("M2", "a1"), [
+      session("s-m2", { workspace: "/repo", title: "M2 v1", lastActiveAt: "2026-09-01T08:00:00.000Z" }),
+    ]);
+    const scheduleNames = new Map<string | null, string>([
+      [null, "sched-here-v1"],
+      ["M1", "sched-m1-v1"],
+      ["M2", "sched-m2-v1"],
+    ]);
+    fetch.answer((request) => {
+      if (request.path === "/api/themes") return json({ themes: [] });
+      if (/^\/api\/projects\/[^/]+\/schedules$/.test(request.path)) {
+        const name = scheduleNames.get(request.machine) ?? "unknown";
+        return json({
+          schedules: [
+            {
+              name,
+              agentId: "a1",
+              prompt: "check",
+              enabled: true,
+              startAt: "2026-09-01T00:00:00.000Z",
+              status: "active",
+              queued: false,
+            },
+          ],
+          invalidFiles: [],
+        });
+      }
+      return serve(request);
+    });
+
+    const store = boot(["M1", "M2"]);
+    await store.getState().reload();
+    const relHere = retainSchedules("p-hub");
+    const relM1 = retainSchedules("p-hub", "M1");
+    const relM2 = retainSchedules("p-hub", "M2");
+    let machinesChangedCount = 0;
+    const stopMachines = subscribeMachinesChanged(() => {
+      machinesChangedCount += 1;
+    });
+    try {
+      await Promise.all([
+        refreshSchedules("p-hub"),
+        refreshSchedules("p-hub", "M1"),
+        refreshSchedules("p-hub", "M2"),
+      ]);
+
+      // Whole hub aggregate replay window lost -> bare server_event: resync_required on onHubEvent.
+      served.set(key(null, "a1"), [
+        session("s-here", { workspace: "/repo", title: "Here UNEXPECTED", lastActiveAt: "2026-09-01T10:05:00.000Z" }),
+      ]);
+      served.set(key("M1", "a1"), [
+        session("s-m1", { workspace: "/repo", title: "M1 v2", lastActiveAt: "2026-09-01T09:05:00.000Z" }),
+      ]);
+      served.set(key("M2", "a1"), [
+        session("s-m2", { workspace: "/repo", title: "M2 v2", lastActiveAt: "2026-09-01T08:05:00.000Z" }),
+      ]);
+      scheduleNames.set(null, "sched-here-UNEXPECTED");
+      scheduleNames.set("M1", "sched-m1-v2");
+      scheduleNames.set("M2", "sched-m2-v2");
+      fetch.requests.length = 0;
+
+      applyHubEvent(store, { type: "resync_required" }, () => undefined);
+      await vi.waitFor(() => {
+        expect(store.getState().sessions.find((s) => s.sessionId === "s-m1")?.title).toBe("M1 v2");
+        expect(store.getState().sessions.find((s) => s.sessionId === "s-m2")?.title).toBe("M2 v2");
+        expect(scheduleItems("p-hub", "M1")?.map((i) => i.name)).toEqual(["sched-m1-v2"]);
+        expect(scheduleItems("p-hub", "M2")?.map((i) => i.name)).toEqual(["sched-m2-v2"]);
+      });
+
+      // Neither this server's sessions, this server's schedules, /api/themes, nor machines_changed fired.
+      expect(fetch.requests.some((r) => r.machine === null)).toBe(false);
+      expect(store.getState().sessions.find((s) => s.sessionId === "s-here")?.title).toBe("Here v1");
+      expect(scheduleItems("p-hub")?.map((i) => i.name)).toEqual(["sched-here-v1"]);
+      expect(machinesChangedCount).toBe(0);
+    } finally {
+      stopMachines();
+      relHere();
+      relM1();
+      relM2();
+    }
   });
 });

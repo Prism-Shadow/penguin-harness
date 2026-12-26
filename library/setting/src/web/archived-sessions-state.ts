@@ -291,6 +291,9 @@ export function createArchiveStore(
   /** Each group's reads, chained one after another by groupKey. */
   const turns = new Map<string, Promise<void>>();
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingScope: "here" | "machines" | "both" | null = null;
+  /** Machines whose group rows need rereading on a machines-only resync; null = every machine. */
+  let pendingMachines: Set<string> | null = null;
 
   /** Runs `task` once the group's reads before it have settled. Tasks report their own failures. */
   const inTurn = (key: string, task: () => Promise<void>): Promise<void> => {
@@ -378,7 +381,7 @@ export function createArchiveStore(
     const place = async (
       g: number,
       next: ArchivedSessionGroup[],
-      fields: { asOf: string; unreachable: string[] },
+      fields: { asOf: string | null; unreachable: string[] },
       fill: readonly ArchivedSessionGroup[],
     ) => {
       const groups = [...next].sort(groupOrder);
@@ -415,37 +418,54 @@ export function createArchiveStore(
      * its read takes to time out. Until the machines' answer lands, a refresh keeps the machine
      * groups it showed.
      */
-    const read = async () => {
+    const read = async (
+      scope: "both" | "here" | "machines" = "both",
+      onlyMachines: ReadonlySet<string> | null = null,
+    ) => {
       const g = ++gen;
       const filters = query(get().filters);
-      let local: ArchivedSessionGroupsResponse;
-      try {
-        local = await api.listArchivedSessionGroups(filters, "here");
-      } catch (err) {
+      let localGroups: ArchivedSessionGroup[];
+      let localAsOf = get().asOf;
+      if (scope !== "machines") {
+        let local: ArchivedSessionGroupsResponse;
+        try {
+          local = await api.listArchivedSessionGroups(filters, "here");
+        } catch (err) {
+          if (g !== gen) return;
+          set({ error: failureOf(err, { what: "archived conversations could not be listed" }) });
+          if (get().groups === null) set({ groups: [], total: 0 });
+          return;
+        }
         if (g !== gen) return;
-        set({ error: failureOf(err, { what: "archived conversations could not be listed" }) });
-        if (get().groups === null) set({ groups: [], total: 0 });
-        return;
+        localGroups = local.groups;
+        localAsOf = local.asOf;
+        const shownMachines = (get().groups ?? []).filter((group) => group.machineId !== undefined);
+        await place(
+          g,
+          [...localGroups, ...shownMachines],
+          { asOf: localAsOf, unreachable: get().unreachable },
+          localGroups,
+        );
+        if (g !== gen || scope === "here") return;
+      } else {
+        localGroups = (get().groups ?? []).filter((group) => group.machineId === undefined);
       }
-      if (g !== gen) return;
-      const shownMachines = (get().groups ?? []).filter((group) => group.machineId !== undefined);
-      await place(
-        g,
-        [...local.groups, ...shownMachines],
-        { asOf: local.asOf, unreachable: get().unreachable },
-        local.groups,
-      );
-      if (g !== gen) return;
       const remote = await api.listArchivedSessionGroups(filters, "machines").catch(() => null);
       if (g !== gen || remote === null) return;
+      const fillRemote =
+        onlyMachines === null
+          ? remote.groups
+          : remote.groups.filter(
+              (group) => group.machineId !== undefined && onlyMachines.has(group.machineId),
+            );
       await place(
         g,
-        [...local.groups, ...remote.groups],
+        [...localGroups, ...remote.groups],
         {
-          asOf: local.asOf,
+          asOf: localAsOf,
           unreachable: (remote.unreachable ?? []).map((machine) => machine.alias),
         },
-        remote.groups,
+        fillRemote,
       );
     };
 
@@ -710,11 +730,37 @@ export function createArchiveStore(
           patchStatus(said.sessionId, said.state);
           return;
         }
-        if (!touchesArchive(ev) || refreshTimer !== null) return;
+        if (!touchesArchive(ev)) return;
+        const nextScope: "here" | "machines" | "both" =
+          ev.type === "resync_required"
+            ? "here"
+            : ev.type === "machine_event" && ev.event.type === "resync_required"
+              ? "machines"
+              : "both";
+        if (pendingScope === null) {
+          pendingScope = nextScope;
+          pendingMachines =
+            nextScope === "machines" && ev.type === "machine_event" ? new Set([ev.machineId]) : null;
+        } else {
+          if (pendingScope !== nextScope) pendingScope = "both";
+          if (pendingScope === "machines" && ev.type === "machine_event" && pendingMachines !== null) {
+            pendingMachines.add(ev.machineId);
+          } else {
+            pendingMachines = null;
+          }
+        }
+        if (refreshTimer !== null) return;
         refreshTimer = setTimeout(() => {
+          const scope = pendingScope ?? "both";
+          const machines = scope === "machines" ? pendingMachines : null;
           refreshTimer = null;
+          pendingScope = null;
+          pendingMachines = null;
           // An action in flight refreshes when it settles.
-          if (!get().busy) void get().refresh();
+          if (!get().busy) {
+            if (scope === "both") void get().refresh();
+            else void read(scope, machines);
+          }
         }, ARCHIVE_REFRESH_DELAY_MS);
       },
 
@@ -723,6 +769,8 @@ export function createArchiveStore(
         epoch += 1;
         if (refreshTimer !== null) clearTimeout(refreshTimer);
         refreshTimer = null;
+        pendingScope = null;
+        pendingMachines = null;
       },
     };
   });
