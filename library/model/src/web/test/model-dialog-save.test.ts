@@ -85,7 +85,11 @@ import {
   ProjectProvider,
   ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
-import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
+import {
+  ModelsPage,
+  diffModelRow,
+  toRow,
+} from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
@@ -1109,5 +1113,26 @@ describe("the model config dialog", () => {
     expect(document.querySelector("textarea")).toBeNull();
     expect(hasButton(en.models.groupImportPicked(1))).toBe(true);
     expect(server.puts).toHaveLength(0);
+  });
+
+  it("diffModelRow emits explicit openai-chat on a blank custom row and omits untouched blank contextWindow", () => {
+    const base = toRow(
+      model({
+        provider: "custom",
+        modelId: "m-blank",
+        clientType: undefined,
+        contextWindow: undefined,
+      }),
+    );
+    expect(diffModelRow(base, { ...base, displayName: "Renamed" })).toEqual({
+      displayName: "Renamed",
+    });
+    expect(diffModelRow(base, { ...base, clientType: "openai-chat" })).toEqual({
+      clientType: "openai-chat",
+    });
+    const withCtx = toRow(model({ provider: "custom", modelId: "m-ctx", contextWindow: 128000 }));
+    expect(diffModelRow(withCtx, { ...withCtx, contextWindow: "" })).toEqual({
+      contextWindow: null,
+    });
   });
 });

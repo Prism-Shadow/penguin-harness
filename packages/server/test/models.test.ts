@@ -3329,4 +3329,92 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
     expect(afterRemove.models.map((m) => m.modelId)).toEqual(["cedar-3"]);
     expect(afterRemove.defaultModel).toEqual({ provider: "custom", modelId: "cedar-3" });
   });
+
+  it("PATCH /models enforces createProviders, mixed conflicts, raw metadata, route audio reset, and defaultIfUnset", async () => {
+    const pid = projectId;
+    const url = `/api/projects/${pid}/models`;
+    const cfgFile = projectConfigPath(t.root, pid);
+
+    // Seed one custom group with a model + audio_input=true and a staged empty custom group.
+    const init = await api.put(url, {
+      models: [{ provider: "acme", modelId: "m-1", audioInput: true }],
+      providers: {
+        acme: { baseUrl: "https://one.invalid/v1", clientType: "openai-chat", apiKey: "sk-1" },
+      },
+    });
+    expect(init.status).toBe(200);
+    await api.put(`${url}/providers/staged-grp`, { apiKey: "sk-staged" });
+    // Add an extra field to [tools.search] and an unrecognized [tools] entry on disk.
+    const rawText = await readFile(cfgFile, "utf8");
+    await writeFile(
+      cfgFile,
+      `${rawText}\n[tools]\nsearch = { provider = "acme", model_id = "m-1", timeout = 30 }\nflag = "keep"\n`,
+    );
+
+    // createProviders conflicts when the group already exists (rows or staged provider table).
+    expect((await api.patch(url, { createProviders: ["acme"] })).status).toBe(409);
+    expect((await api.patch(url, { createProviders: ["staged-grp"] })).status).toBe(409);
+
+    // Mixed remove + add of the same identity is rejected (409) instead of silently rebinding pointers.
+    expect(
+      (
+        await api.patch(url, {
+          remove: [{ provider: "acme", modelId: "m-1" }],
+          add: [{ provider: "acme", modelId: "m-1", clientType: "openai-chat" }],
+        })
+      ).status,
+    ).toBe(409);
+
+    // PATCH add with legacy renamedFrom is rejected (400); empty PATCH is a 200 no-op.
+    expect(
+      (
+        await api.patch(url, {
+          add: [
+            {
+              provider: "acme",
+              modelId: "m-2",
+              renamedFrom: { provider: "acme", modelId: "m-1" },
+            },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    expect((await api.patch(url, {})).status).toBe(200);
+
+    // Unrelated PATCH with defaultIfUnset selects default when unset, keeps staged-grp and [tools] extras.
+    const added = await api.patch(url, {
+      add: [{ provider: "acme", modelId: "m-2" }],
+      defaultIfUnset: { provider: "acme", modelId: "m-2" },
+    });
+    expect(added.status).toBe(200);
+    const afterAdd = (await added.json()) as ModelsResponse;
+    expect(afterAdd.defaultModel).toEqual({ provider: "acme", modelId: "m-2" });
+    expect(afterAdd.providers["staged-grp"]?.apiKeyMasked).toBeTruthy();
+
+    // A second defaultIfUnset does NOT overwrite the already-set default.
+    const secondAdd = await api.patch(url, {
+      add: [{ provider: "acme", modelId: "m-3" }],
+      defaultIfUnset: { provider: "acme", modelId: "m-3" },
+    });
+    expect(((await secondAdd.json()) as ModelsResponse).defaultModel).toEqual({
+      provider: "acme",
+      modelId: "m-2",
+    });
+
+    // Provider-only PATCH changing group baseUrl invalidates inherited audio_input on m-1 while keeping [tools] extras.
+    const rerouted = await api.patch(url, {
+      providers: { acme: { baseUrl: "https://two.invalid/v1" } },
+    });
+    expect(rerouted.status).toBe(200);
+    const parsed = parseProjectConfigToml(await readFile(cfgFile, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    const m1 = (parsed.models as Array<Record<string, unknown>>).find((m) => m.model_id === "m-1");
+    expect(m1?.audio_input).toBeUndefined();
+    expect(parsed.tools).toEqual({
+      search: { provider: "acme", model_id: "m-1", timeout: 30 },
+      flag: "keep",
+    });
+  });
 });

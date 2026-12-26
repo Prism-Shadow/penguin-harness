@@ -892,22 +892,11 @@ export async function loadProjectConfig(root: string, projectId: string): Promis
   return projectConfigFromTable(file, table);
 }
 
-/** A TOML inline table for a paired reference (reuses smol-toml's string serialization, guaranteeing correct escaping). */
-function tomlInlineRef(ref: ModelRef): string {
-  const kv = (obj: Record<string, string>): string => stringifyToml(obj).trim();
-  return `{ ${kv({ provider: ref.provider })}, ${kv({ model_id: ref.model_id })} }`;
-}
-
-/** Whether a value has the paired-reference shape ({ provider, model_id }, two string fields). */
+/** Whether a value has the paired-reference shape ({ provider, model_id } strings, allowing extra keys). */
 function isModelRefShape(v: unknown): v is ModelRef {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
   return typeof o.provider === "string" && typeof o.model_id === "string";
-}
-
-/** A non-empty table whose every member is a paired reference (the `[tools]` shape). */
-function isRefTable(v: unknown): v is Record<string, ModelRef> {
-  return isTable(v) && Object.keys(v).length > 0 && Object.values(v).every(isModelRefShape);
 }
 
 /** A key as TOML writes it: bare when it can be, quoted otherwise (smol-toml's own rule). */
@@ -993,17 +982,20 @@ export function renderProjectConfigToml(data: Record<string, unknown>): string {
     if (value === undefined || key === "models") continue;
     if (key === "providers" && noProviders) continue;
     if ((key === "default_model" || key === "vision_model") && isModelRefShape(value)) {
-      head.push(`${key} = ${tomlInlineRef(value)}`);
+      head.push(`${key} = ${tomlInlineValue(value)}`);
       continue;
     }
-    if (key === "tools" && isRefTable(value)) {
-      tables.push(
-        [
-          `[${tomlKey(key)}]`,
-          ...Object.entries(value).map(([k, ref]) => `${tomlKey(k)} = ${tomlInlineRef(ref)}`),
-        ].join("\n"),
-      );
-      continue;
+    if (key === "tools" && isTable(value)) {
+      const entries = Object.entries(value).filter(([, entry]) => entry !== undefined);
+      if (entries.length > 0) {
+        tables.push(
+          [
+            `[${tomlKey(key)}]`,
+            ...entries.map(([k, entry]) => `${tomlKey(k)} = ${tomlInlineValue(entry)}`),
+          ].join("\n"),
+        );
+        continue;
+      }
     }
     if (key === "plugins" && isTable(value)) {
       tables.push(renderPluginsToml(value));
@@ -1055,7 +1047,8 @@ async function mutateProjectConfig(
 ): Promise<ProjectConfig> {
   const file = projectConfigPath(root, projectId);
   return createProjectConfigFile(root, projectId).updateTable((current) => {
-    const table = current ?? {};
+    const table: Record<string, unknown> =
+      current ?? (defaultProjectConfig() as unknown as Record<string, unknown>);
     migrateProjectConfigTable(table);
     const cfg = projectConfigFromTable(file, table);
     if (patch(table, cfg) === false) {
@@ -1137,6 +1130,7 @@ export async function addModel(
       ) {
         const { image, video, audio, tool } = merged;
         row.pricing = {
+          ...(isTable(row.pricing) ? row.pricing : {}),
           unit: "usd_per_mtok",
           cache_read: merged.cache_read ?? 0,
           cache_write: merged.cache_write ?? 0,

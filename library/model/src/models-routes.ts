@@ -285,7 +285,11 @@ function parseModelFields(
   if (m.contextWindow !== undefined) {
     if (m.contextWindow === null && nullable) {
       out.contextWindow = null;
-    } else if (typeof m.contextWindow !== "number" || !(m.contextWindow > 0)) {
+    } else if (
+      typeof m.contextWindow !== "number" ||
+      !Number.isFinite(m.contextWindow) ||
+      !(m.contextWindow > 0)
+    ) {
       throw badRequest(`${label}.contextWindow must be ${orNull}a positive number.`);
     } else {
       out.contextWindow = m.contextWindow;
@@ -370,7 +374,11 @@ function parseModelFields(
   return out;
 }
 
-function parseModelUpdateEntry(item: unknown, label: string): ModelUpdateEntry {
+function parseModelUpdateEntry(
+  item: unknown,
+  label: string,
+  allowRenamedFrom = true,
+): ModelUpdateEntry {
   if (item === null || typeof item !== "object" || Array.isArray(item)) {
     throw badRequest(`${label} must be an object.`);
   }
@@ -381,6 +389,9 @@ function parseModelUpdateEntry(item: unknown, label: string): ModelUpdateEntry {
     ...parseModelFields(m, label, false),
   };
   if (m.renamedFrom !== undefined) {
+    if (!allowRenamedFrom) {
+      throw badRequest(`${label}.renamedFrom is not allowed on PATCH add.`);
+    }
     entry.renamedFrom = parseRef(m.renamedFrom, `${label}.renamedFrom`);
   }
   if (m.audioInput !== undefined) {
@@ -429,7 +440,7 @@ function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
   }
   if (body.add !== undefined) {
     if (!Array.isArray(body.add)) throw badRequest("add must be an array.");
-    req.add = body.add.map((item, i) => parseModelUpdateEntry(item, `add[${i}]`));
+    req.add = body.add.map((item, i) => parseModelUpdateEntry(item, `add[${i}]`, false));
   }
   if (body.remove !== undefined) {
     if (!Array.isArray(body.remove)) throw badRequest("remove must be an array.");
@@ -446,14 +457,40 @@ function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
       return item;
     });
   }
+  if (body.createProviders !== undefined) {
+    if (!Array.isArray(body.createProviders)) throw badRequest("createProviders must be an array.");
+    req.createProviders = body.createProviders.map((item, i) => {
+      if (typeof item !== "string") {
+        throw badRequest(`createProviders[${i}] must be a string.`);
+      }
+      return requireProviderId(item, `createProviders[${i}]`);
+    });
+  }
   if (body.providers !== undefined) req.providers = parseProvidersMap(body.providers);
   if (body.defaultModel !== undefined) {
     req.defaultModel = parseRef(body.defaultModel, "defaultModel");
+  }
+  if (body.defaultIfUnset !== undefined) {
+    req.defaultIfUnset = parseRef(body.defaultIfUnset, "defaultIfUnset");
   }
   if (body.visionModel !== undefined) {
     req.visionModel = body.visionModel === null ? null : parseRef(body.visionModel, "visionModel");
   }
   return req;
+}
+
+function isEmptyModelsPatch(req: ModelsPatchRequest): boolean {
+  return (
+    req.update === undefined &&
+    (req.add === undefined || req.add.length === 0) &&
+    (req.remove === undefined || req.remove.length === 0) &&
+    (req.removeProviders === undefined || req.removeProviders.length === 0) &&
+    (req.createProviders === undefined || req.createProviders.length === 0) &&
+    (req.providers === undefined || Object.keys(req.providers).length === 0) &&
+    req.defaultModel === undefined &&
+    req.defaultIfUnset === undefined &&
+    req.visionModel === undefined
+  );
 }
 
 /** Validate the PUT request body and shape it into a ModelsUpdateRequest (rejects any shape errors). */
@@ -552,6 +589,9 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const req = parseModelsPatch(await readJson(c));
+    if (isEmptyModelsPatch(req)) {
+      return c.json(await deps.projectConfigService.getModels(projectId));
+    }
     const res = await deps.projectConfigService.patchModels(projectId, req);
     modelConfigChanged(deps, projectId);
     return c.json(res);

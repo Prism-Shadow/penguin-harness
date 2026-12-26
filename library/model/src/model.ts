@@ -364,15 +364,19 @@ export interface ModelsPatchRequest {
   /** Update one existing row by its loaded identity with changed fields only (409 on conflict). */
   update?: { ref: ModelRefDto; patch: ModelFieldPatch };
   /** Add one or more new rows (409 if any target pair already exists on disk). */
-  add?: ModelUpdateEntry[];
+  add?: Omit<ModelUpdateEntry, "renamedFrom">[];
   /** Explicit row removals (only those named rows are deleted). */
   remove?: ModelRefDto[];
   /** Explicit group removals: deletes every row in each named provider. */
   removeProviders?: string[];
+  /** User-defined group names that must not already exist (in rows or `[providers]`); 409 if taken. */
+  createProviders?: string[];
   /** Group connection changes, merged per provider. */
   providers?: Record<string, ProviderConnectionUpdate>;
   /** Explicit default-model change (omitted keeps on-disk default, following renames / clearing if deleted). */
   defaultModel?: ModelRefDto;
+  /** Set as default model only if no valid default model is currently stored under lock. */
+  defaultIfUnset?: ModelRefDto;
   /** Explicit vision-model change (omitted keeps on-disk vision model, `null` clears it). */
   visionModel?: ModelRefDto | null;
 }

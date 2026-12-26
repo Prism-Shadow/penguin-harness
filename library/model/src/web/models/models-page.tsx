@@ -944,7 +944,15 @@ export function diffModelRow(
   if (next.contextWindow !== prev.contextWindow) {
     patch.contextWindow = next.contextWindow ?? null;
   }
-  if (next.clientType !== prev.clientType) patch.clientType = next.clientType ?? null;
+  // Compare against the opening row's actual stored override (not creation-defaulted
+  // prev.clientType) so picking or detecting `openai-chat` on a custom row with no stored
+  // protocol writes it instead of treating it as unchanged.
+  const beforeStoredClient = before.clientType.trim() || undefined;
+  if (after.clientType.trim() !== before.clientType.trim() || after.provider !== before.provider) {
+    if (next.clientType !== beforeStoredClient) {
+      patch.clientType = next.clientType ?? null;
+    }
+  }
   if (next.vision !== prev.vision) patch.vision = next.vision ?? null;
   if (next.maxTokens !== prev.maxTokens) patch.maxTokens = next.maxTokens ?? null;
   if (Boolean(next.fastMode) !== Boolean(prev.fastMode)) patch.fastMode = Boolean(next.fastMode);
@@ -1037,6 +1045,8 @@ export function ModelsPage() {
   const [editingMovedToCustom, setEditingMovedToCustom] = useState(false);
   /** Target group (provider id) for adding a model: taken from the group header entry point, falling back to custom when empty. */
   const [addingTo, setAddingTo] = useState<string | null>(null);
+  /** True when `addingTo` came from AddGroupDialog's manual new-group path (must not collide with an existing group). */
+  const [addingNewGroup, setAddingNewGroup] = useState(false);
   const [query, setQuery] = useState("");
   // Only group-header toggles are persisted. Searching temporarily reveals matching groups.
   const [expanded, setExpanded] = useState<Set<string>>(() => loadExpandedProviders(projectId));
@@ -1406,6 +1416,7 @@ export function ModelsPage() {
     const ok = await persistPatch(
       {
         add: addedRows.map((r) => rowToEntry(r, groupConn)),
+        createProviders: [name],
         providers: { [name]: connection },
       },
       done,
@@ -1420,6 +1431,7 @@ export function ModelsPage() {
     setEditing(null);
     setEditingMovedToCustom(false);
     setAddingTo(null);
+    setAddingNewGroup(false);
   };
 
   if (!projectId) return null;
@@ -2252,6 +2264,7 @@ export function ModelsPage() {
           onClose={() => setAddGroupOpen(false)}
           onManual={(name) => {
             setAddGroupOpen(false);
+            setAddingNewGroup(true);
             setAddingTo(name);
           }}
           onImport={importGroup}
@@ -2276,7 +2289,7 @@ export function ModelsPage() {
           onClose={closeModelDialog}
           // The dialog stays open, its draft intact, until the write answers; it closes only
           // once the table holds what it sent.
-          onSubmit={async (next, action) => {
+          onSubmit={async (next, action, baseline) => {
             const isNew = addingTo !== null;
             let ok: boolean;
             if (action === "use") {
@@ -2285,27 +2298,33 @@ export function ModelsPage() {
               ok = await stopUsingModel(rowRef(next));
             } else if (action === "remove") {
               // Delete by the **identity as loaded**, leaving concurrent rows and pointers intact.
-              const removed = next.original;
+              const removed = next.original ?? editing;
+              if (!removed) return false;
               ok = await persistPatch({ remove: [removed] });
             } else {
               const ref = rowRef(next);
               const patchBody: ModelsPatchRequest = {};
               if (isNew) {
                 patchBody.add = [rowToEntry(next, providers[next.provider])];
-              } else if (editing !== null && editingRow !== undefined) {
-                const fieldPatch = diffModelRow(
-                  editingRow,
-                  next,
-                  providers[editingRow.provider],
-                  providers[next.provider],
-                );
-                if (Object.keys(fieldPatch).length > 0) {
-                  patchBody.update = { ref: editing, patch: fieldPatch };
+                if (addingNewGroup && next.provider === addingTo) {
+                  patchBody.createProviders = [next.provider];
+                }
+                if (action !== "setDefault") patchBody.defaultIfUnset = ref;
+              } else if (editing !== null) {
+                const baseRow = baseline?.row ?? editingRow;
+                if (baseRow !== undefined) {
+                  const baseGroup = baseline ? baseline.group : providers[baseRow.provider];
+                  const nextGroup =
+                    next.provider === baseRow.provider ? baseGroup : providers[next.provider];
+                  const fieldPatch = diffModelRow(baseRow, next, baseGroup, nextGroup);
+                  if (Object.keys(fieldPatch).length > 0) {
+                    patchBody.update = { ref: editing, patch: fieldPatch };
+                  }
                 }
               }
               if (action === "setDefault") patchBody.defaultModel = ref;
               if (action === "setVisionModel") patchBody.visionModel = ref;
-              ok = await persistPatch(patchBody);
+              ok = Object.keys(patchBody).length === 0 ? true : await persistPatch(patchBody);
             }
             if (ok) closeModelDialog();
             return ok;
@@ -3238,8 +3257,18 @@ function ModelDialog({
   usageBusy: boolean;
   onClose: () => void;
   /** Writes the row; resolves with whether it landed (the host closes the dialog when it did). */
-  onSubmit: (row: RowState, action: DialogAction) => Promise<boolean>;
+  onSubmit: (
+    row: RowState,
+    action: DialogAction,
+    baseline?: { row: RowState; group?: ProviderConnectionDto },
+  ) => Promise<boolean>;
 }) {
+  // Capture the opening row and group as loaded so background refreshes (e.g. Penguin Go sync)
+  // while the dialog is open do not make untouched fields look edited on save.
+  const [openingBaseline] = useState<{ row: RowState; group?: ProviderConnectionDto } | undefined>(
+    () => (row ? { row, group: providers[row.provider] } : undefined),
+  );
+  const openingRow = openingBaseline?.row ?? null;
   // What the dialog opens on, and what a close compares the draft with: the stored row, the row
   // already moved into the custom group when the dialog was opened to make that move, or a blank
   // model. Pricing input is displayed/entered in the current currency; converted back to USD
@@ -3823,35 +3852,37 @@ function ModelDialog({
     if (!valid) return null;
     const modelId = form.modelId.trim();
     const contextWindow = form.contextWindow.trim();
-    const cacheRead = priceToSubmit(form.cacheRead, row?.cacheRead, currency);
-    const cacheWrite = priceToSubmit(form.cacheWrite, row?.cacheWrite, currency);
-    const output = priceToSubmit(form.output, row?.output, currency);
+    const cacheRead = priceToSubmit(form.cacheRead, openingRow?.cacheRead, currency);
+    const cacheWrite = priceToSubmit(form.cacheWrite, openingRow?.cacheWrite, currency);
+    const output = priceToSubmit(form.output, openingRow?.output, currency);
     const modalityPrices =
       form.modalityInputs === undefined
-        ? row?.modalityPrices
+        ? openingRow?.modalityPrices
         : modalityPricesOf(
             form.modalityInputs,
             (input, stored) => priceToSubmit(input, stored, currency),
-            row?.modalityPrices,
+            openingRow?.modalityPrices,
           );
     // The server cancels the promotion (and the platform's schedule) of a row saved with a new
     // price or identity, so the row drops them too: the card would otherwise keep showing them
     // until the save lands.
     const cancelsPromotion =
-      row !== null &&
-      (cacheRead !== row.cacheRead ||
-        cacheWrite !== row.cacheWrite ||
-        output !== row.output ||
-        JSON.stringify(modalityPrices ?? {}) !== JSON.stringify(row.modalityPrices ?? {}) ||
-        form.provider !== row.provider ||
-        modelId !== row.modelId);
+      openingRow !== null &&
+      (cacheRead !== openingRow.cacheRead ||
+        cacheWrite !== openingRow.cacheWrite ||
+        output !== openingRow.output ||
+        JSON.stringify(modalityPrices ?? {}) !== JSON.stringify(openingRow.modalityPrices ?? {}) ||
+        form.provider !== openingRow.provider ||
+        modelId !== openingRow.modelId);
     return {
       row: {
         ...form,
         modelId,
-        // Custom models with an empty context window fall back to the default value (preset models left empty just mean "unknown", not auto-filled).
+        // New custom models with an empty context window fall back to the default value; on edit,
+        // leave an untouched blank empty (and an intentional clear as "") so concurrent values
+        // are not overwritten and existing values can be cleared.
         contextWindow:
-          !preset && !contextWindow ? String(CUSTOM_CONTEXT_DEFAULT) : form.contextWindow,
+          isNew && !preset && !contextWindow ? String(CUSTOM_CONTEXT_DEFAULT) : form.contextWindow,
         cacheRead,
         cacheWrite,
         output,
@@ -3902,7 +3933,7 @@ function ModelDialog({
           ...(detected?.baseUrl !== undefined ? { baseUrl: detected.baseUrl } : {}),
         };
       }
-      closed = await onSubmit(next, action);
+      closed = await onSubmit(next, action, openingBaseline);
     } finally {
       if (!closed) setSaving(false);
     }
