@@ -464,9 +464,11 @@ function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
         }
         defaultMode = body.defaultMode;
       }
+      const model = parseModelUpdateEntry(body.model, "model", false);
+      if (createGroup === true) requireProviderId(model.provider, "model.provider");
       return {
         op: "add",
-        model: parseModelUpdateEntry(body.model, "model", false),
+        model,
         ...(createGroup !== undefined ? { createGroup } : {}),
         ...(defaultMode !== undefined ? { defaultMode } : {}),
         ...(setVisionModel !== undefined ? { setVisionModel } : {}),
@@ -495,10 +497,19 @@ function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
           );
         }
       }
+      const connection = parseProviderUpdate(body.connection, "connection");
+      if (
+        models.length === 0 &&
+        !connection.baseUrl?.trim() &&
+        !connection.clientType?.trim() &&
+        !connection.apiKey?.trim()
+      ) {
+        throw badRequest("createGroup requires at least one model or connection field.");
+      }
       return {
         op: "createGroup",
         provider,
-        connection: parseProviderUpdate(body.connection, "connection"),
+        connection,
         models,
       };
     }

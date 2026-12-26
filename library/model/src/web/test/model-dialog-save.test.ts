@@ -1128,9 +1128,38 @@ describe("the model config dialog", () => {
     expect(
       buildModelFieldPatch(base, { ...base, clientType: "openai-chat" }, new Set(["clientType"])),
     ).toEqual({ clientType: "openai-chat" });
-    const withCtx = toRow(model({ provider: "custom", modelId: "m-ctx", contextWindow: 128000 }));
+    expect(buildModelFieldPatch(base, { ...base }, new Set(["provider", "clientType"]))).toEqual(
+      {},
+    );
+    const withCtx = toRow(
+      model({ provider: "custom", modelId: "m-ctx", contextWindow: 128000, maxTokens: 4096 }),
+    );
     expect(
       buildModelFieldPatch(withCtx, { ...withCtx, contextWindow: "" }, new Set(["contextWindow"])),
     ).toEqual({ contextWindow: null });
+    expect(
+      buildModelFieldPatch(withCtx, { ...withCtx, maxTokens: "04096" }, new Set(["maxTokens"])),
+    ).toEqual({});
+  });
+
+  it("rotating only the API key on a custom row without protocol (even with trailing-space ID) does not trigger protocol detection or send clientType", async () => {
+    const server = await openModelsPage([
+      model({
+        provider: "custom",
+        modelId: "atlas-noproto ",
+        displayName: "Atlas",
+        clientType: undefined,
+        credential: { baseUrl: "https://gw.example/v1" },
+      }),
+    ]);
+    await editAtlas();
+    await type(field(en.models.apiKey), "sk-rotated-only");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    const req = server.puts[0]!;
+    expect(req.op).toBe("update");
+    if (req.op === "update") {
+      expect(req.patch).toEqual({ apiKey: "sk-rotated-only" });
+    }
   });
 });

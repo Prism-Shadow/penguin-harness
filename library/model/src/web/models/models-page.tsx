@@ -934,23 +934,25 @@ export function buildModelFieldPatch(
   nextGroup?: ProviderConnectionDto,
 ): ModelFieldPatch {
   const e = rowToEntry(next, nextGroup);
+  const prev = rowToEntry(opening);
   const patch: ModelFieldPatch = {};
-  if (dirty.has("provider") && e.provider !== opening.provider) patch.provider = e.provider;
+  const providerChanged = dirty.has("provider") && e.provider !== opening.provider;
+  if (providerChanged) patch.provider = e.provider;
   if (dirty.has("modelId") && e.modelId !== opening.modelId) patch.modelId = e.modelId;
   if (dirty.has("displayName") && e.displayName !== opening.displayName?.trim()) {
     patch.displayName = e.displayName ?? null;
   }
-  if (dirty.has("contextWindow") && next.contextWindow.trim() !== opening.contextWindow.trim()) {
+  if (dirty.has("contextWindow") && e.contextWindow !== prev.contextWindow) {
     patch.contextWindow = e.contextWindow ?? null;
   }
-  if (dirty.has("clientType") || dirty.has("provider")) {
-    const nextClient = e.clientType ?? null;
+  if (dirty.has("clientType") || providerChanged) {
+    const nextClient = providerChanged ? (e.clientType ?? null) : next.clientType.trim() || null;
     if (nextClient !== (opening.clientType.trim() || null)) patch.clientType = nextClient;
   }
   if (dirty.has("vision") && next.vision !== opening.vision) {
     patch.vision = next.vision ? null : false;
   }
-  if (dirty.has("maxTokens") && next.maxTokens.trim() !== opening.maxTokens.trim()) {
+  if (dirty.has("maxTokens") && e.maxTokens !== prev.maxTokens) {
     patch.maxTokens = e.maxTokens ?? null;
   }
   if (dirty.has("fastMode") && next.fastMode !== opening.fastMode) patch.fastMode = next.fastMode;
@@ -967,8 +969,7 @@ export function buildModelFieldPatch(
     dirty.has("modalityInputs") ||
     dirty.has("modalityPrices")
   ) {
-    const prevPricing = rowToEntry(opening).pricing;
-    if (JSON.stringify(e.pricing) !== JSON.stringify(prevPricing)) {
+    if (JSON.stringify(e.pricing) !== JSON.stringify(prev.pricing)) {
       patch.pricing = e.pricing ?? null;
     }
   }
@@ -2280,6 +2281,7 @@ export function ModelsPage() {
         <AddGroupDialog
           projectId={projectId}
           rows={rows}
+          providers={providers}
           onClose={() => setAddGroupOpen(false)}
           onManual={(name) => {
             setAddGroupOpen(false);
@@ -2401,12 +2403,14 @@ export function ModelsPage() {
 function AddGroupDialog({
   projectId,
   rows,
+  providers,
   onClose,
   onManual,
   onImport,
 }: {
   projectId: string;
   rows: RowState[];
+  providers: ProviderConnections;
   onClose: () => void;
   /** Create-only confirm: open the add-model dialog for the named group. */
   onManual: (name: string) => void;
@@ -2462,7 +2466,9 @@ function AddGroupDialog({
       ? null
       : !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(trimmed)
         ? S.models.groupNameInvalid
-        : MODEL_PROVIDERS.some((p) => p.id === trimmed) || rows.some((r) => r.provider === trimmed)
+        : MODEL_PROVIDERS.some((p) => p.id === trimmed) ||
+            rows.some((r) => r.provider === trimmed) ||
+            Object.prototype.hasOwnProperty.call(providers, trimmed)
           ? S.models.groupNameExists
           : null;
   const nameValid = trimmed !== "" && nameError === null;
@@ -3369,6 +3375,10 @@ function ModelDialog({
     };
   });
   const draft = useFormDraft(opening, { normalize: trimmedRow });
+  // Remember the opening provider's protocol separately from provider-derived clears so
+  // reverting the provider dropdown back to the opening group restores its protocol without
+  // leaking a protocol picked or detected for a different provider.
+  const openingClientType = useRef(openingRow?.clientType ?? "");
   // Detected answers only apply to this route. Keep manual choices in the draft so changing
   // the connection can drop the answers without losing the user's own settings.
   type InputKind = "vision" | "audioInput";
@@ -3635,7 +3645,12 @@ function ModelDialog({
         // answered and the outcome carries it on to the save path.
         const served = res.baseUrl;
         const patch = served !== undefined && served !== baseUrl ? { baseUrl: served } : {};
-        if (mode !== "input") set({ clientType: res.detected, ...patch });
+        if (mode !== "input") {
+          if (openingRow !== null && form.provider === openingRow.provider) {
+            openingClientType.current = res.detected;
+          }
+          set({ clientType: res.detected, ...patch });
+        }
         return { clientType: res.detected, ...patch };
       }
       failed("none");
@@ -3718,6 +3733,9 @@ function ModelDialog({
       if (res.outcome === "supported" || res.outcome === "unsupported") {
         // Commit the connection and answer together. User edits go through set() above.
         if (!form.clientType.trim() && body.clientType) {
+          if (openingRow !== null && form.provider === openingRow.provider) {
+            openingClientType.current = body.clientType;
+          }
           markDirty(["clientType", "baseUrl"]);
           draft.patch({ clientType: body.clientType, baseUrl: body.baseUrl ?? "" });
         }
@@ -3754,7 +3772,22 @@ function ModelDialog({
     detectSeq.current++;
     setDetecting(false);
     setDetectFailed(false);
+    if (openingRow !== null && form.provider === openingRow.provider) {
+      openingClientType.current = clientType ?? "";
+    }
     set({ clientType: clientType ?? "" });
+  };
+
+  const changeProvider = (provider: string) => {
+    const nextClient =
+      openingRow !== null && provider === openingRow.provider
+        ? openingClientType.current
+        : clientTypeAfterProviderChange(
+            provider,
+            form.clientType,
+            inheritedConnection(provider, form.modelId, providers[provider]),
+          );
+    set({ provider, clientType: nextClient });
   };
 
   /**
@@ -3816,15 +3849,21 @@ function ModelDialog({
 
   const modelLabel = modelLabelOf(form.displayName, form.modelId);
 
+  // Retain the raw stored ID when untouched or exactly restored; otherwise trim.
+  const effectiveModelId =
+    openingRow !== null && form.modelId === openingRow.modelId
+      ? openingRow.modelId
+      : form.modelId.trim();
+
   /**
    * What is wrong with the draft, per field — read live, since Save waits until nothing is.
    * Each error sits below its input, which turns red: closer to the error site than a banner.
    */
   const fieldErrors = ((): FieldErrors => {
-    const modelId = form.modelId.trim();
+    const modelId = effectiveModelId;
     const ref: ModelRefDto = { provider: form.provider, modelId };
     const errs: FieldErrors = {};
-    if (!modelId) errs.modelId = S.common.requiredField;
+    if (!modelId.trim()) errs.modelId = S.common.requiredField;
     // A new or renamed (provider, modelId) must not duplicate another entry (renaming back to itself isn't a conflict).
     else if (!sameModelRef(ref, form.original) && existingRefs.some((r) => sameModelRef(r, ref))) {
       errs.modelId = S.models.modelIdExists;
@@ -3891,7 +3930,7 @@ function ModelDialog({
   /** The row a save sends, from a valid draft: prices back in USD, defaults filled in. */
   const built = ((): { row: RowState; cancelsPromotion: boolean } | null => {
     if (!valid) return null;
-    const modelId = form.modelId.trim();
+    const modelId = effectiveModelId;
     const contextWindow = form.contextWindow.trim();
     const cacheRead = priceToSubmit(form.cacheRead, openingRow?.cacheRead, currency);
     const cacheWrite = priceToSubmit(form.cacheWrite, openingRow?.cacheWrite, currency);
@@ -3962,19 +4001,22 @@ function ModelDialog({
     setSaving(true);
     let closed = false;
     try {
-      // On edit, only run implicit protocol detection/fallback when identity or connection fields
-      // were actually touched so a name-only save never overwrites a concurrent protocol edit.
+      // On edit, only run implicit protocol detection/fallback when the PATCH we are about to
+      // send actually changes a routing field (provider, modelId, baseUrl, or clientType), so
+      // key rotations and reverted inputs never overwrite a concurrent protocol edit.
       const submitDirty = new Set(dirtyKeys);
-      const connectionOrIdentityChanged =
-        isNew ||
-        submitDirty.has("provider") ||
-        submitDirty.has("modelId") ||
-        submitDirty.has("clientType") ||
-        submitDirty.has("baseUrl") ||
-        submitDirty.has("apiKeyInput") ||
-        submitDirty.has("clearApiKey");
+      const patchPreview =
+        !isNew && openingRow !== null
+          ? buildModelFieldPatch(openingRow, next, submitDirty, providers[next.provider])
+          : null;
+      const routingChanged =
+        patchPreview === null ||
+        patchPreview.provider !== undefined ||
+        patchPreview.modelId !== undefined ||
+        patchPreview.baseUrl !== undefined ||
+        patchPreview.clientType !== undefined;
       if (
-        connectionOrIdentityChanged &&
+        routingChanged &&
         needsProtocolDetectOnSave(action, next.provider, next.clientType, inherited)
       ) {
         // Joins a run already started from the Detect button rather than probing twice.
@@ -4070,20 +4112,7 @@ function ModelDialog({
         >
           <span>{S.models.autoRouteNone}</span>
           {canEdit && (
-            <Button
-              size="sm"
-              className="shrink-0"
-              onClick={() =>
-                set({
-                  provider: "custom",
-                  clientType: clientTypeAfterProviderChange(
-                    "custom",
-                    form.clientType,
-                    inheritedConnection("custom", form.modelId, providers.custom),
-                  ),
-                })
-              }
-            >
+            <Button size="sm" className="shrink-0" onClick={() => changeProvider("custom")}>
               {S.models.useCustomGroup}
             </Button>
           )}
@@ -4103,17 +4132,7 @@ function ModelDialog({
           label={S.models.providerGroup}
           value={form.provider}
           disabled={!canEdit}
-          onChange={(e) => {
-            const provider = e.target.value;
-            set({
-              provider,
-              clientType: clientTypeAfterProviderChange(
-                provider,
-                form.clientType,
-                inheritedConnection(provider, form.modelId, providers[provider]),
-              ),
-            });
-          }}
+          onChange={(e) => changeProvider(e.target.value)}
         >
           {/* Built-in groups: the ones that take hand-added models (custom, vLLM, OpenRouter,
               TokenDance, SiliconFlow, Atlas Cloud, Runcrate), and the group the row was loaded

@@ -133,6 +133,11 @@ describe("the [tools] table", () => {
       (await setVisionModel(root, PROJECT, { provider: "custom", model_id: "m1" })).vision_model,
     ).toEqual({ provider: "custom", model_id: "m1" });
     await addModel(root, PROJECT, { provider: "custom", model_id: "m1", api_key: null });
+    await addModel(root, PROJECT, {
+      provider: "custom",
+      model_id: "m2",
+      pricing: { image: {} },
+    });
     await setProviderConnection(root, PROJECT, "custom", { api_key: null });
     await removeModel(root, PROJECT, { provider: "custom", model_id: "m3" });
 
@@ -147,5 +152,6 @@ describe("the [tools] table", () => {
     expect(rows[0]).toMatchObject({ custom_row_tag: "keep-me" });
     expect(rows[0]?.api_key).toBeUndefined();
     expect(rows[0]?.created_at).toBeUndefined();
+    expect(rows[1]?.pricing).toBeUndefined();
   });
 });

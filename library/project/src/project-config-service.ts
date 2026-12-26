@@ -231,8 +231,12 @@ import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
 
 export { maskApiKey };
 
+function isRawTable(v: unknown): v is RawTable {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
 function asTable(v: unknown): RawTable {
-  return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as RawTable) : {};
+  return isRawTable(v) ? v : {};
 }
 
 function asArray(v: unknown): RawTable[] {
@@ -2705,14 +2709,20 @@ export class ProjectConfigService implements ProjectConfigStore {
     const next: RawTable = { ...raw, models: nextModels };
     if (isRemoved(raw.default_model)) delete next.default_model;
     if (isRemoved(raw.vision_model)) delete next.vision_model;
-    if (raw.tools !== undefined) {
+    if (isRawTable(raw.tools)) {
       const nextTools: RawTable = {};
-      for (const [k, entry] of Object.entries(asTable(raw.tools))) {
-        if (k.trim() !== "" && isRemoved(entry)) continue;
+      let prunedTool = false;
+      for (const [k, entry] of Object.entries(raw.tools)) {
+        if (k.trim() !== "" && isRemoved(entry)) {
+          prunedTool = true;
+          continue;
+        }
         nextTools[k] = entry;
       }
-      if (Object.keys(nextTools).length > 0) next.tools = nextTools;
-      else delete next.tools;
+      if (prunedTool) {
+        if (Object.keys(nextTools).length > 0) next.tools = nextTools;
+        else delete next.tools;
+      }
     }
     if (
       providerInfo(providerToPrune) === undefined &&
@@ -2786,23 +2796,31 @@ export class ProjectConfigService implements ProjectConfigStore {
         await this.mutateRaw(projectId, (raw) => {
           const next: RawTable = { ...raw };
           if (req.visionModel === null) {
-            if (raw.vision_model === undefined) return { table: raw, result: undefined };
+            if (raw.vision_model === undefined) {
+              return { table: raw, result: undefined, changed: false };
+            }
             delete next.vision_model;
             return { table: next, result: undefined };
           }
-          const target = asArray(raw.models).find((m) =>
+          const matches = asArray(raw.models).filter((m) =>
             entryMatches(m, req.visionModel!.provider, req.visionModel!.modelId),
           );
-          if (target === undefined) {
+          if (matches.length === 0) {
             throw badRequest(
               `visionModel must be included in models: ${showRef(req.visionModel.provider, req.visionModel.modelId)}.`,
             );
           }
-          assertVisionCapable(target, req.visionModel);
-          next.vision_model = toRaw(
-            req.visionModel,
-            matchesRawRef(raw.vision_model, req.visionModel) ? raw.vision_model : undefined,
-          );
+          if (matches.length > 1) {
+            throw this.modelConflict(
+              `Model ${showRef(req.visionModel.provider, req.visionModel.modelId)} appears multiple times in config; resolve duplicates before editing.`,
+              { provider: req.visionModel.provider, modelId: req.visionModel.modelId },
+            );
+          }
+          assertVisionCapable(matches[0]!, req.visionModel);
+          if (matchesRawRef(raw.vision_model, req.visionModel)) {
+            return { table: raw, result: undefined, changed: false };
+          }
+          next.vision_model = toRaw(req.visionModel);
           return { table: next, result: undefined };
         });
         return this.getModels(projectId);
@@ -2810,13 +2828,22 @@ export class ProjectConfigService implements ProjectConfigStore {
 
       case "remove": {
         const removed = await this.mutateRaw(projectId, (raw) => {
+          const matches = asArray(raw.models).filter((m) =>
+            entryMatches(m, req.ref.provider, req.ref.modelId),
+          );
+          if (matches.length > 1) {
+            throw this.modelConflict(
+              `Model ${showRef(req.ref.provider, req.ref.modelId)} appears multiple times in config; resolve duplicates before editing.`,
+              { provider: req.ref.provider, modelId: req.ref.modelId },
+            );
+          }
           const { table, removedCount } = this.pruneRemovedModels(
             raw,
             (m) => entryMatches(m, req.ref.provider, req.ref.modelId),
             req.ref.provider,
             false,
           );
-          return { table, result: removedCount > 0 };
+          return { table, result: removedCount > 0, changed: removedCount > 0 };
         });
         if (removed) {
           this.patchProviderSidecars(projectId, req.ref.provider, {
@@ -2827,15 +2854,19 @@ export class ProjectConfigService implements ProjectConfigStore {
       }
 
       case "removeGroup": {
-        await this.mutateRaw(projectId, (raw) => ({
-          table: this.pruneRemovedModels(
+        await this.mutateRaw(projectId, (raw) => {
+          const hadProvider =
+            providerInfo(req.provider) === undefined &&
+            Object.prototype.hasOwnProperty.call(asTable(raw.providers), req.provider);
+          const { table, removedCount } = this.pruneRemovedModels(
             raw,
             (m) => optStr(m.provider) === req.provider,
             req.provider,
             true,
-          ).table,
-          result: undefined,
-        }));
+          );
+          const didChange = removedCount > 0 || hadProvider;
+          return { table: didChange ? table : raw, result: undefined, changed: didChange };
+        });
         this.promotions?.replaceProvider(projectId, req.provider, []);
         this.offPeakSchedules?.replaceProvider(projectId, req.provider, []);
         return this.getModels(projectId);
@@ -2862,8 +2893,9 @@ export class ProjectConfigService implements ProjectConfigStore {
         const newPromos = req.models
           .filter((m) => typeof m.discount === "number")
           .map((m) => ({ provider: m.provider, modelId: m.modelId, discount: m.discount! }));
-        if (newPromos.length > 0)
-          this.promotions?.replaceProvider(projectId, req.provider, newPromos);
+        // Clear any stale billing metadata left behind by a deleted/CLI-removed group of the same name.
+        this.promotions?.replaceProvider(projectId, req.provider, newPromos);
+        this.offPeakSchedules?.replaceProvider(projectId, req.provider, []);
         return this.getModels(projectId);
       }
 
@@ -2893,11 +2925,13 @@ export class ProjectConfigService implements ProjectConfigStore {
           if (req.setVisionModel) next.vision_model = toRaw(ref);
           return { table: next, result: undefined };
         });
-        if (typeof entry.discount === "number") {
-          this.patchProviderSidecars(projectId, entry.provider, {
-            setDiscount: { modelId: entry.modelId, discount: entry.discount },
-          });
-        }
+        // Drop any stale promotion/off-peak metadata for this reused identity before applying explicit discount.
+        this.patchProviderSidecars(projectId, entry.provider, {
+          drop: new Set([entry.modelId]),
+          ...(typeof entry.discount === "number"
+            ? { setDiscount: { modelId: entry.modelId, discount: entry.discount } }
+            : {}),
+        });
         return this.getModels(projectId);
       }
 
@@ -2969,13 +3003,16 @@ export class ProjectConfigService implements ProjectConfigStore {
               if (nextRow.vision === false) delete next.vision_model;
               else next.vision_model = toRaw(nextRef, raw.vision_model);
             }
-            if (raw.tools !== undefined) {
-              next.tools = Object.fromEntries(
-                Object.entries(asTable(raw.tools)).map(([k, e]) => [
-                  k,
-                  k.trim() !== "" && matchesRawRef(e, ref) ? toRaw(nextRef, e) : e,
-                ]),
-              );
+            if (isRawTable(raw.tools)) {
+              const entries = Object.entries(raw.tools);
+              if (entries.some(([k, e]) => k.trim() !== "" && matchesRawRef(e, ref))) {
+                next.tools = Object.fromEntries(
+                  entries.map(([k, e]) => [
+                    k,
+                    k.trim() !== "" && matchesRawRef(e, ref) ? toRaw(nextRef, e) : e,
+                  ]),
+                );
+              }
             }
             if (
               nextProvider !== ref.provider &&
@@ -3003,28 +3040,37 @@ export class ProjectConfigService implements ProjectConfigStore {
             );
           }
           const samePrice =
-            !isRename &&
-            (patch.pricing === undefined ||
-              samePricing(patch.pricing ?? undefined, pricingDtoOf(prev.pricing)));
-          return { table: next, result: { nextProvider, nextModelId, isRename, samePrice } };
+            !isRename && samePricing(pricingDtoOf(nextRow.pricing), pricingDtoOf(prev.pricing));
+          const changed =
+            !sameValue(prev, nextRow) ||
+            !sameValue(raw.default_model, next.default_model) ||
+            !sameValue(raw.vision_model, next.vision_model) ||
+            !sameValue(raw.tools, next.tools) ||
+            !sameValue(raw.providers, next.providers);
+          return {
+            table: changed ? next : raw,
+            result: { nextProvider, nextModelId, isRename, samePrice },
+            changed,
+          };
         });
 
         const dropOld = outcome.isRename || !outcome.samePrice;
         if (dropOld || patch.discount !== undefined) {
           if (outcome.nextProvider === ref.provider) {
             this.patchProviderSidecars(projectId, ref.provider, {
-              ...(dropOld ? { drop: new Set([ref.modelId]) } : {}),
+              ...(dropOld ? { drop: new Set([ref.modelId, outcome.nextModelId]) } : {}),
               ...(patch.discount !== undefined
                 ? { setDiscount: { modelId: outcome.nextModelId, discount: patch.discount } }
                 : {}),
             });
           } else {
             this.patchProviderSidecars(projectId, ref.provider, { drop: new Set([ref.modelId]) });
-            if (typeof patch.discount === "number") {
-              this.patchProviderSidecars(projectId, outcome.nextProvider, {
-                setDiscount: { modelId: outcome.nextModelId, discount: patch.discount },
-              });
-            }
+            this.patchProviderSidecars(projectId, outcome.nextProvider, {
+              drop: new Set([outcome.nextModelId]),
+              ...(typeof patch.discount === "number"
+                ? { setDiscount: { modelId: outcome.nextModelId, discount: patch.discount } }
+                : {}),
+            });
           }
         }
         return this.getModels(projectId);

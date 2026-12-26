@@ -3375,5 +3375,51 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
       "cedar-3",
       "delta-4",
     ]);
+
+    // Reusing an identity after CLI removal clears stale SQLite promotions instead of reviving them.
+    expect(
+      (
+        await api.patch(url, {
+          op: "update",
+          ref: { provider: "custom", modelId: "cedar-3" },
+          patch: { pricing: { cacheRead: 1, cacheWrite: 2, output: 10 }, discount: 0.5 },
+        })
+      ).status,
+    ).toBe(200);
+    await removeModel(t.root, pid, { provider: "custom", model_id: "cedar-3" });
+    const readded = await api.patch(url, {
+      op: "add",
+      model: {
+        ...base,
+        modelId: "cedar-3",
+        pricing: { cacheRead: 1, cacheWrite: 2, output: 10 },
+      },
+    });
+    expect(readded.status).toBe(200);
+    expect(
+      ((await readded.json()) as ModelsResponse).models.find((m) => m.modelId === "cedar-3")
+        ?.discount,
+    ).toBeUndefined();
+
+    // Validation guards on createGroup and add(createGroup=true).
+    expect(
+      (
+        await api.patch(url, {
+          op: "add",
+          createGroup: true,
+          model: { ...base, provider: "My Group", modelId: "bad-grp-1" },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await api.patch(url, {
+          op: "createGroup",
+          provider: "empty-grp",
+          connection: { clientType: "   " },
+          models: [],
+        })
+      ).status,
+    ).toBe(400);
   });
 });

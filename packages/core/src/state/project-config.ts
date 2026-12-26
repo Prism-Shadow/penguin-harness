@@ -38,6 +38,7 @@ import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
 import { projectConfigPath } from "./paths.js";
+import { pricingRatesOf } from "./pricing-table.js";
 import { reportUnreadSetting, settingAsWritten } from "./unread-setting.js";
 import {
   PLUGIN_MACHINE_ID,
@@ -1124,40 +1125,29 @@ export async function addModel(
     if (entry.fast_mode === true) row.fast_mode = true;
     else if (entry.fast_mode === false || row.fast_mode === false) delete row.fast_mode;
     if (entry.pricing !== undefined) {
-      const merged: Partial<ModelPricing> = { ...existing?.pricing, ...entry.pricing };
-      if (
-        merged.cache_read !== undefined ||
-        merged.cache_write !== undefined ||
-        merged.output !== undefined ||
-        merged.image !== undefined ||
-        merged.video !== undefined ||
-        merged.audio !== undefined ||
-        merged.tool !== undefined
-      ) {
-        const rawPricing = isTable(row.pricing) ? row.pricing : {};
-        const mergeSub = (key: "image" | "video" | "audio" | "tool") => {
-          const incoming = entry.pricing?.[key];
-          if (incoming === undefined) return rawPricing[key] ?? existing?.pricing?.[key];
-          const defined = Object.fromEntries(
-            Object.entries(incoming).filter(([, v]) => v !== undefined),
-          );
-          return { ...(isTable(rawPricing[key]) ? rawPricing[key] : {}), ...defined };
-        };
-        const image = mergeSub("image");
-        const video = mergeSub("video");
-        const audio = mergeSub("audio");
-        const tool = mergeSub("tool");
-        row.pricing = {
-          ...rawPricing,
-          unit: "usd_per_mtok",
-          cache_read: merged.cache_read ?? 0,
-          cache_write: merged.cache_write ?? 0,
-          output: merged.output ?? 0,
-          ...(image !== undefined ? { image } : {}),
-          ...(video !== undefined ? { video } : {}),
-          ...(audio !== undefined ? { audio } : {}),
-          ...(tool !== undefined ? { tool } : {}),
-        };
+      const rawPricing = isTable(row.pricing) ? row.pricing : {};
+      const nextPricing: Record<string, unknown> = { ...rawPricing, unit: "usd_per_mtok" };
+      if (entry.pricing.cache_read !== undefined) nextPricing.cache_read = entry.pricing.cache_read;
+      if (entry.pricing.cache_write !== undefined) {
+        nextPricing.cache_write = entry.pricing.cache_write;
+      }
+      if (entry.pricing.output !== undefined) nextPricing.output = entry.pricing.output;
+      for (const key of ["image", "video", "audio", "tool"] as const) {
+        const incoming = entry.pricing[key];
+        if (incoming === undefined) continue;
+        const defined = Object.fromEntries(
+          Object.entries(incoming).filter(([, v]) => v !== undefined),
+        );
+        const combined = { ...(isTable(rawPricing[key]) ? rawPricing[key] : {}), ...defined };
+        if (Object.keys(combined).length > 0) nextPricing[key] = combined;
+      }
+      if (pricingRatesOf(nextPricing) !== undefined) {
+        if (!isTable(row.pricing)) {
+          nextPricing.cache_read ??= 0;
+          nextPricing.cache_write ??= 0;
+          nextPricing.output ??= 0;
+        }
+        row.pricing = nextPricing;
       }
     }
     if (entry.api_key !== undefined) {
