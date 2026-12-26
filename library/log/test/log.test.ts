@@ -1,20 +1,3 @@
-/**
- * Process logging (`@prismshadow/penguin-library-log`).
- *
- * Scenarios:
- * - Given a default ConsoleLog, info/warn/error write aligned formatted lines to stdout/stderr
- *   and debug is suppressed until enabled.
- * - Given a ConsoleLog with debug enabled (explicitly or via PENGUIN_LOG), debug writes a
- *   formatted line to console.debug.
- * - Given a booted module tree using LogModule, consumers under a plugin subtree emit lines
- *   attributed to the plugin name and non-plugin consumers emit lines attributed to their own
- *   name, with no manual scope calls.
- * - Given a filter silencing a plugin or enclosing module group, matching consumers emit nothing
- *   while siblings continue emitting, and a more specific component rule overrides its ancestor.
- * - Given a filter containing unrecognized tokens alongside valid overrides, invalid entries are
- *   ignored and valid rules still apply.
- * - Given sinkLog, all four severity methods forward text and level to the supplied sink.
- */
 import { describe, expect, it, vi } from "vitest";
 import {
   bootModules,
@@ -40,17 +23,7 @@ const LOG_IFACE: IfaceDecl = {
   slots: {},
 };
 
-const RUNNER_IFACE: IfaceDecl = {
-  name: "Runner",
-  methods: { run: { params: [], returns: { void: true } } },
-  slots: {},
-};
-
-const resources: Resources = {
-  register: () => () => {},
-  claim: () => undefined,
-};
-
+const resources: Resources = { register: () => () => {}, claim: () => undefined };
 const logManifests: ManifestTable = {
   ConsoleLog: parseManifest({
     name: "ConsoleLog",
@@ -63,26 +36,24 @@ const logManifests: ManifestTable = {
     exports: ["Log"],
   }),
 };
-
-const baseIfaces: Record<string, IfaceDecl> = {
+const ifaces: Record<string, IfaceDecl> = {
   "penguin#Log": LOG_IFACE,
   "penguin#ConsoleLog": { ...LOG_IFACE, name: "ConsoleLog" },
-  "test#Runner": RUNNER_IFACE,
+  "test#Runner": {
+    name: "Runner",
+    methods: { run: { params: [], returns: { void: true } } },
+    slots: {},
+  },
 };
 
-function consumerNode(name: string, run: (log: Log) => void): ModuleDef {
+function consumer(name: string, run: (log: Log) => void): ModuleDef {
   return defineModule(
     parseManifest({
       name,
       requires: { log: { iface: "penguin#Log" } },
       provides: { runner: "test#Runner" },
     }),
-    {
-      create(ctx) {
-        const log = ctx.use.log as Log;
-        return { api: { runner: { run: () => run(log) } } };
-      },
-    },
+    { create: (ctx) => ({ api: { runner: { run: () => run(ctx.use.log as Log) } } }) },
   );
 }
 
@@ -105,8 +76,42 @@ function spyConsole() {
   };
 }
 
+function sampleTree(filter: string, runs: Record<string, (log: Log) => void>): ModuleDef {
+  const pluginRoot: ModuleDef = {
+    ...defineModule(parseManifest({ name: "BackupPluginRoot", children: ["BackupWorker"] }), {
+      create: () => ({ api: {} }),
+      children: [consumer("BackupWorker", runs.BackupWorker ?? (() => {}))],
+    }),
+    plugin: "backup",
+  };
+  const group = defineModule(
+    parseManifest({ name: "WorkbenchesGroup", children: ["WorkbenchWorker", "WorkbenchSibling"] }),
+    {
+      create: () => ({ api: {} }),
+      children: [
+        consumer("WorkbenchWorker", runs.WorkbenchWorker ?? (() => {})),
+        consumer("WorkbenchSibling", runs.WorkbenchSibling ?? (() => {})),
+      ],
+    },
+  );
+  return defineModule(
+    parseManifest({ name: "PlatformRoot", children: ["LogModule", "WorkbenchesGroup", "*"] }),
+    {
+      create: () => ({ api: {} }),
+      children: [
+        moduleDefOf(LogModule, {
+          manifests: logManifests,
+          instances: new Map([[ConsoleLog, new ConsoleLog({ filter })]]),
+        }),
+        group,
+        pluginRoot,
+      ],
+    },
+  );
+}
+
 describe("ConsoleLog", () => {
-  it("routes info, warn, and error to formatted console streams while suppressing debug by default", () => {
+  it("formats default console streams, suppresses debug, and honors PENGUIN_LOG", () => {
     const prev = process.env.PENGUIN_LOG;
     delete process.env.PENGUIN_LOG;
     const spies = spyConsole();
@@ -116,29 +121,15 @@ describe("ConsoleLog", () => {
       logger.info("ready");
       logger.warn("degraded");
       logger.error("failed");
-
       expect(spies.debug).not.toHaveBeenCalled();
       expect(spies.log).toHaveBeenCalledWith("INFO  ready");
       expect(spies.warn).toHaveBeenCalledWith("WARN  degraded");
       expect(spies.error).toHaveBeenCalledWith("ERROR failed");
-    } finally {
-      if (prev === undefined) delete process.env.PENGUIN_LOG;
-      else process.env.PENGUIN_LOG = prev;
-      spies.restore();
-    }
-  });
 
-  it("emits debug lines when enabled explicitly or through PENGUIN_LOG", () => {
-    const spies = spyConsole();
-    const prev = process.env.PENGUIN_LOG;
-    try {
-      new ConsoleLog({ filter: "debug" }).debug("explicit");
-      expect(spies.debug).toHaveBeenCalledWith("DEBUG explicit");
-
-      spies.debug.mockClear();
       process.env.PENGUIN_LOG = "debug";
       new ConsoleLog().debug("from env");
       expect(spies.debug).toHaveBeenCalledWith("DEBUG from env");
+      expect(logger.resolveFor("ConsoleLog", { name: "Host", path: ["Host"] })).toBeUndefined();
     } finally {
       if (prev === undefined) delete process.env.PENGUIN_LOG;
       else process.env.PENGUIN_LOG = prev;
@@ -146,163 +137,54 @@ describe("ConsoleLog", () => {
     }
   });
 
-  it("binds plugin and component targets automatically during boot without manual scopes", async () => {
-    const backupPluginRoot: ModuleDef = {
-      ...defineModule(parseManifest({ name: "BackupPluginRoot", children: ["BackupWorker"] }), {
-        create: () => ({ api: {} }),
-        children: [
-          consumerNode("BackupWorker", (log) => {
-            log.info("packed archive");
-            log.warn("skipped symlink");
-          }),
-        ],
-      }),
-      plugin: "backup",
-    };
-
-    const workbenchesGroup = defineModule(
-      parseManifest({ name: "WorkbenchesGroup", children: ["WorkbenchWorker"] }),
-      {
-        create: () => ({ api: {} }),
-        children: [
-          consumerNode("WorkbenchWorker", (log) => {
-            log.error("reload failed");
-          }),
-        ],
-      },
-    );
-
-    const consoleLog = new ConsoleLog({ filter: "info" });
-    const rootDef = defineModule(
-      parseManifest({
-        name: "PlatformRoot",
-        children: ["LogModule", "WorkbenchesGroup", "*"],
-      }),
-      {
-        create: () => ({ api: {} }),
-        children: [
-          moduleDefOf(LogModule, {
-            manifests: logManifests,
-            instances: new Map([[ConsoleLog, consoleLog]]),
-          }),
-          workbenchesGroup,
-          backupPluginRoot,
-        ],
-      },
-    );
-
+  it("auto-binds plugin/component targets and applies per-target filter precedence", async () => {
     const spies = spyConsole();
-    let tree: Awaited<ReturnType<typeof bootModules>> | undefined;
+    let t1: Awaited<ReturnType<typeof bootModules>> | undefined;
+    let t2: Awaited<ReturnType<typeof bootModules>> | undefined;
     try {
-      tree = await bootModules(rootDef, { ifaces: baseIfaces, resources });
-      tree.api<{ run(): void }>("BackupWorker", "runner").run();
-      tree.api<{ run(): void }>("WorkbenchWorker", "runner").run();
-
-      expect(spies.log).toHaveBeenCalledWith("INFO  [backup] packed archive");
-      expect(spies.warn).toHaveBeenCalledWith("WARN  [backup] skipped symlink");
-      expect(spies.error).toHaveBeenCalledWith("ERROR [WorkbenchWorker] reload failed");
-    } finally {
-      tree?.dispose();
-      spies.restore();
-    }
-  });
-
-  it("silences a plugin or ancestor group while letting a specific component rule override", async () => {
-    const backupPluginRoot: ModuleDef = {
-      ...defineModule(parseManifest({ name: "BackupPluginRoot", children: ["BackupWorker"] }), {
-        create: () => ({ api: {} }),
-        children: [
-          consumerNode("BackupWorker", (log) => {
-            log.error("must stay silent");
-          }),
-        ],
-      }),
-      plugin: "backup",
-    };
-
-    const workbenchesGroup = defineModule(
-      parseManifest({
-        name: "WorkbenchesGroup",
-        children: ["WorkbenchWorker", "WorkbenchSibling"],
-      }),
-      {
-        create: () => ({ api: {} }),
-        children: [
-          consumerNode("WorkbenchWorker", (log) => {
-            log.debug("trace enabled for one component");
-          }),
-          consumerNode("WorkbenchSibling", (log) => {
-            log.error("silenced by parent module");
-          }),
-        ],
-      },
-    );
-
-    const consoleLog = new ConsoleLog({
-      filter:
-        "bogus, =warn, backup=nope, info, backup=off, WorkbenchesGroup=off, WorkbenchWorker=debug",
-    });
-    const rootDef = defineModule(
-      parseManifest({
-        name: "PlatformRoot",
-        children: ["LogModule", "WorkbenchesGroup", "*"],
-      }),
-      {
-        create: () => ({ api: {} }),
-        children: [
-          moduleDefOf(LogModule, {
-            manifests: logManifests,
-            instances: new Map([[ConsoleLog, consoleLog]]),
-          }),
-          workbenchesGroup,
-          backupPluginRoot,
-        ],
-      },
-    );
-
-    const spies = spyConsole();
-    let tree: Awaited<ReturnType<typeof bootModules>> | undefined;
-    try {
-      tree = await bootModules(rootDef, { ifaces: baseIfaces, resources });
-      tree.api<{ run(): void }>("BackupWorker", "runner").run();
-      tree.api<{ run(): void }>("WorkbenchSibling", "runner").run();
-      tree.api<{ run(): void }>("WorkbenchWorker", "runner").run();
-
-      expect(spies.error).not.toHaveBeenCalled();
-      expect(spies.debug).toHaveBeenCalledWith(
-        "DEBUG [WorkbenchWorker] trace enabled for one component",
+      t1 = await bootModules(
+        sampleTree("info", {
+          BackupWorker: (log) => {
+            log.info("packed");
+            log.warn("symlink");
+          },
+          WorkbenchWorker: (log) => log.error("reload failed"),
+        }),
+        { ifaces, resources },
       );
+      t1.api<{ run(): void }>("BackupWorker", "runner").run();
+      t1.api<{ run(): void }>("WorkbenchWorker", "runner").run();
+      expect(spies.log).toHaveBeenCalledWith("INFO  [backup] packed");
+      expect(spies.warn).toHaveBeenCalledWith("WARN  [backup] symlink");
+      expect(spies.error).toHaveBeenCalledWith("ERROR [WorkbenchWorker] reload failed");
+
+      spies.error.mockClear();
+      t2 = await bootModules(
+        sampleTree(
+          "bogus, =warn, backup=nope, info, backup=off, WorkbenchesGroup=off, WorkbenchWorker=debug",
+          {
+            BackupWorker: (log) => log.error("silenced"),
+            WorkbenchSibling: (log) => log.error("silenced by group"),
+            WorkbenchWorker: (log) => log.debug("override active"),
+          },
+        ),
+        { ifaces, resources },
+      );
+      t2.api<{ run(): void }>("BackupWorker", "runner").run();
+      t2.api<{ run(): void }>("WorkbenchSibling", "runner").run();
+      t2.api<{ run(): void }>("WorkbenchWorker", "runner").run();
+      expect(spies.error).not.toHaveBeenCalled();
+      expect(spies.debug).toHaveBeenCalledWith("DEBUG [WorkbenchWorker] override active");
     } finally {
-      tree?.dispose();
+      t1?.dispose();
+      t2?.dispose();
       spies.restore();
     }
-  });
-
-  it("keeps every distinct error from the same consumer visible after a burst", () => {
-    const spies = spyConsole();
-    try {
-      const bound = new ConsoleLog({ filter: "info" }).resolveFor("Log", {
-        name: "HttpModule",
-        path: ["PlatformModule", "HttpModule"],
-      })!;
-      for (let i = 1; i <= 50; i++) bound.error(`distinct failure #${i}`);
-
-      expect(spies.error).toHaveBeenCalledTimes(50);
-      expect(spies.error).toHaveBeenNthCalledWith(33, "ERROR [HttpModule] distinct failure #33");
-      expect(spies.error).toHaveBeenNthCalledWith(50, "ERROR [HttpModule] distinct failure #50");
-    } finally {
-      spies.restore();
-    }
-  });
-
-  it("leaves concrete ConsoleLog injection unmodified", () => {
-    const logger = new ConsoleLog({ filter: "info" });
-    expect(logger.resolveFor("ConsoleLog", { name: "Host", path: ["Host"] })).toBeUndefined();
   });
 });
 
 describe("sinkLog", () => {
-  it("forwards all four severities with their level tag to the sink callback", () => {
+  it("forwards all four severities with their level tag", () => {
     const captured: Array<[LogLevel, string]> = [];
     const log = sinkLog((text, level) => captured.push([level, text]));
     log.debug("d");

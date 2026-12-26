@@ -440,17 +440,6 @@ export async function readPluginDeclaration(
   };
 }
 
-/** The nearest `package.json` above `file`, or null when none exists. */
-function packageJsonAbove(file: string): string | null {
-  for (let dir = path.dirname(file); ;) {
-    const where = path.join(dir, "package.json");
-    if (existsSync(where)) return where;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
 /**
  * The package's generated table (`ifaces.json` beside its `package.json`, the nearest one
  * above the resolved entry file), read by core's reader (plugin/table.ts): the manifest of every
@@ -466,17 +455,23 @@ async function readPackageTable(file: string | null): Promise<{
   plugin: PluginDeclaration;
 } | null> {
   if (file === null) return null;
-  const where = packageJsonAbove(file);
-  if (where === null) return null;
-  const table = readPluginTable(path.dirname(where));
-  return table === null
-    ? {
-        where,
-        ifaces: { ifaces: {}, types: {} },
-        manifests: {},
-        plugin: { modules: [], replaces: [] },
-      }
-    : { where, ifaces: table.ifaces, manifests: table.manifests, plugin: table.plugin };
+  for (let dir = path.dirname(file); ;) {
+    const where = path.join(dir, "package.json");
+    if (existsSync(where)) {
+      const table = readPluginTable(dir);
+      return table === null
+        ? {
+            where,
+            ifaces: { ifaces: {}, types: {} },
+            manifests: {},
+            plugin: { modules: [], replaces: [] },
+          }
+        : { where, ifaces: table.ifaces, manifests: table.manifests, plugin: table.plugin };
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
 }
 
 /** Walks root definitions and all nested child definitions to collect every manifest for interface checks. */
@@ -546,21 +541,6 @@ function packageNameOf(manifest: string): string | null {
   }
 }
 
-/** Derives the runtime plugin attribution name from package metadata, falling back to package dir basename for local paths. */
-function pluginNameFor(
-  specifier: string,
-  where: string | null,
-  file: string,
-  pkgName: string | null,
-): string {
-  if (pkgName !== null) return unscopedPackageName(pkgName);
-  if (path.isAbsolute(specifier)) {
-    const dir = where !== null ? path.dirname(where) : path.dirname(file);
-    return path.basename(dir) || unscopedPackageName(specifier);
-  }
-  return unscopedPackageName(specifier);
-}
-
 /** The package's default export as a Plugin, or null when it is not one. */
 function asPlugin(module: unknown): Plugin | null {
   const def = (module as { default?: unknown }).default;
@@ -626,8 +606,6 @@ export async function loadPluginSpecifiers(
       held.stamp === entryStamp(heldFile)
     ) {
       try {
-        const where = packageJsonAbove(heldFile);
-        const pkgName = where === null ? null : packageNameOf(where);
         const defs = [...held.modules, ...held.replaces];
         if (held.ifaces !== undefined) {
           const misfits = await interfaceMisfits(
@@ -635,19 +613,15 @@ export async function loadPluginSpecifiers(
             held.ifaces,
             defs,
             pushedAssets,
-            pkgName,
+            held.packageName ?? null,
           );
           if (misfits.length > 0) throw new Error(misfits.join("\n"));
         }
         if (defs.some((d) => d.plugin === undefined)) {
-          const pluginName = pluginNameFor(specifier, where, heldFile, pkgName);
+          const pluginName = unscopedPackageName(held.packageName ?? specifier);
           const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
             list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
-          loaded.push({
-            ...held,
-            modules: tag(held.modules),
-            replaces: tag(held.replaces),
-          });
+          loaded.push({ ...held, modules: tag(held.modules), replaces: tag(held.replaces) });
         } else {
           loaded.push(held);
         }
@@ -682,7 +656,7 @@ export async function loadPluginSpecifiers(
       // named error); the manifest is checked against the tree at boot.
       const seen = new Set<string>();
       const pkgName = packageNameOf(read.where);
-      const pluginName = pluginNameFor(specifier, read.where, file ?? read.where, pkgName);
+      const pluginName = unscopedPackageName(pkgName ?? specifier);
       const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
         (classes ?? []).map((cls) => {
           const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
@@ -702,7 +676,15 @@ export async function loadPluginSpecifiers(
         pkgName,
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });
+      loaded.push({
+        specifier,
+        file,
+        stamp,
+        modules,
+        replaces,
+        ifaces: read.ifaces,
+        packageName: pkgName,
+      });
     } catch (err) {
       failed.set(specifier, err instanceof Error ? err.message : String(err));
     }

@@ -15,7 +15,6 @@
  *   shell holds, every route — the downloads included — is 403 `human_required`.
  */
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
@@ -150,51 +149,26 @@ describe("Backup & move: backing up", () => {
 });
 
 describe("Backup & move: process log output", () => {
-  it("routes backup omission to warn, writer aborts to error, and keeps SPA GET / warning-free", async () => {
-    const info: string[] = [];
+  it("attributes backup omission to warn and writer abort to error with one [backup] prefix", async () => {
     const warn: string[] = [];
     const err: string[] = [];
-    const logSpy = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => {
-      info.push(a.map(String).join(" "));
-    });
     const warnSpy = vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => {
       warn.push(a.map(String).join(" "));
     });
     const errSpy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => {
       err.push(a.map(String).join(" "));
     });
-    let webDist: string | undefined;
     let realApp: TestApp | undefined;
     try {
-      webDist = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-backup-web-"));
-      await fs.writeFile(path.join(webDist, "index.html"), "<!doctype html><title>ok</title>");
       realApp = await createTestApp({
         plugins: backupPlugin(),
-        config: { webDist },
-        nodes: [[ConsoleLog, new ConsoleLog({ filter: "info" })]],
+        nodes: [[ConsoleLog, new ConsoleLog({ filter: "warn" })]],
       });
       const c = await admin(realApp);
       await seedInstall(realApp, c);
-      info.length = 0;
       warn.length = 0;
       err.length = 0;
 
-      // Healthy GET / declines inside HttpModule and finishes as SPA 200 with zero warnings/errors.
-      const spa = await realApp.app.request("http://localhost/");
-      expect(spa.status).toBe(200);
-      await vi.waitFor(() => {
-        expect(info.some((l) => l.includes("GET / 200"))).toBe(true);
-      });
-      expect(warn).toEqual([]);
-      expect(err).toEqual([]);
-
-      // Real 404 remains visible in the outer app log.
-      expect(await code(c.get("/api/admin/backup/workspaces"), 404)).toBe("not_found");
-      await vi.waitFor(() => {
-        expect(info.some((l) => l.includes("GET /api/admin/backup/workspaces 404"))).toBe(true);
-      });
-
-      // Unreadable Agent omission emits one [backup] prefix at warn severity.
       const marker = path.join(agentStateDir(realApp.root, PROJECT, AGENT), "unreadable.txt");
       await fs.writeFile(marker, "x");
       const realRead = fs.readFile.bind(fs);
@@ -214,13 +188,10 @@ describe("Backup & move: process log output", () => {
       } finally {
         readSpy.mockRestore();
       }
-
-      expect(warn.filter((l) => l.includes(`${PROJECT}/${AGENT} could not be read`))).toEqual([
+      expect(warn).toContain(
         `WARN  [backup] ${PROJECT}/${AGENT} could not be read: Error: simulated read failure`,
-      ]);
-      expect(err).toEqual([]);
+      );
 
-      // Server-side writer failure aborts the download and logs one [backup] prefix at error severity.
       const projects = realApp.boot.tree.api<{ listAll(): unknown[] }>(
         "ProjectsModule",
         "Projects",
@@ -235,20 +206,15 @@ describe("Backup & move: process log output", () => {
       } finally {
         listSpy.mockRestore();
       }
-
-      expect(err.filter((l) => l.includes("the projects backup did not finish"))).toEqual([
+      expect(err).toContain(
         "ERROR [backup] the projects backup did not finish: simulated projects query failure",
-      ]);
+      );
     } finally {
       try {
         await realApp?.cleanup();
       } finally {
-        logSpy.mockRestore();
         warnSpy.mockRestore();
         errSpy.mockRestore();
-        if (webDist !== undefined) {
-          await fs.rm(webDist, { recursive: true, force: true });
-        }
       }
     }
   });

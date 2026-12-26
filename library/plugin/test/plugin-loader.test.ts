@@ -452,13 +452,12 @@ describe("builtin plugins", () => {
 });
 
 describe("plugin interface compatibility and hot reuse", () => {
-  const OLD_LOG_IFACE = {
+  const OLD_LOG = {
     name: "Log",
     methods: { line: { params: [{ data: "string" }], returns: { void: true } } },
     slots: {},
   } as const;
-
-  const NEW_LOG_IFACE = {
+  const NEW_LOG = {
     name: "Log",
     methods: {
       debug: { params: [{ data: "string" }], returns: { void: true } },
@@ -468,26 +467,21 @@ describe("plugin interface compatibility and hot reuse", () => {
     },
     slots: {},
   } as const;
+  const resetPorts = () =>
+    bindPluginPlatformPorts({
+      unpackedAssetsDir: (dir) => dir,
+      platformIfaceTable: { ifaces: {}, types: {} },
+      isDevProfile: () => false,
+    });
 
-  const defaultPorts: PluginPlatformPorts = {
-    unpackedAssetsDir: (dir) => dir,
-    platformIfaceTable: { ifaces: {}, types: {} },
-    isDevProfile: () => false,
-  };
-
-  async function writeNestedLogPlugin(
-    dir: string,
-    pkgName: string | null,
-    logIface: typeof OLD_LOG_IFACE | typeof NEW_LOG_IFACE,
-  ): Promise<string> {
+  async function writeChildLogPlugin(name: string): Promise<string> {
+    const dir = path.join(root, "node_modules", ...name.split("/"));
     await mkdir(dir, { recursive: true });
-    const pkgJson: Record<string, unknown> = { main: "./index.mjs" };
-    if (pkgName !== null) pkgJson.name = pkgName;
-    await writeFile(path.join(dir, "package.json"), JSON.stringify(pkgJson), "utf8");
+    await writeFile(path.join(dir, "package.json"), JSON.stringify({ name, main: "./index.mjs" }));
     await writeFile(
       path.join(dir, IFACES_FILE),
       JSON.stringify({
-        ifaces: { "penguin#Log": logIface },
+        ifaces: { "penguin#Log": OLD_LOG },
         types: {},
         modules: {
           ParentMod: {
@@ -507,89 +501,54 @@ describe("plugin interface compatibility and hot reuse", () => {
         },
         plugin: { modules: ["ParentMod"], replaces: [] },
       }),
-      "utf8",
     );
     await writeFile(
       path.join(dir, "index.mjs"),
       lower(`
         import { Module, Use } from ${JSON.stringify(decorators)};
-        @Module()
-        export class ChildWorker {
-          @Use() log;
-        }
-        @Module({ children: [ChildWorker] })
-        export class ParentMod {}
+        @Module() export class ChildWorker { @Use() log; }
+        @Module({ children: [ChildWorker] }) export class ParentMod {}
         export default { modules: [ParentMod] };
       `),
-      "utf8",
     );
     return path.join(dir, "index.mjs");
   }
 
-  it("rejects cold loads when a child module requires an incompatible host interface", async () => {
-    const file = await writeNestedLogPlugin(
-      path.join(root, "node_modules", "@acme", "child-mismatch"),
-      "@acme/child-mismatch",
-      OLD_LOG_IFACE,
-    );
-    bindPluginPlatformPorts({
-      ...defaultPorts,
-      platformIfaceTable: { ifaces: { "penguin#Log": NEW_LOG_IFACE }, types: {} },
-    });
+  it("checks nested child interfaces on cold load and hot reuse, and tags legacy reused defs", async () => {
+    const file = await writeChildLogPlugin("@acme/child-log");
     try {
-      const result = await loadPluginSpecifiers([file], []);
-      expect(result.loaded).toEqual([]);
-      expect(result.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
-    } finally {
-      bindPluginPlatformPorts(defaultPorts);
-    }
-  });
-
-  it("re-checks reused plugins against the current platform table and tags legacy untagged entries", async () => {
-    const dir = path.join(root, "local-plugins", "nameless-plugin");
-    const file = await writeNestedLogPlugin(dir, null, OLD_LOG_IFACE);
-    try {
-      // Generation 1: platform still exposes Log.line; nameless local plugin loads with dir basename.
       bindPluginPlatformPorts({
-        ...defaultPorts,
-        platformIfaceTable: { ifaces: { "penguin#Log": OLD_LOG_IFACE }, types: {} },
+        unpackedAssetsDir: (dir) => dir,
+        platformIfaceTable: { ifaces: { "penguin#Log": OLD_LOG }, types: {} },
+        isDevProfile: () => false,
       });
       const first = await loadPluginSpecifiers([file], []);
       expect(first.failed.size).toBe(0);
-      expect(first.loaded).toHaveLength(1);
       const loaded = first.loaded[0]!;
-      expect(loaded.modules[0]!.plugin).toBe("nameless-plugin");
+      expect(loaded.modules[0]!.plugin).toBe("child-log");
 
-      // Reusing an already-tagged compatible plugin preserves identity.
-      const reusedSame = await loadPluginSpecifiers([file], [], {
-        reuse: new Map([[file, loaded]]),
+      const reused = await loadPluginSpecifiers([file], [], { reuse: new Map([[file, loaded]]) });
+      expect(reused.loaded[0]).toBe(loaded);
+
+      const untagged = { ...loaded, modules: loaded.modules.map(({ plugin: _, ...rest }) => rest) };
+      const retagged = await loadPluginSpecifiers([file], [], {
+        reuse: new Map([[file, untagged]]),
       });
-      expect(reusedSame.failed.size).toBe(0);
-      expect(reusedSame.loaded[0]).toBe(loaded);
+      expect(retagged.loaded[0]!.modules[0]!.plugin).toBe("child-log");
 
-      // Reusing a legacy untagged ModuleDef attaches plugin attribution.
-      const legacyUntagged = {
-        ...loaded,
-        modules: loaded.modules.map(({ plugin: _drop, ...rest }) => rest),
-      };
-      const reusedLegacy = await loadPluginSpecifiers([file], [], {
-        reuse: new Map([[file, legacyUntagged]]),
-      });
-      expect(reusedLegacy.failed.size).toBe(0);
-      expect(reusedLegacy.loaded[0]!.modules[0]!.plugin).toBe("nameless-plugin");
-
-      // Generation 2 (hot push): platform upgrades Log; unchanged reused plugin must be rejected.
       bindPluginPlatformPorts({
-        ...defaultPorts,
-        platformIfaceTable: { ifaces: { "penguin#Log": NEW_LOG_IFACE }, types: {} },
+        unpackedAssetsDir: (dir) => dir,
+        platformIfaceTable: { ifaces: { "penguin#Log": NEW_LOG }, types: {} },
+        isDevProfile: () => false,
       });
-      const afterUpgrade = await loadPluginSpecifiers([file], [], {
+      const coldMismatch = await loadPluginSpecifiers([file], []);
+      expect(coldMismatch.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
+      const reuseMismatch = await loadPluginSpecifiers([file], [], {
         reuse: new Map([[file, loaded]]),
       });
-      expect(afterUpgrade.loaded).toEqual([]);
-      expect(afterUpgrade.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
+      expect(reuseMismatch.failed.get(file)).toMatch(/ChildWorker: requires\.log 'penguin#Log'/);
     } finally {
-      bindPluginPlatformPorts(defaultPorts);
+      resetPorts();
     }
   });
 });
