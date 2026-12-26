@@ -5,6 +5,7 @@ import {
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
 import {
+  Bind,
   Component,
   Interface,
   Module,
@@ -209,9 +210,12 @@ import {
   Auth,
   AuthSessions,
   AuthVerifier,
+  FirstAdminCreatedHook,
   UserFinder,
   Users,
+  type UserRow,
 } from "@prismshadow/penguin-library-auth";
+import { writePendingInitialProject } from "./pending-initial-project.js";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
 import { HealthRoutes } from "./http/routes/health.js";
@@ -602,6 +606,30 @@ export class ThemesModule {}
 export class PluginModulesModule {}
 
 /**
+ * Core-only `AuthService.firstAdminHooks` contribution: defers initial Project creation until
+ * `ProjectsModule` mounts by atomically recording only the seeded admin identity (no password or
+ * hash, no Project row or directory). Throws on write failure so `AuthService.seedAdmin()` rolls
+ * back the inserted user row.
+ */
+@Component({
+  contributes: {
+    "AuthService.firstAdminHooks": [{ id: "CoreInitialProjectHook.firstAdmin" }],
+  },
+})
+export class CoreInitialProjectHook implements FirstAdminCreatedHook {
+  @Use() private readonly config!: Config;
+  @Bind("CoreInitialProjectHook.firstAdmin") firstAdminHook!: FirstAdminCreatedHook;
+
+  setup(): void {
+    this.firstAdminHook = this;
+  }
+
+  async onFirstAdminCreated(user: UserRow, isAdmin: boolean): Promise<void> {
+    await writePendingInitialProject(this.config.root, user, isAdmin);
+  }
+}
+
+/**
  * Minimal real Harness core: boots with ONLY `@prismshadow/penguin-library-db` installed
  * (before the other 20 domain libraries arrive), serving real Auth (/api/auth/claim),
  * real HttpModule, real HMR (/api/hmr/*), and standard plugins loaded via PluginHost.
@@ -611,6 +639,7 @@ export class PluginModulesModule {}
   children: [
     RuntimeModule,
     IdentityModule,
+    CoreInitialProjectHook,
     HttpCoreModule,
     ApiModuleAliasModule,
     PluginLibraryModule,

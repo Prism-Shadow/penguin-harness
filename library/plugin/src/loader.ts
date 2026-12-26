@@ -676,13 +676,18 @@ export async function loadPlugins(
   reuse: ReadonlyMap<string, LoadedPlugin> = new Map(),
   /** This server's own machine id, which selects its `[plugins.<id>]` tables; null reads the shared tables alone. */
   machineId: string | null = null,
+  /** Additional built-in specifiers to load in this generation (e.g. initial Project preinstalls before the Project row exists). */
+  extraSpecifiers: readonly string[] = [],
 ): Promise<PluginLoadResult> {
   const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
   const bases = pluginBases(root, pushedAssets);
-  // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
-  // available without a download — that is what `builtin` means — but availability is not
-  // consent: it loads when a Project asks for it, like every other plugin.
-  const specifiers = await readPluginClosure(root, machineId);
+  // The closure over this root's Projects, plus any caller-provided initial preinstalls. A plugin
+  // the BUILD ships is available without a download — that is what `builtin` means — but
+  // availability is not consent: it loads when a Project asks for it, like every other plugin.
+  const specifiers =
+    extraSpecifiers.length === 0
+      ? await readPluginClosure(root, machineId)
+      : [...new Set([...(await readPluginClosure(root, machineId)), ...extraSpecifiers])].sort();
   return loadPluginSpecifiers(specifiers, bases, { assetsDir: pushedAssets, reuse });
 }
 
@@ -706,13 +711,15 @@ export async function loadPluginHost(
   assetsDir?: string | null,
   /** This server's own machine id (see loadPlugins). */
   machineId: string | null = null,
+  /** Additional built-in specifiers to load in this generation (see loadPlugins). */
+  extraSpecifiers: readonly string[] = [],
 ): Promise<PluginHost> {
   const inherited = pluginHostFrom(resources);
   // An older generation's host may predate `entries()`; then nothing is reused and every
   // specifier is imported again, which the ESM cache makes cheap.
   const reuse =
     typeof inherited.entries === "function" ? inherited.entries() : new Map<string, LoadedPlugin>();
-  const result = await loadPlugins(root, assetsDir, reuse, machineId);
+  const result = await loadPlugins(root, assetsDir, reuse, machineId, extraSpecifiers);
   const host = new PluginHost();
   for (const entry of result.loaded) {
     // A module name clash is a LOAD failure, isolated per entry like an import failure.
