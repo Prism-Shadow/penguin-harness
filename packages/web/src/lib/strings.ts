@@ -1375,6 +1375,8 @@ export const zh = {
     empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
+    /** A live tile whose latest reload failed: the prior instance keeps serving. */
+    brokenServing: "重新加载失败（上一版本运行中）",
     /** A tile whose app is still being built: it opens once the build is done. */
     building: "构建中",
     /** A tile whose app is running behind the grid, its window minimized. */
@@ -1384,6 +1386,8 @@ export const zh = {
       `${title}，来自 ${agent}。构建中，完成后即可打开`,
     failedTip: (title: string, agent: string) =>
       `${title}，来自 ${agent}。加载失败，菜单中可查看错误`,
+    failedServingTip: (title: string, agent: string) =>
+      `${title}，来自 ${agent}。重新加载失败，上一版本仍在运行，菜单中可查看错误`,
     /** A tile's accessible name: the title it shows, then its Agent and, when it has one, its state. */
     tileName: (title: string, agent: string, state: string | null) =>
       state === null ? `${title}，${agent}` : `${title}，${agent}，${state}`,

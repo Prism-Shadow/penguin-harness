@@ -1,21 +1,21 @@
 /**
- * A workbench's in-memory page id (`WorkbenchService`), the value its Sessions record as their
- * source (`PageSource`) and its module `ctx` and `WorkbenchHost` expose.
+ * Page ID descriptor vs live-Page boundary (`WorkbenchService`):
  *
- * - A workbench receives a page id in memory (`page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, minted with
- *   core's `formatPageId`), and nothing is written into its folder on disk (no `.page-id` file).
- * - The same workbench keeps its page id across repeated listings in the same process.
- * - Removing a workbench or releasing its Agent drops the in-memory page id so a folder recreated
- *   under the same id receives a fresh one.
+ * - A disabled or never-opened workbench is a descriptor, not a live Page: read-only `list()`,
+ *   `one()`, and `describe()` must omit `pageId`, write zero `scope_id_reservations` rows (even
+ *   across process restarts on the same `web.db`), and never write a `.page-id` file on disk.
+ * - Live loaded Page minting, reuse, external removal, uninstall, agent release, and restart
+ *   are exercised end-to-end against the real production `WorkbenchService` in
+ *   `packages/server/test/workbenches.test.ts`.
  */
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agentStateDir, formatPageId } from "@prismshadow/penguin-core";
+import { agentStateDir } from "@prismshadow/penguin-core";
 import { DISABLED_MARKER, readFolder } from "../src/store.js";
 import type { WorkbenchInfo } from "../src/workbench.js";
 import { makeWorkbenchApp, uniqueUser, USER_HEADER } from "./route-app.js";
-import type { WorkbenchApp } from "./route-app.js";
 
 const PROJECT = "owner-pageid";
 const AGENT = "custom_agent";
@@ -41,70 +41,74 @@ async function writeSwitchedOffWorkbench(dir: string): Promise<void> {
     }),
   );
   await fs.writeFile(path.join(dir, "index.ts"), "export default { modules: {} };\n");
-  // Switched off so listings exercise the in-memory page id without invoking the TS compiler.
   await fs.writeFile(path.join(dir, DISABLED_MARKER), "");
 }
 
-describe("a workbench's in-memory page id", () => {
-  let t: WorkbenchApp;
+describe("a disabled workbench descriptor does not mint Page IDs", () => {
+  let root: string;
+  let dbPath: string;
   let dir: string;
 
   beforeAll(async () => {
-    t = await makeWorkbenchApp({ users: [uniqueUser("owner")] });
-    t.projects.create(PROJECT, "owner");
-    t.projects.addAgent(PROJECT, AGENT);
-    dir = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches", "demo");
+    root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-workbench-pageid-"));
+    dbPath = path.join(root, "web.db");
+    dir = path.join(agentStateDir(root, PROJECT, AGENT), "workbenches", "demo");
     await writeSwitchedOffWorkbench(dir);
   });
 
   afterAll(async () => {
-    await t.removeRoot();
+    await fs.rm(root, { recursive: true, force: true });
   });
 
-  const list = async (): Promise<WorkbenchInfo[]> => {
-    const res = await t.app.request(BASE, { headers: { [USER_HEADER]: "owner" } });
-    expect(res.status).toBe(200);
-    return ((await res.json()) as { workbenches: WorkbenchInfo[] }).workbenches;
-  };
+  it("list(), one(), and describe() omit pageId and write zero reservations across restarts", async () => {
+    const first = await makeWorkbenchApp({ users: [uniqueUser("owner")], root, dbPath });
+    first.projects.create(PROJECT, "owner");
+    first.projects.addAgent(PROJECT, AGENT);
+    try {
+      const listRes = await first.app.request(BASE, { headers: { [USER_HEADER]: "owner" } });
+      expect(listRes.status).toBe(200);
+      const [listed] = ((await listRes.json()) as { workbenches: WorkbenchInfo[] }).workbenches;
+      expect(listed?.loadedAt).toBeNull();
+      expect(listed?.pageId).toBeUndefined();
+      expect(first.reservationCount()).toBe(0);
 
-  it("mints a page id in memory and never writes a .page-id file into the folder", async () => {
-    expect(formatPageId()).toMatch(/^page-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[0-9a-f]{8}$/);
-    const [first] = await list();
-    expect(first?.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[0-9a-f]{8}$/);
-    const [second] = await list();
-    expect(second?.pageId).toBe(first?.pageId);
+      const one = await first.workbenches.one(PROJECT, AGENT, "demo");
+      expect(one?.loadedAt).toBeNull();
+      expect(one?.pageId).toBeUndefined();
+      expect(first.reservationCount()).toBe(0);
 
-    const entries = await fs.readdir(dir);
-    expect(entries).not.toContain(".page-id");
-    const folder = await readFolder(dir, "demo");
-    expect(folder).not.toBeNull();
-    expect("pageId" in (folder as object)).toBe(false);
-  });
+      const described = await first.workbenches.describe(PROJECT, AGENT, "demo");
+      expect(described.pageId).toBeUndefined();
+      expect(first.reservationCount()).toBe(0);
 
-  it("drops the page id when the workbench is removed or its Agent is deleted", async () => {
-    const [before] = await list();
-    const firstId = before!.pageId!;
+      const entries = await fs.readdir(dir);
+      expect(entries).not.toContain(".page-id");
+      const folder = await readFolder(dir, "demo");
+      expect(folder).not.toBeNull();
+      expect("pageId" in (folder as object)).toBe(false);
+    } finally {
+      await first.removeRoot();
+    }
 
-    const del = await t.app.request(`${BASE}/demo`, {
-      method: "DELETE",
-      headers: { [USER_HEADER]: "owner" },
+    // Restarting on the same root + web.db and listing/looking up the disabled workbench again
+    // must still write zero durable reservations.
+    const second = await makeWorkbenchApp({
+      users: [uniqueUser("owner")],
+      root,
+      dbPath,
+      serverId: first.serverId,
     });
-    expect(del.status).toBe(204);
-    await writeSwitchedOffWorkbench(dir);
-    const [afterRemove] = await list();
-    expect(afterRemove?.pageId).toMatch(/^page-/);
-    expect(afterRemove?.pageId).not.toBe(firstId);
-
-    const secondId = afterRemove!.pageId!;
-    // Deleting an Agent releases its workbenches (the server's agent deletion calls the
-    // service's releaseAgent); the release drops the in-memory page id, so a folder
-    // recreated under the same id receives a fresh one.
-    t.projects.removeAgent(PROJECT, AGENT);
-    await t.workbenches.releaseAgent(PROJECT, AGENT);
-    t.projects.addAgent(PROJECT, AGENT);
-    await writeSwitchedOffWorkbench(dir);
-    const [afterRelease] = await list();
-    expect(afterRelease?.pageId).toMatch(/^page-/);
-    expect(afterRelease?.pageId).not.toBe(secondId);
+    second.projects.create(PROJECT, "owner");
+    second.projects.addAgent(PROJECT, AGENT);
+    try {
+      const listRes = await second.app.request(BASE, { headers: { [USER_HEADER]: "owner" } });
+      expect(listRes.status).toBe(200);
+      const [listed] = ((await listRes.json()) as { workbenches: WorkbenchInfo[] }).workbenches;
+      expect(listed?.pageId).toBeUndefined();
+      expect((await second.workbenches.one(PROJECT, AGENT, "demo"))?.pageId).toBeUndefined();
+      expect(second.reservationCount()).toBe(0);
+    } finally {
+      await second.removeRoot();
+    }
   });
 });

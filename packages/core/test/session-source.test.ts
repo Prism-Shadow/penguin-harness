@@ -114,17 +114,22 @@ describe("resuming a Session", () => {
     },
   );
 
-  it("carries a Workbench page's id, so a resumed page Session stays that page's", async () => {
-    const pageId = formatPageId(new Date(2026, 10, 23, 9, 5, 7));
-    await writeTrace(pageId);
-    const agent = await createAgent();
-    const session = await agent.resumeSession({ sessionId: SID });
-    try {
-      expect(sourceOf(session)).toBe(pageId);
-    } finally {
-      session.dispose();
-    }
-  });
+  it.each([
+    ["PRFC-0029 page id", "page-2026-11-23-11111111111112" as SessionSource],
+    ["legacy page id", formatPageId(new Date(2026, 10, 23, 9, 5, 7))],
+  ])(
+    "carries a Workbench %s, so a resumed page Session stays that page's",
+    async (_label, pageId) => {
+      await writeTrace(pageId);
+      const agent = await createAgent();
+      const session = await agent.resumeSession({ sessionId: SID });
+      try {
+        expect(sourceOf(session)).toBe(pageId);
+      } finally {
+        session.dispose();
+      }
+    },
+  );
 
   it.each([
     { head: "no source", value: undefined, reads: "user" },

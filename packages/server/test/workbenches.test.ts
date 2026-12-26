@@ -89,6 +89,11 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
+import {
+  formatServerPageId,
+  parsePageId,
+  serverIdPath,
+} from "@prismshadow/penguin-library-scope";
 import type { IfaceTable, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type {
   WorkbenchInfo,
@@ -102,6 +107,7 @@ import nodeFs from "node:fs";
 import git from "isomorphic-git";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import {
   apiClient,
   createTestApp,
@@ -628,7 +634,9 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     // mode, rather than the arguments of an internal service or a missing ambient key. The
     // source is the page's own id: the page is what opened it, and its id is what tells this
     // page's Sessions from another page's.
-    expect(wf.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[0-9a-f]{8}$/);
+    expect(wf.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
+    const expectedServerId = (await fs.readFile(serverIdPath(t.root), "utf8")).trim();
+    expect(parsePageId(wf.pageId!)?.serverId).toBe(expectedServerId);
     expect(own).toMatchObject({
       pageId: wf.pageId,
       hostPageId: wf.pageId,
@@ -1184,6 +1192,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(broken.error).toContain(
       "requires.host 'penguin#Workbenches': not among the types this workbench was written against",
     );
+    expect(broken.pageId).toBe(loaded!.pageId);
     expect(await (await owner.get(`${base}/demo/api/`)).json()).toMatchObject({
       greeting: "hello",
     });
@@ -1646,8 +1655,10 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
         ((await (await owner.get(base)).json()) as { workbenches: Array<{ pageId?: string }> })
           .workbenches;
 
+      const expectedServerId = (await fs.readFile(serverIdPath(t.root), "utf8")).trim();
       const [before] = await list();
-      expect(before?.pageId).toMatch(/^page-/);
+      expect(before?.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
+      expect(parsePageId(before!.pageId!)?.serverId).toBe(expectedServerId);
       const firstId = before!.pageId!;
 
       const delAgent = await owner.delete("/api/projects/owner_page_id-wb/agents/helper");
@@ -1660,10 +1671,184 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       await writeDemo(dir);
 
       const [after] = await list();
-      expect(after?.pageId).toMatch(/^page-/);
+      expect(after?.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
+      expect(parsePageId(after!.pageId!)?.serverId).toBe(expectedServerId);
       expect(after?.pageId).not.toBe(firstId);
     } finally {
       await t.cleanup();
     }
   });
+
+  it("reserves Page IDs only on live Page creation, preserves them across reloads while live, and drops bindings on external removal, delete, or restart without recycling", async () => {
+    let t = await createTestApp({ durableDatabase: true });
+    const wb = (app: TestApp) => app.deps.tree.api<Workbenches>("WorkbenchesModule", "Workbenches");
+    const countReservations = (app: TestApp): number =>
+      Number(
+        (
+          app.deps.db.prepare("SELECT COUNT(*) AS n FROM scope_id_reservations").get() as {
+            n: number;
+          }
+        ).n,
+      );
+    try {
+      const login = await provisionUser(t.app, "owner_lifetime");
+      let owner = apiClient(t.app, login.cookie);
+      expect(
+        (
+          await owner.post("/api/projects", {
+            projectId: "owner_lifetime-wb",
+            name: "owner_lifetime-wb",
+          })
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await owner.post("/api/projects/owner_lifetime-wb/agents", {
+            agentId: "helper",
+            name: "Helper",
+          })
+        ).status,
+      ).toBe(201);
+
+      const dir = path.join(
+        agentStateDir(t.root, "owner_lifetime-wb", "helper"),
+        "workbenches",
+        "demo",
+      );
+      const base = "/api/projects/owner_lifetime-wb/agents/helper/workbenches";
+      const expectedServerId = (await fs.readFile(serverIdPath(t.root), "utf8")).trim();
+
+      // 1. Disabled workbench descriptor: list/one/describe must NOT reserve any Page ID.
+      await writeDemo(dir);
+      await fs.writeFile(path.join(dir, ".disabled"), "");
+      const listOf = async (client: ReturnType<typeof apiClient>) =>
+        ((await (await client.get(base)).json()) as { workbenches: WorkbenchInfo[] }).workbenches;
+
+      const [idle1] = await listOf(owner);
+      expect(idle1?.loadedAt).toBeNull();
+      expect(idle1?.pageId).toBeUndefined();
+      expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBeUndefined();
+      expect((await wb(t).describe("owner_lifetime-wb", "helper", "demo")).pageId).toBeUndefined();
+      expect(
+        ((await (await owner.get(`${base}?view=sidebar`)).json()) as { apps: unknown[] }).apps,
+      ).toEqual([]);
+      expect(countReservations(t)).toBe(0);
+
+      // 2. Restart on the same durable web.db: listing/looking up the disabled workbench still writes 0 reservations.
+      t = await restartTestApp(t);
+      owner = apiClient(t.app, login.cookie);
+      const [idleAfterRestart] = await listOf(owner);
+      expect(idleAfterRestart?.loadedAt).toBeNull();
+      expect(idleAfterRestart?.pageId).toBeUndefined();
+      expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBeUndefined();
+      expect(countReservations(t)).toBe(0);
+
+      // 3. Enabling creates a live Page: mints 1 durable reservation and keeps the same ID while live
+      //    across repeated list/one/describe and reload.
+      const enableRes = await owner.put(`${base}/demo/enabled`, { enabled: true });
+      expect(enableRes.status, await enableRes.clone().text()).toBe(200);
+      const firstId = ((await enableRes.json()) as { workbench: WorkbenchInfo }).workbench.pageId!;
+      expect(firstId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
+      expect(parsePageId(firstId)?.serverId).toBe(expectedServerId);
+      expect(countReservations(t)).toBe(1);
+
+      expect((await listOf(owner))[0]?.pageId).toBe(firstId);
+      expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBe(firstId);
+      expect((await wb(t).describe("owner_lifetime-wb", "helper", "demo")).pageId).toBe(firstId);
+      const reloaded = await owner.post(`${base}/demo/reload`);
+      expect(reloaded.status, await reloaded.clone().text()).toBe(200);
+      expect(((await reloaded.json()) as { workbench: WorkbenchInfo }).workbench.pageId).toBe(
+        firstId,
+      );
+      expect(countReservations(t)).toBe(1);
+
+      // 3b. Reload failing inside create() keeps the serving Page ID in list/shortcuts with 0 new rows.
+      const failingSrc = (msg: string) =>
+        `/// <reference no-default-lib="true" />\n/// <reference lib="es2022" />\n` +
+        `import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";\n` +
+        `export default { modules: { Workbench: { create() { throw new Error(${JSON.stringify(msg)}); } } } } satisfies WorkbenchPackage;\n`;
+      const demoShortcut = async () =>
+        ((await (await owner.get("/api/projects/owner_lifetime-wb/app-center")).json()) as {
+          shortcuts: Array<{ agentId: string; workbenchId: string; build: string; error?: string; pageId?: string }>;
+        }).shortcuts.find((s) => s.agentId === "helper" && s.workbenchId === "demo");
+      const sidebarOf = async () =>
+        ((await (await owner.get(`${base}?view=sidebar`)).json()) as {
+          apps: Array<{ workbenchId: string; build: string; error?: string; pageId?: string }>;
+        }).apps;
+      await fs.writeFile(path.join(dir, "index.ts"), failingSrc("reload boom"));
+      const failedReload = ((await (await owner.post(`${base}/demo/reload`)).json()) as {
+        workbench: WorkbenchInfo;
+      }).workbench;
+      expect(failedReload.pageId).toBe(firstId);
+      expect(failedReload.error).toContain("reload boom");
+      expect(countReservations(t)).toBe(1);
+      expect((await listOf(owner))[0]).toMatchObject({ pageId: firstId, revision: failedReload.revision });
+      expect(await demoShortcut()).toMatchObject({ workbenchId: "demo", build: "failed", pageId: firstId });
+      expect((await sidebarOf())[0]).toMatchObject({ workbenchId: "demo", build: "failed", pageId: firstId });
+      expect(await (await owner.get(`${base}/demo/api/`)).json()).toMatchObject({ greeting: "hello" });
+
+      // 3c. Disabling drops firstId; failing initial boot on re-enable burns a new row but omits pageId everywhere.
+      expect((await owner.put(`${base}/demo/enabled`, { enabled: false })).status).toBe(200);
+      await fs.writeFile(path.join(dir, "index.ts"), failingSrc("boot boom"));
+      const reenable = ((await (await owner.put(`${base}/demo/enabled`, { enabled: true })).json()) as {
+        workbench: WorkbenchInfo;
+      }).workbench;
+      expect(reenable.pageId).toBeUndefined();
+      expect(reenable.tabs).toEqual([]);
+      expect(reenable.error).toContain("boot boom");
+      expect(countReservations(t)).toBe(2);
+      const burnedRow = t.deps.db
+        .prepare("SELECT local_date, suffix FROM scope_id_reservations ORDER BY local_date ASC, suffix ASC")
+        .all() as Array<{ local_date: string; suffix: string }>;
+      const burnedIds = new Set(burnedRow.map((r) => formatServerPageId(r.local_date, r.suffix)));
+      expect(burnedIds.has(firstId)).toBe(true);
+      expect((await listOf(owner))[0]?.pageId).toBeUndefined();
+      expect((await wb(t).describe("owner_lifetime-wb", "helper", "demo")).pageId).toBeUndefined();
+      const deadShortcut = await demoShortcut();
+      expect(deadShortcut).toMatchObject({ workbenchId: "demo", build: "failed" });
+      expect(deadShortcut?.pageId).toBeUndefined();
+      const [deadSidebar] = await sidebarOf();
+      expect(deadSidebar).toMatchObject({ workbenchId: "demo", build: "failed" });
+      expect(deadSidebar?.pageId).toBeUndefined();
+      expect((await owner.get(`${base}/demo/api/`)).status).toBe(503);
+      expect(countReservations(t)).toBe(2);
+
+      // 4. External removal while live drops the binding so recreating mints a fresh ID.
+      await fs.rm(dir, { recursive: true, force: true });
+      expect(await listOf(owner)).toEqual([]);
+      await writeDemo(dir);
+      const [afterExternal] = await listOf(owner);
+      const secondId = afterExternal!.pageId!;
+      expect(secondId).toEqual(expect.any(String));
+      expect(secondId).not.toBe(firstId);
+
+      // 5. Explicit uninstall (DELETE) + recreate mints a fresh ID and keeps prior reservations intact.
+      expect((await owner.delete(`${base}/demo`)).status).toBe(204);
+      await writeDemo(dir);
+      const [afterDelete] = await listOf(owner);
+      const thirdId = afterDelete!.pageId!;
+      expect(thirdId).toEqual(expect.any(String));
+      expect(thirdId).not.toBe(firstId);
+      expect(thirdId).not.toBe(secondId);
+
+      // 6. Restarting with an enabled workbench: shortcuts omit pageId and never wake it (0 new rows),
+      //    then listing mints a fresh ID on its new live load and retains all old reservations.
+      t = await restartTestApp(t);
+      owner = apiClient(t.app, login.cookie);
+      const unopenedShortcut = await demoShortcut();
+      expect(unopenedShortcut).toMatchObject({ workbenchId: "demo", build: "ready" });
+      expect(unopenedShortcut?.pageId).toBeUndefined();
+      expect((await sidebarOf())[0]).toMatchObject({ workbenchId: "demo", build: "ready" });
+      expect((await sidebarOf())[0]?.pageId).toBeUndefined();
+      expect(countReservations(t)).toBe(4);
+      const [afterLiveRestart] = await listOf(owner);
+      const fourthId = afterLiveRestart!.pageId!;
+      expect(new Set([firstId, secondId, thirdId, fourthId]).size).toBe(4);
+      expect(burnedIds.has(secondId)).toBe(false);
+      expect(parsePageId(fourthId)?.serverId).toBe(expectedServerId);
+      expect(countReservations(t)).toBe(5);
+    } finally {
+      await t.cleanup();
+    }
+  }, 60_000);
 });

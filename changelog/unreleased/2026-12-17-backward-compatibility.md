@@ -2,8 +2,8 @@
 
 - **Date:** 2026-12-17
 - **Type:** refactor
-- **Scope:** `server`, `library/project`, `library/workbench`
-- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241)
+- **Scope:** `server`, `library/project`, `library/workbench`, `core`, `amsp`
+- **PR:** [#2238](https://github.com/Prism-Shadow/penguin-harness/pull/2238), [#2005](https://github.com/Prism-Shadow/penguin-harness/pull/2005), [#2241](https://github.com/Prism-Shadow/penguin-harness/pull/2241), [#2243](https://github.com/Prism-Shadow/penguin-harness/pull/2243)
 
 [Chinese](2026-12-17-backward-compatibility.zh.md)
 
@@ -20,3 +20,11 @@ Time-limited 0.2.x compatibility bridges carried toward 0.3.0. Per-machine plugi
 ## Legacy `WorkbenchHost` and `WorkbenchMain` interface keys
 
 `library/workbench/src/workbench-compat.ts` translated only `@prismshadow/penguin-server#WorkbenchHost` and `@prismshadow/penguin-server#WorkbenchMain` to `penguin#WorkbenchHost` and `penguin#WorkbenchMain` in memory for manifests and cached `.harness/` tables, called from two sites in `library/workbench/src/service.ts`. Installed files were not rewritten and no generic alias was added; rebuild other manifests still naming `@prismshadow/penguin-server#...` keys. Workbench maintainers (`library/workbench`) remove the sibling file and both `service.ts` calls at 0.3.0 once `@penguinharness/rsi-workbench@0.2.1` is replaced and supported workbenches migrate.
+
+## Deprecated `formatPageId` export
+
+Live pages moved to PRFC-0029 `ScopeIds` IDs (`page-YYYY-MM-DD-<14-char Base58>`) with no fallback, while `formatPageId()` (`packages/core/src/internal/session-support.ts`, re-exported by `packages/core/src/index.ts`) stayed exported as `@deprecated` (`COMPAT(0.3.0)`). External callers should stop importing it before 0.3.0. L1 and Scope / Workbench maintainers (`packages/core`, `library/workbench`, `library/scope`) review removal at 0.3.0 rather than deleting automatically, once no callers remain and breaking-API review approves.
+
+## Legacy `PageSource` trace reads
+
+`isPageSource()` (`packages/amsp/src/records/page-id.ts`, `COMPAT(0.3.0)`) kept accepting PRFC-0029 and legacy `page-YYYY-MM-DD-HH-mm-ss-<8 hex>` sources so historical Traces stay readable without rewriting files; no user action needed. Not scheduled for automatic deletion at 0.3.0: L1 and Scope / Workbench maintainers (`packages/amsp`, `packages/core`, `library/scope`) hold a separate 0.3.0 policy review before optional narrowing so retained Traces are not silently misclassified.

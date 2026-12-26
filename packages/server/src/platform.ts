@@ -1,6 +1,8 @@
 import { DbModule } from "@prismshadow/penguin-library-db";
 import {
   DataRootModule,
+  ScopeIds,
+  ScopeIdsRepo,
   ScopeNodes,
   ScopeNodesRepo,
   ScopeSchema,
@@ -363,6 +365,7 @@ export class Startup {
     DbModule,
     DataRootModule,
     ServerIdentityModule,
+    ScopeIdsRepo,
     ScopeNodesRepo,
     RuntimeChannels,
     RuntimeProxy,
@@ -381,6 +384,7 @@ export class Startup {
     Db,
     Channels,
     ServerIdentity,
+    ScopeIds,
     ScopeNodes,
     Proxy,
     Hmr,

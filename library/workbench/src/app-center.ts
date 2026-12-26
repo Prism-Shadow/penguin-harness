@@ -350,6 +350,7 @@ function shortcutOf(
   manifest: AppCenterManifest,
   build: Pick<AppCenterShortcut, "build" | "error">,
   showInSidebar: boolean,
+  pageId?: string,
 ): AppCenterShortcut {
   const { appCenter, tabs } = manifest;
   const first = tabs[0];
@@ -378,6 +379,7 @@ function shortcutOf(
       : {}),
     path: appCenter?.tab !== undefined ? `${page}/${segment(appCenter.tab)}` : page,
     ...(tab !== undefined ? { tab } : {}),
+    ...(pageId !== undefined ? { pageId } : {}),
     ...build,
     showInSidebar,
   };
@@ -414,6 +416,7 @@ export async function agentShortcuts(
   /** Which filter: the App Center's, or the sidebar's ({@link inView}); the reading is the same. */
   view: ShortcutView = "appCenter",
   unavailable?: AppCenterUnavailable,
+  livePageId?: (workbenchId: string) => string | undefined,
 ): Promise<AppCenterShortcut[]> {
   const entries = await fs
     .readdir(base, { withFileTypes: true })
@@ -435,7 +438,17 @@ export async function agentShortcuts(
     const build = await buildOf(dir, building(entry.name));
     // The sidebar lists only what is shown there; a tile carries the setting for its menu.
     const showInSidebar = view === "sidebar" || !(await isSwitchedOff(dir, HIDDEN_FROM_SIDEBAR));
-    out.push(shortcutOf(projectId, agent, entry.name, manifest, build, showInSidebar));
+    out.push(
+      shortcutOf(
+        projectId,
+        agent,
+        entry.name,
+        manifest,
+        build,
+        showInSidebar,
+        livePageId?.(entry.name),
+      ),
+    );
   }
   return out.sort(
     (a, b) => a.title.localeCompare(b.title) || a.workbenchId.localeCompare(b.workbenchId),

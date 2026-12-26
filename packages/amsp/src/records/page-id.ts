@@ -1,11 +1,14 @@
 /**
  * Page ids: the id an Agent Workbench page holds, and how a reader tells one from the rest.
  *
- * A page id is shaped like a Session id (`page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, local timezone) and
- * rides `session_meta.source` as a {@link PageSource}: a Session a workbench page opened records
- * that page's id as its source, so the tree of Sessions one page opened is read from the Traces
- * alone. The alphabet is the one a Session id and a Trace-file name already use
- * (`[A-Za-z0-9_-]`), so a page id can name a folder beside the workbench it belongs to.
+ * A page id is `page-YYYY-MM-DD-<14-char Base58>` (PRFC-0029, local calendar date + 80-bit
+ * big-endian `(serverId[48] || entropy[32])`), and rides `session_meta.source` as a
+ * {@link PageSource}: a Session a workbench page opened records that page's id as its source, so
+ * the tree of Sessions one page opened is read from the Traces alone. The alphabet is a subset of
+ * `[A-Za-z0-9_-]`, so a page id can name a folder beside the workbench it belongs to.
+ *
+ * COMPAT(0.3.0): `isPageSource` also continues accepting legacy `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`
+ * sources already recorded in existing Traces.
  */
 import type { PageSource } from "./types.js";
 
