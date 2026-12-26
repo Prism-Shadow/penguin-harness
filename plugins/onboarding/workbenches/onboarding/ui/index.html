@@ -504,9 +504,11 @@
       theme(matchMedia("(prefers-color-scheme: dark)").matches);
 
       // Authenticated by PenguinHarness's own HttpOnly session cookie (minted by
-      // /api/auth/claim before landing here). Once full Harness mounts, /api/onboarding/status
-      // disappears (404) or reports phase "ready", and navigating to "/" opens the signed-in app.
-      const statusURL = "/api/onboarding/";
+      // /api/auth/claim before landing here). Uses the standard workbench relative API path
+      // `../api/` so this workbench runs unmodified under any mount (`<base>/ui/*` + `<base>/api/*`).
+      // Once full Harness mounts, `../api/status` disappears (404) or reports phase "ready",
+      // and navigating to "/" opens the signed-in app.
+      const statusURL = "../api/";
       const getOptions = {
         cache: "no-store",
         credentials: "same-origin",
@@ -548,6 +550,9 @@
           } else if (res.status === 404) {
             location.replace("/");
             return;
+          } else if (res.status === 503) {
+            $("retry").hidden = true;
+            $("msg").textContent = "Opening Penguin Harness…";
           } else {
             const me = await fetch("/api/me", getOptions);
             if (me.ok) {
@@ -567,6 +572,7 @@
         setTimeout(refresh, misses < 5 ? 400 : 1500);
       }
       $("retry").onclick = async () => {
+        const prevMsg = $("msg").textContent;
         const bootRetry = $("retry").textContent === "Retry startup";
         $("retry").hidden = true;
         $("msg").textContent = bootRetry ? "Retrying startup…" : "Retrying download…";
@@ -577,8 +583,12 @@
             headers: { "content-type": "application/json" },
             body: "{}",
           });
-          if (!res.ok) $("retry").hidden = false;
+          if (!res.ok) {
+            $("msg").textContent = prevMsg;
+            $("retry").hidden = false;
+          }
         } catch {
+          $("msg").textContent = prevMsg;
           $("retry").hidden = false;
         }
       };

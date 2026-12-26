@@ -32,16 +32,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { bootModules, Component, parseManifest, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  ClassCtx,
-  IfaceDecl,
-  IfaceTable,
-  Manifest,
-  ModuleDef,
-  ModuleTree,
-} from "@prismshadow/penguin-core/kernel";
+import { bootModules, Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { ClassCtx, IfaceTable, Manifest, ModuleTree } from "@prismshadow/penguin-core/kernel";
 import {
   agentDir,
   installedPlugin,
@@ -132,10 +124,7 @@ import {
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
-import {
-  normalizeLegacyHarnessTable,
-  normalizeLegacyWorkbenchManifest,
-} from "./workbench-compat.js";
+import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
@@ -143,6 +132,7 @@ import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
 import type { AgentStateEngines } from "./engines.js";
 import { WorkbenchNotFound } from "./errors.js";
+import { hostDecl, loadWorkbenchDefs, readWorkbenchPackage, webSlotsDecl } from "./page.js";
 import type { VersionAuthor } from "./git-identity.js";
 import {
   HIDDEN_FROM_SIDEBAR,
@@ -172,7 +162,6 @@ export const MAIN_IFACE = "penguin#WorkbenchMain";
 export const WEB_MODULE = "WebModule";
 export const WEB_IFACE = "penguin.server#WebShell";
 export const TABS_SLOT = "sessionTabs";
-const OPEN_WEB_SLOTS = [TABS_SLOT] as const;
 /** A burst of file writes (an editor, a git checkout, a rollback) becomes one reload. */
 const WATCH_SETTLE_MS = 300;
 /** What `createSession` takes as `approvalMode`: the two modes that never wait for a person. */
@@ -228,26 +217,7 @@ function isAbsentOnDisk(target: string): boolean {
 
 /** Reads `package.json`: the manifests, and that the package is an ES module. */
 async function readManifests(folder: WorkbenchFolder): Promise<Manifest[]> {
-  const raw = JSON.parse(
-    await fs.promises.readFile(path.join(folder.dir, "package.json"), "utf8"),
-  ) as {
-    type?: unknown;
-    penguin?: { modules?: unknown };
-  };
-  if (raw.type !== "module") {
-    throw new Error('package.json must set "type": "module" (a workbench is an ES module)');
-  }
-  const list = raw.penguin?.modules;
-  if (!Array.isArray(list) || list.length === 0) {
-    throw new Error("package.json#penguin.modules must list at least the `Workbench` module");
-  }
-  return list.map((doc, i) => {
-    try {
-      return normalizeLegacyWorkbenchManifest(parseManifest(doc), HOST_IFACE, MAIN_IFACE);
-    } catch (err) {
-      throw new Error(`package.json#penguin.modules[${i}]: ${messageOf(err)}`);
-    }
-  });
+  return (await readWorkbenchPackage(folder.dir)).manifests;
 }
 
 /**
@@ -340,52 +310,8 @@ export function contributedAppIcon(tabs: readonly WorkbenchTab[]): WorkbenchTabI
 }
 
 /** Pairs the manifests with the emitted default export, by name. */
-async function loadDefs(
-  manifests: readonly Manifest[],
-  entry: string,
-  pageId: PageSource,
-): Promise<ModuleDef> {
-  const mod = (await import(pathToFileURL(entry).href)) as {
-    default?: { modules?: Record<string, ModuleDef["create"] | { create: ModuleDef["create"] }> };
-  };
-  const code = mod.default?.modules;
-  if (code === null || typeof code !== "object") {
-    throw new Error("the default export must be { modules: { <name>: { create } } }");
-  }
-  const defs = new Map<string, ModuleDef>();
-  for (const manifest of manifests) {
-    const found = code[manifest.name];
-    const rawCreate = typeof found === "function" ? found : found?.create;
-    if (typeof rawCreate !== "function") {
-      throw new Error(
-        `package.json names module '${manifest.name}' but the default export has no create() for it`,
-      );
-    }
-    const bound = typeof found === "function" ? rawCreate : rawCreate.bind(found);
-    defs.set(manifest.name, {
-      manifest,
-      create: (ctx, context) => bound(Object.assign(ctx, { pageId }), context),
-    });
-  }
-  for (const def of defs.values()) {
-    def.children = def.manifest.children.map((ref) => {
-      const name = typeof ref === "string" ? ref : ref.keyed;
-      const child = defs.get(name);
-      if (!child)
-        throw new Error(
-          `module '${def.manifest.name}' lists child '${name}', which package.json does not declare`,
-        );
-      return child;
-    });
-  }
-  const root = defs.get(ROOT_MODULE);
-  if (!root)
-    throw new Error(`package.json#penguin.modules must include a module named '${ROOT_MODULE}'`);
-  if (!Object.values(root.manifest.provides).some((ref) => ref === MAIN_IFACE)) {
-    throw new Error(`module '${ROOT_MODULE}' must provide "${MAIN_IFACE}"`);
-  }
-  return root;
-}
+const loadDefs = (manifests: readonly Manifest[], entry: string, pageId: PageSource) =>
+  loadWorkbenchDefs(manifests, entry, pageId, { requireMain: true });
 
 @Component()
 export class WorkbenchService implements Workbenches {
@@ -2163,27 +2089,4 @@ function uiBase(projectId: string, agentId: string, workbenchId: string): string
   return `/api/projects/${p}/agents/${a}/workbenches/${w}/${UI_DIR}`;
 }
 
-/**
- * The slots the host opens to a workbench tree, published under the platform module's own
- * name: the slot declarations come from the platform's table (so a workbench's contribution
- * has the shape a plugin's has), and only the opened ones are there — contributing to any
- * other is `no-such-slot`. No members: there is nothing to require from it.
- */
-function webSlotsDecl(platformTable: IfaceTable): IfaceDecl {
-  const decl = platformTable.ifaces[WEB_IFACE];
-  if (!decl) throw new Error(`${WEB_IFACE} is not in ifaces.json (regenerate it)`);
-  const slots: IfaceDecl["slots"] = {};
-  for (const name of OPEN_WEB_SLOTS) {
-    const slot = decl.slots[name];
-    if (!slot) throw new Error(`${WEB_IFACE} declares no slot '${name}' (regenerate ifaces.json)`);
-    slots[name] = slot;
-  }
-  return { name: "WorkbenchWebSlots", methods: {}, slots };
-}
-
-/** The published `WorkbenchHost` declaration, straight from the platform's interface table. */
-function hostDecl(platformTable: IfaceTable): IfaceDecl {
-  const decl = platformTable.ifaces[HOST_IFACE];
-  if (!decl) throw new Error(`${HOST_IFACE} is not in ifaces.json (regenerate it)`);
-  return decl;
-}
+// `webSlotsDecl` and `hostDecl` are shared from `./page.js`.

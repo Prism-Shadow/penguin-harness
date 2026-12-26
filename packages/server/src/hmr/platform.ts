@@ -175,6 +175,8 @@ export interface AppPluginsRoot {
   readonly allowCoreBoot?: boolean;
   /** Caller-owned selector choosing `CorePlatformModule` vs full `PlatformModule` on each boot/reassembly. */
   readonly coreOnly?: () => boolean;
+  /** Optional app-plugin specifiers to load while `coreOnly` is active (defaults to `["@prismshadow/penguin-library-db"]`). */
+  readonly coreSpecifiers?: readonly string[];
   /** Optional plugins mounted only while `coreOnly` is active; dropped automatically on promotion. */
   readonly onboardingPlugins?: readonly LoadedPlugin[];
 }
@@ -483,6 +485,7 @@ function resolveAppPluginsSelection(
   readonly required: readonly string[];
   readonly selectedDir: string | undefined;
   readonly coreOnly: boolean;
+  readonly coreSpecifiers: readonly string[] | undefined;
   readonly onboardingPlugins: readonly LoadedPlugin[];
 } {
   const pinned = resources.claim<AppPluginsRoot | string>(APP_PLUGINS_DIR_RESOURCE_ID);
@@ -494,9 +497,17 @@ function resolveAppPluginsSelection(
     (typeof pinned !== "string" && pinned?.allowCoreBoot === true) ||
     process.env.PENGUIN_ALLOW_CORE_BOOT === "1";
   const selectCoreOnly = typeof pinned !== "string" ? pinned?.coreOnly : undefined;
+  const coreSpecifiers =
+    typeof pinned !== "string" &&
+    pinned?.coreSpecifiers !== undefined &&
+    pinned.coreSpecifiers.length > 0
+      ? pinned.coreSpecifiers
+      : undefined;
   let coreOnly = false;
   if (selectCoreOnly !== undefined) {
     coreOnly = selectCoreOnly();
+  } else if (coreSpecifiers !== undefined) {
+    coreOnly = true;
   } else if (allowCoreBoot) {
     const presentCount =
       selectedDir !== undefined
@@ -510,7 +521,7 @@ function resolveAppPluginsSelection(
     typeof pinned !== "string" && pinned?.onboardingPlugins !== undefined
       ? pinned.onboardingPlugins
       : [];
-  return { required, selectedDir, coreOnly, onboardingPlugins };
+  return { required, selectedDir, coreOnly, coreSpecifiers, onboardingPlugins };
 }
 
 async function writeLockIfChanged(
@@ -759,7 +770,9 @@ async function createInner(
                 },
               ]
             : [];
-        toLoad = coreOnly ? ["@prismshadow/penguin-library-db"] : requiredAppPlugins;
+        toLoad = coreOnly
+          ? (selection.coreSpecifiers ?? ["@prismshadow/penguin-library-db"])
+          : requiredAppPlugins;
         // Validate every active app plugin from the trusted source BEFORE touching `<root>/plugins/`.
         const resolvedAppSources = toLoad.map((name) => {
           const found = resolvePluginPackage(name, appBases);
@@ -860,7 +873,13 @@ async function createInner(
       // cold start, a re-assembly, a restore — goes ahead, since refusing would keep the server
       // down with nobody to answer.
 
-      const loaded = [...plugins.entries().values()];
+      // During `coreOnly` bootstrap, all loaded plugins (including `coreSpecifiers` and
+      // `onboardingPlugins`) enter `bootWithoutUnsatisfied` so modules whose manifest `requires`
+      // fit `CorePlatformModule` boot automatically without hardcoding package names, while
+      // full-platform modules wait for `reassemble()`.
+      const loaded = coreOnly
+        ? [...plugins.allEntries().values()]
+        : [...plugins.entries().values()];
       const bootKept = async (boot: (kept: PluginSelection) => Promise<ModuleTree>) => {
         try {
           return await bootWithoutUnsatisfied(
@@ -912,10 +931,12 @@ async function createInner(
             platformDef(
               caps,
               adoptable,
-              [
-                ...applyModuleReplacements(plugins.requiredModules(), kept.replacements),
-                ...kept.modules,
-              ],
+              coreOnly
+                ? applyModuleReplacements(kept.modules, kept.replacements)
+                : [
+                    ...applyModuleReplacements(plugins.requiredModules(), kept.replacements),
+                    ...kept.modules,
+                  ],
               kept.replacements,
               reassemble,
               // The predecessor's state boots in place of a fresh AgentState node: this App's
