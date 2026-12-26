@@ -113,16 +113,16 @@ These are the model families we focus on supporting. The app's **Models** page l
 
 | Model | Providers |
 | --- | --- |
-| GPT 6.2 | OpenAI, OpenRouter |
-| Claude 5.5 | Anthropic, OpenRouter, OpenCode Go |
-| Gemini 4 | Google Gemini, OpenRouter, Penguin Go, OpenCode Go |
-| Grok 4.7 | OpenRouter, OpenCode Go |
-| Qwen 4 Max | TokenDance, JellyToken, OpenCode Go |
-| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate, JellyToken, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope |
-| Kimi K3.1 | Moonshot AI, OpenRouter, TokenDance, OpenCode Go |
-| GLM 5.4 | Z.AI, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
-| MiniMax M4 | MiniMax, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
-| Hy4 | OpenRouter, TokenDance, OpenCode Go, SiliconFlow |
+| GPT 6.2 | OpenAI, OpenRouter, TrustedRouter |
+| Claude 5.5 | Anthropic, OpenRouter, OpenCode Go, TrustedRouter |
+| Gemini 4 | Google Gemini, OpenRouter, Penguin Go, OpenCode Go, TrustedRouter |
+| Grok 4.7 | OpenRouter, OpenCode Go, TrustedRouter |
+| Qwen 4 Max | TokenDance, JellyToken, OpenCode Go, TrustedRouter |
+| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate, JellyToken, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope, TrustedRouter |
+| Kimi K3.1 | Moonshot AI, OpenRouter, TokenDance, OpenCode Go, TrustedRouter |
+| GLM 5.4 | Z.AI, OpenRouter, TokenDance, Qwen Pay-As-You-Go, TrustedRouter |
+| MiniMax M4 | MiniMax, OpenRouter, TokenDance, Qwen Pay-As-You-Go, TrustedRouter |
+| Hy4 | OpenRouter, TokenDance, OpenCode Go, SiliconFlow, TrustedRouter |
 
 ## Installation
 

@@ -64,6 +64,8 @@ function hostMatches(host: string, domain: string): boolean {
  * - TokenDance (https://tokendance.space/docs/app-attribution): `X-App-URL` alone, and it
  *   takes priority over any App URL recorded on the API key — the same key may be in use by
  *   other tools, so the per-request value is the accurate one.
+ * - TrustedRouter (https://trustedrouter.com/llms-full.txt?utm_source=penguin-harness):
+ *   `X-Title` is the app's display name and `HTTP-Referer` its URL.
  * - OpenCode (https://opencode.ai): `x-opencode-session` alone, and it names the conversation
  *   rather than the app — the gateway keys its routing and prompt caching on it, so the value
  *   has to hold still across a conversation's requests and differ between conversations. It
@@ -88,6 +90,9 @@ export function attributionHeaders(
     };
   }
   if (hostMatches(host, "tokendance.space")) return { "X-App-URL": APP_URL };
+  if (hostMatches(host, "trustedrouter.com")) {
+    return { "HTTP-Referer": APP_URL, "X-Title": APP_TITLE };
+  }
   if (hostMatches(host, "opencode.ai")) {
     return { "x-opencode-session": sessionId || globalThis.crypto.randomUUID() };
   }

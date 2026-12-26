@@ -3,8 +3,8 @@
  * by the endpoint host alone (core's one gateway special case, PRN-021). Whether GenerativeModel
  * sends them is proved in generative-model-attribution.test.ts.
  *
- * - Given an OpenRouter or TokenDance base URL — preset or typed, any subdomain, a trailing
- *   dot — the app's attribution headers; a session id leaves them as they were.
+ * - Given an OpenRouter, TokenDance or TrustedRouter base URL — preset or typed, any subdomain, a
+ *   trailing dot — the app's attribution headers; a session id leaves them as they were.
  * - Given an OpenCode base URL, the session header: the Session's id, else a fresh random id.
  * - Given any other endpoint, a lookalike host, or a blank or unparseable base URL, nothing.
  */
@@ -32,6 +32,14 @@ describe("attributionHeaders (how the harness names itself to the gateways that 
     expect(attributionHeaders("https://tokendance.space/gateway/v1")).toEqual({
       "X-App-URL": "https://penguin.ooo/",
     });
+  });
+
+  it("TrustedRouter gets the app's URL and title, and a lookalike host gets neither", () => {
+    expect(attributionHeaders("https://api.trustedrouter.com/v1")).toEqual({
+      "HTTP-Referer": "https://penguin.ooo/",
+      "X-Title": "PenguinHarness",
+    });
+    expect(attributionHeaders("https://nottrustedrouter.com/v1")).toBeUndefined();
   });
 
   it("OpenCode always gets the session header: the Session's id, or a fresh random one", () => {

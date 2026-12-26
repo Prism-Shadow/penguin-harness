@@ -1195,6 +1195,7 @@ describe("MMSP's clients as the catalog reads them", () => {
       "siliconflow",
       "atlascloud",
       "runcrate",
+      "trustedrouter",
       "my-own-group",
     ]) {
       expect(unaddableModel(id, "someone/new-model"), id).toBe(false);
@@ -1208,6 +1209,9 @@ describe("MMSP's clients as the catalog reads them", () => {
     );
     expect(modelHomepageUrl("openrouter", "someone/new-model")).toBe(
       "https://openrouter.ai/someone/new-model",
+    );
+    expect(modelHomepageUrl("trustedrouter", "someone/new-model")).toBe(
+      "https://trustedrouter.com/models/someone/new-model?utm_source=penguin-harness",
     );
     expect(modelHomepageUrl("qwen-token-plan", "qwen3.7-plus")).toBe(
       "https://www.qianwenai.com/models/qwen3.7-plus",
@@ -1395,6 +1399,8 @@ describe("attribution on the catalog's endpoints (core's attributionHeaders)", (
         expect(headers?.["HTTP-Referer"], m.modelId).toBe(APP_URL);
       } else if (m.provider === "tokendance") {
         expect(headers?.["X-App-URL"], m.modelId).toBe(APP_URL);
+      } else if (m.provider === "trustedrouter") {
+        expect(headers?.["HTTP-Referer"], m.modelId).toBe(APP_URL);
       } else if (m.provider === "opencode-go") {
         // Both OpenCode Go bases, Messages included, name the Session they are serving, and
         // name a conversation of their own outside one.
