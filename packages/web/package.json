@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-web",
-  "version": "0.2.20",
+  "version": "0.2.23",
   "private": true,
   "type": "module",
   "exports": {
@@ -17,6 +17,7 @@
     "test:e2e": "bash e2e/run.sh"
   },
   "dependencies": {
+    "@penguinharness/backup": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",
@@ -36,7 +37,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "uqr": "^0.1.3",
     "zustand": "^5.0.15"
   },
@@ -48,6 +49,8 @@
     "@prismshadow/penguin-library-terminal": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-server": "workspace:*",
+    "@tailwindcss/node": "^4.1.0",
+    "@tailwindcss/oxide": "^4.1.0",
     "@tailwindcss/vite": "^4.1.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.1.0",

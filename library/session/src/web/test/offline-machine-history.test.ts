@@ -24,11 +24,8 @@ import { createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import { ComposerCard } from "@prismshadow/penguin-ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  HistoryStreamError,
-  MachineInfo,
-  MachinesResponse,
-} from "@prismshadow/penguin-server/api";
+import type { HistoryStreamError } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "@prismshadow/penguin-web/internal";
 import { MachineCover } from "@prismshadow/penguin-library-session/web/chat/machine-cover";
 import {

@@ -93,9 +93,10 @@ jobs:
       - name: Build site (landing + docs + reference + gallery)
         env:
           BASE_PATH: /
-          # The RFC pages read the labeled pull requests (state, dates, labels) through `gh` at
-          # build time, incrementally extending the CI cache stored in actions/cache.
+          # The RFC pages read pull requests (labeled and open/draft RFC PRs) through `gh` at
+          # build time, incrementally refreshing open/draft state over the CI actions/cache snapshot.
           GH_TOKEN: ${{ github.token }}
+          ARTSPEC_REFRESH: "1"
         run: pnpm build:site
 
       # Only the deploying runs need the Pages artifact (PRs stop at the build check).

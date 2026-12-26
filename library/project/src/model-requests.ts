@@ -53,7 +53,7 @@ export interface ProjectModelScope {
  */
 export type { ProjectModelRequest };
 
-@Interface("@prismshadow/penguin-server#ProjectModelRequests")
+@Interface()
 export abstract class ProjectModelRequests {
   /**
    * Streams one request to a configured model of the Project, MMSP's events as they arrive.
@@ -73,7 +73,7 @@ function stopReasonOf(end: ProjectModelRequestEnd): StopReason {
   return end.status === "aborted" ? "aborted" : "fatal";
 }
 
-@Component({ key: "@prismshadow/penguin-server#ProjectModelRequestsService" })
+@Component()
 export class ProjectModelRequestsService implements ProjectModelRequests {
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly usage!: UsageRecording;
@@ -132,8 +132,11 @@ export class ProjectModelRequestsService implements ProjectModelRequests {
    */
   private async record(ctx: UsageContext, end: ProjectModelRequestEnd): Promise<void> {
     try {
-      if (end.usage !== null || end.status === "completed") {
-        const request = end.usage !== null ? usageToTokenCounts(end.usage) : emptyTokenCounts();
+      if (end.usageByModality !== null || end.status === "completed") {
+        const request =
+          end.usageByModality !== null
+            ? usageToTokenCounts(end.usageByModality)
+            : emptyTokenCounts();
         await this.usage.record(ctx, tokenUsage(emptyTokenCounts(), request), "standalone");
       } else {
         await this.usage.record(ctx, requestEnd(stopReasonOf(end)), "standalone");

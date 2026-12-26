@@ -8,6 +8,9 @@
  *   focus the × had lands on the first tile; the dock's own × then puts the dock away.
  * - Given a dock showing one tab while the person types elsewhere, when that tab is closed by
  *   something other than its ×, then the start page appears and the focus stays where it was.
+ * - Given a Session tool among the choices (the terminal), when the start page shows, then its
+ *   tile draws the same glyph as its "+" row does, bare — no app tile and no colour behind it —
+ *   like every other tile: only the App Center draws an app on its tile.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
@@ -98,6 +101,34 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   await click(document.querySelector('[data-testid="dock-close"]')!);
   expect(rightDockOpen()).toBe(false);
   expect(dock.isDockVisible("right")).toBe(false);
+});
+
+it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile behind it", async () => {
+  unregister.push(
+    registerDockPanel({
+      id: "terminal",
+      label: () => "Terminal",
+      glyph: "M5 7l5 5-5 5M12 17h7",
+      order: 0,
+      Body: () => h("p", null, "terminal"),
+    }),
+  );
+  dock.openPanel("test-notes", "right");
+  await mount(h(RightDock));
+  await click(document.querySelector('[data-testid="dock-tab-close"]')!);
+  await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
+
+  const picker = document.querySelector('[data-testid="dock-picker"]')!;
+  expect(picker.querySelector("[data-app-tile], [data-app-icon-shape]")).toBeNull();
+  await click(document.querySelector('[data-testid="dock-add"]')!);
+  for (const key of tileKeys()) {
+    const tile = picker.querySelector(`[data-launch-key="${key}"]`)!;
+    const row = document.querySelector(`[data-testid="dock-add-${key}"]`)!;
+    expect(tile.querySelector("svg path")?.getAttribute("d")).toBe(
+      row.querySelector("svg path")?.getAttribute("d"),
+    );
+  }
+  expect(tileKeys()).toContain("terminal");
 });
 
 it("a tab closed from elsewhere leaves the focus where the person was typing", async () => {

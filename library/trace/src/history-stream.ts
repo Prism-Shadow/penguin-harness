@@ -38,7 +38,11 @@ import type {
   MessagesResponse,
 } from "./trace.js";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import { MESSAGES_PAGE_MAX_BYTES } from "./trace-service.js";
+import {
+  HISTORY_RESPONSE_MAX_BYTES,
+  MESSAGES_PAGE_MAX_BYTES,
+  historyTooLarge,
+} from "./trace-service.js";
 import { messagesPageQuery } from "./session-history.js";
 
 /**
@@ -47,7 +51,7 @@ import { messagesPageQuery } from "./session-history.js";
  * `LiveStreamRegistry`). The pinned key keeps the table entry the server already published —
  * a hot update from an earlier build compares revocations under the same name.
  */
-@Interface("@prismshadow/penguin-server#LiveStreams")
+@Interface()
 export abstract class LiveStreams {
   /**
    * Track a live stream for `userId`. The returned call removes it again and must run on
@@ -61,7 +65,7 @@ export abstract class LiveStreams {
   abstract countFor(userId: string): number;
 }
 
-@Interface("@prismshadow/penguin-server#SseRevocation")
+@Interface()
 export abstract class SseRevocation {
   abstract userId: string;
   abstract streams: LiveStreams;
@@ -292,7 +296,12 @@ export function serializeWindow(
   response.messages.forEach((message, i) => {
     const source = sourceOf(message, i);
     const record = source === null ? message : elideHistoryRecord(message, source).record;
-    text += `${JSON.stringify(record)}\n`;
+    const line = `${JSON.stringify(record)}\n`;
+    // The reads bound what reaches here; the window is still never built past the answer cap.
+    if (text.length + line.length > HISTORY_RESPONSE_MAX_BYTES) {
+      throw historyTooLarge(HISTORY_RESPONSE_MAX_BYTES);
+    }
+    text += line;
   });
   const windowId = newWindowId();
   return {

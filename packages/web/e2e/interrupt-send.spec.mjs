@@ -1,7 +1,7 @@
 /**
  * Interrupt, then send: the run stops and the message goes out right after the turn it cut.
  *
- * Two ways in: the Interrupt link on a queued steering line, and the Interrupt mid-run send
+ * Two ways in: the Interrupt on a queued steering message's row, and the Interrupt mid-run send
  * mode. Either way the message is delivered as the next Task's input — not handed back to the
  * composer the way a plain Stop hands back undelivered steering — and the conversation goes
  * on from the cut turn.
@@ -58,7 +58,7 @@ async function startSlowRun(page, sessionId) {
   return ta;
 }
 
-test("the Interrupt link on a queued steering line sends it right after the turn it cut", async ({
+test("the Interrupt on a queued steering message sends it right after the turn it cut", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "interruptlinkuser", P);
@@ -68,14 +68,15 @@ test("the Interrupt link on a queued steering line sends it right after the turn
   const text = "steer: stop and summarize what you have";
   await ta.fill(text);
   await ta.press("Enter");
-  await expect(page.getByText(`插话已排队，将随下一轮送达：${text}`)).toBeVisible();
+  // Queued in the tray on the composer's top edge.
+  await expect(page.getByRole("list", { name: "排队中的插话" }).getByText(text)).toBeVisible();
 
   await page.getByRole("button", { name: "打断", exact: true }).click();
 
   // Delivered as the next message, and the conversation goes on from the cut turn.
   await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/插话已排队/)).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
   // Not handed back the way a plain Stop hands back undelivered steering.
   await expect(ta).toHaveValue("");
 });
@@ -96,5 +97,6 @@ test("in Interrupt mode a message sent mid-run stops the run and goes out next",
 
   await expect(page.getByText(text, { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/插话已排队|正在打断/)).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
+  await expect(page.getByText(/正在打断/)).toHaveCount(0);
 });

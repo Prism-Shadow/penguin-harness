@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clampYield } from "../src/environment/tools/background/index.js";
 import { DEFAULT_EMPTY_POLL_YIELD_MS } from "../src/environment/tools/command/index.js";
 import {
@@ -68,6 +68,7 @@ import {
   type SystemConfig,
 } from "../src/state/index.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "../src/state/command-policy-defaults.js";
+import { evaluateCommandPolicy } from "../src/internal/command-policy.js";
 import { seedProject, seededProjectConfig } from "./seeded-project.js";
 import { sessionEnvironment } from "../src/internal/session-support.js";
 
@@ -81,6 +82,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   if (prevHome === undefined) {
     delete process.env.PENGUIN_HOME;
   } else {
@@ -932,6 +934,30 @@ describe("project-config round trip", () => {
     );
   });
 
+  it("keeps a row's thinking_levels override through an upsert that does not name it", async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      [
+        "[[models]]",
+        'provider = "deepseek"',
+        'model_id = "deepseek-v4-pro"',
+        'thinking_levels = ["none", "max"]',
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "deepseek",
+      model_id: "deepseek-v4-pro",
+      api_key: "sk-row",
+    });
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(
+      getModel(loaded, { provider: "deepseek", model_id: "deepseek-v4-pro" })?.thinking_levels,
+    ).toEqual(["none", "max"]);
+  });
+
   it('keeps a stored client_type = "gemini-official" as written, and it still reaches Google\'s official client', async () => {
     // MMSP 0.5.2 named the official Gemini client google-official and kept its earlier name
     // as an alias. A Project that stores the earlier name is neither migrated nor rewritten:
@@ -1436,9 +1462,11 @@ describe("project-config round trip", () => {
 });
 
 describe("command_policy (sandbox command policy block)", () => {
-  it("the default config seeds the factory rules (model-presets philosophy)", () => {
+  it("the default config seeds the factory rules (model-presets philosophy), switched off", () => {
     const cfg = defaultProjectConfig();
     expect(cfg.command_policy?.rules).toEqual(DEFAULT_COMMAND_POLICY_RULES);
+    // A new Project's policy matches nothing until a person switches it on.
+    expect(evaluateCommandPolicy("rm -rf /", cfg.command_policy)).toBeNull();
     // Seeding copies the list: mutating a seeded config must not touch the constant.
     cfg.command_policy!.rules!.pop();
     expect(defaultProjectConfig().command_policy?.rules).toEqual(DEFAULT_COMMAND_POLICY_RULES);
@@ -1476,43 +1504,70 @@ describe("command_policy (sandbox command policy block)", () => {
     });
   });
 
-  it("loads tolerantly: bad keys drop, a non-array rules value reads as absent (factory set)", async () => {
+  it("loads tolerantly, and nothing it cannot read makes the policy looser", async () => {
     const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(
       file,
       [
         "[command_policy]",
-        'enabled = "off"', // wrong type -> dropped -> defaults to enabled
+        'enabled = "on"', // neither true nor false -> on, never off
         "[[command_policy.rules]]",
         'name = "ok-rule"',
         'pattern = "\\\\bcurl\\\\b"',
         "description = 3", // wrong type -> field dropped, entry kept
         'action = "warn"', // unknown action -> field dropped, the rule refuses (deny)
         "[[command_policy.rules]]",
-        'name = ""', // empty name -> entry dropped
-        'pattern = "x"',
+        'name = ""', // no name -> kept under its place in the list: its pattern still guards
+        'pattern = "wget"',
         "[[command_policy.rules]]",
-        'name = "no-pattern"', // missing pattern -> entry dropped
+        'name = "no-pattern"', // no pattern -> nothing to match, entry dropped and logged
       ].join("\n") + "\n",
       "utf8",
     );
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
     const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     expect(loaded.command_policy).toEqual({
-      rules: [{ name: "ok-rule", pattern: "\\bcurl\\b" }],
+      enabled: true,
+      rules: [
+        { name: "ok-rule", pattern: "\\bcurl\\b" },
+        { name: "rule 2", pattern: "wget" },
+      ],
     });
-
-    await fs.writeFile(file, '[command_policy]\nrules = "strict"\n', "utf8");
-    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).command_policy).toBeUndefined();
+    expect(evaluateCommandPolicy("curl example.com", loaded.command_policy)?.action).toBe("deny");
+    // The log names the file, the value as written and what it means now; a second load is quiet.
+    await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const lines = said.mock.calls.map(([line]) => String(line));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/\.project_config\.toml: enabled = "on" .* the policy is on/);
+    expect(lines[1]).toMatch(/"no-pattern" has no pattern/);
   });
 
-  it("drops the block entirely when it is not a table or nothing valid remains", async () => {
+  it.each([
+    ["the block is no table", 'command_policy = "strict"\n', "rm -rf /"],
+    ["the switch is misspelled", '[command_policy]\nenabled = "ture"\n', "rm -rf /"],
+    ["the switch is a number", "[command_policy]\nenabled = 1\n", "rm -rf /"],
+    [
+      "`rules` is one table",
+      "[command_policy]\nenabled = true\n[command_policy.rules]\n",
+      "rm -rf /",
+    ],
+  ])("guards with the factory rules when %s", async (_what, text, cmd) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
     await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, 'command_policy = "strict"\n', "utf8");
-    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).command_policy).toBeUndefined();
-    await fs.writeFile(file, '[command_policy]\nenabled = "banana"\n', "utf8");
-    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).command_policy).toBeUndefined();
+    await fs.writeFile(file, text, "utf8");
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(evaluateCommandPolicy(cmd, loaded.command_policy)?.rule).toBe("rm-recursive-force");
+  });
+
+  it("an unreadable `rules` alone leaves the switch off, as an absent one does", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '[command_policy]\nrules = "strict"\n', "utf8");
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(evaluateCommandPolicy("rm -rf /", loaded.command_policy)).toBeNull();
   });
 });
 
@@ -2031,7 +2086,7 @@ describe("default_chat (new-chat defaults block)", () => {
     expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toEqual(block);
   });
 
-  it("loads tolerantly: an invalid value drops that key, never the load", async () => {
+  it("loads tolerantly: an invalid value drops that key, and an unknown approval mode asks every time", async () => {
     const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(
@@ -2040,20 +2095,53 @@ describe("default_chat (new-chat defaults block)", () => {
         "[default_chat]",
         'agent_id = "default_agent"',
         "workspace = 3", // wrong type -> dropped
-        'approval_mode = "yolo"', // unknown enum -> dropped
-        'thinking_level = "none"', // "none" is never a project default -> dropped
+        'approval_mode = "alway-ask"', // not a mode -> the strictest that still lets work go on
+        'thinking_level = "extreme"', // not a level -> dropped
       ].join("\n") + "\n",
       "utf8",
     );
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
     const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
-    expect(loaded.default_chat).toEqual({ agent_id: "default_agent" });
+    expect(loaded.default_chat).toEqual({ agent_id: "default_agent", approval_mode: "always-ask" });
+    // Said once, with the file and the value as written.
+    await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(said.mock.calls.map(([line]) => String(line))).toEqual([
+      expect.stringMatching(/\.project_config\.toml: approval_mode = "alway-ask" .*always-ask/),
+    ]);
   });
 
-  it("drops the block entirely when it is not a table or nothing valid remains", async () => {
+  it.each([
+    ["empty", 'approval_mode = ""'],
+    ["in capitals", 'approval_mode = "Always-Ask"'],
+    ["a boolean", "approval_mode = true"],
+    ["a list", 'approval_mode = ["always-ask"]'],
+  ])("asks every time when approval_mode is %s", async (_what, line) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
     await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, 'default_chat = "high"\n', "utf8");
-    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toBeUndefined();
+    await fs.writeFile(file, `[default_chat]\n${line}\n`, "utf8");
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(loaded.default_chat).toEqual({ approval_mode: "always-ask" });
+  });
+
+  it('keeps thinking_level = "none": a model that can turn thinking off offers it as a default', async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, '[default_chat]\nthinking_level = "none"\n', "utf8");
+    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toEqual({
+      thinking_level: "none",
+    });
+  });
+
+  it("reads as absent when nothing valid remains, and asks every time when it is not a table", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    // `[[default_chat]]` for `[default_chat]`: whatever mode it names is not lost to a bracket.
+    await fs.writeFile(file, '[[default_chat]]\napproval_mode = "read-only"\n', "utf8");
+    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toEqual({
+      approval_mode: "always-ask",
+    });
     await fs.writeFile(file, '[default_chat]\nthinking_level = "extreme"\n', "utf8");
     expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toBeUndefined();
   });

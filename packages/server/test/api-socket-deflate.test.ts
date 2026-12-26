@@ -15,7 +15,7 @@ import { serve } from "@hono/node-server";
 import { WebSocket, WebSocketServer } from "ws";
 import { MachineSocket } from "@prismshadow/penguin-library-machine/machine-sockets";
 import { API_SOCKET_DEFLATE } from "@prismshadow/penguin-library-http/socket-compression";
-import { apiSocketPath } from "../src/socket/ref.js";
+import { apiSocketPath } from "../src/api/types.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

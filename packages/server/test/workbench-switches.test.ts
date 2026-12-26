@@ -53,14 +53,14 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
 
 const PROJECT = "owner_s-switches";
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
 const TAB = {
   id: "demo.board",
   key: "board",

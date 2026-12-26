@@ -11,6 +11,7 @@ import {
   OFFLINE_CONTEXT,
   OfflineHistoryNote,
   OfflineSessionHistory,
+  dockMachineCover,
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
@@ -19,13 +20,17 @@ import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
 import {
   ChatDockArea,
+  DockCoverProvider,
   DockPanel,
   DockLauncher,
   measureComposer,
   measureMergedComposer,
 } from "../../dock";
 import { ChatDockProvider } from "../session/main-dock-context";
-import { PathCapsulesProvider } from "@prismshadow/penguin-web/internal-hub";
+import {
+  ConversationCitedFiles,
+  PathCapsulesProvider,
+} from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
 import type { MainChatView } from "./main-chat-view";
 
@@ -85,8 +90,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   // While the live read cannot show (held for the machine, reading again now that it is back,
   // given up), the copy stands in — in the same stream, so the reader stays where they were.
   const showCopy = copy !== null && !liveReady;
+  // The same machine, said the same way, over the dock's panels while it is out of reach.
   return (
-    <>
+    <DockCoverProvider
+      cover={dockMachineCover(offline, liveReady)}
+      sessionId={scope.draft ? null : scope.routeSessionId}
+    >
       <ChatDockProvider value={chatDock}>
         <ChatDockArea
           mounts={showDocks ? [rightMount, bottomMount] : null}
@@ -195,7 +204,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             </div>
                           ) : (
                             // An organization's conversation cites the organization's files
-                            // by path; they read as capsules, as they do in its channels.
+                            // by path; they read as capsules, as they do in its channels, and a
+                            // file capsule opens the file in the dock's preview tab.
                             <PathCapsulesProvider
                               projectId={
                                 selected?.orgId !== undefined || company.workMode === "company"
@@ -203,47 +213,50 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                   : null
                               }
                             >
-                              <MessageStream
-                                items={showCopy ? copy : allItems}
-                                // The copy's own count, apart from every live version.
-                                version={showCopy ? -1 - copy.length : stream.version}
-                                ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
-                                scrollElRef={streamScrollRef}
-                                // The selection menu's "Add to conversation": the excerpt is staged
-                                // in this composer as a chip, the same way the Files panel stages a
-                                // quoted range.
-                                onAddExcerpt={addComposerReference}
-                                // Scroll-up backfill of older history windows (tail-first
-                                // loading): near-top scrolling prepends the previous window,
-                                // scroll position anchored (see MessageStream).
-                                older={{
-                                  hasMore: stream.older.hasMore,
-                                  loading: stream.older.loading,
-                                  error: stream.older.error,
-                                  errorCause: stream.older.errorCause,
-                                  prependedCount: stream.prefixItems.length,
-                                  // Nothing earlier is asked of a machine out of reach; the
-                                  // row above keeps its place, saying nothing, until it is back.
-                                  onLoad: offline === null ? stream.loadOlder : NO_LOAD,
-                                  transfer: stream.transfer,
-                                  beyondTail: stream.older.beyondTail,
-                                }}
-                                // Tick-rail minimap over the stream's left gutter (zero layout
-                                // width; hides itself when the gutter is too narrow or the
-                                // pointer can't hover).
-                                outline={
-                                  !showCopy && (
-                                    <ConversationOutline
-                                      entries={outline}
-                                      turnOffset={stream.outlineOffset}
-                                      version={stream.version}
-                                      scrollRef={streamScrollRef}
-                                      running={stream.taskState !== "idle"}
-                                      fit={railFit}
-                                    />
-                                  )
-                                }
-                              />
+                              <ConversationCitedFiles projectId={projectId} orgId={selected?.orgId}>
+                                <MessageStream
+                                  items={showCopy ? copy : allItems}
+                                  // The copy's own count, apart from every live version.
+                                  version={showCopy ? -1 - copy.length : stream.version}
+                                  ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
+                                  scrollElRef={streamScrollRef}
+                                  // The selection menu's "Add to conversation": the excerpt is staged
+                                  // in this composer as a chip, the same way the Files panel stages a
+                                  // quoted range.
+                                  onAddExcerpt={addComposerReference}
+                                  // Scroll-up backfill of older history windows (tail-first
+                                  // loading): near-top scrolling prepends the previous window,
+                                  // scroll position anchored (see MessageStream).
+                                  older={{
+                                    hasMore: stream.older.hasMore,
+                                    loading: stream.older.loading,
+                                    error: stream.older.error,
+                                    errorCause: stream.older.errorCause,
+                                    prependedCount: stream.prefixItems.length,
+                                    // Nothing earlier is asked of a machine out of reach; the
+                                    // row above keeps its place, saying nothing, until it is back.
+                                    onLoad: offline === null ? stream.loadOlder : NO_LOAD,
+                                    transfer: stream.transfer,
+                                    beyondTail: stream.older.beyondTail,
+                                    held: stream.older.held,
+                                  }}
+                                  // Tick-rail minimap over the stream's left gutter (zero layout
+                                  // width; hides itself when the gutter is too narrow or the
+                                  // pointer can't hover).
+                                  outline={
+                                    !showCopy && (
+                                      <ConversationOutline
+                                        entries={outline}
+                                        turnOffset={stream.outlineOffset}
+                                        version={stream.version}
+                                        scrollRef={streamScrollRef}
+                                        running={stream.taskState !== "idle"}
+                                        fit={railFit}
+                                      />
+                                    )
+                                  }
+                                />
+                              </ConversationCitedFiles>
                             </PathCapsulesProvider>
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
@@ -340,6 +353,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
           </div>
         </ChatDockArea>
       </ChatDockProvider>
-    </>
+    </DockCoverProvider>
   );
 }

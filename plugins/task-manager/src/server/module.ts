@@ -12,12 +12,14 @@
  *   session runtime, for the tool calls it is executing, the approvals they wait for, and the
  *   background processes it started;
  * - the usage rows (`UsageStore`) and the priced totals (`UsageQueries`), for the Tokens and cost;
- * - the access rule, for which Projects the caller may see and who owns each.
+ * - the access rule, for which Projects the caller may see and who owns each;
+ * - the plugin's own settings group (`task-manager`), for whether CPU and memory are sampled at
+ *   all — off until an administrator turns it on.
  *
  * Nothing is kept between reads: the tree is what is running now, and a page that never opened a
  * Session costs one listing walk.
  */
-import { Bind, Module, Use } from "@prismshadow/penguin-core/plugin";
+import { Bind, Interface, Module, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
 import type { Hono } from "hono";
 import {
@@ -35,6 +37,8 @@ import {
   type UsageStore,
   type Workbenches,
 } from "@prismshadow/penguin-server/plugin";
+import { COLLECT_SYSTEM_USAGE_FIELD, TASK_MANAGER_SETTINGS_GROUP } from "../types.js";
+import { samplerFor } from "./proc.js";
 import { taskRoutes, type AgentSeed, type TaskRouteDeps } from "./routes.js";
 import type { PageSeed, ProcessSeed, ProjectSeed, SessionSeed, UsageSeed } from "./tree.js";
 
@@ -44,6 +48,12 @@ import type { PageSeed, ProcessSeed, ProjectSeed, SessionSeed, UsageSeed } from 
  * cover any Session a page still lists — a year, longer than any Workbench has existed.
  */
 const USAGE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** What this module requires of plugin configuration: to read its own group. */
+@Interface()
+export abstract class TaskManagerConfigReader {
+  abstract get(name: string): Record<string, unknown>;
+}
 
 /**
  * The Task Manager page's server module, which the task-manager plugin adds to the platform tree:
@@ -73,6 +83,7 @@ export class TaskManagerModule {
   @Use() private readonly usageQueries!: UsageQueries;
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
+  @Use() private readonly config!: TaskManagerConfigReader;
   @Bind("TaskManagerModule.routes") routes!: Hono<AppEnv>;
 
   setup(_ctx: ClassCtx) {
@@ -87,6 +98,8 @@ export class TaskManagerModule {
     const access = this.access;
     const usageStore = this.usageStore;
     const usageQueries = this.usageQueries;
+    const config = this.config;
+    const sampler = samplerFor();
 
     /**
      * The name each Agent was last listed under, by `${projectId}/${agentId}`: the route lists a
@@ -280,6 +293,14 @@ export class TaskManagerModule {
       },
       userIdOf: (c) => c.var.user.userId,
       now: () => clock.now(),
+      collectsSystemUsage: () =>
+        config.get(TASK_MANAGER_SETTINGS_GROUP)[COLLECT_SYSTEM_USAGE_FIELD] === true,
+      isAdminOf: (c) => c.var.user.isAdmin === true,
+      sampler,
+      onSampleError: (err) =>
+        log.line(
+          `[task-manager] could not read CPU and memory: ${err instanceof Error ? err.message : String(err)}`,
+        ),
     };
     this.routes = taskRoutes(deps);
   }

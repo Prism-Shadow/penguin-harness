@@ -9,7 +9,7 @@
  */
 import { afterEach, expect, it } from "vitest";
 import { createElement as h } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { useProjectApps } from "@prismshadow/penguin-library-session/web";
 import {
   WORKBENCH_NEWS_SETTLE_MS,

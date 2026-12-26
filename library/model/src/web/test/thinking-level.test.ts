@@ -13,14 +13,23 @@
  *   (completed, failed or still running), and the pick is applied once it settles, even when
  *   the compaction failed or never started.
  * - The in-session picker follows the Agent config until a level is pinned on the Session.
+ * - A picker lists its model's own levels (the generic ladder where no model, or an older
+ *   server, says), hides with fewer than two, reads Off / On for "none" plus one level, and shows
+ *   a stored level the model does not list as the level it applies as there.
  */
 import { describe, expect, it } from "vitest";
 import {
+  appliedLevel,
   compactionSettledSince,
   compactionTally,
   effectiveThinkingLevel,
   heldThinkingSwitch,
+  isOnOffLadder,
+  modelDefaultLevel,
   needsThinkingSwitchConfirm,
+  offersThinkingChoice,
+  pickerLevelLabel,
+  pickerLevels,
   prefixCacheAtRisk,
   sessionThinkingLevel,
   thinkingLevelLabel,
@@ -29,7 +38,7 @@ import type { ThinkingSwitchItem } from "@prismshadow/penguin-library-model/web/
 
 /** Mirrors the shape of S.chat.thinkingLevelNames. */
 const NAMES: Readonly<Record<string, string>> = {
-  none: "none",
+  none: "off",
   low: "low",
   medium: "medium",
   high: "high",
@@ -52,14 +61,16 @@ describe("thinkingLevelLabel", () => {
 });
 
 describe("effectiveThinkingLevel (draft picker display — mirrors core agent.ts)", () => {
-  it("resolves Agent explicit > project default_chat > built-in medium, the same chain core applies", () => {
+  it("resolves Agent explicit > project default_chat > the model's own default, the same chain core applies", () => {
     // Agent's explicit level always wins — including over a set project default.
     expect(effectiveThinkingLevel("high", "low")).toBe("high");
     expect(effectiveThinkingLevel("none", "low")).toBe("none"); // a stored legacy "none" is explicit too
     // No explicit agent level ("") -> the project default.
     expect(effectiveThinkingLevel("", "low")).toBe("low");
-    // Neither -> the built-in "medium" (the documented Agent default).
-    expect(effectiveThinkingLevel("", undefined)).toBe("medium");
+    // Neither -> the model's own default; no built-in level, so nothing without a model.
+    const row = { thinking: { levels: ["low", "high"], appliesAs: {}, defaultLevel: "high" } };
+    expect(effectiveThinkingLevel("", undefined, row)).toBe("high");
+    expect(effectiveThinkingLevel("", undefined)).toBe("");
   });
 });
 
@@ -277,5 +288,92 @@ describe("sessionThinkingLevel (what the in-session picker shows and sends)", ()
 
   it("nothing pinned and no config yet (still loading): no level to display", () => {
     expect(sessionThinkingLevel("", "")).toBe("");
+  });
+});
+
+describe("per-model levels (what a picker lists and shows for a model row)", () => {
+  // DeepSeek's shape: medium and xhigh go out as high upstream, so they are not listed.
+  const deepseek = {
+    thinking: {
+      levels: ["none", "low", "high", "max"],
+      appliesAs: {
+        none: "none",
+        low: "low",
+        medium: "high",
+        high: "high",
+        xhigh: "high",
+        max: "max",
+      },
+    },
+  };
+  // Kimi's shape: thinking is off or on, every "on" level sends the same thing.
+  const kimi = {
+    thinking: {
+      levels: ["none", "low"],
+      appliesAs: { none: "none", low: "low", medium: "low", high: "low", xhigh: "low", max: "low" },
+    },
+  };
+  const silent = { thinking: { levels: [], appliesAs: {} } };
+  // Gemini's shape: thinking cannot be turned off, so `none` is not listed and runs as the lowest level.
+  const gemini = {
+    thinking: {
+      levels: ["low", "high"],
+      appliesAs: {
+        none: "low",
+        low: "low",
+        medium: "high",
+        high: "high",
+        xhigh: "high",
+        max: "high",
+      },
+      defaultLevel: "high",
+    },
+  };
+  const onOff = { off: "Off", on: "On" };
+
+  it("lists the row's own levels, and the generic ladder with no row or no report", () => {
+    expect(pickerLevels(deepseek)).toEqual(["none", "low", "high", "max"]);
+    expect(pickerLevels(undefined)).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(pickerLevels({})).toEqual(["low", "medium", "high", "xhigh", "max"]);
+  });
+
+  it("offers a choice only with two levels or more", () => {
+    expect(offersThinkingChoice(pickerLevels(silent))).toBe(false);
+    expect(offersThinkingChoice(["high"])).toBe(false);
+    expect(offersThinkingChoice(pickerLevels(kimi))).toBe(true);
+  });
+
+  it("reads none plus one level as Off / On, and anything else by tier name", () => {
+    expect(isOnOffLadder(pickerLevels(kimi))).toBe(true);
+    expect(isOnOffLadder(pickerLevels(deepseek))).toBe(false);
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(kimi), "none")).toBe("Off");
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(kimi), "low")).toBe("On");
+    // In a longer list `none` still reads as thinking off, by its tier name.
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(deepseek), "none")).toBe("off");
+  });
+
+  it("shows a stored none on a model that cannot turn thinking off as the lowest level it runs as, never Off", () => {
+    expect(isOnOffLadder(pickerLevels(gemini))).toBe(false);
+    const shown = appliedLevel(gemini, "none");
+    expect(shown).toBe("low");
+    expect(pickerLevelLabel(NAMES, onOff, pickerLevels(gemini), shown)).toBe("low");
+  });
+
+  it("starts a menu with nothing in effect at the model's own default, else medium, else the lowest level", () => {
+    expect(modelDefaultLevel(gemini, pickerLevels(gemini))).toBe("high");
+    expect(modelDefaultLevel(undefined, ["low", "medium", "high"])).toBe("medium");
+    expect(modelDefaultLevel(kimi, pickerLevels(kimi))).toBe("none");
+    // A default the override left out of the list is not offered as a start.
+    expect(modelDefaultLevel(gemini, ["low"])).toBe("low");
+  });
+
+  it("shows a stored level the model does not list as the level it applies as", () => {
+    expect(appliedLevel(deepseek, "medium")).toBe("high");
+    expect(appliedLevel(deepseek, "xhigh")).toBe("high");
+    expect(appliedLevel(kimi, "max")).toBe("low");
+    // A listed level, nothing stored, or nothing reported: shown as it is.
+    expect(appliedLevel(deepseek, "max")).toBe("max");
+    expect(appliedLevel(deepseek, "")).toBe("");
+    expect(appliedLevel(undefined, "medium")).toBe("medium");
   });
 });

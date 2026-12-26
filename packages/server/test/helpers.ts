@@ -14,11 +14,17 @@ import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
-import type { ServerHmrHost } from "../src/hmr/platform.js";
-import type { ChannelHub } from "../src/runtime/channel.js";
+import { HmrHost } from "@prismshadow/penguin-hmr";
+import {
+  packagedPlatform,
+  platformImpl,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "../src/hmr/platform.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
-import type { AdminService } from "../src/services/admin-service.js";
+import type { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import type { ProjectService } from "../src/services/project-service.js";
 import type { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import type { ProjectConfigService } from "../src/services/project-config-service.js";
@@ -32,7 +38,7 @@ import type {
   UsageService,
 } from "@prismshadow/penguin-library-observability/usage-service";
 import type { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
-import type { PreviewTokenSigner } from "../src/services/preview-token.js";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type { SnapshotService } from "../src/services/snapshot-service.js";
 import type { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
@@ -42,15 +48,18 @@ import type { ErrorsRepo } from "@prismshadow/penguin-library-observability/repo
 import type { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
-import type { Scheduler } from "../src/runtime/scheduler.js";
-import type { OrganizationService } from "../src/runtime/organization/service.js";
+import type { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
+import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
-import type { SessionManager, SessionLoader } from "../src/runtime/session-manager.js";
-import type { ErrorRecorder } from "../src/runtime/error-recorder.js";
+import type {
+  SessionManager,
+  SessionLoader,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import type { MachinesService } from "../src/machines/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
-import { SessionSources } from "../src/runtime/session-sources.js";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { TraceIndexService } from "../src/services/trace-index.js";
 import { TraceService } from "../src/services/trace-service.js";
 import type { TraceSessionIndex } from "../src/services/trace-service.js";
@@ -59,12 +68,17 @@ import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
+import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
+import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
-import { CoreSessionLoaders, DefaultTitleGenerators } from "../src/runtime/session-manager.js";
-import type { TitleNotifier } from "../src/runtime/title-generator.js";
+import {
+  CoreSessionLoaders,
+  DefaultTitleGenerators,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { UpdateCheckService } from "../src/services/update-check-service.js";
 import { RevealService } from "../src/services/reveal-path.js";
 import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
@@ -82,7 +96,10 @@ import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wec
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
-import { OrganizationModule } from "../src/runtime/organization/service.js";
+import type { GitEngine } from "@prismshadow/penguin-core/plugin";
+import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
+import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
+import { OrganizationModule } from "../src/runtime/organization/module.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
@@ -91,6 +108,22 @@ import { machineHistory } from "@prismshadow/penguin-library-machine/history-rou
 import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
+import { docsSyncSettled } from "../src/services/docs-sync.js";
+
+let testGitEngine: Promise<GitEngine | null> | undefined;
+
+/**
+ * A real `GitEngine` for server tests: the pure-plumbing Git CLI engine over this host's `git`
+ * program. Null when the host has no `git`, and suites that need an engine skip.
+ */
+export function gitEngineForTests(): Promise<GitEngine | null> {
+  testGitEngine ??= (async () => {
+    const found = await probeGit();
+    if (found === null) return null;
+    return gitclGitEngine(found.git, found.version);
+  })();
+  return testGitEngine;
+}
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -112,8 +145,13 @@ export async function makeTempRoot(): Promise<string> {
  * own just-closed files (SQLite, trace writers) are still being released — Node's rm retries
  * these codes with a delay. A plain rm was the top cause of ci-windows cascades (cleanup throws →
  * hook timeout → "database is not open" in later files).
+ *
+ * The root's $PENGUIN_HOME/docs sync is awaited first: a booted App starts one whenever a docs
+ * bundle is built, and a disposed one still lands the write it has in flight, which an rm already
+ * walking the tree reports as ENOTEMPTY.
  */
 export async function removeTempRoot(root: string): Promise<void> {
+  await docsSyncSettled(root);
   await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   tempRoots.delete(root);
 }
@@ -290,6 +328,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
 }
 
 export interface TestApp {
+  reload(change?: ReassemblyChange): Promise<boolean>;
   app: Hono<AppEnv>;
   deps: TestDeps;
   /** The boot as the runtime holds it: `boot.tree` follows the App across swaps and re-assemblies, where `deps.tree` is the first generation's. */
@@ -328,6 +367,12 @@ export interface TestAppOptions {
   messagingLineDelayMs?: number;
   /** Test hook: one binding's inbound image budget. */
   messagingInboundImageBudgetBytes?: number;
+  /**
+   * Test hook: how long an attachment on its own waits for the rest of its message. Zero unless
+   * a case asks: a positive wait would stall every attachment case on a real timer, and the
+   * composing suites set their own.
+   */
+  messagingInboundQuietMs?: number;
   /** Test double: the QQ scan-to-connect transport. */
   qqScanTransport?: QQScanTransport;
   /** Test double: the WeChat connector's long-poll + CDN transport. */
@@ -356,6 +401,8 @@ export interface TestAppOptions {
   now?: () => Date;
   /** The plugins this app boots with (their modules and replacements), as the runtime would have loaded them. */
   plugins?: PluginHost;
+  /** Override the trusted `app-plugins/` directory (isolated, no ambient checkout fallback). */
+  appPluginsDir?: string;
   /**
    * Preinstall `rsi-workbench` on each new Project's default_agent, as production does. Off by
    * default: the host type-checks its workbench per Project (~1.1 s, ~415 MB RSS). TODO: a
@@ -445,6 +492,7 @@ export function replacementsFor(
   if (o.messagingInboundImageBudgetBytes !== undefined)
     tuning.inboundImageBudgetBytes = o.messagingInboundImageBudgetBytes;
   if (o.qqTailFlushMs !== undefined) tuning.qqTailFlushMs = o.qqTailFlushMs;
+  tuning.inboundQuietMs = o.messagingInboundQuietMs ?? 0;
   if (o.telegramRetryDelayMs) tuning.retryDelayMs = o.telegramRetryDelayMs;
   if (o.wechatRetryDelayMs) tuning.retryDelayMs = o.wechatRetryDelayMs;
   if (Object.keys(tuning).length > 0) out.push([DefaultMessagingTuning, tuning]);
@@ -545,26 +593,64 @@ async function bootTestApp(
   root: string,
   options: Omit<TestAppOptions, "beforeSeed" | "config" | "durableDatabase">,
 ): Promise<TestApp> {
-  const { plugins, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
+  const { plugins, appPluginsDir, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
   // Library-wide, so it also covers the Projects this app creates later.
   usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
+  let reload!: TestApp["reload"];
+  const impl: typeof platformImpl = {
+    create: (ctx, context, children) =>
+      platformImpl.create(ctx, context, children, (run) => {
+        reload = run;
+      }),
+  };
   let boot: ServerBoot | undefined;
+  const replacements: Array<readonly [ModuleClass, object]> = [
+    ...replacementsFor(
+      {
+        log: () => {},
+        passwordHashCost: TEST_PASSWORD_HASH_COST,
+        // The bridge's per-line pace is a real wait in production; every test but the one
+        // about the pacing itself collapses it to nothing.
+        messagingLineDelayMs: 0,
+        ...overrides,
+      },
+      config.root,
+    ),
+  ];
+  // Without a plugin host a test supplies, the app has no Agent State engine of its own —
+  // stand the real one in (this host's `git` program, the plugin's engine over it), as a
+  // production host's plugin would. A host a test brings provides its own engines.
+  if (plugins === undefined) {
+    const engine = await gitEngineForTests();
+    if (engine !== null) {
+      replacements.push([
+        AgentStateHistoryModule,
+        {
+          engines: {
+            current: () => engine,
+            setPreferred: () => {},
+            status: () => ({
+              preferred: null,
+              active: { name: engine.name, label: engine.name },
+              ready: [{ name: engine.name, label: engine.name }],
+              failed: [],
+              pending: [],
+            }),
+          },
+        },
+      ]);
+    }
+  }
+  const host = new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl });
   try {
     boot = await bootAppDeps(
       config,
-      replacementsFor(
-        {
-          log: () => {},
-          passwordHashCost: TEST_PASSWORD_HASH_COST,
-          // The bridge's per-line pace is a real wait in production; every test but the one
-          // about the pacing itself collapses it to nothing.
-          messagingLineDelayMs: 0,
-          ...overrides,
-        },
-        config.root,
-      ),
+      replacements,
       undefined,
       plugins,
+      host,
+      undefined,
+      appPluginsDir,
     );
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
@@ -572,7 +658,12 @@ async function bootTestApp(
     // Consistent with the startup entrypoint: seed the built-in admin (owning default_project).
     await flattenForTests(boot).authService.seedAdmin();
   } catch (error) {
-    if (boot !== undefined) flattenForTests(boot).db.close();
+    // The platform is already up when the seed fails, its fire-and-forget starts included: it
+    // goes down as cleanup takes it down. Closing only the database would leave its timers (the
+    // machines' look-over) reading a closed store, as unhandled rejections in whichever file
+    // the worker runs next.
+    if (boot !== undefined) disposeApp(flattenForTests(boot), config.root);
+    else host.dispose();
     throw error;
   }
   const deps = flattenForTests(boot);
@@ -592,39 +683,49 @@ async function bootTestApp(
     boot,
     root,
     adminPassword,
+    reload: (change) => reload(change),
     cleanup: async () => {
-      replacedHistorySyncs.get(config.root)?.close();
-      replacedHistorySyncs.delete(config.root);
-      // Terminals are real child processes owned by the platform: disposing the hot host
-      // sweeps its resource registry, which is where every live pty is registered.
-      deps.hmr.dispose();
-      deps.channels.dispose();
-      deps.db.close();
+      disposeApp(deps, config.root);
       await removeTempRoot(root);
     },
   };
 }
 
-/** The desktop-mode fixture token (see createDesktopApp). */
-export const TEST_DESKTOP_TOKEN = "test-desktop-token";
-
-/** A test app running in desktop mode (desktop.test.ts, desktop-update.test.ts). */
-export function createDesktopApp(options: TestAppOptions = {}): Promise<TestApp> {
-  return createTestApp({
-    ...options,
-    config: { desktopToken: TEST_DESKTOP_TOKEN, ...options.config },
-  });
+/** Takes a booted App down: its platform and channels disposed, then its database closed. */
+function disposeApp(deps: TestDeps, configRoot: string): void {
+  replacedHistorySyncs.get(configRoot)?.close();
+  replacedHistorySyncs.delete(configRoot);
+  // Terminals are real child processes owned by the platform: disposing the hot host sweeps its
+  // resource registry, which is where every live pty is registered.
+  deps.hmr.dispose();
+  deps.channels.dispose();
+  deps.db.close();
 }
 
-/** Redeems the shell's one-shot token for a `sessionVia: "desktop"` cookie. */
-export async function desktopLoginCookie(app: Hono<AppEnv>): Promise<string> {
-  const res = await app.request(`/api/auth/claim?token=${TEST_DESKTOP_TOKEN}`);
-  if (res.status !== 302) {
-    throw new Error(`Desktop login failed: ${res.status} ${await res.text()}`);
-  }
-  const setCookie = res.headers.get("set-cookie");
-  if (!setCookie) throw new Error("Desktop login response is missing set-cookie");
-  return setCookie.split(";")[0]!;
+/**
+ * A `sessionVia: "desktop"` cookie: a session minted into the data root the way the desktop
+ * shell mints one (packages/desktop desktop-session.ts), which any server accepts — there is
+ * no desktop mode. `now` matches a test app built with its own clock.
+ */
+export function desktopLoginCookie(t: TestApp, now: Date = new Date()): string {
+  const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
+    userId: "admin",
+    via: "desktop",
+    now,
+    ttlMs: 30 * DAY_MS,
+  });
+  return `penguin_session=${token}`;
+}
+
+/**
+ * Links a (fake) desktop shell to the test app, as the desktop app does over
+ * `GET /api/desktop/link`: the returned socket records what the server sends the shell and
+ * emits what the shell sends. Linking another replaces it, as on a real server.
+ */
+export function linkDesktopShell(t: TestApp): FakeLinkSocket {
+  const socket = new FakeLinkSocket();
+  t.boot.desktopLink.attach(socket);
+  return socket;
 }
 
 /** Logs in and returns the session cookie (`penguin_session=...`). */
@@ -709,13 +810,21 @@ function clientWith(app: Hono<AppEnv>, credential: Record<string, string>) {
     put: call("PUT"),
     patch: call("PATCH"),
     delete: call("DELETE"),
-    /** POSTs `bytes` as the raw body, as a file upload is sent. */
-    upload: (apiPath: string, bytes: Uint8Array) =>
+    /**
+     * POSTs `bytes` as the raw body, as a file upload is sent. A stream body states its
+     * `length` as a browser's upload does (`content-length`), so it reaches the route unbuffered.
+     */
+    upload: (apiPath: string, bytes: Uint8Array | ReadableStream<Uint8Array>, length?: number) =>
       app.request(apiPath, {
         method: "POST",
-        headers: { ...credential, "content-type": "application/octet-stream" },
+        headers: {
+          ...credential,
+          "content-type": "application/octet-stream",
+          ...(length !== undefined ? { "content-length": String(length) } : {}),
+        },
         body: bytes,
-      }),
+        ...(bytes instanceof ReadableStream ? { duplex: "half" } : {}),
+      } as RequestInit),
   };
 }
 
@@ -780,4 +889,15 @@ export async function waitFor(cond: () => boolean, timeoutMs = 2000): Promise<vo
     if (Date.now() - start > timeoutMs) throw new Error("waitFor timed out");
     await new Promise((r) => setTimeout(r, 5));
   }
+}
+
+/**
+ * A served page as its own file says it: without the audio script the server writes into every
+ * page it serves (`@prismshadow/penguin-library-http/page-audio`). Throws when the page came
+ * without it.
+ */
+export function pageAsWritten(served: string): string {
+  const audio = /<script data-penguin-audio>[\s\S]*?<\/script>/.exec(served);
+  if (audio === null) throw new Error("the page came without the audio script");
+  return served.slice(0, audio.index) + served.slice(audio.index + audio[0].length);
 }

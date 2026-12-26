@@ -89,6 +89,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isTabId = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value);
 
+/** One side of a page size: whole px, the way Chrome takes a window's size. */
+const isPixels = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+
 /** The most CDP event names one `cdp` command may ask to relay. */
 const MAX_RELAYED_EVENTS = 64;
 
@@ -146,6 +150,23 @@ export function parseCommandMessage(data: unknown): ParsedCommand | null {
     case "activate-tab":
       if (!isTabId(command.tabId)) return { id, error: "bad_command" };
       return { id, command: { op: command.op, tabId: command.tabId } };
+    case "set-window-size": {
+      const { tabId, width, height } = command;
+      if (!isTabId(tabId) || !isPixels(width) || !isPixels(height)) {
+        return { id, error: "bad_command" };
+      }
+      return { id, command: { op: "set-window-size", tabId, width, height } };
+    }
+    case "control": {
+      const { tabId, control, allowWhileDriving } = command;
+      if (!isTabId(tabId) || typeof allowWhileDriving !== "boolean") {
+        return { id, error: "bad_command" };
+      }
+      if (control !== "agent" && control !== "user" && control !== "none") {
+        return { id, error: "bad_command" };
+      }
+      return { id, command: { op: "control", tabId, control, allowWhileDriving } };
+    }
     default:
       // set-cookies, clear-data and throttle included: this link has no cookie store and no
       // throttling, so it answers them as a shell that never heard of them would.
@@ -170,7 +191,8 @@ const RELEASE_REASONS: readonly string[] = ["user", "detached", "restricted"];
 
 /**
  * One event, validated (the server's side of the link; the e2e's stub uses it). Only the kinds
- * this extension sends are accepted: `tab`, `tab-closed`, `cdp-event` and `tab-released`.
+ * this extension sends are accepted: `tab`, `tab-closed`, `cdp-event`, `tab-released` and
+ * `control`.
  */
 export function parseEventMessage(data: unknown): DesktopBrowserEvent | null {
   if (!isRecord(data) || data.type !== "desktop-browser-event" || !isRecord(data.event)) {
@@ -213,6 +235,9 @@ export function parseEventMessage(data: unknown): DesktopBrowserEvent | null {
         tabId: event.tabId,
         reason: event.reason as TabReleaseReason,
       };
+    case "control":
+      if (!isTabId(event.tabId) || (event.to !== "user" && event.to !== "agent")) return null;
+      return { kind: "control", tabId: event.tabId, to: event.to };
     default:
       return null;
   }

@@ -19,7 +19,7 @@
  *   and not before the list has answered.
  */
 import { describe, expect, it } from "vitest";
-import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { machineRestartNeeded } from "@prismshadow/penguin-library-session/web/chat/machine-away";
 import { machineLink, remoteAgentsEmpty, S } from "@prismshadow/penguin-web/internal";
 

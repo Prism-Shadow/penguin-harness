@@ -6,16 +6,20 @@
  * Plugins page lists every Agent it updates, an Agent's own settings list that one Agent.
  *
  * The rule of what differs is plugin-status.ts `changedParts`; this module only draws it.
+ * `partVersions: false` names the parts without their dated versions, for a confirmation that
+ * states the change as the plugin's own version instead (Use library version).
  */
-import type { PluginItem } from "@prismshadow/penguin-server/api";
+import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { S } from "@prismshadow/penguin-web/internal";
 import { changedParts, type AgentInstalls } from "./plugin-status";
 
 export function PluginUpdateParts({
   plugin,
   agents,
+  partVersions = true,
 }: {
   plugin: PluginItem;
+  partVersions?: boolean;
   /** The Agents the update runs on: a key, the name as the dialog says it, what each has installed. */
   agents: ReadonlyArray<{ key: string; name: string; installs: AgentInstalls | undefined }>;
 }) {
@@ -40,7 +44,7 @@ export function PluginUpdateParts({
               )}
               {part.kind === "mcp" ? (
                 <span className="shrink-0">{S.plugins.updatePartReplaced}</span>
-              ) : (
+              ) : !partVersions ? null : (
                 <span className="shrink-0 font-mono">
                   {part.installed || "?"} → {part.library}
                 </span>

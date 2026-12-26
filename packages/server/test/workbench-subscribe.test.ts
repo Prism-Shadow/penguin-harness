@@ -20,8 +20,11 @@ import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { readAmsp } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
 import type { WorkbenchInfo, WorkbenchRecord } from "../src/api/types.js";
-import { Channel } from "../src/runtime/channel.js";
-import { IDLE_RELEASE_MS, WorkbenchSubscriptions } from "../src/workbenches/subscribe.js";
+import { Channel } from "@prismshadow/penguin-library-session/runtime/channel";
+import {
+  IDLE_RELEASE_MS,
+  WorkbenchSubscriptions,
+} from "@prismshadow/penguin-library-workbench/subscribe";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -31,9 +34,9 @@ import type { MockLLM } from "./live-session.js";
 const P = "default_project";
 const A = "default_agent";
 const BASE = `/api/projects/${P}/agents/${A}/workbenches`;
-const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
-const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
-const RECORD_KEY = "@prismshadow/penguin-library-workbench#WorkbenchRecord";
+const HOST_KEY = "penguin#WorkbenchHost";
+const MAIN_KEY = "penguin#WorkbenchMain";
+const RECORD_KEY = "penguin#WorkbenchRecord";
 
 const PACKAGE = JSON.stringify({
   name: "Follow",

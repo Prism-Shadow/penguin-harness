@@ -27,7 +27,7 @@ import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
 import type { Config, Hmr, ResourceGroups } from "../hmr/capabilities.js";
-import type { SessionEnv } from "../runtime/session-manager.js";
+import type { SessionEnv } from "@prismshadow/penguin-library-platform/session-manager";
 
 export * from "@prismshadow/penguin-library-terminal/manager";
 

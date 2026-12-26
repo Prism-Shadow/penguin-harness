@@ -7,14 +7,22 @@
  *   running waits for it and attaches again, and concurrent commands share one attach.
  * - After 60 s without a command the tab is detached, which takes Chrome's "is debugging this
  *   browser" bar away once the agent is done. The relayed-event list survives; the server sends
- *   it again with its next command anyway.
+ *   it again with its next command anyway. Not while the tab is `hold`: an agent's turn lease
+ *   holds it, and the block on the user's input it may carry would go with the session.
  * - The bar's Cancel (`canceled_by_user`) is the user's kill switch: every driven tab is
  *   released at once, and none is attached again until the user hands it over again.
  * - A page Chrome does not let an extension debug (chrome://, the Web Store, file://) releases
  *   its tab (`restricted`) instead of being attached.
- * - The deny list and the URL rule in policy.ts are applied before anything reaches Chrome.
+ * - The deny list and the URL rule in policy.ts are applied before anything reaches Chrome, and
+ *   its event rule before anything reaches the server: no network or audit event is relayed,
+ *   whatever the server asks for.
  */
-import { isNavigableUrl, isRefusedCdpMethod, isRestrictedUrl } from "./policy.js";
+import {
+  isNavigableUrl,
+  isRefusedCdpMethod,
+  isRelayedCdpEvent,
+  isRestrictedUrl,
+} from "./policy.js";
 import type { TabReleaseReason } from "./wire.js";
 
 export const CDP_VERSION = "1.3";
@@ -35,6 +43,8 @@ interface Session {
   detaching: boolean;
   relayed: Set<string>;
   inflight: number;
+  /** An agent's turn lease holds the tab: no idle detach. */
+  held: boolean;
   idle: ReturnType<typeof setTimeout> | null;
   /** The tab's attach/detach queue. */
   queue: Promise<void>;
@@ -83,12 +93,14 @@ export class Debuggee {
     params?: Record<string, unknown>,
     events?: readonly string[],
   ): Promise<unknown> {
-    if (isRefusedCdpMethod(method)) throw new DebuggeeRefusal("cdp_refused");
+    if (isRefusedCdpMethod(method, params)) throw new DebuggeeRefusal("cdp_refused");
     if (method === "Page.navigate" && !isNavigableUrl(params?.url)) {
       throw new DebuggeeRefusal("bad_url");
     }
     const session = this.session(tabId);
-    if (events !== undefined) session.relayed = new Set(events);
+    // An event the policy never relays is left off the list rather than refusing the command:
+    // the command itself is allowed, only what it would let the server hear is not.
+    if (events !== undefined) session.relayed = new Set(events.filter(isRelayedCdpEvent));
     session.inflight += 1;
     this.clearIdle(session);
     try {
@@ -116,6 +128,18 @@ export class Debuggee {
     });
   }
 
+  /**
+   * An agent's turn lease holds the tab (`true`) or no longer does: while held it is not detached
+   * for idleness; let go, the idle time starts over.
+   */
+  hold(tabId: number, held: boolean): void {
+    const session = held ? this.session(tabId) : this.sessions.get(tabId);
+    if (session === undefined || session.held === held) return;
+    session.held = held;
+    if (held) this.clearIdle(session);
+    else if (session.attached && session.inflight === 0) this.armIdle(tabId, session);
+  }
+
   /** Detaches every tab now (Pause); the next command attaches again. */
   detachAll(): void {
     for (const [tabId, session] of this.sessions) {
@@ -132,6 +156,7 @@ export class Debuggee {
         detaching: false,
         relayed: new Set(),
         inflight: 0,
+        held: false,
         idle: null,
         queue: Promise.resolve(),
       };
@@ -199,6 +224,7 @@ export class Debuggee {
 
   private armIdle(tabId: number, session: Session): void {
     this.clearIdle(session);
+    if (session.held) return;
     session.idle = setTimeout(() => {
       session.idle = null;
       void this.enqueueDetach(tabId, session);
@@ -215,7 +241,7 @@ export class Debuggee {
     // Child sessions (out-of-process frames) are not the tab's own; the shell relays none either.
     if (source.tabId === undefined || "sessionId" in source) return;
     const session = this.sessions.get(source.tabId);
-    if (session === undefined || !session.relayed.has(method)) return;
+    if (session === undefined || !session.relayed.has(method) || !isRelayedCdpEvent(method)) return;
     this.options.event(source.tabId, method, (params ?? {}) as Record<string, unknown>);
   }
 

@@ -1,5 +1,5 @@
 /** The default Project in the homepage frame, before the reader starts its evolution example. */
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import type { BenchmarkSummary } from "./rsi-workbench-contract";
 import { version } from "../../../../web/package.json";
 // The pinned package's workbench files, through its `./workbenches/*` export.

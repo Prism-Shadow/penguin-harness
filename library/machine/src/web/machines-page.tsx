@@ -34,7 +34,7 @@ import type {
   MachinesResponse,
   MachinesUseResponse,
   SshHostResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   Button,
   Checkbox,

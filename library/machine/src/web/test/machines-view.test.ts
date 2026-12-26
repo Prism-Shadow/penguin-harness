@@ -43,7 +43,7 @@ import type {
   MachineJob,
   MachineSocketFact,
   MachinesResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   anyJobPending,
   behindMachines,

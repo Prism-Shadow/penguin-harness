@@ -7,9 +7,16 @@
  * the chip clears them, the server refuses them), and the recalled files' scratchpad copies
  * are already deleted server-side — keeping the chip would park their only remaining copy
  * behind a Send that can never enable.
+ *
+ * mergeRestoredSkills: a stopped run's message put back by 「[修改]」 brings the Skills it was sent
+ * with. Given Skills already picked, they stay and the message's join after them, each once;
+ * given a Skill the Agent no longer has, it is not picked.
  */
 import { describe, expect, it } from "vitest";
-import { mergeRecalledDraft } from "@prismshadow/penguin-library-session/web/chat/recall-draft";
+import {
+  mergeRecalledDraft,
+  mergeRestoredSkills,
+} from "@prismshadow/penguin-library-session/web/chat/recall-draft";
 
 const merge = (over: Partial<Parameters<typeof mergeRecalledDraft>[0]> = {}) =>
   mergeRecalledDraft({
@@ -42,5 +49,23 @@ describe("mergeRecalledDraft — staged goal chip", () => {
     expect(merge({ goalOn: true, recalledFiles: 1 }).dropGoal).toBe(true);
     expect(merge({ goalOn: true, recalledFiles: 0 }).dropGoal).toBe(false);
     expect(merge({ goalOn: false, recalledFiles: 1 }).dropGoal).toBe(false);
+  });
+});
+
+describe("mergeRestoredSkills — a stopped message's Skills", () => {
+  it("keeps the current picks and adds the message's after them, each once", () => {
+    expect(
+      mergeRestoredSkills({
+        selected: ["review"],
+        restored: ["deploy", "review", "deploy"],
+        installed: ["deploy", "review"],
+      }),
+    ).toEqual(["review", "deploy"]);
+  });
+
+  it("leaves out a Skill the Agent no longer has", () => {
+    expect(
+      mergeRestoredSkills({ selected: [], restored: ["gone", "deploy"], installed: ["deploy"] }),
+    ).toEqual(["deploy"]);
   });
 });

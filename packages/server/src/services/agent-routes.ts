@@ -2,23 +2,41 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { Clock, Config, Paths } from "../hmr/capabilities.js";
-import { memoryRoutes } from "../http/routes/memory.js";
-import { agentSkillsRoutes } from "../http/routes/skills.js";
-import { agentArchiveRoutes } from "../http/routes/agent-archive.js";
+import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
+import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
+import { agentArchiveRoutes } from "@prismshadow/penguin-library-agent/routes/agent-archive";
+import type { AgentStateEngines } from "@prismshadow/penguin-library-workbench/engines";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import { agentApiRoutes } from "../http/routes/agent-api.js";
-import { agentAvatarRoutes } from "../http/routes/agent-avatar.js";
+import { agentApiRoutes } from "@prismshadow/penguin-library-agent/routes/agent-api";
+import { agentAvatarRoutes } from "@prismshadow/penguin-library-agent/routes/agent-avatar";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
+import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
+import { mintAgentApiKey } from "../amsp/keys.js";
+import { APPROVAL_MODES } from "../http/routes/sessions.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import type { AgentConfig, AgentLifecycle, Memory, Snapshots } from "../mechanisms/agents.js";
+import type {
+  AgentConfig,
+  AgentLifecycle,
+  Memory,
+  Snapshots,
+} from "@prismshadow/penguin-library-agent/contract";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
-import type { Workbenches } from "../mechanisms/workbenches.js";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import type { DocsSync } from "./docs-sync.js";
 
 /**
  * The Agent-scoped route groups: memory, skills, the API tab's settings and keys, the Agent's
- * own avatar, export and import, and traces.
+ * own avatar, export and import, and traces. The route factories live in the agent domain
+ * package (@prismshadow/penguin-library-agent/routes/*); this component stays on the server
+ * (the handshake pattern) because it binds what that package sits below: the skills routes
+ * (still server code here) and the server-owned key mint, approval modes and workbench
+ * migration helpers the factories take as deps.
  */
 @Component({
   contributes: {
@@ -75,10 +93,12 @@ export class AgentRoutes {
   @Use() private readonly clock!: Clock;
   @Use() private readonly settings!: Settings;
   @Use() private readonly workbenches!: Workbenches;
+  @Use() private readonly engines!: AgentStateEngines;
   @Use() private readonly agents!: AgentLifecycle;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly docsSync!: DocsSync;
   @Bind("agents.memory") memoryRoutes!: Hono<AppEnv>;
   @Bind("agents.skills") skillsRoutes!: Hono<AppEnv>;
   @Bind("agents.api") apiRoutes!: Hono<AppEnv>;
@@ -89,8 +109,17 @@ export class AgentRoutes {
   setup() {
     const access = this.access;
     const agentConfigService = this.agentConfig;
-    this.memoryRoutes = memoryRoutes({ memoryService: this.memory, access });
-    this.skillsRoutes = agentSkillsRoutes({ agentConfigService, config: this.config, access });
+    this.memoryRoutes = memoryRoutes({
+      memoryService: this.memory,
+      sessions: this.sessions,
+      access,
+    });
+    this.skillsRoutes = agentSkillsRoutes({
+      agentConfigService,
+      config: this.config,
+      access,
+      docsSync: this.docsSync,
+    });
     const clock = this.clock;
     this.apiRoutes = agentApiRoutes({
       agentApi: this.agentApi,
@@ -99,6 +128,8 @@ export class AgentRoutes {
       access,
       settings: this.settings,
       now: () => clock.now(),
+      mint: mintAgentApiKey,
+      approvalModes: APPROVAL_MODES,
     });
     this.avatarRoutes = agentAvatarRoutes({
       root: this.paths.root,
@@ -117,6 +148,9 @@ export class AgentRoutes {
       traceStore: this.traceStore,
       sessions: this.sessions,
       now: () => clock.now(),
+      migrateWorkbenches: (dir) => migrateWorkbenches(dir, () => this.engines.current()),
+      serializeAgentWorkbenches,
+      ensureWorkbenchLinkTarget,
     });
     this.tracesRoutes = agentTracesRoutes({
       agentConfigService,

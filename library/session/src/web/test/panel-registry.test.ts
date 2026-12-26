@@ -9,9 +9,12 @@
  * - Subscribers hear about registrations and about a definition's `offered` changing.
  * - A tab whose id nothing has registered still gets a name and a mark: the id itself and the
  *   puzzle glyph.
+ * - A docked page's tab key is never shown, whether or not its page record is at hand: a Session
+ *   tool's page reads as its tool, with its mark, and any other page as an app.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ICONS } from "@prismshadow/penguin-ui";
+import { S } from "@prismshadow/penguin-web/internal";
 import {
   dockPanelDefinition,
   dockPanels,
@@ -121,5 +124,14 @@ describe("the panel registry", () => {
     expect(panelGlyphPath("test.known")).toBe(ICONS.globe);
     expect(panelLabel("acme.kanban")).toBe("acme.kanban");
     expect(panelGlyphPath("acme.kanban")).toBe(ICONS.puzzle);
+  });
+
+  it("names a docked page's tab after its tool, or as an app, and never by its key", () => {
+    register(panel("terminal", 10, { label: () => "Terminal", glyph: ICONS.terminalWindow }));
+    const tool = ":app:session-tool/terminal/default_project/QS7J4YVgSovi-Z2c/session-1";
+    expect(panelLabel(tool)).toBe("Terminal");
+    expect(panelGlyphPath(tool)).toBe(ICONS.terminalWindow);
+    expect(panelLabel(":app:penguin-support")).toBe(S.dock.appTab);
+    expect(panelGlyphPath(":app:penguin-support")).toBe(ICONS.puzzle);
   });
 });

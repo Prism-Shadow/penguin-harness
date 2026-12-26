@@ -17,7 +17,7 @@
  * Agent of the user's (compat C1, system-agent.ts) never had the system Agent's folder: its
  * Benchmarks stayed in `benchmarks/`, which {@link resolveBenchmarksDir} names. This file goes with
  * those migrations at 1.0; whoever prepares 1.0 removes it
- * (changelog/unreleased/2026-11-26-backward-compatibility.md).
+ * (changelog/0.2.21/2026-11-26-backward-compatibility.md).
  */
 import fs from "node:fs/promises";
 import path from "node:path";

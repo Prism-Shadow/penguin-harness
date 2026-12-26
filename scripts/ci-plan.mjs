@@ -28,8 +28,8 @@ const WINDOWS_SERVER_SHARDS = 3;
 const LIBRARY_HALVES_ABOVE = 4;
 const isCatalogReadme = (file) => /^(?:plugins\/)?README(?:\.zh)?\.md$/.test(file);
 /**
- * Files whose name says the behavior differs per OS: a pull request that changes one keeps its
- * macOS and Windows jobs even when no OS-coupled package owns the change.
+ * Files whose name says the behavior differs per OS: a change to one is OS-sensitive even when no
+ * OS-coupled package owns it.
  */
 const OS_SENSITIVE_FILE = /(?:win32|darwin|macos|pty|spawn|process-lock|install\.(?:sh|ps1)$)/i;
 /**
@@ -50,16 +50,15 @@ const OS_SENSITIVE_PATHS = new Set([
 ]);
 /**
  * Content markers of OS-specific runtime branching (excluding browser-only src/web/ code):
- * a pull request changing any non-web source containing one of these keeps macOS and Windows
- * automatically, without waiting for the path to be added to a manual list.
+ * a change to any non-web source containing one of these is OS-sensitive, without waiting for
+ * the path to be added to a manual list.
  */
 const OS_SENSITIVE_CONTENT =
   /\b(?:process\.platform|os\.platform|win32|darwin|cmd\.exe|COMSPEC|powershell|pwsh)\b|["'][^"']*\.cmd["']|["']junction["']/;
 /**
  * Packages whose own sources carry OS-specific behavior (process spawning, the terminal's ptys,
- * the sandbox plugins, the packed app): a pull request changing one keeps macOS and Windows
- * coverage. Pushes, releases and the nightly run always keep it — they are the cross-OS floor
- * a pull request may narrow (the plan summary says which way a given run went).
+ * the sandbox plugins, the packed app): a change to one is OS-sensitive, and the plan summary of
+ * a Linux-only run says so, with how to run macOS and Windows on the branch before merging.
  */
 const OS_COUPLED_PACKAGES = new Set([
   `${prefix}core`,
@@ -69,7 +68,7 @@ const OS_COUPLED_PACKAGES = new Set([
 ]);
 const isOsCoupledDir = (dir) =>
   /^library\/(?:terminal|sandbox)(?:\/|$)/.test(dir) ||
-  /^plugins\/(?:sandbox-[a-z]+|agent-state-git)(?:\/|$)/.test(dir);
+  /^plugins\/(?:sandbox-[a-z]+|agent-state-(?:gix|gitcl))(?:\/|$)/.test(dir);
 /**
  * Packages that read a library package's web half alone: a library change on the server side
  * skips them, and a change on the web side skips the server, which imports only the root barrel.
@@ -113,6 +112,7 @@ const MODULE_EXTENSIONS = [
 const CI_ONLY = new Map([
   // style runs both in every run: `node --test scripts/test/ci-plan.test.mjs …` in ci.yml.
   ["scripts/test/ci-plan.test.mjs", null],
+  ["scripts/test/ci-build.test.mjs", null],
   ["scripts/test/ci-gate.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
   ["scripts/release-npm.sh", "packaging"],
@@ -124,13 +124,37 @@ const CI_ONLY = new Map([
   ["scripts/lib/elf.mjs", "packaging"],
   ["scripts/test/check-native-glibc.test.mjs", null],
   ["scripts/test/stage-linux-pty.test.mjs", null],
+  ["scripts/test/ripgrep-payload.test.mjs", null],
   ["scripts/test/elf-fixture.mjs", null],
+  // Run only by nightly.yml's report job, after the fact; its suite runs in style.
+  ["scripts/nightly-report.mjs", null],
+  ["scripts/test/nightly-report.test.mjs", null],
 ]);
+/**
+ * Whether a run tests on macOS and Windows beside Linux. Pull requests and pushes to main test on
+ * Linux alone: the account's macOS and Windows runners are too few to hold every push, and a job
+ * waiting for one held whole runs. Those two run in the nightly workflow (a `schedule` event) and
+ * wherever a caller asks for them with `platforms: all` — the release's validation, a maintainer's
+ * manual run on a branch, the ci:full label. An explicit `linux` keeps any run on Linux.
+ */
+export function crossOSRequested({ event, platforms }) {
+  if (platforms === "all") return true;
+  if (platforms === "linux") return false;
+  if (platforms) throw new Error(`Unknown CI platforms: ${platforms} (expected all or linux)`);
+  return event === "schedule";
+}
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const command = (names, task) =>
   `pnpm ${names.map((name) => `--filter ${quote(name)}`).join(" ")} ${task}`;
 
-export function planCI({ cwd = process.cwd(), base, full = false, event = "push" } = {}) {
+export function planCI({
+  cwd = process.cwd(),
+  base,
+  full = false,
+  event = "push",
+  platforms = "",
+} = {}) {
+  const crossOS = crossOSRequested({ event, platforms });
   cwd = realpathSync(cwd);
   const run = (bin, args) =>
     execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -185,7 +209,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
   // it guards the web app against the server it runs against, and a library's server-side half
   // is covered by the server's own suite.
   let serverForApp = false;
-  // verify-packed-cli.mjs, the runtime job's bundled-CLI check, executes agent-state-git's own
+  // verify-packed-cli.mjs, the runtime job's bundled-CLI check, executes agent-state-gix's own
   // test/packed script, so a change to that script needs the runtime job.
   let runtimeForPackedChecks = false;
   // Library changes on the server side: the packages built against the server's tsconfig reach
@@ -698,7 +722,8 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
    * - a plugin's sources and builds: the server's registry and library suites read every
    *   plugin's src/index and manifest, so the server runs for any of them; the Web App imports
    *   the `./web` half of the plugins that ship one; core runs the goal hooks' scripts;
-   *   agent-state-git is read by the desktop's suite and executed by the runtime job's check;
+   *   agent-state-gix is read by the desktop's suite and executed by the runtime job's check;
+   *   agent-state-gitcl is imported by the workbench, server, and agent-state-gix test suites;
    * - a plugin's catalog metadata: the landing hub lists every plugin from disk and the
    *   server's registry suites read the manifest and icons;
    * - a library's web half: the Web App's imports and, through them, the gallery; the server
@@ -721,6 +746,12 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     }
     if (owner.dir.startsWith("plugins/")) {
       const rest = file.slice(owner.dir.length + 1);
+      const addGitclConsumers = () => {
+        // library/workbench and plugins/agent-state-gix test suites import @penguinharness/agent-state-gitcl.
+        const workbench = projects.find((project) => project.dir === "library/workbench");
+        if (workbench) addDirect(workbench.name);
+        addDirect("@penguinharness/agent-state-gix");
+      };
       addDirect(owner.name);
       if (PLUGIN_METADATA.test(rest)) {
         addDirect(`${prefix}landing`);
@@ -730,11 +761,14 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         // with its dependents, when the change removes the export a web half shipped through.
         if (rest === "package.json" && pluginHasWebHalf(owner)) add(`${prefix}web`);
         if (rest === "package.json" && pluginHasCliHalf(owner)) addDirect(`${prefix}cli`);
-        if (owner.dir === "plugins/agent-state-git") {
-          // Desktop depends directly on agent-state-git and packed runtime checks exercise what
+        if (owner.dir === "plugins/agent-state-gix") {
+          // Desktop depends directly on agent-state-gix and packed runtime checks exercise what
           // its manifest packs (e.g. files / exports / bin).
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
+        }
+        if (rest === "package.json" && owner.dir === "plugins/agent-state-gitcl") {
+          addGitclConsumers();
         }
       } else if (rest.startsWith("src/web/")) {
         // The plugin's web half: only the Web App imports it.
@@ -745,13 +779,19 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       } else if (rest.startsWith("test/server/")) {
         // The server's suites import the plugin's server-side test helpers directly.
         addServerAppEdge();
+      } else if (rest.startsWith("test/web/")) {
+        // The plugin's web-half suites run under the Web App's Vitest harness.
+        if (pluginHasWebHalf(owner)) add(`${prefix}web`);
       } else if (rest.startsWith("src/server/")) {
         addServerAppEdge();
-        // The desktop's suite imports the agent-state-git module the packed app carries, and
+        // The desktop's suite imports the agent-state-gix module the packed app carries, and
         // the runtime job's bundled-CLI check exercises the plugin the app packs.
-        if (owner.dir === "plugins/agent-state-git") {
+        if (owner.dir === "plugins/agent-state-gix") {
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
+        }
+        if (owner.dir === "plugins/agent-state-gitcl") {
+          addGitclConsumers();
         }
       } else if (rest.startsWith("src/") || PLUGIN_BUILD_CONFIG.test(rest)) {
         if (PLUGIN_BUILD_CONFIG.test(rest)) {
@@ -766,9 +806,12 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
           if (pluginHasWebHalf(owner)) add(`${prefix}web`);
         }
         addServerAppEdge();
-        if (owner.dir === "plugins/agent-state-git") {
+        if (owner.dir === "plugins/agent-state-gix") {
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
+        }
+        if (owner.dir === "plugins/agent-state-gitcl") {
+          addGitclConsumers();
         }
       } else if (rest.startsWith("hooks/")) {
         // Hooks are loaded at runtime; core and server suites install and execute the goal hooks' scripts.
@@ -777,7 +820,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
           addServerAppEdge();
         }
       } else if (rest.startsWith("test/")) {
-        if (owner.dir === "plugins/agent-state-git") {
+        if (owner.dir === "plugins/agent-state-gix") {
           // The desktop's suite reads this plugin, and the runtime job runs its packed check.
           addDirect(`${prefix}desktop`);
           runtimeForPackedChecks = true;
@@ -795,6 +838,16 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       const directImportersForFile = [...directByImporter.entries()]
         .filter(([, closure]) => closure.has(rest))
         .map(([pkgName]) => pkgName);
+      if (
+        owner.dir === "library/observability" &&
+        side !== "web" &&
+        !rest.startsWith("test/") &&
+        byName.has(`${prefix}library-trace`)
+      ) {
+        // library/trace/test/trace-service.test.ts verifies UsageService cost parity against
+        // Trace via a Vitest source alias (without introducing a workspace dependency cycle).
+        addDirect(`${prefix}library-trace`);
+      }
       if (side === "both") {
         add(owner.name);
         for (const importer of directImportersForFile) add(importer);
@@ -855,6 +908,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         for (const project of owners) {
           add(project.name);
           relocked.add(project.name);
+          if (project.dir === "library/observability" && byName.has(`${prefix}library-trace`)) {
+            addDirect(`${prefix}library-trace`);
+          }
         }
         for (const project of owners) {
           if (!project.dir.startsWith("plugins/")) continue;
@@ -871,6 +927,8 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       reason = `Shared or unclassified input changed: ${file}`;
     }
     if (file === "packages/web/index.html") add(`${prefix}ui`);
+    // The server's library suite holds the plugin table of the docs' Plugins page to the library.
+    if (/^packages\/docs\/content\/plugins\.(?:en|zh)\.md$/.test(file)) add(`${prefix}server`);
   }
   const graphAffected = full
     ? new Set(projects.map((project) => project.name))
@@ -948,11 +1006,19 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     const builds = new Set(names.map((name) => (name === web ? `${name}^...` : `${name}...`)));
     return [...builds, ...testBuildExclusions].join(",");
   };
+  // A package built against the server's sources reads files only the server's build generates
+  // (its src/ifaces.json, from gen:ifaces), and no package.json edge brings the server into its
+  // `^...`. Unbuilt, its tsc finds them missing, or runs before the server's own typecheck
+  // generates them; so whenever one is checked, the server is built first.
+  const serverPackage = `${prefix}server`;
   const typecheckBuild = (names) =>
     names.length === 0
       ? ""
       : [
           ...names.map((name) => `${name}^...`),
+          ...(byName.has(serverPackage) && names.some((name) => serverSourceReaders.includes(name))
+            ? [`${serverPackage}...`]
+            : []),
           ...projects.filter((p) => isBundle(p.name) || p.name === ui).map((p) => `!${p.name}`),
         ].join(",");
   /** `split` ("1/2") runs half of every package's test files: vitest's `--shard`. */
@@ -1008,7 +1074,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     // `gallery`: the component library's browser layout checks run in the job that tests the
     // gallery, beside its unit suite, rather than lengthening browser-smoke.
     shard("rest", linuxRest, {
-      must_run: "sandbox-bwrap,sandbox-dsh,agent-state-git",
+      must_run: "sandbox-bwrap,sandbox-dsh",
       gallery: linuxRest.includes(`${prefix}ui-gallery`),
     }),
   ].filter((s) => s.packages.length);
@@ -1041,7 +1107,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     shard("server", server, { build: serverBuild }),
     shard("rest", nativeRest, {
       smoke: nativeAffected.has(`${prefix}desktop`),
-      must_run: "sandbox-seatbelt,sandbox-dsh,agent-state-git",
+      must_run: "sandbox-seatbelt,sandbox-dsh",
     }),
     shard("sites", sites),
   ].filter((s) => s.packages.length);
@@ -1053,7 +1119,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         tests: command(server, `exec vitest run --shard=${i + 1}/${WINDOWS_SERVER_SHARDS}`),
       }),
     ),
-    shard("rest", nativeRest, { must_run: "sandbox-dsh,agent-state-git" }),
+    shard("rest", nativeRest, { must_run: "sandbox-dsh" }),
     ...halves("sites", sites),
   ].filter((s) => s.packages.length);
   const types = selected.filter((p) => p.scripts.typecheck).map((p) => p.name);
@@ -1067,7 +1133,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         /^(packages|plugins|library)\/[^/]+\/(package\.json|tsup\.config\.[^/]+|vite\.config\.[^/]+)$/.test(
           file,
         ) ||
-        /^(packages\/core\/src\/index\.ts|packages\/server\/src\/plugin\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry)\.test\.ts)/.test(
+        /^(packages\/core\/src\/(index|internal\/version)\.ts|packages\/server\/src\/plugin\/|library\/toolchain\/src\/gen-ifaces\/|packages\/ui\/scripts\/|packages\/(core|server|cli)\/test\/(build-info|version|deploy-same-build|plugin-registry|plugin-distribution)\.test\.ts)/.test(
           file,
         ),
     );
@@ -1082,6 +1148,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     files.some((file) => CI_ONLY.get(file) === "packaging") ||
     files.includes("packages/landing/src/lib/download-source.ts") ||
     files.includes("packages/core/src/index.ts") ||
+    files.includes("packages/core/src/internal/version.ts") ||
     files.some((file) => file.startsWith("packages/cli/")) ||
     files.some((file) => /(^|\/)install\.(sh|ps1)$/.test(file));
   // The app electron-builder packs is the desktop with the dependencies it resolves.
@@ -1090,11 +1157,11 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     files.some((file) => file.startsWith("packages/desktop/")) ||
     relocked.has(`${prefix}desktop`) ||
     runtimeForPackedChecks;
-  // A pull request keeps macOS and Windows for OS-sensitive input alone: OS-coupled packages'
-  // own sources, OS-named files, lockfile re-resolution, and the installer and runtime paths.
-  // Pushes, releases and full runs keep the complete cross-OS suite.
+  // The input whose behavior can differ per OS: OS-coupled packages' own sources, OS-named or
+  // OS-branched files, lockfile re-resolution, and the installer and runtime paths. It selects no
+  // job — macOS and Windows run only where crossOSRequested says — but a Linux-only run that has
+  // it says so in its summary, with how to run the other two on the branch before merging.
   const osSensitive =
-    event !== "pull_request" ||
     full ||
     relocked.size > 0 ||
     files.some((file) => {
@@ -1119,24 +1186,32 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     reason,
     packages: selected.map((p) => p.name),
     tests: tests.length > 0,
-    macos_tests: osSensitive && macos.length > 0,
-    windows_tests: osSensitive && windows.length > 0,
+    platforms: crossOS ? "all" : "linux",
+    os_sensitive: osSensitive,
+    macos_tests: crossOS && macos.length > 0,
+    windows_tests: crossOS && windows.length > 0,
     linux: { include: linux },
-    macos: { include: osSensitive ? macos : [] },
-    windows: { include: osSensitive ? windows : [] },
+    macos: { include: crossOS ? macos : [] },
+    windows: { include: crossOS ? windows : [] },
     typecheck: types.length > 0,
     typecheck_build: typecheckBuild(types),
     typecheck_command: types.length ? command(types, "typecheck") : "",
     plugins: full || files.some((file) => file.startsWith("plugins/") && !isCatalogReadme(file)),
     packaging,
     installer,
+    // The PowerShell installer's checks need a Windows runner.
+    windows_installer: crossOS && installer,
     // The app electron-builder packs is the desktop with the dependencies it resolves.
     runtime,
     runtime_matrix: {
       include: [
         { os: "ubuntu-latest", platform: "--linux" },
-        { os: "macos-latest", platform: "--mac" },
-        { os: "windows-latest", platform: "--win" },
+        ...(crossOS
+          ? [
+              { os: "macos-latest", platform: "--mac" },
+              { os: "windows-latest", platform: "--win" },
+            ]
+          : []),
       ],
     },
     e2e: full || has("web") || serverForApp || graphAffected.has(`${prefix}server`),
@@ -1161,6 +1236,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     base: process.env.CI_BASE,
     full: process.env.CI_FULL === "true",
     event,
+    platforms: process.env.CI_PLATFORMS ?? "",
   });
   console.log(JSON.stringify(plan, null, 2));
   if (process.env.GITHUB_OUTPUT) {
@@ -1171,14 +1247,24 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       );
     }
   }
+  // On a pull request whose input is OS-sensitive, the summary and an annotation say how to run
+  // macOS and Windows on its branch before merging; after the merge, the nightly run covers it.
+  const branch = process.env.GITHUB_HEAD_REF || "<branch>";
+  const advise = plan.platforms === "linux" && plan.os_sensitive && event === "pull_request";
+  const crossOS =
+    plan.platforms === "all"
+      ? plan.full
+        ? "macOS and Windows run in full, as this run asked (`platforms: all`)."
+        : "macOS and Windows run for the affected packages, as this run asked (`platforms: all`)."
+      : advise
+        ? `Linux only. This change touches OS-sensitive input (an OS-coupled package's own sources, an OS-named or OS-branched file, the lockfile, or the installer or runtime paths), and macOS and Windows run only in the nightly workflow. To run them on this branch before merging: \`gh workflow run ci.yml --ref ${branch} -f platforms=all\`, or add the ci:full label to the pull request.`
+        : "Linux only: pull requests and pushes to main test on Linux, and the nightly workflow runs macOS and Windows.";
+  if (advise) {
+    console.log(
+      `::notice title=macOS and Windows run nightly::OS-sensitive input changed; run \`gh workflow run ci.yml --ref ${branch} -f platforms=all\` to test macOS and Windows before merging.`,
+    );
+  }
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const crossOS = plan.full
-      ? "Cross-OS tests (macOS, Windows) run in full."
-      : plan.macos_tests || plan.windows_tests
-        ? event !== "pull_request"
-          ? "Cross-OS tests (macOS, Windows) run for affected packages on this non-PR event."
-          : "Cross-OS tests (macOS, Windows) run: OS-sensitive input changed (an OS-coupled package's own sources, an OS-named or OS-branched file, the lockfile, or the installer or runtime paths)."
-        : "Cross-OS tests (macOS, Windows) are skipped: no OS-sensitive input changed. Pushes to main run cross-OS checks for affected packages, the nightly workflow runs the complete cross-OS suite, and the ci:full label forces full coverage on a pull request.";
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
       `## CI scope\n\n${plan.reason}\n\n${plan.packages.length ? plan.packages.map((name) => `- \`${name}\``).join("\n") : "No package tasks are needed."}\n\n${crossOS}\n`,

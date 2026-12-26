@@ -16,6 +16,17 @@ export interface ThemePackProblem {
   readonly column?: number;
 }
 
+const THEME_PACK_ERROR_BRAND = Symbol.for("penguin.theme-pack.ThemePackError");
+
+/** Recognizes ThemePackError even across bundle/realm boundaries. */
+export function isThemePackError(err: unknown): err is ThemePackError {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { [THEME_PACK_ERROR_BRAND]?: unknown })[THEME_PACK_ERROR_BRAND] === true
+  );
+}
+
 export class ThemePackError extends Error {
   constructor(
     readonly kind: ThemePackRefusal,
@@ -27,6 +38,7 @@ export class ThemePackError extends Error {
         : `${problem.file}:${problem.line}${problem.column === undefined ? "" : `:${problem.column}`}`;
     super(`${at}: ${problem.reason}`);
     this.name = "ThemePackError";
+    Object.defineProperty(this, THEME_PACK_ERROR_BRAND, { value: true });
   }
 }
 

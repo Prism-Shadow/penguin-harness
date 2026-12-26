@@ -10,6 +10,10 @@
  * - Given a machine that does not answer this round, its shells are not listed and the list says
  *   it is short; once it answers they are back and the list is whole. Given this server not
  *   answering, the last list stands.
+ * - Which sources the last round heard from: a machine that did not answer, or that is no longer
+ *   asked (out of reach), is not heard — what the terminal panel waits on before it takes the
+ *   list's word about that machine's shells — and a listener hears it change even when nothing
+ *   listed changes.
  * - Given a machine that holds its connection but answers nothing, this server's shells are
  *   listed as soon as this server answers, and the machine is given up on after its wait, so
  *   the next refresh reads this server again.
@@ -82,6 +86,31 @@ describe("the terminal list", () => {
     world.unreachable(null);
     await list.refreshTerminals();
     expect(listed(list)).toEqual(["here-1", "m1-1"]);
+  });
+
+  it("says which sources it heard from, and tells its listeners when that changes", async () => {
+    const world = terminalWorld({ here: [{ id: "here-1" }], machines: { M1: [] } });
+    const { list, machines } = await modules();
+    machines.setTerminalMachines(["M1"]);
+    expect(list.terminalSourceAnswered("M1")).toBe(false);
+
+    await list.refreshTerminals();
+    expect(list.terminalSourceAnswered(null)).toBe(true);
+    expect(list.terminalSourceAnswered("M1")).toBe(true);
+
+    const heard = vi.fn();
+    const stop = list.watchTerminals(heard);
+    world.unreachable("M1");
+    await list.refreshTerminals();
+    expect(list.terminalSourceAnswered("M1")).toBe(false);
+    expect(heard).toHaveBeenCalled();
+
+    world.unreachable("M1", false);
+    machines.setTerminalMachines([]);
+    await list.refreshTerminals();
+    expect(list.terminalSourceAnswered("M1")).toBe(false);
+    expect(list.terminalSourceAnswered(null)).toBe(true);
+    stop();
   });
 
   it("lists this server's shells while a quiet machine is out, and gives the machine up after its wait", async () => {

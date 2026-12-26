@@ -458,7 +458,8 @@
   border-inline-width: 0;
   box-shadow: none;
 }
-:root[data-theme="doodle"] .ui-notice[data-banner]:not(button) {
+:root[data-theme="doodle"] .ui-notice[data-banner]:not(button),
+:root[data-theme="doodle"] .ui-notice[data-floating] {
   border-inline: 1px solid var(--ui-line);
 }
 :root[data-theme="doodle"] .ui-notice[data-tone="info"]:not(button) {

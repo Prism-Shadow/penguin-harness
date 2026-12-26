@@ -27,6 +27,7 @@ if [ "${SKIP_BUILD:-0}" != "1" ]; then
     && pnpm --filter @penguinharness/browser-automation build \
     && pnpm --filter @penguinharness/computer-use build \
     && pnpm --filter @penguinharness/storage build \
+    && pnpm --filter @penguinharness/backup build \
     && pnpm --filter @prismshadow/penguin-web build) || { echo "BUILD FAILED"; exit 1; }
 fi
 
@@ -44,7 +45,7 @@ echo "== start server =="
 PENGUIN_HOME="$DATA" PORT=$SRV_PORT HOST=127.0.0.1 PENGUIN_WEB_DB="$DATA/web.db" \
   PENGUIN_WEB_DIST="$ROOT/packages/web/dist" \
   PENGUIN_SEED_ADMIN_PASSWORD=penguin-2026 \
-  node "$ROOT/packages/server/dist/index.js" &
+  node --import "$HERE/mock-penguin-go.mjs" "$ROOT/packages/server/dist/index.js" &
 SRV_PID=$!
 
 echo "== wait for server =="

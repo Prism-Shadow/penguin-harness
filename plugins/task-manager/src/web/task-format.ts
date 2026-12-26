@@ -35,15 +35,15 @@ export function formatMemory(
 }
 
 /**
- * A price as the account states it, in the currency the prices are stored in: two decimals from a
- * cent up, four below it, so a real charge never reads as zero; the fallback when there is no
- * price to show.
+ * A price (stored in USD) through the face's money formatter, so it reads in the currency the
+ * viewer chose, as every other cost in the app does; the fallback when there is no price to show.
  */
-export function formatCost(cost: number | null, fallback: string): string {
-  if (cost === null || !Number.isFinite(cost)) return fallback;
-  const abs = Math.abs(cost);
-  const text = abs !== 0 && abs < 0.01 ? cost.toFixed(4) : cost.toFixed(2);
-  return `$${text}`;
+export function formatCost(
+  cost: number | null,
+  formatMoney: (usd: number) => string,
+  fallback: string,
+): string {
+  return cost === null || !Number.isFinite(cost) ? fallback : formatMoney(cost);
 }
 
 /** Whether a user-channel event can move the task tree (a machine's arrives wrapped). */

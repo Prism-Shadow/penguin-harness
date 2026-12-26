@@ -35,7 +35,7 @@ The rules a reader can rely on:
 2. **Fragments, then the complete message.** A streamed message is `partial_*` with `event_type: "start"`, any number of `delta`, then `stop`; the complete message follows and replaces them. The two are never reconciled. For text and thinking, the deltas concatenated equal the complete message. A tool call's deltas are the provider's text as it streamed, while the complete `tool_call.arguments` is the engine's serialization of the parsed call, so `{"command": "ls"}` may stream and `{"command":"ls"}` arrive complete; both parse to the same object. A complete message may arrive with no fragments before it, and a reader that joins mid-stream drops a `delta` whose `start` it never saw.
 3. **One origin's model output is serial; tool results are not.** Within one `origin`, thinking, text and tool calls come one after another. Tool outputs, approval decisions and hook records may fall between any two records of a message, and the outputs of tools running in parallel interleave; attribute them by `tool_call_id`. Different origins interleave freely; attribute by `origin`.
 4. **A Request pair encloses its model output, not its tools.** The engine runs a tool as soon as its call is complete, while the Request is still open, so a call's `approval_decision` and the start of its output usually come before that Request's `request_end`, and the output may end after it. Every output of a Request's calls arrives before the next `request_begin` of the same origin. A retried attempt is a new pair: `request_end` with `status: "retryable"` and `retry_in_ms`, then `request_begin` again. `request_begin.thinking_level` is the thinking level the Request went out at.
-5. **Usage closes each Request.** `token_usage` comes before its Request's `request_end`: `request` is that Request's count, `session` the Session's running total, both `{cache_read, cache_write, output, total}`.
+5. **Usage closes each Request.** `token_usage` comes before its Request's `request_end`: `request` is that Request's count, `session` the Session's running total, both `{cache_read, cache_write, output, total}`, with an optional `modalities` split when something is not text (see [`token_usage`](/amsp-records)).
 6. **The stream is the Trace, plus fragments.** Every record the main Session writes to its Trace streams exactly once, when it is written, in Trace order. The exceptions:
    - two kinds of record are written to the Trace and never streamed: the `request_begin` / `request_end` pair of a compaction's own request, and `subagent` pointers;
    - a subagent's records carry `origin`, stream on the parent's stream only, and are kept in the child's own Trace;
@@ -71,7 +71,7 @@ No `session_meta` is sent again. A reader that needs the model later reads `GET 
 
 1. `ping`;
 2. on a new Session's first message, the Session's `session_meta`;
-3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image;
+3. `task_begin`, then the run's input as the Session records it: one user `text` per text item, then one `image_url` per image, then, on a model with audio input, one `inline_data` per audio clip (each clip is also named by an `[attached file: …]` line in the text);
 4. the run's records;
 5. `task_end`, after the last Task's stop-hook records;
 6. `data: [DONE]`.
@@ -124,7 +124,7 @@ data: [DONE]
 - No frame names the Session. A new Session is named by its `session_meta`, the stream's first record; a run that continues a Session is on the `session_id` its request sent.
 - The server subscribes to the Session before it starts the Task, so nothing of the run is missed. A refusal, such as a busy conversation or a malformed body, is answered in JSON before any stream starts.
 - The stream starts at the run's first main-Session record: what the Session published before it, such as a background subagent's output, is not on this stream.
-- `[DONE]` is written when the Session goes back to idle. A body that ends without it means the connection broke, and the run's outcome is unknown: `GET …/sessions/:sessionId` gives its status, and the history its records.
+- `[DONE]` is written when the Session goes back to idle and owes no background results. If a Task ends while work it started in the background (a command or a subagent started with `run_in_background`) has not reported yet, the run is not over: the report starts the Session's next Task, the stream carries that Task too, and `[DONE]` follows the first Task that ends with nothing left to report. A Task that is aborted or fails ends the run at once. A body that ends without it means the connection broke, and the run's outcome is unknown: `GET …/sessions/:sessionId` gives its status, and the history its records.
 - A run the server could not finish leaves its last `task_begin` unclosed before `[DONE]`.
 - Disconnecting aborts the run and denies its pending approvals. `POST …/sessions/:sessionId/abort` aborts it and keeps the stream: the records end with `abort` and `task_end`, and the stream with `[DONE]`.
 
@@ -150,7 +150,7 @@ Both doors serve one handler. A Session stream follows the Session across runs, 
 - with `tailLimit=n`, the newest n Tasks;
 - with `before=<cursor>&limit=n`, the n Tasks before a cursor, `<file>:<ordinal>` from the previous page's `page.before`. `limit` defaults to 200, and n is between 1 and 1000.
 
-A window never splits a Task and stays within 4 MiB, holding at least one Task. Records outside any Task, such as a manual compaction or a model switch, go with the Task before them.
+A window cuts between Tasks and stays within 4 MiB, the subagent records it expands included. A Task too large for 4 MiB on its own is cut between steps instead, at a request that carries the previous request's tool outputs, so a tool call and its output are never apart; such a window carries `taskStartedAt`, when the Task it starts inside began. A subagent whose records would take the window past 4 MiB is not expanded: its `subagent` pointer record stays, and its history is read from its own Session. Records outside any Task, such as a manual compaction or a model switch, go with the Task before them. A full read larger than 256 MiB is answered `413` `history_too_large`; read such a history in windows.
 
 The answer is the Web App's own history read, shared by both doors, so its own fields are camelCase while each record stays snake_case:
 
@@ -162,6 +162,7 @@ interface MessagesResponse {
     before?: string; // pass back as `before`; absent at the beginning
     earlierTurns: number;
     units: number; // the Tasks the window holds, counted as it was cut
+    taskStartedAt?: string; // set when the window starts partway into a Task
     prior: Record<string, number>;
     contextModel?: { provider: string; modelId: string };
     agentState?: string;
@@ -170,6 +171,8 @@ interface MessagesResponse {
 ```
 
 - `page` comes with a windowed read, whose images are served by reference: a PNG, JPEG, GIF or WebP `data:` URL in a main-Session record is replaced with that door's `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`, which answers the image.
+- A user image the Session saved to its scratchpad is recorded as `penguin-file:<name>`, which a client cannot resolve. No answer or frame of the API carries that form: a full read, `live` and every stream frame give the door's `…/sessions/:sessionId/trace-image?name=<name>` in its place, and a windowed read gives the positional URL above. Either URL answers the image; treat both as an opaque address. The `name` form is answered with `Cache-Control: private, no-cache`.
+- A user audio clip the Session saved is recorded as an `inline_data` whose `data` is `penguin-file:<name>`. A full read, `live`, windowed pages and every stream frame carry it with `data: ""` and its `mime_type`; the file is named by the `[attached file: …]` line in the message text.
 - `live` comes while the Session runs, except on a `before` page. `cursor` is the stream's last id when the history was read, and `fragments` holds each open streamed message so far as one `partial_*` `start` carrying all that has streamed. Drop the held `partial_*` records at or before the cursor (same epoch), deliver `fragments` in their place, then the rest. The cursor never drops a complete record: deduplicate those against the history. When the cursor's epoch differs from the stream's, skip `live` and let the start-over after `resync_required` cover it.
 
 ## Approvals
@@ -191,7 +194,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 
 ## A run's result
 
-`[DONE]` says only that a run is over; how it went is in the records. The client's `RunResult` reads it from the main Session's records, those without `origin`, in this order:
+`[DONE]` says only that a run is over; how it went is in the records. The client's `RunResult` reads it from the main Session's records, those without `origin`; when the run holds several Tasks, from its last Task, except `usage` and `requests`, which count the whole run. The status is decided in this order:
 
 1. The last `task_begin` has no `task_end`, or no Task began: `fatal`, with error code `internal`. The server failed while driving the run.
 2. An `abort` record: `aborted`, with its error. The turn limit ends a Task this way too, with error code `max_turns`.
@@ -217,6 +220,7 @@ Inside the stream, a failure is a record's `error_code` and `error_message`: on 
 | --- | --- |
 | `user_abort` | The run was aborted: by `POST …/abort`, the run stream's caller disconnecting, or someone in the Web App |
 | `backoff_interrupted`, `compaction_interrupted` | An abort arrived while the engine waited to retry, or during a compaction |
+| `server_shutdown` | The server shut down (a restart, an update, a stop) while the run was in progress; a reader that does not know a code shows a plain interruption with its `error_message`, never the code |
 | `max_turns` | The Task reached its turn limit; `error_message` names the limit |
 | `timeout` | The model's connection went silent |
 | `network` | A dropped connection, a provider error with no more specific code, or a failure that fits nowhere else |

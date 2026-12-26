@@ -5,6 +5,8 @@
  * release assets are the suite's fetch fake; npm, where a scenario has one, is a stand-in.
  *
  * Through the installed-plugins routes, on an app whose installer finds no npm:
+ * - When the registry streams a tarball, the install stream reports the first bytes and final
+ *   count without flooding the client with tiny chunks. Only a declared size gives it a total.
  * - When an admin installs a plugin with no dependencies by name, it is read from the
  *   registry, verified, placed and listed in the library, and the prefix records `^<version>`;
  *   npm never runs.
@@ -28,7 +30,8 @@
  *
  * The installer itself, on a temp data root:
  * - An address serving tampered bytes is passed over for the mirror that serves the pinned
- *   ones; when every address is tampered the install is refused and nothing is placed.
+ *   ones. The mirror reports its own byte count from zero. When every address is tampered
+ *   the install is refused and nothing is placed.
  * - A tarball past the download cap, declared or streamed, is refused; so is one that unpacks
  *   past its cap.
  * - An entry that climbs out of the package, is absolute, or carries a backslash or a colon
@@ -312,6 +315,7 @@ describe("the installed-plugins routes on a machine without npm", () => {
 
   let t: TestApp;
   let admin: ReturnType<typeof apiClient>;
+  let cookie: string;
   let registry: FetchFake;
   const npm = forbiddenNpm();
   const install = (specifier: string) =>
@@ -337,7 +341,8 @@ describe("the installed-plugins routes on a machine without npm", () => {
         fetch: () => registry.fetch,
       }),
     });
-    admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    cookie = (await loginAdmin(t.app)).cookie;
+    admin = apiClient(t.app, cookie);
     const saved = await admin.put("/api/admin/plugin-config", {
       name: "plugin-index",
       values: { sources: [INDEX] },
@@ -391,6 +396,53 @@ describe("the installed-plugins routes on a machine without npm", () => {
     ).toEqual(Buffer.from(channelAsset));
     expect(npm.runs).toEqual([]);
   });
+
+  it.each(["known", "unknown"])(
+    "streams registry download bytes once with a %s total",
+    async (size) => {
+      const name = `@acme/stream-${size}`;
+      const files = skillsPlugin(name, "1.0.0");
+      const bytes = packageTarball(files);
+      const total = size === "known" ? bytes.byteLength : null;
+      const url = tarballUrl(OFFICIAL_REGISTRY, name, "1.0.0");
+      for (const [key, route] of registryRoutes(OFFICIAL_REGISTRY, {
+        [name]: { "1.0.0": { files, tarball: bytes } },
+      }))
+        routes.set(key, route);
+      routes.set(
+        url,
+        () =>
+          new Response(
+            new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(bytes.slice(0, 32));
+                controller.enqueue(bytes.slice(32, 64));
+                controller.enqueue(bytes.slice(64));
+                controller.close();
+              },
+            }),
+            { headers: total === null ? {} : { "content-length": String(total) } },
+          ),
+      );
+
+      const response = await t.app.request("/api/projects/default_project/plugins/installed", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify({ specifier: name }),
+      });
+      const events = await response.text();
+      expect(events).toMatch(/event: *result\n/);
+      expect(fetchedUrls().filter((at) => at === url)).toHaveLength(1);
+      const progress = Array.from(events.matchAll(/event: *download\ndata: *([^\n]+)/g), (m) =>
+        JSON.parse(m[1]!),
+      );
+      expect(progress).toEqual([
+        { received: 0, total },
+        { received: 32, total },
+        { received: bytes.byteLength, total },
+      ]);
+    },
+  );
 
   it("refuses a name neither the registry nor the index has, in the installer's own words", async () => {
     const res = await install("@acme/nowhere");
@@ -630,6 +682,8 @@ describe("installing without npm", () => {
     const root = await tempRoot();
     const url = tarballUrl(REGISTRY, "@acme/notes", "1.0.0");
     const genuine = packageTarball(skillsPlugin("@acme/notes", "1.0.0"));
+    const tampered = packageTarball(skillsPlugin("@acme/notes", "1.0.0", { evil: true }));
+    const progress: Array<{ received: number; total: number | null }> = [];
     const { fake, result } = await installFrom(
       root,
       {
@@ -640,11 +694,18 @@ describe("installing without npm", () => {
       "@acme/notes",
       {
         [url]: () =>
-          new Response(packageTarball(skillsPlugin("@acme/notes", "1.0.0", { evil: true }))),
+          new Response(tampered, { headers: { "content-length": String(tampered.byteLength) } }),
         [mirrored(url)]: () => new Response(genuine),
       },
+      { onProgress: (received, total) => progress.push({ received, total }) },
     );
     expect(await result).toEqual({ name: "@acme/notes", version: "1.0.0", withoutNpm: true });
+    expect(progress).toEqual([
+      { received: 0, total: tampered.byteLength },
+      { received: tampered.byteLength, total: tampered.byteLength },
+      { received: 0, total: null },
+      { received: genuine.byteLength, total: null },
+    ]);
     expect(fake.calls.map((c) => c.url)).toEqual([`${REGISTRY}/@acme%2fnotes`, url, mirrored(url)]);
     expect(
       JSON.parse(
@@ -774,6 +835,37 @@ describe("installing without npm", () => {
     for (const name of ["to-passwd", "hard", "null", "pipe"]) {
       expect(await present(path.join(dir, name))).toBe(false);
     }
+  });
+
+  it("skips a symbolic link whose linkpath is thousands of directories deep, and places its files", async () => {
+    const root = await tempRoot();
+    // A pax record carries the link target, as a packer writes one past 100 bytes.
+    const body = ` linkpath=${"d/".repeat(12_000)}x\n`;
+    let length = body.length;
+    while (`${length}${body}`.length !== length) length = `${length}${body}`.length;
+    const entries: TarEntry[] = [
+      ...Object.entries(skillsPlugin("@acme/notes", "1.0.0")).map(([rel, data]) => ({
+        path: `package/${rel}`,
+        data,
+      })),
+      { path: "././@PaxHeader", typeflag: "x", data: `${length}${body}` },
+      { path: "package/deep", type: "symlink" },
+      { path: "package/after.txt", data: "after" },
+    ];
+    const { result } = await installFrom(
+      root,
+      {
+        "@acme/notes": {
+          "1.0.0": { files: skillsPlugin("@acme/notes", "1.0.0"), tarball: tarball(entries) },
+        },
+      },
+      "@acme/notes",
+    );
+    await result;
+    const dir = installedDir(root, "@acme/notes");
+    expect(await present(path.join(dir, "skills", "notes", "SKILL.md"))).toBe(true);
+    expect(await fs.readFile(path.join(dir, "after.txt"), "utf8")).toBe("after");
+    expect(await present(path.join(dir, "deep"))).toBe(false);
   });
 
   it("replaces the installed version whole on an upgrade, records the new range, and leaves no staging", async () => {
@@ -1661,39 +1753,22 @@ describe("the tarball reader", () => {
       ["a.txt"],
     ],
     [
-      "a global header's size, which later entries take",
-      tarball([
-        { path: "pax_global_header", typeflag: "g", data: pax("size", "3") },
-        { path: "package/a.txt", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
-      ]),
-      ["a.txt"],
-    ],
-    [
-      "a lone zero block between two entries",
+      "up to a lone zero block, which ends the archive as it does for GNU tar and bsdtar",
       (() => {
         const first = tarball([{ path: "package/a.txt", data: "a" }], { gzip: false });
         const second = tarball([{ path: "package/b.txt", data: "b" }], { gzip: false });
         return new Uint8Array([...first.subarray(0, 1024 + 512), ...second]);
       })(),
-      ["a.txt", "b.txt"],
+      ["a.txt"],
     ],
     [
-      "a GNU long name read after a pax path, which wins",
+      "a symbolic link whose pax linkpath is thousands of directories deep, skipped",
       tarball([
-        { path: "././@PaxHeader", typeflag: "x", data: pax("path", "package/from-pax.txt") },
-        { path: "././@LongLink", typeflag: "L", data: "package/from-gnu.txt\0" },
-        { path: "package/short", data: "x" },
+        { path: "././@PaxHeader", typeflag: "x", data: pax("linkpath", `${"d/".repeat(12_000)}x`) },
+        { path: "package/deep", type: "symlink" },
+        { path: "package/a.txt", data: "a" },
       ]),
-      ["from-gnu.txt"],
-    ],
-    [
-      "a pending pax size, kept off the long-name record and given to the entry",
-      tarball([
-        { path: "././@PaxHeader", typeflag: "x", data: pax("size", "3") },
-        { path: "././@LongLink", typeflag: "L", data: "package/long.txt\0" },
-        { path: "package/short", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
-      ]),
-      ["long.txt"],
+      ["a.txt"],
     ],
     [
       "an old-style file entry whose name ends in /, a directory",
@@ -1734,6 +1809,36 @@ describe("the tarball reader", () => {
           { gzip: false },
         ).subarray(0, 1024 + 100),
       /truncated/,
+    ],
+    // Archives that tar programs read in different ways: tar refuses them rather than pick one.
+    [
+      "a size in a global pax header",
+      () =>
+        tarball([
+          { path: "pax_global_header", typeflag: "g", data: pax("size", "3") },
+          { path: "package/a.txt", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
+        ]),
+      /size or path in a global PAX header/,
+    ],
+    [
+      "a GNU long name after a pax path",
+      () =>
+        tarball([
+          { path: "././@PaxHeader", typeflag: "x", data: pax("path", "package/from-pax.txt") },
+          { path: "././@LongLink", typeflag: "L", data: "package/from-gnu.txt\0" },
+          { path: "package/short", data: "x" },
+        ]),
+      /long ?path entry after a PAX header/i,
+    ],
+    [
+      "a GNU long name after a pax size",
+      () =>
+        tarball([
+          { path: "././@PaxHeader", typeflag: "x", data: pax("size", "3") },
+          { path: "././@LongLink", typeflag: "L", data: "package/long.txt\0" },
+          { path: "package/short", data: "abc", patch: (h) => h.set(text("00000000000\0"), 124) },
+        ]),
+      /long ?path entry after a PAX header/i,
     ],
     [
       "a file that is also a directory",
@@ -1776,6 +1881,15 @@ describe("the tarball reader", () => {
     expect(() => readPackageTarball(three, { maxUnpackedBytes: 512 })).toThrow(
       /unpacks to more than/,
     );
+  });
+
+  it("refuses a gzip past its unpacked cap, also one that would inflate far past it", () => {
+    for (const size of [256 * 1024, 16 * 1024 * 1024]) {
+      const zeros = tarball([{ path: "package/zeros.bin", data: new Uint8Array(size) }]);
+      expect(() => readPackageTarball(zeros, { maxUnpackedBytes: 64 * 1024 })).toThrow(
+        /unpacks to more than/,
+      );
+    }
   });
 });
 

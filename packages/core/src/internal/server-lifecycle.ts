@@ -8,3 +8,38 @@
  * code the server otherwise exits with (0, 1, and 3 for "already running").
  */
 export const SERVER_RESTART_EXIT_CODE = 75;
+
+/** The `abortCode` an AbortSignal's reason carries when a graceful server shutdown stopped the run. */
+const SERVER_SHUTDOWN = "server_shutdown";
+
+/**
+ * The reason a host passes to `AbortController.abort` when it stops a run because the server
+ * is shutting down (a restart, an update, a stop). It is a regular `AbortError` (anything
+ * that checks the error's name still sees an abort) tagged so the engine can record the abort
+ * as `server_shutdown` instead of a user's stop.
+ */
+export function serverShutdownAbortReason(): Error {
+  return Object.assign(new DOMException("The server is shutting down", "AbortError"), {
+    abortCode: SERVER_SHUTDOWN,
+  });
+}
+
+/** Whether an abort reason (`AbortSignal.reason`) is a server shutdown's (see serverShutdownAbortReason). */
+export function isServerShutdownAbort(reason: unknown): boolean {
+  return (
+    typeof reason === "object" &&
+    reason !== null &&
+    (reason as { abortCode?: unknown }).abortCode === SERVER_SHUTDOWN
+  );
+}
+
+/**
+ * The abort code a stopped run records: `server_shutdown` when the signal fired for a server
+ * shutdown, otherwise the cause the caller saw (a user's stop, or the phase it came in).
+ */
+export function abortCodeOf<C extends string>(
+  signal: AbortSignal | undefined,
+  fallback: C,
+): C | "server_shutdown" {
+  return signal?.aborted && isServerShutdownAbort(signal.reason) ? SERVER_SHUTDOWN : fallback;
+}

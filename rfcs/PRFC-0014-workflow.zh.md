@@ -4,6 +4,7 @@
 
 - Feature Name: `workflow`
 - Start Date: 2026-09-18
+- Category: Harness / Agent
 
 2026-10-14：本提案的 Workflow 已在实现 [#1133](https://github.com/Prism-Shadow/penguin-harness/pull/1133) 中更名为 Workbench，目录、接口与路由同步更名。下文保留最初决策的 Workflow 命名；现行名称以 specs 为准。
 

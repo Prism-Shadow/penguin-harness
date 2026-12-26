@@ -7,6 +7,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "use-bento-slides.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "use-bento-slides.card",

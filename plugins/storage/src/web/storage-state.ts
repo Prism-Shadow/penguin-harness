@@ -9,6 +9,9 @@
  *   a new answer replaces them. A failed read keeps them too and asks again after a longer pause.
  * - Only the newest request's answer lands: a read that a Refresh overtook is dropped, and its
  *   poll with it. Closing the page stops the polling.
+ * - Whether this is the desktop app's own window, which alone may show a folder in the file
+ *   manager, is read once when the page opens, from `/api/me` (the usage rides the API socket,
+ *   which cannot tell the session's kind).
  *
  * A vanilla store with its async actions, so its behaviour runs in Node against the fetch fake.
  */
@@ -30,11 +33,15 @@ export interface StorageState {
   loadError: string | null;
   /** A Refresh is on its way: its button waits. */
   refreshing: boolean;
+  /** This window may show a folder in the file manager: the desktop app's own. */
+  canReveal: boolean;
 }
 
 export interface StorageStoreState extends StorageState {
   /** Reads the usage (the page opening, after a cleanup). */
   load: () => Promise<void>;
+  /** Reads whether this window may show a folder (the page opening); a failure leaves it off. */
+  loadSessionKind: () => Promise<void>;
   /** Asks the server to measure again. */
   refresh: () => Promise<void>;
   /** Shows a Project's folder, or the data root, in the desktop's file manager. */
@@ -107,8 +114,15 @@ export function createStorageStore(
       usage: null,
       loadError: null,
       refreshing: false,
+      canReveal: false,
 
       load: () => ask(() => api.getStorageUsage(), false),
+
+      loadSessionKind: () =>
+        api.getSessionKind().then(
+          (kind) => set({ canReveal: kind === "desktop" }),
+          () => undefined,
+        ),
 
       refresh: async () => {
         canStartFirstMeasurement = false;
