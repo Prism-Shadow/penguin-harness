@@ -90,17 +90,19 @@ During module setup, the database module validates every contribution on its sch
 1. Every contribution must be a dense array whose elements structurally match a `SqlStatement` (string `kind` and `sql`) or an `ExpandStep` (non-empty string `name` and synchronous function `up`). Structural matching avoids cross-bundle `instanceof` fragility when plugins carry their own SDK copy.
 2. If any contribution is malformed, setup fails before executing any sibling schema.
 3. Duplicate `ExpandStep` names across any set of contributions are rejected before declarative DDL executes.
-4. `ExpandStep` callbacks must be synchronous because the underlying connection and savepoint frame are synchronous; async functions or returned `Promise` values are rejected.
+4. `ExpandStep` callbacks must be synchronous because the underlying connection and savepoint frame are synchronous; they receive a narrow query-only `Db` handle (`prepare` and `exec`, never `close()`) that is revoked when the callback returns, and async functions or returned `Promise` values are rejected.
 5. Declarative DDL executes inside one savepoint in phase order (`CreateTable` -> `AddColumn` -> `CreateIndex` -> `DropIndex` -> other `SqlStatement`). In the `AddColumn` phase, SQLite's `duplicate column name:` error is treated as an idempotent no-op; any other error aborts and rolls back the entire declarative savepoint.
-6. Each `ExpandStep` executes as a `swapSafe: true` entry in the shared named migration ledger (`schema_migrations`), committing its work together with its ledger row in one savepoint.
+6. Each `ExpandStep` executes as a `swapSafe: true` entry in the shared forward-only named migration ledger (`schema_migrations`), committing its work together with its ledger row in one savepoint.
 
-### Interaction with named migrations and HMR rollback
+### Forward-only named migrations, HMR rollback, and pre-v0.3.0 compatibility
 
-Named migrations ([PRFC-0007](./PRFC-0007-schema-migrations.md#reference-level-explanation)) evolved from sequential version numbers to immutable `yyyy-mm-dd-` names stored in `schema_migrations`, avoiding version-number collisions across parallel development branches and plugins:
+Named migrations ([PRFC-0007](./PRFC-0007-schema-migrations.md#reference-level-explanation)) use a strictly forward-only ledger (`schema_migrations`, keyed by immutable names rather than sequential version numbers), avoiding numbering collisions across parallel development branches and plugins:
 
-- Unknown ledger entries written by a newer build are ignored rather than rejected, allowing an HMR rollback or downgrade to keep running safely on a database a newer build expanded.
-- Destructive or narrowing contract steps (`swapSafe: false`) never run through the schema slot or on a hot-swap path; they are deferred until a cold restart owns the database exclusively.
-- There is no table-dropping primitive on the schema slot. Hot-swapping or unloading a plugin leaves its persisted tables intact rather than risking user data loss.
+- **No destructive `down` or `rollbackTo` path**: SQLite recovery relies on backups and expand-contract forward evolution rather than destructive table/column-dropping `down` handlers.
+- **Tolerant shared ledger**: Unknown ledger entries written by plugins, newer builds, or legacy 0.2.x releases are ignored rather than rejected, allowing HMR rollbacks and independent plugin `ExpandStep`s to coexist cleanly.
+- **Swap-path contract isolation**: Narrowing contract steps (`swapSafe: false`) never run through the schema slot or on a hot-swap path; they are deferred until a cold restart owns the database exclusively.
+- **No table-dropping primitive on the schema slot**: Hot-swapping or unloading a plugin leaves its persisted tables intact rather than risking user data loss.
+- **Isolated pre-v0.3.0 compatibility (`compat.ts`)**: All legacy v0.2.x upgrade bridges that do not fit declarative `DbModule.schemas` (pre-boot `sessions.last_active_at` backfill and obsolete `goal_state` / `org_chat_*` table drops) live in a single server compatibility module (`packages/server/src/hmr/compat.ts`) scheduled for deletion in **v0.3.0**.
 
 ### Nested savepoint protocol
 
@@ -168,11 +170,15 @@ Short-lived CLI tools and status probes open the database strictly in existing-o
 
 - **Per-plugin table prefix conventions or static manifest lint**: Tooling can validate that third-party plugins prefix table names with their plugin identifier without introducing runtime SQL parsing.
 - **Dedicated secondary databases**: High-volume subsystems (for example, analytical traces or fleet caches) could adopt the same zero-option database module pattern over separate named handles while keeping the same typed schema primitives and savepoint contract.
-- **Retirement of legacy monolithic migration baselines**: Once pre-ledger databases are no longer supported, the legacy named migration list can be compacted into a clean baseline while `ExpandStep` continues serving ongoing evolution.
+- **v0.3.0 removal of legacy compatibility bridges**: Delete `packages/server/src/hmr/compat.ts` and its two host boot hooks once v0.2.x databases exit the supported upgrade window, leaving zero legacy migration glue.
 
 ---
 
 ## Changes
+
+### v1.1.0
+
+- Standardized on a strictly forward-only `schema_migrations` ledger (retiring destructive `down` / `rollbackTo`), scoped the narrow `Db` handle passed to `ExpandStep` and `Migration` callbacks, and isolated all pre-v0.3.0 DB compatibility bridges in `packages/server/src/hmr/compat.ts` for removal in v0.3.0.
 
 ### v1.0.0
 

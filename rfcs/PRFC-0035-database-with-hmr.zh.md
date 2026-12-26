@@ -90,17 +90,19 @@ HMR 下的数据库由四条清晰边界构成：
 1. 每份贡献必须是稠密数组，且每个元素结构上符合 `SqlStatement`（字符串 `kind` 与 `sql`）或 `ExpandStep`（非空字符串 `name` 与同步函数 `up`）。采用结构化校验以兼容插件自带独立 SDK 副本带来的跨 bundle `instanceof` 差异。
 2. 只要有任一贡献非法，在执行任何兄弟 schema 之前直接失败。
 3. 任意贡献集合中出现重复的 `ExpandStep` 名称时，在执行声明式 DDL 之前直接拒绝。
-4. 由于底层连接与 savepoint 帧是同步的，`ExpandStep` 回调必须同步；异步函数或返回 `Promise` 会被拒绝。
+4. 由于底层连接与 savepoint 帧是同步的，`ExpandStep` 回调必须同步；回调仅接收在同步调用结束即失活的窄查询句柄 `Db`（仅 `prepare` 与 `exec`，无 `close()`），异步函数或返回 `Promise` 会被拒绝。
 5. 声明式 DDL 在单个 savepoint 内按 `CreateTable` -> `AddColumn` -> `CreateIndex` -> `DropIndex` -> 其他 `SqlStatement` 顺序执行。`AddColumn` 阶段仅把 SQLite 的 `duplicate column name:` 视作幂等跳过；其他任何错误都会中止并回滚整个声明式 savepoint。
-6. 每个 `ExpandStep` 以 `swapSafe: true` 写入共享具名迁移账本（`schema_migrations`），步骤逻辑与账本记录在同一个 savepoint 内原子提交。
+6. 每个 `ExpandStep` 以 `swapSafe: true` 写入共享的只前进具名迁移账本（`schema_migrations`），步骤逻辑与账本记录在同一个 savepoint 内原子提交。
 
-### 与具名迁移及 HMR 回滚的交互
+### 只前进具名迁移、HMR 回滚与 v0.3.0 前兼容隔离
 
-具名迁移（[PRFC-0007](./PRFC-0007-schema-migrations.zh.md#reference-level-explanation)）已从递增版本号演进为存于 `schema_migrations` 的不可变 `yyyy-mm-dd-` 名称，避免并行分支和插件间的编号冲突：
+具名迁移（[PRFC-0007](./PRFC-0007-schema-migrations.zh.md#reference-level-explanation)）采用严格只前进（forward-only）的 `schema_migrations` 账本（以不可变名称而非递增整数编号为键），避免并行分支与插件之间的编号冲突：
 
-- 账本中出现新版本写入的未知名称时予以容忍而非报错，使 HMR 回滚或降级版本可以在已扩展的数据库上继续安全运行。
-- 破坏性或收缩性契约迁移（`swapSafe: false`）绝不通过 schema slot 或热切换路径执行，必须延迟到冷重启独占数据库时运行。
-- schema slot 不提供删表原语。热切换或卸载插件时保留持久化数据表，不冒险删除用户数据。
+- **移除破坏性 `down` 与 `rollbackTo`**：SQLite 恢复依靠备份文件与 expand-contract 向前演进，不提供破坏性删表/删列的 `down` 回滚路径。
+- **容忍未知条目的共享账本**：账本对插件、新版本或历史 0.2.x 版本留下的未知名称一律忽略而不报错，使 HMR 回滚与各插件独立的 `ExpandStep` 和平共处。
+- **热路径契约隔离**：破坏性或收缩性契约迁移（`swapSafe: false`）绝不通过 schema slot 或热切换路径执行，必须延迟到冷重启独占数据库时运行。
+- **schema slot 无删表原语**：热切换或卸载插件时保留持久化数据表，不冒险删除用户数据。
+- **集中隔离的 v0.2.x 兼容桥（`compat.ts`）**：所有无法纳入声明式 `DbModule.schemas` 的 v0.2.x 升级兼容逻辑（启动前 `sessions.last_active_at` 回填以及废弃表 `goal_state` / `org_chat_*` 的清理）统一收口在 `packages/server/src/hmr/compat.ts`，计划在 **v0.3.0** 整文件删除。
 
 ### 嵌套 savepoint 协议
 
@@ -168,11 +170,15 @@ Schema slot 上的原语只允许扩展表/列、操作派生索引或执行具�
 
 - **插件表名前缀规范或静态清单检查**：无需运行时 SQL 解析，即可通过构建期检查要求第三方插件为其表名带插件前缀。
 - **独立的次级数据库句柄**：高吞吐子系统（如分析 trace 或集群缓存）可复用同一套零选项数据库模块、类型化 schema 原语与 savepoint 契约挂载独立句柄。
-- **历史单库迁移基线收口**：待旧版无账本数据库退出支持周期后，历史具名迁移列表可压缩为干净基线，后续演进继续由 `ExpandStep` 承接。
+- **v0.3.0 移除历史兼容桥**：待 v0.2.x 数据库退出支持升级窗口后，直接删除 `packages/server/src/hmr/compat.ts` 及其在宿主启动路径中的两处调用，彻底清零历史迁移胶水。
 
 ---
 
 ## Changes
+
+### v1.1.0
+
+- 统一采用严格只前进的 `schema_migrations` 账本（移除破坏性 `down` / `rollbackTo`），为 `ExpandStep` 与 `Migration` 回调收窄并限定作用域的 `Db` 句柄，并将全部 v0.2.x 数据库兼容桥集中收口至 `packages/server/src/hmr/compat.ts`（计划在 v0.3.0 删除）。
 
 ### v1.0.0
 
