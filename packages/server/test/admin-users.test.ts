@@ -81,10 +81,14 @@ describe("admin users backend", () => {
     const bob = await provisionUser(t.app, "bob");
     const png1x1 =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
-    await apiClient(t.app, bob.cookie).put("/api/me/profile", {
-      displayName: "Bob Loblaw",
-      avatar: png1x1,
-    });
+    const saved = (await (
+      await apiClient(t.app, bob.cookie).put("/api/me/profile", {
+        displayName: "Bob Loblaw",
+        avatar: png1x1,
+      })
+    ).json()) as { user: { displayName?: string; avatar?: string } };
+    expect(saved.user.avatar).toBe(png1x1);
+
     const list = (await (await admin.get("/api/admin/users")).json()) as AdminUsersResponse;
     const row = list.users.find((u) => u.userId === "bob");
     expect(row?.displayName).toBe("Bob Loblaw");

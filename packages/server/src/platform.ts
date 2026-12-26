@@ -559,7 +559,10 @@ export class AgentStateHistorySettingsModule {}
 })
 export class ObservabilityModule {}
 
-/** Session trace indexing, trace history read services, and live SSE stream tracking. */
+/**
+ * Session trace indexing, trace history read services, and live SSE stream tracking.
+ * Exports `LiveStreams` (moved from `IdentityModule`); whole-group replacements must supply it.
+ */
 @Module({
   children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider, LiveStreamRegistry],
   exports: [TraceIndexStore, TraceIndex, Traces, LiveStreams],

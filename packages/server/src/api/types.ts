@@ -1060,7 +1060,7 @@ export interface AdminUserCreateResponse {
 }
 
 export interface AdminPasswordResetRequest {
-  /** New initial password (at least 8 characters); resets invalidate all of the user's sessions. */
+  /** New password (at least 8 characters); flagged as initial except on admin self-reset, and invalidates all of the user's sessions. */
   password: string;
 }
 

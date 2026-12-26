@@ -33,7 +33,7 @@ export abstract class Admin {
 
 /** UserInfo DTO: public view of a user row (omits passwordHash and unset profile fields). */
 export interface UserInfo {
-  /** Semantic id, i.e. login name: `^[a-z][a-z0-9_-]{1,31}$`, immutable after creation. */
+  /** Semantic id, i.e. login name: `^[a-z][a-z0-9_]{1,31}$`, immutable after creation. */
   userId: string;
   /** Built-in admin (seeded at startup). */
   isAdmin: boolean;
