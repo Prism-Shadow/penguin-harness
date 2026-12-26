@@ -32,18 +32,16 @@ import type {
   IfaceDecl,
   IfaceTable,
   ManifestTable,
+  ModuleDef,
   TypeTable,
 } from "@prismshadow/penguin-core/kernel";
+import { defaultAppPluginsDir } from "../src/app.js";
+import { loadAppPluginHost, readAppPluginNames } from "../src/hmr/platform.js";
 import { PlatformModule } from "../src/platform.js";
 import table from "../src/ifaces.json" with { type: "json" };
 
 const BASELINE = fileURLToPath(new URL("./di-scc.baseline.txt", import.meta.url));
 const GENERATED = fileURLToPath(new URL("../src/ifaces.json", import.meta.url));
-
-type ManifestRow = {
-  name: string;
-  children?: string[];
-};
 
 /** The generated table, as this test reads it: manifests, interface declarations, types. */
 const generated = table as unknown as {
@@ -52,43 +50,54 @@ const generated = table as unknown as {
   types: TypeTable;
 };
 const manifestTable = generated.modules;
-/** The manifests, as the group walk reads them: who is whose child. */
-const manifests = manifestTable as unknown as Record<string, ManifestRow>;
-/** The generated interface declarations, the kernel's resolution resolves the requirements through. */
-const IFACES: IfaceTable = { ifaces: generated.ifaces ?? {}, types: generated.types ?? {} };
+// Assemble the real application root exactly as server boot does (`app.ts` -> `hmr/platform.ts`):
+// static `PlatformModule` plus the required built-in app-root plugins (`@prismshadow/penguin-library-setting`, etc.).
+const appPluginsDir = defaultAppPluginsDir();
+const appPluginNames = readAppPluginNames(appPluginsDir);
+const appHost = await loadAppPluginHost(appPluginsDir, appPluginNames);
+const actualRoot = moduleDefOf(PlatformModule, {
+  manifests: manifestTable,
+  extra: [...appHost.modules()],
+});
+/** The assembled interface declarations, including dynamically loaded app-root plugins. */
+const IFACES: IfaceTable = appHost.ifaces({
+  ifaces: generated.ifaces ?? {},
+  types: generated.types ?? {},
+});
 
+const ROOT = actualRoot.manifest.name;
 /** The platform root's children: the groups this test counts. */
-const GROUPS = [...(manifests[PlatformModule.name]?.children ?? [])];
-const ROOT = PlatformModule.name;
-
-/** The group `node` belongs to: its nearest ancestor in the group list (`null` for the root's own providers, which need no group). */
-function ownerOf(node: string): string | null {
-  let cur: string | null = node;
-  while (cur !== null && !GROUPS.includes(cur)) {
-    cur = parentOf(cur);
+const GROUPS = (actualRoot.children ?? []).map((child) => child.manifest.name);
+/** Module name → owning group directly from the assembled tree (`null` for the root itself). */
+const ownerByNode = new Map<string, string | null>([[ROOT, null]]);
+function indexGroup(node: ModuleDef, owner: string): void {
+  const name = node.manifest.name;
+  if (ownerByNode.has(name)) {
+    throw new Error(`duplicate module in assembled platform tree: ${name}`);
   }
-  return cur === ROOT ? null : cur;
+  ownerByNode.set(name, owner);
+  for (const child of node.children ?? []) indexGroup(child, owner);
 }
-
-function parentOf(node: string): string | null {
-  for (const [name, m] of Object.entries(manifests)) {
-    if ((m.children ?? []).includes(node)) return name;
-  }
-  return null;
-}
+for (const group of actualRoot.children ?? []) indexGroup(group, group.manifest.name);
 
 /** Group → groups it depends on: every requirement of each of its nodes, resolved to the owner group of the providing child — the wiring the kernel itself computes. */
 function groupEdges(): Map<string, Set<string>> {
-  const wiring = resolvedWiring(moduleDefOf(PlatformModule, { manifests: manifestTable }), {
+  const wiring = resolvedWiring(actualRoot, {
     ifaces: IFACES,
   });
   const edges = new Map<string, Set<string>>(GROUPS.map((g) => [g, new Set<string>()]));
   for (const [node, requirements] of Object.entries(wiring)) {
-    const group = ownerOf(node);
+    const group = ownerByNode.get(node);
+    if (group === undefined) {
+      throw new Error(`wired module has no owning group in assembled platform tree: ${node}`);
+    }
     if (group === null) continue;
     const own = edges.get(group)!;
     for (const w of Object.values(requirements)) {
-      const owner = ownerOf(w.from);
+      const owner = ownerByNode.get(w.from);
+      if (owner === undefined) {
+        throw new Error(`wired provider has no owning group in assembled platform tree: ${w.from}`);
+      }
       if (owner !== null && owner !== group) own.add(owner);
     }
   }
@@ -160,10 +169,12 @@ function baselineEdges(): Set<string> {
 }
 
 describe("the DI graph's cycles", () => {
-  it("the platform root's groups all carry manifests", () => {
+  it("the platform root's groups (including required app-root plugins) all carry manifests", () => {
+    expect(appPluginNames).toContain("@prismshadow/penguin-library-setting");
+    expect(GROUPS).toContain("SettingsModule");
     expect(GROUPS.length).toBeGreaterThan(0);
     for (const group of GROUPS) {
-      expect(manifests[group], `group ${group} has no manifest`).toBeDefined();
+      expect(ownerByNode.get(group), `group ${group} has no manifest`).toBe(group);
     }
   });
 

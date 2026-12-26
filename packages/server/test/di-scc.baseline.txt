@@ -24,8 +24,6 @@ CompanyModule -> ProjectsModule
 CompanyModule -> SessionRuntimeModule
 CompanyModule -> TracesModule
 CompanyModule -> WorkbenchesModule
-IdentityModule -> ProjectsModule
-MachinesModule -> IdentityModule
 MachinesModule -> ObservabilityModule
 MachinesModule -> ProjectsModule
 MachinesModule -> TracesModule
@@ -33,17 +31,14 @@ MessagingHubModule -> MachinesModule
 MessagingHubModule -> ObservabilityModule
 MessagingHubModule -> ProjectsModule
 MessagingHubModule -> SessionRuntimeModule
-MessagingHubModule -> WorkspaceModule
 ModelToolsModule -> MachinesModule
 ModelToolsModule -> ObservabilityModule
 ModelToolsModule -> ProjectsModule
 ModelToolsModule -> SessionRuntimeModule
 ObservabilityModule -> ProjectsModule
-PluginModulesModule -> IdentityModule
 PluginModulesModule -> ProjectsModule
 ProjectsModule -> AgentApiModule
 ProjectsModule -> CompanyModule
-ProjectsModule -> IdentityModule
 ProjectsModule -> MachinesModule
 ProjectsModule -> ObservabilityModule
 ProjectsModule -> PluginModulesModule
@@ -52,7 +47,6 @@ ProjectsModule -> TracesModule
 SessionRuntimeModule -> AgentApiModule
 SessionRuntimeModule -> AgentsModule
 SessionRuntimeModule -> CompanyModule
-SessionRuntimeModule -> IdentityModule
 SessionRuntimeModule -> MachinesModule
 SessionRuntimeModule -> MessagingHubModule
 SessionRuntimeModule -> ModelToolsModule
@@ -60,7 +54,6 @@ SessionRuntimeModule -> ObservabilityModule
 SessionRuntimeModule -> ProjectsModule
 SessionRuntimeModule -> TracesModule
 SessionRuntimeModule -> WorkbenchesModule
-SessionRuntimeModule -> WorkspaceModule
 TracesModule -> ProjectsModule
 TracesModule -> SessionRuntimeModule
 WorkbenchesModule -> AgentsModule
@@ -68,4 +61,3 @@ WorkbenchesModule -> MachinesModule
 WorkbenchesModule -> ProjectsModule
 WorkbenchesModule -> SessionRuntimeModule
 WorkbenchesModule -> TracesModule
-WorkspaceModule -> SessionRuntimeModule
