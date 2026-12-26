@@ -111,6 +111,7 @@ import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-settin
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import {
   LayoutMigrationError,
   useInstalledPluginPrefix,
@@ -950,6 +951,16 @@ async function createInner(
   // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
   // registered above before startup hooks ran (and restored on throw).
   if (push !== null) push.unsatisfied = [...unsatisfied];
+  // Align the runtime proxy dispatcher with persisted Settings only after COMMIT (so a failed
+  // activation never mutates proxy state, pre-Settings CorePlatformModule stays on ambient env,
+  // and the first committed post-Onboarding generation applies persisted settings once).
+  const settings = tryApi<Settings>("SettingsModule", "Settings");
+  if (caps !== null && settings !== null) {
+    caps.proxyControl({
+      proxyForApp: settings.getProxyForApp(),
+      proxyUrl: settings.getProxyUrl(),
+    });
+  }
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
   const docsSync = tryApi<DocsSync>("DocsModule", "docsSync");
   if (docsSync !== null) {
