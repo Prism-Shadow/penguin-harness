@@ -650,33 +650,69 @@ export function keyStatusNote(row: RowState, group?: ProviderConnectionDto): str
   return undefined;
 }
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
 /**
- * A counter that advances on every clock hour, for prices that change with the time of day.
- *
- * DeepSeek's off-peak rate starts and ends on the hour, and every window a catalog schedule can
- * express is hour-aligned, so waking once an hour is enough to keep a card honest — a page left
- * open at 08:59 would otherwise still be promising half price at 09:05. It re-aims at the next
- * hour each time rather than running on a fixed interval, so it neither drifts nor fires 60
- * times to catch one transition.
+ * Earliest UTC instant after `nowMs` when any schedule using `offsetsMinutes` crosses a whole
+ * hour in its own fixed-offset zone (matching `offPeakAt`), or `undefined` when none applies.
  */
-function useHourTick(): number {
-  const [tick, setTick] = useState(0);
+function nextScheduleHourMs(offsetsMinutes: readonly number[], nowMs: number): number | undefined {
+  let next: number | undefined;
+  for (const offsetMinutes of offsetsMinutes) {
+    const offsetMs = offsetMinutes * MINUTE_MS;
+    const boundary = (Math.floor((nowMs + offsetMs) / HOUR_MS) + 1) * HOUR_MS - offsetMs;
+    if (next === undefined || boundary < next) next = boundary;
+  }
+  return next;
+}
+
+/**
+ * A shared epoch-ms reading that advances on the next whole hour of the loaded rows' off-peak
+ * schedules, for prices that change with the time of day.
+ *
+ * Every schedule window (`OffPeakDiscount`) is hour-aligned in its own fixed UTC offset rather
+ * than the browser's local zone — Beijing 09:00 falls at 06:30 in UTC+05:30 — so aiming at the
+ * browser's local hour leaves cards stale for up to 59 minutes. Returns one shared epoch-ms
+ * reading so card prices, badges, and price sorting stay on the same instant. Re-aims at each
+ * offset's next whole hour without drifting or polling every minute, re-checks on tab
+ * visibility/focus return after a missed boundary, and attaches no timer or listeners when no row
+ * carries a schedule.
+ */
+function useHourTick(scheduleOffsetsKey: string): number {
+  const [at, setAt] = useState(() => Date.now());
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const schedule = (): void => {
-      const now = new Date();
-      const next = new Date(now);
-      next.setMinutes(0, 0, 0);
-      next.setHours(next.getHours() + 1);
-      timer = setTimeout(() => {
-        setTick((n) => n + 1);
-        schedule();
-      }, next.getTime() - now.getTime());
+    if (scheduleOffsetsKey === "") return;
+    const offsets = scheduleOffsetsKey.split(",").map(Number);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let scheduledNext: number | undefined;
+    const arm = (nowMs: number, publish: boolean): void => {
+      clearTimeout(timer);
+      const next = nextScheduleHourMs(offsets, nowMs);
+      if (publish && next !== scheduledNext) setAt(nowMs);
+      scheduledNext = next;
+      if (next === undefined) return;
+      timer = setTimeout(() => arm(Date.now(), true), Math.max(1, next - nowMs));
     };
-    schedule();
-    return () => clearTimeout(timer);
-  }, []);
-  return tick;
+    const onReturn = (): void => {
+      if (document.visibilityState === "visible") arm(Date.now(), true);
+    };
+    const initialMs = Date.now();
+    setAt((prev) =>
+      nextScheduleHourMs(offsets, initialMs) !== nextScheduleHourMs(offsets, prev)
+        ? initialMs
+        : prev,
+    );
+    arm(initialMs, false);
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
+  }, [scheduleOffsetsKey]);
+  return at;
 }
 
 /**
@@ -1087,7 +1123,16 @@ export function ModelsPage() {
    * empty and every card renders without its number.
    */
   const [usedTokens, setUsedTokens] = useState<Map<string, number>>(new Map());
-  const hourTick = useHourTick();
+  const scheduleOffsetsKey = useMemo(() => {
+    if (rows === null) return "";
+    const offsets = new Set<number>();
+    for (const row of rows) {
+      const schedule = row.offPeak ?? catalogEntryFor(row.provider, row.modelId)?.offPeakDiscount;
+      if (schedule !== undefined) offsets.add(schedule.utcOffsetMinutes);
+    }
+    return [...offsets].sort((a, b) => a - b).join(",");
+  }, [rows]);
+  const hourTick = useHourTick(scheduleOffsetsKey);
 
   /** Takes in a table the server answered with: the rows, the groups' connections, the two refs. */
   const adopt = useCallback(
@@ -1226,7 +1271,12 @@ export function ModelsPage() {
   const groups = useMemo(
     () =>
       rows
-        ? sortModelGroups(groupModelRows(rows, query, groupOrder), groupSorts, new Date(), locale)
+        ? sortModelGroups(
+            groupModelRows(rows, query, groupOrder),
+            groupSorts,
+            new Date(hourTick),
+            locale,
+          )
         : [],
     [rows, query, groupOrder, groupSorts, locale, hourTick],
   );
@@ -2898,7 +2948,7 @@ export function ModelCard({
   speed?: SpeedResult | "pending";
   /** Lifetime Tokens spent on this model; absent for a model that has never run. */
   usedTokens?: number;
-  /** Bumped on the hour (see useHourTick): the cue to re-read a time-of-day price. */
+  /** Shared epoch-ms reading from useHourTick so price, badge, and sort stay aligned. */
   hourTick: number;
   onOpen: () => void;
   /** The bindings this model is chosen for, by name: its In use tag and the tag's hover. */
@@ -2932,7 +2982,7 @@ export function ModelCard({
    * the hour with nobody touching the page, and a card left open would otherwise keep printing
    * a rate that stopped applying.
    */
-  const discount = useMemo(() => discountedPrice(row), [row, hourTick]);
+  const discount = useMemo(() => discountedPrice(row, new Date(hourTick)), [row, hourTick]);
   // The buckets to print: what the seller bills right now. The stored numbers are the list
   // price, so they differ whenever a discount applies.
   const shownPrice = discount
