@@ -166,35 +166,6 @@ export function readAppPluginNames(dir: string): string[] {
   return entries.map(([name]) => name);
 }
 
-/** Loads required built-in app-root plugins from one trusted flat `app-plugins/` directory. */
-export async function loadAppPluginHost(
-  dir: string | undefined,
-  required: readonly string[],
-  assetsDir: string | null = null,
-): Promise<PluginHost> {
-  ensurePluginPlatformPorts();
-  const appHost = new PluginHost();
-  const appBases: PluginBase[] =
-    dir !== undefined ? [{ file: path.join(dir, "package.json"), builtin: true, flat: true }] : [];
-  const loadedApp = await loadPluginSpecifiers(required, appBases, {
-    assetsDir,
-    strict: true,
-  });
-  if (loadedApp.failed.size > 0) {
-    const details = [...loadedApp.failed.entries()].map(([s, r]) => `'${s}': ${r}`).join("; ");
-    throw new Error(`App plugin failed to load: ${details}`);
-  }
-  for (const entry of loadedApp.loaded) {
-    if (entry.replaces.length > 0) {
-      throw new Error(
-        `App plugin '${entry.specifier}' must provide modules directly, not replacements`,
-      );
-    }
-    appHost.use(entry);
-  }
-  return appHost;
-}
-
 function applyModuleReplacements(
   defs: readonly ModuleDef[],
   replace: ReadonlyMap<string, ModuleDef>,
@@ -618,10 +589,8 @@ async function createInner(
 
   // Required app-root plugins load through the ordinary plugin loader from one trusted root:
   // pushed generation if it shipped `app-plugins/`, else the installed directory pinned by `app.ts`.
-  let appHost: PluginHost;
-  if (caps === null) {
-    appHost = new PluginHost();
-  } else {
+  const appHost = new PluginHost();
+  if (caps !== null) {
     const pinned = ctx.resources.claim<AppPluginsRoot | string>(APP_PLUGINS_DIR_RESOURCE_ID);
     const installedDir = typeof pinned === "string" ? pinned : pinned?.dir;
     const requiredAppPlugins =
@@ -639,7 +608,26 @@ async function createInner(
         ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
         : null;
     const selectedDir = pushedDir !== null && fs.existsSync(pushedDir) ? pushedDir : installedDir;
-    appHost = await loadAppPluginHost(selectedDir, requiredAppPlugins, assetsDir);
+    const appBases: PluginBase[] =
+      selectedDir !== undefined
+        ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
+        : [];
+    const loadedApp = await loadPluginSpecifiers(requiredAppPlugins, appBases, {
+      assetsDir,
+      strict: true,
+    });
+    if (loadedApp.failed.size > 0) {
+      const details = [...loadedApp.failed.entries()].map(([s, r]) => `'${s}': ${r}`).join("; ");
+      throw new Error(`App plugin failed to load: ${details}`);
+    }
+    for (const entry of loadedApp.loaded) {
+      if (entry.replaces.length > 0) {
+        throw new Error(
+          `App plugin '${entry.specifier}' must provide modules directly, not replacements`,
+        );
+      }
+      appHost.use(entry);
+    }
   }
 
   // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it

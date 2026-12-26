@@ -340,7 +340,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     usageService: api("ObservabilityModule", "UsageQueries"),
     updateCheck: api("DesktopBridgeModule", "UpdateCheck"),
     workspaceFiles: api("WorkspaceFilesModule", "WorkspaceFiles"),
-    previewTokens: api("SessionRuntimeModule", "PreviewTokens"),
+    previewTokens: api("WorkspaceModule", "PreviewTokens"),
     snapshots: api("AgentCoreModule", "Snapshots"),
     schedulesRepo: api("SessionRuntimeModule", "Schedules"),
     errorsRepo: api("ObservabilityModule", "ErrorLog"),
