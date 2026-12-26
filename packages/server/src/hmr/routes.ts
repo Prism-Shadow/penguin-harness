@@ -18,11 +18,11 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Authenticator, Authorizer } from "@prismshadow/penguin-library-auth";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
-import { Channels, Config, Hmr, HmrControl } from "./capabilities.js";
+import { Config, Hmr, HmrControl, HostNotifier } from "./capabilities.js";
 import { acceptsLeavingOut, answerPush, openPushSlip } from "./push-plugins.js";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "../config.js";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { HostEvents } from "../http/host-events.js";
 import type { HmrControlApi } from "./capabilities.js";
 
 /** Bind addresses considered safe by default; anything else needs HTTPS. */
@@ -34,7 +34,7 @@ export interface HmrRouteDeps {
   authenticator: Authenticator;
   authorizer: Authorizer;
   config: Pick<ServerConfig, "host" | "trustProxy">;
-  channels: Pick<ChannelHub, "broadcast">;
+  hostEvents: Pick<HostEvents, "emit">;
   /** Where a push's slip is registered for the generation it boots (push-plugins.ts). */
   resources: Resources;
 }
@@ -99,11 +99,7 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
       const { slip, close } = openPushSlip(deps.resources, acceptsLeavingOut(c.req.raw));
       try {
         const answered = await deps.control.endpoint(c.req.raw, (outcome) =>
-          deps.channels.broadcast(
-            "user:",
-            { type: "web_updated", rev: outcome.web.rev },
-            "server_event",
-          ),
+          deps.hostEvents.emit({ type: "web_updated", rev: outcome.web.rev }),
         );
         return await answerPush(slip, answered);
       } finally {
@@ -132,7 +128,7 @@ export class HmrRoutes {
   @Use() private readonly authenticator!: Authenticator;
   @Use() private readonly authorizer!: Authorizer;
   @Use() private readonly config!: Config;
-  @Use() private readonly channels!: Channels;
+  @Use() private readonly hostEvents!: HostNotifier;
   @Use() private readonly hmr!: Hmr;
   @Bind("HmrRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
@@ -142,7 +138,7 @@ export class HmrRoutes {
       authenticator: this.authenticator,
       authorizer: this.authorizer,
       config: this.config,
-      channels: this.channels,
+      hostEvents: this.hostEvents,
       resources: this.hmr.resources,
     });
   }

@@ -36,18 +36,17 @@
  * child inside the dialog pushes the ticket left behind onto a stack, which is what the
  * dialog's back control pops.
  *
- * Company events ride the same user-level event stream the session list consumes
- * (state/sessions.tsx hands them to `companyUserEvents`, company's contribution to
- * `SessionsModule.userEvents`): the store keeps the channel counters of the open organization
- * in step and bumps a version per event family, which the pages watch to refetch — the query routes carry the durable state, the events only say
- * that it moved.
+ * Company events ride their own project-scoped SSE stream
+ * (`GET /api/projects/:projectId/organizations/events`): the store keeps the channel counters
+ * of the open organization in step and bumps a version per event family, which the pages watch
+ * to refetch — the query routes carry the durable state, the events only say that it moved.
  *
  * State lives in a zustand vanilla store (one instance per Provider mount) like the Project
  * and Session stores; the Provider is the lifecycle component that hydrates it.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import type { CompanyServerEvent, ServerEvent, UiPrefs } from "@prismshadow/penguin-server/api";
+import type { CompanyServerEvent, UiPrefs } from "@prismshadow/penguin-server/api";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
   OrgChannelItem,
@@ -77,7 +76,7 @@ import {
   type CompanyContextValue,
   type CompanyVersions,
   type TicketDialogTarget,
-  type UserEventHandler,
+  openDomainEvents,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
@@ -86,20 +85,14 @@ import { channelBadgeCounts } from "./channel-list";
 
 import { withDeskMessagingChannel } from "./org-sessions";
 
-/** The event families the organization scheduler publishes on the user channel. */
-export function isCompanyEvent(ev: ServerEvent): ev is CompanyServerEvent {
+/** The event families the organization scheduler publishes on its project-scoped stream. */
+export function isCompanyEvent(ev: unknown): ev is CompanyServerEvent {
+  if (typeof ev !== "object" || ev === null) return false;
+  const type = (ev as { type?: unknown }).type;
   return (
-    ev.type === "org_run" ||
-    ev.type === "org_channel" ||
-    ev.type === "org_ticket" ||
-    ev.type === "org_budget"
+    type === "org_run" || type === "org_channel" || type === "org_ticket" || type === "org_budget"
   );
 }
-
-// ---------------------------------------------------------------------------
-// Event fan-out: the one SSE connection (state/sessions.tsx) publishes here through
-// `companyUserEvents`, and the store plus any mounted page subscribe. Module level, because the connection outlives every page.
-// ---------------------------------------------------------------------------
 
 type CompanyEventListener = (ev: CompanyServerEvent) => void;
 const listeners = new Set<CompanyEventListener>();
@@ -115,30 +108,11 @@ export function subscribeCompanyEvents(listener: CompanyEventListener): () => vo
   };
 }
 
-/**
- * The user channel reconnected past its replay buffer (`resync_required`): any number of the
- * events above were lost, and so were the `session_state` flips company surfaces take run state
- * from — the session list store forgets those on the same event, and the company store re-reads
- * the snapshots they would otherwise have corrected (`resync`).
- */
 const resyncListeners = new Set<() => void>();
 
-function publishCompanyResync(): void {
+export function publishCompanyResync(): void {
   for (const listener of resyncListeners) listener();
 }
-
-/**
- * Company's handler on the user event stream: the scheduler's notifications, and what a plugin
- * publishes about its own organization surfaces, fan out to the company store and any mounted
- * organization page, from whichever source; a resync from any source has them re-read their
- * snapshots.
- */
-export const companyUserEvents: UserEventHandler = {
-  event: (ev) => {
-    if (isCompanyEvent(ev)) publishCompanyEvent(ev);
-  },
-  resync: () => publishCompanyResync(),
-};
 
 export function subscribeCompanyResync(listener: () => void): () => void {
   resyncListeners.add(listener);
@@ -774,6 +748,26 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
     // that stale view put the sidebar on the last organization while the page showed another.
     store.getState().adoptLastOrg();
   }, [store, serverEnabled, personalEnabled, workMode, currentOrgKey, lastOrgKey]);
+
+  useEffect(() => {
+    if (!serverEnabled || currentProjectId === null) return;
+    let openedOnce = false;
+    const conn = openDomainEvents(
+      `/api/projects/${encodeURIComponent(currentProjectId)}/organizations/events`,
+      {
+        onEvent: (raw) => {
+          if (raw !== null && typeof raw === "object" && isCompanyEvent(raw)) {
+            publishCompanyEvent(raw);
+          }
+        },
+        onOpen: () => {
+          if (openedOnce) publishCompanyResync();
+          openedOnce = true;
+        },
+      },
+    );
+    return () => conn.close();
+  }, [serverEnabled, currentProjectId]);
 
   useEffect(
     () => subscribeCompanyEvents((ev) => store.getState().applyCompanyEvent(ev, userId)),

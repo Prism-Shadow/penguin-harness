@@ -37,7 +37,6 @@ import {
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type {
   ModelRouteAccess,
-  ModelRouteChannels,
   ModelRouteConfigStore,
   ModelRouteMachines,
   ModelRouteRuntimes,
@@ -52,7 +51,6 @@ import type { ToolModelBindings } from "./tool-model-bindings.js";
 export interface ModelConfigChangeDeps {
   /** The machines this Project uses receive a credential change too (machines/service.ts). */
   machines: ModelRouteMachines;
-  channels: ModelRouteChannels;
   manager: ModelRouteRuntimes;
   access: ModelRouteAccess;
   sessionsRepo: ModelRouteSessions;
@@ -74,14 +72,12 @@ export interface ModelsRouteDeps extends ModelConfigChangeDeps {
  * change the same credentials by a different path.
  */
 export function publishCredentialsUpdated(
-  deps: Pick<ModelConfigChangeDeps, "channels" | "sessionsRepo">,
+  deps: Pick<ModelConfigChangeDeps, "manager" | "sessionsRepo">,
   projectId: string,
 ): void {
-  // The project vocabulary's `credentials_updated` ServerEvent; the channels port carries
-  // it as-is, so this package does not have to name the union it belongs to.
   const event = { type: "credentials_updated" } as const;
   for (const row of deps.sessionsRepo.listByProject(projectId)) {
-    deps.channels.peek(row.sessionId)?.publish(event, "server_event");
+    deps.manager.publishSessionEventIfActive(row.sessionId, event, "server_event");
   }
 }
 

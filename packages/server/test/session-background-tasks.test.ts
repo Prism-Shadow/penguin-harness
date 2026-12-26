@@ -14,7 +14,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { BackgroundCommandInfo, BackgroundSubagentInfo } from "@prismshadow/penguin-core";
 import type { ServerEvent, SessionResponse, SessionsResponse } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
@@ -66,8 +65,8 @@ function backgroundFakeSession(
 /** Everything one user's channel received, as a connected client would see it. */
 function inbox(t: TestApp, userId: string) {
   const events: ServerEvent[] = [];
-  t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-    if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
+  t.deps.projectEvents.subscribeUser(userId, (evt) => {
+    events.push(evt as ServerEvent);
   });
   return {
     events,

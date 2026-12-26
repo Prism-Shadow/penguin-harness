@@ -7,7 +7,6 @@
  */
 import type { ComponentType, ReactNode } from "react";
 import { createDeps } from "../lib/module-deps";
-import type { UserEventHandler } from "../state/user-events";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
 import type { WebAppPage } from "./page-table";
 import type { Sidebar } from "./sidebar/iface";
@@ -33,8 +32,6 @@ export interface WebAppDeps {
   /** Outermost first. */
   sessionProviders: readonly WebAppSessionProvider[];
   layers: readonly WebAppLayer[];
-  /** In dispatch order; the session list hands them every event it does not keep. */
-  userEvents: readonly UserEventHandler[];
   sidebar: Sidebar;
   drafts: ChatDrafts;
 }

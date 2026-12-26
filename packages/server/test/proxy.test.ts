@@ -699,7 +699,6 @@ describe(
           await fakeProxy.close();
           try {
             deps.hmr.dispose();
-            deps.channels.dispose();
             deps.db.close();
           } catch {}
         },

@@ -257,7 +257,6 @@ export interface HistoryRouteDeps {
   access: Pick<TraceAccess, "requireProjectAccess">;
   traces: Pick<Traces, "readHistoryWindow"> & Partial<Pick<Traces, "sealInterruptedTasks">>;
   manager: SessionHistoryDeps["manager"];
-  channels: SessionHistoryDeps["channels"];
   /** The windows sent lately, for a re-issued stream to continue (one per route group otherwise). */
   windows?: HeldWindows;
   /**

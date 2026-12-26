@@ -74,14 +74,14 @@ import type {
   AmspRecord,
   TextPayload,
 } from "@prismshadow/penguin-core";
-import type { SessionServerEvent } from "@prismshadow/penguin-library-session";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
+import {
+  SESSION_SCHEMA,
+  type SessionServerEvent,
+  type SessionStreamEvent,
+} from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import { SessionsRepo, type SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { SessionManager, FOLLOW_UP_QUEUE_LIMIT } from "../src/session-manager.js";
 import type { RuntimeSession, SessionLoader } from "../src/session-manager.js";
@@ -170,7 +170,6 @@ function brokenTouchRepo(repo: SessionsRepo): SessionsRepo {
 describe("session-manager", () => {
   let db: DatabaseSync;
   let sessions: SessionsRepo;
-  let channels: ChannelHub;
   let sources: SessionSources;
   let recorded: AmspRecord[];
   let recordedCtx: UsageContext[];
@@ -183,7 +182,6 @@ describe("session-manager", () => {
   ): SessionManager =>
     new SessionManager({
       sessions,
-      channels,
       sources,
       loader,
       recorder: {
@@ -199,13 +197,13 @@ describe("session-manager", () => {
 
   const loaderOf = (session: RuntimeSession): SessionLoader => ({ load: async () => session });
 
-  const capture = (sessionId: string): ChannelEvent[] => {
-    const events: ChannelEvent[] = [];
-    channels.get(sessionId).subscribe((e) => events.push(e));
+  const capture = (manager: SessionManager, sessionId: string): SessionStreamEvent[] => {
+    const events: SessionStreamEvent[] = [];
+    manager.subscribeSession(sessionId, (e) => events.push(e));
     return events;
   };
 
-  const serverEvents = (events: ChannelEvent[]): { type: string; [k: string]: unknown }[] =>
+  const serverEvents = (events: SessionStreamEvent[]): { type: string; [k: string]: unknown }[] =>
     events
       .filter((e) => e.event === "server_event")
       .map((e) => JSON.parse(e.data) as { type: string });
@@ -214,13 +212,11 @@ describe("session-manager", () => {
     db = openDatabase(":memory:", [SESSION_SCHEMA]);
     sessions = wire(SessionsRepo, { db: db });
     sessions.insert(ROW);
-    channels = new ChannelHub();
     sources = new SessionSources();
     recorded = [];
     recordedCtx = [];
   });
   afterEach(() => {
-    channels.dispose();
     if (db.isOpen) db.close();
   });
 
@@ -233,7 +229,7 @@ describe("session-manager", () => {
   it("startTask: echoes the input ahead of the run's output; when driving ends it returns to idle and pushes task_state", async () => {
     sessions.updateApprovalMode("session-1", "allow-all");
     const manager = makeManager(loaderOf(approvalFakeSession("session-1")));
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     const { sessionId } = await manager.startTask("session-1", [userText("hello")]);
     expect(sessionId).toBe("session-1");
     await waitFor(() => manager.statusOf("session-1") === "idle" && recorded.length >= 3);
@@ -308,14 +304,13 @@ describe("session-manager", () => {
     const recordedErrors: ErrorRecordArgs[] = [];
     const manager = new SessionManager({
       sessions: brokenTouchRepo(sessions),
-      channels,
       sources,
       loader: loaderOf(approvalFakeSession("session-1")),
       recorder: { record: async () => {} },
       errors: { record: (args) => recordedErrors.push(args) },
       log: (line) => logs.push(line),
     });
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     await manager.startTask("session-1", [userText("hello")]);
     // Queue a follow-up while the first run is in flight: its auto-start lives in the same
     // finally, AFTER the stamp — a throw there would stall it forever.
@@ -422,7 +417,7 @@ describe("session-manager", () => {
     expect(noticeCb).not.toBeNull();
 
     // A completion notice lands while idle: the manager takes the queue and starts a task with it.
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     const notice = userText("[background_task_done]\nkind: command\n[/background_task_done]");
     queue.push(notice);
     noticeCb!();
@@ -447,7 +442,7 @@ describe("session-manager", () => {
     const manager = makeManager(loaderOf(fake));
     manager.adopt(sessions.findById("session-1")!, fake);
     expect(forward).not.toBeNull();
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     const child = withOrigin(assistantText("child progress"), "session-child-1");
     forward!(child);
     expect(events.some((e) => e.data.includes("child progress"))).toBe(true);
@@ -554,7 +549,7 @@ describe("session-manager", () => {
     });
     try {
       const manager = makeManager(loaderOf(session as unknown as RuntimeSession));
-      const events = capture("session-1");
+      const events = capture(manager, "session-1");
       await manager.startTask("session-1", [userText("start a dev server")]);
       await waitFor(() => manager.statusOf("session-1") === "idle" && llm.calls === 2, 5000);
       // The task is over, the background process is still alive, and no notice exists yet —
@@ -717,7 +712,7 @@ describe("session-manager", () => {
       },
     };
     const manager = makeManager(loaderOf(fake));
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     await manager.startTask("session-1", [userText("go")]);
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
 
@@ -771,7 +766,7 @@ describe("session-manager", () => {
       return origRun(input, opts);
     };
     const manager = makeManager(loaderOf(fake));
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
 
     const first = await manager.startTask("session-1", [userText("task 1")]);
     expect(first.queued).toBe(false);
@@ -885,7 +880,7 @@ describe("session-manager", () => {
 
   it("always-ask: registers a pending approval and pushes approval_request; continues after the decision", async () => {
     const manager = makeManager(loaderOf(approvalFakeSession("session-1")));
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     await manager.startTask("session-1", [userText("go")]);
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
 
@@ -940,7 +935,7 @@ describe("session-manager", () => {
       client: "org",
     });
     const manager = makeManager(loaderOf(approvalFakeSession("session-org")));
-    const events = capture("session-org");
+    const events = capture(manager, "session-org");
     await manager.startTask("session-org", [userText("go")]);
     // No decision is ever submitted here: the run settles on its own and ends normally.
     await waitFor(() => manager.statusOf("session-org") === "idle");
@@ -964,7 +959,7 @@ describe("session-manager", () => {
     // Same approval mode, same tool — the row carries no organization stamp.
     sessions.updateApprovalMode("session-1", "read-only");
     const manager = makeManager(loaderOf(approvalFakeSession("session-1")));
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     await manager.startTask("session-1", [userText("go")]);
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
     expect(serverEvents(events).filter((e) => e.type === "approval_request")).toHaveLength(1);
@@ -1050,7 +1045,6 @@ describe("session-manager", () => {
     const notified: Array<{ ctx: UsageContext; req: TitleRequest }> = [];
     const manager = new SessionManager({
       sessions,
-      channels,
       sources,
       loader: loaderOf(fake),
       recorder: { record: async () => {} },
@@ -1197,9 +1191,9 @@ describe("session-manager", () => {
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
 
     // No subscribers, no publish while waiting for approval: simulate idle sweeping removing the old channel.
-    channels.sweep(Date.now() + 60 * 60 * 1000);
+    manager.evictSessionStream("session-1");
     // Reconnect: hub.get creates a brand-new channel, and we subscribe to it.
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     manager.decideApproval("session-1", "tc-1", "allow");
     await waitFor(() => manager.statusOf("session-1") === "idle");
 
@@ -1381,7 +1375,6 @@ describe("session-manager", () => {
     const counts: number[] = [];
     const manager = new SessionManager({
       sessions,
-      channels,
       sources,
       loader: loaderOf(fake),
       recorder: { record: async () => undefined },
@@ -1517,7 +1510,6 @@ describe("session-manager", () => {
     const published: SessionServerEvent[] = [];
     const manager = new SessionManager({
       sessions,
-      channels,
       sources,
       loader: loaderOf(approvalFakeSession("session-1")),
       recorder: { record: async () => undefined },
@@ -1656,7 +1648,7 @@ describe("session-manager", () => {
 
   it("compact: sets compacting, output goes to the channel, returns to idle at the end", async () => {
     const manager = makeManager(loaderOf(approvalFakeSession("session-1")));
-    const events = capture("session-1");
+    const events = capture(manager, "session-1");
     await manager.startCompact("session-1");
     await waitFor(() => manager.statusOf("session-1") === "idle" && recorded.length >= 2);
     const states = serverEvents(events).filter((e) => e.type === "task_state");
@@ -1683,7 +1675,6 @@ describe("session-manager", () => {
     });
     const manager = new SessionManager({
       sessions,
-      channels,
       sources,
       loader: loaderOf(plainSession),
       recorder: { record: async () => {} },
@@ -1734,7 +1725,6 @@ describe("session-manager", () => {
     });
     const manager = new SessionManager({
       sessions,
-      channels,
       sources,
       loader: loaderOf(gatedRun),
       recorder: { record: async () => {} },
@@ -1793,7 +1783,6 @@ describe("session-manager", () => {
     });
     const manager = new SessionManager({
       sessions,
-      channels,
       sources,
       loader: loaderOf(delegating),
       recorder: {

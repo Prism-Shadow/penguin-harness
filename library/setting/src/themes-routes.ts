@@ -14,8 +14,6 @@
  * document that runs and loads nothing. Its URL carries the pack's version (`?v=`), so it is
  * cached for good and a replaced pack is a new URL.
  *
- * Every write tells every signed-in tab (`themes_changed`), which reads the list again.
- *
  * The route group is this package's (it drives this package's own ThemeStore); the @Component
  * that builds the store and binds the group into the platform tree stays with the server
  * (`http/routes/themes.ts`) — it reaches the HMR layer's capability handles and the UI
@@ -36,8 +34,8 @@ import type { ThemePackImportResponse, ThemePacksResponse } from "./types.js";
 
 export interface ThemeRouteDeps {
   store: ThemeStore;
-  /** Tells every signed-in tab that the list changed. */
-  announce: () => void;
+  /** Optional hook run after a write (import or removal). */
+  announce?: () => void;
 }
 
 /** Every served file's headers, beside its type. */
@@ -139,14 +137,14 @@ export function themeRoutes(deps: ThemeRouteDeps): Hono<AppEnv> {
       .catch((err: unknown) => {
         throw isThemePackError(err) ? refusal(err) : err;
       });
-    deps.announce();
+    deps.announce?.();
     return c.json({ theme } satisfies ThemePackImportResponse, 201);
   });
 
   app.delete("/:id", async (c) => {
     requireAdmin(c);
     await deps.store.remove(c.req.param("id"));
-    deps.announce();
+    deps.announce?.();
     return c.body(null, 204);
   });
 

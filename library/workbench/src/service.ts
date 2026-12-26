@@ -60,13 +60,7 @@ import {
   type ScopeIds,
 } from "@prismshadow/penguin-library-scope";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Log,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock, Config, Log, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
@@ -93,7 +87,6 @@ import type {
   WorkbenchVersion,
 } from "./workbench.js";
 import {
-  userChannelKey,
   WorkbenchAgentIndex,
   WorkbenchHmr,
   WorkbenchMembers,
@@ -393,7 +386,6 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly config!: Config;
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly members!: WorkbenchMembers;
   @Use() private readonly projects!: WorkbenchProjects;
   @Use() private readonly hmr!: WorkbenchHmr;
@@ -408,6 +400,7 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly scopeIds!: ScopeIds;
 
   private readonly loaded = new Map<string, Loaded>();
+  private readonly eventListeners = new Map<string, Set<(ev: WorkbenchServerEvent) => void>>();
   /** The in-memory page id of each workbench (`projectId/agentId/workbenchId` → `PageSource`). */
   private readonly pageIds = new Map<string, PageSource>();
   private readonly watchers = new Map<string, { close(): void }>();
@@ -1594,7 +1587,8 @@ export class WorkbenchService implements Workbenches {
       pageId = this.reservePageId(k);
       const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
-        channels: this.channels,
+        subscribeSession: (sessionId, listener) =>
+          this.runner.subscribeSession(sessionId, listener),
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
         now: () => this.clock.now().getTime(),
         log: (line) => this.log.line(`[workbench ${folder.id}] ${line}`),
@@ -2011,16 +2005,43 @@ export class WorkbenchService implements Workbenches {
   }
 
   private notify(projectId: string, agentId: string, workbench: WorkbenchInfo): void {
-    this.publish(projectId, { type: "workbench_updated", projectId, agentId, workbench });
+    this.publish(projectId, {
+      type: "workbench_updated",
+      projectId,
+      agentId,
+      workbenchId: workbench.id,
+    });
   }
 
-  /** Users of the Project (owner + members) hear about the change. */
+  /** Subscribes to project-scoped workbench change notifications. */
+  subscribeEvents(projectId: string, listener: (ev: WorkbenchServerEvent) => void): () => void {
+    let set = this.eventListeners.get(projectId);
+    if (set === undefined) {
+      set = new Set();
+      this.eventListeners.set(projectId, set);
+    }
+    set.add(listener);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      const cur = this.eventListeners.get(projectId);
+      if (cur === undefined) return;
+      cur.delete(listener);
+      if (cur.size === 0) this.eventListeners.delete(projectId);
+    };
+  }
+
+  /** Subscribers of the Project hear about the change. */
   private publish(projectId: string, event: WorkbenchServerEvent): void {
-    const users = new Set(this.members.list(projectId).map((m) => m.userId));
-    const owner = this.projects.findById(projectId)?.ownerUserId;
-    if (owner) users.add(owner);
-    for (const userId of users) {
-      this.channels.peek(userChannelKey(userId))?.publish(event, "server_event");
+    const set = this.eventListeners.get(projectId);
+    if (set === undefined || set.size === 0) return;
+    for (const listener of [...set]) {
+      try {
+        listener(event);
+      } catch {
+        // Isolate subscriber errors.
+      }
     }
   }
 

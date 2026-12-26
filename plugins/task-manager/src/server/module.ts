@@ -23,13 +23,12 @@ import { Bind, Interface, Module, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
 import type { Hono } from "hono";
 import {
-  userChannelKey,
   type Access,
   type AgentLifecycle,
   type AppEnv,
-  type Channels,
   type Clock,
   type Log,
+  type ProjectEvents,
   type SessionIndex,
   type SessionServiceIface,
   type Sessions,
@@ -76,7 +75,7 @@ export class TaskManagerModule {
   @Use() private readonly sessions!: Sessions;
   @Use() private readonly sessionService!: SessionServiceIface;
   @Use() private readonly sessionsRepo!: SessionIndex;
-  @Use() private readonly channels!: Channels;
+  @Use() private readonly projectEvents!: ProjectEvents;
   @Use() private readonly agents!: AgentLifecycle;
   @Use() private readonly access!: Access;
   @Use() private readonly usageStore!: UsageStore;
@@ -93,7 +92,7 @@ export class TaskManagerModule {
     const sessions = this.sessions;
     const sessionService = this.sessionService;
     const sessionsRepo = this.sessionsRepo;
-    const channels = this.channels;
+    const projectEvents = this.projectEvents;
     const agents = this.agents;
     const access = this.access;
     const usageStore = this.usageStore;
@@ -247,7 +246,7 @@ export class TaskManagerModule {
         }
         const at = clock.now().toISOString();
         sessionsRepo.setListing([sessionId], "archived", at);
-        channels.get(userChannelKey(userId)).publish({
+        projectEvents.notifyProjectUsers(row.projectId, {
           type: "session_archived",
           sessionId: row.sessionId,
           projectId: row.projectId,

@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PluginItem, PluginModuleStatus } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
+import { moduleEventServer } from "../src/lib/plugin-modules";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import {
@@ -119,7 +120,7 @@ describe("an Agent plugin's server module", () => {
     });
   });
 
-  it("reads the Agent again when the server says a module changed", async () => {
+  it("reads the Agent again when the server says a module changed or after reconnect resync_required", async () => {
     const { server } = await openAgentPlugins({
       role: "member",
       admin: false,
@@ -127,8 +128,28 @@ describe("an Agent plugin's server module", () => {
       modules: [status({ request: waiting })],
     });
     await waitFor(() => rowText().includes(words.mark.awaiting));
-    server.setModules([status({ state: "running", listed: true })]);
-    await run(() => publishUserEvent({ type: "plugin_modules_changed" }));
+
+    // A running module with one dropped contribution is not marked failed.
+    server.setModules([status({ state: "running", listed: true, reason: "nowhere.slot" })]);
+    await run(() => publishUserEvent({ type: "contributions_changed" }));
     await waitFor(() => !rowText().includes(words.mark.awaiting));
+    expect(rowText()).not.toContain(words.mark.failed);
+
+    // Whole plugin excluded while disconnected: reconnect emits resync_required instead of replaying contributions_changed.
+    server.setModules([
+      status({ state: "unsatisfied", listed: true, reason: "penguin::server::Nope" }),
+    ]);
+    await run(() => publishUserEvent({ type: "resync_required" }));
+    await waitFor(() => rowText().includes(words.mark.failed));
+
+    expect(moduleEventServer({ type: "resync_required" })).toBeNull();
+    expect(
+      moduleEventServer({
+        type: "machine_event",
+        machineId: "gpu-box",
+        event: { type: "resync_required" },
+      }),
+    ).toBe("gpu-box");
+    expect(moduleEventServer({ type: "hello" })).toBeUndefined();
   });
 });

@@ -27,7 +27,7 @@ import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
 import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
-import { publishUserEvent } from "../src/lib/amsp/user-events";
+import { refreshThemePacks } from "../src/lib/account-sync/theme-packs";
 import { ThemeProvider, useTheme } from "../src/state/theme";
 import { mount, run, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
@@ -88,7 +88,7 @@ let listed: ThemePackDto[] = [];
 const serverChanged = (next: ThemePackDto[]) =>
   run(() => {
     listed = next;
-    publishUserEvent({ type: "themes_changed" });
+    void refreshThemePacks();
   });
 
 function store(entries: Record<string, string>) {

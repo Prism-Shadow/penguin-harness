@@ -30,7 +30,7 @@ import type {
   ModelsResponse,
   ProjectCreateResponse,
 } from "../src/api/types.js";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { FLOW_TTL_MS } from "../src/services/model-oauth-service.js";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import type { FetchFake } from "./fixtures/fetch.js";
@@ -132,8 +132,8 @@ describe("model-oauth routes", () => {
 
     // A subscribed tab of this Project must be told the credentials changed.
     t.deps.sessionsRepo.insert(sessionRow("td-live", { projectId, workspace: t.root }));
-    const events: ChannelEvent[] = [];
-    t.deps.channels.get("td-live").subscribe((e) => events.push(e));
+    const events: SessionStreamEvent[] = [];
+    t.deps.manager.subscribeSession("td-live", (e) => events.push(e));
 
     const cb = await owner.get(
       `${base()}/callback?flow=${encodeURIComponent(started.flowId)}&code=auth-code-1`,

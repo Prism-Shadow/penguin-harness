@@ -28,6 +28,13 @@ export interface UserChannelEvent {
   readonly event?: { readonly type: string };
 }
 
+/** Handlers for a plugin's own SSE / API-socket event stream (`openEventStream`). */
+export interface EventStreamHandlers {
+  onEvent(event: unknown): void;
+  onOpen?(): void;
+  onError?(closed: boolean): void;
+}
+
 /** The dock a panel's tab lands in. */
 export type DockPosition = "right" | "bottom";
 
@@ -134,6 +141,8 @@ export interface WebHost {
   useFormatMoney(): (usd: number) => string;
   /** Calls `listener` with every event on this server's user channel (`/api/events`) until the returned function is called. */
   subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void;
+  /** Opens a plugin's own SSE stream over the Web App's API socket; returns a close handle. */
+  openEventStream(path: string, handlers: EventStreamHandlers): () => void;
   /**
    * Downloads one file through the app's one downloader, listed in its download panel. Call it
    * from the click itself (the save dialog needs the gesture). Resolves to the download's id once
@@ -265,6 +274,10 @@ export function useFormatMoney(): (usd: number) => string {
 
 export function subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void {
   return need("subscribeUserEvents")(listener);
+}
+
+export function openEventStream(path: string, handlers: EventStreamHandlers): () => void {
+  return need("openEventStream")(path, handlers);
 }
 
 export function startDownload(request: DownloadRequest): Promise<string | null> {

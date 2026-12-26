@@ -28,7 +28,6 @@ import type {
   BuiltinBrowserStatus,
 } from "../../src/api/types.js";
 import { hashPassword } from "@prismshadow/penguin-library-auth/password";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import { adoptSession, fakeSession, uniqueSessionId } from "../fixtures/session.js";
 import {
@@ -42,7 +41,7 @@ import {
   waitFor,
 } from "../helpers.js";
 import type { TestApp } from "../helpers.js";
-import { browserPlugin, FakeShell, tab } from "./plugin.js";
+import { browserPlugin, FakeShell, subscribeBrowserEvents, tab } from "./plugin.js";
 
 let t: TestApp | null = null;
 afterEach(async () => {
@@ -129,33 +128,39 @@ describe("the desktop", () => {
     const shell = new FakeShell();
     t = await createTestApp({ plugins: browserPlugin(shell.port) });
     const events: BuiltinBrowserServerEvent[] = [];
-    t.deps.channels
-      .get(userChannelKey("admin"))
-      .subscribe((evt) => events.push(JSON.parse(evt.data) as BuiltinBrowserServerEvent));
-    const admin = apiClient(t.app, desktopLoginCookie(t));
-
-    expect(
-      await json<BrowserBackendResponse>(await admin.get("/api/builtin-browser/backend")),
-    ).toEqual({ backend: "builtin", choices: ["builtin", "chrome"] });
-    const switched = await admin.put("/api/builtin-browser/backend", { backend: "chrome" });
-    expect(await json<BrowserBackendResponse>(switched)).toEqual({
-      backend: "chrome",
-      choices: ["builtin", "chrome"],
-    });
-    expect(events).toContainEqual({ type: "builtin_browser_backend", backend: "chrome" });
-    // No fallback: Chrome is not paired, and the built-in browser is not used instead.
-    const status = await json<BuiltinBrowserStatus>(await admin.get("/api/builtin-browser/status"));
-    expect(status).toMatchObject({
-      backend: "chrome",
-      available: false,
-      reason: "extension_not_paired",
-    });
-    expect((await admin.post("/api/builtin-browser/tabs", {})).status).toBe(503);
-    // Back to built-in: the shell answers again.
-    await admin.put("/api/builtin-browser/backend", { backend: "builtin" });
-    expect(
-      await json<BuiltinBrowserStatus>(await admin.get("/api/builtin-browser/status")),
-    ).toMatchObject({ backend: "builtin", available: true });
+    const cookie = desktopLoginCookie(t);
+    const stopEvents = await subscribeBrowserEvents(t.app, cookie, events);
+    const admin = apiClient(t.app, cookie);
+    try {
+      expect(
+        await json<BrowserBackendResponse>(await admin.get("/api/builtin-browser/backend")),
+      ).toEqual({ backend: "builtin", choices: ["builtin", "chrome"] });
+      const switched = await admin.put("/api/builtin-browser/backend", { backend: "chrome" });
+      expect(await json<BrowserBackendResponse>(switched)).toEqual({
+        backend: "chrome",
+        choices: ["builtin", "chrome"],
+      });
+      await waitFor(() =>
+        events.some((e) => e.type === "builtin_browser_backend" && e.backend === "chrome"),
+      );
+      // No fallback: Chrome is not paired, and the built-in browser is not used instead.
+      const status = await json<BuiltinBrowserStatus>(
+        await admin.get("/api/builtin-browser/status"),
+      );
+      expect(status).toMatchObject({
+        backend: "chrome",
+        available: false,
+        reason: "extension_not_paired",
+      });
+      expect((await admin.post("/api/builtin-browser/tabs", {})).status).toBe(503);
+      // Back to built-in: the shell answers again.
+      await admin.put("/api/builtin-browser/backend", { backend: "builtin" });
+      expect(
+        await json<BuiltinBrowserStatus>(await admin.get("/api/builtin-browser/status")),
+      ).toMatchObject({ backend: "builtin", available: true });
+    } finally {
+      stopEvents();
+    }
   });
 
   it("never lets a member drive the built-in browser", async () => {

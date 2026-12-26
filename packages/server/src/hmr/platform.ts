@@ -78,12 +78,12 @@ import { declined, seamHttp } from "./hono-seam.js";
 import {
   PENGUIN_FAMILY,
   RESOURCE_IFACES_RESOURCE_ID,
-  HMR_CHANNELS_RESOURCE_ID,
+  HMR_HOST_EVENTS_RESOURCE_ID,
   HMR_TEST_PLUGINS_RESOURCE_ID,
   claimHmrCapabilities,
   Log,
 } from "./capabilities.js";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { HostEvents } from "../http/host-events.js";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
 import {
   type LoadedPlugin,
@@ -1024,12 +1024,6 @@ async function createInner(
   // A pty on a machine, served through this server's own stream (machines/terminal-relay.ts).
   // A bare kernel reaches no machines and serves only its own ptys.
   const remote = tryApi<RemoteTerminals>("TerminalRelay", "TerminalRelay");
-  // The runtime's one mid-request need of the CURRENT App is a hook installed over a
-  // claimed capability — overwrite-only across swaps, so a dead generation's hook is
-  // replaced and never removed: "is this session busy" for the channel sweep.
-  if (caps !== null && manager !== null) {
-    caps.channels.setActivityProbe((key) => manager.statusOf(key) !== "idle");
-  }
   // PARK — the App's resource inventory, split by fate:
   //
   // DELIVERED (survives the swap; the successor adopts it at load):
@@ -1230,10 +1224,9 @@ export const platformImpl = {
      * App is the one answering, so the re-read sees it.
      */
     const announceContributions = (): void => {
-      const changed: ServerEvent = { type: "contributions_changed" };
       ctx.resources
-        .claim<ChannelHub | undefined>(HMR_CHANNELS_RESOURCE_ID)
-        ?.broadcast("user:", changed, "server_event");
+        .claim<HostEvents | undefined>(HMR_HOST_EVENTS_RESOURCE_ID)
+        ?.emit({ type: "contributions_changed" });
     };
     let closed = false;
     /** True while a re-assembly holds the inner instance mid-swap. */

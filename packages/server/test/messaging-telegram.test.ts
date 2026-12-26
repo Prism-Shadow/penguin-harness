@@ -1179,7 +1179,7 @@ describe("telegram binding routes and connector loop", () => {
     // The bridge subscribed to this channel before this listener did, so a message seen here
     // is one it has already handled — and the run's `running` edge came before it.
     let seen = 0;
-    const off = t.deps.channels.get(SID2).subscribe((evt) => {
+    const off = t.deps.manager.subscribeSession(SID2, (evt) => {
       const msg = JSON.parse(evt.data) as { type?: string; payload?: { role?: string } };
       if (msg.type === "model_msg" && msg.payload?.role === "assistant") seen += 1;
     });

@@ -115,11 +115,10 @@ describe("Workbench Skill checker", { timeout: 30000 }, () => {
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
     const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
     await waitFor(() => stderr.includes("Following"), 10000);
-    const channel = t.deps.channels.get(sessionId);
-    channel.publish(taskBegin());
-    channel.publish({ ...taskEnd(), origin: ["session-child"] });
-    channel.publish(userText("still running"));
-    channel.publish(taskEnd());
+    t.deps.manager.publishSessionEvent(sessionId, taskBegin());
+    t.deps.manager.publishSessionEvent(sessionId, { ...taskEnd(), origin: ["session-child"] });
+    t.deps.manager.publishSessionEvent(sessionId, userText("still running"));
+    t.deps.manager.publishSessionEvent(sessionId, taskEnd());
     expect(await exited).toBe(0);
     const records = stdout
       .trim()

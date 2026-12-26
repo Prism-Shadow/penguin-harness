@@ -50,7 +50,7 @@ it("a subscriber that stopped reading is cut off once its socket goes idle, and 
   });
   const sessionId = uniqueSessionId();
   t.deps.sessionsRepo.insert(sessionRow(sessionId, { projectId: "wire-default_project" }));
-  const channel = t.deps.channels.get(sessionId);
+  const manager = t.deps.manager;
   const accepted = new Promise<net.Socket>((resolve) => server.once("connection", resolve));
   const res = await new Promise<http.IncomingMessage>((resolve, reject) => {
     const headers = { host: `localhost:${port}`, cookie };
@@ -69,19 +69,19 @@ it("a subscriber that stopped reading is cut off once its socket goes idle, and 
   });
   res.on("error", () => undefined);
   const socket = await accepted;
-  await waitFor(() => channel.subscriberCount === 1);
+  await waitFor(() => manager.streamSubscriberCount(sessionId) === 1);
 
   // The peer stops reading; events keep coming until the buffers are full and a write sticks.
   res.socket.pause();
   const body = "x".repeat(64 * 1024);
   const deadline = Date.now() + 3000;
   while (!socket.destroyed && Date.now() < deadline) {
-    channel.publish(userText(body));
-    channel.publish(userText(body));
+    manager.publishSessionEvent(sessionId, userText(body));
+    manager.publishSessionEvent(sessionId, userText(body));
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   expect(socket.destroyed).toBe(true);
-  await waitFor(() => channel.subscriberCount === 0);
+  await waitFor(() => manager.streamSubscriberCount(sessionId) === 0);
 
   res.socket.resume();
   res.resume();

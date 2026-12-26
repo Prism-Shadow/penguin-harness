@@ -289,8 +289,10 @@ function assembleBalance(
   const deps: ModelsRouteDeps = {
     ...(opts.penguinGoOrigin !== undefined ? { penguinGoOrigin: opts.penguinGoOrigin } : {}),
     machines: { syncConfigEverywhere: async () => {} },
-    channels: new FakeChannels(),
-    manager: { invalidateProjectRuntimes: () => {} },
+    manager: {
+      invalidateProjectRuntimes: () => {},
+      publishSessionEventIfActive: () => {},
+    },
     projectConfigService: config.store,
     access: opts.access ?? new RecordingAccess(),
     sessionsRepo: fakeSessions([]),

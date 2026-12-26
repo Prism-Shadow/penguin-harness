@@ -7,11 +7,9 @@
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { HmrHost } from "@prismshadow/penguin-hmr";
-import type { SessionStatus } from "@prismshadow/penguin-library-session";
+import type { SessionStatus, SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import type { IfaceTable, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { PageSource } from "@prismshadow/amsp/records";
-import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type { WorkbenchInfo } from "./workbench.js";
 
 /**
  * The platform's own interface table (`packages/server`'s `ifaces.json`), injected per
@@ -120,6 +118,11 @@ export abstract class WorkbenchTaskRunner {
     input: AmspRecord[],
     opts?: { queueIfBusy?: boolean; driver?: string },
   ): Promise<{ sessionId: string; queued: boolean }>;
+  /** Subscribes to live events of a Session (`Sessions.subscribeSession`). */
+  abstract subscribeSession(
+    sessionId: string,
+    listener: (evt: SessionStreamEvent) => void,
+  ): () => void;
 }
 
 /**
@@ -141,20 +144,6 @@ export abstract class WorkbenchSessionCreator {
   }): Promise<{ sessionId: string }>;
 }
 
-/** One live channel of the hub, as far as the service's announcements read it (the server's `ChannelApi` satisfies this structurally). */
-@Interface()
-export abstract class WorkbenchChannel {
-  /** Publishes one record to the channel's subscribers. */
-  abstract publish(data: unknown, event?: string): ChannelEvent;
-}
-
-/** The channel hub, as far as the service reads it: one user's live channel, by user id (the server composes it over its own hub). */
-@Interface()
-export abstract class WorkbenchChannels {
-  /** The channel without opening one; undefined when nobody holds it. */
-  abstract peek(key: string): WorkbenchChannel | undefined;
-}
-
 // ---------------------------------------------------------------------------
 // Vocabulary shared with the server, declared here as data
 // ---------------------------------------------------------------------------
@@ -163,20 +152,12 @@ export abstract class WorkbenchChannels {
 export const DEFAULT_PREFERRED_ENGINE = "agent-state-gix";
 
 /** The records a workbench subscription follows: AMSP records, nothing shaped like a server event. */
-export function isAmspRecord(evt: ChannelEvent): boolean {
+export function isAmspRecord(evt: SessionStreamEvent): boolean {
   return evt.event === undefined;
 }
 
-/** The per-user channel key: the server composes its channel keys as `user:<id>` (its userChannelKey). */
-export function userChannelKey(userId: string): string {
-  return `user:${userId}`;
-}
-
 /**
- * The server events the workbench service publishes into the Project's members' streams.
- * The server's `ServerEvent` union carries these three members among the rest of the app's;
- * this is the workbench-shaped slice of it, typed locally so the service needs no import
- * from the Project's package.
+ * Project-scoped workbench change notifications served on `GET /api/projects/:projectId/app-center/events`.
  */
 export type WorkbenchServerEvent =
   /** A load of a workbench's files has started (the watcher saw an edit, or a list or reload asked for it). */
@@ -185,6 +166,6 @@ export type WorkbenchServerEvent =
    * A workbench of the Agent was (re)loaded — its folder changed, a reload was requested, or
    * a version was restored — or switched on or off, by its own switch or the Agent's.
    */
-  | { type: "workbench_updated"; projectId: string; agentId: string; workbench: WorkbenchInfo }
+  | { type: "workbench_updated"; projectId: string; agentId: string; workbenchId: string }
   /** A workbench's folder is gone — removed from the Web App or deleted on disk. */
   | { type: "workbench_removed"; projectId: string; agentId: string; workbenchId: string };

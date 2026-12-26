@@ -14,8 +14,6 @@
  * public route/SSE reference for this contract — keep it in sync when changing DTOs.
  */
 import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
-import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
 
 // The machines domain's vocabulary moved to the machines package
 // (@prismshadow/penguin-library-machine/contract, machines restack S16); these re-exports keep
@@ -178,7 +176,6 @@ import type {
   ModelThinkingDto,
   CredentialInfo,
   CredentialsUpdatedEvent,
-  ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model";
 import type {
   ContextToolShare,
@@ -615,33 +612,19 @@ type HostServerEvent =
   /** The served web assets were hot-swapped by a platform upgrade: clients reload to pick them up. */
   | { type: "web_updated"; rev: string }
   /**
-   * The server's imported theme packs changed (one was imported, replaced or removed): every
-   * signed-in tab re-reads `GET /api/themes`. No payload; on the user channel of everyone online.
-   */
-  | { type: "themes_changed" }
-  /**
    * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
    * `GET /api/contributions` answers may have changed — the plugin server modules it lists in
    * `modules` among it, which decide whether a plugin's web half is drawn. Every signed-in tab
-   * re-reads it. Published once the new App answers. No payload; on the user channel of
-   * everyone online.
+   * re-reads it. Published once the new App answers. No payload.
    */
   | { type: "contributions_changed" };
-
-// Keep the historical public alias, including workbench notifications.
-type ScheduleServerEvent = ScheduleNotification | WorkbenchServerEvent;
 
 // Only the API boundary knows every domain carried by the stream.
 type ServerEvent =
   | StreamControlEvent
   | HostServerEvent
   | SessionServerEvent
-  | ScheduleServerEvent
   | CredentialsUpdatedEvent
-  | ToolBindingsChangedEvent
-  | PluginModulesChangedEvent
-  | CompanyServerEvent
-  | BuiltinBrowserServerEvent
   | MachineServerEvent;
 type MachineServerEvent = MachinesChangedEvent | MachineRelayEvent<ServerEvent>;
 export type MachineEvent = MachineEventEnvelope<ServerEvent>;
@@ -753,7 +736,6 @@ export type {
   AgentApiSettings,
   AgentApiUpdateRequest,
   ModelRefDto,
-  ScheduleServerEvent,
   ServerEvent,
   CommandPolicyDto,
   GoalServerEvent,

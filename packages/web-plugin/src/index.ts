@@ -23,6 +23,7 @@ export {
   isOpenPageDrag,
   isTabShown,
   navigate,
+  openEventStream,
   openPanel,
   requestSettings,
   retryDownload,
@@ -44,6 +45,7 @@ export type {
   DownloadRequest,
   DownloadState,
   DownloadView,
+  EventStreamHandlers,
   FailureContext,
   Tone,
   UserChannelEvent,
@@ -66,5 +68,4 @@ export type {
   SettingsPageProps,
   SettingsSectionCode,
   SettingsSectionData,
-  UserEventHandler,
 } from "./slots";

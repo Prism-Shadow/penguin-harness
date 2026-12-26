@@ -145,7 +145,7 @@ describe("a machine's Session stream", () => {
       expect(ws.framesOf(1)[0]).toMatchObject({ status: 200, stream: true });
 
       const record = { role: "assistant", payload: { type: "text", text: "live" } };
-      machine.deps.channels.get(SID).publish(record);
+      machine.deps.manager.publishSessionEvent(SID, record);
       await waitFor(() => ws.framesOf(1).some((f) => f.event === "message"), 5000);
       const live = ws.framesOf(1).find((f) => f.event === "message")!;
       expect(JSON.parse(live.data as string)).toEqual(record);

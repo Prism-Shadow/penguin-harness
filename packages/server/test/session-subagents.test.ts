@@ -277,7 +277,7 @@ describe("session subagent routes and liveness", () => {
 
   it("republishes task_state with the live subagents listing on every child state ping", async () => {
     const events: ServerEvent[] = [];
-    t.deps.channels.get(SID).subscribe((evt) => {
+    t.deps.manager.subscribeSession(SID, (evt) => {
       if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
     });
     expect(stateListeners).toHaveLength(1);
@@ -372,7 +372,7 @@ describe("session subagent routes and liveness", () => {
     // 3. Subscribe to the child's channel and verify origin-stripped live messages, liveFragments, and approvals.
     const childServerEvents: ServerEvent[] = [];
     const childRecords: AmspRecord[] = [];
-    t.deps.channels.get(childId).subscribe((evt) => {
+    t.deps.manager.subscribeSession(childId, (evt) => {
       if (evt.event === "server_event") {
         childServerEvents.push(JSON.parse(evt.data) as ServerEvent);
       } else {
