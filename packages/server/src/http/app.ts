@@ -230,12 +230,11 @@ export class HttpModule {
         try {
           const projectId =
             probe !== undefined ? attributedProjectId(c, { access: probe }) : undefined;
-          const recorded = sink.record({
+          sink.record({
             source: "http",
             err,
             ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-          }) as unknown;
-          if (recorded instanceof Promise) void recorded.catch(() => {});
+          });
         } catch {
           // The failure is the sink's own; the response below stands.
         }
@@ -264,10 +263,6 @@ export class HttpModule {
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
     let capped: { size: number; mw: MiddlewareHandler } | null = null;
     app.use("/api/*", (c, next) => {
-      // The liveness probe carries no body and must answer even while the settings store is
-      // broken — deriving the cap reads it, so the probe skips the cap entirely (full
-      // settings-independence also requires an updated runtime shell in src/app.ts).
-      if (c.req.method === "GET" && c.req.path === "/api/health") return next();
       // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
       const size = isAgentImport(c.req.method, c.req.path)
         ? MAX_PACKAGE_BYTES

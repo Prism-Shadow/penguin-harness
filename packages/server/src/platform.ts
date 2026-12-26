@@ -277,7 +277,6 @@ import { OrgCache } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
-import { HealthRoutes } from "./http/routes/health.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
 
@@ -615,13 +614,13 @@ export class CompanyModule {}
 
 /**
  * The HTTP core: the assembled request surface, and the platform routes that live closest
- * to it — the hot-update push, the public health answer, the boot-identity handshake, the
- * version report. It requires nothing of the business groups: the auth it gates with is the
- * Authenticator contract, and its error handling's sink and access probe arrive as
- * contributions (HttpModule.errorSink, HttpModule.accessProbe).
+ * to it — the hot-update push, the boot-identity handshake, and the version report. It
+ * requires nothing of the business groups: the auth it gates with is the Authenticator
+ * contract, and its error handling's sink and access probe arrive as contributions
+ * (HttpModule.errorSink, HttpModule.accessProbe).
  */
 @Module({
-  children: [HttpModule, HmrRoutes, HealthRoutes, HandshakeRoutes, VersionRoutes],
+  children: [HttpModule, HmrRoutes, HandshakeRoutes, VersionRoutes],
   exports: [Http],
 })
 export class HttpCoreModule {}

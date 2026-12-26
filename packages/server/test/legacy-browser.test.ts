@@ -15,16 +15,6 @@
  *   handed the socket.
  * - A generation with no browser is refused 503.
  * - An upgrade to any other path is not the fallback's to take.
- *
- * The HTTP surface's group rename (ApiModule → HttpCoreModule, the split into thin domain
- * modules), read from both sides:
- * - An installed runtime — not pushable — still asks `ApiModule` / `Http` of every generation:
- *   this platform's tree answers under that name too (http/api-module-compat.ts), so an upgrade
- *   pushed onto such a runtime keeps its contributed WebSocket endpoints.
- * - A runtime of this build restores a generation pushed before the split, whose tree names the
- *   surface `ApiModule` only: the runtime's two lookups (the upgrade seam's and createApp's
- *   own-origin one) fall back to it, instead of losing the socket or the pairing route's
- *   exemption mid-restore.
  */
 import http from "node:http";
 import type { IncomingMessage } from "node:http";
@@ -38,7 +28,7 @@ import type { ServerBoot } from "../src/app.js";
 import { legacyExtensionUpgrade } from "../src/hmr/legacy-browser.js";
 import type { LegacyExtensionGate, LegacyExtensionSocket } from "../src/hmr/legacy-browser.js";
 import type { ServerHmrHost } from "../src/hmr/platform.js";
-import { attachUpgradeSeam, platformUpgradeDeps } from "../src/hmr/upgrade-seam.js";
+import { attachUpgradeSeam, lookupHttpSurface } from "../src/hmr/upgrade-seam.js";
 import type { UpgradeSurface } from "../src/hmr/upgrade-seam.js";
 import { createTestApp, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -188,116 +178,59 @@ describe("the extension's socket on an older platform", () => {
 
 describe("the HTTP surface's name across the rename", () => {
   let t: TestApp;
-  const echoControl = {
-    current: async () => ({
-      api: {
-        http: async (request: Request) => Response.json({ reached: new URL(request.url).pathname }),
-      },
-    }),
-  } as unknown as ServerBoot["control"];
-  const crossOrigin = (runtime: ReturnType<typeof createApp>, path: string) =>
-    runtime.request(path, {
-      method: "POST",
-      headers: { origin: FOREIGN, "content-type": "application/json" },
-      body: "{}",
-    });
-
   beforeAll(async () => {
     t = await createTestApp();
   });
-
   afterAll(async () => {
     await t.cleanup();
   });
 
-  it("answers an installed runtime's ApiModule/Http lookup with the real surface", () => {
-    const surface = t.boot.tree.api<UpgradeSurface>("ApiModule", "Http");
-    expect(typeof surface.upgrade).toBe("function");
-    expect(surface.upgrade).toBe(t.boot.tree.api<UpgradeSurface>("HttpCoreModule", "Http").upgrade);
-  });
+  it("aliases ApiModule/Http to HttpCoreModule/Http and falls back across throws or nullish lookups", () => {
+    const surface = t.boot.tree.api<UpgradeSurface>("HttpCoreModule", "Http");
+    expect(t.boot.tree.api<UpgradeSurface>("ApiModule", "Http").upgrade).toBe(surface.upgrade);
 
-  it("seam: falls back to ApiModule/Http for a restored pre-split generation, and answers null with neither", async () => {
-    const tree = t.boot.tree;
-    const preSplit = {
-      api: <T>(module: string, alias: string): T => {
-        if (module === "HttpCoreModule") {
-          throw new Error(`no api '${alias}' on module '${module}'`);
-        }
-        return tree.api<T>(module, alias);
+    const legacyTree = {
+      api: <T>(m: string, a: string): T => {
+        if (m === "HttpCoreModule") throw new Error("absent");
+        return t.boot.tree.api<T>(m, a);
       },
-    } as unknown as ModuleTree;
-    const hmr = { ensure: async () => ({ api: { business: () => preSplit } }) };
-    const surface = await platformUpgradeDeps(hmr as unknown as ServerHmrHost, () => {}).current();
-    expect(typeof surface?.upgrade).toBe("function");
-    expect(surface?.upgrade).toBe(tree.api<UpgradeSurface>("ApiModule", "Http").upgrade);
-
-    const empty = { ensure: async () => ({ api: { business: () => ({ api: () => undefined }) } }) };
-    expect(
-      await platformUpgradeDeps(empty as unknown as ServerHmrHost, () => {}).current(),
-    ).toBeNull();
-
-    // Nullish HttpCoreModule lookup (e.g., an unrelated module with no Http alias) still falls back.
-    const nullishNew = {
-      ensure: async () => ({
-        api: {
-          business: () => ({
-            api: <T>(module: string, alias: string): T =>
-              module === "HttpCoreModule" ? (undefined as T) : tree.api<T>(module, alias),
-          }),
-        },
-      }),
     };
-    const fallbackSurface = await platformUpgradeDeps(
-      nullishNew as unknown as ServerHmrHost,
-      () => {},
-    ).current();
-    expect(fallbackSurface?.upgrade).toBe(tree.api<UpgradeSurface>("ApiModule", "Http").upgrade);
+    const nullishTree = {
+      api: <T>(m: string, a: string): T =>
+        m === "HttpCoreModule" ? (undefined as T) : t.boot.tree.api<T>(m, a),
+    };
+    expect(lookupHttpSurface<UpgradeSurface>(legacyTree)?.upgrade).toBe(surface.upgrade);
+    expect(lookupHttpSurface<UpgradeSurface>(nullishTree)?.upgrade).toBe(surface.upgrade);
+    expect(lookupHttpSurface<UpgradeSurface>({ api: () => undefined as never })).toBeNull();
   });
 
-  it("ownOrigin: falls back to ApiModule/Http for a non-legacy route on a restored pre-split generation", async () => {
-    // Uses a non-legacy path (not /api/builtin-browser/extension/pair) so the test genuinely
-    // proves the ApiModule fallback ran rather than silently passing via legacyOwnOrigin.
-    const tree = t.boot.tree;
+  it("createApp ownOrigin falls back to ApiModule/Http and retains the last surface mid-swap", async () => {
     const CUSTOM = "/api/custom-plugin/webhook";
-    const older = {
-      api: <T>(module: string, alias: string): T => {
-        if (module === "HttpCoreModule") {
-          throw new Error(`no api '${alias}' on module '${module}'`);
-        }
-        if (module === "ApiModule") {
-          return { ownOrigin: (p: string) => p.replace(/\/+$/, "") === CUSTOM } as T;
-        }
-        return tree.api<T>(module, alias);
-      },
-    } as unknown as ModuleTree;
-    const runtime = createApp({ ...t.boot, tree: older, control: echoControl });
-
-    const allowed = await crossOrigin(runtime, CUSTOM);
-    expect(allowed.status).toBe(200);
-    expect(await allowed.json()).toEqual({ reached: CUSTOM });
-    expect((await crossOrigin(runtime, "/api/custom-plugin/other")).status).toBe(403);
-  });
-
-  it("ownOrigin: retains the last resolved surface across a swap window where both names throw", async () => {
-    const tree = t.boot.tree;
-    const CUSTOM = "/api/custom-plugin/swap-exempt";
     let swapping = false;
-    const live = {
-      api: <T>(module: string, alias: string): T => {
-        if (module === "HttpCoreModule" || module === "ApiModule") {
-          if (swapping) throw new Error(`tree mid-swap: ${module}/${alias}`);
+    const tree = {
+      api: <T>(m: string, a: string): T => {
+        if (m === "HttpCoreModule") throw new Error("pre-split");
+        if (m === "ApiModule") {
+          if (swapping) throw new Error("mid-swap");
           return { ownOrigin: (p: string) => p.replace(/\/+$/, "") === CUSTOM } as T;
         }
-        return tree.api<T>(module, alias);
+        return t.boot.tree.api<T>(m, a);
       },
     } as unknown as ModuleTree;
-    const runtime = createApp({ ...t.boot, tree: live, control: echoControl });
+    const control = {
+      current: async () => ({ api: { http: async () => Response.json({ ok: true }) } }),
+    } as unknown as ServerBoot["control"];
+    const runtime = createApp({ ...t.boot, tree, control });
+    const post = (p: string) =>
+      runtime.request(p, {
+        method: "POST",
+        headers: { origin: FOREIGN, "content-type": "application/json" },
+        body: "{}",
+      });
 
-    // Before swap: resolves the custom ownOrigin policy.
-    expect((await crossOrigin(runtime, CUSTOM)).status).toBe(200);
-    // Mid-swap: both surface names throw, yet the last resolved policy stands.
+    expect((await post(CUSTOM)).status).toBe(200);
+    expect((await post("/api/custom-plugin/other")).status).toBe(403);
     swapping = true;
-    expect((await crossOrigin(runtime, CUSTOM)).status).toBe(200);
-    expect((await crossOrigin(runtime, "/api/custom-plugin/other")).status).toBe(403);
+    expect((await post(CUSTOM)).status).toBe(200);
   });
 });

@@ -68,6 +68,19 @@ function refuse(socket: Duplex, status: number, text: string): void {
   socket.destroy();
 }
 
+/** Resolves the HTTP surface across the ApiModule -> HttpCoreModule rename, returning null if neither exists. */
+export function lookupHttpSurface<T>(tree: { api<U>(module: string, alias: string): U }): T | null {
+  for (const mod of ["HttpCoreModule", "ApiModule"] as const) {
+    try {
+      const surface = tree.api<T | undefined>(mod, "Http");
+      if (surface != null) return surface;
+    } catch {
+      // Module absent on this generation; try the other name.
+    }
+  }
+  return null;
+}
+
 /**
  * The seam as the runtime wires it on each listener (index.ts): the generation current per
  * upgrade — the platform shell's tree, so a re-assembly or a push is followed — its HTTP
@@ -82,23 +95,7 @@ export function platformUpgradeDeps(
     current: async () => {
       const platform = await hmr.ensure();
       const tree = typeof platform.api.business === "function" ? platform.api.business() : null;
-      if (tree === null) return null;
-      // The HTTP surface's group was renamed (ApiModule → HttpCoreModule, the split into
-      // thin domain modules). Either side of the rename serves the socket: the current
-      // name first, the old one for a generation restored from a push that predates it
-      // (an installed runtime does the same two-step in reverse, through the platform's
-      // ApiModule compatibility alias).
-      try {
-        const surface = tree.api<UpgradeSurface | undefined>("HttpCoreModule", "Http");
-        if (surface != null) return surface;
-      } catch {
-        // No HttpCoreModule on this generation.
-      }
-      try {
-        return tree.api<UpgradeSurface | undefined>("ApiModule", "Http") ?? null;
-      } catch {
-        return null;
-      }
+      return tree === null ? null : lookupHttpSurface<UpgradeSurface>(tree);
     },
     reserved: isRuntimeUpgradePath,
     fallback: legacyExtensionUpgrade(hmr, log),
