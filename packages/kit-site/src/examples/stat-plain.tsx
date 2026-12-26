@@ -1,6 +1,6 @@
-import { Stat, StatLabel, StatValue } from "@prismshadow/penguin-kit"
+import { Stat, StatLabel, StatValue, formatTokenCount } from "@prismshadow/penguin-kit"
 
-import { tokensLabel, week } from "../blocks/demo-data"
+import { week } from "../blocks/demo-data"
 
 // The last 7 days' tokens, split into what went in and what came out.
 const input = week.daily.reduce((a, d) => a + d.input, 0) * 1000
@@ -11,11 +11,11 @@ export function StatPlain() {
     <div className="grid w-full max-w-sm grid-cols-2 gap-10">
       <Stat>
         <StatLabel>Input tokens</StatLabel>
-        <StatValue>{tokensLabel(input, "en")}</StatValue>
+        <StatValue>{formatTokenCount(input)}</StatValue>
       </Stat>
       <Stat>
         <StatLabel>Output tokens</StatLabel>
-        <StatValue>{tokensLabel(output, "en")}</StatValue>
+        <StatValue>{formatTokenCount(output)}</StatValue>
       </Stat>
     </div>
   )

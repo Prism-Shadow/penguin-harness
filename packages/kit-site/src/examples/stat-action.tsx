@@ -7,9 +7,10 @@ import {
   StatDescription,
   StatLabel,
   StatValue,
+  formatTokenCount,
 } from "@prismshadow/penguin-kit"
 
-import { month, percentChange, tokensLabel } from "../blocks/demo-data"
+import { month, percentChange } from "../blocks/demo-data"
 
 const upM = Math.round((month.tokens - month.previous.tokens) / 1_000_000)
 
@@ -17,7 +18,7 @@ export function StatActionDemo() {
   return (
     <Stat variant="outline" className="w-full max-w-xs">
       <StatLabel>Tokens</StatLabel>
-      <StatValue>{tokensLabel(month.tokens, "en")}</StatValue>
+      <StatValue>{formatTokenCount(month.tokens)}</StatValue>
       <StatAction>
         <Badge variant="outline">
           <TrendingUpIcon />
