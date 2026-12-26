@@ -1,479 +1,45 @@
 /**
- * Web API DTO contract — request/response types shared between server routes and the
- * frontend SPA (single source of truth).
+ * Web API DTO contract — request/response/SSE types shared between server routes, the
+ * frontend SPA, desktop, CLI, and plugins (`@prismshadow/penguin-server/api`).
  *
- * These field definitions are authoritative for the Web API contract. Conventions:
- *   - DTO fields use camelCase; an AMSP record keeps its own shape as-is (snake_case envelope),
- *     no conversion;
- *   - This file holds only types, no implementation; exposed to the frontend via package
- *     exports `"./api"` for type-only import;
- *   - Types are taken only from `@prismshadow/amsp` and core's pure `interfaces` subpath, so the
- *     frontend can safely reference them.
+ * Conventions:
+ *   - DTO fields use camelCase; AMSP records keep their snake_case envelope as-is.
+ *   - Domain DTOs live in their owning `library/*` packages and are re-exported here as
+ *     type-only (or pure browser-safe constants) so frontend/plugin callers never pull
+ *     Node-only or DI-bearing server modules.
+ *   - Pure wire-DTO subpaths use `export type *`; mixed subpaths list explicit type
+ *     re-exports until their DTOs are separated into a pure `./types` subpath.
  *
- * Docs: packages/docs/content/server-api.{zh,en}.md (site path /docs/server-api) is the
- * public route/SSE reference for this contract — keep it in sync when changing DTOs.
+ * Docs: packages/docs/content/server-api.{zh,en}.md (site path /docs/server-api).
  */
-import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
-import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
-import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
-
-// The machines domain's vocabulary moved to the machines package
-// (@prismshadow/penguin-library-machine/contract, machines restack S16); these re-exports keep
-// the server's own import paths and every reader of this file unchanged.
-import type {
-  CommandPolicyActionDto,
-  CommandPolicyRuleDto,
-  DirEntryInfo,
-  DirListResponse,
-  MachineCheck,
-  MachineConfigSync,
-  MachineDiagnosis,
-  MachineEnvOnly,
-  MachineEvent as MachineEventEnvelope,
-  MachinesChangedEvent,
-  MachineRelayEvent,
-  MachineInfo,
-  MachineJob,
-  MachinePhase,
-  MachineReconnect,
-  MachineServerStatus,
-  MachineSkippedModel,
-  MachineSocketFact,
-  MachineSourceReach,
-  MachineSshFailure,
-  MachineUninstallRequest,
-  MachineUseRefusal,
-  MachinesAddRequest,
-  MachinesCheckoutImage,
-  MachinesResponse,
-  MachinesStopUsingRequest,
-  InstalledPlugin,
-  InstalledPluginsResponse,
-  MachinesUseRequest,
-  MachinesUseResponse,
-  PluginInstallOutcome,
-  SshHostRequest,
-  SshHostResponse,
-  SshHostSummary,
-  SshHostsResponse,
-} from "@prismshadow/penguin-library-machine/contract";
-import {
-  API_SOCKET_PATH,
-  MACHINE_PHASES,
-  SESSION_COOKIE,
-  apiSocketPath,
-} from "@prismshadow/penguin-library-machine/contract";
-export type {
-  CommandPolicyActionDto,
-  CommandPolicyRuleDto,
-  DirEntryInfo,
-  DirLocation,
-  DirStandardFolders,
-  DirListResponse,
-  MachineCheck,
-  MachineConfigSync,
-  MachineDiagnosis,
-  MachineEnvOnly,
-  MachineInfo,
-  MachineJob,
-  MachinePhase,
-  MachineReconnect,
-  MachineServerStatus,
-  MachineSkippedModel,
-  MachineSocketFact,
-  MachineSourceReach,
-  MachineSshFailure,
-  MachineUninstallRequest,
-  MachineUseRefusal,
-  MachinesAddRequest,
-  MachinesCheckoutImage,
-  MachinesResponse,
-  MachinesStopUsingRequest,
-  InstalledPlugin,
-  InstalledPluginsResponse,
-  MachinesUseRequest,
-  MachinesUseResponse,
-  PluginInstallOutcome,
-  SshHostRequest,
-  SshHostResponse,
-  SshHostSummary,
-  SshHostsResponse,
-} from "@prismshadow/penguin-library-machine/contract";
-export {
-  API_SOCKET_PATH,
-  MACHINE_PHASES,
-  SESSION_COOKIE,
-  apiSocketPath,
-} from "@prismshadow/penguin-library-machine/contract";
-import type {
-  ChatDefaultsDto,
-  MemberInfo,
-  ProjectSummary,
-  CommandPolicyDto,
-  ProjectRole,
-  SessionTracesResponse,
-} from "@prismshadow/penguin-library-project";
-import type { CompactionMode, AmspRecord, SessionSource, ToolCallPayload } from "@prismshadow/amsp";
-import type {
-  ElidedBody,
-  MCPServerConfig,
-  ThinkingLevelName,
-  ToolDefinitionConfig,
-} from "@prismshadow/penguin-core/interfaces";
-// Build/harness identity is not an interface contract — it ships from the barrel (core's version-info.ts).
-import type { HarnessInfo, VersionReport, HarnessHistory } from "@prismshadow/penguin-core";
-import type { IfacesDiff } from "@prismshadow/penguin-hmr";
-import type {
-  AppCenterLayout,
-  AppCenterLayoutItem,
-  AppCenterShortcut,
-  AppCenterUnavailable,
-  WorkbenchInfo,
-} from "@prismshadow/penguin-library-workbench";
-import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
-// Vocabulary this file's own DTOs reference and the setting domain library owns (re-exported below).
-import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
-// Vocabulary the retained UI-preference DTOs reference; each lives with its owning library now.
 import type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
 import type { PinnedBalance } from "@prismshadow/penguin-library-auth/me-routes";
-import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
-// The vocabulary whose ownership moved to the domain libraries (the contracts name it):
-// the server's own API DTOs reference these, and the Web App reads them through this
-// module's exports, so each is imported and re-exported — the server→library direction
-// is the allowed one (restack3 rule 4).
+import type { StreamControlEvent } from "@prismshadow/penguin-library-http/host-ports";
 import type {
-  AgentApiKeyInfo,
-  AgentApiSettings,
-  AgentApiUpdateRequest,
-  ModelRefDto,
-} from "@prismshadow/penguin-library-agent-api";
+  BrowserBackend,
+  BuiltinBrowserServerEvent,
+} from "@prismshadow/penguin-library-machine";
 import type {
-  DefaultModelOffer,
-  EndpointModelListRequest,
-  EndpointModelListResponse,
-  ModelBalanceAmount,
-  ModelBalanceErrorCode,
-  ModelInfo,
-  ModelProtocolDetectRequest,
-  ModelProtocolDetectResponse,
-  ModelProtocolProbeDto,
-  ModelPricingDto,
-  ModelTestRequest,
-  ModelTestResponse,
-  ModelUpdateEntry,
-  ModelVisionDetectRequest,
-  ModelVisionDetectResponse,
-  ModelAudioDetectRequest,
-  ModelAudioDetectResponse,
-  ModelVisionOutcome,
-  ModelsResponse,
-  ModelsUpdateRequest,
-  PresetSyncMode,
-  PresetSyncResponse,
-  ProtocolProbeOutcome,
-  ProviderConnectionDto,
-  ProviderConnectionResponse,
-  ProviderConnectionUpdate,
-  ModelEffectiveConnection,
-  ModelThinkingDto,
-  CredentialInfo,
+  MachineEvent as MachineEventEnvelope,
+  MachineRelayEvent,
+  MachinesChangedEvent,
+} from "@prismshadow/penguin-library-machine/contract";
+import type {
   CredentialsUpdatedEvent,
   ToolBindingsChangedEvent,
 } from "@prismshadow/penguin-library-model";
-import type {
-  ContextToolShare,
-  AgentTraceFileRef,
-  AgentTraceSessionGroup,
-  AgentTraceDateGroup,
-  AgentTraceSessionFile,
-  AgentTraceSessionEntry,
-  AgentTracesResponse,
-  ContextFileShare,
-  CostParts,
-  HistoryFileFact,
-  HistoryFileKey,
-  HistoryHeldRange,
-  HistoryHave,
-  HistoryLinesEvent,
-  HistoryLinesFrame,
-  HistoryLinesWindow,
-  HistoryMessage,
-  HistoryPage,
-  HistoryPartFrame,
-  HistoryProgress,
-  HistoryRecords,
-  HistorySegment,
-  HistoryStreamError,
-  HistoryStreamEvent,
-  HistoryStub,
-  HistoryWindowPart,
-  MessagesLiveTail,
-  MessagesPageInfo,
-  MessagesResponse,
-  RequestSpan,
-  SessionCategory,
-  SessionCategoryCounts,
-  SessionContextParts,
-  ToolCallSpan,
-  TraceAnalysisResponse,
-  TraceEventsResponse,
-  TraceFileInfo,
-  TraceImportResponse,
-  TraceModelSegment,
-  TraceOtherSpan,
-  TracePosition,
-  TraceTaskStats,
-  TraceToolSpan,
-  UsageTrendPointInTrace,
-} from "@prismshadow/penguin-library-trace";
-import type {
-  UsageAgentSeries,
-  UsageBucket,
-  UsageErrors,
-  UsageErrorsPage,
-  UsageGranularity,
-  UsageGroupRow,
-  UsageModelSeries,
-  UsageModelTotals,
-  UsageModelTotal,
-  UsageSessionResponse,
-  UsageResponse,
-  UsageSeriesPoint,
-  UsageToolRow,
-  UsageEntitySeriesCounts,
-  UsageErrorCount,
-  ErrorContext,
-  UsageErrorItem,
-  UsageGroupBy,
-} from "@prismshadow/penguin-library-observability";
-import type {
-  SessionStatus,
-  PendingSteeringInfo,
-  PendingFollowUpInfo,
-  SubagentRuntimeInfo,
-  SessionSandbox,
-  SessionSandboxMode,
-  SessionSandboxNetwork,
-  SessionSandboxPreset,
-  UnavailableSandboxBackend,
-  ApprovalReason,
-  ApprovalMode,
-  SessionBackgroundTasks,
-  GoalServerEvent,
-  SessionServerEvent,
-} from "@prismshadow/penguin-library-session";
-import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
-import type {
-  CompanyServerEvent,
-  Employment,
-  UnreadableChart,
-  OrgCalendarOutcome,
-  OrgChannelMessage,
-  OrgChannelNotice,
-  OrgChannelNoticeKind,
-  OrgTicketChange,
-  OrgTriggerKind,
-} from "@prismshadow/penguin-library-organization/types";
-import type {
-  AgentAuthor,
-  AgentMcpServerItem,
-  HookItem,
-  PluginConfigEntry,
-  PluginModuleStatus,
-  SkillMetadataItem,
-  UnsatisfiedPlugin,
-} from "@prismshadow/penguin-library-plugin/types";
-
-// Company mode and the Agent deletions: the DTOs moved to their domain packages, re-exported
-// so every import path here keeps resolving (services+routes restack S20).
-/**
- * The plugin domain's DTO contract moved to the plugin library package; these are the
- * same names, re-exported from there (the server→library direction is the allowed one).
- */
-export type {
-  AgentMcpServerItem,
-  McpTransport,
-  HookItem,
-  IconRef,
-  MarketPopularity,
-  PluginArt,
-  MarketImage,
-  MarketShot,
-  PluginCliCommandOutputFile,
-  PluginCliCommandRunRequest,
-  PluginCliCommandInputFile,
-  PluginCliCommandRunResponse,
-  PluginCliCommandsResponse,
-  PluginCliCommandInfo,
-  PluginConfigBackend,
-  PluginIndexEntry,
-  PluginIndexChannel,
-  PluginConfigEntry,
-  PluginConfiguration,
-  PluginConfigField,
-  PluginConfigOption,
-  PluginConfigTableColumn,
-  PluginConfigTableRow,
-  PluginConfigRowChoice,
-  PluginConfigNewRow,
-  PluginConfigColumnGroup,
-  PluginConfigPinColumn,
-  PluginConfigNotice,
-  PluginConfigActionDecl,
-  PluginConfigUnavailableDecl,
-  PluginStatusReport,
-  PluginStatusSummary,
-  PluginStatusVersion,
-  PluginStatusCheck,
-  PluginDataFolder,
-  PluginDataResponse,
-  PluginHolder,
-  PluginHoldersResponse,
-  PluginItem,
-  SkillMetadataItem,
-  QuickStartItem,
-  TaskCreateRequest,
-  TaskInputPart,
-  AgentCreateRequest,
-  AgentAuthor,
-  PluginMcpServerItem,
-  PluginSetupKeyItem,
-  PluginMarketResponse,
-  PluginModuleAction,
-  PluginModuleRequest,
-  PluginModuleState,
-  PluginModuleRequestsResponse,
-  PluginModuleStatus,
-  PluginModuleRequestView,
-  PluginServerUninstallResponse,
-  PluginUninstallResponse,
-  UnsatisfiedPlugin,
-  PluginLibraryResponse,
-  PluginGroupItem,
-  PluginFilesResponse,
-  PluginInstallRequest,
-  AgentPluginsInstallResponse,
-  PluginModuleAskRequest,
-  PluginModuleAskResponse,
-  PluginModuleDecideRequest,
-  PluginIndexResponse,
-  PluginReadmeResponse,
-  PluginConfigActionResponse,
-} from "@prismshadow/penguin-library-plugin/types";
-
-export type {
-  OrgApprovalMode,
-  OrgBudgetAlert,
-  OrgCalendarItem,
-  OrgCalendarResponse,
-  OrgCalendarUpsertRequest,
-  OrgCalendarWriteResponse,
-  OrgChannelCreateRequest,
-  OrgChannelDetail,
-  OrgChannelItem,
-  OrgChannelMember,
-  OrgChannelMemberRequest,
-  OrgChannelMessageSendRequest,
-  OrgChannelMessagesResponse,
-  OrgChannelPatchRequest,
-  OrgChannelReadRequest,
-  OrgChannelsResponse,
-  OrgChartResponse,
-  OrgDeskItem,
-  OrgDeskResponse,
-  OrgEmployeeItem,
-  OrgEmployeePatchRequest,
-  OrgEmployeeState,
-  OrgFinanceEmployee,
-  OrgFinanceResponse,
-  OrgFinanceTicket,
-  OrgHandbookFile,
-  OrgHandbookFileResponse,
-  OrgHandbookFileWriteRequest,
-  OrgHandbookFilesResponse,
-  OrgHandbookResponse,
-  OrgHireRequest,
-  OrgInbox,
-  OrgLanguage,
-  OrgSessionsResponse,
-  OrgSpendSummary,
-  OrgStatus,
-  OrgTicketAttachRequest,
-  OrgTicketBlockRequest,
-  OrgTicketCreateRequest,
-  OrgTicketDetail,
-  OrgTicketHistoryAction,
-  OrgTicketHistoryEntry,
-  OrgTicketItem,
-  OrgTicketMoveRequest,
-  OrgTicketPriority,
-  OrgTicketProgressRequest,
-  OrgTicketSessionItem,
-  OrgTicketStartRequest,
-  OrgTicketStartResponse,
-  OrgTicketStatus,
-  OrgTicketUpdateRequest,
-  OrgTicketsResponse,
-  OrganizationCreateRequest,
-  OrganizationDeleteResponse,
-  OrganizationDetail,
-  OrganizationPatchRequest,
-  OrganizationSettings,
-  OrganizationSummary,
-  OrganizationsResponse,
-  SemanticIdKind,
-  SemanticIdSuggestReason,
-  SemanticIdSuggestRequest,
-  SemanticIdSuggestResponse,
-  Employment,
-  UnreadableChart,
-} from "@prismshadow/penguin-library-organization/types";
-export { TICKET_SLUG_PATTERN } from "@prismshadow/penguin-library-organization/types";
-import type { PluginUpdateRef } from "@prismshadow/penguin-library-agent/types";
-export type {
-  AgentDeleteResponse,
-  AgentDeletionInfo,
-  AgentDeletionResponse,
-  PluginUpdateRef,
-} from "@prismshadow/penguin-library-agent/types";
-import type { UserInfo } from "@prismshadow/penguin-library-auth";
-import type {
-  BrowserBackend,
-  BrowserExtensionRecord,
-  BrowserHello,
-  BuiltinBrowserAction,
-  BuiltinBrowserLoadWarning,
-  BuiltinBrowserMetrics,
-  BuiltinBrowserPointer,
-  BuiltinBrowserPointerKind,
-  BuiltinBrowserServerEvent,
-  BuiltinBrowserTab,
-  BuiltinBrowserTabMetrics,
-  BuiltinBrowserViewport,
-  ChromeExtensionCookie,
-  DesktopBrowserCommand,
-  DesktopBrowserCommandMessage,
-  DesktopBrowserCookie,
-  DesktopBrowserReplyMessage,
-} from "@prismshadow/penguin-library-machine";
+import type { CompanyServerEvent } from "@prismshadow/penguin-library-organization/types";
+import type { PluginModulesChangedEvent } from "@prismshadow/penguin-library-plugin/plugin-modules";
+import type { SessionServerEvent } from "@prismshadow/penguin-library-session";
+import type { ScheduleNotification } from "@prismshadow/penguin-library-session/schedules";
+import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
+import type { AppCenterLayout } from "@prismshadow/penguin-library-workbench";
+import type { WorkbenchServerEvent } from "@prismshadow/penguin-library-workbench/ports";
+import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
 
 // ---------------------------------------------------------------------------
-// General
+// Server-owned UI preferences, SSE union, and browser-shared helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Unified error response body and its detail record — the shape lives in the http
- * vocabulary package (services+http+cli restack T0); re-exported here so the API
- * contract keeps spelling it.
- */
-export type { ErrorBody, ErrorDetails } from "@prismshadow/penguin-library-http/errors";
-import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
-
-/**
- * What kind of conversation a Session is (`user` / `api` / `schedule` / `subagent` / `cli` / `company` / `workbench`):
- * core's type, the one definition, re-exported for the DTOs below.
- */
-export type { SessionSource };
 
 /** User UI preferences (SQLite ui_prefs, free-form JSON; known keys declared here). */
 export interface UiPrefs {
@@ -629,10 +195,10 @@ type HostServerEvent =
   | { type: "contributions_changed" };
 
 // Keep the historical public alias, including workbench notifications.
-type ScheduleServerEvent = ScheduleNotification | WorkbenchServerEvent;
+export type ScheduleServerEvent = ScheduleNotification | WorkbenchServerEvent;
 
 // Only the API boundary knows every domain carried by the stream.
-type ServerEvent =
+export type ServerEvent =
   | StreamControlEvent
   | HostServerEvent
   | SessionServerEvent
@@ -643,373 +209,8 @@ type ServerEvent =
   | CompanyServerEvent
   | BuiltinBrowserServerEvent
   | MachineServerEvent;
-type MachineServerEvent = MachinesChangedEvent | MachineRelayEvent<ServerEvent>;
+export type MachineServerEvent = MachinesChangedEvent | MachineRelayEvent<ServerEvent>;
 export type MachineEvent = MachineEventEnvelope<ServerEvent>;
-
-// ---------------------------------------------------------------------------
-// Penguin Go key authorization (/api/projects/:p/platform-auth, owner)
-// ---------------------------------------------------------------------------
-//
-// The flow wire shapes moved to the model domain package
-// (@prismshadow/penguin-library-model/platform-auth-flow, services+http+cli restack S1),
-// ModelScope's aliases with them; re-exported here so the API contract keeps spelling them.
-export type {
-  PlatformAuthStartResponse,
-  PlatformAuthFlowErrorCode,
-  PlatformAuthFlowStatusResponse,
-  ModelScopeAuthStartResponse,
-  ModelScopeAuthFlowErrorCode,
-  ModelScopeAuthFlowStatusResponse,
-} from "@prismshadow/penguin-library-model/platform-auth-flow";
-import type { PlatformAuthFlowStatusResponse } from "@prismshadow/penguin-library-model/platform-auth-flow";
-
-/**
- * ModelScope key authorization (/api/projects/:p/modelscope-auth, owner): its wire shapes are
- * Penguin Go's, deliberately — both flows create a request, poll it, and report the same six
- * states and the same seven failure codes, so the App drives both with one dialog. They moved
- * beside Penguin Go's to the model domain package (platform-auth-flow), aliases included.
- */
-
-// ---------------------------------------------------------------------------
-// Vault environment variables (Agent-level: agent_state/.vault.toml)
-// ---------------------------------------------------------------------------
-
-// The vault, agent-config and memory vocabulary moved to the agent domain library
-// (services+http+cli restack S3); these re-exports keep the API's export surface whole.
-export type {
-  StoredKeybindings,
-  ThemePackMode,
-  ThemePackBase,
-  ThemePackSwatch,
-  ThemePackAccentPreset,
-  ThemePackDto,
-  ThemePacksResponse,
-  ThemePackImportResponse,
-  ThemePackErrorCode,
-  ThemeInvalidDetails,
-  DesktopUpdateStatus,
-  DesktopUpdateStatusResponse,
-  DesktopWorkResponse,
-  DesktopUpdaterStatusMessage,
-  DesktopUpdaterCommandMessage,
-  DesktopTrayLocale,
-  DesktopTrayStatus,
-  DesktopTrayPatch,
-  DesktopTrayStatusResponse,
-  DesktopTrayStatusMessage,
-  DesktopTrayCommandMessage,
-  DesktopFolderAccessResult,
-  DesktopFolderAccessMessage,
-  DesktopFolderAccessResultMessage,
-  DirAccessResponse,
-  DesktopPrivacyPane,
-  DesktopOpenPrivacySettingsMessage,
-  DesktopOpenWindowMessage,
-  HostCommand,
-  HostCommandNotice,
-  HostCommandOffer,
-  HostCommandsMessage,
-  HostCommandsResponse,
-  HostCommandMessage,
-} from "@prismshadow/penguin-library-setting/types";
-export {
-  DESKTOP_LINK_PATH,
-  DESKTOP_LINK_REPLACED,
-  HOST_COMMANDS,
-  LEGACY_HOST_COMMANDS,
-} from "@prismshadow/penguin-library-setting/types";
-export type {
-  AgentArchiveQuery,
-  AgentCompactionConfigDto,
-  AgentConfigDto,
-  AgentConfigResponse,
-  AgentConfigUpdateRequest,
-  AgentHooksConfigDto,
-  AgentKernelUpdateResponse,
-  AgentMemoryConfigDto,
-  AgentModelConfigDto,
-  AgentSchedulesConfigDto,
-  AgentSkillsConfigDto,
-  AgentVaultConfigDto,
-  MemoryFileInfo,
-  MemoryFileResponse,
-  MemoryFilesResponse,
-  MemoryFolderFile,
-  MemoryImportMode,
-  MemoryImportRequest,
-  MemoryImportResponse,
-  MemoryOverviewResponse,
-  MemoryScopeExport,
-  MemoryScopeInfo,
-  MemoryTransferFile,
-  VaultEntryInfo,
-  VaultEntryUpdate,
-  VaultResponse,
-  VaultUpdateRequest,
-} from "@prismshadow/penguin-library-agent/types";
-export { AVATAR_MAX_CHARS } from "@prismshadow/penguin-library-agent/types";
-
-export type {
-  AgentApiKeyInfo,
-  AgentApiSettings,
-  AgentApiUpdateRequest,
-  ModelRefDto,
-  ScheduleServerEvent,
-  ServerEvent,
-  CommandPolicyDto,
-  GoalServerEvent,
-  MachineServerEvent,
-  ChatDefaultsDto,
-  ProjectRole,
-  ProjectSummary,
-  MemberInfo,
-  AgentTraceSessionEntry,
-  AgentTracesResponse,
-  ContextToolShare,
-  AgentTraceFileRef,
-  AgentTraceSessionGroup,
-  AgentTraceDateGroup,
-  AgentTraceSessionFile,
-  ContextFileShare,
-  CostParts,
-  HistoryFileFact,
-  HistoryFileKey,
-  HistoryHeldRange,
-  HistoryHave,
-  HistoryLinesEvent,
-  HistoryLinesFrame,
-  HistoryLinesWindow,
-  HistoryMessage,
-  HistoryPage,
-  HistoryPartFrame,
-  HistoryProgress,
-  HistoryRecords,
-  HistorySegment,
-  HistoryStreamError,
-  HistoryStreamEvent,
-  HistoryStub,
-  HistoryWindowPart,
-  MessagesLiveTail,
-  MessagesPageInfo,
-  MessagesResponse,
-  RequestSpan,
-  SessionCategory,
-  SessionCategoryCounts,
-  SessionContextParts,
-  SessionTracesResponse,
-  ToolCallSpan,
-  TraceAnalysisResponse,
-  TraceEventsResponse,
-  TraceFileInfo,
-  TraceImportResponse,
-  TraceModelSegment,
-  TraceOtherSpan,
-  TracePosition,
-  TraceTaskStats,
-  TraceToolSpan,
-  UsageErrorItem,
-  UsageGroupBy,
-  UsageTrendPointInTrace,
-  UsageAgentSeries,
-  UsageBucket,
-  UsageErrors,
-  UsageErrorsPage,
-  UsageGranularity,
-  UsageGroupRow,
-  UsageModelSeries,
-  UsageModelTotals,
-  UsageModelTotal,
-  UsageSessionResponse,
-  UsageResponse,
-  UsageSeriesPoint,
-  UsageToolRow,
-  OrgChannelMessage,
-  OrgChannelNotice,
-  OrgChannelNoticeKind,
-  OrgTriggerKind,
-  CompanyServerEvent,
-  BrowserBackend,
-  BrowserExtensionRecord,
-  BrowserHello,
-  BuiltinBrowserAction,
-  BuiltinBrowserLoadWarning,
-  BuiltinBrowserMetrics,
-  BuiltinBrowserPointer,
-  BuiltinBrowserPointerKind,
-  BuiltinBrowserServerEvent,
-  BuiltinBrowserTab,
-  BuiltinBrowserTabMetrics,
-  BuiltinBrowserViewport,
-  ChromeExtensionCookie,
-  DesktopBrowserCommand,
-  DesktopBrowserCommandMessage,
-  DesktopBrowserCookie,
-  DesktopBrowserReplyMessage,
-  UsageEntitySeriesCounts,
-  UsageErrorCount,
-  ErrorContext,
-  UserInfo,
-  ApprovalMode,
-  SessionStatus,
-  PendingSteeringInfo,
-  PendingFollowUpInfo,
-  SubagentRuntimeInfo,
-  SessionSandbox,
-  SessionSandboxMode,
-  SessionSandboxNetwork,
-  SessionSandboxPreset,
-  UnavailableSandboxBackend,
-  ApprovalReason,
-  OrgCalendarOutcome,
-  OrgTicketChange,
-  DefaultModelOffer,
-  EndpointModelListRequest,
-  EndpointModelListResponse,
-  ModelBalanceAmount,
-  ModelBalanceErrorCode,
-  ModelInfo,
-  ModelProtocolDetectRequest,
-  ModelProtocolDetectResponse,
-  ModelProtocolProbeDto,
-  ModelPricingDto,
-  ModelTestRequest,
-  ModelTestResponse,
-  ModelUpdateEntry,
-  ModelVisionDetectRequest,
-  ModelVisionDetectResponse,
-  ModelAudioDetectRequest,
-  ModelAudioDetectResponse,
-  ModelVisionOutcome,
-  ModelsResponse,
-  ModelsUpdateRequest,
-  PresetSyncMode,
-  PresetSyncResponse,
-  ProtocolProbeOutcome,
-  ProviderConnectionDto,
-  ProviderConnectionResponse,
-  ProviderConnectionUpdate,
-  ModelEffectiveConnection,
-  ModelThinkingDto,
-  CredentialInfo,
-};
-
-/** The background-task counts moved to @prismshadow/penguin-library-session (the AgentState
- * closed shape reaches them); re-exported here for the `@prismshadow/penguin-server/api` path. */
-export type { SessionBackgroundTasks };
-
-/**
- * History-only transport metadata; neither field is ever persisted into Trace JSONL.
- * `elided` names the bulky values the `history` stream sent as a preview (core's
- * history-elision.ts); `GET …/trace-body?ref=` returns each one whole.
- */
-export type { ElidedBody };
-
-// ---------------------------------------------------------------------------
-// Messaging bindings (/api/sessions/:sessionId/messaging/*) and enabled bot accounts
-// ---------------------------------------------------------------------------
-
-/**
- * The messaging vocabulary moved to the messaging domain package
- * (@prismshadow/penguin-library-messaging/vocabulary, services+http+cli restack S8) — the
- * routes read and write it; re-exported here so the API contract keeps spelling it.
- */
-export type {
-  MessagingChannel,
-  MessagingRuntimeState,
-  MessagingDeliveryError,
-  MessagingRuntimeStatus,
-  MessagingBindingCommon,
-  FeishuBindingInfo,
-  TelegramBindingInfo,
-  QQBindingInfo,
-  WeChatBindingInfo,
-  MessagingBindingInfo,
-  MessagingChannelState,
-  MessagingBindingsResponse,
-  FeishuBindingResponse,
-  TelegramBindingResponse,
-  QQBindingResponse,
-  WeChatBindingResponse,
-  MessagingDeliveryPatch,
-  FeishuBindingPutRequest,
-  TelegramBindingPutRequest,
-  QQBindingPutRequest,
-  WeChatBindingPutRequest,
-  MessagingBindingStateRequest,
-  FeishuTestRequest,
-  FeishuTestResponse,
-  TelegramTestRequest,
-  TelegramTestResponse,
-  QQTestRequest,
-  QQTestResponse,
-  QQScanStartResponse,
-  QQScanPollResponse,
-  WeChatTestResponse,
-  WeChatScanStartResponse,
-  WeChatScanStatus,
-  WeChatScanPollResponse,
-  WeChatScanVerifyRequest,
-  MessagingTestMessageResponse,
-  MessagingAccount,
-  MessagingAccountsResponse,
-  MessagingAccountHolder,
-  MessagingUnreachableReason,
-  MessagingUnreachableMachine,
-  MessagingAccountHoldersResponse,
-} from "@prismshadow/penguin-library-messaging/vocabulary";
-
-// The workspace files vocabulary moved to the workspace domain library
-// (services+http+cli restack S4); these re-exports keep the API's export surface whole.
-export type {
-  FilesCreateRequest,
-  FilesMoveRequest,
-  FilesStatRequest,
-  FilesStatResponse,
-  FilesWriteRequest,
-  WorkspaceFileEntry,
-  WorkspaceFilesResponse,
-  WorkspaceSearchHit,
-  WorkspaceSearchResponse,
-} from "@prismshadow/penguin-library-workspace/types";
-
-// ---------------------------------------------------------------------------
-// Schedule
-// ---------------------------------------------------------------------------
-
-/**
- * The schedule vocabulary moved to the session domain package
- * (@prismshadow/penguin-library-session/schedules, services+http+cli restack S7) — the
- * routes read and write it; re-exported here so the API contract keeps spelling it.
- */
-export type {
-  ScheduleStatus,
-  ScheduleItem,
-  SchedulesResponse,
-  ProjectScheduleItem,
-  ProjectSchedulesResponse,
-  ScheduleUpsertRequest,
-} from "@prismshadow/penguin-library-session/schedules";
-import type {
-  ScheduleNotification,
-  ScheduleStatus,
-} from "@prismshadow/penguin-library-session/schedules";
-
-export type { HarnessHistoryEntry, IfacesSummary } from "@prismshadow/penguin-core";
-export type {
-  AppCenterLayout,
-  AppCenterLayoutItem,
-  AppCenterShortcut,
-  AppCenterUnavailable,
-  WorkbenchAppCenter,
-  WorkbenchInfo,
-  WorkbenchVersion,
-  WorkbenchRequest,
-  WorkbenchResponse,
-  WorkbenchRecord,
-} from "@prismshadow/penguin-library-workbench";
-export type { IfaceChange, IfacesDiff, MemberChange, ModuleChange } from "@prismshadow/penguin-hmr";
-
-// ---------------------------------------------------------------------------
 
 /**
  * Route id for a draft chat (`/chat/new`): the Session hasn't been persisted yet — the user may
@@ -1019,270 +220,6 @@ export type { IfaceChange, IfacesDiff, MemberChange, ModuleChange } from "@prism
  * Shared so the desktop tray's "New Session" opens the same draft route the Web App uses.
  */
 export const DRAFT_SESSION_ID = "new";
-
-// ---------------------------------------------------------------------------
-// Domain DTOs drained to their owning libraries: every name below is the
-// same wire shape, now owned by the library whose routes serve it. Type-only
-// re-exports keep the `@prismshadow/penguin-server/api` import surface whole;
-// the runtime constants re-exported from the workspace drafts module are pure,
-// so the Web App keeps importing them from here at runtime.
-// ---------------------------------------------------------------------------
-export type {
-  AgentApiKeyCreateRequest,
-  AgentApiKeyCreateResponse,
-  AgentApiResponse,
-  AgentArchiveImportResponse,
-  AgentAvatarRequest,
-  AgentAvatarResponse,
-  AgentCreateResponse,
-  AgentSummary,
-  AgentsResponse,
-  McpServerTestResponse,
-} from "@prismshadow/penguin-library-agent/types";
-
-export type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
-
-export type {
-  AdminPasswordResetRequest,
-  AdminUserCreateRequest,
-  AdminUserCreateResponse,
-  AdminUsersResponse,
-} from "@prismshadow/penguin-library-auth/admin-routes";
-
-export type { AuthLoginRequest, AuthResponse } from "@prismshadow/penguin-library-auth/auth-routes";
-
-export type {
-  BackgroundImagePutResponse,
-  BackgroundImageRequest,
-  BackgroundImageResponse,
-  DraftsPatchRequest,
-  DraftsResponse,
-  MeResponse,
-  PasswordChangeRequest,
-  PinnedBalance,
-  UpdateProfileRequest,
-  UpdateProfileResponse,
-  UploadLimits,
-} from "@prismshadow/penguin-library-auth/me-routes";
-
-export type {
-  BrowserBackendInfo,
-  BrowserBackendResponse,
-  BrowserExtensionCloseCode,
-  BrowserExtensionPairRequest,
-  BrowserExtensionPairResponse,
-  BrowserExtensionPairingResponse,
-  BrowserExtensionsResponse,
-  BrowserLinkCapabilities,
-  BrowserLinks,
-  BrowserLinksResponse,
-  BrowserUserInputResponse,
-  BuiltinBrowserControl,
-  BuiltinBrowserCookieSkip,
-  BuiltinBrowserCookieSkipReason,
-  BuiltinBrowserDialog,
-  BuiltinBrowserExecResult,
-  BuiltinBrowserHistoryEntry,
-  BuiltinBrowserHistoryResponse,
-  BuiltinBrowserImportBrowser,
-  BuiltinBrowserImportNote,
-  BuiltinBrowserImportRequest,
-  BuiltinBrowserImportResult,
-  BuiltinBrowserImportSource,
-  BuiltinBrowserImportSourcesResponse,
-  BuiltinBrowserLease,
-  BuiltinBrowserScanResult,
-  BuiltinBrowserScreenshot,
-  BuiltinBrowserSettings,
-  BuiltinBrowserStatus,
-  BuiltinBrowserTabsResponse,
-  BuiltinBrowserUnavailableReason,
-  BuiltinBrowserViewportResult,
-  BuiltinBrowserWaitResult,
-  DesktopBrowserEvent,
-  DesktopBrowserEventMessage,
-} from "@prismshadow/penguin-library-machine";
-
-export type {
-  ConnectionSourceDto,
-  ModelBalanceFailure,
-  ModelBalanceReading,
-  ModelBalanceResponse,
-  ModelOAuthErrorCode,
-  ModelOAuthMode,
-} from "@prismshadow/penguin-library-model";
-
-export type {
-  ModelOAuthCodeRequest,
-  ModelOAuthCodeResponse,
-  ModelOAuthStartRequest,
-  ModelOAuthStartResponse,
-  ModelOAuthStatusResponse,
-} from "@prismshadow/penguin-library-model/model-oauth-routes";
-
-export type {
-  DefaultModelResponse,
-  DefaultModelUpdateRequest,
-  PresetSyncRequest,
-} from "@prismshadow/penguin-library-model/models-routes";
-
-export type { PlatformModelSyncResponse } from "@prismshadow/penguin-library-model/platform-auth-routes";
-
-export type {
-  UsageErrorKind,
-  UsageErrorsClearResponse,
-} from "@prismshadow/penguin-library-observability/usage-routes";
-
-export type {
-  ApprovalDecisionRequest,
-  GoalResponse,
-  GoalStateView,
-  InterruptRequest,
-  RecalledMessageResponse,
-  RetryNowResponse,
-  SessionBatchPageRequest,
-  SessionBatchResult,
-  SessionContextResponse,
-  SessionCreateRequest,
-  SessionCreateResponse,
-  SessionDeleteResponse,
-  SessionForkRequest,
-  SessionForkResponse,
-  SessionPatchRequest,
-  SessionProcessInfo,
-  SessionProcessesResponse,
-  SessionSwitchModelRequest,
-  SessionsArchiveRequest,
-  SessionsArchiveResponse,
-  SessionsBatchRequest,
-  SessionsBatchResponse,
-  SessionsResponse,
-  SteerRequest,
-  SubagentMessageResponse,
-  TaskCreateResponse,
-} from "@prismshadow/penguin-library-session/contract";
-
-export type {
-  PluginConfigResponse,
-  PluginConfigUpdateRequest,
-} from "@prismshadow/penguin-library-plugin/routes/admin-plugin-config";
-
-export type {
-  AgentHooksResponse,
-  AgentMcpServersResponse,
-  AgentSkillsResponse,
-  HookArchiveInstallRequest,
-  PluginArchiveImportRequest,
-  PluginInstallCancelResponse,
-  SkillArchiveInstallRequest,
-} from "@prismshadow/penguin-library-plugin/types";
-
-export type {
-  MemberAddRequest,
-  MemberAddResponse,
-  MembersResponse,
-} from "@prismshadow/penguin-library-project/members-routes";
-
-export type {
-  ProjectCreateRequest,
-  ProjectCreateResponse,
-  ProjectDeleteResponse,
-  ProjectUpdateRequest,
-  ProjectUpdateResponse,
-  ProjectsResponse,
-} from "@prismshadow/penguin-library-project/projects-routes";
-
-export type { SessionInfo } from "@prismshadow/penguin-library-session";
-
-export type {
-  ArchivedSessionGroup,
-  ArchivedSessionGroupServers,
-  ArchivedSessionGroupsResponse,
-  ArchivedSessionSource,
-  ArchivedSessionsBatch,
-  ArchivedSessionsBatchFilter,
-  ArchivedSessionsBatchResponse,
-  ArchivedSessionsQuery,
-  ArchivedSessionsResponse,
-  ArchivedSessionsRowsQuery,
-} from "@prismshadow/penguin-library-session/archived-sessions-service";
-
-export type { SessionResponse } from "@prismshadow/penguin-library-session/session";
-
-export type { SkippedCode, SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
-export type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-
-export type { InstallResponse } from "@prismshadow/penguin-library-setting/install-routes";
-
-export type {
-  LanguageIndexResponse,
-  LanguageSummary,
-} from "@prismshadow/penguin-library-setting/languages-service";
-
-export type {
-  ContributionsResponse,
-  RendererRef,
-  StartMetricContribution,
-  StartMetricData,
-  WebContribution,
-  WebPageContribution,
-  WebPageData,
-  WebPageRemovalContribution,
-  WebPageRemovalData,
-} from "@prismshadow/penguin-library-setting/start-page";
-
-export type {
-  ProxyProbeDto,
-  ProxyProbeOutcome,
-  ProxyProbeProvider,
-  ProxyProbeResponse,
-  ProxyProbeTargetDto,
-  ProxyProbeTargetsResponse,
-  ServerSettings,
-  ServerSettingsResponse,
-  ServerSettingsUpdateRequest,
-} from "@prismshadow/penguin-library-setting/types";
-
-export type {
-  RestartResponse,
-  UpdateCheckResponse,
-  UpdateJobPhase,
-  UpdateJobStatus,
-  UpdateRunResponse,
-  VersionHistoryDiffResponse,
-  VersionHistoryResponse,
-  VersionResponse,
-  VersionRollbackResponse,
-} from "@prismshadow/penguin-library-setting/version-routes";
-
-export type { TraceImportRequest } from "@prismshadow/penguin-library-trace";
-
-export type {
-  AppCenterLayoutRequest,
-  AppCenterLayoutResponse,
-  AppCenterResponse,
-  WorkbenchAppCenterRequest,
-  WorkbenchAppCenterResponse,
-  WorkbenchArchiveInstallRequest,
-  WorkbenchArchiveInstallResponse,
-  WorkbenchEnabledRequest,
-  WorkbenchSidebarRequest,
-  WorkbenchSidebarResponse,
-  WorkbenchSidebarSetResponse,
-  WorkbenchesResponse,
-} from "@prismshadow/penguin-library-workbench/api-types";
-
-export type {
-  DirectorySkillItem,
-  DirectorySkillsResponse,
-} from "@prismshadow/penguin-library-workspace/directory-skills-routes";
-
-export type { DraftKind, DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
-export {
-  DRAFTS_PATCH_MAX_ENTRIES,
-  DRAFT_KINDS,
-  DRAFT_VALUE_MAX_CHARS,
-} from "@prismshadow/penguin-library-workspace/drafts";
 
 /**
  * Paths whose answer depends on the KIND of session behind the request — the desktop shell's
@@ -1315,3 +252,507 @@ export const UPDATE_REFUSAL_MARKERS: readonly string[] = [
   "does not run on Windows", // windowsUnsupported
   "cannot run your package manager for you", // windowsGlobalInstall
 ];
+
+// ---------------------------------------------------------------------------
+// Domain DTO re-exports (pure wire-DTO subpaths use `export type *`)
+// ---------------------------------------------------------------------------
+
+export type { SessionSource } from "@prismshadow/amsp";
+export type { HarnessHistoryEntry, IfacesSummary } from "@prismshadow/penguin-core";
+export type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
+export type { IfaceChange, IfacesDiff, MemberChange, ModuleChange } from "@prismshadow/penguin-hmr";
+
+export type {
+  AgentApiKeyCreateRequest,
+  AgentApiKeyCreateResponse,
+  AgentApiResponse,
+  AgentArchiveImportResponse,
+  AgentArchiveQuery,
+  AgentAvatarRequest,
+  AgentAvatarResponse,
+  AgentCompactionConfigDto,
+  AgentConfigDto,
+  AgentConfigResponse,
+  AgentConfigUpdateRequest,
+  AgentCreateResponse,
+  AgentDeleteResponse,
+  AgentDeletionInfo,
+  AgentDeletionResponse,
+  AgentHooksConfigDto,
+  AgentKernelUpdateResponse,
+  AgentMemoryConfigDto,
+  AgentModelConfigDto,
+  AgentSchedulesConfigDto,
+  AgentSkillsConfigDto,
+  AgentSummary,
+  AgentVaultConfigDto,
+  AgentsResponse,
+  McpServerTestResponse,
+  MemoryFileInfo,
+  MemoryFileResponse,
+  MemoryFilesResponse,
+  MemoryFolderFile,
+  MemoryImportMode,
+  MemoryImportRequest,
+  MemoryImportResponse,
+  MemoryOverviewResponse,
+  MemoryScopeExport,
+  MemoryScopeInfo,
+  MemoryTransferFile,
+  PluginUpdateRef,
+  VaultEntryInfo,
+  VaultEntryUpdate,
+  VaultResponse,
+  VaultUpdateRequest,
+} from "@prismshadow/penguin-library-agent/types";
+export { AVATAR_MAX_CHARS } from "@prismshadow/penguin-library-agent/types";
+
+export type {
+  AgentApiKeyInfo,
+  AgentApiSettings,
+  AgentApiUpdateRequest,
+  ModelRefDto,
+} from "@prismshadow/penguin-library-agent-api";
+
+export type { UserInfo } from "@prismshadow/penguin-library-auth";
+export type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
+export type {
+  AdminPasswordResetRequest,
+  AdminUserCreateRequest,
+  AdminUserCreateResponse,
+  AdminUsersResponse,
+} from "@prismshadow/penguin-library-auth/admin-routes";
+export type { AuthLoginRequest, AuthResponse } from "@prismshadow/penguin-library-auth/auth-routes";
+export type {
+  BackgroundImagePutResponse,
+  BackgroundImageRequest,
+  BackgroundImageResponse,
+  DraftsPatchRequest,
+  DraftsResponse,
+  MeResponse,
+  PasswordChangeRequest,
+  PinnedBalance,
+  UpdateProfileRequest,
+  UpdateProfileResponse,
+  UploadLimits,
+} from "@prismshadow/penguin-library-auth/me-routes";
+
+export type { ErrorBody, ErrorDetails } from "@prismshadow/penguin-library-http/errors";
+export type { SkippedCode, SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+export type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
+
+export type {
+  BrowserBackend,
+  BrowserBackendInfo,
+  BrowserBackendResponse,
+  BrowserExtensionCloseCode,
+  BrowserExtensionPairRequest,
+  BrowserExtensionPairResponse,
+  BrowserExtensionPairingResponse,
+  BrowserExtensionRecord,
+  BrowserExtensionsResponse,
+  BrowserHello,
+  BrowserLinkCapabilities,
+  BrowserLinks,
+  BrowserLinksResponse,
+  BrowserUserInputResponse,
+  BuiltinBrowserAction,
+  BuiltinBrowserControl,
+  BuiltinBrowserCookieSkip,
+  BuiltinBrowserCookieSkipReason,
+  BuiltinBrowserDialog,
+  BuiltinBrowserExecResult,
+  BuiltinBrowserHistoryEntry,
+  BuiltinBrowserHistoryResponse,
+  BuiltinBrowserImportBrowser,
+  BuiltinBrowserImportNote,
+  BuiltinBrowserImportRequest,
+  BuiltinBrowserImportResult,
+  BuiltinBrowserImportSource,
+  BuiltinBrowserImportSourcesResponse,
+  BuiltinBrowserLease,
+  BuiltinBrowserLoadWarning,
+  BuiltinBrowserMetrics,
+  BuiltinBrowserPointer,
+  BuiltinBrowserPointerKind,
+  BuiltinBrowserScanResult,
+  BuiltinBrowserScreenshot,
+  BuiltinBrowserServerEvent,
+  BuiltinBrowserSettings,
+  BuiltinBrowserStatus,
+  BuiltinBrowserTab,
+  BuiltinBrowserTabMetrics,
+  BuiltinBrowserTabsResponse,
+  BuiltinBrowserUnavailableReason,
+  BuiltinBrowserViewport,
+  BuiltinBrowserViewportResult,
+  BuiltinBrowserWaitResult,
+  ChromeExtensionCookie,
+  DesktopBrowserCommand,
+  DesktopBrowserCommandMessage,
+  DesktopBrowserCookie,
+  DesktopBrowserEvent,
+  DesktopBrowserEventMessage,
+  DesktopBrowserReplyMessage,
+} from "@prismshadow/penguin-library-machine";
+export type {
+  CommandPolicyActionDto,
+  CommandPolicyRuleDto,
+  DirEntryInfo,
+  DirListResponse,
+  DirLocation,
+  DirStandardFolders,
+  InstalledPlugin,
+  InstalledPluginsResponse,
+  MachineCheck,
+  MachineConfigSync,
+  MachineDiagnosis,
+  MachineEnvOnly,
+  MachineInfo,
+  MachineJob,
+  MachinePhase,
+  MachineReconnect,
+  MachineServerStatus,
+  MachineSkippedModel,
+  MachineSocketFact,
+  MachineSourceReach,
+  MachineSshFailure,
+  MachineUninstallRequest,
+  MachineUseRefusal,
+  MachinesAddRequest,
+  MachinesCheckoutImage,
+  MachinesResponse,
+  MachinesStopUsingRequest,
+  MachinesUseRequest,
+  MachinesUseResponse,
+  PluginInstallOutcome,
+  SshHostRequest,
+  SshHostResponse,
+  SshHostSummary,
+  SshHostsResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+export {
+  API_SOCKET_PATH,
+  MACHINE_PHASES,
+  SESSION_COOKIE,
+  apiSocketPath,
+} from "@prismshadow/penguin-library-machine/contract";
+
+export type * from "@prismshadow/penguin-library-messaging/vocabulary";
+
+export type {
+  ConnectionSourceDto,
+  CredentialInfo,
+  DefaultModelOffer,
+  EndpointModelListRequest,
+  EndpointModelListResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
+  ModelBalanceAmount,
+  ModelBalanceErrorCode,
+  ModelBalanceFailure,
+  ModelBalanceReading,
+  ModelBalanceResponse,
+  ModelEffectiveConnection,
+  ModelInfo,
+  ModelOAuthErrorCode,
+  ModelOAuthMode,
+  ModelPricingDto,
+  ModelProtocolDetectRequest,
+  ModelProtocolDetectResponse,
+  ModelProtocolProbeDto,
+  ModelTestRequest,
+  ModelTestResponse,
+  ModelThinkingDto,
+  ModelUpdateEntry,
+  ModelVisionDetectRequest,
+  ModelVisionDetectResponse,
+  ModelVisionOutcome,
+  ModelsResponse,
+  ModelsUpdateRequest,
+  PresetSyncMode,
+  PresetSyncResponse,
+  ProtocolProbeOutcome,
+  ProviderConnectionDto,
+  ProviderConnectionResponse,
+  ProviderConnectionUpdate,
+} from "@prismshadow/penguin-library-model";
+export type {
+  ModelOAuthCodeRequest,
+  ModelOAuthCodeResponse,
+  ModelOAuthStartRequest,
+  ModelOAuthStartResponse,
+  ModelOAuthStatusResponse,
+} from "@prismshadow/penguin-library-model/model-oauth-routes";
+export type {
+  DefaultModelResponse,
+  DefaultModelUpdateRequest,
+  PresetSyncRequest,
+} from "@prismshadow/penguin-library-model/models-routes";
+export type {
+  ModelScopeAuthFlowErrorCode,
+  ModelScopeAuthFlowStatusResponse,
+  ModelScopeAuthStartResponse,
+  PlatformAuthFlowErrorCode,
+  PlatformAuthFlowStatusResponse,
+  PlatformAuthStartResponse,
+} from "@prismshadow/penguin-library-model/platform-auth-flow";
+export type { PlatformModelSyncResponse } from "@prismshadow/penguin-library-model/platform-auth-routes";
+
+export type {
+  ErrorContext,
+  UsageAgentSeries,
+  UsageBucket,
+  UsageEntitySeriesCounts,
+  UsageErrorCount,
+  UsageErrorItem,
+  UsageErrors,
+  UsageErrorsPage,
+  UsageGranularity,
+  UsageGroupBy,
+  UsageGroupRow,
+  UsageModelSeries,
+  UsageModelTotal,
+  UsageModelTotals,
+  UsageResponse,
+  UsageSeriesPoint,
+  UsageSessionResponse,
+  UsageToolRow,
+} from "@prismshadow/penguin-library-observability";
+export type {
+  UsageErrorKind,
+  UsageErrorsClearResponse,
+} from "@prismshadow/penguin-library-observability/usage-routes";
+
+export type * from "@prismshadow/penguin-library-organization/types";
+export { TICKET_SLUG_PATTERN } from "@prismshadow/penguin-library-organization/types";
+
+export type {
+  PluginConfigResponse,
+  PluginConfigUpdateRequest,
+} from "@prismshadow/penguin-library-plugin/routes/admin-plugin-config";
+export type * from "@prismshadow/penguin-library-plugin/types";
+
+export type {
+  ChatDefaultsDto,
+  CommandPolicyDto,
+  MemberInfo,
+  ProjectRole,
+  ProjectSummary,
+  SessionTracesResponse,
+} from "@prismshadow/penguin-library-project";
+export type {
+  MemberAddRequest,
+  MemberAddResponse,
+  MembersResponse,
+} from "@prismshadow/penguin-library-project/members-routes";
+export type {
+  ProjectCreateRequest,
+  ProjectCreateResponse,
+  ProjectDeleteResponse,
+  ProjectUpdateRequest,
+  ProjectUpdateResponse,
+  ProjectsResponse,
+} from "@prismshadow/penguin-library-project/projects-routes";
+
+export type {
+  ApprovalMode,
+  ApprovalReason,
+  GoalServerEvent,
+  PendingFollowUpInfo,
+  PendingSteeringInfo,
+  SessionBackgroundTasks,
+  SessionInfo,
+  SessionSandbox,
+  SessionSandboxMode,
+  SessionSandboxNetwork,
+  SessionSandboxPreset,
+  SessionStatus,
+  SubagentRuntimeInfo,
+  UnavailableSandboxBackend,
+} from "@prismshadow/penguin-library-session";
+export type {
+  ArchivedSessionGroup,
+  ArchivedSessionGroupServers,
+  ArchivedSessionGroupsResponse,
+  ArchivedSessionSource,
+  ArchivedSessionsBatch,
+  ArchivedSessionsBatchFilter,
+  ArchivedSessionsBatchResponse,
+  ArchivedSessionsQuery,
+  ArchivedSessionsResponse,
+  ArchivedSessionsRowsQuery,
+} from "@prismshadow/penguin-library-session/archived-sessions-service";
+export type * from "@prismshadow/penguin-library-session/contract";
+export type {
+  ProjectScheduleItem,
+  ProjectSchedulesResponse,
+  ScheduleItem,
+  ScheduleStatus,
+  ScheduleUpsertRequest,
+  SchedulesResponse,
+} from "@prismshadow/penguin-library-session/schedules";
+export type { SessionResponse } from "@prismshadow/penguin-library-session/session";
+
+export type { InstallResponse } from "@prismshadow/penguin-library-setting/install-routes";
+export type {
+  LanguageIndexResponse,
+  LanguageSummary,
+} from "@prismshadow/penguin-library-setting/languages-service";
+export type {
+  ContributionsResponse,
+  RendererRef,
+  StartMetricContribution,
+  StartMetricData,
+  WebContribution,
+  WebPageContribution,
+  WebPageData,
+  WebPageRemovalContribution,
+  WebPageRemovalData,
+} from "@prismshadow/penguin-library-setting/start-page";
+export type {
+  DesktopFolderAccessMessage,
+  DesktopFolderAccessResult,
+  DesktopFolderAccessResultMessage,
+  DesktopOpenPrivacySettingsMessage,
+  DesktopOpenWindowMessage,
+  DesktopPrivacyPane,
+  DesktopTrayCommandMessage,
+  DesktopTrayLocale,
+  DesktopTrayPatch,
+  DesktopTrayStatus,
+  DesktopTrayStatusMessage,
+  DesktopTrayStatusResponse,
+  DesktopUpdateStatus,
+  DesktopUpdateStatusResponse,
+  DesktopUpdaterCommandMessage,
+  DesktopUpdaterStatusMessage,
+  DesktopWorkResponse,
+  DirAccessResponse,
+  HostCommand,
+  HostCommandMessage,
+  HostCommandNotice,
+  HostCommandOffer,
+  HostCommandsMessage,
+  HostCommandsResponse,
+  ProxyProbeDto,
+  ProxyProbeOutcome,
+  ProxyProbeProvider,
+  ProxyProbeResponse,
+  ProxyProbeTargetDto,
+  ProxyProbeTargetsResponse,
+  ServerSettings,
+  ServerSettingsResponse,
+  ServerSettingsUpdateRequest,
+  StoredKeybindings,
+  ThemeInvalidDetails,
+  ThemePackAccentPreset,
+  ThemePackBase,
+  ThemePackDto,
+  ThemePackErrorCode,
+  ThemePackImportResponse,
+  ThemePackMode,
+  ThemePackSwatch,
+  ThemePacksResponse,
+} from "@prismshadow/penguin-library-setting/types";
+export {
+  DESKTOP_LINK_PATH,
+  DESKTOP_LINK_REPLACED,
+  HOST_COMMANDS,
+  LEGACY_HOST_COMMANDS,
+} from "@prismshadow/penguin-library-setting/types";
+export type {
+  RestartResponse,
+  UpdateCheckResponse,
+  UpdateJobPhase,
+  UpdateJobStatus,
+  UpdateRunResponse,
+  VersionHistoryDiffResponse,
+  VersionHistoryResponse,
+  VersionResponse,
+  VersionRollbackResponse,
+} from "@prismshadow/penguin-library-setting/version-routes";
+
+export type {
+  AgentTraceDateGroup,
+  AgentTraceFileRef,
+  AgentTraceSessionEntry,
+  AgentTraceSessionFile,
+  AgentTraceSessionGroup,
+  AgentTracesResponse,
+  ContextFileShare,
+  ContextToolShare,
+  CostParts,
+  HistoryFileFact,
+  HistoryFileKey,
+  HistoryHeldRange,
+  HistoryHave,
+  HistoryLinesEvent,
+  HistoryLinesFrame,
+  HistoryLinesWindow,
+  HistoryMessage,
+  HistoryPage,
+  HistoryPartFrame,
+  HistoryProgress,
+  HistoryRecords,
+  HistorySegment,
+  HistoryStreamError,
+  HistoryStreamEvent,
+  HistoryStub,
+  HistoryWindowPart,
+  MessagesLiveTail,
+  MessagesPageInfo,
+  MessagesResponse,
+  RequestSpan,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionContextParts,
+  ToolCallSpan,
+  TraceAnalysisResponse,
+  TraceEventsResponse,
+  TraceFileInfo,
+  TraceImportRequest,
+  TraceImportResponse,
+  TraceModelSegment,
+  TraceOtherSpan,
+  TracePosition,
+  TraceTaskStats,
+  TraceToolSpan,
+  UsageTrendPointInTrace,
+} from "@prismshadow/penguin-library-trace";
+
+export type {
+  AppCenterLayout,
+  AppCenterLayoutItem,
+  AppCenterShortcut,
+  AppCenterUnavailable,
+  WorkbenchAppCenter,
+  WorkbenchInfo,
+  WorkbenchRecord,
+  WorkbenchRequest,
+  WorkbenchResponse,
+  WorkbenchVersion,
+} from "@prismshadow/penguin-library-workbench";
+export type * from "@prismshadow/penguin-library-workbench/api-types";
+
+export type {
+  DirectorySkillItem,
+  DirectorySkillsResponse,
+} from "@prismshadow/penguin-library-workspace/directory-skills-routes";
+export type { DraftKind, DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
+export {
+  DRAFTS_PATCH_MAX_ENTRIES,
+  DRAFT_KINDS,
+  DRAFT_VALUE_MAX_CHARS,
+} from "@prismshadow/penguin-library-workspace/drafts";
+export type {
+  FilesCreateRequest,
+  FilesMoveRequest,
+  FilesStatRequest,
+  FilesStatResponse,
+  FilesWriteRequest,
+  WorkspaceFileEntry,
+  WorkspaceFilesResponse,
+  WorkspaceSearchHit,
+  WorkspaceSearchResponse,
+} from "@prismshadow/penguin-library-workspace/types";
