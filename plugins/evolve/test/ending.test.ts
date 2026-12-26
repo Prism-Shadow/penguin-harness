@@ -5,7 +5,7 @@ import { BETTER, SKILL, SLOW, TASK, above, elsewhere, onStage, sends, stage } fr
 import { type Chat, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("stopping", () => {
   /** The first round is a gain, but too small a one to stop at. */
@@ -169,8 +169,9 @@ describe("the limit of a run", () => {
     });
 
   it("leaves room for the lesson and its trial: a further round begins only if all of it still fits", () => {
-    // As a rule a round takes 330,000 of them, and the lesson with its trial 570,000.
-    expect(rounds(1_100_000)).toBe(2);
+    // As a rule a round takes 330,000 of them, and the lesson with its trial 570,000. The
+    // tries without it, 220,000, are still to come.
+    expect(rounds(1_200_000)).toBe(2);
     expect(rounds(800_000)).toBe(1);
   });
 });

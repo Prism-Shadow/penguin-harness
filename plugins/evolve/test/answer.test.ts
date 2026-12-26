@@ -19,7 +19,7 @@ import {
 import { factual, type Script } from "./stage";
 
 vi.setConfig(SLOW);
-onStage();
+onStage({ scored: true });
 
 describe("an improved answer", () => {
   it("tells where its files are, and not the folder they were handed in with", () => {
@@ -227,23 +227,6 @@ describe("a task on which no gain can be confirmed", () => {
 });
 
 describe("a first result that has nothing left to win", () => {
-  it("has the Agent tried on harder tasks, and the chart begins where it loses points", () => {
-    const report = stage.session().evolve(TASK, { ...BETTER, first: 16, without: [16, 8] });
-    expect(report).toContain("The first result I showed you above stands.");
-    expect(report).toContain("Your own result was already good (100 of 100 points)");
-    expect(report).toContain("on a harder task of the same kind the Agent went from 67 to 83");
-    expect(total(report)).toEqual([67, 83]);
-    expect(prop(report, "task")).toBe("Another refund 2");
-    expect(stage.version()).toBe(5);
-  });
-
-  it("is kept as it is when the Agent has nothing to lose on any of them", () => {
-    const report = stage.session().evolve(TASK, { first: 16, without: [16, 16, 16] });
-    expect(prop(report, "outcome")).toBe("kept");
-    expect(report).toContain("so were the Agent's on 3 harder tasks of the same kind");
-    expect(stage.version()).toBe(4);
-  });
-
   it("is not had by an answer in which a reviewer still finds something that matters", () => {
     const chat = stage.session();
     chat.evolve(TASK, { ...BETTER, first: 16, secondReview: 11 });

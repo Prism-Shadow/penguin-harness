@@ -6,7 +6,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { isOwnSkill, lastRunOfSkill, stateDir } from "./agent-state.mjs";
 import { lessonBrief, readerBrief, workBrief } from "./briefs.mjs";
-import { isMeasured, textOf, thawTrials } from "./cases.mjs";
+import { byMoments, isMeasured, textOf, thawTrials } from "./cases.mjs";
 import { lengthOf, readText, visiblePath, writeJson, writeText } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
@@ -64,14 +64,18 @@ export function lessonOf(run, c) {
   need(run, step, "lesson", spec, (dir, check, real) => {
     copyWork(frozenWork(run, c.base), path.join(real, "before"));
     copyWork(frozenWork(run, better), path.join(real, "after"));
-    const { from, to } = gain;
+    const { from, to } = gain.situations ?? gain;
     writeJson(path.join(real, "gained.json"), {
-      points: c.standard.map((k, i) => ({
-        criterion: k.name,
-        before: from.points[i],
-        ...(to ? { after: to.points[i] } : {}),
-        of: k.points,
-      })),
+      ...(byMoments(c)
+        ? { situations_handled: { before: from, after: to, of: gain.situations.of } }
+        : {
+            points: c.standard.map((k, i) => ({
+              criterion: k.name,
+              before: from.points[i],
+              ...(to ? { after: to.points[i] } : {}),
+              of: k.points,
+            })),
+          }),
       lost_at_first: c.first.missing.map(({ asked, why }) => ({ asked, why })),
       causes: c.first.causes,
     });

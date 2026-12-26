@@ -30,6 +30,7 @@ import {
 } from "./agent-state.mjs";
 import { limitFor, roundFits, spentTokens, usage } from "./budget.mjs";
 import {
+  byMoments,
   caseOf,
   freezeWishes,
   guarded,
@@ -44,6 +45,7 @@ import { allHang, standsStill, wakeUp } from "./pulse.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { breaksWish, inVain } from "./confirm.mjs";
 import { saysWrong, workOf } from "./mend.mjs";
+import { goByMoments, momentsOf, reworkOn } from "./moments.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { doubted, sentencesWith, wordsIn } from "./shown.mjs";
@@ -112,7 +114,7 @@ export const languageOf = (text) =>
 // ---------------------------------------------------------------- starting
 
 /** Prepares a run for a message sent with the mode on. Nothing starts until `begin`. */
-export function offerRun({ scratchpad, session, request, follows, language, command }) {
+export function offerRun({ scratchpad, session, request, follows, named, language, command }) {
   const now = new Date();
   const stamp = now
     .toISOString()
@@ -128,6 +130,8 @@ export function offerRun({ scratchpad, session, request, follows, language, comm
     language: language ?? languageOf(request),
     request,
     ...(follows ? { follows } : {}),
+    // Whether the user has named a situation himself; it stands in the request.
+    ...(named ? { named } : {}),
     offered_at: now.toISOString(),
   };
   saveRun(run);
@@ -272,7 +276,7 @@ export function goOn(run) {
   run.went_on_at = new Date().toISOString();
   startAfresh(run);
   const c = run.cases[run.at ?? 0];
-  if (c.limit) searchOn(run, c);
+  if (c.limit) byMoments(c) ? reworkOn(c) : searchOn(run, c);
   // The user has read of the better result in the report of the run he stopped.
   if (run.handover) {
     run.handover.shown = true;
@@ -351,10 +355,12 @@ function step(run) {
   const settled = caseOf(run, 0);
   // Nobody waits for these either until somebody improves the result.
   if (settled && isMeasured(own)) guarded(run, own);
+  if (byMoments(own)) momentsOf(run, own, "open");
   // What the task a lesson is tried on needs is its words, and how it comes out with the present version.
-  readyFor(run, 1);
+  else readyFor(run, 1);
   if (!doneJob(run, own.base)) return;
   run.first ??= handFirst(run, own.base);
+  if (byMoments(own)) return stepByMoments(run, own);
   if (!settled) return;
 
   let c;
@@ -375,6 +381,21 @@ function step(run) {
   } while (c.full);
   if (!c.gain) return finish(run, "rolled_back");
   upgrade(run, c);
+}
+
+/** The same for a result that is measured by moments of its use: it stays with the user's own task. */
+function stepByMoments(run, own) {
+  // A second version nobody handed in because everybody hangs says nothing about the first.
+  if (allHang(run)) return;
+  run.at = 0;
+  run.phase = own.first ? "optimize" : "review";
+  const state = goByMoments(run, own, (r) => !roundFits(r, own));
+  if (state === null) return;
+  if (state !== "gain") return finish(run, state);
+  // The task its lesson will be tried on is needed only now.
+  caseOf(run, 1);
+  if (run.cases[1]?.task) withoutLesson(run, run.cases[1]);
+  upgrade(run, own);
 }
 
 /**
@@ -611,7 +632,7 @@ function finish(run, outcome, write) {
         ...(x.wrong ? { wrong: x.wrong, corrected: Boolean(x.mended) } : {}),
         ...(x.upheld ? { upheld: x.upheld } : {}),
         ...(small ? { small } : {}),
-        ...(tally ? { trials: tally } : {}),
+        ...(tally ? { [byMoments(c) ? "situations" : "trials"]: tally } : {}),
         judges: judges.map(({ scores, ranking }) => ({
           from: scores[c.base].total,
           to: scores[step].total,
@@ -664,6 +685,7 @@ export function breakOff(run, err) {
  */
 function bestOf(c) {
   if (c.gain) return workOf(c.gain);
+  if (byMoments(c)) return c.corrected ?? c.base;
   if (c.standard && isMeasured(c)) return c.base;
   const scores = c.confirmed?.scores ?? {};
   return Object.keys(scores).reduce(

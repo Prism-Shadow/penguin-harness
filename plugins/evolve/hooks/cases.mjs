@@ -33,7 +33,12 @@ export const ownCase = (run) => ({
   at: "",
   task: { request: run.request, context: run.context },
   criteria: run.rubric.criteria,
+  // What cannot be run is measured by moments of its use (moments.mjs).
+  ...(run.rubric.criteria.some((c) => c.run) ? {} : { moments: true }),
 });
+
+/** Whether a case is measured by moments of its use, not by trials and not by judges. */
+export const byMoments = (c) => c?.moments === true;
 
 export const briefOf = (run, c) => ({
   workspace: workspaceFor(run),

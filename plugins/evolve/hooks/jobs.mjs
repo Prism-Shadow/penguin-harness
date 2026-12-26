@@ -22,6 +22,7 @@ import { changesIn, mendErrors, MORE_ROOM, readLook, REST } from "./places.mjs";
 import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
 import { isProgram } from "./lines.mjs";
+import { momentReaders } from "./moment-sheets.mjs";
 import { checkList, keyLost, readCriteria } from "./score.mjs";
 import { behaviour, sentencesWith, wordsIn } from "./shown.mjs";
 import { alikeIn } from "./variety.mjs";
@@ -614,6 +615,7 @@ function readCauses(dir, job, value) {
 }
 
 const readers = {
+  ...momentReaders(wrongSource),
   work(dir) {
     const text = (readText(path.join(dir, "answer.md")) ?? "").trim();
     return text.length < 2 ? { errors: ["answer.md is missing or empty"] } : { result: {} };
