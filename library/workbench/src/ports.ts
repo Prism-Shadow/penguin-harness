@@ -19,7 +19,7 @@ import type { WorkbenchInfo } from "./workbench.js";
  */
 @Interface()
 export abstract class WorkbenchPlatformTable {
-  abstract table(): IfaceTable;
+  abstract table(extraIfaces?: readonly string[]): IfaceTable;
 }
 
 // ---------------------------------------------------------------------------

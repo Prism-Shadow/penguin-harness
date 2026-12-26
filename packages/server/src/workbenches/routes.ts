@@ -11,7 +11,18 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import {
+  isPlainTableEnvelope,
+  sliceWorkbenchTable,
+  type HashedIfaceTable,
+} from "@prismshadow/penguin-library-workbench/harness-types";
 import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
+import {
+  HOST_IFACE,
+  MAIN_IFACE,
+  TABS_SLOT,
+  WEB_IFACE,
+} from "@prismshadow/penguin-library-workbench/service";
 import {
   appCenterRoutes,
   manifestRoutes,
@@ -88,101 +99,31 @@ async function manifestThroughMachine(deps: {
   return response;
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isTypeExpr(value: unknown): boolean {
-  if (!isPlainRecord(value)) return false;
-  if ("data" in value) return value.data !== undefined;
-  if ("iface" in value) return typeof value.iface === "string";
-  if ("opaque" in value) return typeof value.opaque === "string";
-  if ("void" in value) return value.void === true;
-  if ("fn" in value) return isSig(value.fn);
-  if ("promise" in value) return isTypeExpr(value.promise);
-  if ("stream" in value) {
-    return isTypeExpr(value.stream) && (value.returns === undefined || isTypeExpr(value.returns));
-  }
-  if ("array" in value) return isTypeExpr(value.array);
-  if ("set" in value) return isTypeExpr(value.set);
-  if ("maybe" in value) return isTypeExpr(value.maybe);
-  if ("map" in value) {
-    return (
-      Array.isArray(value.map) &&
-      value.map.length === 2 &&
-      isTypeExpr(value.map[0]) &&
-      isTypeExpr(value.map[1])
-    );
-  }
-  if ("oneOf" in value) {
-    return Array.isArray(value.oneOf) && value.oneOf.every((branch) => isTypeExpr(branch));
-  }
-  if ("object" in value) {
-    return (
-      isPlainRecord(value.object) &&
-      Object.values(value.object).every((member) => isTypeExpr(member)) &&
-      (value.optional === undefined ||
-        (Array.isArray(value.optional) && value.optional.every((key) => typeof key === "string")))
-    );
-  }
-  return false;
-}
-
-function isSig(value: unknown): boolean {
-  return (
-    isPlainRecord(value) &&
-    Array.isArray(value.params) &&
-    value.params.every((param) => isTypeExpr(param)) &&
-    isTypeExpr(value.returns)
-  );
-}
-
-function isSlotDecl(value: unknown): boolean {
-  return (
-    isPlainRecord(value) &&
-    "data" in value &&
-    value.data !== undefined &&
-    (value.code === undefined || isTypeExpr(value.code))
-  );
-}
-
-function isIfaceDecl(value: unknown): boolean {
-  return (
-    isPlainRecord(value) &&
-    typeof value.name === "string" &&
-    isPlainRecord(value.methods) &&
-    Object.values(value.methods).every((sig) => isSig(sig)) &&
-    (value.fields === undefined ||
-      (isPlainRecord(value.fields) &&
-        Object.values(value.fields).every((field) => isTypeExpr(field)))) &&
-    isPlainRecord(value.slots) &&
-    Object.values(value.slots).every((slot) => isSlotDecl(slot))
-  );
-}
-
-function isIfaceTable(value: unknown): value is IfaceTable {
-  return (
-    isPlainRecord(value) &&
-    isPlainRecord(value.ifaces) &&
-    Object.values(value.ifaces).every((decl) => isIfaceDecl(decl)) &&
-    isPlainRecord(value.types) &&
-    Object.values(value.types).every((def) => def !== undefined)
-  );
-}
-
-/** Provides this server's generated `ifaces.json` to `WorkbenchService` per module tree. */
+/** Provides the 3-key closed slice of this server's `ifaces.json` to `WorkbenchService`, expanding lazily on demand. */
 @Component()
 export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
-  private readonly cached: IfaceTable;
+  private cached: HashedIfaceTable | null = null;
   constructor() {
-    const raw: { readonly ifaces: typeof table.ifaces; readonly types: typeof table.types } = table;
-    if (!isIfaceTable(raw)) {
+    if (!isPlainTableEnvelope(table)) {
       throw new Error("Server ifaces.json is missing required ifaces or types tables");
     }
-    this.cached = raw;
   }
-  table(): IfaceTable {
-    return this.cached;
+  table(extraIfaces?: readonly string[]): IfaceTable {
+    const base = (this.cached ??= sliceWorkbenchTable(table, {
+      ifaces: [HOST_IFACE, MAIN_IFACE],
+      slots: { [WEB_IFACE]: [TABS_SLOT] },
+    }));
+    if (!extraIfaces || extraIfaces.every((key) => key === HOST_IFACE || key === MAIN_IFACE)) {
+      return base;
+    }
+    const present = extraIfaces.filter(
+      (key) => key !== HOST_IFACE && key !== MAIN_IFACE && Object.hasOwn(table.ifaces, key),
+    );
+    if (present.length === 0) return base;
+    return sliceWorkbenchTable(table, {
+      ifaces: [HOST_IFACE, MAIN_IFACE, ...present],
+      slots: { [WEB_IFACE]: [TABS_SLOT] },
+    });
   }
 }
 
