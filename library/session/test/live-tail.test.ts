@@ -33,16 +33,20 @@ import type {
   PartialToolCallOutputPayload,
   PartialToolCallPayload,
 } from "@prismshadow/penguin-core";
-import { Channel } from "../src/runtime/channel.js";
+import type { SessionStreamEvent } from "../src/session.js";
 import { LiveTailTracker } from "../src/runtime/live-tail.js";
 
 const SID = "s1";
 
-const channel = new Channel();
+let eventSeq = 0;
+function makeEvent(msg: AmspRecord): SessionStreamEvent {
+  eventSeq += 1;
+  return { id: `e-${eventSeq}`, data: JSON.stringify(msg) };
+}
 
-/** Feeds `msg` the way the drive loop does: published on the channel, then observed with the event it went out as. */
+/** Feeds `msg` the way the drive loop does: published on the stream, then observed with the event it went out as. */
 function observe(t: LiveTailTracker, sessionId: string, msg: AmspRecord): void {
-  t.observe(sessionId, msg, channel.publish(msg));
+  t.observe(sessionId, msg, makeEvent(msg));
 }
 
 /** One record as `kind:content`, for comparing a run's records at a glance. */

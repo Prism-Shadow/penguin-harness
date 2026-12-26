@@ -100,7 +100,7 @@ import type {
 } from "../src/api/types.js";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { ProjectConfigService } from "../src/services/project-config-service.js";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { fakeSession, sessionRow } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
@@ -3153,10 +3153,10 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
     insertSession("other-sess", other.project.projectId);
 
     // Only the "live" session has an open channel (a subscribed tab); "cold" has none.
-    const events: ChannelEvent[] = [];
-    t.deps.channels.get("models-sess-live").subscribe((e) => events.push(e));
-    const otherEvents: ChannelEvent[] = [];
-    t.deps.channels.get("other-sess").subscribe((e) => otherEvents.push(e));
+    const events: SessionStreamEvent[] = [];
+    t.deps.manager.subscribeSession("models-sess-live", (e) => events.push(e));
+    const otherEvents: SessionStreamEvent[] = [];
+    t.deps.manager.subscribeSession("other-sess", (e) => otherEvents.push(e));
 
     expect((await putModels("sk-live-key-000222")).status).toBe(200);
 
@@ -3170,7 +3170,7 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
         .filter((e) => e.event === "server_event")
         .map((e) => (JSON.parse(e.data) as { type: string }).type),
     ).not.toContain("credentials_updated");
-    expect(t.deps.channels.peek("models-sess-cold")).toBeUndefined();
+    expect(t.deps.manager.hasSessionStream("models-sess-cold")).toBe(false);
   });
 
   it("GET/PUT responses expose updatedAt (config file mtime) for the web's auth-dead gate", async () => {

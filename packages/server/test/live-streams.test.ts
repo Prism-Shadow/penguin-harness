@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { LiveStreamRegistry } from "@prismshadow/penguin-library-auth/live-streams";
-import { Channel } from "@prismshadow/penguin-library-session/runtime/channel";
+import { SessionStreams } from "@prismshadow/penguin-library-platform/session-manager";
 import { sseEndpoint } from "../src/http/sse.js";
 
 /** The heartbeat period the SSE endpoint runs on (http/sse.ts). */
@@ -20,18 +20,26 @@ describe("the SSE heartbeat re-checks its own session", () => {
     vi.useRealTimers();
   });
 
-  /** An SSE route over a bare channel; `live` stands in for the session row behind the connection. */
+  /** An SSE route over a bare session stream; `live` stands in for the session row behind the connection. */
   function streamingApp(session: { live: boolean }, registry: LiveStreamRegistry) {
     const app = new Hono();
+    const streams = new SessionStreams();
     app.get("/stream", (c) =>
-      sseEndpoint(c, new Channel(), {
-        initialEvents: [{ type: "hello" }],
-        revocation: {
-          userId: "alice",
-          streams: registry,
-          sessionIsLive: () => session.live,
+      sseEndpoint(
+        c,
+        {
+          subscribe: (listener) => streams.subscribe("s-live", listener),
+          replayAfter: (id) => streams.replayAfter("s-live", id),
         },
-      }),
+        {
+          initialEvents: [{ type: "hello" }],
+          revocation: {
+            userId: "alice",
+            streams: registry,
+            sessionIsLive: () => session.live,
+          },
+        },
+      ),
     );
     return app;
   }

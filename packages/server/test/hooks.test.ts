@@ -30,7 +30,7 @@ import type {
   ProjectCreateResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { SessionStreamEvent } from "@prismshadow/penguin-library-session";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import {
@@ -508,12 +508,12 @@ describe("hook packages in a conversation", { timeout: 30_000 }, () => {
   });
 
   /** Opens a conversation with default_agent and collects what its channel publishes. */
-  async function openConversation(): Promise<{ sessionId: string; events: ChannelEvent[] }> {
+  async function openConversation(): Promise<{ sessionId: string; events: SessionStreamEvent[] }> {
     const res = await api.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {});
     expect(res.status).toBe(201);
     const { session } = (await res.json()) as SessionCreateResponse;
-    const events: ChannelEvent[] = [];
-    t.deps.channels.get(session.sessionId).subscribe((e) => events.push(e));
+    const events: SessionStreamEvent[] = [];
+    t.deps.manager.subscribeSession(session.sessionId, (e) => events.push(e));
     return { sessionId: session.sessionId, events };
   }
 
@@ -525,7 +525,7 @@ describe("hook packages in a conversation", { timeout: 30_000 }, () => {
     await waitFor(() => t.deps.manager.statusOf(sessionId) === "idle", 20_000);
   }
 
-  const streamed = (events: ChannelEvent[]): AmspRecord[] =>
+  const streamed = (events: SessionStreamEvent[]): AmspRecord[] =>
     events.filter((e) => e.event === undefined).map((e) => JSON.parse(e.data) as AmspRecord);
 
   it("an ordinary task: a hand-written every-prompt package's context follows the user's message, stamped harness, live and in the history", async () => {

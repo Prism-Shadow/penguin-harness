@@ -250,7 +250,7 @@ describe("POST /switch-model", () => {
     const rowAtUpdate: ModelRefDto[] = [];
     /** How many bootstrap records the manager held for GET /messages as each message was published. */
     const heldAt: Array<[string | undefined, number]> = [];
-    t.deps.channels.get(SID).subscribe((evt) => {
+    t.deps.manager.subscribeSession(SID, (evt) => {
       if (evt.event === "server_event") {
         events.push(JSON.parse(evt.data) as ServerEvent);
         return;

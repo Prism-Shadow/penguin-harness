@@ -63,7 +63,13 @@ import {
 
 import type { BuiltinBrowserLoadWarning } from "@prismshadow/penguin-server/api";
 import { toastAttention } from "@prismshadow/penguin-ui";
-import { currentDockScope, isTabShown, openPanel, toneInk } from "@prismshadow/penguin-web-plugin";
+import {
+  currentDockScope,
+  isTabShown,
+  openEventStream,
+  openPanel,
+  toneInk,
+} from "@prismshadow/penguin-web-plugin";
 import { isBlankUrl } from "./address";
 import { noteCursorEvent } from "./agent-cursor";
 import { AgentOverlay, type OverlayView } from "./agent-overlay";
@@ -74,7 +80,13 @@ import {
   refreshBrowserSettings,
   refreshBrowserStatus,
 } from "./browser-actions";
-import { subscribeBuiltinBrowserEvents, subscribeBuiltinBrowserResync } from "./browser-events";
+import {
+  isBuiltinBrowserEvent,
+  publishBuiltinBrowserEvent,
+  publishBuiltinBrowserResync,
+  subscribeBuiltinBrowserEvents,
+  subscribeBuiltinBrowserResync,
+} from "./browser-events";
 import {
   activeTab,
   agentHoldsAlone,
@@ -339,23 +351,38 @@ export function BuiltinBrowserLayer() {
   const [supported] = useState(webviewSupported);
   return (
     <>
-      <BrowserFollower />
+      <BrowserFollower host={supported} />
       {supported ? <LayerHost /> : null}
     </>
   );
 }
 
 /**
- * Every window: reads the status, follows the events, re-reads the status after a backend switch
- * or word on the user's Chrome, and when the channel comes back past its replay buffer (events
- * were lost, or the server restarted). An agent opening a page or starting to act for the
- * conversation on screen brings the Browser panel up, once per conversation. Unmounting
- * (signing out) stops offering the browser until the next status.
+ * Every window: reads the status, opens the plugin's own `/api/builtin-browser/events` stream
+ * (passing `host=1` only on desktop Electron windows that can host `<webview>` guests), re-reads
+ * status after a backend switch, Chrome extension update, or stream reconnect. An agent opening a
+ * page or starting to act for the conversation on screen brings the Browser panel up, once per
+ * conversation. Unmounting (signing out) closes the stream and stops offering the browser.
  */
-function BrowserFollower() {
+function BrowserFollower({ host }: { host: boolean }) {
   useEffect(() => {
     void refreshBrowserStatus();
     const revealed = new Set<string>();
+    let openedOnce = false;
+    const stopStream = openEventStream(
+      host ? "/api/builtin-browser/events?host=1" : "/api/builtin-browser/events",
+      {
+        onEvent: (raw) => {
+          if (raw !== null && typeof raw === "object" && isBuiltinBrowserEvent(raw)) {
+            publishBuiltinBrowserEvent(raw);
+          }
+        },
+        onOpen: () => {
+          if (openedOnce) publishBuiltinBrowserResync();
+          openedOnce = true;
+        },
+      },
+    );
     const offEvents = subscribeBuiltinBrowserEvents((event) => {
       dispatchBrowser({ type: "event", event });
       noteCursorEvent(event, performance.now());
@@ -378,11 +405,12 @@ function BrowserFollower() {
       void refreshBrowserStatus();
     });
     return () => {
+      stopStream();
       offEvents();
       offResync();
       dispatchBrowser({ type: "unreachable" });
     };
-  }, []);
+  }, [host]);
   return null;
 }
 

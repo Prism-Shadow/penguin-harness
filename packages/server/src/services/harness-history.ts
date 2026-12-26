@@ -8,7 +8,7 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { Channels, Clock, HmrControl, Log, Paths } from "../hmr/capabilities.js";
+import type { Clock, HmrControl, HostNotifier, Log, Paths } from "../hmr/capabilities.js";
 import { readHarnessInfo } from "../hmr/manifest.js";
 import { writePushedBuildFile } from "../hmr/pushed-build.js";
 import { summarizeTable } from "@prismshadow/penguin-hmr";
@@ -39,7 +39,7 @@ export class HarnessHistoryServiceProvider {
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
   @Use() private readonly hmrControl!: HmrControl;
-  @Use() private readonly channels!: Channels;
+  @Use() private readonly hostEvents!: HostNotifier;
   @Provide() HarnessHistoryStore!: HarnessHistoryStore;
   @Provide() HarnessHistoryIface!: HarnessHistoryIface;
 
@@ -54,7 +54,9 @@ export class HarnessHistoryServiceProvider {
         current: () => this.hmrControl.current(),
         endpoint: (request: Request) => this.hmrControl.endpoint(request),
       } satisfies HarnessHistoryRuntime,
-      channels: this.channels,
+      notifier: {
+        notifyWebUpdated: (rev: string) => this.hostEvents.emit({ type: "web_updated", rev }),
+      },
       builds: {
         info: (root: string) => readHarnessInfo(root),
         writePushedBuild: (root: string, file: string) => writePushedBuildFile(root, file),

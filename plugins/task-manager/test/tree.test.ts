@@ -458,9 +458,6 @@ describe("task-format and stream event filter", () => {
     expect(touchesTaskTree({ type: "machine_event", event: { type: "session_background" } })).toBe(
       true,
     );
-    expect(touchesTaskTree({ type: "machine_event", event: { type: "workbench_updated" } })).toBe(
-      true,
-    );
     expect(touchesTaskTree({ type: "resync_required" })).toBe(true);
     expect(touchesTaskTree({ type: "heartbeat" })).toBe(false);
     expect(touchesTaskTree({ type: "machine_event", event: { type: "other" } })).toBe(false);

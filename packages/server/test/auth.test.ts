@@ -619,7 +619,6 @@ describe("auth", () => {
       // case otherwise, and in a worker shared across files (isolate: false) the machines'
       // minute look-over then reads this closed database while another file runs.
       deps.hmr.dispose();
-      deps.channels.dispose();
       deps.db.close();
       await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
@@ -734,7 +733,6 @@ describe("auth", () => {
       expect(hashed).toHaveLength(2);
     } finally {
       deps.hmr.dispose();
-      deps.channels.dispose();
       deps.db.close();
       await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }

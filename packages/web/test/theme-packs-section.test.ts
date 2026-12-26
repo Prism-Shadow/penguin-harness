@@ -206,7 +206,7 @@ describe("the theme-pack group on the Appearance page", () => {
     expect(themeSelect()).toBeNull();
 
     s.listed = [PAPER, INK];
-    await run(() => publishUserEvent({ type: "themes_changed" }));
+    await run(() => publishUserEvent({ type: "resync_required" }));
     await waitFor(() => themeSelect() !== null);
     await click(themeSelect()!);
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -315,7 +315,7 @@ describe("the theme-pack group on the Appearance page", () => {
     const reads = listReads(s);
     const rows = watchText("section");
     s.hold();
-    await run(() => publishUserEvent({ type: "themes_changed" }));
+    await run(() => publishUserEvent({ type: "resync_required" }));
     expect(listReads(s)).toBe(reads + 1);
     // A second copy of the page mounts while the read is in flight: it asks for nothing more.
     await mount(shell(() => h(ThemePacksSection)));

@@ -9,7 +9,6 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SESSION_SCHEMA } from "@prismshadow/penguin-library-session";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager } from "../src/session-manager.js";
 import { fakeSession, sessionRow } from "./fixtures/session.js";
@@ -25,7 +24,6 @@ const gate = () => {
 it("does not launch a child whose spawn finishes after session removal begins", async () => {
   const db = openDatabase(":memory:", [SESSION_SCHEMA]);
   const sessions = wire(SessionsRepo, { db });
-  const channels = new ChannelHub();
   const row = sessionRow("session-spawn-race");
   sessions.insert(row);
   const spawning = gate(),
@@ -59,7 +57,6 @@ it("does not launch a child whose spawn finishes after session removal begins", 
   });
   const manager = new SessionManager({
     sessions,
-    channels,
     sources: new SessionSources(),
     loader: {
       load: async () => {
@@ -106,7 +103,6 @@ it("does not launch a child whose spawn finishes after session removal begins", 
     await Promise.allSettled(removal);
     await env.dispose();
     await manager.shutdown();
-    channels.dispose();
     db.close();
   }
 });

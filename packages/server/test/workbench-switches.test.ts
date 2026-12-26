@@ -55,7 +55,6 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
@@ -493,20 +492,25 @@ describe("workbench switches", { timeout: 30_000 }, () => {
     it("ends its subscriptions and refuses its API when its own switch goes off, and serves again when it goes on", async () => {
       const beforePageId = (await listing(base)).workbenches.find((w) => w.id === "live")!.pageId;
       const { sessionId } = await call<{ sessionId: string }>("/open");
-      const channel = t.deps.channels.get(sessionId);
       await call(`/watch?session=${sessionId}`);
-      expect(channel.subscriberCount).toBe(1);
-      const heard: ServerEvent[] = [];
-      const stop = t.deps.channels.get(userChannelKey(ownerId)).subscribe((evt) => {
-        if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
-      });
+      expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(1);
+      const heard: Array<{
+        type: string;
+        projectId: string;
+        agentId: string;
+        workbenchId: string;
+      }> = [];
+      const workbenches = t.deps.tree.api<
+        import("@prismshadow/penguin-library-workbench").Workbenches
+      >("WorkbenchesModule", "Workbenches");
+      const stop = workbenches.subscribeEvents(PROJECT, (evt) => heard.push(evt));
       try {
         const { workbench } = (await turn(`${base}/live/enabled`, false)) as {
           workbench: WorkbenchInfo;
         };
         expect(workbench).toMatchObject(idle("live", false));
         expect(workbench.pageId).toBeUndefined();
-        expect(channel.subscriberCount).toBe(0);
+        expect(t.deps.manager.streamSubscriberCount(sessionId)).toBe(0);
         expect(await errorCode(owner.post(`${base}/live/api/hello`, {}))).toEqual([
           409,
           "workbench_disabled",
@@ -515,7 +519,7 @@ describe("workbench switches", { timeout: 30_000 }, () => {
           type: "workbench_updated",
           projectId: PROJECT,
           agentId,
-          workbench,
+          workbenchId: "live",
         });
       } finally {
         stop();
@@ -539,10 +543,16 @@ describe("workbench switches", { timeout: 30_000 }, () => {
         ).versions;
       const before = await history();
       const { loadedAt } = (await listing(base)).workbenches.find((w) => w.id === "live")!;
-      const heard: ServerEvent[] = [];
-      const stop = t.deps.channels.get(userChannelKey(ownerId)).subscribe((evt) => {
-        if (evt.event === "server_event") heard.push(JSON.parse(evt.data) as ServerEvent);
-      });
+      const heard: Array<{
+        type: string;
+        projectId: string;
+        agentId: string;
+        workbenchId: string;
+      }> = [];
+      const workbenches = t.deps.tree.api<
+        import("@prismshadow/penguin-library-workbench").Workbenches
+      >("WorkbenchesModule", "Workbenches");
+      const stop = workbenches.subscribeEvents(PROJECT, (evt) => heard.push(evt));
       try {
         const res = await member.patch(`${base}/live/sidebar`, { show: false });
         expect(res.status, await res.clone().text()).toBe(200);
@@ -555,7 +565,7 @@ describe("workbench switches", { timeout: 30_000 }, () => {
           type: "workbench_updated",
           projectId: PROJECT,
           agentId,
-          workbench,
+          workbenchId: "live",
         });
       } finally {
         stop();

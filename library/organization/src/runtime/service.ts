@@ -54,7 +54,7 @@ import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedu
 import { projectDir } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { OrgCache } from "../organization.js";
+import type { CompanyServerEvent, OrgCache } from "../organization.js";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type { ChannelConfig, OrgConfig, OrgEmployee, TicketDoc } from "../files.js";
 import {
@@ -197,10 +197,42 @@ const requireBudgetRatio = (key: string, value: number): number => {
 };
 
 export class OrganizationService {
+  private readonly eventListeners = new Map<string, Set<(ev: CompanyServerEvent) => void>>();
+
   constructor(
     private readonly deps: OrgDeps,
     private readonly scheduler: OrganizationScheduler,
   ) {}
+
+  emitEvent(projectId: string, event: CompanyServerEvent): void {
+    const set = this.eventListeners.get(projectId);
+    if (set === undefined || set.size === 0) return;
+    for (const listener of [...set]) {
+      try {
+        listener(event);
+      } catch {
+        // Isolate subscriber errors.
+      }
+    }
+  }
+
+  subscribeEvents(projectId: string, listener: (ev: CompanyServerEvent) => void): () => void {
+    let set = this.eventListeners.get(projectId);
+    if (set === undefined) {
+      set = new Set();
+      this.eventListeners.set(projectId, set);
+    }
+    set.add(listener);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      const cur = this.eventListeners.get(projectId);
+      if (cur === undefined) return;
+      cur.delete(listener);
+      if (cur.size === 0) this.eventListeners.delete(projectId);
+    };
+  }
 
   private now(): number {
     return this.deps.now?.() ?? Date.now();
@@ -3221,6 +3253,12 @@ export abstract class OrgService {
 
   /** The index stays: it is what every trigger tells the employee to read. */
   abstract deleteHandbookFile(projectId: string, orgId: string, rel: string): Promise<void>;
+
+  /** Project-scoped live company events for `GET /api/projects/:projectId/organizations/events`. */
+  abstract subscribeEvents(
+    projectId: string,
+    listener: (ev: CompanyServerEvent) => void,
+  ): () => void;
 }
 
 /** The organization scheduler as the boot sequence drives it (the pass itself is internal). */

@@ -8,6 +8,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
+import type { Requirement } from "@prismshadow/penguin-core/kernel";
 import { usePushedPluginLibrary } from "@prismshadow/penguin-core";
 import type { TestApp } from "./helpers.js";
 
@@ -191,6 +192,8 @@ export interface HybridPackage {
   card?: Record<string, unknown>;
   /** What else the class contributes, by slot key (a system app it provides, say). */
   contributes?: Record<string, Array<Record<string, unknown>>>;
+  /** Kernel requirements (`{ iface, from? }`) written verbatim into the manifest. */
+  requires?: Readonly<Record<string, Requirement>>;
 }
 
 /** The files of a hybrid package, by path relative to its directory. */
@@ -210,7 +213,7 @@ export function hybridPackageFiles(pkg: HybridPackage): Record<string, string> {
       modules: {
         [pkg.module]: {
           name: pkg.module,
-          requires: {},
+          requires: pkg.requires ?? {},
           provides: {},
           contributes: {
             ...(pkg.card !== undefined

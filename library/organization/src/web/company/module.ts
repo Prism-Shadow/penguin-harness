@@ -10,7 +10,7 @@
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import { OrgRoutes } from "./org-routes";
 import { HomeRedirect } from "./home-redirect";
-import { CompanyProvider, companyUserEvents } from "./company-state";
+import { CompanyProvider } from "./company-state";
 import { companyChannels, companyDesks, companyMode, companySwitcher } from "./sidebar-mode";
 import { citedFilePanelDefinition } from "./cited-file-dock";
 
@@ -39,7 +39,6 @@ import { citedFilePanelDefinition } from "./cited-file-dock";
       },
     ],
     "WebAppModule.sessionProviders": [{ id: "company.provider", order: 10 }],
-    "SessionsModule.userEvents": [{ id: "company.events", order: 10 }],
     "SidebarModule.modes": [
       {
         id: "company.mode",
@@ -71,7 +70,6 @@ export class CompanyModule {
   @Bind("company.org") org = OrgRoutes;
   @Bind("company.home") home = HomeRedirect;
   @Bind("company.provider") provider = CompanyProvider;
-  @Bind("company.events") events = companyUserEvents;
   @Bind("company.mode") mode = companyMode;
   @Bind("company.switcher") switcher = companySwitcher;
   @Bind("company.channels") channels = companyChannels;

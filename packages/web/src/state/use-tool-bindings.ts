@@ -2,8 +2,8 @@
  * A Project's tool-model bindings (`GET|PATCH …/models/tool-bindings`): which bindings the
  * enabled plugins declare, the model each is bound to and the configured models each accepts.
  *
- * Read again when the server says they changed (`tool_bindings_changed`, from any tab or
- * machine), when a plugin is turned on or off in this window, when the window is shown again, and
+ * Read again when the event stream reconnects (`resync_required`), when a plugin is turned on
+ * or off in this window, when the window is shown again, and
  * whenever `refreshKey` changes (the models page passes its table: an edit there changes the
  * candidates). One snapshot per server and Project, so a switch never shows the previous one.
  */
@@ -75,9 +75,14 @@ export function useToolBindings(
   useEffect(() => {
     if (!projectId) return;
     reload();
-    const unsubscribe = subscribeUserEvents((ev) => {
-      const event = ev.type === "machine_event" ? ev.event : ev;
-      if (event.type === "tool_bindings_changed" && event.projectId === projectId) reload();
+    const stopUserEvents = subscribeUserEvents((ev) => {
+      const resynced =
+        ev.type === "resync_required"
+          ? null
+          : ev.type === "machine_event" && ev.event.type === "resync_required"
+            ? ev.machineId
+            : undefined;
+      if (resynced === server) reload();
     });
     const stopPlugins = onPluginsChanged((changed) => {
       if (changed === projectId) reload();
@@ -89,12 +94,12 @@ export function useToolBindings(
     window.addEventListener("focus", shown);
     return () => {
       request.current?.abort();
-      unsubscribe();
+      stopUserEvents();
       stopPlugins();
       document.removeEventListener("visibilitychange", shown);
       window.removeEventListener("focus", shown);
     };
-  }, [projectId, reload, refreshKey]);
+  }, [projectId, server, reload, refreshKey]);
 
   /** Binds `binding` to `model`, or unbinds it with null (owner, this server). */
   const bind = useCallback(

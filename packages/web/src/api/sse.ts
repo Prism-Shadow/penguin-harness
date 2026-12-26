@@ -114,6 +114,24 @@ export function openUserEvents(
   });
 }
 
+/** Subscribes to a domain-owned SSE route (e.g. org or app-center events) over the API socket. */
+export function openDomainEvents(
+  path: string,
+  handlers: {
+    onEvent: (ev: unknown) => void;
+    onOpen?: () => void;
+    onError?: (closed: boolean) => void;
+  },
+  machineId: string | null = null,
+): StreamConnection {
+  return subscribe(apiUrl(path, machineId), {
+    onRecord: () => undefined,
+    onServerEvent: (ev) => handlers.onEvent(ev),
+    onOpen: handlers.onOpen,
+    onError: handlers.onError,
+  });
+}
+
 /** The machines aggregate's handlers: many machines' events on one stream (openMachineEvents). */
 export interface MachineStreamHandlers {
   /** One machine's own event, with the machine it came from and its SSE event id. */

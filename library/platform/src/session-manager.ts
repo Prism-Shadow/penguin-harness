@@ -52,6 +52,7 @@ import type {
   SwitchModelOpts,
   SessionSandbox,
   ApprovalMode,
+  SessionStreamEvent,
   SessionInfo,
   SessionServerEvent,
 } from "@prismshadow/penguin-library-session";
@@ -138,12 +139,19 @@ import type {
   Approvals,
   PendingApproval,
 } from "@prismshadow/penguin-library-session/runtime/approvals";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
+import {
+  SessionStreams,
+  type SessionStreamListener,
+  type SessionStreamReplay,
+} from "./session-stream.js";
 import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
 import { QuiescenceWatchers } from "./quiescence-watchers.js";
 import type { QuiescenceEvent } from "./quiescence-watchers.js";
 
+export { SessionStreams } from "./session-stream.js";
+export type { SessionStreamListener, SessionStreamReplay } from "./session-stream.js";
 export type { QuiescenceEvent } from "./quiescence-watchers.js";
 import type { LiveRun, LiveTail } from "@prismshadow/penguin-library-session/runtime/live-tail";
 import { unrunSource } from "@prismshadow/penguin-library-session/listing";
@@ -190,7 +198,7 @@ import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState } from "./ports.js";
-import type { Channels, Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
+import type { Clock, Config, Log } from "@prismshadow/penguin-library-http/host-ports";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -503,7 +511,6 @@ export interface SessionManagerDeps {
   /** The in-memory state this manager works on (see agent-state.ts). Optional: a manager built without one — unit tests — gets an empty state of its own. */
   state?: AgentStateStore;
   sessions: SessionIndex;
-  channels: ChannelHub;
   loader: SessionLoader;
   /** Session-origin registry (session_meta is the single source of truth; subagent registration records the forwarded meta's source here). */
   sources: SessionOrigins;
@@ -781,11 +788,8 @@ export class SessionManager {
   private readonly keptLoaded = new Set<string>();
   /** Per-Agent config generation (key = agentKey), bumped by invalidateAgentRuntimes when a Project's credentials change. */
   private readonly agentGenerations: Map<string, number>;
-  /** Ephemeral feedback dies with the Session's event channel, including for a stranded runtime. */
-  private readonly modelSwitchFailures = new WeakMap<
-    ReturnType<ChannelHub["get"]>,
-    ModelRefDto & { id: string }
-  >();
+  /** Ephemeral model-switch failure feedback, keyed by sessionId and cleared on retry or eviction. */
+  private readonly modelSwitchFailures = new Map<string, ModelRefDto & { id: string }>();
   /** Each Project's model config as last seen (see noticeModelConfigEdit). */
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
@@ -796,6 +800,8 @@ export class SessionManager {
   private readonly liveTail: LiveTail;
   /** One-shot callers waiting for a Session to become quiescent (see watchQuiescence). */
   private readonly quiescence = new QuiescenceWatchers();
+  /** Per-Session live streams (cursor, bounded replay ring, co-owned StreamImages). */
+  private readonly streams = new SessionStreams();
   /**
    * The `quiescent` value each entry's last idle `task_state` carried (absent once a non-idle
    * state was published): a background change re-reads it and publishes a fresh idle state
@@ -826,6 +832,56 @@ export class SessionManager {
     this.now = deps.now ?? (() => new Date());
     this.sweepTimer = setInterval(() => this.sweepIdle(), ENTRY_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref?.();
+  }
+
+  // —— Per-Session live stream surface (owned directly by SessionManager; rendered by routes via eventStream) ——
+
+  subscribeSession(sessionId: string, listener: SessionStreamListener): () => void {
+    return this.streams.subscribe(sessionId, listener);
+  }
+
+  streamCursor(sessionId: string): string {
+    return this.streams.cursor(sessionId);
+  }
+
+  replaySessionAfter(sessionId: string, lastEventId: string): SessionStreamReplay {
+    return this.streams.replayAfter(sessionId, lastEventId);
+  }
+
+  publishSessionEvent(sessionId: string, data: unknown, event?: string): SessionStreamEvent {
+    return this.streams.publish(sessionId, data, event);
+  }
+
+  publishSessionEventIfActive(
+    sessionId: string,
+    data: unknown,
+    event?: string,
+  ): SessionStreamEvent | undefined {
+    return this.streams.publishIfActive(sessionId, data, event);
+  }
+
+  streamImagesOf(sessionId: string): StreamImages {
+    return this.streams.streamImagesOf(sessionId);
+  }
+
+  heldStreamImages(sessionId: string): StreamImages | undefined {
+    return this.streams.heldStreamImages(sessionId);
+  }
+
+  streamSubscriberCount(sessionId: string): number {
+    return this.streams.subscriberCount(sessionId);
+  }
+
+  hasSessionStream(sessionId: string): boolean {
+    return this.streams.has(sessionId);
+  }
+
+  sweepStreams(now: number = Date.now()): void {
+    this.streams.sweep((id) => this.statusOf(id) !== "idle", now);
+  }
+
+  evictSessionStream(sessionId: string): void {
+    this.streams.evict(sessionId);
   }
 
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
@@ -916,18 +972,16 @@ export class SessionManager {
   }
 
   modelSwitchFailure(sessionId: string): (ModelRefDto & { id: string }) | undefined {
-    const channel = this.deps.channels.peek(sessionId);
-    return channel && this.modelSwitchFailures.get(channel);
+    return this.modelSwitchFailures.get(sessionId);
   }
 
   private clearModelSwitchFailure(sessionId: string): void {
-    const channel = this.deps.channels.peek(sessionId);
-    if (channel) this.modelSwitchFailures.delete(channel);
+    this.modelSwitchFailures.delete(sessionId);
   }
 
   private recordModelSwitchFailure(entry: RuntimeEntry, target: ModelRefDto): void {
     if (entry.queuedModel) return; // A newer accepted choice already superseded this switch.
-    this.modelSwitchFailures.set(this.deps.channels.get(entry.sessionId), {
+    this.modelSwitchFailures.set(entry.sessionId, {
       ...target,
       id: randomUUID(),
     });
@@ -1445,15 +1499,13 @@ export class SessionManager {
       managed
         ?.listBackgroundSubagents?.()
         .some((child) => child.sessionId === id && child.running) === true;
-    const channel = this.deps.channels.get(
-      this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id),
-    );
+    const watchSessionId = this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id);
     const wait = (timeout: number) =>
       new Promise<void>((resolve) => {
         const done = () => {
           if (!running() || options.signal?.aborted) finish();
         };
-        const unsubscribe = channel.subscribe(done);
+        const unsubscribe = this.streams.subscribe(watchSessionId, done);
         const timer = setTimeout(finish, timeout);
         function finish() {
           clearTimeout(timer);
@@ -1545,7 +1597,8 @@ export class SessionManager {
         });
         const childApproval = stripApprovalOrigin(pending);
         if (childApproval) {
-          this.deps.channels.get(childApproval.childSessionId).publish(
+          this.streams.publish(
+            childApproval.childSessionId,
             {
               type: "approval_request",
               toolCall: childApproval.pending.toolCall,
@@ -1570,7 +1623,7 @@ export class SessionManager {
     // A child producing messages IS session activity: without this stamp the idle sweep
     // measures only the launching task, and a long background run ages into eviction.
     entry.lastActivityMs = Date.now();
-    this.deps.channels.get(entry.sessionId).publish(msg);
+    this.streams.publish(entry.sessionId, msg);
     this.publishChildStreamMessage(entry, msg);
     const ctx: UsageContext = {
       projectId: entry.projectId,
@@ -2952,6 +3005,8 @@ export class SessionManager {
 
   endSessionDeletion(sessionId: string): void {
     this.deletingSessions.delete(sessionId);
+    this.clearModelSwitchFailure(sessionId);
+    this.streams.evict(sessionId);
   }
 
   /**
@@ -2990,6 +3045,7 @@ export class SessionManager {
       entry.abort?.abort(reason);
     }
     this.entries.clear();
+    this.streams.clear();
     if (pending.length === 0) return;
     await Promise.race([
       Promise.allSettled(pending).then(() => undefined),
@@ -3052,6 +3108,7 @@ export class SessionManager {
       // started would otherwise outlive it, and a resume starts its own.
       this.release(entry, entry.session);
     }
+    this.sweepStreams(now);
   }
 
   /**
@@ -3491,7 +3548,7 @@ export class SessionManager {
     const echo = new InputEcho(
       titleSource?.echo ?? [],
       (m) => {
-        const published = this.deps.channels.get(entry.sessionId).publish(m);
+        const published = this.streams.publish(entry.sessionId, m);
         this.liveTail.observe(entry.sessionId, m, published);
       },
       entry.session.contextOpenPending?.() === true,
@@ -3614,7 +3671,7 @@ export class SessionManager {
         // Re-fetch the channel before every publish (matches publishEvent): the channel
         // may have been recycled and recreated during a long wait on approval, and
         // holding a stale reference would send output to an orphaned, detached channel.
-        const published = this.deps.channels.get(entry.sessionId).publish(msg);
+        const published = this.streams.publish(entry.sessionId, msg);
         // Live-tail bookkeeping in the same synchronous tick as the publish: the messages
         // endpoint captures "channel cursor + open fragments + the run's records" between
         // two publishes, so the capture is always a consistent snapshot (see live-tail.ts).
@@ -3933,7 +3990,7 @@ export class SessionManager {
       this.liveTail.begin(childSessionId);
     }
 
-    const published = this.deps.channels.get(childSessionId).publish(record);
+    const published = this.streams.publish(childSessionId, record);
     this.liveTail.observe(childSessionId, record, published);
 
     if (
@@ -4010,7 +4067,8 @@ export class SessionManager {
   ): void {
     const childEntry = this.entries.get(childSessionId);
     const subagents = this.subagentsOf(childSessionId);
-    this.deps.channels.get(childSessionId).publish(
+    this.streams.publish(
+      childSessionId,
       {
         type: "task_state",
         ...(state.contextWindow !== undefined ? { contextWindow: state.contextWindow } : {}),
@@ -4032,7 +4090,7 @@ export class SessionManager {
   }
 
   private publishEvent(entry: RuntimeEntry, event: SessionServerEvent): void {
-    this.deps.channels.get(entry.sessionId).publish(event, "server_event");
+    this.streams.publish(entry.sessionId, event, "server_event");
   }
 
   /**
@@ -4106,6 +4164,18 @@ export class SessionManager {
 /** The session runtime: one entry per live Session, task mutex, approvals, streaming. */
 @Interface()
 export abstract class Sessions {
+  // —— Per-Session live stream surface ——
+  abstract subscribeSession(sessionId: string, listener: SessionStreamListener): () => void;
+  abstract streamCursor(sessionId: string): string;
+  abstract replaySessionAfter(sessionId: string, lastEventId: string): SessionStreamReplay;
+  abstract publishSessionEventIfActive(
+    sessionId: string,
+    data: unknown,
+    event?: string,
+  ): SessionStreamEvent | undefined;
+  abstract streamImagesOf(sessionId: string): Opaque<"StreamImages", StreamImages>;
+  abstract heldStreamImages(sessionId: string): Opaque<"StreamImages", StreamImages> | undefined;
+
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
   abstract statusOf(sessionId: string): SessionStatus;
   /** Idle with no background results still owed: when a caller that takes a single final answer has it (05 「一次性调用方等到静默」). */
@@ -4781,7 +4851,6 @@ export abstract class SessionEnv {
 })
 export class SessionsModule {
   @Use() private readonly config!: Config;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly authState!: AuthState;
   @Use() private readonly clock!: Clock;
   @Use() private readonly agentOpener!: AgentOpener;
@@ -4815,7 +4884,6 @@ export class SessionsModule {
   setup() {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.line(line);
-    const channels = this.channels as ChannelHub;
     const sessionsRepo = this.sessionsRepo;
     const sources = this.sources;
     const recorder = this.recorder;
@@ -4906,7 +4974,8 @@ export class SessionsModule {
       this.projectEvents.notifyProjectUsers(projectId, event);
     const titles = this.titleGenerators.create({
       sessions: sessionsRepo,
-      channels,
+      publishSessionEvent: (sessionId, event) =>
+        manager.publishSessionEvent(sessionId, event, "server_event"),
       recorder,
       errors,
       log,
@@ -4951,7 +5020,6 @@ export class SessionsModule {
           trace.source === "subagent"
         );
       },
-      channels,
       root: config.root,
       loader: this.sessionLoaders.create(config.root, openAgent, sources, {
         resolveAgentDir,

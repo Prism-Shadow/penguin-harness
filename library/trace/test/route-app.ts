@@ -18,7 +18,6 @@ import { agentTracesRoutes, historyLinesRoutes, historyRoutes } from "../src/rou
 import {
   sessionMessages,
   sessionTraceImage,
-  type HistoryChannels,
   type HistorySessions,
   type SessionHistoryDeps,
 } from "../src/session-history.js";
@@ -123,12 +122,8 @@ export function stubHistorySessions(): HistorySessions {
     liveRun: () => null,
     pendingInputs: () => [],
     pendingBootstrap: () => [],
+    streamCursor: () => "0",
   };
-}
-
-/** The channel hub's cursor surface: every channel starts from its first event. */
-export function stubChannels(): HistoryChannels {
-  return { get: () => ({ lastEventId: "0" }) };
 }
 
 /** What a caller must name to reach the app (the auth stand-in's cookie). */
@@ -166,7 +161,6 @@ export async function makeTraceApp(opts: {
   const access = opts.access ?? new StubAccess();
   const agents = new StubAgentConfig();
   const manager = stubHistorySessions();
-  const channels = stubChannels();
   const root = await makeTempRoot();
   const { traceIndex, service, close } = makeTraceHarness(root, { sessions });
 
@@ -182,10 +176,10 @@ export async function makeTraceApp(opts: {
     await next();
   });
 
-  const historyDeps = { traces: service, manager, channels };
+  const historyDeps = { traces: service, manager };
   const resolveSession = (c: Context<AppEnv>): SessionRow =>
     readableSession(sessions.findById(c.req.param("sessionId") ?? ""), c.var.user, access);
-  const sessionDeps: SessionHistoryDeps = { traceService: service, manager, channels };
+  const sessionDeps: SessionHistoryDeps = { traceService: service, manager };
 
   app.route("/api/sessions", historyRoutes({ ...historyDeps, sessions, access }));
   app.route("/api/sessions", historyLinesRoutes({ ...historyDeps, sessions, access }));

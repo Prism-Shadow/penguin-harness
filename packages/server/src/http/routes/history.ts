@@ -18,7 +18,6 @@ import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { historyRoutes } from "@prismshadow/penguin-library-trace/routes";
-import type { Channels } from "../../hmr/capabilities.js";
 import { streamRevocation } from "../sse.js";
 
 @Component({
@@ -40,7 +39,6 @@ export class HistoryRoutes {
   @Use() private readonly access!: Access;
   @Use() private readonly traces!: Traces;
   @Use() private readonly manager!: ManagerIface;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
   @Bind("HistoryRoutes.routes") routes!: Hono<AppEnv>;
@@ -50,7 +48,6 @@ export class HistoryRoutes {
       access: this.access,
       traces: this.traces,
       manager: this.manager,
-      channels: this.channels,
       revocation:
         this.liveStreams !== undefined && this.auth !== undefined
           ? (c, user) =>

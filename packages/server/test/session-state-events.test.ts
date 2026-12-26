@@ -17,7 +17,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assistantText } from "@prismshadow/penguin-core";
 import type { ServerEvent } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -29,10 +28,8 @@ const INSERTED_AT = "2026-08-19T09:00:00.000Z";
 /** Everything one user's channel received, as a connected client would see it. */
 function inbox(t: TestApp, userId: string) {
   const events: ServerEvent[] = [];
-  // `get`, not `peek`: this stands in for a client that has opened GET /api/events, which is
-  // exactly the condition the publish side checks for.
-  t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-    if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
+  t.deps.projectEvents.subscribeUser(userId, (evt) => {
+    events.push(evt as ServerEvent);
   });
   const states = () => events.flatMap((e) => (e.type === "session_state" ? [e] : []));
   return { events, states, run: () => states().map((e) => e.state) };

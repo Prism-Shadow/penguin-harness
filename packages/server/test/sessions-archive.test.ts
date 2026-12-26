@@ -31,7 +31,6 @@ import type {
   SessionsArchiveResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeSession, uniqueSessionId } from "./fixtures/session.js";
@@ -132,9 +131,8 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
   /** The `session_archived` events a user's channel carries from now on. */
   function inbox(userId: string): ArchivedEvent[] {
     const events: ArchivedEvent[] = [];
-    t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-      if (evt.event !== "server_event") return;
-      const event = JSON.parse(evt.data) as ServerEvent;
+    t.deps.projectEvents.subscribeUser(userId, (evt) => {
+      const event = evt as ServerEvent;
       if (event.type === "session_archived") events.push(event);
     });
     return events;

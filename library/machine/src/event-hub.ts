@@ -178,7 +178,7 @@ export interface MachineEventHubOptions {
 /** One tab's end of the aggregate: the machines it watches, and where its frames go. */
 interface AggregateReader {
   sources: ReadonlySet<string>;
-  deliver: (id: string, event: string, data: string) => void;
+  deliver: (id: string | null, event: string, data: string) => void;
   end: () => void;
 }
 
@@ -214,13 +214,20 @@ class MachineEventAggregate {
     }
   }
 
+  /** Delivers a hub-level `server_event` (e.g. `machines_changed`) to every connected aggregate tab. */
+  announceHubEvent(data: string): void {
+    for (const reader of [...this.#readers]) {
+      reader.deliver(null, "server_event", data);
+    }
+  }
+
   /**
    * Registers one tab: `deliver` hears the live frames, the return value detaches it. The
    * replay is the caller's to write first, out of {@link replay}.
    */
   subscribe(
     sources: ReadonlySet<string>,
-    deliver: (id: string, event: string, data: string) => void,
+    deliver: (id: string | null, event: string, data: string) => void,
     end: () => void = () => undefined,
   ): () => void {
     const reader: AggregateReader = { sources, deliver, end };

@@ -16,11 +16,15 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContributionsResponse } from "@prismshadow/penguin-server/api";
-import { createContributionsStore, WebAppPagesProvider } from "../src/web-app/contributions";
+import {
+  createContributionsStore,
+  useWebAppPages,
+  WebAppPagesProvider,
+} from "../src/web-app/contributions";
 import { webAppDeps, type WebAppDeps } from "../src/web-app/deps";
 import { gatedComponent, setServerModuleGates } from "../src/lib/module-gate";
 import { publishUserEvent } from "../src/lib/amsp/user-events";
-import { mount, settle, unmountAll, waitFor } from "./helpers/dom";
+import { mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { json, stubFetch } from "./helpers/fetch";
 
 const viewer = vi.hoisted(() => ({ userId: "bob" }));
@@ -28,19 +32,37 @@ vi.mock("../src/state/auth", () => ({ useAuth: () => ({ user: { userId: viewer.u
 
 const BoardPart = gatedComponent("BoardWebModule", () => createElement("p", null, "board part"));
 
-/** The provider around the gated part, with an otherwise empty shell. */
+function ContributedPageKeys() {
+  return createElement(
+    "p",
+    { "data-testid": "page-keys" },
+    useWebAppPages()
+      .map((p) => p.key)
+      .join(","),
+  );
+}
+
+/** The provider around the gated part and page consumer, with an otherwise empty shell. */
 const App = webAppDeps.provide(
   {
     pages: [],
     sessionProviders: [],
     layers: [],
-    userEvents: [],
   } as unknown as WebAppDeps,
-  () => createElement(WebAppPagesProvider, null, createElement(BoardPart)),
+  () =>
+    createElement(
+      WebAppPagesProvider,
+      null,
+      createElement(BoardPart),
+      createElement(ContributedPageKeys),
+    ),
 );
 
-const answer = (modules: string[]): ContributionsResponse => ({
-  pages: [],
+const answer = (
+  modules: string[],
+  pages: ContributionsResponse["pages"] = [],
+): ContributionsResponse => ({
+  pages,
   pageRemovals: [],
   agentTabs: [],
   sessionTabs: [],
@@ -48,6 +70,7 @@ const answer = (modules: string[]): ContributionsResponse => ({
 });
 
 const drawn = () => document.body.textContent?.includes("board part") ?? false;
+const pageKeys = () => document.querySelector("[data-testid=page-keys]")?.textContent ?? "";
 
 beforeEach(() => {
   viewer.userId = "bob";
@@ -67,11 +90,11 @@ describe("the gate, from the server's answer to the screen", () => {
     await waitFor(drawn);
 
     running = [];
-    publishUserEvent({ type: "contributions_changed" });
+    await run(() => publishUserEvent({ type: "contributions_changed" }));
     await waitFor(() => !drawn());
 
     running = ["BoardServer"];
-    publishUserEvent({ type: "resync_required" });
+    await run(() => publishUserEvent({ type: "resync_required" }));
     await waitFor(drawn);
     expect(fetch.requests.filter((r) => r.path === "/api/contributions")).toHaveLength(3);
   });
@@ -87,6 +110,33 @@ describe("the gate, from the server's answer to the screen", () => {
     await mount(createElement(App));
     await settle();
     expect(drawn()).toBe(false);
+  });
+
+  it("drops only a removed server contribution while keeping the gated web half, and removes both after whole-plugin disable + reconnect", async () => {
+    const boardFrame: ContributionsResponse["pages"][number] = {
+      id: "board.frame",
+      from: "BoardServer",
+      key: "board-frame",
+      path: "/board-frame",
+      nav: "none",
+      admin: false,
+      renderer: { iframe: { src: "/board.html", namespace: "board" } },
+    };
+    let current = answer(["BoardServer"], [boardFrame]);
+    stubFetch(() => json(current));
+    await mount(createElement(App));
+    await waitFor(() => drawn() && pageKeys().includes("board-frame"));
+
+    current = answer(["BoardServer"], []);
+    await run(() => publishUserEvent({ type: "contributions_changed" }));
+    await waitFor(() => !pageKeys().includes("board-frame"));
+    expect(drawn()).toBe(true);
+
+    current = answer([], []);
+    await run(() => publishUserEvent({ type: "resync_required" }));
+    await waitFor(() => !drawn());
+    expect(pageKeys()).toBe("");
+    expect(localStorage.getItem("penguin.serverModules.bob")).toBe("[]");
   });
 });
 

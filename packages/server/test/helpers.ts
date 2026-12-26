@@ -21,7 +21,8 @@ import {
   type PlatformApi,
   type ServerHmrHost,
 } from "../src/hmr/platform.js";
-import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { HostEvents } from "../src/http/host-events.js";
+import type { Access, ProjectEvents } from "@prismshadow/penguin-library-project";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
 import type { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
@@ -107,7 +108,6 @@ import { machineSessionForward } from "../src/machines/session-forward.js";
 import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
 import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
-import type { Access } from "@prismshadow/penguin-library-project";
 import { docsSyncSettled } from "../src/services/docs-sync.js";
 
 let testGitEngine: Promise<GitEngine | null> | undefined;
@@ -270,7 +270,8 @@ export interface TestDeps {
   config: ServerConfig;
   db: DatabaseSync;
   hmr: ServerHmrHost;
-  channels: ChannelHub;
+  hostEvents: HostEvents;
+  projectEvents: ProjectEvents;
   desktop: DesktopService | null;
   /** The host's message port as state — where a test puts the frame a shell would send. */
   shellFrames: ShellFrames;
@@ -319,7 +320,8 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     config: boot.config,
     db: boot.db,
     hmr: boot.hmr,
-    channels: boot.channels,
+    hostEvents: boot.hostEvents,
+    projectEvents: api("ProjectsModule", "ProjectEvents"),
     desktop: boot.desktop,
     shellFrames: boot.shellFrames,
     tree,
@@ -616,7 +618,6 @@ export async function restartTestApp(
   }
   await t.deps.manager.shutdown();
   t.deps.hmr.dispose();
-  t.deps.channels.dispose();
   t.deps.db.close();
   return bootTestApp(t.boot.config, t.root, options);
 }
@@ -705,14 +706,13 @@ async function bootTestApp(
   };
 }
 
-/** Takes a booted App down: its platform and channels disposed, then its database closed. */
+/** Takes a booted App down: its platform disposed, then its database closed. */
 function disposeApp(deps: TestDeps, configRoot: string): void {
   replacedHistorySyncs.get(configRoot)?.close();
   replacedHistorySyncs.delete(configRoot);
   // Terminals are real child processes owned by the platform: disposing the hot host sweeps its
   // resource registry, which is where every live pty is registered.
   deps.hmr.dispose();
-  deps.channels.dispose();
   if (deps.db.isOpen) deps.db.close();
 }
 

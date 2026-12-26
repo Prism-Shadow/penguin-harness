@@ -20,7 +20,6 @@ import {
   type AmspRecord,
 } from "@prismshadow/penguin-core";
 import type { ServerEvent } from "../src/api/types.js";
-import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
@@ -48,8 +47,8 @@ function approvingSession(sessionId: string, toolCallIds: string[]): RuntimeSess
 /** The `session_approvals` events one user's live channel received. */
 function inbox(t: TestApp, userId: string) {
   const events: ServerEvent[] = [];
-  t.deps.channels.get(userChannelKey(userId)).subscribe((evt) => {
-    if (evt.event === "server_event") events.push(JSON.parse(evt.data) as ServerEvent);
+  t.deps.projectEvents.subscribeUser(userId, (evt) => {
+    events.push(evt as ServerEvent);
   });
   return {
     events,

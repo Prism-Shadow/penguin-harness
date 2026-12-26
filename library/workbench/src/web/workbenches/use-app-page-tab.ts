@@ -19,7 +19,7 @@ import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
   api,
   ApiError,
-  openUserEvents,
+  openDomainEvents,
   appPageTab,
   runningWorkbenches,
   WORKBENCH_UPDATED_EVENT,
@@ -107,10 +107,11 @@ export function useAppPageTab({
     };
     window.addEventListener(WORKBENCH_UPDATED_EVENT, onUpdated);
     const conn = ownEvents
-      ? openUserEvents(
+      ? openDomainEvents(
+          `/api/projects/${encodeURIComponent(projectId)}/app-center/events`,
           {
-            onRecord: () => undefined,
-            onServerEvent: (ev) => {
+            onEvent: (raw) => {
+              const ev = raw as { type?: string; projectId?: string; agentId?: string };
               if (ev.type !== "workbench_updated" && ev.type !== "workbench_removed") return;
               if (ev.projectId === projectId && ev.agentId === agentId) void load();
             },

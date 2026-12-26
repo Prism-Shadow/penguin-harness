@@ -13,7 +13,7 @@
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Channels, Clock, Log } from "../hmr/capabilities.js";
+import type { Clock, Log } from "../hmr/capabilities.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -54,7 +54,6 @@ export class AmspRoutes {
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly manager!: Sessions;
   @Use() private readonly sessionService!: SessionServiceIface;
-  @Use() private readonly channels!: Channels;
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly log!: Log;
   @Use() private readonly errors!: Errors;
@@ -72,7 +71,6 @@ export class AmspRoutes {
       sessions: this.sessions,
       manager: this.manager as SessionManager,
       sessionService: this.sessionService as SessionService,
-      channels: this.channels,
       agentConfig: this.agentConfig,
       log: this.log,
       errors: this.errors,

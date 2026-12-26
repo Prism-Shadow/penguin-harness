@@ -129,10 +129,6 @@
       "types": "./dist/runtime/approvals.d.ts",
       "import": "./dist/runtime/approvals.js"
     },
-    "./runtime/channel": {
-      "types": "./dist/runtime/channel.d.ts",
-      "import": "./dist/runtime/channel.js"
-    },
     "./runtime/fallback-title": {
       "types": "./dist/runtime/fallback-title.d.ts",
       "import": "./dist/runtime/fallback-title.js"
