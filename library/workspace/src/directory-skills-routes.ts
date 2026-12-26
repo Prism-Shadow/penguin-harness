@@ -16,7 +16,6 @@
  */
 import { Hono } from "hono";
 import type { IconImage, SkillMetadata } from "@prismshadow/penguin-core";
-import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { requireProjectDir, requireValidId } from "@prismshadow/penguin-library-http/validate";
 
@@ -47,7 +46,7 @@ const iconRoute = (projectId: string, dir: string, name: string): string =>
 function toSkillItem(
   skill: SkillMetadata & { icon?: IconImage },
   iconRoute?: string,
-): SkillMetadataItem {
+): Omit<DirectorySkillItem, "source"> {
   return {
     name: skill.name,
     description: skill.description,

@@ -16,6 +16,18 @@ export interface ErrorBody {
 /** An error's structured facts, by name; each code that carries them documents its own. */
 export type ErrorDetails = Readonly<Record<string, string>>;
 
+/**
+ * An icon, as a listing sends one: where the server serves the image, and how to draw it. An
+ * icon never travels as markup. `url` is a path on the server that carries the image's content
+ * revision (`?rev=`). Draw it with `<img>`, or — when `tint` is set — as a CSS mask filled with
+ * the text colour.
+ */
+export interface IconRef {
+  url: string;
+  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
+  tint: boolean;
+}
+
 /** The refusals a removal collects instead of throwing. */
 export type SkippedCode = "EACCES" | "EPERM" | "EBUSY";
 

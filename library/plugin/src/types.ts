@@ -49,7 +49,7 @@ export interface HookItem {
   icon?: IconRef;
 }
 
-import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 export type { IconRef };
 
 /**

@@ -2,7 +2,7 @@
  * The workspace domain's browser-safe wire DTOs: Files panel list/search/write/move/create/stat,
  * directory picker shapes, and directory-skill discovery shapes.
  */
-import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
+import type { IconRef } from "@prismshadow/penguin-library-http/types";
 
 /** Workspace file entry (Files tab). */
 export interface WorkspaceFileEntry {
@@ -105,8 +105,24 @@ export interface FilesStatResponse {
   existing: string[];
 }
 
-/** One Skill found in a picked directory: metadata plus which of the two layouts it came from. */
-export interface DirectorySkillItem extends SkillMetadataItem {
+/**
+ * One Skill found in a picked directory: structurally matches `SkillMetadataItem` (from
+ * `@prismshadow/penguin-library-plugin/types`) plus which layout it came from, declared locally
+ * to avoid a `workspace -> plugin -> session -> workspace` dependency cycle.
+ */
+export interface DirectorySkillItem {
+  /** Skill directory name (the identity key for install / uninstall / Prompt addressing). */
+  name: string;
+  description: string;
+  /** Short description for frontend display (frontmatter short_description, optional; falls back to description if missing). */
+  shortDescription?: string;
+  shortDescriptionZh?: string;
+  /** The `icon.<ext>` in the skill's directory, served at `GET …/dir-skills/icon`. */
+  icon?: IconRef;
+  /** The skill's own dated version (`YYYY.MM.DD.N`, frontmatter version; legacy `YYYY-MM-DD.N` is accepted and returned unchanged); empty string when absent or malformed. */
+  version: string;
+  /** The npm version of the plugin the skill came with; absent for directory-discovered skills. */
+  pluginVersion?: string;
   /** `.agents/skills` or `.claude/skills` — shown so the origin of an offered Skill is visible. */
   source: string;
 }
