@@ -22,7 +22,6 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
 import type {
   MessagingAccountHoldersResponse,
   MessagingChannelState,
@@ -38,8 +37,9 @@ import { en } from "../src/lib/strings-en";
 import { publishMachinesChanged } from "../src/state/machines";
 import { AGENT_ID, PROJECT_ID, agentConfig, agentServer, mountAgentApp } from "./helpers/agent-app";
 import type { AgentServer } from "./helpers/agent-app";
-import { button, click, run, unmountAll, waitFor } from "./helpers/dom";
+import { button, hasButton, click, run, unmountAll, waitFor } from "./helpers/dom";
 import { stubLocalStorage } from "./helpers/storage";
+import { hearToasts } from "./helpers/toasts";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
 const ALIAS = "mdi-b";
@@ -98,25 +98,31 @@ const holderChecks = (server: AgentServer) =>
 const switches = (server: AgentServer) =>
   server.fetch.requests.filter((r) => r.path.endsWith("/state") && r.method === "POST");
 
-/** The connection switch: the one inside the "Enable connection" label. */
-function connectionSwitch(): HTMLButtonElement {
+/** The connection switch: the one in the "Enable connection" label's settings row. */
+function connectionSwitch(): HTMLElement {
   const label = [...document.querySelectorAll("label")].find((l) =>
     l.textContent?.includes(en.messaging.enabled),
   );
-  const control = label?.querySelector<HTMLButtonElement>('button[role="switch"]');
+  const control = label
+    ?.closest('[data-slot="item"]')
+    ?.querySelector<HTMLElement>('[role="switch"]');
   if (control == null) throw new Error("no connection switch on screen");
   return control;
 }
 
+/** Natively off (a request in flight, or nothing can be asked): the kit marks it `data-disabled`. */
+const switchDisabled = () => connectionSwitch().hasAttribute("data-disabled");
+
 const screenText = () => document.body.textContent ?? "";
 
-/** The row the connection switch sits on: the switch, then the connection state's label and word. */
-const statusRow = () => connectionSwitch().closest("label")?.parentElement?.textContent ?? "";
+/** The connection's section: the switch row, then the connection state's label and word. */
+const statusRow = () =>
+  connectionSwitch().closest("[data-messaging-connection]")?.textContent ?? "";
 
 /** The notice over the editor, read as a status by assistive technology. */
 const noticeText = () => document.querySelector('[role="status"]')?.textContent ?? "";
 
-const toasts = () => toastStore.getState().items;
+let toasts: ReturnType<typeof hearToasts>;
 
 /**
  * Opens the conversation's messaging panel the way the app does: the sidebar lists the
@@ -167,7 +173,7 @@ describe("the messaging editor of a conversation on a machine", () => {
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
     stubLocalStorage();
-    toastStore.setState({ items: [] });
+    toasts = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();
@@ -185,8 +191,8 @@ describe("the messaging editor of a conversation on a machine", () => {
     // "Connected" as the machine last said it, never as a live state.
     expect(statusRow()).toContain(en.messaging.statusLastKnown);
     expect(statusRow()).not.toContain(en.messaging.statusLabel);
-    expect(connectionSwitch().disabled).toBe(true);
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(switchDisabled()).toBe(true);
+    expect(hasButton(en.common.save)).toBe(false);
     expect(button(en.messaging.test).disabled).toBe(true);
     expect(messagingCalls(server)).toEqual([]);
   });
@@ -194,8 +200,8 @@ describe("the messaging editor of a conversation on a machine", () => {
   it("stands the notice alone when nothing was ever read from the machine here", async () => {
     const server = await openPanel(SESSION, { reconnecting: true });
     await waitFor(() => noticeText().includes(ALIAS));
-    expect(document.querySelector('button[role="switch"]')).toBeNull();
-    expect(document.querySelector("[data-skeleton]")).toBeNull();
+    expect(document.querySelector('[role="switch"]')).toBeNull();
+    expect(document.querySelector('[data-slot="skeleton"]')).toBeNull();
     expect(messagingCalls(server)).toEqual([]);
   });
 
@@ -230,12 +236,12 @@ describe("the messaging editor of a conversation on a machine", () => {
   it("keeps what was read when the machine drops mid-view, read-only, naming its state", async () => {
     const server = await openPanel(SESSION);
     await waitFor(() => screenText().includes(en.messaging.runsOn(ALIAS)), 40);
-    expect(connectionSwitch().disabled).toBe(false);
+    expect(switchDisabled()).toBe(false);
     expect(statusRow()).toContain(en.messaging.statusLabel);
 
     server.setReconnecting(MACHINE, true);
     await run(() => publishMachinesChanged());
-    await waitFor(() => connectionSwitch().disabled, 40);
+    await waitFor(() => switchDisabled(), 40);
     expect(screenText()).not.toContain(en.messaging.runsOn(ALIAS));
     expect(noticeText()).toContain(ALIAS);
     expect(screenText()).toContain("1234…FAKE");
@@ -254,9 +260,9 @@ describe("the messaging editor of a conversation on a machine", () => {
     expect(check.machine).toBeNull();
     expect(check.path).toBe(`/api/projects/${PROJECT_ID}/messaging/account-holders`);
     expect(Object.fromEntries(check.query)).toEqual({ channel: "telegram", accountId: "123456" });
-    await waitFor(() => toasts().length > 0);
-    expect(toasts().map((t) => t.kind)).toEqual(["error"]);
-    expect(toasts()[0]!.text).toContain("mdi-c");
+    await waitFor(() => toasts.length > 0);
+    expect(toasts.map(([kind]) => kind)).toEqual(["error"]);
+    expect(toasts[0]![1]).toContain("mdi-c");
     expect(switches(server)).toEqual([]);
     expect(connectionSwitch().getAttribute("aria-checked")).toBe("false");
   });
@@ -281,7 +287,7 @@ describe("the messaging editor of this server's own conversation", () => {
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
     stubLocalStorage();
-    toastStore.setState({ items: [] });
+    toasts = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();

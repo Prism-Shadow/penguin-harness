@@ -13,6 +13,7 @@ import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const machineId = "office";
 const remote = "/server/" + machineId;
@@ -129,19 +130,30 @@ for (const where of ["remote", "local"]) {
       // The conversation's own Files tab on the right, which its stored arrangement keeps.
       await page.getByTestId("dock-toggle-bottom").filter({ visible: true }).click();
       await page.getByTestId("dock-pick-workspace").filter({ visible: true }).click();
-      await dockAt(page, "bottom").getByTestId("dock-move").click();
-      await expect(tab(dockAt(page, "right"), "workspace")).toHaveAttribute("data-active", "true");
+      await moveDock(dockAt(page, "bottom"));
+      await expect(tab(dockAt(page, "right"), "workspace")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       // A Session tool beside it, then a reload on that tool's address.
       await addFromDock(page, "memory");
-      await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute("data-active", "true");
+      await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       await page.reload();
-      await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute("data-active", "true");
+      await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
 
-      // Away to another conversation and back: the conversation's own dock, showing Files.
+      // Away to another conversation and back: the conversation's own dock as it was left, showing
+      // Memory, with Files beside it.
       await openFromSidebar(page, other);
       await openFromSidebar(page, sid);
       const dock = dockAt(page, "right");
-      await expect(tab(dock, "workspace")).toHaveAttribute("data-active", "true");
+      await expect(toolTab(dock, "memory")).toHaveAttribute("aria-selected", "true");
+      await expect(tab(dock, "workspace")).toHaveCount(1);
       // A page or dock rebuilt from scratch loses these marks; the same nodes keep them.
       await conversation(page).evaluate((node) => {
         node.dataset.e2eKept = "page";
@@ -152,23 +164,29 @@ for (const where of ["remote", "local"]) {
 
       await addFromDock(page, "terminal");
       await expect(toolTab(dockAt(page, "right"), "terminal")).toHaveAttribute(
-        "data-active",
+        "aria-selected",
         "true",
       );
       await expect(conversation(page)).toHaveAttribute("data-e2e-kept", "page");
       await expect(dockAt(page, "right")).toHaveAttribute("data-e2e-kept", "dock");
       await expect(tab(dockAt(page, "right"), "workspace")).toHaveCount(1);
 
-      // Memory, last shown beside the page the reload made, joins the same strip as well.
+      // Asked for again, Memory comes to the front of the same strip and gets no second tab.
       await addFromDock(page, "memory");
-      await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute("data-active", "true");
+      await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       await expect(dockAt(page, "right").getByTestId("dock-tab")).toHaveCount(3);
       await expect(conversation(page)).toHaveAttribute("data-e2e-kept", "page");
       await expect(dockAt(page, "right")).toHaveAttribute("data-e2e-kept", "dock");
 
       // Files is still one click away in that strip.
       await tab(dockAt(page, "right"), "workspace").click();
-      await expect(tab(dockAt(page, "right"), "workspace")).toHaveAttribute("data-active", "true");
+      await expect(tab(dockAt(page, "right"), "workspace")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
     } finally {
       await closeTerminals(page.request);
     }

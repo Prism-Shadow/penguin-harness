@@ -1,0 +1,60 @@
+---
+title: Keyboard shortcuts
+titleZh: 快捷键
+description: Show each shortcut beside its action, and never take a key the browser or terminal owns.
+descriptionZh: 在操作旁标出快捷键，不占用浏览器和终端已在用的键。
+covers: Showing keys, platforms, conflicts
+coversZh: 按键显示、平台差异、冲突
+group: general
+order: 11
+---
+
+<Hero name="keyboard-shortcuts" />
+
+<Anatomy>
+
+1. In the menu item
+2. In the tooltip
+3. A single key, only where nothing is typed
+4. Every shortcut, one key away
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Show the shortcut beside its action: in the menu item, the tooltip or the button.
+- Write the platform’s keys: ⌘ on macOS, Ctrl on Windows and Linux.
+- Use a single-letter key only where nothing is typed.
+- Never take a key the browser acts on first, or one the terminal needs.
+- List every shortcut in one place, opened with the ? key.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="keys-esc">
+
+Esc stops the run; the terminal keeps Ctrl+C.
+
+</Do>
+<Dont art="keys-ctrl-c">
+
+Ctrl+C in the terminal stops the agent instead of the dev server.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Kbd](/docs/components/kbd)
+- [Dropdown menu](/docs/components/dropdown-menu)
+- [Tooltip](/docs/components/tooltip)
+- [Hotkey input](/docs/components/hotkey-input)
+- [Tool approval](/patterns/tool-approval)
+
+## Code
+
+<PatternCode example="pattern-shortcut-menu" label="The menu shortcuts example" />

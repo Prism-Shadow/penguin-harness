@@ -1,57 +1,65 @@
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { MoreRow, Waiting } from "@prismshadow/penguin-ui";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
+import { ListNote, ListWaiting } from "./list-parts";
+import { CrossFade, rowSet } from "./list-motion";
 import {
   S,
   SIDEBAR_PAGE_SIZE,
   cutAtWatermark,
+  firstRows,
   orderSessionRows,
   revealPlan,
 } from "@prismshadow/penguin-web/internal";
 
-import type { useMainSidebarShowMore } from "./main-sidebar-show-more";
+import { SessionRows, type RowsFrom, type RowsShown } from "./main-sidebar-render-rows";
+import {
+  RevealRows,
+  type RevealActs,
+  type RevealShown,
+  type useMainSidebarShowMore,
+} from "./main-sidebar-show-more";
 
 /** Consecutive live main statements 138..138, called once in original hook order. */
 export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSidebarShowMore>) {
   const {
     hasMoreFor,
     activityWatermarkFor,
+    isLoadedFor,
+    groupMode,
     loading,
-    activeSessionId,
+    keepsRow,
+    placeOf,
     pinnedSessions,
     sessionOrder,
     pendingLoads,
-    groupCaps,
+    openLists,
     searching,
     effectiveSortMode,
     fetchScope,
-    renderRows,
-    showMore,
-    collapseRows,
-    renderRevealRows,
+    revealOf,
   } = scope;
 
-  const orderRows = (rows: SessionInfo[]) =>
+  const orderRows = (rows: LaidOutSession[]) =>
     orderSessionRows(rows, (s) => s.sessionId, {
       pinned: pinnedSessions,
       sortMode: effectiveSortMode,
       order: sessionOrder,
-      recencyOf: (s) => s.lastActiveAt,
+      recencyOf: placeOf,
     });
-  const renderGroupBody = (
+  /** What a group shows under its row. */
+  const groupBody = (
     groupKey: string,
-    rows: SessionInfo[],
+    rows: LaidOutSession[],
     withAgentHint: boolean,
     total: number | undefined,
     activeAgents: string[],
-  ) => {
+  ): GroupBodyShown => {
     // Row order: the pinned cluster first, then — under manual sort — the stored order
     // within each pin partition (lib/session-order.ts). Both reorder only rows already
     // FETCHED: a pinned conversation that lives past the loaded pages does not surface
     // until the reveal row pulls its page in (the list has no server-side pin), so the
     // pinned cluster leads what is loaded, not the Agent's whole history.
-    // While searching, the display cap is bypassed — every loaded match shows, and the
-    // reveal row hides (it pages the unfiltered list and would read as "more matches",
-    // which the server cannot promise).
+    // While searching, the window is bypassed — every match shows, and the reveal row hides
+    // (it counts the unfiltered list and would read as "more matches").
     //
     // Before any of that, the rows are cut at the group's watermark: an Agent group on
     // several machines and a Workspace group spanning Agents both merge several streams,
@@ -63,64 +71,117 @@ export function useMainSidebarRenderGroupBody(scope: ReturnType<typeof useMainSi
       searching || activeAgents.length === 0
         ? null
         : activityWatermarkFor(activeAgents, fetchScope(groupKey)),
-      activeSessionId,
+      keepsRow,
     );
     const orderedActive = orderRows(visibleActive);
-    /** Manual sort only (never on a search-filtered view): drag scope + the group's full ordered list, so a drop commits the whole partition. */
-    const dragCtx =
-      effectiveSortMode === "manual" && !searching
-        ? { scope: groupKey, fullRows: orderedActive }
-        : undefined;
     // The reveal row counts THIS group's own hidden conversations and nothing else — no other
     // group's numbers reach it. `fullyLoaded` says the group's whole active share is already in
     // memory (no Agent that could hold a row of it has more to serve), which is when the
     // loaded rows become the truth: server counts refresh only on reload, so a count drifting
     // above reality would otherwise leave a row that reveals nothing behind it.
     const canFetch = activeAgents.some((id) => hasMoreFor(id, fetchScope(groupKey)));
-    // One page of rows at a time, what the reveal row still hides, and whether "Show less"
-    // has anything to fold away: the single rule revealPlan states.
+    // The first page or the whole list, what the reveal row still hides, and whether "Show
+    // less" has anything to fold away: the single rule revealPlan states.
     const plan = revealPlan({
-      cap: groupCaps.get(groupKey) ?? SIDEBAR_PAGE_SIZE,
+      open: openLists.has(groupKey),
       loaded: visibleActive.length,
       total: total ?? 0,
       fullyLoaded: activeAgents.length > 0 && !canFetch,
     });
-    const shownActive = searching ? orderedActive : orderedActive.slice(0, plan.shown);
-    const hiddenActive = searching ? 0 : plan.hidden;
+    const shownActive = searching ? orderedActive : firstRows(orderedActive, plan.shown, keepsRow);
+    const hiddenActive = searching ? 0 : plan.hidden - (shownActive.length - plan.shown);
     const empty = visibleActive.length === 0;
-    const activePending = pendingLoads.has(groupKey);
+    // On their way, or about to be asked for: a folder's own stream is asked for right after it is
+    // first drawn (useMainSidebarFetchScope), and one that failed counts as read.
+    const activePending =
+      pendingLoads.has(groupKey) ||
+      (groupMode === "workspace" && activeAgents.some((id) => !isLoadedFor(id, groupKey)));
     // Rows the server counts that no page has loaded yet — a Workspace group known from
     // the counts alone while its own first page is on its way (or, after a failed fetch,
     // waiting on the reveal row below to be asked for again). Not "no conversations".
     const awaitingRows = !searching && visibleActive.length === 0 && hiddenActive > 0;
-    return (
-      <>
-        {empty ? (
-          loading || (awaitingRows && activePending) ? (
-            // The same window the chat pane's skeleton covers: the Agent groups render as
-            // soon as the Agents arrive, but the session pages are still being fetched —
-            // "no Sessions yet" is not the honest answer until they land.
-            <Waiting rows={2} />
-          ) : awaitingRows ? null : (
-            <p className="px-2.5 py-1 text-xs text-gray-400 dark:text-gray-600">
-              {S.chat.noSessions}
-            </p>
-          )
-        ) : (
-          // Drag-reorder is offered under manual sort, and never on a search-filtered view.
-          renderRows(shownActive, withAgentHint, dragCtx)
-        )}
-
-        {!searching &&
-          renderRevealRows(groupKey, plan, () =>
-            showMore(groupKey, activeAgents, {
-              shown: plan.shown,
-              loaded: visibleActive.length,
-              canFetch,
-            }),
-          )}
-      </>
-    );
+    // The rows still to come for a folder's first page: their room is held exactly, so no folder
+    // below moves when they come, and the reveal row counts only what will stay hidden. An opened
+    // list holds nothing: what it waits for may be hundreds of rows, and its own row says so.
+    const held =
+      searching || !activePending || openLists.has(groupKey)
+        ? 0
+        : Math.max(
+            0,
+            Math.min(SIDEBAR_PAGE_SIZE, shownActive.length + hiddenActive) - shownActive.length,
+          );
+    // The same window the chat pane's skeleton covers: the Agent groups render as soon as the
+    // Agents arrive, but the session pages are still being fetched — "no Sessions yet" is not the
+    // honest answer until they land.
+    const kind = !empty
+      ? "rows"
+      : loading || (awaitingRows && activePending)
+        ? "waiting"
+        : awaitingRows
+          ? "none"
+          : "note";
+    return {
+      kind,
+      list: {
+        rows: shownActive,
+        withAgentHint,
+        // Drag-reorder is offered under manual sort, and never on a search-filtered view.
+        ...(effectiveSortMode === "manual" && !searching ? { fullRows: orderedActive } : {}),
+      },
+      held,
+      reveal: searching
+        ? null
+        : revealOf(groupKey, { ...plan, hidden: hiddenActive - held }, activeAgents, canFetch),
+    };
   };
-  return { ...scope, orderRows, renderGroupBody };
+  return { ...scope, orderRows, groupBody };
+}
+
+/** What a group shows under its row: its conversations, their skeleton or a quiet line, and the rows that show more or less of them. */
+export interface GroupBodyShown {
+  kind: "rows" | "waiting" | "none" | "note";
+  list: RowsShown;
+  /** How many rows are still to come: their room is held under the ones that are here. */
+  held: number;
+  reveal: RevealShown | null;
+}
+
+export function GroupBody({
+  shown,
+  from,
+  acts,
+}: {
+  shown: GroupBodyShown;
+  from: RowsFrom;
+  acts: RevealActs;
+}) {
+  const { kind, list, held, reveal } = shown;
+  return (
+    <>
+      {/* The group's skeleton, its quiet line and its rows cross-fade into one another. */}
+      <CrossFade swapKey={kind}>
+        {kind === "waiting" ? (
+          <ListWaiting rows={held || 2} />
+        ) : kind === "none" ? null : kind === "note" ? (
+          <ListNote>{S.chat.noSessions}</ListNote>
+        ) : (
+          <>
+            <SessionRows shown={list} from={from} />
+            {held > 0 && (
+              <div className="pt-0.5">
+                <ListWaiting rows={held} />
+              </div>
+            )}
+          </>
+        )}
+      </CrossFade>
+      {reveal !== null && (
+        <RevealRows
+          shown={reveal}
+          acts={acts}
+          layoutDependency={`${kind}\n${rowSet(list.rows.map((s) => s.sessionId))}`}
+        />
+      )}
+    </>
+  );
 }

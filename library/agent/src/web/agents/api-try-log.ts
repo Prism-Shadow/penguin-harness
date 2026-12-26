@@ -73,8 +73,11 @@ export interface TryItemRow {
   tags: string[];
   /** The child Session chain it came from, outer→inner; absent for the main Session. */
   origin?: string;
-  /** On a tool call: its id, and whether the run waits on an answer here. */
-  approval?: { toolCallId: string; pending: boolean };
+  /**
+   * On a tool call: which call it is (approvalKey: two subagents can ask under one
+   * `tool_call_id`), and whether the run waits on an answer here.
+   */
+  approval?: { key: string; pending: boolean };
 }
 
 /** A row standing for one record that is not part of a message. */
@@ -314,12 +317,17 @@ function closeOpen(rows: TryRow[], close: (row: TryItemRow) => boolean): TryRow[
   );
 }
 
-/** The rows with the approval on `toolCallId` (or, without one, every approval) no longer waiting. */
-function settle(rows: TryRow[], toolCallId?: string): TryRow[] {
+/** The approvalKey of the call a record is about: a `tool_call`, or the decision on one. */
+const callKeyOf = (rec: AmspRecord): string =>
+  api.approvalKey(rec.origin, str((rec.payload as { tool_call_id?: unknown }).tool_call_id));
+
+/** The rows with the approvals that `close` picks (or, without it, every one) no longer waiting. */
+function settle(
+  rows: TryRow[],
+  close: (row: TryItemRow, key: string) => boolean = () => true,
+): TryRow[] {
   return rows.map((r) =>
-    r.kind === "item" &&
-    r.approval?.pending === true &&
-    (toolCallId === undefined || r.approval.toolCallId === toolCallId)
+    r.kind === "item" && r.approval?.pending === true && close(r, r.approval.key)
       ? { ...r, approval: { ...r.approval, pending: false } }
       : r,
   );
@@ -341,15 +349,21 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
     const prev = at >= 0 ? (rows[at] as TryItemRow) : undefined;
     let row = messageRow(prev, id, rec, label, complete);
     if (label === "tool_call" && row.approval === undefined) {
-      const toolCallId = str((rec.payload as { tool_call_id?: unknown }).tool_call_id);
-      row = { ...row, approval: { toolCallId, pending: false } };
+      row = { ...row, approval: { key: callKeyOf(rec), pending: false } };
     }
     return at >= 0 ? rows.map((r, i) => (i === at ? row : r)) : [...rows, row];
   }
   const origin = originOf(rec);
   let kept = [...rows];
   if (type === "approval_decision") {
-    kept = settle(kept, str((rec.payload as { tool_call_id?: unknown }).tool_call_id));
+    const decided = callKeyOf(rec);
+    kept = settle(kept, (_row, key) => key === decided);
+  } else if (
+    type === "request_end" &&
+    (rec.payload as { status?: unknown }).status !== "completed"
+  ) {
+    // Its Session's open calls were closed with it, and no decision follows: a subagent stopped alone.
+    kept = settle(kept, (row) => row.origin === origin);
   }
   return [
     ...kept,
@@ -363,11 +377,11 @@ export function addRecord(rows: readonly TryRow[], rec: AmspRecord): TryRow[] {
   ];
 }
 
-/** The rows with the tool call `toolCallId` waiting on an answer. */
-export function askOn(rows: readonly TryRow[], toolCallId: string): TryRow[] {
+/** The rows with the tool call `key` waiting on an answer. */
+export function askOn(rows: readonly TryRow[], key: string): TryRow[] {
   return rows.map((r) =>
-    r.kind === "item" && r.label === "tool_call" && r.approval?.toolCallId === toolCallId
-      ? { ...r, approval: { toolCallId, pending: true } }
+    r.kind === "item" && r.label === "tool_call" && r.approval?.key === key
+      ? { ...r, approval: { key, pending: true } }
       : r,
   );
 }
@@ -408,10 +422,10 @@ export type TryAction =
   /** The run ended without [DONE]; `stopped` when it was this panel that closed it. */
   | { type: "ended"; stopped?: boolean }
   | { type: "view"; view: TryView }
-  /** The run waits on an answer for this tool call. */
-  | { type: "asking"; toolCallId: string }
+  /** The run waits on an answer for this tool call (its approvalKey). */
+  | { type: "asking"; key: string }
   /** An answer was given here: the buttons go. */
-  | { type: "decided"; toolCallId: string }
+  | { type: "decided"; key: string }
   | { type: "reset" };
 
 /** The panel before its first run: the example in the input, no Session. */
@@ -485,9 +499,9 @@ export function reduceTry(state: TryState, action: TryAction): TryState {
     case "view":
       return { ...state, view: action.view };
     case "asking":
-      return { ...state, rows: askOn(state.rows, action.toolCallId) };
+      return { ...state, rows: askOn(state.rows, action.key) };
     case "decided":
-      return { ...state, rows: settle(state.rows, action.toolCallId) };
+      return { ...state, rows: settle(state.rows, (_row, key) => key === action.key) };
     case "reset":
       return { ...initialTryState(state.input), view: state.view };
   }
@@ -525,15 +539,20 @@ export interface TryTarget {
 export function approvalDesk(dispatch: (action: TryAction) => void) {
   const waiting = new Map<string, (answer: "allow" | "deny") => void>();
   return {
-    ask(toolCall: ToolCallPayload): Promise<"allow" | "deny"> {
-      dispatch({ type: "asking", toolCallId: toolCall.tool_call_id });
-      return new Promise((resolve) => waiting.set(toolCall.tool_call_id, resolve));
+    ask(
+      toolCall: ToolCallPayload,
+      origin: readonly string[] | undefined,
+    ): Promise<"allow" | "deny"> {
+      const key = api.approvalKey(origin, toolCall.tool_call_id);
+      dispatch({ type: "asking", key });
+      return new Promise((resolve) => waiting.set(key, resolve));
     },
-    answer(toolCallId: string, decision: "allow" | "deny"): boolean {
-      const resolve = waiting.get(toolCallId);
+    /** Answers the question on the call `key`, the one its row carries. */
+    answer(key: string, decision: "allow" | "deny"): boolean {
+      const resolve = waiting.get(key);
       if (resolve === undefined) return false;
-      waiting.delete(toolCallId);
-      dispatch({ type: "decided", toolCallId });
+      waiting.delete(key);
+      dispatch({ type: "decided", key });
       resolve(decision);
       return true;
     },
@@ -566,7 +585,7 @@ export async function runTry(
     input: body.input,
     ...(body.session_id !== undefined ? { sessionId: body.session_id } : {}),
     signal,
-    onApproval: (toolCall) => desk.ask(toolCall),
+    onApproval: (toolCall, origin) => desk.ask(toolCall, origin),
   });
   run.session.then(
     (sessionId) => dispatch({ type: "session", sessionId, atMs: Date.now() }),

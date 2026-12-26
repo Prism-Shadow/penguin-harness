@@ -53,6 +53,8 @@
       "@prismshadow/penguin-library-terminal/*": ["${configDir}/../../library/terminal/src/*"],
       "@prismshadow/penguin-library-trace": ["${configDir}/../../library/trace/src/index.ts"],
       "@prismshadow/penguin-library-trace/*": ["${configDir}/../../library/trace/src/*"],
+      "@prismshadow/penguin-library-ui-rules": ["${configDir}/../../library/ui-rules/src/index.ts"],
+      "@prismshadow/penguin-library-ui-rules/*": ["${configDir}/../../library/ui-rules/src/*"],
       "@prismshadow/penguin-library-workbench": [
         "${configDir}/../../library/workbench/src/index.ts"
       ],

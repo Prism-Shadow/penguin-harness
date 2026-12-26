@@ -3,7 +3,7 @@ title: Agent API
 description: 让外部程序经 HTTP 与某个 Agent 对话：开启 Agent 的 API、签发密钥，再用 curl 或 @prismshadow/amsp 客户端运行它。
 ---
 
-Agent API 让 PenguinHarness 之外的程序（脚本、服务、浏览器里的页面）经 HTTP 与某一个 Agent 对话。程序发送输入，以 [AMSP](/amsp) 流实时读取这次运行在会话中写下的记录，再凭 Session id 延续对话。运行使用 Project 的模型与凭据，像其他对话一样被记录，并按规则归档：它列在[设置 › 已归档对话](/settings#已归档对话)中，在那里取消归档后会留在侧边栏。
+Agent API 让 PenguinHarness 之外的程序（脚本、服务、浏览器里的页面）经 HTTP 与某一个 Agent 对话。程序发送输入，以 [AMSP](/amsp) 流实时读取这次运行在会话中写下的记录，再凭 Session id 延续对话。运行使用 Project 的模型与凭据，像其他对话一样被记录，并按规则归档：它列在[设置 › 存储与备份 › 已归档对话](/settings#已归档对话)中，在那里取消归档后会留在侧边栏。
 
 从哪里开始：
 
@@ -36,7 +36,7 @@ Agent API 让 PenguinHarness 之外的程序（脚本、服务、浏览器里的
 
 这些设置由服务器保存，不在 Agent 的状态里，因此 Agent 既不能自行对外开放，也不能放宽自己的审批模式。
 
-修改这些设置还需要人的登录。Agent 运行的命令带着服务器的本地 API token：它能读取这些设置，但每一项修改和**试一试**都以 `403` `human_required` 拒绝它，[管理员开关](#管理员开关)也一样。这收窄了 Agent 在自己的 shell 里能做的事，但不是边界：在沙盒之外、以服务器所属操作系统账号运行的进程仍能自行登录，真正约束 Agent 的是它的[沙盒](/settings#沙盒)。
+修改这些设置还需要人的登录。Agent 运行的命令带着服务器的本地 API token：它能读取这些设置，但每一项修改和**试一试**都以 `403` `human_required` 拒绝它，[管理员开关](#管理员开关)也一样。这收窄了 Agent 在自己的 shell 里能做的事，但不是边界：在沙箱之外、以服务器所属操作系统账号运行的进程仍能自行登录，真正约束 Agent 的是它的[沙箱](/settings#沙箱)。
 
 ### 审批模式
 
@@ -136,10 +136,10 @@ curl -N http://localhost:7364/api/amsp/v1/agents/demo/coder/runs \
 | GET | `/sessions/:sessionId/stream` | 会话的记录，在写入时跨运行推送，见 [Session 流](/amsp#session-流) |
 | GET | `/sessions/:sessionId/messages` | 历史，全量或按 Task 分窗，见[历史](/amsp#历史) |
 | GET | `/sessions/:sessionId/trace-image` | 历史读取或流上的帧引用的一张图片 |
-| GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
+| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`：不占用连接的一次运行 |
 | POST | `/sessions/:sessionId/abort` | 中断了运行时（停止了 Task，或结束了运行对后台回报的等待）返回 `202`，没有运行时返回 `204` |
-| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny"}`；返回 `204`，已被回答时返回 `404` `approval_not_found` |
+| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", id?}`；返回 `204`，已被回答时返回 `404` `approval_not_found`。`id` 取列表里该审批自己的值 |
 
 每条 `/sessions/:sessionId` 路由只对密钥所属 Agent 的 API 会话作答，其他 id 一律返回 `404` `session_not_found`。
 
@@ -179,7 +179,7 @@ type InputItem =
 ### 会话
 
 - 新的 API 会话使用 Agent API 标签页中选择的模型、思考等级、工作区和审批模式，以及服务器的新对话沙箱。标题由第一条输入生成，用量和费用计入 Project，与其他会话相同。
-- API 会话按规则归档，所以列在[设置 › 已归档对话](/settings#已归档对话)中，而不在侧边栏。取消归档后就可以阅读它、回答其审批，也可以在其中输入；此后它再运行也会留在侧边栏，并带 API 图标。程序可以延续已归档的会话，会话仍保持已归档。
+- API 会话按规则归档，所以列在[设置 › 存储与备份 › 已归档对话](/settings#已归档对话)中，而不在侧边栏。取消归档后就可以阅读它、回答其审批，也可以在其中输入；此后它再运行也会留在侧边栏，并带 API 图标。程序可以延续已归档的会话，会话仍保持已归档。
 - 一个会话同一时间只做一件事：会话仍在工作时发起的运行以 `409` 拒绝，不会排队。所有者可在 API 标签页的**运行设置**中设置**最大并发数**（正整数，默认 4）。正在运行的对话（包括 Web App 中发起的）和正在启动的 API 对话都计入上限。达到上限时，在新对话或空闲对话上发起的 API 运行返回 `429` 和 `Retry-After: 2`，不会额外创建对话。保存后的上限用于后续请求，不中断正在运行的对话。
 - 运行返回 Agent 的最终答案。Agent 结束某个 Task 时，它在后台启动的工作仍在运行、只交代了在等什么，运行就继续等：工作的回报在同一条流上开启对话的下一个 Task，没有要回报的工作时运行才结束。`client.run()` 返回最后一个 Task 的文本。Agent 留着运行、从不回报的工作（例如开发服务器）不会拖住运行。
 - 断开运行流的连接即中止运行。要停止运行、同时仍能收到它的结局，就 `POST /sessions/:sessionId/abort`：流保持打开，记录以 `abort` 和 `task_end` 结束，流以 `[DONE]` 结束。运行等待后台回报期间没有 Task 在运行，此时中止不会停止任何 Task：流立即以 `[DONE]` 结束，结果取最后一个 Task 的（`completed` 及其文本），后台工作继续运行，其回报稍后在会话里开启一个不属于本次运行的 Task。
@@ -196,6 +196,7 @@ type InputItem =
 | 404 | `agent_not_found` | 没有这个 Agent、它的 API 未开启，或密钥属于另一个 Agent |
 | 404 | `session_not_found` | 没有这个 Session、它不是 API 会话，或它属于另一个 Agent |
 | 404 | `approval_not_found` | 该审批已被回答，或从未存在 |
+| 409 | `approval_ambiguous` | 以同一个 `tool_call_id` 出现过不止一个审批，而回答没有带 `id`；请带上所指那个的 `id` |
 | 404 | `not_found` | 该路径没有路由 |
 | 409 | `task_in_progress`、`compacting` | 会话正忙 |
 | 409 | `resync_required` | Session 流的 `Last-Event-ID`（或 `lastEventId`）已不在服务器的缓冲中；读取历史，再不带它订阅 |
@@ -250,7 +251,7 @@ console.log(second.text, second.usage.total);
 
 ### 审批
 
-当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval` 一次，再提交回答。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
+当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval`，再提交回答。回答之后，如果调用中的某个路径此时已指向工作区之外，同一次调用会再次询问。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";
@@ -266,8 +267,8 @@ const result = await client.run({
 
 - `onApproval(toolCall, origin, { sessionId })` 收到 `tool_call` 记录的载荷、子 Agent 调用所经的子 Session 链（主会话的调用为 `undefined`），以及这次运行的 Session id。
 - 记录把工具调用的参数作为 JSON 字符串传送，`parseArguments` 把它转成对象：没有参数时为 `{}`，解析不成对象时为 `null`。
-- 已经有人在 Web App 里回答过的审批不算错误。服务器因其他原因拒绝接受的回答（例如运行途中密钥被删除）会以那个 `AmspHttpError` 结束运行，并断开连接，让服务器中止运行，而不是一直等下去。
-- 自行读取流的程序可以用 `client.approvals(sessionId, wait?)` 和 `client.approve(sessionId, toolCallId, decision)` 手动列出和回答。
+- 已经有人在 Web App 里回答过的审批不算错误。如果回调仍在决定时别人已经回答，或者提问的子 Agent 被停止，运行会继续，回调的回答不再提交。服务器因其他原因拒绝接受的回答（例如运行途中密钥被删除）会以那个 `AmspHttpError` 结束运行，并断开连接，让服务器中止运行，而不是一直等下去。
+- 自行读取流的程序可以用 `client.approvals(sessionId, wait?)` 和 `client.approve(sessionId, toolCallId, decision, id)` 手动列出和回答。
 
 ### 中止
 
@@ -358,7 +359,12 @@ class AgentClient {
   messages(sessionId: string, page?: { tailLimit: number } | { before: string; limit?: number }): Promise<MessagesResponse>;
   approvals(sessionId: string, wait?: number): Promise<PendingApproval[]>;
   abort(sessionId: string): Promise<boolean>;
-  approve(sessionId: string, toolCallId: string, decision: "allow" | "deny"): Promise<void>;
+  approve(
+    sessionId: string,
+    toolCallId: string,
+    decision: "allow" | "deny",
+    id?: string,
+  ): Promise<void>;
 }
 
 interface RunOptions {
@@ -477,4 +483,4 @@ const result = collector.result();
 
 ## 管理员开关
 
-**设置 › 服务器 › Agent API** 中有管理员的**允许 Agent API** 开关，缺省开启。关闭前会先确认；关闭后，所有 Agent API 请求（CORS 预检除外）都以 `403` `agent_api_disabled` 拒绝。各 Agent 的开关、审批模式和密钥都会保留，所有成员看到的 API 标签页开关都显示为不可用，并附有说明。见设置中的 [Agent API](/settings#agent-api)。这个设置是 `GET`/`PUT /api/admin/settings` 中的 `agentApiEnabled`，登录后在终端里用 `penguin agent api server on|off` 设置。
+**设置 › 服务端 › Agent API** 中有管理员的**允许 Agent API** 开关，缺省开启。关闭前会先确认；关闭后，所有 Agent API 请求（CORS 预检除外）都以 `403` `agent_api_disabled` 拒绝。各 Agent 的开关、审批模式和密钥都会保留，所有成员看到的 API 标签页开关都显示为不可用，并附有说明。见设置中的 [Agent API](/settings#agent-api)。这个设置是 `GET`/`PUT /api/admin/settings` 中的 `agentApiEnabled`，登录后在终端里用 `penguin agent api server on|off` 设置。

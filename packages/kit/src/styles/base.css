@@ -1,0 +1,902 @@
+/* Ported from shadcn/ui packages/shadcn/src/tailwind.css (MIT, see NOTICE). */
+@theme inline {
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(
+        --radix-accordion-content-height,
+        var(--accordion-panel-height, auto)
+      );
+    }
+  }
+
+  @keyframes accordion-up {
+    from {
+      height: var(
+        --radix-accordion-content-height,
+        var(--accordion-panel-height, auto)
+      );
+    }
+    to {
+      height: 0;
+    }
+  }
+}
+
+/* Custom variants */
+/* A sidebar part laid out for the icon rail: inside a Sidebar collapsed to icons, or inside a box
+   marked data-sidebar-layout="icon" whatever the state. A box marked
+   data-sidebar-layout="expanded" keeps the expanded layout inside a collapsed Sidebar: an app
+   whose sidebar is one column in both states, its labels covered by the page's edge, marks that
+   column so nothing in it is laid out again when the state flips. */
+@custom-variant sidebar-icon {
+  &:where(.group[data-collapsible="icon"] *):not(:where([data-sidebar-layout="expanded"] *)),
+  &:where([data-sidebar-layout="icon"] *) {
+    @slot;
+  }
+}
+
+/* The pointer points at it (`pointed`), or at the link or button around it (`in-pointed`). In a
+   MessageScroller a row that opens has `data-pointed` for that (lib/pointed-row.ts): a row that
+   only slides under a resting pointer has `:hover`, but doesn't light up. */
+@custom-variant pointed {
+  @media (hover: hover) {
+    &:where([data-pointed], :hover:not(.pk-message-scroller-viewport *)) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant in-pointed {
+  :where(a:hover, button:hover:not(.pk-message-scroller-viewport .pk-trace-collapsible-trigger), [data-pointed]) & {
+    @slot;
+  }
+}
+
+@custom-variant data-open {
+  &:where([data-state="open"]),
+  &:where([data-open]:not([data-open="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-closed {
+  &:where([data-state="closed"]),
+  &:where([data-closed]:not([data-closed="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-checked {
+  &:where([data-state="checked"]),
+  &:where([data-checked]:not([data-checked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-unchecked {
+  &:where([data-state="unchecked"]),
+  &:where([data-unchecked]:not([data-unchecked="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-selected {
+  &:where([data-selected="true"]) {
+    @slot;
+  }
+}
+
+@custom-variant data-disabled {
+  &:where([data-disabled="true"]),
+  &:where([data-disabled]:not([data-disabled="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-active {
+  &:where([data-state="active"]),
+  &:where([data-active]:not([data-active="false"])) {
+    @slot;
+  }
+}
+
+@custom-variant data-horizontal {
+  &:where([data-orientation="horizontal"]) {
+    @slot;
+  }
+}
+
+@custom-variant data-vertical {
+  &:where([data-orientation="vertical"]) {
+    @slot;
+  }
+}
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* The way of an `AppShell variant="panes"` as its sidebar collapses (1 open, 0 collapsed), and the start
+   of the page's surface. */
+@property --fold {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --fold-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* scroll-fade. Each edge ramps in over --scroll-fade-reveal of scroll (24 units by default),
+   clamped to the scroll range (`min(var(--scroll-fade-reveal, calc(var(--spacing) * 24)), 100%)`):
+   a box that overflows by less than that still shows its full end fade at scrollTop 0 and its full
+   start fade at the end, so a cut line always reads as cut. Driven by passive scroll + ResizeObserver
+   unitless factors (`--_sf-t/b/s/e`) instead of always-running scroll-timeline animations so idle
+   pages incur zero compositor/main-thread animation ticks. */
+@property --scroll-fade-t {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-b {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-s {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-e {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scroll-fade-mask {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-fade-block {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-fade-inline {
+  syntax: "*";
+  inherits: false;
+}
+@property --_sf-t {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --_sf-b {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --_sf-s {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --_sf-e {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@theme inline {
+  @keyframes scroll-fade-reveal-t {
+    from {
+      --scroll-fade-t: 0px;
+    }
+    to {
+      --scroll-fade-t: var(--_scroll-fade-size-t, var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10))));
+    }
+  }
+  @keyframes scroll-fade-reveal-b {
+    from {
+      --scroll-fade-b: var(--_scroll-fade-size-b, var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10))));
+    }
+    to {
+      --scroll-fade-b: 0px;
+    }
+  }
+  @keyframes scroll-fade-reveal-s {
+    from {
+      --scroll-fade-s: 0px;
+    }
+    to {
+      --scroll-fade-s: var(--_scroll-fade-size-s, var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10))));
+    }
+  }
+  @keyframes scroll-fade-reveal-e {
+    from {
+      --scroll-fade-e: var(--_scroll-fade-size-e, var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10))));
+    }
+    to {
+      --scroll-fade-e: 0px;
+    }
+  }
+}
+
+@utility scroll-fade {
+  --_scroll-fade-size-t: var(
+    --scroll-fade-t-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --_scroll-fade-size-b: var(
+    --scroll-fade-b-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-block: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--scroll-fade-t, 0px),
+    #000 calc(100% - var(--scroll-fade-b, 0px)),
+    transparent 100%
+  );
+  -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-block));
+  mask-image: var(--scroll-fade-mask, var(--scroll-fade-block));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
+  --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
+}
+
+@utility scroll-fade-y {
+  --_scroll-fade-size-t: var(
+    --scroll-fade-t-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --_scroll-fade-size-b: var(
+    --scroll-fade-b-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-block: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--scroll-fade-t, 0px),
+    #000 calc(100% - var(--scroll-fade-b, 0px)),
+    transparent 100%
+  );
+  -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-block));
+  mask-image: var(--scroll-fade-mask, var(--scroll-fade-block));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  /* A focusable scroller (a table, an attachment row) draws its focus ring as an inset outline,
+     which the fade mask would also fade at the edge it can scroll toward. While focused, the
+     outermost --scroll-fade-ring band (default 2px, the ring's width) is added back to the mask,
+     so the ring is whole. */
+  &:focus-visible {
+    -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-block)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    mask-image: var(--scroll-fade-mask, var(--scroll-fade-block)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    --_scroll-fade-frame: linear-gradient(#000, #000);
+    -webkit-mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    -webkit-mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    -webkit-mask-composite: source-over;
+    mask-composite: add;
+  }
+
+  --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
+  --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
+
+  /* A scroller the kit measures (useScrollFocusable) says which axes overflow
+     in data-overflow. When the content stops overflowing, the scroll timeline goes inactive and a
+     browser may keep the last animated fade, so a measured box that fits has no fade. !important
+     outranks the animation without stopping the other axis's. */
+  &[data-overflow]:not([data-overflow~="y"]) {
+    --scroll-fade-t: 0px !important;
+    --scroll-fade-b: 0px !important;
+  }
+}
+
+@utility scroll-fade-x {
+  --_scroll-fade-size-s: var(
+    --scroll-fade-s-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --_scroll-fade-size-e: var(
+    --scroll-fade-e-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-inline: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--scroll-fade-s, 0px),
+    #000 calc(100% - var(--scroll-fade-e, 0px)),
+    transparent 100%
+  );
+  &:where([dir="rtl"], [dir="rtl"] *) {
+    --scroll-fade-inline: linear-gradient(
+      to left,
+      transparent 0,
+      #000 var(--scroll-fade-s, 0px),
+      #000 calc(100% - var(--scroll-fade-e, 0px)),
+      transparent 100%
+    );
+  }
+  -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline));
+  mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline));
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  /* A focusable scroller (a table, an attachment row) draws its focus ring as an inset outline,
+     which the fade mask would also fade at the edge it can scroll toward. While focused, the
+     outermost --scroll-fade-ring band (default 2px, the ring's width) is added back to the mask,
+     so the ring is whole. */
+  &:focus-visible {
+    -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    --_scroll-fade-frame: linear-gradient(#000, #000);
+    -webkit-mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    -webkit-mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    -webkit-mask-composite: source-over;
+    mask-composite: add;
+  }
+
+  --scroll-fade-s: calc(var(--_scroll-fade-size-s) * var(--_sf-s, 0));
+  --scroll-fade-e: calc(var(--_scroll-fade-size-e) * var(--_sf-e, 0));
+
+  /* As scroll-fade-y: a measured box that fits sideways has no inline fade. */
+  &[data-overflow]:not([data-overflow~="x"]) {
+    --scroll-fade-s: 0px !important;
+    --scroll-fade-e: 0px !important;
+  }
+}
+
+@utility scroll-fade-t {
+  --_scroll-fade-size-t: var(
+    --scroll-fade-t-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-mask: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--scroll-fade-t, 0px),
+    #000 100%
+  );
+  -webkit-mask-image: var(--scroll-fade-mask);
+  mask-image: var(--scroll-fade-mask);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
+}
+
+@utility scroll-fade-b {
+  --_scroll-fade-size-b: var(
+    --scroll-fade-b-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-mask: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - var(--scroll-fade-b, 0px)),
+    transparent 100%
+  );
+  -webkit-mask-image: var(--scroll-fade-mask);
+  mask-image: var(--scroll-fade-mask);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
+}
+
+@utility scroll-fade-l {
+  --_scroll-fade-size-s: var(
+    --scroll-fade-s-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-mask: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--scroll-fade-s, 0px),
+    #000 100%
+  );
+  -webkit-mask-image: var(--scroll-fade-mask);
+  mask-image: var(--scroll-fade-mask);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  --scroll-fade-s: calc(var(--_scroll-fade-size-s) * var(--_sf-s, 0));
+}
+
+@utility scroll-fade-r {
+  --_scroll-fade-size-e: var(
+    --scroll-fade-e-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-mask: linear-gradient(
+    to right,
+    #000 0,
+    #000 calc(100% - var(--scroll-fade-e, 0px)),
+    transparent 100%
+  );
+  -webkit-mask-image: var(--scroll-fade-mask);
+  mask-image: var(--scroll-fade-mask);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  --scroll-fade-e: calc(var(--_scroll-fade-size-e) * var(--_sf-e, 0));
+}
+
+@utility scroll-fade-s {
+  --_scroll-fade-size-s: var(
+    --scroll-fade-s-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-mask: linear-gradient(
+    to right,
+    transparent 0,
+    #000 var(--scroll-fade-s, 0px),
+    #000 100%
+  );
+  &:where([dir="rtl"], [dir="rtl"] *) {
+    --scroll-fade-mask: linear-gradient(
+      to left,
+      transparent 0,
+      #000 var(--scroll-fade-s, 0px),
+      #000 100%
+    );
+  }
+  -webkit-mask-image: var(--scroll-fade-mask);
+  mask-image: var(--scroll-fade-mask);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  --scroll-fade-s: calc(var(--_scroll-fade-size-s) * var(--_sf-s, 0));
+}
+
+@utility scroll-fade-e {
+  --_scroll-fade-size-e: var(
+    --scroll-fade-e-size,
+    var(--scroll-fade-size, min(12%, calc(var(--spacing) * 10)))
+  );
+  --scroll-fade-mask: linear-gradient(
+    to right,
+    #000 0,
+    #000 calc(100% - var(--scroll-fade-e, 0px)),
+    transparent 100%
+  );
+  &:where([dir="rtl"], [dir="rtl"] *) {
+    --scroll-fade-mask: linear-gradient(
+      to left,
+      #000 0,
+      #000 calc(100% - var(--scroll-fade-e, 0px)),
+      transparent 100%
+    );
+  }
+  -webkit-mask-image: var(--scroll-fade-mask);
+  mask-image: var(--scroll-fade-mask);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  --scroll-fade-e: calc(var(--_scroll-fade-size-e) * var(--_sf-e, 0));
+}
+
+@utility scroll-fade-* {
+  --scroll-fade-size: calc(var(--spacing) * --value(integer));
+  --scroll-fade-size: --value([length], [percentage]);
+}
+
+@utility scroll-fade-t-* {
+  --scroll-fade-t-size: calc(var(--spacing) * --value(integer));
+  --scroll-fade-t-size: --value([length], [percentage]);
+}
+
+@utility scroll-fade-b-* {
+  --scroll-fade-b-size: calc(var(--spacing) * --value(integer));
+  --scroll-fade-b-size: --value([length], [percentage]);
+}
+
+@utility scroll-fade-s-* {
+  --scroll-fade-s-size: calc(var(--spacing) * --value(integer));
+  --scroll-fade-s-size: --value([length], [percentage]);
+}
+
+@utility scroll-fade-e-* {
+  --scroll-fade-e-size: calc(var(--spacing) * --value(integer));
+  --scroll-fade-e-size: --value([length], [percentage]);
+}
+
+@utility scroll-fade-none {
+  --scroll-fade-mask: none;
+}
+
+/*
+ * shimmer: a soft band of light passes over a line of text while its work runs. Only two transforms
+ * move, which the graphics process does without a style or a paint per frame: `ShimmerText` puts
+ * the text in a band wide enough to hold the pass, the band carries the light as a mask and travels
+ * across, and the text inside travels back by as much, so it stands still under it. Without the
+ * class both layers are `display: contents`, and the text is laid out as if they were not there.
+ *   --shimmer-duration  one pass
+ *   --shimmer-spread    half the width of the band
+ *   --shimmer-angle     its slant
+ *   --shimmer-rest, --shimmer-peak  the strength of the text outside the band and at its middle
+ */
+@property --shimmer-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 20deg;
+}
+
+@keyframes tw-shimmer {
+  to {
+    transform: translateX(var(--_to));
+  }
+}
+
+@utility shimmer {
+  /* The band is laid out past both ends of the text. */
+  overflow: clip;
+  --shimmer-box: block;
+  --shimmer-run: tw-shimmer;
+  /* Empty: without it `--_ink` below is invalid, and the words keep their own ink. */
+  --shimmer-on: ;
+}
+
+[data-shimmer] {
+  --_spread: var(--shimmer-spread, calc(3ch + 40px));
+  /* The way of the light, in 60 steps of whole pixels: between them the two layers would add up to
+     a fraction of one, and the letters tremble. Both boxes hold it, so that both move by percent,
+     and give its room back outside. */
+  --_way: round(up, calc(100% + var(--_spread) * 2), var(--_step, 60px));
+  display: var(--shimmer-box, contents);
+  padding-right: calc(var(--_way) - 100%);
+  margin-right: calc(100% - var(--_way));
+  /* 30 steps a second at the stock duration: the light is too soft for them to be seen, and every
+     frame it draws costs the whole page (tokens.css, --animate-spin). */
+  animation: var(--shimmer-run, none) var(--shimmer-duration, var(--duration-shimmer)) steps(60)
+    var(--shimmer-count, infinite) var(--shimmer-direction, normal);
+
+  &:where([dir="rtl"] *) {
+    animation-direction: reverse;
+  }
+}
+
+[data-shimmer="band"] {
+  --_rest: var(--shimmer-rest, 1);
+  --_peak: var(--shimmer-peak, 0.2);
+  --_to: 50%;
+  --_between: rgb(0 0 0 / calc((var(--_rest) + var(--_peak)) / 2));
+  --_middle: calc(50% - var(--_spread));
+  margin-left: calc(var(--_way) * -1);
+  padding-left: var(--_way);
+  mask-image: linear-gradient(
+    calc(90deg + var(--shimmer-angle)),
+    rgb(0 0 0 / var(--_rest)) calc(var(--_middle) - var(--_spread)),
+    var(--_between) calc(var(--_middle) - var(--_spread) * 0.5),
+    rgb(0 0 0 / var(--_peak)) var(--_middle),
+    var(--_between) calc(var(--_middle) + var(--_spread) * 0.5),
+    rgb(0 0 0 / var(--_rest)) calc(var(--_middle) + var(--_spread))
+  );
+
+  @variant dark {
+    --_peak: var(--shimmer-peak, 0.5);
+
+    /* On a dark ground the light on muted words is brighter than they are: they take the bright
+       ink, and rest at the strength that reads as the muted one. Any other ink has no room above
+       it: it rests as it is and dims under the light, never below 4.5:1. */
+    :where(.text-muted-foreground, .text-muted-foreground > :not(.text-foreground), .pk-marker > *)
+      > & {
+      --_ink: var(--shimmer-on) oklch(from currentColor max(0.8, calc(l + 0.4)) c h);
+      --_rest: var(--shimmer-rest, 0.625);
+      --_peak: var(--shimmer-peak, 1);
+    }
+  }
+}
+
+@media (resolution: 2dppx) {
+  [data-shimmer] {
+    --_step: 30px;
+  }
+}
+
+/* An endless animation nobody sees stands still (lib/out-of-sight.ts). */
+[data-out-of-sight],
+[data-out-of-sight]::before,
+[data-out-of-sight]::after,
+[data-out-of-sight] > [data-shimmer="text"] {
+  animation-play-state: paused !important;
+}
+
+/* A line under the pointer takes the full ink, the text outside the band too. */
+:is(a:hover, button:hover:not(.pk-message-scroller-viewport .pk-trace-collapsible-trigger), [data-pointed]) .pk-trace-line > * > [data-shimmer="band"] {
+  --_rest: 1;
+}
+
+[data-shimmer="text"] {
+  --_to: -100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--_ink, inherit);
+}
+
+/* On paper nothing scrolls: a table that fades at its edge on the screen is printed whole. */
+@media print {
+  [data-overflow] {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shimmer] {
+    display: contents;
+    color: inherit;
+    animation: none;
+  }
+}
+
+@utility shimmer-once {
+  --shimmer-count: 1;
+}
+
+@utility shimmer-reverse {
+  --shimmer-direction: reverse;
+}
+
+@utility shimmer-none {
+  --shimmer-box: contents;
+  --shimmer-run: none;
+  --shimmer-on: initial;
+}
+
+@utility shimmer-duration-* {
+  --shimmer-duration: calc(--value(integer) * 1ms);
+}
+
+@utility shimmer-spread-* {
+  --shimmer-spread: calc(var(--spacing) * --value(integer));
+  --shimmer-spread: --value([length], [percentage]);
+}
+
+@utility shimmer-angle-* {
+  --shimmer-angle: calc(--value(integer) * 1deg);
+}
+
+/*
+ * scroll-hint-b: on a scroll container that also animates or casts a shadow (a menu, a dialog, a
+ * sheet), a mask-based scroll-fade would replace its enter/exit animation and clip its shadow.
+ * This draws the hint as a sticky pseudo-element instead: the last lines of the scrollport fade
+ * into the container's own surface colour, shown only while there is more to scroll (a
+ * scroll-driven opacity on the pseudo, so the host's own animation is untouched). Without
+ * overflow, or without scroll timelines, it stays invisible.
+ *
+ * It is a fade and nothing else: no shadow band, no hairline, so where no content is under it,
+ * it cannot be seen (DESIGN.md §Long content). A sticky box stops at the scroller's content edge,
+ * inside its padding. The hint covers that padding too, below and beside itself, with a solid
+ * spread of the surface colour that the scroller's own overflow clips to its edge and corners:
+ * nothing shows under the fade, whatever padding the scroller has and whether or not it was
+ * declared.
+ *   --scroll-hint-surface  the container's background (default: --popover)
+ *   --scroll-hint-gap      the container's flex/grid gap, which the pseudo would otherwise add
+ *   --scroll-hint-pad      the container's bottom padding: the fade then ends on the bottom edge
+ *                          itself instead of at the content edge (optional; the cover above
+ *                          hides the padding either way)
+ *   --scroll-hint-pad-x    the container's side padding (default: --scroll-hint-pad), so the
+ *                          fade, not only the cover, spans the full width (full-bleed
+ *                          separators fade with their rows)
+ * These describe this container only, so they do not inherit: a hinted scroller inside a
+ * hinted dialog would otherwise take the dialog's padding and gap, sit its hint below its own
+ * scrollport and shrink its height into a fake overflow. The host copies them into private
+ * inherited variables, which its ::after reads.
+ */
+@property --scroll-hint-surface {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-hint-gap {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-hint-pad {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-hint-pad-x {
+  syntax: "*";
+  inherits: false;
+}
+
+@utility scroll-hint-b {
+  --pk-sh-surface: var(--scroll-hint-surface, var(--popover));
+  --pk-sh-gap: var(--scroll-hint-gap, 0px);
+  --pk-sh-pad: var(--scroll-hint-pad, 0px);
+  --pk-sh-pad-x: var(--scroll-hint-pad-x, var(--pk-sh-pad));
+  /* Every length is a multiple of the spacing unit, so the hint keeps its proportions under a
+     theme pack that changes the unit (DESIGN.md §Theme packs). */
+  --pk-sh-size: calc(var(--spacing) * 6);
+  --pk-sh-cover: calc(var(--spacing) * 16);
+  &::after {
+    content: "";
+    display: block;
+    position: sticky;
+    bottom: calc(var(--pk-sh-pad) * -1);
+    height: var(--pk-sh-size);
+    margin-top: calc(var(--pk-sh-size) * -1 - var(--pk-sh-gap));
+    /* Edge to edge: across the container's declared side padding. */
+    margin-inline: calc(var(--pk-sh-pad-x) * -1);
+    flex-shrink: 0;
+    pointer-events: none;
+    /* The fade: content dissolves into the surface, reaching it at the bottom edge. */
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in oklab, var(--pk-sh-surface) 70%, transparent) 55%,
+      var(--pk-sh-surface)
+    );
+    /* The cover: solid surface from the fade's top edge downward and sideways (offset = spread,
+       so nothing is added above), over whatever padding lies beyond the sticky box. */
+    box-shadow: 0 var(--pk-sh-cover) 0 var(--pk-sh-cover) var(--pk-sh-surface);
+    opacity: 0;
+  }
+  @supports (animation-timeline: scroll()) {
+    &::after {
+      animation: pk-scroll-hint-b 1ms linear both;
+      animation-timeline: scroll(nearest y);
+      /* Fades over the last 3rem of scroll; an overflow shorter than that starts the fade at
+         scrollTop 0, so the hint is at full strength at rest however little is hidden. */
+      animation-range: max(0px, calc(100% - var(--spacing) * 12)) 100%;
+    }
+  }
+}
+
+@keyframes pk-scroll-hint-b {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* A disclosure panel opening and closing on its measured height (DESIGN.md §Motion): the height
+   on the spatial spring, the contents fading on the effects spring, both quicker on the way out.
+   A theme pack retimes it with its layout timing (opening) and its exit timing (closing); see the
+   overlay utilities in tokens.css.
+   The element sets its own height from Base UI's panel variable (`h-(--collapsible-panel-height)`
+   or `h-(--accordion-panel-height)`); this adds the transitions and the closed state Base UI
+   marks with `data-starting-style` / `data-ending-style`. A transition, not a keyframe, so a
+   click mid-way reverses from where the panel is. */
+@utility motion-panel {
+  transition-property: height, opacity;
+  transition-duration: var(--motion-layout-duration, var(--duration-spring-spatial-default)), var(--motion-layout-duration, var(--duration-spring-effects-default));
+  transition-timing-function: var(--motion-layout-ease, var(--ease-spring-spatial-default)), var(--motion-layout-ease, var(--ease-spring-effects-default));
+  &[data-starting-style],
+  &[data-ending-style] {
+    height: 0;
+    opacity: 0;
+  }
+  &[data-ending-style] {
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-spatial-fast)), var(--motion-exit-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-spatial-fast)), var(--motion-exit-ease, var(--ease-spring-effects-fast));
+  }
+}
+
+/* The one fill that moves to the chosen item (lib/indicator.ts): the segmented chip, the pill tab,
+   the dock's active tab. It sits under the items (the root is `isolate`) and travels on the fast
+   spatial spring, both ways; `data-snap` (first paint, a resize) lands it at once. Hidden until the
+   root marks it placed, so the first frame shows the item's own fill instead. Width and height are
+   layout, on one absolutely placed span nothing depends on (DESIGN.md §Motion exceptions). */
+@utility motion-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+  translate: var(--indicator-x) var(--indicator-y);
+  width: var(--indicator-w);
+  height: var(--indicator-h);
+  transition-property: translate, width, height;
+  transition-duration: var(--duration-spring-spatial-fast);
+  transition-timing-function: var(--ease-spring-spatial-fast);
+  &[data-snap] {
+    transition-property: none;
+  }
+  :not([data-indicator]) > & {
+    visibility: hidden;
+  }
+}
+
+/* A chevron that turns with its panel: a small move, on the fast spatial spring (a theme pack's
+   layout timing, when it sets one). */
+@utility motion-chevron {
+  transition-property: rotate, transform;
+  transition-duration: var(--motion-layout-duration, var(--duration-spring-spatial-fast));
+  transition-timing-function: var(--motion-layout-ease, var(--ease-spring-spatial-fast));
+}
+
+/* Self-only private (`--_*`), Base UI- and cmdk-owned dynamic custom properties whose every reader is
+   the exact element setting them: registering `inherits: false` prevents mutations (nested dialog
+   stacking, collapsible/accordion height animations, scroll-fade mask sizing/frames) from
+   triggering descendant style invalidations across Blink's style engine. */
+@property --nested-dialogs {
+  syntax: "*";
+  inherits: false;
+}
+@property --collapsible-panel-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --collapsible-panel-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --accordion-panel-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --accordion-panel-width {
+  syntax: "*";
+  inherits: false;
+}
+/* cmdk writes its list's height here on every change; nothing in the kit reads it. */
+@property --cmdk-list-height {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-t {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-b {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-s {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-size-e {
+  syntax: "*";
+  inherits: false;
+}
+@property --_scroll-fade-frame {
+  syntax: "*";
+  inherits: false;
+}

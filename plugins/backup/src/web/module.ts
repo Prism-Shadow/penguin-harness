@@ -21,6 +21,8 @@ import { backupSettingsPage } from "./settings-page";
         icon: "database",
         // After Users (170): the last page of the group.
         order: 180,
+        // Settings › Storage & backup.
+        category: "backup",
       },
     ],
   },

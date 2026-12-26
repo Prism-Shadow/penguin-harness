@@ -1,27 +1,50 @@
 /**
  * Global styles: single-file Tailwind CSS 4 entry point.
- * Shared themes define the visual tone and optional shell wallpaper. The login page has its own
- * circuit-trace animation (.login-trace, see login-circuit.tsx). Dark mode uses the html.dark class.
+ * Shared themes define the visual tone and optional shell wallpaper. Dark mode uses the html.dark
+ * class.
  *
- * Theming comes from the shared UI package (@prismshadow/penguin-ui): `theme.css` declares the
+ * The component kit (packages/kit, P4) is the app's design language: its tokens, its base rules
+ * and its component styles.
+ *
+ * The themes are the kit's too (packages/kit/src/themes): `theme.css` declares the
  * `dark` variant, the cascade layers, the token → utility bridge and the base rules that read
  * tokens (body colours and fonts, focus ring, selection, scrollbars); each theme pack's
  * `themes/<id>/index.css` holds one theme's values, including the gray bridge the palette classes
  * below resolve through, the base pack (Frost) first. This file keeps what is the app's own: the
  * brand scale, layout invariants, animations and the unlayered content rules.
  *
- * Stacking: every z-index names a layer of the UI package's scale (`z-<layer>`, layers.css), whose
+ * Stacking: every z-index names a layer of the scale (`z-<layer>`, packages/kit/src/themes/layers.css), whose
  * header holds the order. Chrome (top bar, navigation) creates no stacking context; each window
  * (the Chat window, a Workbench window, the full-page workbench) is one, and every overlay is
  * portaled to `document.body` above them.
  */
+@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
 @import "tailwindcss";
-@import "@prismshadow/penguin-ui/theme.css";
-@import "@prismshadow/penguin-ui/themes/modern/index.css";
-@import "@prismshadow/penguin-ui/themes/github/index.css";
-@import "@prismshadow/penguin-ui/themes/geek/index.css";
-@import "@prismshadow/penguin-ui/themes/doodle/index.css";
-@import "@prismshadow/penguin-ui/fonts.css";
+@import "../../kit/src/themes/theme.css";
+@import "../../kit/src/themes/modern/index.css";
+@import "../../kit/src/themes/github/index.css";
+@import "../../kit/src/themes/geek/index.css";
+@import "../../kit/src/themes/doodle/index.css";
+@import "../../kit/src/fonts/index.css";
+/* The component kit: its component styles after the themes, so where both name a theme variable
+   (`--color-accent`, `--color-surface`, the font, radius and shadow scales) the kit's wins.
+   `theme-pack.css` then maps its tokens onto the active pack's `--ui-*` tokens under
+   `layer(components)`, so theme packs restyle the components too. */
+@import "../../kit/src/styles/index.css";
+@import "../../kit/src/styles/fonts.css";
+@import "../../kit/src/styles/theme-pack.css" layer(components);
+
+/* The desktop window's top row: inert in a browser. */
+@import "./window-chrome.css";
+
+/* The main column's ground is Frost's own. A pack built on Frost that names no main column
+   has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a
+   pack that names one wins by layer. */
+@layer ui-base {
+  :root[data-theme-base="modern"]:not([data-theme="modern"]) {
+    --ui-shell-main-bg: var(--ui-canvas);
+  }
+}
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
@@ -30,11 +53,9 @@
   }
 }
 
-/* Tailwind scans the Vite root only: the package's components carry class strings too. The test
-   helpers are excluded, so the class patterns they spell never enter the app's sheet. */
-@source "../../ui/src";
-@source not "../../ui/src/testing";
-/* A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
+/* Tailwind scans the Vite root only. The old library's classes are not the app's: a plugin that
+   draws with it brings a sheet of its own (older-plugins/older-utilities.css).
+   A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
    under its package's src/web/, and so does each domain's (library/<domain>/src/web/), so their
    class strings are scanned there; the gallery's frames load this same entry and are covered by
    it as well. Both are file globs: a pattern with a wildcard is matched against file paths, so a
@@ -43,6 +64,10 @@
    guards this). */
 @source "../../../plugins/*/src/web/**/*.{ts,tsx}";
 @source "../../../library/*/src/web/**/*.{ts,tsx}";
+/* No tests: a class that only a test names is no part of the app. */
+@source not "../test";
+@source not "../e2e";
+@source not "../../../library/*/src/web/test";
 
 /* Brand color scale (Google blue family): generates utility classes like bg-brand-600 / text-brand-300. */
 @theme {
@@ -71,10 +96,10 @@
   #root {
     height: 100%;
   }
-  /* The desktop window's drag handle (index.html): a transparent strip over the title band,
+  /* The desktop window's drag handle (index.html): a transparent strip across the window's top,
      zero tall in a browser, on every page — the sign-in page and a full-page Workbench draw no
-     band of their own. Anything clickable over it opts out with no-drag: the band's controls and
-     the window buttons do (`data-window-drag` in the UI package's window-band.css). */
+     top row of their own.
+     Anything clickable over it opts out with no-drag: the window's controls do. */
   .window-drag-strip {
     position: fixed;
     inset: 0 0 auto;
@@ -106,283 +131,98 @@
   .overflow-y-scroll {
     position: relative;
   }
+  /* Dragging the sidebar's edge writes `--sidebar-width` on the sidebar, the card and the page on
+     every move, and an inherited property restyles everything that inherits it. What a page, a composer or a dock
+     holds is where the elements are, by the thousand, and none of it reads the width: it stops at
+     the container, which is styled once, and nothing under it is. The boxes and rows of the frame
+     that do read it (window-chrome.css) hold the stop on what they hold. */
+  /* ui-allow hand-css: it draws nothing: the drag of the sidebar's edge restyles nothing under these */
+  .ui-shell
+    :is(
+      [data-slot="message-scroller-content"],
+      [data-slot="page-frame-content"],
+      [data-slot="prompt-input-dock"] > *,
+      [data-slot="window-nav"],
+      [data-slot="app-shell-header"],
+      [data-slot="page-header-actions"],
+      [data-slot="page-bar-row"] > * > * > *,
+      [data-top-row] > * > *,
+      [data-dock-content] > :not([data-slot="dock-header"]),
+      [data-slot="dock-header"] > *,
+      [data-slot="sidebar-content"] > *,
+      [data-icon-cell] > *
+    ) {
+    --sidebar-width: initial;
+  }
 }
 
-/* The preview is an interior row of Appearance, so only the surrounding settings group's
-   outer ends have corners. A nested last row must not acquire its own bottom corners. */
-.background-settings-details .ui-field {
-  border-radius: 0;
+/* ---------- Kit and UI package side by side (P4) ----------
+   The kit's tokens are the app's (bridged onto the active pack's `--ui-*` tokens by
+   `theme-pack.css`). What follows keeps the screens still built on the UI package readable until
+   they are rewritten:
+
+   - `text-xs` and `text-sm` are Tailwind's stock rungs, which the kit is drawn on (the UI
+     package's theme had them read its own rung tokens).
+   - The kit's `--accent` is a quiet hover fill; the UI package's `accent` is the theme's colour,
+     on its primary buttons, checked boxes, switches and markers. An element outside the kit (no
+     `data-slot`, no `pk-` class) whose classes name `accent` but not `accent-foreground` (the
+     kit's pairing) gets the UI package's accent back, for itself and what it holds. So rewritten
+     code writes shadcn's `hover:bg-accent hover:text-accent-foreground`, or puts the class on a
+     kit component. */
+@theme inline {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+}
+@layer base {
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+  :where([class*="accent"]:not([data-slot], [class*="pk-"], [class*="accent-foreground"])) {
+    --accent: var(--ui-accent);
+  }
 }
 
-/* ---------- Animations (160-280ms ease, slight entrance offset + subtle scale) ---------- */
-
-/* The entrances and exits the shared components name (`anim-pop`, `anim-fade`, `anim-msg`, the
-   toast, drawer and launcher-fan classes) live in the UI package beside its other motion rules:
-   packages/ui/src/animations.css, imported by theme.css. These are the app's own. */
-
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.99);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+/* A page slot's own cross-fade (lib/page-slot.tsx) stands down while the router's view
+   transition photographs the change of page, so a page never fades twice. */
+:root:active-view-transition [data-workspace-page] {
+  transition: none;
 }
 
-/* Login card entrance (used only on the login page; in-app pages skip entrance animations to avoid a
-   transform ancestor hijacking fixed-positioned overlays). */
-.anim-rise {
-  animation: rise-in 280ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-/* A status icon replaced by the next one (the composer's permission level): the new icon turns
-   and grows in from small, so the change is seen rather than blinked. */
-@keyframes icon-swap {
-  from {
-    opacity: 0;
-    transform: scale(0.4) rotate(-45deg);
-  }
-  60% {
-    opacity: 1;
-    transform: scale(1.15) rotate(6deg);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) rotate(0);
-  }
-}
-.anim-icon-swap {
-  display: block;
-  animation: icon-swap 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
-}
-/* Outline jump feedback: a soft brand wash fading out over the landed-on message. Applied by
-   conversation-outline.tsx to the [data-outline-anchor] wrapper via classList — deliberately
-   outside React's managed props, so stream re-renders don't strip it mid-flash. */
-@keyframes outline-flash {
-  from {
-    background-color: var(--color-brand-50);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-@keyframes outline-flash-dark {
-  from {
-    background-color: var(--color-brand-950);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-.outline-flash {
-  border-radius: 0.5rem;
-  animation: outline-flash 900ms ease-out both;
-}
-.dark .outline-flash {
-  animation-name: outline-flash-dark;
-}
-
-/* Truncated-title scroll reveal (#309, sidebar conversation rows; truncated.tsx attaches the
-   class and the two variables only when the title measurably overflows). While the row — the
-   [data-title-reveal] ancestor — is hovered or holds keyboard focus, the title slides its
-   clipped tail into view: the inner span becomes transformable (inline-block) and translates
-   by the measured overflow (--title-scroll-shift) over a duration proportional to it
-   (--title-scroll-ms), then holds at the end for as long as the hover/focus lasts. The base
-   state is a plain inline span — not transformable — so leaving the row drops the animation
-   and restores the text and its ellipsis in the same frame, with nothing to transition back.
-
-   Everything that alters the rendering lives INSIDE the keyframes, and the fill is `forwards`
-   only: during the 0.3s start delay there is no fill, so the row paints exactly as at rest and
-   a mouse merely passing across the sidebar leaves every title alone, ellipsis included. A
-   plain `display: inline-block` declaration on the hover rule would NOT hold that line — Blink
-   paints no ellipsis for an overflowing atomic inline, so the "…" would vanish the instant the
-   pointer touched the row, 0.3s before anything moved. That same suppression is why no
-   `text-overflow: clip` is needed: inline-block already retires the ellipsis for the duration.
-   Leaving it out is also what makes the degradation clean — an engine that ignores `display`
-   in keyframes gets a no-op (ellipsis kept, `title` tooltip still there) instead of a
-   clipped-but-motionless title.
-
-   Being an animation rather than a transition is what keeps the reduced-motion path cheap: the
-   global `animation: none !important` block below disables the reveal outright, leaving the
-   ellipsis and the `title` tooltip that truncated.tsx hands back there (#570). Choosing between
-   the two is the only thing JS reads the preference for, and it reads it from one app-wide media
-   query (the UI package's usePrefersReducedMotion) — still nothing subscribed per row.
-
-   :focus-visible (not :focus-within) scopes the keyboard trigger to actual keyboard focus;
-   inside :is() its selector is forgiving, so engines without :has() keep the hover trigger. */
-@keyframes title-scroll-reveal {
-  from {
-    display: inline-block;
-    transform: translateX(0);
-  }
-  to {
-    display: inline-block;
-    transform: translateX(var(--title-scroll-shift, 0px));
-  }
-}
-[data-title-reveal]:is(:hover, :has(:focus-visible)) .title-scroll > .title-scroll-text {
-  animation: title-scroll-reveal var(--title-scroll-ms, 0ms) linear 0.3s forwards;
-}
-
-/* The models page's TokenDance banner (features/models/tokendance-banner.tsx): a slow highlight
-   sweeps across the brand name alone every 6 s — a deliberate emphasis on the sponsor's name,
-   the one emphasis the banner carries (owner, 2026-10-12); the rest of the banner stands still.
-   The word is painted by a gradient clipped to its glyphs: its own ink on both sides of a narrow
-   bright band, three times the word's width. The band sweeps from before the word to past its
-   end, and the word's own resting position shows ink only, so under the global `animation: none`
-   below it is plain text. */
-@keyframes banner-shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  30%,
-  100% {
-    background-position: 0% 0;
-  }
-}
-.banner-shimmer {
-  --banner-ink: var(--color-gray-700);
-  --banner-glow: var(--color-gray-300);
-  /* Deliberate emphasis on the sponsor's name. deslop-ignore-next-line 06 */
-  background-image: linear-gradient(
-    100deg,
-    var(--banner-ink) 42%,
-    var(--banner-glow) 50%,
-    var(--banner-ink) 58%
-  );
-  background-size: 300% 100%;
-  background-position: 0% 0;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: banner-shimmer 6s ease-in-out infinite;
-}
-.dark .banner-shimmer {
-  --banner-ink: var(--color-gray-300);
-  --banner-glow: var(--color-white);
-}
-
-/* Login page circuit traces (login-circuit.tsx): pathLength=1 normalization, draw-in -> hold -> fade-out
-   loop. Base state is fully hidden: the positive animation-delay wait keeps the first paint blank, and
-   lines only start growing after load; once reduced-motion globally disables animation, the override below
-   restores fully static lines. */
-@keyframes login-trace-draw {
-  0% {
-    stroke-dashoffset: 1;
-    opacity: 0;
-  }
-  6% {
-    opacity: 1;
-  }
-  45% {
-    stroke-dashoffset: 0;
-  }
-  78% {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  92%,
-  100% {
-    stroke-dashoffset: 0;
-    opacity: 0;
-  }
-}
-@keyframes login-via-blink {
-  0%,
-  40% {
-    opacity: 0;
-  }
-  50%,
-  78% {
-    opacity: 1;
-  }
-  92%,
-  100% {
-    opacity: 0;
-  }
-}
-.login-trace {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  opacity: 0;
-  animation: login-trace-draw var(--trace-dur, 14s) linear infinite;
-}
-.login-via {
-  opacity: 0;
-  animation: login-via-blink var(--trace-dur, 14s) linear infinite;
-}
-
+/* Reduced motion: nothing broader than the page's own scrolling. The kit turns its own motion
+   into instant changes and keeps its overlay fades; a
+   global `transition: none` here beat both and left a dialog's scrim to vanish while its panel
+   still faded (p4-r1-motion-001). */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
+  html {
     scroll-behavior: auto !important;
   }
-  /* With the trace animation disabled, the base state is fully hidden; this overrides it back to static full lines. */
-  .login-trace {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-  .login-via {
-    opacity: 1;
-  }
-  /* The truncated-title scroll reveal (#309) needs no override here: it is delivered
-     entirely by the `title-scroll-reveal` keyframes above — including the inline-block
-     that makes the text transformable at all — so `animation: none` leaves the title
-     exactly as it renders at rest, ellipsis and `title` tooltip included. */
-  /* Nor do the two busy session glyphs (#291): their keyframes, in the UI package's theme.css,
-     only rotate and scale, so disabling them leaves the hourglass upright and the compress mark
-     at full height — both still present, just not moving. */
 }
 
-/* The stretch of the context panel's bar past the compaction threshold: hatched, so it reads as
-   room the model has but compaction fires before the Session can use — distinct from the plain
-   free run left of the cutter. The stripe is the only carrier of that meaning (its `title` sits
-   inside the bar's aria-hidden track), so each theme weights its own ink to clear 3:1 against
-   the track it is drawn on: gray-200 in light, and in dark this app's own override of gray-800
-   (#1f1f1f, far darker than the stock value), which is why the dark stripe is the lighter ink
-   of the two. */
-.context-hatch {
-  /* The hatch is the meaning. deslop-ignore-next-line 06 */
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--color-gray-600) 70%, transparent) 0 2px,
-    transparent 2px 6px
-  );
-}
-.dark .context-hatch {
-  /* deslop-ignore-next-line 06 */
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--color-gray-400) 60%, transparent) 0 2px,
-    transparent 2px 6px
-  );
+/* A low window with a panel open below (composer-height.ts). The text gives way before what stands
+   around it, and never gets taller here than it is where everything fits. */
+.dock-composer-short:not([data-expanded]) [data-slot="composer"] textarea {
+  max-height: var(--dock-composer-text-max-height);
+  min-height: var(--dock-composer-text-min-height);
 }
 
-/* ---------- Markdown and code ---------- */
-
-/* The Markdown typography (`.md-body`, `.md-compact`, `.md-body-flush`), the code surface
-   (`.code-*`), Shiki's dark palette and the KaTeX fixes live in the shared UI package, beside the
-   components that draw them: packages/ui/src/components/content/prose/prose.css. */
-
-/* The company channel's bubble (`.channel-bubble`: the deeper inline-code chip and table rules
-   inside it) lives in the shared UI package too, beside its component:
-   packages/ui/src/components/chat/channel-bubble/channel-bubble.css. */
-
-/* The input stays at the visible end. A swipe reaches notices and queued messages above it. */
-.dock-composer-scroll {
+/* Where even one line of it leaves too little, the input stays at the visible end. A swipe reaches
+   notices and queued messages above it. The scrollbar has the room the foot keeps for the
+   transcript's, so the box is as wide as before. The conversation runs on behind the foot, whose
+   cards let it through where they are cut: the page's ground covers it, and the part of a pixel
+   that the foot's limit, in whole pixels, leaves of the conversation above. */
+.dock-composer-scroll:not([data-expanded]) {
+  background: var(--background);
+  box-shadow: 0 -1px var(--background);
   max-height: var(--dock-composer-max-height);
   display: flex;
   flex-direction: column-reverse;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-}
-
-/* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
-.dock-composer-scroll [data-slot="composer"] textarea {
-  max-height: var(--dock-composer-max-height);
-  min-height: min(60px, var(--dock-composer-max-height));
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  pointer-events: auto;
 }

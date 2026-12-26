@@ -5,10 +5,11 @@
  * - A tile is the app's icon and name only, with no hover hint repeating its title; its
  *   accessible name adds the Agent. The tiles keep the server's order until the viewer arranges
  *   them.
- * - A workbench we ship wears its own artwork on the app tile, keyed by the plugin that installed
- *   it; any other app without a monochrome icon wears the default app icon on the default tile.
+ * - Every icon is a tinted Lucide drawing on the kit's app tile: the Lucide id the manifest names,
+ *   on its hue; the default drawing for the app's id when it names none, names an id Lucide lacks,
+ *   or names an image (the earlier form), which no tile draws.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
- *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
+ *   "Open full screen" in the tile's menu opens the full page with the way back to the app's window.
  * - Back returns to the grid and the app keeps running: its frame stays mounted, out of sight and
  *   reach, and its tile says it is running; a click on that tile brings back the
  *   same frame rather than a new one. Close ends the app: its frame is gone and its tile plain,
@@ -36,20 +37,17 @@
  *   focus back to its tile. A right-click outside the App Center keeps the browser's own menu.
  * - With nothing shown, the page says what a workbench is and offers to have one built.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, useLayoutEffect, useState, type ReactNode } from "react";
+import { useLocation } from "react-router";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import {
-  DEFAULT_APP_ART,
-  DEFAULT_APP_HUE,
-  appArtOf,
-  closeReport,
-  reportStore,
-} from "@prismshadow/penguin-ui";
+import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
+import { closeReport, reportStore } from "../src/lib/report";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { PageArrival } from "../src/lib/page-focus";
 import { useRestoreApp, useRunningApps } from "../src/lib/running-apps";
 import { useProject } from "../src/state/project";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -66,8 +64,9 @@ import {
   topDialog,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, pressEscape, run, settle, type, unmountAll } from "./helpers/dom";
-import { hoverHint } from "./helpers/hover-hint";
+import { button, click, menuItem, run, settle, type, unmountAll } from "./helpers/dom";
+import { carry, layRow, letGo, take } from "./helpers/drag";
+import { hint } from "./helpers/kit-dom";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
   id,
@@ -115,6 +114,26 @@ function RunningList() {
   );
 }
 
+/**
+ * App Center's page as the workspace keeps it: away while an app is in front of it, and arriving
+ * again when that one closes.
+ */
+function AppCenterSlot(): ReactNode {
+  const { pathname, search } = useLocation();
+  const isHere = pathname === "/apps" && !new URLSearchParams(search).has("app");
+  const [overlays] = useState(() => new PageOverlays());
+  const [arrival, setArrival] = useState(0);
+  useLayoutEffect(() => {
+    overlays.move(isHere ? "here" : "away");
+    if (isHere) setArrival((n) => n + 1);
+  }, [overlays, isHere]);
+  return h(
+    PageArrival.Provider,
+    { value: arrival },
+    h(PageOverlaysProvider, { value: overlays }, h(AppCenterPage)),
+  );
+}
+
 async function open(
   workbenches: WorkbenchInfo[],
   options: {
@@ -132,7 +151,7 @@ async function open(
     ...(options.otherProject === true ? { otherProject: true } : {}),
   });
   for (const id of options.building ?? []) server.setBuilding(id, true);
-  const router = await mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
+  const router = await mountAgentApp(h(ThemeProvider, null, h(AppCenterSlot)), {
     route: "/apps",
     at: "/apps",
     extra: [
@@ -204,15 +223,10 @@ const listed = () =>
   );
 
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
-const menuItem = (label: string) => {
-  const found = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-    (row) => spoken(row) === label,
-  );
-  if (found === undefined) throw new Error(`no menu row ${JSON.stringify(label)}`);
-  return found;
-};
 
+/** A right-click, which focuses the button it lands on first, as a browser's press does. */
 async function rightClick(target: Element, x = 40, y = 60): Promise<boolean> {
+  (target.closest("button") as HTMLElement | null)?.focus();
   const event = new MouseEvent("contextmenu", {
     bubbles: true,
     cancelable: true,
@@ -237,51 +251,48 @@ async function press(target: HTMLElement, init: KeyboardEventInit): Promise<void
   await settle();
 }
 
-/** A drag event: jsdom has no DragEvent, and React reads only the type, the point and the data. */
-function dragEvent(kind: string, clientX = 0): Event {
-  const event = new MouseEvent(kind, { bubbles: true, cancelable: true, clientX });
-  Object.defineProperty(event, "dataTransfer", {
-    value: { setData() {}, getData: () => "", effectAllowed: "", dropEffect: "" },
-  });
-  return event;
+/** A press: focus on the button, then its click, as a browser's pointer gives them. */
+async function pressOn(target: HTMLElement): Promise<void> {
+  target.focus();
+  await click(target);
 }
 
-/** Drags `from` over `to` and drops it at `x`, on a tile 100 px wide starting at 0. */
-async function drag(from: Element, to: HTMLElement, x: number): Promise<void> {
-  to.getBoundingClientRect = () => ({ left: 0, width: 100, top: 0, height: 100 }) as DOMRect;
+/** Esc where focus is, as a reader presses it: the kit's layers hear it on the document. */
+async function pressEscape(): Promise<void> {
+  const target = (document.activeElement as HTMLElement | null) ?? document.body;
   await act(async () => {
-    from.dispatchEvent(dragEvent("dragstart"));
-  });
-  await act(async () => {
-    to.dispatchEvent(dragEvent("dragover", x));
-    to.dispatchEvent(dragEvent("drop", x));
-    from.dispatchEvent(dragEvent("dragend"));
+    target.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
   });
   await settle();
+}
+
+/** Drags `from` over `to` and drops it at `x` of it, on tiles 100 px wide in one row. */
+async function drag(from: Element, to: HTMLElement, x: number): Promise<void> {
+  const tiles = [...from.parentElement!.children];
+  layRow(tiles);
+  await take(from);
+  await carry(to, tiles.indexOf(to) * 112 + x);
+  await letGo();
 }
 
 /** The new-folder dialog's checkbox for the app titled `title`. */
 const appBox = (title: string) =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((box) =>
-    spoken(box.closest("label")!).startsWith(title),
+  [...topDialog().querySelectorAll<HTMLElement>('[role="checkbox"]')].find((box) =>
+    spoken(box.closest('[data-slot="field"]')!).startsWith(title),
   )!;
 /** The titles of the apps checked in the new-folder dialog, in its order. */
 const checkedApps = () =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    .filter((box) => box.checked)
-    .map((box) => spoken(box.closest("label")!.querySelector(".truncate")!));
+  [...topDialog().querySelectorAll<HTMLElement>('[role="checkbox"]')]
+    .filter((box) => box.getAttribute("aria-checked") === "true")
+    .map((box) => spoken(box.closest('[data-slot="field"]')!.querySelector("label .break-words")!));
 
 /** Drags an app of the open folder out onto the home grid. */
 async function dragOut(id: string): Promise<void> {
-  const home = grid()!;
-  await act(async () => {
-    item(id).dispatchEvent(dragEvent("dragstart"));
-  });
-  await act(async () => {
-    home.dispatchEvent(dragEvent("dragover", 5));
-    home.dispatchEvent(dragEvent("drop", 5));
-  });
-  await settle();
+  await take(item(id));
+  await carry(grid()!, 60);
+  await letGo();
 }
 
 const news = (event: string) =>
@@ -308,7 +319,44 @@ it("shows each tile as its icon and name, in the server's order, with the Agent 
   // The ids are the address, never the text; the Agent is not written on the tile.
   expect(spoken(tileButton(key("board")))).toBe("Board");
   expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", null));
-  expect(await hoverHint(tileButton(key("board")))).toBeNull();
+  expect(await hint(tileButton(key("board")))).toBeNull();
+});
+
+it("draws a declared Lucide icon white on its hue's tile, and the default app icon for an image or none", async () => {
+  await open([
+    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
+    workbench("ghost", { lucide: { name: "no-such-lucide-icon" } }),
+    workbench("photo", { icon: { url: "/api/icon.png?rev=1", tint: false } }),
+    workbench("mono", { icon: { url: "/api/icon.svg?rev=1", tint: true } }),
+    workbench("plain"),
+  ]);
+  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>(".pk-app-icon")!;
+  const art = (id: string) => tile(id).querySelector("img")?.getAttribute("src") ?? "";
+  await until(() => tile("board").querySelector("svg") !== null);
+  expect(tile("board").querySelector("svg")!.classList.contains("lucide-square-kanban")).toBe(true);
+  // amber has no white-carrying tile of its own: it lands on orange.
+  expect(tile("board").style.background).toBe("var(--app-tile-orange)");
+  // An id Lucide does not have is no icon: the default app icon, on no tile.
+  await until(() => art("ghost") !== "");
+  expect(art("ghost")).toMatch(/default\.svg/);
+  expect(tile("ghost").style.background).toBe("");
+  // A monochrome SVG is its mark, white on a tile, once the hidden <img> that asks for it has it; a
+  // raster icon and none wear the default app icon.
+  await run(async () => {
+    tile("mono").querySelector("img[hidden]")!.dispatchEvent(new Event("load"));
+  });
+  expect(tile("mono").querySelector<HTMLElement>(":scope > span")!.style.mask).toContain(
+    "/api/icon.svg",
+  );
+  for (const id of ["photo", "plain"]) expect(art(id)).toMatch(/default\.svg/);
+  // One that does not load gives way to the default app icon, not to an empty tile.
+  await run(async () => {
+    tile("mono").querySelector("img")!.dispatchEvent(new Event("error"));
+  });
+  expect(art("mono")).toMatch(/default\.svg/);
+  // Never the app's own raster, never a letter.
+  expect(document.querySelector('img[src*="icon.png"]')).toBeNull();
+  expect(tile("plain").textContent).toBe("");
 });
 
 it("opens an app windowed over the grid, and its close returns to the grid", async () => {
@@ -338,7 +386,7 @@ it("leaves an app for its tile with Back, still running, and its tile brings bac
   expect(frame.isConnected).toBe(true);
   expect(reachable(frame)).toBe(false);
   expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
-  expect(await hoverHint(tileButton(key("board")))).toBeNull();
+  expect(await hint(tileButton(key("board")))).toBeNull();
   expect(tileNamed("notes")).toBe(en.appCenter.tileName("Notes", "Helper", null));
 
   await click(tileButton(key("board")));
@@ -427,23 +475,6 @@ it("lists the running apps outside the App Center and brings one back over the p
   expect(listed()).toEqual(["Board"]);
 });
 
-it("draws a workbench we ship with its own artwork, and any other app with the default app icon on the default tile", async () => {
-  await open([workbench("slides"), workbench("notes")], {
-    receipts: [
-      { name: "slides", plugin: "use-bento-slides", version: "1.0.0" },
-      { name: "notes", plugin: "use-bento-slides", version: "1.0.0" },
-    ],
-  });
-  const tile = (id: string) => item(key(id)).querySelector<HTMLElement>("[data-app-tile]")!;
-  const drawn = (el: Element) =>
-    [...el.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
-  const layers = (art: { layers: readonly { d: string }[] }) => art.layers.map((l) => l.d);
-  expect(drawn(tile("slides"))).toEqual(layers(appArtOf("use-bento-slides/slides")!));
-  expect(drawn(tile("notes"))).toEqual(layers(DEFAULT_APP_ART));
-  expect(tile("notes").dataset.appHue).toBe(DEFAULT_APP_HUE);
-  expect(tile("notes").textContent).toBe("");
-});
-
 it("says how many apps of a folder are running, on the folder's tile", async () => {
   const layout: AppCenterLayout = {
     v: 1,
@@ -474,12 +505,14 @@ it("ends the apps of a Project when the viewer switches to another", async () =>
   expect(frame.isConnected).toBe(false);
 });
 
-it("opens an app full screen from its menu, carrying the way back to the App Center", async () => {
+it("opens an app full screen from its menu, carrying the way back to its window", async () => {
   const { router } = await open([workbench("board", { appCenter: { show: true, tab: "main" } })]);
   await rightClick(tileButton(key("board")));
   await click(menuItem(en.appCenter.menu.openFullScreen));
   expect(whereIs(router)).toBe(`/app/${PROJECT_ID}/${AGENT_ID}/board/main`);
-  expect(router.state.location.state).toEqual({ returnTo: "/apps" });
+  expect(router.state.location.state).toEqual({
+    returnTo: `/apps?app=${encodeURIComponent(key("board"))}`,
+  });
 });
 
 it("opens the Agent's Workbenches sub-page from a tile's View in agent settings", async () => {
@@ -504,8 +537,8 @@ it("does not open a building app, and turns it live when the server says it load
   await click(tileButton(key("board")));
   expect(whereIs(router)).toBe("/apps");
   await rightClick(tileButton(key("board")));
-  expect(menuItem(en.appCenter.menu.open).disabled).toBe(true);
-  expect(menuItem(en.appCenter.menu.openFullScreen).disabled).toBe(true);
+  expect(menuItem(en.appCenter.menu.open).getAttribute("aria-disabled")).toBe("true");
+  expect(menuItem(en.appCenter.menu.openFullScreen).getAttribute("aria-disabled")).toBe("true");
   await pressEscape();
 
   server.setBuilding("board", false);
@@ -611,13 +644,14 @@ it("makes a folder by dropping a tile onto another, then renames and ungroups it
   expect(order()).toEqual([key("board"), key("todo"), key("notes")]);
 });
 
-it("makes a folder from the keyboard with Move to…, and opens it as a panel over the grid", async () => {
+it("makes a folder from the keyboard with Move to…, and opens it in a popover by its tile", async () => {
   await open([workbench("board"), workbench("notes")]);
   await press(tileButton(key("notes")), { key: "F10", shiftKey: true });
   await click(menuItem(en.appCenter.menu.moveTo));
-  // Move to lists folder actions. The full app picker lives in the creation dialog.
-  expect(spoken(document.activeElement!)).toBe(en.appCenter.menu.back);
-  expect(menu()?.textContent).not.toContain("Board");
+  // Move to is a submenu of folder actions, entered at its first row. The full app picker lives
+  // in the creation dialog.
+  expect(spoken(document.activeElement!)).toBe(en.appCenter.menu.newFolder);
+  expect(document.activeElement?.closest('[role="menu"]')?.textContent).not.toContain("Board");
   await click(menuItem(en.appCenter.menu.newFolder));
   await click(appBox("Board"));
   await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
@@ -627,8 +661,9 @@ it("makes a folder from the keyboard with Move to…, and opens it as a panel ov
   const trigger = folderButton(en.appCenter.newFolder);
   const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  expect(panel.parentElement).toBe(grid()!.parentElement);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  // Not a modal: the grid beside it stays reachable.
+  expect(panel.getAttribute("aria-modal")).not.toBe("true");
+  expect(reachable(grid()!)).toBe(true);
   expect(document.getElementById(panel.getAttribute("aria-labelledby")!)?.textContent).toBe(
     en.appCenter.newFolder,
   );
@@ -649,16 +684,24 @@ it("returns a windowed app to its folder and closes the folder back to its trigg
     },
   });
   const trigger = folderButton("Study");
-  await click(trigger);
+  await pressOn(trigger);
   await click(tileButton(key("notes")));
+  // The panel goes with its page, and the address still names the folder under the app.
+  expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  expect(whereIs(router)).toBe("/apps?folder=study&app=helper%2Fnotes");
   await pageAction("Notes", en.appCenter.windowClose);
   expect(whereIs(router)).toBe("/apps?folder=study");
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
   await rightClick(tileButton(key("notes")));
+  // Escape closes the menu from inside it, and it takes the focus a frame after it opens.
+  await until(() => menu()?.contains(document.activeElement) === true);
   await pressEscape();
   expect(menu()).toBeNull();
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  // Focus is back on the tile, which shows no hint repeating its name (#2172): the next Esc
+  // closes the folder.
+  expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
   await pressEscape();
   expect(whereIs(router)).toBe("/apps");
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -675,13 +718,20 @@ it("opens a second folder directly and leaves focus in the newly opened group", 
       ],
     },
   });
-  await click(folderButton("Work"));
-  await click(folderButton("Study"));
+  await pressOn(folderButton("Work"));
+  await pressOn(folderButton("Study"));
   expect(folderButton("Work").getAttribute("aria-expanded")).toBe("false");
   const second = folderButton("Study");
   expect(second.getAttribute("aria-expanded")).toBe("true");
-  expect(document.activeElement?.id).toBe(second.getAttribute("aria-controls"));
+  expect(
+    document
+      .getElementById(second.getAttribute("aria-controls")!)
+      ?.contains(document.activeElement),
+  ).toBe(true);
+  // The focused tile's hint closes first, then the folder, handing focus to its tile.
   await pressEscape();
+  await pressEscape();
+  expect(second.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(second);
 });
 
@@ -694,7 +744,12 @@ it("makes a folder of the apps checked in the header's New folder, at the first 
   expect(name.value).toBe(en.appCenter.newFolder);
   expect([name.selectionStart, name.selectionEnd]).toEqual([0, name.value.length]);
   expect(checkedApps()).toEqual([]);
-  expect(buttonIn(dialog, en.appCenter.newFolderCreate).disabled).toBe(true);
+  // Create is pressable with nothing picked: it says two apps are needed and makes nothing.
+  const before = order();
+  await click(buttonIn(dialog, en.appCenter.newFolderCreate));
+  expect(dialog.textContent).toContain(en.appCenter.newFolderAppsRequired);
+  expect(order()).toEqual(before);
+  expect(topDialog()).toBe(dialog);
 
   await click(appBox("Todo"));
   await click(appBox("Notes"));
@@ -707,7 +762,7 @@ it("makes a folder of the apps checked in the header's New folder, at the first 
   ]);
 });
 
-it("opens New folder… from a tile's Move to… with one app checked and requires a second member", async () => {
+it("opens New folder… from a tile's Move to… with one app checked and asks for a second member on Create", async () => {
   const layout: AppCenterLayout = {
     v: 1,
     items: [{ type: "folder", id: "fwork", name: "Work", apps: [key("todo"), key("board")] }],
@@ -720,11 +775,13 @@ it("opens New folder… from a tile's Move to… with one app checked and requir
   await click(menuItem(en.appCenter.menu.newFolder));
   expect(checkedApps()).toEqual(["Notes"]);
   // An app in a folder says which; picking it takes it out of there.
-  expect(appBox("Todo").closest("label")?.textContent).toContain(
+  expect(appBox("Todo").closest('[data-slot="field"]')?.textContent).toContain(
     en.appCenter.newFolderInFolder("Work"),
   );
-  expect(buttonIn(topDialog(), en.appCenter.newFolderCreate).disabled).toBe(true);
+  await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
+  expect(topDialog().textContent).toContain(en.appCenter.newFolderAppsRequired);
   await click(appBox("Todo"));
+  expect(topDialog().textContent).not.toContain(en.appCenter.newFolderAppsRequired);
   await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
   expect(order()).toEqual([key("board"), `folder:${en.appCenter.newFolder}`]);
   expect(server.appCenterLayout()?.items[1]).toMatchObject({

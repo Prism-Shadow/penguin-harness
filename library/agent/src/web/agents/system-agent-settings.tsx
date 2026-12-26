@@ -1,70 +1,115 @@
-import { AgentOverviewField, AgentStateSection } from "./agent-overview-fields";
 import { useNavigate } from "react-router";
-import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
-import { AppTileIcon, Button, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
+import type { AgentConfigResponse, AgentSummary } from "@prismshadow/penguin-library-agent/types";
 import {
-  appArtOfEntry,
-  appIdOf,
+  AgentAvatar,
+  Button,
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "@prismshadow/penguin-kit";
+import { AppWindowIcon, BlocksIcon } from "kubai-icons-react/line";
+import {
+  SettingsCard,
+  SettingsLinkRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { AgentIdentityCard } from "./agent-overview-fields";
+import {
   localizedText,
   S,
   useRestoreApp,
   systemAppKey,
   useSystemApps,
   useLocale,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
-/** Edge of a row's mark, in px: the tile every settings row leads with. */
-const MARK_PX = 36;
+import { TileIcon, systemShortcutsOf } from "@prismshadow/penguin-web/internal-hub";
+import { PartList, PartRow } from "./part-row";
 
-/** The overview: who the system Agent is, and where its State lives. */
-export function SystemAgentOverview({ data }: { data: AgentConfigResponse }) {
+/** The system Agent's own page: who it is, its parts, read-only, and where its folder is. */
+export function SystemAgentOverview({
+  data,
+  agentId,
+  picture,
+  summary,
+  partPath,
+}: {
+  data: AgentConfigResponse;
+  agentId: string;
+  picture: string | undefined;
+  /** The list's row: the counts. */
+  summary: AgentSummary | undefined;
+  partPath: (tab: string) => string;
+}) {
+  const T = S.agent.home;
+  const apps = useSystemApps().length;
   return (
-    <div className="space-y-4">
-      <AgentOverviewField label={S.common.name}>{S.agent.systemName}</AgentOverviewField>
-      <AgentOverviewField label={S.agent.description}>
-        {S.agent.systemDescription}
-      </AgentOverviewField>
-      <AgentStateSection data={data} />
+    <div className="flex flex-col gap-6">
+      <SettingsHero>
+        <SettingsHeroMedia>
+          <AgentAvatar id={agentId} src={picture} size="lg" />
+        </SettingsHeroMedia>
+        <SettingsHeroTitle>{S.agent.systemName}</SettingsHeroTitle>
+        <SettingsHeroDescription>{S.agent.systemDescription}</SettingsHeroDescription>
+      </SettingsHero>
+      <SettingsCard>
+        <SettingsLinkRow
+          icon={BlocksIcon}
+          label={S.agent.tabPlugins}
+          value={summary && T.pluginsHint(summary.pluginCount, summary.skillCount, 0, 0, 0)}
+          to={partPath("plugins")}
+          chevron
+        />
+        <SettingsLinkRow
+          icon={AppWindowIcon}
+          label={S.agentPlugins.subPages.workbenches}
+          value={T.appsHint(apps)}
+          to={partPath("workbenches")}
+          chevron
+        />
+      </SettingsCard>
+      <AgentIdentityCard data={data} agentId={agentId} />
     </div>
   );
 }
 
-/** Platform apps use the same running window as their App Center shortcut. */
+/**
+ * The system Agent's Workbenches sub-page: the platform apps it serves, read-only, one row each
+ * with Open, which uses the same running window as the app's App Center shortcut, and the icon
+ * the App Center draws it with (owner 2026-12-24: one thing, one icon).
+ */
 export function SystemAgentApps() {
   const apps = useSystemApps();
+  const projectId = useProject().currentProject?.projectId ?? null;
+  const shortcuts = systemShortcutsOf(apps, projectId);
   const { locale } = useLocale();
   const navigate = useNavigate();
   const restore = useRestoreApp();
   return (
-    <div className="space-y-4">
-      <SettingsList label={S.agentPlugins.subPages.workbenches} empty={S.agent.systemAppsEmpty}>
-        {apps.map((app) => {
-          const title = localizedText(locale, app.title, app.titleZh);
-          const entry = { workbenchId: app.key, system: true };
-          return (
-            <ListRow
-              key={app.key}
-              as="li"
-              leading={
-                <AppTileIcon appId={appIdOf(entry)} art={appArtOfEntry(entry)} size={MARK_PX} />
-              }
-              title={title}
-              titleTrail={<Pill>{S.agent.systemAppTag}</Pill>}
-              trailing={
-                <Button
-                  size="sm"
-                  aria-label={`${S.appCenter.menu.open} ${title}`}
-                  onClick={() => {
-                    if (app.frame) restore(systemAppKey(app.key));
-                    else void navigate(app.path);
-                  }}
-                >
-                  {S.workbenches.openAction}
-                </Button>
-              }
-            />
-          );
-        })}
-      </SettingsList>
-    </div>
+    <PartList label={S.agentPlugins.subPages.workbenches} empty={S.agent.systemAppsEmpty}>
+      {apps.map((app, i) => {
+        const title = localizedText(locale, app.title, app.titleZh);
+        return (
+          <PartRow
+            key={app.key}
+            leading={<TileIcon shortcut={shortcuts[i]!} size={36} />}
+            title={title}
+            trailing={
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={`${S.appCenter.menu.open} ${title}`}
+                onClick={() => {
+                  if (app.frame) restore(systemAppKey(app.key));
+                  else void navigate(app.path);
+                }}
+              >
+                {S.workbenches.openAction}
+              </Button>
+            }
+          />
+        );
+      })}
+    </PartList>
   );
 }

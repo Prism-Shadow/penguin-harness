@@ -12,8 +12,8 @@
  * - Given an absolute path outside the Workspace, the click goes nowhere.
  * - Given an https link, it keeps its new tab.
  * An interrupted run's marker names its cause:
- * - Given a run the server's shutdown stopped, it reads 「[已中断]：服务器重启」 / "[Aborted]: server
- *   restarted", apart from a user's stop.
+ * - Given a run the server's shutdown stopped, it says that PenguinHarness was closed or
+ *   restarted, apart from a user's stop.
  * - Given a cause this build does not know (a newer server's), the raw code never shows: the marker
  *   keeps its free-text detail, and is bare without one.
  *
@@ -23,14 +23,17 @@
  *
  * A model request that failed in Standard mode, where running groups list their steps:
  * - Given each state of a retry ladder (waiting, going out, sent, given up) and a fatal error,
- *   it is one notice line with its presses after it — Retry now and Stop retrying while it waits,
- *   Retry on the last line, and Details on every one — and no "?" anywhere; the provider's own
- *   words are not on the line.
+ *   it is one notice line with its presses after it — Retry now and Stop retrying for as long as
+ *   the ladder goes on, Retry on the last line, and Details on every one — and no "?" anywhere;
+ *   the provider's own words are not on the line.
+ * - Given a ladder's countdown whose seconds read like its attempt, only the seconds count.
  * - Given a retry ladder that has not given up, it sits inside the Running work group rather than
  *   splitting thinking and tool steps into separate groups, and folds away with the group once the
  *   turn finishes; a ladder that gave up sits outside the settled group as the turn's last line.
  * - Given Details pressed, the page is handed the failure: the provider's words, the attempts so
- *   far and the model the request went to.
+ *   far and the model the request went to, and the press that helps with it.
+ * - Given a failure something else than a retry solves, that press comes first and asks the page
+ *   for it, for the model the request went to; it goes with Retry once more follows.
  *
  * Older history above the transcript:
  * - Given the previous window failed to load, the top says so on a notice line with a Retry, the
@@ -58,20 +61,28 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement, type ComponentProps, type MouseEvent } from "react";
+import {
+  Activity,
+  act,
+  createElement,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+} from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import type {
-  A2uiActions,
   OlderHistoryControls,
   StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 
 import {
+  type A2uiActions,
   type ChatItem,
   type LinkBehavior,
   PagesContext,
+  READER_JUMP,
   S,
   setActiveStrings,
   zh,
@@ -276,7 +287,11 @@ describe("MessageStream error banner", () => {
         onAddExcerpt: () => {},
       }),
     );
-  const offersRetry = (html: string) => pressNames(html).includes(S.chat.retryRun);
+  /** Whether a Retry is there to press, not held. */
+  const offersRetry = (html: string) =>
+    pressNames(html.replace(/<button\b[^>]*\bdisabled=""[^>]*>.*?<\/button>/g, "")).includes(
+      S.chat.retryRun,
+    );
   // A Retry run's reply lands right after the line: the held input has been sent again.
   const reply: ChatItem = { kind: "assistant_text", id: 2, text: "Done.", streaming: false };
   const gaveUp: ChatItem = {
@@ -300,6 +315,34 @@ describe("MessageStream error banner", () => {
     expect(offersRetry(stream([ended], true))).toBe(false);
   });
 
+  it("a failed run's presses stand with its line, held until the run is over", () => {
+    const failed: ChatItem = { kind: "llm_error", id: 1, errorCode: "auth", errorMessage: "401" };
+    const names = [S.chat.failure.fix.key, S.chat.retryRun, S.chat.failureReport.open];
+    const show = (item: ChatItem, taskRunning: boolean) =>
+      renderToStaticMarkup(
+        createElement(RouterStream, {
+          items: [item],
+          version: 1,
+          ctx: {
+            ...ctx,
+            taskRunning,
+            onRetry: async () => {},
+            onShowFailure: () => {},
+            onFixRequest: () => {},
+          },
+          onAddExcerpt: () => {},
+        }),
+      );
+    const [running, over] = [show(failed, true), show(failed, false)];
+    expect(pressNames(running)).toEqual(names);
+    expect(running.match(/<button\b[^>]*\bdisabled=""/g)).toHaveLength(2);
+    expect(pressNames(over)).toEqual(names);
+    expect(over).not.toMatch(/<button\b[^>]*\bdisabled=""/);
+    // A Retry that was sent takes them away.
+    const again = { ...failed, sentAgainAtMs: 1 } as ChatItem;
+    expect(pressNames(show(again, true))).toEqual([S.chat.failureReport.open]);
+  });
+
   const t = S.chat.requestRetry;
   const ladder = (over: Partial<Extract<ChatItem, { kind: "reconnect" }>>): ChatItem => ({
     ...(gaveUp as Extract<ChatItem, { kind: "reconnect" }>),
@@ -307,9 +350,13 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
-  const failures = (items: ChatItem[], taskRunning = true) => {
+  const failuresStream = (items: ChatItem[], taskRunning = true) => {
     stubLocalStorage().setItem("penguin.activityDisplayMode", "standard");
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
     const transcript = createElement(RouterStream, {
       items,
       version: 1,
@@ -323,8 +370,10 @@ describe("MessageStream error banner", () => {
       },
       onAddExcerpt: () => {},
     });
-    return renderToStaticMarkup(createElement(ThemeProvider, null, transcript));
+    return createElement(ThemeProvider, null, transcript);
   };
+  const failures = (items: ChatItem[], taskRunning = true) =>
+    renderToStaticMarkup(failuresStream(items, taskRunning));
   afterEach(() => vi.unstubAllGlobals());
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
@@ -333,19 +382,19 @@ describe("MessageStream error banner", () => {
       "a ladder waiting for its next attempt",
       ladder({ plannedDelayMs: 30_000, arrivedAtMs: Date.now() }),
       true,
-      [S.chat.workRunning, t.retryNow, t.stop, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder sending its next attempt",
       ladder({}),
       true,
-      [S.chat.workRunning, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     [
       "a ladder whose attempt went out",
       ladder({ retrying: true }),
       true,
-      [S.chat.workRunning, S.chat.failureReport.open],
+      [t.retryNow, t.stop, S.chat.failureReport.open],
     ],
     ["a ladder that gave up", gaveUp, false, [S.chat.retryRun, S.chat.failureReport.open]],
     [
@@ -364,6 +413,14 @@ describe("MessageStream error banner", () => {
     },
   );
 
+  it("counts the seconds alone where the attempt reads the same", () => {
+    const html = failures([ladder({ plannedDelayMs: 3_000, arrivedAtMs: Date.now() })]);
+    const line = /data-retry-countdown=""[^>]*>(.*?)<\/span>/.exec(html)![1]!;
+    const [before, ...counted] = line.split("<");
+    expect(before).not.toContain("3");
+    expect(counted.at(-1)).toContain("后再试（第 3 次尝试）");
+  });
+
   it("keeps an in-turn retry inside the single Running group instead of splitting it, and folds it away when done", () => {
     const step1: ChatItem = {
       kind: "thinking",
@@ -380,18 +437,20 @@ describe("MessageStream error banner", () => {
     };
     const runningHtml = failures([step1, retried, step2], true);
     expect(groupHeaders(runningHtml)).toBe(1);
-    expect(runningHtml).toContain(t.retried(t.sent(3, 10), "网络或服务暂时不可用，HTTP 503"));
+    const record = t.retried("模型服务暂时出了问题", 3);
+    expect(runningHtml).toContain(record);
 
     const settledHtml = failures([step1, retried, step2, reply], false);
     expect(groupHeaders(settledHtml)).toBe(1);
     expect(pressNames(settledHtml)).toEqual([S.chat.workDone]);
-    expect(settledHtml).not.toContain(t.sent(3, 10));
+    expect(settledHtml).not.toContain(record);
 
     // A ladder that gave up stays outside the settled group as the turn's last line.
     const endedHtml = failures([step1, gaveUp], false);
     expect(groupHeaders(endedHtml)).toBe(1);
+    // A group of thinking alone is named for what it did, not as the run's state.
     expect(pressNames(endedHtml)).toEqual([
-      S.chat.workDone,
+      S.chat.workThought,
       S.chat.retryRun,
       S.chat.failureReport.open,
     ]);
@@ -403,7 +462,7 @@ describe("MessageStream error banner", () => {
       createElement(RouterStream, {
         items: [{ ...gaveUp, model: { provider: "custom", modelId: "claude-4-8" } } as ChatItem],
         version: 1,
-        ctx: { ...ctx, onShowFailure },
+        ctx: { ...ctx, onRetry: async () => {}, onShowFailure },
         onAddExcerpt: () => {},
       }),
     );
@@ -416,8 +475,124 @@ describe("MessageStream error banner", () => {
         message: "503 upstream overloaded",
         model: { provider: "custom", modelId: "claude-4-8" },
       }),
+      expect.objectContaining({ label: S.chat.retryRun }),
     );
     await unmountAll();
+  });
+
+  it("leads with what solves the failure, on the line and in its details", async () => {
+    const model = { provider: "deepseek", modelId: "deepseek-chat" };
+    const refused: ChatItem = {
+      kind: "llm_error",
+      id: 1,
+      errorCode: "auth",
+      errorMessage: "401 invalid api key",
+      model,
+    };
+    const onFixRequest = vi.fn();
+    const onShowFailure = vi.fn();
+    const show = (items: ChatItem[]) =>
+      createElement(RouterStream, {
+        items,
+        version: items.length,
+        ctx: { ...ctx, onRetry: async () => {}, onShowFailure, onFixRequest },
+        onAddExcerpt: () => {},
+      });
+    const changeKey = S.chat.failure.fix.key;
+    expect(pressNames(renderToStaticMarkup(show([refused])))).toEqual([
+      changeKey,
+      S.chat.retryRun,
+      S.chat.failureReport.open,
+    ]);
+    const older = renderToStaticMarkup(show([refused, reply]));
+    expect(pressNames(older)).not.toContain(changeKey);
+    expect(older).toContain(S.chat.failure.what.key("DeepSeek", model.modelId));
+    expect(older).not.toContain(S.chat.failure.todo.key);
+
+    await mount(show([refused]));
+    await click(button(changeKey));
+    expect(onFixRequest).toHaveBeenCalledExactlyOnceWith("key", model);
+    await click(button(S.chat.failureReport.open));
+    const [, press] = onShowFailure.mock.calls[0]!;
+    expect(press.label).toBe(changeKey);
+    press.onClick();
+    expect(onFixRequest).toHaveBeenCalledTimes(2);
+    await unmountAll();
+  });
+
+  it("offers the retry once another model was chosen, over the compaction it took", async () => {
+    const from = { provider: "deepseek", modelId: "deepseek-chat" };
+    const to = { provider: "anthropic", modelId: "claude-haiku" };
+    const failed: ChatItem = {
+      kind: "llm_error",
+      id: 1,
+      errorCode: "denied",
+      errorMessage: "404 The model does not exist",
+      model: from,
+    };
+    const compaction: ChatItem = {
+      kind: "compaction",
+      id: 2,
+      reason: "manual",
+      mode: "summarize",
+      running: false,
+      status: "completed",
+    };
+    const change: ChatItem = { kind: "model_change", id: 3, from, to };
+    const onRetry = vi.fn(async () => {});
+    const onShowFailure = vi.fn();
+    const show = (items: ChatItem[], taskRunning = false) =>
+      createElement(RouterStream, {
+        items,
+        version: items.length,
+        ctx: { ...ctx, taskRunning, onRetry, onShowFailure, onFixRequest: () => {} },
+        onAddExcerpt: () => {},
+      });
+    const html = renderToStaticMarkup(show([failed, compaction, change]));
+    expect(html).toContain(S.chat.failure.switched(to.modelId));
+    expect(html).not.toContain(S.chat.failure.todo.model);
+    expect(html).not.toContain(S.chat.failure.fix.model);
+    // While the conversation is made ready for the new model, and once the message went to it,
+    // there is nothing to retry.
+    for (const over of [
+      show([failed, { ...compaction, running: true }], true),
+      show([failed, compaction, change, reply]),
+    ])
+      expect(pressNames(renderToStaticMarkup(over))).not.toContain(S.chat.retryRun);
+
+    await mount(show([failed, compaction, change]));
+    await click(button(S.chat.retryRun));
+    expect(onRetry).toHaveBeenCalledOnce();
+    await click(button(S.chat.failureReport.open));
+    expect(onShowFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ switchedTo: to }),
+      expect.objectContaining({ label: S.chat.retryRun }),
+    );
+    await unmountAll();
+  });
+
+  it("keeps the room of the longest sentence a ladder has had", async () => {
+    const at = (attempt: number, errorMessage: string, plannedDelayMs: number) =>
+      failuresStream([ladder({ attempt, errorMessage, plannedDelayMs, arrivedAtMs: Date.now() })]);
+    const room = () => document.querySelector("[data-room]")!.getAttribute("data-room")!;
+    const { rerender } = await mount(at(4, "429 Too many requests (Retry-After: 9 s)", 9_000));
+    const asked = room();
+    expect(asked).toContain(S.chat.failure.asksToWait(9));
+    // The ladder's own wait is longer now, so the provider's is not named any more.
+    await rerender(at(5, "429 Too many requests (Retry-After: 9 s)", 16_000));
+    expect(document.body.textContent).not.toContain(S.chat.failure.asksToWait(9));
+    expect(room()).toBe(asked);
+    await unmountAll();
+  });
+
+  it("counts the seconds of a wait without reading them out", () => {
+    const html = failures([ladder({ plannedDelayMs: 9_000, arrivedAtMs: Date.now() })]);
+    const page = document.createElement("div");
+    page.innerHTML = html;
+    const seconds = page.querySelector("[data-retry-countdown]")!;
+    expect(seconds.textContent).toMatch(/\d/);
+    expect(seconds.closest("[aria-live], [role=status]")!.getAttribute("aria-live")).toBe("off");
+    expect(seconds.parentElement!.closest("[role=status]")).not.toBeNull();
   });
 });
 
@@ -440,8 +615,8 @@ describe("an interrupted run's marker", () => {
   afterEach(() => setActiveStrings(zh));
 
   it.each([
-    [zh, "[已中断]：服务器重启", "[已中断]：用户中断"],
-    [en, "[Aborted]: server restarted", "[Aborted]: aborted by user"],
+    [zh, "PenguinHarness 关闭或重启了", "你停止了这次运行"],
+    [en, "This run stopped: PenguinHarness was closed or restarted", "You stopped this run"],
   ])("names a server shutdown as a restart, apart from a user's stop", (dict, shutdown, stop) => {
     setActiveStrings(dict);
     expect(marker("server_shutdown")).toContain(shutdown);
@@ -449,8 +624,8 @@ describe("an interrupted run's marker", () => {
   });
 
   it.each([
-    [zh, "[已中断]"],
-    [en, "[Aborted]"],
+    [zh, "已停止"],
+    [en, "Stopped"],
   ])("never shows a cause it does not know, keeping only its free-text detail", (dict, bare) => {
     setActiveStrings(dict);
     const html = marker("a_cause_from_a_newer_server");
@@ -582,6 +757,33 @@ describe("MessageStream older history", () => {
     });
     return onLoad;
   };
+
+  it("stands a first part that older messages join at the window's foot, and leaves it there", async () => {
+    const stream = (hasMore: boolean, read = true) =>
+      createElement(Activity, {
+        mode: read ? "visible" : "hidden",
+        children: createElement(RouterStream, {
+          items: read ? [reply] : [],
+          version: read ? 1 : 0,
+          ctx,
+          onAddExcerpt: () => {},
+          findRegion: "main",
+          older: { hasMore, loading: hasMore, error: null, prependedCount: 0, onLoad: () => {} },
+        }),
+      });
+    const atFoot = () =>
+      document.querySelector('[data-find-region="main"]')!.classList.contains("content-end-safe");
+    // The page draws the transcript, unseen, before it is read.
+    const page = await mount(stream(false, false));
+    await page.rerender(stream(true));
+    expect(atFoot()).toBe(true);
+    await page.rerender(stream(false));
+    expect(atFoot()).toBe(true);
+    await unmountAll();
+    await mount(stream(false));
+    expect(atFoot()).toBe(false);
+    await unmountAll();
+  });
 
   it("held: the top offers Load earlier, its press asks for the previous window, and scrolling up asks nothing", async () => {
     expect(pressNames(top({ held: true }))).toEqual([S.chat.loadEarlier]);
@@ -733,6 +935,8 @@ describe("MessageStream answered A2UI blocks", () => {
     (html.match(new RegExp(`<${name}\\b[^>]*>`, "g")) ?? []).filter((tag) =>
       attrs.every((attr) => tag.includes(attr)),
     );
+  /** The number a person sees; the field keeps a hidden input beside it for the form. */
+  const NUMBER = 'inputMode="numeric"';
   const transcript = (first: number): ChatItem[] => [
     { kind: "user_text", id: first, text: "Deploy the billing service" },
     { kind: "assistant_text", id: first + 1, text: question, streaming: false },
@@ -742,24 +946,423 @@ describe("MessageStream answered A2UI blocks", () => {
   it("the open question takes input and starts at its defaults", () => {
     const html = stream(transcript(1).slice(0, 2));
     expect(tags(html, "button", 'type="submit"')).toHaveLength(1);
-    expect(tags(html, "input", 'value="2"')).toHaveLength(1);
-    expect(tags(html, "button", 'role="switch"', 'aria-checked="true"')).toHaveLength(1);
+    expect(tags(html, "input", NUMBER, 'value="2"')).toHaveLength(1);
+    expect(tags(html, "span", 'role="switch"', 'aria-checked="true"')).toHaveLength(1);
   });
 
   it("once answered, the form is read-only and shows the answers that were sent", () => {
     const html = stream(transcript(1));
     expect(tags(html, "button", 'type="submit"')).toHaveLength(0);
     expect(tags(html, "input", 'value="billing-api"', 'disabled=""')).toHaveLength(1);
-    expect(tags(html, "input", 'value="5"')).toHaveLength(1);
+    expect(tags(html, "input", NUMBER, 'value="5"')).toHaveLength(1);
     expect(tags(html, "input", 'value="2"')).toHaveLength(0);
-    expect(tags(html, "button", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
+    expect(tags(html, "span", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
   });
 
   it("after a reload, read back from history under the other language, shows the same answers", () => {
     // History windows arrive as new items with their own ids; the interface is in Chinese now.
     const html = stream(transcript(-40), "zh");
     expect(tags(html, "input", 'value="billing-api"', 'disabled=""')).toHaveLength(1);
-    expect(tags(html, "input", 'value="5"')).toHaveLength(1);
-    expect(tags(html, "button", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
+    expect(tags(html, "input", NUMBER, 'value="5"')).toHaveLength(1);
+    expect(tags(html, "span", 'role="switch"', 'aria-checked="false"')).toHaveLength(1);
+  });
+});
+
+describe("MessageStream Activity reveal follow", () => {
+  it("lands at the bottom without the jump button when revealed from <Activity mode='hidden'> after prior input", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const items: ChatItem[] = [
+      { kind: "user_text", id: 1, text: "First prompt" },
+      { kind: "assistant_text", id: 2, text: "Final reply at the bottom", streaming: false },
+    ];
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    let setMode: ((mode: "visible" | "hidden") => void) | null = null;
+    function Harness() {
+      const [mode, update] = useState<"visible" | "hidden">("visible");
+      setMode = update;
+      return createElement(
+        LocaleProvider,
+        null,
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/chat/s-1"] },
+          createElement(Activity, {
+            mode,
+            children: createElement(MessageStream, {
+              items,
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          }),
+        ),
+      );
+    }
+    await mount(createElement(Harness));
+    try {
+      const el = scrollElRef.current!;
+      let scrollHeight = 2000;
+      let clientHeight = 460;
+      let top = 0;
+      let reads = 0;
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, get: () => (reads++, scrollHeight) },
+        clientHeight: { configurable: true, get: () => clientHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+          },
+        },
+      });
+      // Seed at bottom on first visit, then simulate clicking another session in the sidebar.
+      top = 1540;
+      el.dispatchEvent(new Event("scroll"));
+      document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+
+      // Hide in <Activity>, then simulate browser clamping scrollTop during hide/reveal reflow.
+      reads = 0;
+      await act(async () => {
+        setMode?.("hidden");
+      });
+      expect(reads, "a page that goes is not laid out once more").toBe(0);
+      top = 1450;
+      await act(async () => {
+        setMode?.("visible");
+      });
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+
+      expect(top).toBe(1540);
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).toBeNull();
+
+      // Post-reveal composer/table reflow clamps scrollTop before any new user input: still following.
+      clientHeight = 550;
+      scrollHeight = 2089;
+      top = 1450;
+      await act(async () => {
+        el.dispatchEvent(new Event("scroll"));
+      });
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).toBeNull();
+    } finally {
+      await unmountAll();
+    }
+  });
+
+  // The row of a queued message leaves: the view is taller, the transcript shorter for a moment,
+  // and the browser has pulled the view up. No one scrolled.
+  const HAND_OFF = 420;
+  const type = (kind: string, target: EventTarget = document.body, key?: string) =>
+    target.dispatchEvent(
+      key === undefined
+        ? new Event(kind, { bubbles: true })
+        : new KeyboardEvent(kind, { key, bubbles: true }),
+    );
+  type Given = readonly [kind: string, where: "transcript" | "elsewhere", key?: string];
+  const cases: [name: string, before: Given[], atOnce: boolean, later: boolean][] = [
+    ["a press on a panel's button", [["pointerdown", "elsewhere"]], true, true],
+    ["a shortcut", [["keydown", "elsewhere", "j"]], true, true],
+    ["the wheel turned over a panel", [["wheel", "elsewhere"]], true, true],
+    ["Page Up with nothing focused", [["keydown", "elsewhere", "PageUp"]], false, true],
+    ["Page Up in the transcript", [["keydown", "transcript", "PageUp"]], false, true],
+    ["Tab", [["keydown", "elsewhere", "Tab"]], false, true],
+    [
+      "a press in the transcript that moved nothing",
+      [
+        ["pointerdown", "transcript"],
+        ["pointerup", "transcript"],
+      ],
+      false,
+      true,
+    ],
+    [
+      "words dragged out of the transcript",
+      [
+        ["pointerdown", "transcript"],
+        ["dragend", "transcript"],
+      ],
+      false,
+      true,
+    ],
+    ["the mouse still down on the scrollbar", [["pointerdown", "transcript"]], false, false],
+    ["a jump of the outline or the search", [[READER_JUMP, "transcript"]], false, true],
+  ];
+  for (const [name, before, atOnce, later] of cases)
+    for (const [when, follows] of [
+      ["at once", atOnce],
+      ["a while", later],
+    ] as const)
+      it(`${name}, ${when} before the layout changes: the view ${follows ? "stays with the end" : "is the reader's"}`, async () => {
+        const scrollElRef = { current: null as HTMLDivElement | null };
+        const ctx: StreamRenderContext = {
+          pendingApprovals: new Map(),
+          onApprove: async () => {},
+          origin: [],
+          taskRunning: false,
+        };
+        await mount(
+          createElement(
+            LocaleProvider,
+            null,
+            createElement(RouterStream, {
+              items: [{ kind: "assistant_text", id: 1, text: "The reply", streaming: false }],
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          ),
+        );
+        try {
+          const el = scrollElRef.current!;
+          let [scrollHeight, clientHeight, top] = [2000, 460, 1540];
+          Object.defineProperties(el, {
+            scrollHeight: { configurable: true, get: () => scrollHeight },
+            clientHeight: { configurable: true, get: () => clientHeight },
+            scrollTop: {
+              configurable: true,
+              get: () => top,
+              set: (v: number) => {
+                top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+              },
+            },
+          });
+          await act(async () => {
+            type("scroll", el);
+            for (const [kind, where, key] of before)
+              type(kind, where === "transcript" ? el : document.body, key);
+            if (when === "a while") await new Promise((resolve) => setTimeout(resolve, HAND_OFF));
+            [scrollHeight, clientHeight, top] = [2089, 500, 1470];
+            type("scroll", el);
+          });
+          const away = document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`);
+          expect(away === null).toBe(follows);
+        } finally {
+          await unmountAll();
+        }
+      });
+
+  it("a press in the message box ends what an earlier one in the transcript counted for", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    await mount(
+      createElement(
+        LocaleProvider,
+        null,
+        createElement("div", { "data-slot": "prompt-input-dock" }, createElement("button")),
+        createElement(RouterStream, {
+          items: [{ kind: "assistant_text", id: 1, text: "The reply", streaming: false }],
+          version: 1,
+          ctx,
+          scrollElRef,
+          onAddExcerpt: () => {},
+        }),
+      ),
+    );
+    try {
+      const el = scrollElRef.current!;
+      let [scrollHeight, clientHeight, top] = [2000, 460, 1540];
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, get: () => scrollHeight },
+        clientHeight: { configurable: true, get: () => clientHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+          },
+        },
+      });
+      await act(async () => {
+        type("scroll", el);
+        type("pointerdown", el);
+        type("pointerup", el);
+        type("pointerdown", document.querySelector('[data-slot="prompt-input-dock"] button')!);
+        [scrollHeight, clientHeight, top] = [2089, 500, 1470];
+        type("scroll", el);
+      });
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).toBeNull();
+    } finally {
+      await unmountAll();
+    }
+  });
+
+  it("preserves scroll position and stays unfollowed when the user had scrolled up before <Activity> hide", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const items: ChatItem[] = [
+      { kind: "user_text", id: 1, text: "First prompt" },
+      { kind: "assistant_text", id: 2, text: "Final reply at the bottom", streaming: false },
+    ];
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    let setMode: ((mode: "visible" | "hidden") => void) | null = null;
+    function Harness() {
+      const [mode, update] = useState<"visible" | "hidden">("visible");
+      setMode = update;
+      return createElement(
+        LocaleProvider,
+        null,
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/chat/s-2"] },
+          createElement(Activity, {
+            mode,
+            children: createElement(MessageStream, {
+              items,
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          }),
+        ),
+      );
+    }
+    await mount(createElement(Harness));
+    try {
+      const el = scrollElRef.current!;
+      const scrollHeight = 2000;
+      const clientHeight = 460;
+      let top = 1540;
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, get: () => scrollHeight },
+        clientHeight: { configurable: true, get: () => clientHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+          },
+        },
+      });
+      // Establish initial bottom position, then scroll upward via wheel + scroll event.
+      await act(async () => {
+        el.dispatchEvent(new Event("scroll"));
+        document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+        el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+        top = 420;
+        el.dispatchEvent(new Event("scroll"));
+      });
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).not.toBeNull();
+
+      // Switch away (<Activity mode="hidden">); browser clamps scrollTop to 0 while display:none.
+      await act(async () => {
+        setMode?.("hidden");
+      });
+      top = 0;
+
+      // Switch back (<Activity mode="visible">): must restore scrollTop=420 and keep follow OFF.
+      await act(async () => {
+        setMode?.("visible");
+      });
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+
+      expect(top).toBe(420);
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).not.toBeNull();
+    } finally {
+      await unmountAll();
+    }
+  });
+
+  it("renders enough trailing blocks while following to cover viewport + overscan even when blocks are short", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const items: ChatItem[] = [];
+    for (let i = 1; i <= 30; i++) {
+      items.push({ kind: "user_text", id: i * 2 - 1, text: `Short prompt ${i}` });
+      items.push({
+        kind: "assistant_text",
+        id: i * 2,
+        text: `Short reply ${i}`,
+        streaming: false,
+      });
+    }
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    const origRO = globalThis.ResizeObserver;
+    const roInstances: Array<{ cb: ResizeObserverCallback; targets: Element[] }> = [];
+    globalThis.ResizeObserver = class MockRO {
+      cb: ResizeObserverCallback;
+      targets: Element[] = [];
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+        roInstances.push(this);
+      }
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+
+    try {
+      await mount(
+        createElement(
+          LocaleProvider,
+          null,
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/chat/s-short"] },
+            createElement(MessageStream, {
+              items,
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          ),
+        ),
+      );
+      const el = scrollElRef.current!;
+      Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 1200 });
+      // Report short 40px block heights to the item ResizeObserver: 12 * 40 = 480px < 1200 + 800 = 2000px.
+      await act(async () => {
+        for (const inst of roInstances) {
+          const itemTargets = inst.targets.filter((t) => t !== el && t !== el.firstElementChild);
+          if (itemTargets.length > 0) {
+            inst.cb(
+              itemTargets.map(
+                (target) =>
+                  ({
+                    target,
+                    borderBoxSize: [{ blockSize: 40, inlineSize: 600 }],
+                    contentRect: { height: 40, width: 600 },
+                  }) as unknown as ResizeObserverEntry,
+              ),
+              inst as unknown as ResizeObserver,
+            );
+          }
+        }
+      });
+      // Initially 12 blocks = 6 prompts + 6 replies. After reporting 40px block heights (12 * 40 =
+      // 480px < 1200 + 800 = 2000px), trailingStart must expand well past the initial 6 prompts.
+      const renderedPrompts = [...el.querySelectorAll("[data-outline-anchor]")].length;
+      expect(renderedPrompts).toBeGreaterThan(6);
+    } finally {
+      globalThis.ResizeObserver = origRO;
+      await unmountAll();
+    }
   });
 });

@@ -13,4 +13,5 @@ Copying a CSV, a PDF or a Word file in Finder and pasting it into the message bo
 
 - What else the clipboard holds is not attached: Finder puts the file's icon beside it, a browser puts the address beside a copied picture.
 - Cells copied in Excel or Numbers and text copied in Word arrive as text; the picture those apps add stays out. A copied picture, chart or screenshot is still attached as a picture.
-- A copied folder is refused by name, and so is a file the browser can't read. In a message to a subagent, which carries text only, a pasted file is refused with the reason.
+- A copied folder is refused by name, and so is a file the browser can't read.
+- A message to a subagent, a message in a company channel and the API tab's trial carry text only: a file pasted or dropped there is refused with the reason. Cells copied in Excel, which a channel swallowed, arrive as text.

@@ -1,0 +1,981 @@
+diff --git a/src/ui/pages/benchmark-card.tsx b/src/ui/pages/benchmark-card.tsx
+index fbda929..72f69ff 100644
+--- a/src/ui/pages/benchmark-card.tsx
++++ b/src/ui/pages/benchmark-card.tsx
+@@ -2,8 +2,7 @@
+  * One Benchmark on the list: an info column of title, description and stats, then the Agents it
+  * has tested, the sparkline, the newest Score with its change from the previous record of the same
+  * label, and the actions. The info column is the card's main button — it enters the Benchmark's
+- * page — and a click anywhere else on the body does too. A card that is not published is masked
+- * under a notice — still being built for a draft, creation failed for a Benchmark whose
++ * page — and a click anywhere else on the body does too. An unpublished card shows an inline notice — still being built for a draft, creation failed for a Benchmark whose
+  * calibration never finished, or a manifest that cannot be read, with the reason behind an icon —
+  * with only Delete left live (on this server's copy), which is how either is cleaned up. A copy of
+  * a built-in Benchmark whose seed the workbench now ships in a later version offers the update
+@@ -68,9 +67,9 @@ export function BenchmarkCard({
+   const wb = useWorkbench();
+   const latest = latestWithDelta(benchmark.evaluations);
+   const series = sparklineSeries(benchmark.evaluations);
+-  const masked = benchmark.status !== "published";
+-  const failed = benchmark.status === "failed";
+   const broken = benchmark.manifestError;
++  const masked = benchmark.status !== "published" || broken !== undefined;
++  const failed = benchmark.status === "failed" || broken !== undefined;
+   // Deleting and creating again is a failed Benchmark's only way out, and the hint names that
+   // step only to a viewer who has the delete button beside it.
+   const failedHint =
+@@ -92,39 +91,87 @@ export function BenchmarkCard({
+       as="li"
+       padding="md"
+       interactive={!masked}
+-      className="relative flex flex-wrap items-center gap-x-6 gap-y-2"
++      className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6"
+       {...(masked ? {} : { onClick: cardBodyClick(onOpen) })}
+     >
+-      <button
+-        type="button"
+-        onClick={onOpen}
+-        disabled={masked}
+-        className="min-w-[14rem] flex-1 text-left"
+-      >
+-        <span className="flex items-center gap-2">
+-          <span className="min-w-0 truncate text-base font-bold">
+-            {onlyMachine !== null ? s.machines.onMachine(title, onlyMachine) : title}
+-          </span>
+-        </span>
+-        {/* An empty description still takes its line, so the cards keep one height. */}
+-        <span className="mt-1.5 block min-h-4 truncate text-xs text-fg-muted">
+-          {benchmarkDescription(benchmark, wb.locale) ?? ""}
+-        </span>
+-        <span className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
+-          <span className="shrink-0">{s.benchmark.caseCount(benchmark.caseCount)}</span>
+-          <span className="shrink-0">{s.benchmark.runsPerCase(benchmark.runs ?? 1)}</span>
+-          {latest !== null && when !== "" && (
++      <div className="min-w-0 basis-full sm:min-w-[14rem] sm:basis-0 sm:flex-1">
++        <button
++          type="button"
++          onClick={onOpen}
++          disabled={masked}
++          className="block w-full min-w-0 text-left disabled:cursor-not-allowed"
++        >
++          <span className="flex min-w-0 items-center gap-2">
+             <span
+-              className={`inline-flex shrink-0 items-center ${ICON_GAP.tight}`}
+-              data-tooltip={s.benchmark.lastEvaluated(when)}
++              className={`min-w-0 truncate text-base font-bold ${masked ? "text-fg-muted" : ""}`}
+             >
+-              <GlyphIcon d={ICONS.clockCompact} size={ICON_SIZE.inlineGlyph} />
+-              {when}
++              {onlyMachine !== null ? s.machines.onMachine(title, onlyMachine) : title}
+             </span>
++          </span>
++          {!masked && (
++            <>
++              {/* An empty description still takes its line, so the cards keep one height. */}
++              <span className="mt-1.5 block min-h-4 truncate text-xs text-fg-muted">
++                {benchmarkDescription(benchmark, wb.locale) ?? ""}
++              </span>
++              <span className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
++                <span className="shrink-0">{s.benchmark.caseCount(benchmark.caseCount)}</span>
++                <span className="shrink-0">{s.benchmark.runsPerCase(benchmark.runs ?? 1)}</span>
++                {latest !== null && when !== "" && (
++                  <span
++                    className={`inline-flex shrink-0 items-center ${ICON_GAP.tight}`}
++                    data-tooltip={s.benchmark.lastEvaluated(when)}
++                  >
++                    <GlyphIcon d={ICONS.clockCompact} size={ICON_SIZE.inlineGlyph} />
++                    {when}
++                  </span>
++                )}
++              </span>
++            </>
+           )}
+-        </span>
+-      </button>
+-      {benchmark.agentIds.length > 0 && (
++        </button>
++        {masked && (
++          <div
++            role="note"
++            className={`mt-1.5 flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-2.5 py-1.5 text-xs ${
++              failed
++                ? "border-tone-danger-fg/25 bg-tone-danger-bg text-fg"
++                : "border-line bg-surface-muted text-fg"
++            }`}
++          >
++            <span
++              className={`inline-flex min-w-0 max-w-full items-center ${ICON_GAP.tight} font-medium`}
++            >
++              {failed && (
++                <span className="shrink-0 text-tone-danger-fg" aria-hidden>
++                  <GlyphIcon d={ICONS.alertCircle} size={ICON_SIZE.inlineGlyph} />
++                </span>
++              )}
++              <span className="min-w-0 break-words">
++                {broken !== undefined
++                  ? s.benchmark.manifestBroken
++                  : failed
++                    ? s.benchmark.creationFailed
++                    : s.benchmark.building}
++              </span>
++              {broken !== undefined && (
++                <span
++                  role="img"
++                  className="inline-flex shrink-0 text-fg-muted"
++                  data-tooltip={broken.message}
++                  aria-label={broken.message}
++                >
++                  <GlyphIcon d={ICONS.info} size={ICON_SIZE.inlineGlyph} />
++                </span>
++              )}
++            </span>
++            <span className="min-w-0 max-w-full break-words text-fg-muted">
++              {failed ? failedHint : s.benchmark.buildingHint}
++            </span>
++          </div>
++        )}
++      </div>
++      {!masked && benchmark.agentIds.length > 0 && (
+         <div
+           className="hidden shrink-0 sm:flex"
+           data-tooltip={`${s.benchmark.testedAgents}: ${testedNames}`}
+@@ -137,7 +184,7 @@ export function BenchmarkCard({
+           />
+         </div>
+       )}
+-      {series.length > 0 && (
++      {!masked && series.length > 0 && (
+         <div className="hidden shrink-0 md:block">
+           <Sparkline
+             values={series}
+@@ -147,33 +194,35 @@ export function BenchmarkCard({
+           />
+         </div>
+       )}
+-      <div className="min-w-16 shrink-0 text-right">
+-        {latest !== null ? (
+-          <>
+-            <span
+-              className="block font-mono text-sm font-semibold tabular-nums"
+-              data-tooltip={s.benchmark.latestScoreLabel}
+-            >
+-              {formatScore(latest.score)}
+-            </span>
+-            <span
+-              className={`block whitespace-nowrap text-xs tabular-nums ${deltaTone(latest.delta)}`}
+-            >
+-              {latest.delta === null
+-                ? s.benchmark.firstEvaluation
+-                : latest.delta === 0
+-                  ? "0"
+-                  : signedDelta(formatScore(latest.delta))}
++      {!masked && (
++        <div className="min-w-16 shrink-0 text-left sm:text-right">
++          {latest !== null ? (
++            <>
++              <span
++                className="block font-mono text-sm font-semibold tabular-nums"
++                data-tooltip={s.benchmark.latestScoreLabel}
++              >
++                {formatScore(latest.score)}
++              </span>
++              <span
++                className={`block whitespace-nowrap text-xs tabular-nums ${deltaTone(latest.delta)}`}
++              >
++                {latest.delta === null
++                  ? s.benchmark.firstEvaluation
++                  : latest.delta === 0
++                    ? "0"
++                    : signedDelta(formatScore(latest.delta))}
++              </span>
++            </>
++          ) : (
++            <span className="block whitespace-nowrap text-xs text-fg-subtle">
++              {s.benchmark.notEvaluated}
+             </span>
+-          </>
+-        ) : (
+-          <span className="block whitespace-nowrap text-xs text-fg-subtle">
+-            {s.benchmark.notEvaluated}
+-          </span>
+-        )}
+-      </div>
+-      <div className="flex shrink-0 items-center gap-1">
+-        <Button size="sm" variant="primary" onClick={onUse} disabled={masked}>
++          )}
++        </div>
++      )}
++      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1">
++        <Button size="sm" variant="secondary" onClick={onUse} disabled={masked}>
+           {s.benchmark.use}
+         </Button>
+         <Button size="sm" variant="ghost" onClick={onOpen} disabled={masked}>
+@@ -197,39 +246,11 @@ export function BenchmarkCard({
+             title={s.benchmark.deleteBenchmark}
+             aria-label={s.benchmark.deleteBenchmark}
+             onClick={onDelete}
+-            className={masked ? "relative z-10" : undefined}
+           >
+             <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+           </Button>
+         )}
+       </div>
+-      {masked && (
+-        <div
+-          role="note"
+-          className="absolute inset-0 flex cursor-not-allowed flex-col items-center justify-center gap-1 rounded-[inherit] bg-surface/75 px-4 text-center"
+-        >
+-          <span className={`inline-flex items-center ${ICON_GAP.row} text-sm font-medium text-fg`}>
+-            {failed && (
+-              <span className="text-tone-danger-fg" aria-hidden>
+-                <GlyphIcon d={ICONS.alertCircle} size={ICON_SIZE.inlineGlyph} />
+-              </span>
+-            )}
+-            {broken !== undefined
+-              ? s.benchmark.manifestBroken
+-              : failed
+-                ? s.benchmark.creationFailed
+-                : s.benchmark.building}
+-            {broken !== undefined && (
+-              <span role="img" data-tooltip={broken.message} aria-label={broken.message}>
+-                <GlyphIcon d={ICONS.info} size={ICON_SIZE.inlineGlyph} />
+-              </span>
+-            )}
+-          </span>
+-          <span className="text-xs text-fg-muted">
+-            {failed ? failedHint : s.benchmark.buildingHint}
+-          </span>
+-        </div>
+-      )}
+     </Card>
+   );
+ }
+diff --git a/src/ui/pages/benchmark-detail.tsx b/src/ui/pages/benchmark-detail.tsx
+index 2b9be04..3742e16 100644
+--- a/src/ui/pages/benchmark-detail.tsx
++++ b/src/ui/pages/benchmark-detail.tsx
+@@ -51,9 +51,23 @@ import { CaseBrowser } from "./case-browser";
+ import { EvaluationDialog } from "./evaluation-dialog";
+ import { FailureLine, errorText } from "./failure";
+
+-/** A series' paint: palette slot i, or the neutral ink for the evaluations with no label. */
+-const seriesPaint = (series: EvaluationSeries, i: number): ChartPaint =>
+-  series.unlabeled ? { ink: "text-fg-subtle", swatch: "bg-fg-subtle" } : { series: i };
++/** Monochromatic Kit blue ramp (slots 1–5) mapped to Tailwind utilities in styles.css. */
++const SERIES_PAINTS = [
++  { ink: "text-chart-1", swatch: "bg-chart-1" },
++  { ink: "text-chart-2", swatch: "bg-chart-2" },
++  { ink: "text-chart-3", swatch: "bg-chart-3" },
++  { ink: "text-chart-4", swatch: "bg-chart-4" },
++  { ink: "text-chart-5", swatch: "bg-chart-5" },
++] satisfies readonly ChartPaint[];
++
++const UNLABELED_PAINT = {
++  ink: "text-fg-subtle",
++  swatch: "bg-fg-subtle",
++} satisfies ChartPaint;
++
++/** A series' paint: Kit blue ramp slot i, or the neutral ink for the evaluations with no label. */
++const seriesPaint = (series: EvaluationSeries, i: number) =>
++  series.unlabeled ? UNLABELED_PAINT : (SERIES_PAINTS[i % SERIES_PAINTS.length] ?? UNLABELED_PAINT);
+
+ /**
+  * Score over time: one x slot per evaluation in scoreboard order. A change of tested Agent or of
+@@ -136,6 +150,18 @@ function ScoreTrendChart({
+ function TrendSection({ evaluations }: { evaluations: readonly MergedEvaluation[] }) {
+   const s = useStrings();
+   const series = labelSeries(evaluations);
++  // Keep only varying dimensions in the legend. The full tested configuration stays in
++  // the tooltip and the evaluation details, including any dimensions common to every run.
++  const dimensions = series
++    .filter((line) => !line.unlabeled)
++    .map((line) => line.key.split("\u0000"));
++  const varying = [0, 1, 2].filter((i) => new Set(dimensions.map((parts) => parts[i])).size > 1);
++  const label = (line: EvaluationSeries) => {
++    if (line.unlabeled) return s.benchmark.unlabeled;
++    const [agent, model, thinking] = line.key.split("\u0000");
++    const parts = [agent, model, thinking];
++    return varying.length === 0 ? agent! : varying.map((i) => parts[i] || "—").join(" / ");
++  };
+   return (
+     <section>
+       <p className="mb-1 text-xs font-semibold text-fg-muted">
+@@ -145,7 +171,8 @@ function TrendSection({ evaluations }: { evaluations: readonly MergedEvaluation[
+         <Legend
+           items={series.map((one, i) => ({
+             key: one.unlabeled ? "unlabeled" : one.key,
+-            label: one.unlabeled ? s.benchmark.unlabeled : one.text,
++            label: label(one),
++            title: one.unlabeled ? s.benchmark.unlabeled : one.text,
+             paint: seriesPaint(one, i),
+             shape: "block" as const,
+           }))}
+@@ -226,6 +253,137 @@ function EvaluationRow({
+   );
+ }
+
++function EvaluationSummaryRow({
++  evaluation,
++  machineName,
++  onOpen,
++}: {
++  evaluation: MergedEvaluation;
++  machineName: string | null;
++  onOpen: () => void;
++}) {
++  const s = useStrings();
++  const wb = useWorkbench();
++  return (
++    <li>
++      <button
++        type="button"
++        onClick={onOpen}
++        className="block w-full px-3 py-2.5 text-left transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
++      >
++        <span className="flex w-full items-baseline justify-between gap-3">
++          <span className="min-w-0 truncate text-xs text-fg">
++            {formatDateTime(evaluation.time)}
++            {machineName !== null && (
++              <span className="ml-1.5 font-mono text-fg-subtle">
++                {s.machines.machineTag(machineName)}
++              </span>
++            )}
++          </span>
++          <span className="shrink-0 font-mono text-sm font-semibold tabular-nums text-fg">
++            {s.benchmark.colScore} {formatScore(evaluation.score)}
++          </span>
++        </span>
++        <span className="mt-1 flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
++          <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
++            {evaluation.agentId ? (
++              <>
++                <AgentPicture
++                  agentId={evaluation.agentId}
++                  machineId={evaluation.machineId}
++                  size={ICON_SIZE.rowLead}
++                />
++                <span className="min-w-0 truncate">{wb.agentName(evaluation.agentId)}</span>
++              </>
++            ) : (
++              <span className="text-fg-subtle">—</span>
++            )}
++          </span>
++          {evaluation.modelId && (
++            <span
++              className="min-w-0 max-w-full truncate font-mono"
++              data-tooltip={
++                evaluation.provider
++                  ? `${evaluation.provider}/${evaluation.modelId}`
++                  : evaluation.modelId
++              }
++              data-tooltip-content="code"
++            >
++              {evaluation.modelId}
++            </span>
++          )}
++          <span className="ml-auto shrink-0 font-mono tabular-nums">
++            {formatMoney(evaluation.cost, wb.currency)}
++          </span>
++        </span>
++      </button>
++    </li>
++  );
++}
++
++function EvaluationsSection({
++  evaluations,
++  showMachine,
++  onOpenEvaluation,
++}: {
++  evaluations: readonly MergedEvaluation[];
++  showMachine: boolean;
++  onOpenEvaluation: (index: number) => void;
++}) {
++  const s = useStrings();
++  const wb = useWorkbench();
++  const [ref, width] = useChartWidth();
++  // Use the available content width, including in a narrow host window on desktop.
++  const narrow = width > 0 && width < 820;
++  const ordered = evaluations.map((ev, index) => ({ ev, index })).reverse();
++
++  return (
++    <section>
++      <p className="mb-1 text-xs font-semibold text-fg-muted">{s.benchmark.evaluations}</p>
++      <div ref={ref}>
++        {narrow ? (
++          <ul
++            className="divide-y divide-line-muted rounded-md border border-line"
++            aria-label={s.benchmark.evaluations}
++          >
++            {ordered.map(({ ev, index }) => (
++              <EvaluationSummaryRow
++                key={index}
++                evaluation={ev}
++                machineName={showMachine ? wb.machineName(ev.machineId) : null}
++                onOpen={() => onOpenEvaluation(index)}
++              />
++            ))}
++          </ul>
++        ) : (
++          <Table tableClassName="min-w-[820px]">
++            <TableHead>
++              <TableHeaderCell>{s.common.time}</TableHeaderCell>
++              <TableHeaderCell>{s.benchmark.agentColumn}</TableHeaderCell>
++              <TableHeaderCell>{s.benchmark.colVersion}</TableHeaderCell>
++              <TableHeaderCell>{s.benchmark.colModel}</TableHeaderCell>
++              <TableHeaderCell>{s.benchmark.colThinkingLevel}</TableHeaderCell>
++              <TableHeaderCell>{s.benchmark.colScore}</TableHeaderCell>
++              <TableHeaderCell>{s.common.cost}</TableHeaderCell>
++              <TableHeaderCell>{s.benchmark.colDuration}</TableHeaderCell>
++            </TableHead>
++            <TableBody>
++              {ordered.map(({ ev, index }) => (
++                <EvaluationRow
++                  key={index}
++                  evaluation={ev}
++                  machineName={showMachine ? wb.machineName(ev.machineId) : null}
++                  onOpen={() => onOpenEvaluation(index)}
++                />
++              ))}
++            </TableBody>
++          </Table>
++        )}
++      </div>
++    </section>
++  );
++}
++
+ /** What the case question carries: how the newest evaluation scored this case, run by run. */
+ function caseFacts(caseId: string, evaluations: readonly MergedEvaluation[]): AskCaseFacts {
+   const newest = evaluations[evaluations.length - 1];
+@@ -366,34 +524,11 @@ export function BenchmarkDetail({ benchmark: bm }: { benchmark: MergedBenchmark
+       ) : (
+         <>
+           <TrendSection evaluations={evaluations} />
+-          <section>
+-            <p className="mb-1 text-xs font-semibold text-fg-muted">{s.benchmark.evaluations}</p>
+-            <Table tableClassName="min-w-[820px]">
+-              <TableHead>
+-                <TableHeaderCell>{s.common.time}</TableHeaderCell>
+-                <TableHeaderCell>{s.benchmark.agentColumn}</TableHeaderCell>
+-                <TableHeaderCell>{s.benchmark.colVersion}</TableHeaderCell>
+-                <TableHeaderCell>{s.benchmark.colModel}</TableHeaderCell>
+-                <TableHeaderCell>{s.benchmark.colThinkingLevel}</TableHeaderCell>
+-                <TableHeaderCell>{s.benchmark.colScore}</TableHeaderCell>
+-                <TableHeaderCell>{s.common.cost}</TableHeaderCell>
+-                <TableHeaderCell>{s.benchmark.colDuration}</TableHeaderCell>
+-              </TableHead>
+-              <TableBody>
+-                {evaluations
+-                  .map((ev, index) => ({ ev, index }))
+-                  .reverse()
+-                  .map(({ ev, index }) => (
+-                    <EvaluationRow
+-                      key={index}
+-                      evaluation={ev}
+-                      machineName={bm.machineIds.length > 1 ? wb.machineName(ev.machineId) : null}
+-                      onOpen={() => setOpenEvaluation(index)}
+-                    />
+-                  ))}
+-              </TableBody>
+-            </Table>
+-          </section>
++          <EvaluationsSection
++            evaluations={evaluations}
++            showMachine={bm.machineIds.length > 1}
++            onOpenEvaluation={setOpenEvaluation}
++          />
+         </>
+       )}
+
+diff --git a/src/ui/pages/list-page.tsx b/src/ui/pages/list-page.tsx
+index 782301f..7815f31 100644
+--- a/src/ui/pages/list-page.tsx
++++ b/src/ui/pages/list-page.tsx
+@@ -1,5 +1,5 @@
+ /**
+- * The list: every Benchmark of this workbench as one card, with the loop a novice needs spelled out in
++ * The list: every Benchmark of this workbench as one card, with the first-run guide shown only on an empty list in
+  * three step cards under the title — write the cases, evaluate an agent on them, optimize it
+  * against the scores. A Benchmark sits beside the Agents rather than under one, so the page is a
+  * flat list, and the Agents a card names are the ones its scoreboard has tested. `?agentId=`
+@@ -294,7 +294,7 @@ export function ListPage({
+             </>
+           }
+         >
+-          <GuideSteps />
++          {benchmarks !== null && benchmarks.length === 0 ? <GuideSteps /> : null}
+         </PageHeader>
+
+         <StartedNotice />
+diff --git a/src/ui/strings.ts b/src/ui/strings.ts
+index b974dd1..6627a46 100644
+--- a/src/ui/strings.ts
++++ b/src/ui/strings.ts
+@@ -193,7 +193,7 @@ export const zh = {
+     byAgent: (name: string): string => `将由「${name}」在新对话中完成`,
+     placeholder: "描述你想要什么，越具体越好",
+     promptLabel: "提示词",
+-    noAgent: "当前 Project 还没有智能体",
++    noAgent: "当前 Project 还没有 Agent",
+     approvalMode: "审批模式",
+     approvalModeHint: "这个对话里工具调用的审批方式；命令策略要求询问的步骤仍会等待审批",
+     approvalModes: {
+@@ -226,7 +226,7 @@ export const zh = {
+     started: (kind: string): string => `已开始「${kind}」：对话已出现在你的侧栏中。`,
+     dismiss: "关闭",
+     skillMissing: (skill: string, plugin: string): string =>
+-      `执行的智能体没有 ${skill} 技能。为它安装 ${plugin} 插件后，再按「开始」。`,
++      `执行任务的 Agent 没有 ${skill} 技能。为它安装 ${plugin} 插件后，再按「开始」。`,
+     install: "安装",
+     installed: (plugin: string): string => `已安装 ${plugin}，请再按「开始」。`,
+   },
+@@ -241,36 +241,34 @@ export const zh = {
+     guideFlow: [
+       {
+         title: "出题",
+-        text: "点右上角「用 AI 创建」，让 AI 为某个智能体出一套题并取得基线分；也可以「手动创建」自己写题。",
++        text: "用 AI 为 Agent 出题并取得基线分，或手动创建。",
+       },
+       {
+         title: "评估",
+-        text: "选一个 Benchmark，点「使用」→「评估」，选好被测智能体后按「开始」，即得到一条带标签的分数。",
++        text: "在 Benchmark 上评估 Agent，记录带标签的分数。",
+       },
+       {
+         title: "优化",
+-        text: "选一个 Benchmark，点「使用」→「优化」，设定目标分数后按「开始」；分数严格提升才保留新版本，也可以换一种自进化算法。",
++        text: "按目标分数优化 Agent，仅保留分数严格提升的新版本，支持切换自进化算法。",
+       },
+     ],
+-    searchPlaceholder: "搜索标题、描述或被测智能体",
++    searchPlaceholder: "搜索 Benchmark 或 Agent",
+     noMatches: "没有匹配的 Benchmark",
+     filterByAgent: (agentId: string): string => `只看评测过 ${agentId} 的 Benchmark`,
+     clearFilter: "显示全部",
+     emptyTitle: "还没有 Benchmark",
+-    emptyDescription:
+-      "先让 AI 为一个智能体出题并取得基线分；之后这里会显示分数曲线与逐题明细，并可一键发起优化。",
++    emptyDescription: "用 AI 为 Agent 出题并取得基线分，即可在此查看分数走势并发起优化。",
+     caseCount: (n: number): string => `${n} 题`,
+     runsPerCase: (n: number): string => `每题 ${n} 次运行`,
+     notEvaluated: "尚未评测",
+     building: "构建中",
+-    buildingHint: "智能体还在出题与校准难度，构建完成后即可使用",
++    buildingHint: "Agent 正在出题并校准难度",
+     buildingDetail: "构建完成后，这里会显示题目、分数曲线与评估明细。",
+     creationFailed: "创建失败",
+-    creationFailedHint: "题目难度未能校准完成，请删除后重新创建",
+-    creationFailedDetail:
+-      "这套题的难度校准没有完成，无法评估或优化；请删除这个 Benchmark，然后重新创建。",
+-    creationFailedHintMember: "题目难度未能校准完成",
+-    testedAgents: "被测过的智能体",
++    creationFailedHint: "难度校准未完成，请删除后重建",
++    creationFailedDetail: "难度校准未完成，无法评估或优化，请删除后重新创建。",
++    creationFailedHintMember: "难度校准未完成",
++    testedAgents: "已测 Agent",
+     lastEvaluated: (when: string): string => `最近评估 ${when}`,
+     sparklineLabel: (n: number): string => `${n} 次评估的分数走势`,
+     latestScoreLabel: "最新分数",
+@@ -283,14 +281,14 @@ export const zh = {
+     versionLabel: "版本",
+     sourceLabel: "来源",
+     manifestBroken: "清单无法读取",
+-    manifestBrokenHint: "修好它的 benchmark_config.toml 即可使用，也可以删除它",
+-    manifestBrokenHintMember: "修好它的 benchmark_config.toml 后即可使用",
++    manifestBrokenHint: "请修复 benchmark_config.toml 或删除",
++    manifestBrokenHintMember: "修复 benchmark_config.toml 后可用",
+     manifestBrokenDetail: (hint: string, reason: string): string => `${hint}。原因：${reason}`,
+     deleteBenchmark: "删除 Benchmark",
+     deleteConfirm: (title: string): string =>
+       `确定删除「${title}」吗？它的全部题目与评估记录都会被删除，无法恢复。`,
+     deleted: "Benchmark 已删除",
+-    seedUpdate: (version: string): string => `内置 Benchmark 有新版本 ${version}，点击更新`,
++    seedUpdate: (version: string): string => `内置版本 ${version} 可更新`,
+     seedUpdateTitle: "更新内置 Benchmark",
+     seedUpdateBody: (title: string, version: string): string =>
+       `用内置的 ${version} 版替换「${title}」吗？替换后它的题目以新版为准，已有的评估记录（scoreboard）与运行结果将一并删除，且不可撤销。`,
+@@ -327,7 +325,7 @@ export const zh = {
+     evaluationDetailTitle: (time: string): string => `评估 · ${time}`,
+     askEvaluationTitle: "问 AI：这次评估",
+     askEvaluationDescription:
+-      "这次评估的总分、逐题结果与逐次运行的 Session id 会一起交给智能体，它读过记分板与相关 Trace 后作答；问题可以改。",
++      "总分、逐题结果与各次运行的 会话 ID 会随问题交给 Agent，它会结合记分板与 Trace 作答。",
+     askEvaluationExamples: {
+       explain: {
+         label: "解释这次评估的结果",
+@@ -339,7 +337,7 @@ export const zh = {
+       },
+       weakest: {
+         label: "哪些题最弱、该改什么？",
+-        prompt: "哪几道题分数最低？分别是什么原因，被测智能体改哪一处才有机会提上去？",
++        prompt: "哪几道题分数最低？分别是什么原因，被测 Agent 改哪一处才有机会提上去？",
+       },
+       againstPrevious: {
+         label: "与上一次评估相比变化在哪？",
+@@ -347,8 +345,7 @@ export const zh = {
+       },
+     },
+     askCaseTitle: "问 AI：这道题",
+-    askCaseDescription:
+-      "题干与评分细则的路径会交给智能体，请它讲清这道题考什么、怎样才算答好；题目已冻结，它只读不改。",
++    askCaseDescription: "Agent 会收到题干与评分细则的路径。题目已冻结，无法修改。",
+     askCaseExamples: {
+       explain: {
+         label: "解释这道题考什么、怎样才算答好",
+@@ -360,7 +357,7 @@ export const zh = {
+       },
+       whyRunLow: {
+         label: "为什么有的运行在这道题上分数低？",
+-        prompt: "最近一次评估在这道题上分数不高，可能是被测智能体在哪一步做丢了？",
++        prompt: "最近一次评估在这道题上分数不高，可能是被测 Agent 在哪一步做丢了？",
+       },
+       clearerStatement: {
+         label: "题干怎样才能更清楚？",
+@@ -369,39 +366,38 @@ export const zh = {
+       },
+     },
+     aiCreateTitle: "让 AI 创建 Benchmark",
+-    aiCreateDescription:
+-      "描述要考察的能力与场景，AI 会为被测智能体出题、逐题试测以校准难度，并取得基线分。",
+-    targetAgent: "被测智能体",
+-    targetAgentHint: "题目为它而出、分数记在它名下；出题本身由下方所示的智能体在新对话里完成",
++    aiCreateDescription: "描述考察的能力与场景，AI 会为被测 Agent 出题、试测校准难度并取得基线分。",
++    targetAgent: "被测 Agent",
++    targetAgentHint: "题目用于衡量它的能力。下方的 Agent 会在新对话中出题",
+     aiCreateExamples: {
+       decisionAgent: {
+         label: "决策：足球、售后与投资的有限选择",
+         description: "公开规则、历史案例与当前事实互相冲突或不完整",
+         prompt:
+-          "为通用决策智能体出题：足球投注、售后处置、投资动作三个场景，各给一组有限选项，公开规则、历史案例与当前事实要么不完整、要么互相冲突，看它能不能给出稳定、可解释的选择，而不是被最近的一条信息带着走。",
++          "为通用决策 Agent 出题：足球投注、售后处置、投资动作三个场景，各给一组有限选项，公开规则、历史案例与当前事实要么不完整、要么互相冲突，看它能不能给出稳定、可解释的选择，而不是被最近的一条信息带着走。",
+       },
+       reportWriter: {
+         label: "报告写作：材料互相矛盾",
+         description: "冲突材料、缺失口径、严格的篇幅与引用",
+         prompt:
+-          "为报告写作智能体出题：材料互相矛盾，币种、时区这类关键口径故意不写全，篇幅和引用格式卡得很严，看它会不会先指出缺口、再做保守假设。",
++          "为报告写作 Agent 出题：材料互相矛盾，币种、时区这类关键口径故意不写全，篇幅和引用格式卡得很严，看它会不会先指出缺口、再做保守假设。",
+       },
+       customerService: {
+         label: "客服：隐藏政策前提的对话题",
+         description: "信息不全的用户、藏在附录的政策条件、越权承诺陷阱",
+         prompt:
+-          "为客服智能体出多轮对话题：用户描述模糊、关键事实要追问才给，政策的例外条款藏在附录里，情绪化的表达在诱导越权承诺，看它会不会先核实再答复、守住政策口径。",
++          "为客服 Agent 出多轮对话题：用户描述模糊、关键事实要追问才给，政策的例外条款藏在附录里，情绪化的表达在诱导越权承诺，看它会不会先核实再答复、守住政策口径。",
+       },
+       codeReview: {
+         label: "代码审查：缺陷藏在约定里",
+         description: "未写明的调用与并发前提，误导人的注释与测试",
+         prompt:
+-          "为代码审查智能体出题：每题一个小型多文件仓库，缺陷藏在没写明的调用顺序、时区或编码假设和并发前提里，再配上过时的注释和一份能通过却盖不住缺陷的测试，看它查全、误报和验证步骤。",
++          "为代码审查 Agent 出题：每题一个小型多文件仓库，缺陷藏在没写明的调用顺序、时区或编码假设和并发前提里，再配上过时的注释和一份能通过却盖不住缺陷的测试，看它查全、误报和验证步骤。",
+       },
+     },
+     manualCreateTitle: "手动创建 Benchmark",
+     manualCreateIntro:
+-      "填好标题、题干与评分细则后，目录结构会按技能约定写入自进化工作台的数据目录；Benchmark 与 Agent 平级，之后可以用它评测任意智能体。",
++      "填写标题、题干与评分细则后将写入工作台数据目录，创建后可用于评测任意 Agent。",
+     idField: "Benchmark id",
+     idHint:
+       "目录名即标识：仅字母、数字、_ 和 -；按标题自动生成，也可以改成自己的，例如 report-writing-v1",
+@@ -415,7 +411,7 @@ export const zh = {
+       "多次运行能把稳定的能力差距和偶然波动分开，但评测成本按次数倍增。AI 出题校准时固定每题 1 次；这里的值给之后的优化用。",
+     casesTitle: "题目",
+     casesInfo:
+-      "每道题分两部分：题干交给被测智能体；评分细则只有评测方能看到，永远不进被测智能体的 Workspace。",
++      "每道题分两部分：题干交给被测 Agent；评分细则仅评测方可见，不会进入被测 Agent 的 Workspace。",
+     rubricInfo:
+       "有区分度的评分细则：条目可观察、合计 100 分，把分数主要放在「真正做对」和「看起来做对」会产生不同结果的决定或产物上，不要给格式合规太高的保底分。",
+     caseHeading: (n: number): string => `第 ${n} 题`,
+@@ -434,30 +430,30 @@ export const zh = {
+     invalidRuns: "必须是 1–1000 的整数",
+     invalidScore: "必须是 1–100 的整数",
+     useTitle: (title: string): string => `使用：${title}`,
+-    testedAgent: "被测智能体",
++    testedAgent: "被测 Agent",
+     evaluateDescription:
+-      "AI 会把被测智能体放到这套 Benchmark 上跑完整的 Case × runs 矩阵，并把结果作为一条带标签的评估追加进记分。",
++      "让被测 Agent 跑完这套 Benchmark 的全部题目与次数，并将带标签的结果记入记分板。",
+     evaluateTestedAgentHint:
+       "评估的是它当下的 Agent State；分数记在它名下，标签含其版本号、模型与思考等级",
+-    evaluatorAgent: "执行评估的智能体",
++    evaluatorAgent: "执行评估的 Agent",
+     evaluatorAgentHint:
+-      "派发评测子会话、按评分细则打分并写入记分的一方；需要装有 agent-evaluation 技能",
++      "负责派发评测子会话、按评分细则打分并记录分数；需安装 agent-evaluation 技能",
+     evaluatorMissingSkill:
+-      "该智能体没有安装 agent-evaluation 技能，多半无法完成评估——建议换用默认智能体；按「开始」后也可以为它安装所需的插件。",
++      "该 Agent 未安装 agent-evaluation 技能，可能无法完成评估——建议换用默认 Agent，或按「开始」后安装所需插件。",
+     evaluateSessionModel: "评估会话使用的模型",
+     evaluateSessionModelHint:
+       "这个会话运行所用的模型，缺省为 Project 默认模型；它负责派发、打分与记录，不是被测的模型",
+-    testedModel: "被测智能体使用的模型",
++    testedModel: "被测 Agent 使用的模型",
+     testedModelHint:
+-      "被测智能体每次测试都用这个模型，思考等级沿用它自己的配置；预设为它在这套 Benchmark 上最近一次评估所用的模型，没有时为 Project 默认模型",
++      "被测 Agent 每次测试均使用此模型，思考等级沿用自身配置；默认为它在这套 Benchmark 上最近一次评估使用的模型，若无则为 Project 默认模型",
+     evaluateRunsHint: "每道题跑几次取平均；缺省为 Benchmark 配置的次数",
+     evaluateNoteField: "说明",
+     evaluateNotePlaceholder: "例如：这一轮用来确认上次优化的效果，重点看引用规范那两道题",
+-    optimizeDescription: "AI 会按可证伪的假设修改被测智能体并重新评测，分数严格提升才保留新版本。",
+-    optimizerAgent: "执行优化的智能体",
+-    optimizerAgentHint: "读分数与 Trace、修改被测智能体的一方；需要装有 agent-optimization 技能",
++    optimizeDescription: "AI 每次修改被测 Agent 后都会重新评估，分数提高才保留新版本。",
++    optimizerAgent: "执行优化的 Agent",
++    optimizerAgentHint: "负责分析分数与 Trace 并修改被测 Agent；需安装 agent-optimization 技能",
+     optimizerMissingSkill:
+-      "该智能体没有安装 agent-optimization 技能，多半无法完成优化——建议换用默认智能体；按「开始」后也可以为它安装所需的插件。",
++      "该 Agent 未安装 agent-optimization 技能，可能无法完成优化——建议换用默认 Agent，或按「开始」后安装所需插件。",
+     testedAgentHint: "优化改的是它的 Agent State；分数记在它名下，只与它自己同标签的历史分数比较",
+     sessionModel: "优化会话使用的模型",
+     sessionModelHint: "运行方法、读结果并做改动的模型，缺省为 Project 默认模型；它不是被测的模型",
+@@ -469,23 +465,23 @@ export const zh = {
+     focusField: "优化重点",
+     focusPlaceholder: "例如：重点优化引用规范与格式合规，不要改动写作风格",
+     noBaseline:
+-      "所选被测智能体在这套 Benchmark 上还没有这个模型的基线分。优化需要一条完整的基线评估作为比较起点——先到「评估」用同一个模型跑一次完整评测取得基线。",
++      "所选被测 Agent 在这套 Benchmark 上还没有该模型的基线分。优化需要一条完整的基线评估作为起点——请先到「评估」用同一模型跑一次完整评测。",
+     baselineLine: (score: string, target: number): string => `当前基线 ${score} · 目标 ${target}`,
+     methodField: "方法",
+     methodHint:
+-      "改进智能体所用的自进化算法：插件库「Agent 自进化」分类里的每个工具包各是一种，在插件市场安装后即出现在这里",
++      "改进 Agent 所用的自进化算法：插件库「Agent 自进化」分类中的每个工具包对应一种，在插件市场安装后会出现在这里",
+     methodsNone: "插件库里没有自进化算法工具包，按默认循环优化",
+     methodBudgetHint:
+       "这个方法按它自己的技能运行：在哪些数据上训练和测试、预算多少，都由技能决定，除非在「优化重点」里另行指定",
+     testRepetitionsField: "测试集重复次数",
+     testRepetitionsHint: "报告的每个 State（基线与最终版本）在测试集上完整测几次",
+     methodOptimizerHint: (skill: string): string =>
+-      `运行该方法、修改被测智能体的一方；需要装有 ${skill} 技能`,
++      `负责运行该方法并修改被测 Agent；需安装 ${skill} 技能`,
+     methodMissingSkill: (plugin: string, skill: string): string =>
+-      `该智能体没有安装 ${skill} 技能，无法运行这个方法——换用默认智能体，或按「开始」后为它安装 ${plugin} 插件。`,
++      `该 Agent 未安装 ${skill} 技能，无法运行此方法——请换用默认 Agent，或按「开始」后安装 ${plugin} 插件。`,
+     importBenchmark: "导入评估集",
+     importChatTitle: "让 Agent 导入",
+-    importChatWhy: "Agent 读取来源后，将评估集文件复制到本 Project；按「开始」即在新对话中进行。",
++    importChatWhy: "Agent 读取来源后，将评估集文件复制到当前 Project。",
+     importSourceLabel: "评估集来源",
+     importSourceHint: "仓库文件夹链接、本地路径或描述",
+     importSourcePlaceholder: "粘贴来源，或选择下方示例",
+@@ -632,38 +628,35 @@ export const en: Strings = {
+     guideFlow: [
+       {
+         title: "Create",
+-        text: "Press Create with AI at the top right to have AI write a set of cases for an agent and take its baseline score, or Create manually to write the cases yourself.",
++        text: "Generate cases and a baseline for an agent with AI, or create them manually.",
+       },
+       {
+         title: "Evaluate",
+-        text: "Pick a Benchmark, press Use → Evaluate, choose the agent under test and press Start to get one labelled score.",
++        text: "Run an agent on a Benchmark to record a labelled score.",
+       },
+       {
+         title: "Optimize",
+-        text: "Pick a Benchmark, press Use → Optimize, set a target score and press Start; a new version is kept only when the score strictly improves. You can also pick another self-evolution algorithm.",
++        text: "Choose an algorithm and a target score. Keep only versions that improve the score.",
+       },
+     ],
+-    searchPlaceholder: "Search titles, descriptions or tested agents",
++    searchPlaceholder: "Search Benchmarks or agents",
+     noMatches: "No Benchmark matches",
+     filterByAgent: (agentId: string): string => `Benchmarks that evaluated ${agentId}`,
+     clearFilter: "Show all",
+     emptyTitle: "No Benchmarks yet",
+     emptyDescription:
+-      "Start by letting AI write cases for an agent and take a baseline. Score curves and per-case detail appear here afterwards, with optimization one click away.",
++      "Generate cases and a baseline for an agent with AI to track scores, inspect cases, and optimize here.",
+     caseCount: (n: number): string => `${n} case${n === 1 ? "" : "s"}`,
+     runsPerCase: (n: number): string => `${n} run${n === 1 ? "" : "s"} per case`,
+-    notEvaluated: "Not evaluated yet",
+-    building: "Being built",
+-    buildingHint:
+-      "The agent is still writing the cases and calibrating their difficulty; the Benchmark opens once that is done",
+-    buildingDetail:
+-      "Once it is built, the cases, the score chart and the evaluation table appear here.",
++    notEvaluated: "Not evaluated",
++    building: "Building",
++    buildingHint: "Writing cases and calibrating difficulty",
++    buildingDetail: "Cases, score chart, and evaluations appear here once built.",
+     creationFailed: "Creation failed",
+-    creationFailedHint:
+-      "The cases' difficulty could not be calibrated; delete this Benchmark and create it again",
++    creationFailedHint: "Calibration failed. Delete and recreate this Benchmark.",
+     creationFailedDetail:
+-      "Calibration of this Benchmark never completed, so it cannot be evaluated or optimized; delete it and create it again.",
+-    creationFailedHintMember: "The cases' difficulty could not be calibrated",
++      "Difficulty calibration failed, so this Benchmark cannot be evaluated or optimized. Delete and recreate it.",
++    creationFailedHintMember: "Difficulty calibration failed",
+     testedAgents: "Tested agents",
+     lastEvaluated: (when: string): string => `last evaluated ${when}`,
+     sparklineLabel: (n: number): string => `Score trend over ${n} evaluation${n === 1 ? "" : "s"}`,
+@@ -676,16 +669,15 @@ export const en: Strings = {
+     copyPath: "Copy directory path",
+     versionLabel: "Version",
+     sourceLabel: "Source",
+-    manifestBroken: "Manifest can't be read",
+-    manifestBrokenHint: "Fix its benchmark_config.toml to use it, or delete it",
+-    manifestBrokenHintMember: "It can be used once its benchmark_config.toml is fixed",
++    manifestBroken: "Manifest unreadable",
++    manifestBrokenHint: "Fix benchmark_config.toml or delete",
++    manifestBrokenHintMember: "Fix benchmark_config.toml to use",
+     manifestBrokenDetail: (hint: string, reason: string): string => `${hint}. Reason: ${reason}`,
+     deleteBenchmark: "Delete Benchmark",
+     deleteConfirm: (title: string): string =>
+       `Delete "${title}"? All of its cases and evaluation records will be removed; this cannot be undone.`,
+     deleted: "Benchmark deleted",
+-    seedUpdate: (version: string): string =>
+-      `Version ${version} of this built-in Benchmark is available: update`,
++    seedUpdate: (version: string): string => `Built-in ${version} available — update`,
+     seedUpdateTitle: "Update the built-in Benchmark",
+     seedUpdateBody: (title: string, version: string): string =>
+       `Replace "${title}" with version ${version} of the built-in Benchmark? Its cases become the new version's, and its evaluation records (the scoreboard) and run results are deleted with the old copy. This cannot be undone.`,
+@@ -703,8 +695,7 @@ export const en: Strings = {
+     caseFileUnavailable: "Case files are unavailable",
+     evaluations: "Evaluations",
+     noEvaluations: "No evaluations yet",
+-    noEvaluationsHint:
+-      "The score curve and evaluation detail appear here once a baseline is taken.",
++    noEvaluationsHint: "Score curve and evaluations appear here once a baseline is taken.",
+     summaryLabel: "Summary",
+     unlabeled: "Unlabeled",
+     agentColumn: "Tested agent",
+@@ -722,7 +713,7 @@ export const en: Strings = {
+     evaluationDetailTitle: (time: string): string => `Evaluation · ${time}`,
+     askEvaluationTitle: "Ask AI about this evaluation",
+     askEvaluationDescription:
+-      "The total score, the per-case results and every run's Session id go along with your question; the agent reads the scoreboard and the matching Traces before answering. The question stays editable.",
++      "Scores, per-case results, and session IDs for each run are sent with your question so the agent can read the scoreboard and Traces before answering.",
+     askEvaluationExamples: {
+       explain: {
+         label: "Explain this evaluation's result",
+@@ -746,7 +737,7 @@ export const en: Strings = {
+     },
+     askCaseTitle: "Ask AI about this case",
+     askCaseDescription:
+-      "The paths to the statement and the rubric go along with your question, so the agent can say what this case tests and what answering it well takes. The case is frozen: it reads, it does not edit.",
++      "Statement and rubric paths are sent with your question so the agent can explain this case. Cases are frozen (read-only).",
+     askCaseExamples: {
+       explain: {
+         label: "Explain what this case tests and what a strong answer looks like",
+@@ -770,7 +761,7 @@ export const en: Strings = {
+     },
+     aiCreateTitle: "Create a Benchmark with AI",
+     aiCreateDescription:
+-      "Describe the capability and the scenarios to test. AI writes the cases for the Test Agent, trial-runs each one to calibrate difficulty, and takes a baseline score.",
++      "Describe what to test. AI writes cases for the agent, calibrates their difficulty and measures the baseline score.",
+     targetAgent: "Test Agent",
+     targetAgentHint:
+       "The agent the cases are written for and scored under; the writing itself is done by the agent named below, in a new conversation",
+@@ -803,7 +794,7 @@ export const en: Strings = {
+     },
+     manualCreateTitle: "Create a Benchmark manually",
+     manualCreateIntro:
+-      "Fill in the title, the statements and the rubrics; the directory layout the Skills expect is written into the Self-Evolution Workbench's data folder. A Benchmark sits beside agents, so it can then evaluate any of them.",
++      "Enter the title, statements, and rubrics to save to the workbench data folder. Once created, it can evaluate any agent.",
+     idField: "Benchmark id",
+     idHint:
+       "The directory name is the identifier: letters, digits, _ and - only; proposed from the title, and yours to change, e.g. report-writing-v1",
+@@ -841,7 +832,7 @@ export const en: Strings = {
+     useTitle: (title: string): string => `Use: ${title}`,
+     testedAgent: "Tested agent",
+     evaluateDescription:
+-      "AI puts the tested agent on this Benchmark for the full Case × runs matrix and appends the result to the scoreboard as one labelled evaluation.",
++      "Runs the tested agent across all cases and repetitions, appending a labelled evaluation to the scoreboard.",
+     evaluateTestedAgentHint:
+       "Evaluated as its Agent State stands right now; the score is recorded under it, labelled with its version, model and thinking level",
+     evaluatorAgent: "Evaluator agent",
+@@ -861,7 +852,7 @@ export const en: Strings = {
+     evaluateNotePlaceholder:
+       "e.g. This round checks what the last optimization actually changed; watch the two citation cases",
+     optimizeDescription:
+-      "AI changes the Test Agent under a falsifiable hypothesis and re-evaluates; a new version is kept only when the score strictly improves.",
++      "AI tests each change to the agent and keeps it only if the score improves.",
+     optimizerAgent: "Optimizer agent",
+     optimizerAgentHint:
+       "The one that reads the scores and Traces and edits the Test Agent; needs the agent-optimization Skill",
+@@ -900,8 +891,7 @@ export const en: Strings = {
+       `This agent does not have the ${skill} Skill installed and cannot run this method — switch to the default agent, or press Start and install the ${plugin} plugin on it.`,
+     importBenchmark: "Import benchmark",
+     importChatTitle: "Import with an agent",
+-    importChatWhy:
+-      "The agent reads the source and copies its files into this Project. Press Start and it works in a new conversation.",
++    importChatWhy: "The agent reads the source and copies the benchmark files into this Project.",
+     importSourceLabel: "Benchmark source",
+     importSourceHint: "Repository folder link, local path, or description",
+     importSourcePlaceholder: "Paste a source or choose an example below",
+diff --git a/src/ui/styles.css b/src/ui/styles.css
+index f880de5..ff72a64 100644
+--- a/src/ui/styles.css
++++ b/src/ui/styles.css
+@@ -43,6 +43,12 @@
+   --color-tone-neutral-fg: var(--ui-tone-neutral-fg);
+   --color-tone-info-fg: var(--ui-tone-info-fg);
+
++  --color-chart-1: var(--rsi-chart-1);
++  --color-chart-2: var(--rsi-chart-2);
++  --color-chart-3: var(--rsi-chart-3);
++  --color-chart-4: var(--rsi-chart-4);
++  --color-chart-5: var(--rsi-chart-5);
++
+   --font-sans: var(--ui-font-sans);
+   --font-ui: var(--ui-font-ui);
+   --font-mono: var(--ui-font-mono);
+@@ -66,6 +72,22 @@
+   --default-transition-duration: var(--ui-dur-fast);
+ }
+
++/* Monochromatic Kit blue chart series ramp on light (:root) and .dark, honoring host --chart-* tokens. */
++:root {
++  --rsi-chart-1: var(--chart-1, oklch(0.55 0.15 248));
++  --rsi-chart-2: var(--chart-2, oklch(0.8 0.08 248));
++  --rsi-chart-3: var(--chart-3, oklch(0.68 0.12 248));
++  --rsi-chart-4: var(--chart-4, oklch(0.45 0.12 248));
++  --rsi-chart-5: var(--chart-5, oklch(0.9 0.04 248));
++}
++.dark {
++  --rsi-chart-1: var(--chart-1, oklch(0.75 0.12 248));
++  --rsi-chart-2: var(--chart-2, oklch(0.5 0.13 248));
++  --rsi-chart-3: var(--chart-3, oklch(0.62 0.14 248));
++  --rsi-chart-4: var(--chart-4, oklch(0.86 0.07 248));
++  --rsi-chart-5: var(--chart-5, oklch(0.4 0.1 248));
++}
++
+ /*
+  * The page fills the window's frame and scrolls inside its own column (PageFrame), and it paints
+  * no background: the theme's surface behind the frame shows through. Unlayered, so this wins over
+diff --git a/test/ui/list.test.tsx b/test/ui/list.test.tsx
+index 403c633..7a238cd 100644
+--- a/test/ui/list.test.tsx
++++ b/test/ui/list.test.tsx
+@@ -76,6 +76,28 @@ const cardsTitled = (title: string) =>
+   );
+
+ describe("the list of Benchmarks", () => {
++  it("keeps a draft status in the card flow and reserves the guide for an empty list", async () => {
++    serveProject(new FakeServer(), { benchmarks: [benchmark({ status: "draft" })] }).install();
++    await mountApp();
++    await waitFor(() => shows(zh.benchmark.building), "the draft");
++
++    const draft = card("Sec A");
++    expect(draft.textContent).toContain(zh.benchmark.buildingHint);
++    expect(draft.textContent).not.toContain("智能体");
++    expect(draft.querySelector('[role="note"]')?.classList.contains("absolute")).toBe(false);
++    expect(cardButton("Sec A", zh.benchmark.use).disabled).toBe(true);
++    expect(cardButton("Sec A", zh.benchmark.view).disabled).toBe(true);
++    expect(cardButton("Sec A", zh.benchmark.deleteBenchmark).disabled).toBe(false);
++    for (const step of zh.benchmark.guideFlow) expect(shows(step.text)).toBe(false);
++  });
++
++  it("keeps the guide available before the first Benchmark", async () => {
++    serveProject(new FakeServer(), { benchmarks: [] }).install();
++    await mountApp();
++    await waitFor(() => shows(zh.benchmark.emptyTitle), "the empty list");
++    for (const step of zh.benchmark.guideFlow) expect(shows(step.text)).toBe(true);
++  });
++
+   it("masks a Benchmark whose manifest cannot be read, with the reason behind an icon", async () => {
+     serveProject(new FakeServer(), { benchmarks: [broken] }).install();
+     await mountApp();

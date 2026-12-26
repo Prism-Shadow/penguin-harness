@@ -13,9 +13,10 @@
 import { act, createElement as h, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
-import { Toaster } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { AuthProvider, LocaleProvider, S } from "@prismshadow/penguin-web/internal";
 import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { resetAllSessionUiSnapshots } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { mount, settle, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
@@ -31,8 +32,10 @@ const CSV = new File(["region,total\nNorth,120\n"], "sales.csv", { type: "text/c
 const DRAWN = new File(["x"], "image.png", { type: "image/png" });
 
 let uploads: string[] = [];
+let toasts: ReturnType<typeof hearToasts>;
 
 beforeEach(() => {
+  toasts = hearToasts();
   stubLocalStorage();
   // jsdom has no `matchMedia`; the box asks it for the window's width: a wide one.
   vi.stubGlobal("matchMedia", () => ({
@@ -54,6 +57,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountAll();
+  resetAllSessionUiSnapshots();
+  vi.restoreAllMocks();
 });
 
 async function composer(extra: Partial<ComponentProps<typeof ChatInput>> = {}) {
@@ -70,7 +75,7 @@ async function composer(extra: Partial<ComponentProps<typeof ChatInput>> = {}) {
     onStop: async () => {},
     ...extra,
   } as ComponentProps<typeof ChatInput>;
-  const page = h(SignedIn, null, h(LocaleProvider, null, h(ChatInput, props), h(Toaster)));
+  const page = h(SignedIn, null, h(LocaleProvider, null, h(ChatInput, props)));
   await mount(h(MemoryRouter, null, h(AuthProvider, null, page)));
   await waitFor(() => document.querySelector("textarea") !== null);
 }
@@ -125,20 +130,20 @@ describe("pasting into the message box", () => {
     await composer({ initialGoal: true });
     await paste([{ file: CSV }], { "text/plain": "sales.csv" });
     expect(uploads).toHaveLength(0);
-    expect(page()).toContain(S.chat.dropFilesGoalHint);
+    expect(toasts).toEqual([["info", S.chat.dropFilesGoalHint]]);
   });
 
   it("refuses a folder by name", async () => {
     await composer();
     await paste([{ file: new File([], "Reports"), folder: true }], { "text/plain": "Reports" });
     expect(uploads).toHaveLength(0);
-    expect(page()).toContain(S.chat.pasteRefused(["Reports"]));
+    expect(toasts).toEqual([["error", S.chat.pasteRefused(["Reports"])]]);
   });
 
   it("refuses a file in a subagent's box, which takes text only", async () => {
     await composer({ variant: "subagent" });
     expect(await paste([{ file: CSV }], { "text/plain": "sales.csv" })).toBe(false);
     expect(uploads).toHaveLength(0);
-    expect(page()).toContain(S.chat.pasteTextOnly);
+    expect(toasts).toEqual([["info", S.chat.textOnlyBox]]);
   });
 });

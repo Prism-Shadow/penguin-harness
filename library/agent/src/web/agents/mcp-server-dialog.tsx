@@ -1,12 +1,13 @@
 /**
- * The add / edit dialog of one MCP Server entry (mcp-servers-section.tsx lists them). Its fields
- * follow the chosen transport; the permission menu and the three budgets sit beside them. A
- * standalone "test connection" button probes the entry as typed (nothing saved; the result is a
- * toast, the models dialog idiom). The server fills vault values only into an entry saved as it
+ * The add / edit dialog of one MCP Server entry (mcp-servers-section.tsx lists them): a Dialog
+ * holding one FieldGroup. The transport comes first and decides the fields under it; the
+ * permission select and the three budgets follow a separator. Test connection, at the start of
+ * the footer, probes the entry as typed (nothing saved; the result is a toast, the models dialog
+ * idiom). The server fills vault values only into an entry saved as it
  * is: while the form still says what the saved entry says, the test sends the saved entry itself
  * (mcp-servers-form.ts `entryToTest`), and a new or changed entry that reads the vault is
- * answered "save first", a muted note beside the button rather than a failure. An entry a plugin
- * installed says so at the top: reinstalling the plugin replaces it.
+ * answered "save first", a note in the form rather than a failure. An entry a plugin installed
+ * says so under the title: reinstalling the plugin replaces it.
  *
  * A record dialog under the settings commit model: the dialog is one form, Save is live only
  * while the entry as Save would write it (mcp-servers-form.ts `formToServer`) differs from the
@@ -14,39 +15,55 @@
  * outside) asks first. A field's error shows once the field differs from what the dialog opened
  * with — an untouched required field is marked by its asterisk, not by an error — and every
  * error shows once a test is asked for an entry that cannot be built. A rejection from the
- * server lands at the dialog's foot, and the dialog stays open with what was typed. The form is
+ * server lands at the form's foot as an alert, and the dialog stays open with what was typed. The form is
  * mounted only while the dialog is open.
  */
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import {
+  Alert,
+  AlertDescription,
   Button,
-  FailureText,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldSeparator,
   Input,
-  Modal,
-  OptionMenu,
   Segmented,
+  SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
   Textarea,
-  toastSuccess,
+  toast,
   useFormDraft,
   useGuardedClose,
-  type Failure,
-  type OptionMenuChoice,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, KeyRoundIcon, PlugIcon } from "lucide-react";
+import type { Failure } from "@prismshadow/penguin-web/internal";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
   apiErrorText,
-  toneInk,
+  failureWords,
   useAgentLocation,
   toastApiError,
   toastFailure,
   toldFailure,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import {
   emptyMcpForm,
@@ -59,12 +76,76 @@ import {
   type McpServerFormState,
   type McpTransportKind,
 } from "./mcp-servers-form";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+
+/**
+ * One labelled text field of the form: the label ("(optional)" after it when `optional`), the
+ * control, the hint under it, and its error in place of nothing. `multiline` draws a textarea.
+ */
+function TextField({
+  label,
+  required = false,
+  optional = false,
+  hint,
+  error,
+  multiline = false,
+  className,
+  ...control
+}: {
+  label: string;
+  required?: boolean;
+  optional?: boolean;
+  hint?: ReactNode;
+  error?: string | undefined;
+  multiline?: boolean;
+  className?: string;
+  value: string;
+  onChange: (e: { target: { value: string } }) => void;
+  placeholder?: string;
+  rows?: number;
+  inputMode?: ComponentProps<"input">["inputMode"];
+  /** While the dialog saves: it closes on the answer, over anything typed meanwhile. */
+  readOnly?: boolean;
+}) {
+  const id = useId();
+  const described = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+    .filter((x) => x !== null)
+    .join(" ");
+  const shared = {
+    id,
+    required,
+    autoComplete: "off",
+    spellCheck: false,
+    // A number is set in the UI face; a name, a command, a URL or a header is code.
+    className: `${control.inputMode === "numeric" ? "tabular-nums" : "font-mono"} ${className ?? ""}`,
+    "aria-invalid": error ? true : undefined,
+    ...(described !== "" ? { "aria-describedby": described } : {}),
+  } as const;
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id} optional={optional}>
+        {label}
+      </FieldLabel>
+      {multiline ? <Textarea {...shared} {...control} /> : <Input {...shared} {...control} />}
+      {hint && <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>}
+      <FieldError id={`${id}-error`}>{error}</FieldError>
+    </Field>
+  );
+}
+
+/** What an empty required field says: what to type there. */
+const REQUIRED_TEXT: Partial<Record<McpFormField, () => string>> = {
+  name: () => S.agent.mcpNameRequired,
+  command: () => S.agent.mcpCommandRequired,
+  url: () => S.agent.mcpUrlRequired,
+};
+
 /** Maps a validation error code to its localized message. */
-function errorText(err: McpFormError | undefined): string | undefined {
+function errorText(err: McpFormError | undefined, field: McpFormField): string | undefined {
   if (!err) return undefined;
   switch (err.code) {
     case "required":
-      return S.common.requiredField;
+      return REQUIRED_TEXT[field]?.() ?? S.common.requiredField;
     case "name_charset":
       return S.agent.mcpNameInvalid;
     case "url_invalid":
@@ -77,18 +158,6 @@ function errorText(err: McpFormError | undefined): string | undefined {
       return S.agent.mcpDuplicateName;
   }
 }
-
-/** The form field each validated field is typed into. */
-const FIELD_INPUT: Record<McpFormField, keyof McpServerFormState> = {
-  name: "name",
-  command: "command",
-  url: "url",
-  env: "envText",
-  headers: "headersText",
-  connectTimeoutMs: "connectTimeoutMs",
-  timeoutMs: "timeoutMs",
-  maxOutputLength: "maxOutputLength",
-};
 
 /** Every text field trimmed: the comparison basis of a form that does not build an entry yet. */
 function trimmed(form: McpServerFormState): McpServerFormState {
@@ -106,7 +175,10 @@ function normalizeMcp(form: McpServerFormState): unknown {
   return built.ok ? built.server : { invalid: trimmed(form) };
 }
 
-export interface McpServerDialogProps {
+/** Where the docs say how each approval mode reads a server's permission level. */
+const MCP_PERMISSION_DOCS_URL = "https://penguin.ooo/docs/agents#add-an-mcp-server";
+
+export interface McpServerDialogProps extends DialogPresenceProps {
   /** The entry being edited; null adds a new one. */
   entry: MCPServerConfig | null;
   /** The other entries' names: the entry may not take one of them. */
@@ -128,6 +200,8 @@ export function McpServerDialog({
   pluginTitle,
   onSubmit,
   onClose,
+  open = true,
+  onOpenChangeComplete,
 }: McpServerDialogProps) {
   const [initial] = useState(() => (entry === null ? emptyMcpForm() : serverToForm(entry)));
   const form = useFormDraft(initial, { normalize: normalizeMcp });
@@ -143,7 +217,10 @@ export function McpServerDialog({
   // The probe's "save first" answer (an unsaved entry that reads the vault), shown beside the
   // test button until the form changes.
   const [saveFirst, setSaveFirst] = useState(false);
-  /** A test was asked for an entry that cannot be built: every error shows, untouched or not. */
+  /**
+   * Save, or a test, was pressed on an entry that cannot be built: from then on every error shows,
+   * rechecked as the fields change (the kit's Forms pattern checks on submit, not while typing).
+   */
   const [revealAll, setRevealAll] = useState(false);
 
   // http leads (the Add dialog's default), stdio second, legacy sse last.
@@ -158,7 +235,12 @@ export function McpServerDialog({
     sse: S.agent.mcpTransportSse,
   };
   // auto leads (the default); an explicit level below it overrides every tool's readOnlyHint.
-  const permissionOptions: ReadonlyArray<OptionMenuChoice<McpPermissionMode>> = [
+  const permissionOptions: ReadonlyArray<{
+    value: McpPermissionMode;
+    triggerLabel: string;
+    label: string;
+    description: string;
+  }> = [
     {
       value: "auto",
       triggerLabel: S.agent.mcpPermissionAuto,
@@ -178,6 +260,8 @@ export function McpServerDialog({
       description: S.agent.mcpPermissionReadWriteDescription,
     },
   ];
+  const permissionId = useId();
+  const transportId = useId();
 
   const draft = form.draft;
   const built = formToServer(draft);
@@ -186,14 +270,9 @@ export function McpServerDialog({
   // rendered under the name field itself, like every other validation error.
   if (built.ok && takenNames.includes(built.server.name)) errors.name = { code: "duplicate" };
   const valid = Object.keys(errors).length === 0;
-  /** A field's error, shown once the field was edited (an untouched required field has its asterisk). */
-  const errorOf = (field: McpFormField): string | undefined => {
-    const err = errors[field];
-    if (err === undefined) return undefined;
-    const input = FIELD_INPUT[field];
-    const edited = draft[input] !== form.baseline[input];
-    return revealAll || edited || err.code !== "required" ? errorText(err) : undefined;
-  };
+  /** A field's error, once Save or a test was pressed. */
+  const errorOf = (field: McpFormField): string | undefined =>
+    revealAll ? errorText(errors[field], field) : undefined;
 
   const patch = (next: Partial<McpServerFormState>) => {
     form.patch(next);
@@ -211,13 +290,14 @@ export function McpServerDialog({
     const tested = entryToTest(draft, entry ?? undefined);
     if (!tested.ok) {
       setRevealAll(true);
+      focusFirstInvalid();
       return;
     }
     setTesting(true);
     setSaveFirst(false);
     try {
       const res = await api.testAgentMcpServer(projectId, agentId, tested.server, machineId);
-      if (res.ok) toastSuccess(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
+      if (res.ok) toast.success(S.agent.mcpTestOk(res.tools?.length ?? 0, res.latencyMs));
       else if (res.saveFirst === true) setSaveFirst(true);
       // The report carries the server's words masked: a stdio child can print its command
       // line, a URL or an environment value.
@@ -237,12 +317,19 @@ export function McpServerDialog({
   };
 
   const submit = async () => {
-    if (!built.ok || !valid || !form.dirty || busy) return;
+    if (busy) return;
+    // An edited entry that changes nothing has nothing to write.
+    if (entry !== null && !form.dirty) return;
+    if (!built.ok || !valid) {
+      setRevealAll(true);
+      focusFirstInvalid();
+      return;
+    }
     setBusy(true);
     try {
       const refusal = await onSubmit(built.server);
       if (refusal === null) onClose();
-      else setRefused(<FailureText failure={refusal} />);
+      else setRefused(failureWords(refusal));
     } finally {
       setBusy(false);
     }
@@ -254,196 +341,235 @@ export function McpServerDialog({
     draft.transport === "stdio" ? draft.command.trim() !== "" : draft.url.trim() !== "";
 
   return (
-    <Modal
-      open
-      title={entry === null ? S.agent.mcpAdd : S.agent.mcpEditTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!form.dirty || !valid || busy}
-            onClick={() => void submit()}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
+    <Dialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        {draft.plugin !== undefined && (
-          <p className="text-xs text-fg-muted">
-            {S.agent.mcpFromPlugin(pluginTitle(draft.plugin))}
-          </p>
-        )}
-        {/* Transport first, as tab-style switches — the choice decides every field below. A
-            field of the entry, so it saves with it. */}
-        <div className="space-y-1">
-          <Segmented
-            options={transportOptions}
-            value={draft.transport}
-            onChange={(v) => patch({ transport: v })}
-          />
-          <p className="text-xs text-gray-400 dark:text-gray-500">
-            {transportHints[draft.transport]}
-          </p>
-        </div>
-        {/* Entry-level action right under the tabs — the models dialog idiom: a standalone
-            test button, enabled once the target (command / url) is filled in; the result
-            pops as a toast. */}
-        <div className="flex flex-wrap items-center gap-2">
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{entry === null ? S.agent.mcpAdd : S.agent.mcpEditTitle}</DialogTitle>
+          {draft.plugin !== undefined && (
+            <DialogDescription>
+              {S.agent.mcpFromPlugin(pluginTitle(draft.plugin))}
+            </DialogDescription>
+          )}
+        </DialogHeader>
+        <DialogBody>
+          <FieldGroup>
+            {/* Transport first — the choice decides every field below. A field of the entry,
+                so it saves with it. */}
+            <Field>
+              <FieldLabel id={transportId}>{S.agent.mcpTransport}</FieldLabel>
+              <Segmented
+                aria-labelledby={transportId}
+                className="w-full"
+                value={draft.transport}
+                disabled={busy}
+                onValueChange={(v) => {
+                  const next = transportOptions.find((o) => o.value === v);
+                  if (next !== undefined) patch({ transport: next.value });
+                }}
+              >
+                {transportOptions.map((option) => (
+                  <SegmentedItem key={option.value} value={option.value} className="font-mono">
+                    {option.label}
+                  </SegmentedItem>
+                ))}
+              </Segmented>
+              <FieldDescription>{transportHints[draft.transport]}</FieldDescription>
+            </Field>
+            <TextField
+              readOnly={busy}
+              label={S.agent.mcpName}
+              required
+              hint={S.agent.mcpNameHint}
+              error={errorOf("name")}
+              value={draft.name}
+              onChange={(e) => patch({ name: e.target.value })}
+              placeholder="filesystem"
+            />
+            {draft.transport === "stdio" ? (
+              <>
+                <TextField
+                  readOnly={busy}
+                  label={S.agent.mcpCommand}
+                  required
+                  error={errorOf("command")}
+                  value={draft.command}
+                  onChange={(e) => patch({ command: e.target.value })}
+                  placeholder="npx"
+                />
+                <TextField
+                  readOnly={busy}
+                  multiline
+                  label={S.agent.mcpArgs}
+                  optional
+                  hint={S.agent.mcpArgsHint}
+                  rows={3}
+                  value={draft.argsText}
+                  onChange={(e) => patch({ argsText: e.target.value })}
+                  placeholder={"-y\n@modelcontextprotocol/server-filesystem\n."}
+                />
+                <TextField
+                  readOnly={busy}
+                  multiline
+                  label={S.agent.mcpEnv}
+                  optional
+                  hint={S.agent.mcpEnvHint}
+                  error={errorOf("env")}
+                  rows={2}
+                  value={draft.envText}
+                  onChange={(e) => patch({ envText: e.target.value })}
+                  placeholder="API_TOKEN=..."
+                />
+                <TextField
+                  readOnly={busy}
+                  label={S.agent.mcpCwd}
+                  optional
+                  hint={S.agent.mcpCwdHint}
+                  value={draft.cwd}
+                  onChange={(e) => patch({ cwd: e.target.value })}
+                />
+              </>
+            ) : (
+              <>
+                <TextField
+                  readOnly={busy}
+                  label={S.agent.mcpUrl}
+                  required
+                  error={errorOf("url")}
+                  value={draft.url}
+                  onChange={(e) => patch({ url: e.target.value })}
+                  placeholder="https://example.com/mcp"
+                />
+                <TextField
+                  readOnly={busy}
+                  multiline
+                  label={S.agent.mcpHeaders}
+                  optional
+                  hint={S.agent.mcpHeadersHint}
+                  error={errorOf("headers")}
+                  rows={2}
+                  value={draft.headersText}
+                  onChange={(e) => patch({ headersText: e.target.value })}
+                  placeholder="Authorization: Bearer ..."
+                />
+              </>
+            )}
+            <FieldSeparator />
+            <Field>
+              <FieldLabel htmlFor={permissionId}>{S.agent.mcpPermission}</FieldLabel>
+              <Select
+                items={permissionOptions.map((o) => ({ value: o.value, label: o.triggerLabel }))}
+                value={draft.permission}
+                disabled={busy}
+                onValueChange={(v) => {
+                  const next = permissionOptions.find((o) => o.value === v);
+                  if (next !== undefined) patch({ permission: next.value });
+                }}
+              >
+                <SelectTrigger id={permissionId} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {permissionOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      <span className="flex flex-col">
+                        <span>{option.label}</span>
+                        <span className="text-muted-foreground">{option.description}</span>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                {S.agent.mcpPermissionHint}{" "}
+                <a
+                  href={MCP_PERMISSION_DOCS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-3 hover:text-foreground"
+                >
+                  {S.agent.mcpPermissionDocs}
+                </a>
+              </FieldDescription>
+            </Field>
+            <div className="flex flex-col gap-2">
+              <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
+                <TextField
+                  readOnly={busy}
+                  label={S.agent.mcpConnectTimeout}
+                  error={errorOf("connectTimeoutMs")}
+                  value={draft.connectTimeoutMs}
+                  inputMode="numeric"
+                  onChange={(e) => patch({ connectTimeoutMs: e.target.value })}
+                />
+                <TextField
+                  readOnly={busy}
+                  label={S.agent.toolTimeout}
+                  error={errorOf("timeoutMs")}
+                  value={draft.timeoutMs}
+                  inputMode="numeric"
+                  onChange={(e) => patch({ timeoutMs: e.target.value })}
+                />
+                <TextField
+                  readOnly={busy}
+                  label={S.agent.toolMaxOutput}
+                  error={errorOf("maxOutputLength")}
+                  value={draft.maxOutputLength}
+                  inputMode="numeric"
+                  onChange={(e) => patch({ maxOutputLength: e.target.value })}
+                />
+              </div>
+              <FieldDescription>{S.agent.mcpBudgetsHint}</FieldDescription>
+            </div>
+            {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
+                fills nothing in. */}
+            {saveFirst && (
+              <Alert>
+                <KeyRoundIcon aria-hidden />
+                <AlertDescription>{S.agent.mcpTestSaveFirst}</AlertDescription>
+              </Alert>
+            )}
+            {refused && (
+              <Alert variant="destructive">
+                <CircleAlertIcon aria-hidden />
+                <AlertDescription>{refused}</AlertDescription>
+              </Alert>
+            )}
+          </FieldGroup>
+        </DialogBody>
+        <DialogFooter>
+          {/* The entry-level action, live once the target (command / url) is filled in; its
+              result pops as a toast. */}
           <Button
-            size="sm"
+            type="button"
+            variant="outline"
+            className="sm:me-auto"
             disabled={testing || busy || !targetFilled}
             onClick={() => void testConnection()}
           >
+            {testing ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <PlugIcon data-icon="inline-start" aria-hidden />
+            )}
             {testing ? S.agent.mcpTesting : S.agent.mcpTest}
           </Button>
-          {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
-              fills nothing in — a muted line with the key in the attention tone, no red. */}
-          {saveFirst && (
-            <span className={`inline-flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
-              <GlyphIcon
-                d={ICONS.key}
-                size={ICON_SIZE.inlineGlyph}
-                className={`shrink-0 ${toneInk.attention}`}
-              />
-              {S.agent.mcpTestSaveFirst}
-            </span>
-          )}
-        </div>
-        <Input
-          size="sm"
-          label={S.agent.mcpName}
-          required
-          hint={S.agent.mcpNameHint}
-          error={errorOf("name")}
-          value={draft.name}
-          onChange={(e) => patch({ name: e.target.value })}
-          className="font-mono"
-          placeholder="filesystem"
-          autoComplete="off"
-        />
-        {draft.transport === "stdio" ? (
-          <>
-            <Input
-              size="sm"
-              label={S.agent.mcpCommand}
-              required
-              error={errorOf("command")}
-              value={draft.command}
-              onChange={(e) => patch({ command: e.target.value })}
-              className="font-mono"
-              placeholder="npx"
-              autoComplete="off"
-            />
-            <Textarea
-              size="sm"
-              mono
-              label={S.agent.mcpArgs}
-              hint={S.agent.mcpArgsHint}
-              rows={3}
-              value={draft.argsText}
-              onChange={(e) => patch({ argsText: e.target.value })}
-              placeholder={"-y\n@modelcontextprotocol/server-filesystem\n."}
-            />
-            <Textarea
-              size="sm"
-              mono
-              label={S.agent.mcpEnv}
-              hint={S.agent.mcpEnvHint}
-              error={errorOf("env")}
-              rows={2}
-              value={draft.envText}
-              onChange={(e) => patch({ envText: e.target.value })}
-              placeholder="API_TOKEN=..."
-            />
-            <Input
-              size="sm"
-              label={S.agent.mcpCwd}
-              hint={S.agent.mcpCwdHint}
-              value={draft.cwd}
-              onChange={(e) => patch({ cwd: e.target.value })}
-              className="font-mono"
-              autoComplete="off"
-            />
-          </>
-        ) : (
-          <>
-            <Input
-              size="sm"
-              label={S.agent.mcpUrl}
-              required
-              error={errorOf("url")}
-              value={draft.url}
-              onChange={(e) => patch({ url: e.target.value })}
-              className="font-mono"
-              placeholder="https://example.com/mcp"
-              autoComplete="off"
-            />
-            <Textarea
-              size="sm"
-              mono
-              label={S.agent.mcpHeaders}
-              hint={S.agent.mcpHeadersHint}
-              error={errorOf("headers")}
-              rows={2}
-              value={draft.headersText}
-              onChange={(e) => patch({ headersText: e.target.value })}
-              placeholder="Authorization: Bearer ..."
-            />
-          </>
-        )}
-        <div className="space-y-1">
-          <OptionMenu
-            size="sm"
-            fullWidth
-            label={S.agent.mcpPermission}
-            options={permissionOptions}
-            value={draft.permission}
-            onChange={(v) => patch({ permission: v })}
-          />
-          <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpPermissionHint}</p>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <Input
-            size="sm"
-            label={S.agent.mcpConnectTimeout}
-            error={errorOf("connectTimeoutMs")}
-            value={draft.connectTimeoutMs}
-            inputMode="numeric"
-            onChange={(e) => patch({ connectTimeoutMs: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-          <Input
-            size="sm"
-            label={S.agent.toolTimeout}
-            error={errorOf("timeoutMs")}
-            value={draft.timeoutMs}
-            inputMode="numeric"
-            onChange={(e) => patch({ timeoutMs: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-          <Input
-            size="sm"
-            label={S.agent.toolMaxOutput}
-            error={errorOf("maxOutputLength")}
-            value={draft.maxOutputLength}
-            inputMode="numeric"
-            onChange={(e) => patch({ maxOutputLength: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-        </div>
-        <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpBudgetsHint}</p>
-        {refused && <p className="text-xs text-red-600 dark:text-red-400">{refused}</p>}
-      </div>
-    </Modal>
+          <Button type="button" variant="outline" onClick={requestClose}>
+            {S.common.cancel}
+          </Button>
+          {/* Adding is always pressable: pressing it says what is missing. Saving an edit waits
+              for a change. */}
+          <Button disabled={busy || (entry !== null && !form.dirty)} onClick={() => void submit()}>
+            {busy && <Spinner data-icon="inline-start" />}
+            {S.common.save}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

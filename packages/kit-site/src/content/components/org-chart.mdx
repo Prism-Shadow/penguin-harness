@@ -1,0 +1,60 @@
+---
+title: Org Chart
+description: Who reports to whom, as boxes joined by lines, fitted to any width.
+descriptionZh: "谁向谁汇报：用连线相接的方框表示，自动适应宽度。"
+base: base
+component: true
+---
+
+<ComponentPreview name="org-chart-demo" previewClassName="h-auto" />
+
+Each box stands over the middle of its reports. The chart always fits the width it has: a level that doesn’t fit side by side hangs under its box as a list, the deepest level first. The page scrolls down, never sideways, so nothing has to be panned or zoomed.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Item, ItemContent, ItemTitle, OrgChart } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<OrgChart
+  aria-label="Team"
+  nodes={[{ id: "lead", children: [{ id: "design" }, { id: "docs" }] }]}
+>
+  {(person) => (
+    <Item variant="outline" size="xs">
+      <ItemContent>
+        <ItemTitle>{person.id}</ItemTitle>
+      </ItemContent>
+    </Item>
+  )}
+</OrgChart>
+```
+
+Give the nodes the data your box needs: the function receives the whole node. Keep the name and the role in the box, and open the rest from it, for example in a [Popover](/docs/components/popover).
+
+## Several tops
+
+Tops stand beside each other, without lines between them. Use it for people whose manager is gone.
+
+<ComponentPreview name="org-chart-tops" previewClassName="h-auto" />
+
+## Other trees
+
+For folders and other nested lists that open and close, use [Tree](/docs/components/tree). For the agents of a run, use [Subagent Tree](/docs/components/subagent-tree).
+
+## API Reference
+
+### OrgChart
+
+The chart. Renders a `<div>` with nested lists in it, so a screen reader reads the levels. Give it an `aria-label`.
+
+| Prop        | Type                                                 | Default | Description                                               |
+| ----------- | ---------------------------------------------------- | ------- | --------------------------------------------------------- |
+| `nodes`     | `{ id: string; children?: OrgChartNode[] }[]`        | -       | The tops, each with the ones under it.                    |
+| `children`  | `(node) => ReactNode`                                | -       | Draws one box, usually an `Item`. It takes the box’s width. |
+| `className` | `string`                                             | -       | Additional classes to apply to the chart.                 |

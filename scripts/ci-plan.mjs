@@ -114,6 +114,19 @@ const CI_ONLY = new Map([
   ["scripts/test/ci-plan.test.mjs", null],
   ["scripts/test/ci-build.test.mjs", null],
   ["scripts/test/ci-gate.test.mjs", null],
+  ["scripts/test/declarations.test.mjs", null],
+  // style runs it in every run, over every screen and page (ci.yml, "UI rules").
+  ["scripts/check-ui-rules.mjs", null],
+  ["scripts/lib/kit-use.mjs", null],
+  ["scripts/lib/ui-limits.mjs", null],
+  ["scripts/test/ui-limits.test.mjs", null],
+  // Prints what that check counts; people run it.
+  ["scripts/scan-kit-use.mjs", null],
+  ["scripts/test/table-runs.test.mjs", null],
+  ["scripts/test/plugin-packs.test.mjs", null],
+  // style runs it in every run too (ci.yml, "Plugin lists").
+  ["scripts/check-plugin-lists.mjs", null],
+  ["scripts/test/check-plugin-lists.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
   ["scripts/release-npm.sh", "packaging"],
   // node-pty's portable Linux bindings: built (linux-pty.yml), staged and checked by npm
@@ -153,13 +166,16 @@ export function planCI({
   full = false,
   event = "push",
   platforms = "",
+  // The tests ask for a hundred plans of one workspace and keep pnpm's answers.
+  pnpm = (args, cwd) =>
+    execFileSync("pnpm", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
 } = {}) {
   const crossOS = crossOSRequested({ event, platforms });
   cwd = realpathSync(cwd);
   const run = (bin, args) =>
     execFileSync(bin, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const list = (filters = []) =>
-    JSON.parse(run("pnpm", [...filters, "list", "--recursive", "--depth", "-1", "--json"]));
+    JSON.parse(pnpm([...filters, "list", "--recursive", "--depth", "-1", "--json"], cwd));
   const projects = list().filter((project) => resolve(project.path) !== resolve(cwd));
   for (const project of projects) {
     project.dir = relative(cwd, project.path).replaceAll("\\", "/");

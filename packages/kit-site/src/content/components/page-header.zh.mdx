@@ -1,0 +1,179 @@
+---
+title: Page Header
+description: A page's title, description and actions.
+descriptionZh: "页面的标题、说明和操作。"
+base: base
+component: true
+---
+
+{/* en: sha256:65be820c8846 */}
+
+<ComponentPreview name="page-header-demo" />
+
+标题渲染为页面的 `h1`。窄屏上，操作会换行到标题下方。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Button,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PageHeader>
+  <PageHeaderContent>
+    <PageHeaderTitle>Agents</PageHeaderTitle>
+    <PageHeaderDescription>3 agents</PageHeaderDescription>
+  </PageHeaderContent>
+  <PageHeaderActions>
+    <Button>New agent</Button>
+  </PageHeaderActions>
+</PageHeader>
+```
+
+## 结构 \{#composition\}
+
+```text
+PageFrame
+├── PageHeader
+│   ├── PageHeaderMedia
+│   ├── PageHeaderContent
+│   │   ├── PageHeaderTitle
+│   │   └── PageHeaderDescription
+│   └── PageHeaderActions
+│       ├── PageHeaderSecondary
+│       └── PageHeaderMore
+└── PageFrameBleed
+```
+
+`PageFrame` 是顶层页面的外框：页面的滚动容器，里面是一个居中的栏。先放 `PageHeader`，再放页面的各个区块。放在外框里的页面宽度和内边距都相同，滚动条的位置始终预留（窗口宽度达到 48rem 时两侧都预留），所以切换页面时标题的位置不变。
+
+所有操作都放得下时，它们排在标题旁边。放不下时移到标题下方，搜索框单独占一行。仍然放不下的 `PageHeaderSecondary` 操作才收进“…”菜单。
+
+这里不用设置宽度。头部会测量各个操作，文字或字号变化后再测一次。
+
+`PageHeaderMore` 里的操作始终在这个菜单里。菜单里有内容时才会显示，所以每个操作只写一次，页面不用自己做更多菜单。
+
+## 示例 \{#examples\}
+
+### 实体 \{#entity\}
+
+介绍单个事物（比如一个 Agent 或插件）的页面，把它的图标放在 `PageHeaderMedia` 里，版本号这类信息放在标题里。
+
+<ComponentPreview name="page-header-entity" />
+
+### 返回链接与标签页 \{#back-link-and-tabs\}
+
+返回链接放在头部上方，`variant="line"` 的 [Tabs](/docs/components/tabs) 放在头部下方。
+
+<ComponentPreview name="page-header-back" />
+
+### 小尺寸 \{#small\}
+
+在对话框、卡片或面板里用 `size="sm"`，并给标题加上 `render={<h2 />}`。
+
+`size="md"` 的标题和页面标题一样大，并且留在原处，放在 `PageBar` 里也是这样。旁边列表里打开的那一项，或者一个大对话框讲的那件事，用它做头部。
+
+<ComponentPreview name="page-header-size" />
+
+### 横向滚动区 \{#sideways-scroller\}
+
+不换行的列看板、周视图或一排标签，放进 `PageFrameBleed`。它越过页边距一直延伸到外框边缘，不会在页边距的位置被切断：静止时内容和页面其他部分一样从页边距开始，超出边缘的部分渐隐，滚到底时最后一项停在离边缘一个页边距的位置。
+
+<ComponentPreview name="page-frame-bleed" frame="window" />
+
+### 放进顶栏 \{#in-a-top-bar\}
+
+如果应用外壳的顶部始终只有一行，就把页面包在 `PageBar` 里。页面的 `PageHeader` 不论写在哪里，都会画在这条顶栏上：标题和操作排在一行，高度是面板头部的高度。
+
+标题至少保留 10rem，本身更短时保留它自己的宽度；再窄就以省略号结尾，悬停时显示全文。放不下的操作收进“…”菜单：先是 `PageHeaderSecondary` 里的，然后是其余操作，从最后一个往前收，再是搜索框，实心按钮最后收。
+
+描述留在页面里，作为第一行。没有 `PageHeader` 的页面，顶栏是空的，所以每个页面的内容都从同一高度开始。
+
+<ComponentPreview name="page-bar" frame="window" />
+
+## API 参考 \{#api-reference\}
+
+### PageBar
+
+| 属性 | 类型 | 默认值 |
+| ---------- | --------- | ------- |
+| `disabled` | `boolean` | `false` |
+| `windowDrag` | `boolean` | `false` |
+
+`disabled` 不画顶栏，页头留在页面里，用于手机。切换时页面不会重新挂载。
+
+当顶栏就是桌面窗口最上面的一行时，`windowDrag` 让它可以拖动窗口。上面的按钮、链接和输入框仍可点击。
+
+接受 `div` 的属性。
+
+### PageFrame
+
+| 属性 | 类型 | 默认值 |
+| ------------------ | --------------------- | ----------- |
+| `width`            | `"default" \| "full"` | `"default"` |
+| `contentClassName` | `string`              | -           |
+
+`width="full"` 去掉栏的最大宽度，用于画布或宽表格。`className` 加在滚动容器上，`contentClassName` 加在栏上，比如用来改间距。
+
+### PageFrameBleed
+
+直接放在 `PageFrame` 栏里的横向滚动区：越过页边距再用内边距补回，超出边缘的部分在 1.5rem 内渐隐。内容溢出时它可以用 Tab 聚焦、用方向键滚动，所以要给它一个 `aria-label`。`className` 加在滚动容器上，比如在占满外框的页面里设它的高度。
+
+接受 `div` 的属性。
+
+### PageHeader
+
+| 属性 | 类型 | 默认值 |
+| ------ | ------------------- | ----------- |
+| `size` | `"default" \| "md" \| "sm"` | `"default"` |
+
+接受 `header` 的属性。
+
+### PageHeaderMedia
+
+页面所讲事物的 [Avatar](/docs/components/avatar)、标志或图标。
+
+### PageHeaderContent
+
+容纳标题和描述。只有标题时，它只要标题本身的宽度，所以操作能留在短标题旁边。带描述时它至少保留 15rem；空间不够时，操作会换行到它下方。
+
+### PageHeaderTitle
+
+| 属性 | 类型 | 默认值 |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<h1 />` |
+
+徽标、版本号或帮助[弹出层 Popover](/docs/components/popover) 的触发按钮放在它里面、文字之后。
+
+### PageHeaderDescription
+
+标题下方的一行，比如状态或 id。它渲染为 `<p>`；加载时用 `render={<div />}`，把 `Skeleton` 放进去占位。
+
+| 属性 | 类型 | 默认值 |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<p />` |
+
+### PageHeaderActions
+
+页面的控件。其中的 `Input`、`InputGroup` 或 `SearchInput` 与其他操作同行时宽 12rem 到 14rem，放不下时单独占满一行。其他需要这样伸展的子元素加上 `data-grow`；除此之外的操作都保持自身宽度。
+
+每个操作是一个子元素。图标按钮的 `aria-label` 就是它在“…”菜单里的名称。
+
+### PageHeaderSecondary
+
+比其他操作先收进“…”菜单的操作。
+
+### PageHeaderMore
+
+始终在“…”菜单里的操作：不常用的，以及会重置内容的。写法和标题旁的 [Button](/docs/components/button) 一样，在菜单里显示成一行。

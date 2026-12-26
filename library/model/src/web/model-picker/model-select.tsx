@@ -1,17 +1,23 @@
 /**
- * The model picker bound to the Project's model catalog: the UI package's `ModelSelect` draws the
- * trigger (provider logo + name), as the composer's toolbar pill or a dialog's form field, and
- * either opens the model-picker dialog (model-picker-modal.tsx), which the in-session `/model`
- * switch opens too. The chat composer, the Project settings' new-chat defaults, the schedule
- * form and the organization dialogs all pick a model through it. The composer's other switch
- * picker, the `/agent` handoff, is the UI package's PickerList.
+ * The model picker bound to the Project's model catalog: a trigger (the kit's ModelSelectorTrigger)
+ * that shows the chosen model (its maker's mark and its name) and the picker's popup
+ * (model-picker-modal.tsx, which the in-session `/model` switch opens as a dialog). The chat
+ * composer, the Project settings' new-chat defaults, the schedule form, the default-models
+ * dialog and the organization dialogs all pick a model through it.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
-import { ModelSelect } from "@prismshadow/penguin-ui";
+import {
+  ModelSelectorName,
+  ModelSelectorTrigger,
+  PromptInputDetailsHint,
+  Tooltip,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S, sameModelRef, visibleChatModels } from "@prismshadow/penguin-web/internal";
-import { modelLabel } from "./model-picker-logic";
-import { ModelPickerModal } from "./model-picker-modal";
+import { ModelMark } from "../brand-mark";
+import { modelLabel, splitFamily } from "./model-picker-logic";
+import { ModelPickerPopup } from "./model-picker-modal";
 
 // Re-exported for the pages that label models (the models page, the Project and company
 // dialogs); it lives beside the picker's pure logic so the dialog can share it without an
@@ -19,20 +25,55 @@ import { ModelPickerModal } from "./model-picker-modal";
 export { modelLabel };
 
 /**
- * Model selector: the trigger shows the provider logo + name and opens the model-picker dialog
- * (search, provider-group rail, key-configured-first listing, Free badge — documented there). A
- * pick closes the dialog and reports `{ provider, modelId }` through `onChange`.
+ * Model selector: the trigger names the chosen model and opens the picker (documented in
+ * model-picker-panel.tsx). A pick closes it and reports `{ provider, modelId }` through `onChange`.
  *
- * Two trigger variants, one dialog:
- * - "pill" (default): the composer's compact toolbar button — collapses to the logo alone
- *   under the card's own `@container` query;
- * - "form": the shared form trigger (full-width, Input/Select-styled), used by every dialog
- *   host. The picker opened from inside a dialog stacks above it as a second Modal, and Escape
- *   closes only the picker.
+ * Three trigger variants, one list:
+ * - "pill" (default): the composer's toolbar trigger (the kit's ghost one), opening upward;
+ * - "plain": the conversation composer's quiet label in the row under its box (`ModelWords`) — the
+ *   model's mark, its name and `suffix` (its thinking level, muted), no chevron — whose
+ *   popup may end in `foot` (the level's own control), so one popup holds both;
+ * - "form": a form field (the kit's outline trigger, full width), opening downward. A form may be
+ *   half filled in, so the picker offers no way out of it but where it has nothing to choose.
+ *   Opened from inside a dialog, Escape closes the picker alone.
  *
- * An optional assignment shows its emptyLabel without a provider logo. A host can supply
- * onClear to let the user remove the assignment from the same picker.
+ * The trigger's name is what it shows, then `title` ("Choose model", a row's name), so a voice
+ * user can say the name they see. An optional assignment shows its emptyLabel without a mark. A
+ * host can supply onClear to let the user remove the assignment from the same list.
  */
+/**
+ * How the reply is made, in the row under the message box (the kit's `PromptInputDetails`): the
+ * model's mark, its name and its thinking level, muted. As the row narrows the level goes, then
+ * the family before the name, then the name is cut short; at the last the mark stands alone.
+ */
+export function ModelWords({
+  provider,
+  modelId,
+  label,
+  level,
+}: {
+  provider: string;
+  modelId: string;
+  label: string;
+  level?: string;
+}) {
+  const [family, name] = splitFamily(label);
+  return (
+    <>
+      <ModelMark ink provider={provider} modelId={modelId} name={label} />
+      <span data-leave="7" className="min-w-0 truncate">
+        {family !== "" && <span data-leave="5">{family}</span>}
+        {name}
+      </span>
+      {level !== undefined && (
+        <span data-leave="4" className="text-muted-foreground">
+          {level}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function ModelCatalogSelect({
   models,
   value,
@@ -41,11 +82,15 @@ export function ModelCatalogSelect({
   disabled,
   variant = "pill",
   emptyLabel,
+  emptyModel,
   title = S.chat.chooseModel,
   purpose = "chat",
   onClear,
   clearLabel,
   onOpenModels,
+  suffix,
+  foot,
+  held,
 }: {
   models: ModelInfo[];
   /** Currently selected (provider, modelId) pair; null = not yet chosen. */
@@ -53,17 +98,25 @@ export function ModelCatalogSelect({
   defaultModel?: ModelRefDto;
   onChange: (ref: ModelRefDto) => void;
   disabled: boolean;
-  /** Trigger style: the composer's toolbar pill (default), or a dialog form control. */
-  variant?: "pill" | "form";
+  /** Trigger style: the composer's toolbar pill (default), its plain label, or a dialog form control. */
+  variant?: "pill" | "plain" | "form";
+  /** "plain": what follows the name on the label, muted (the thinking level), and in its name. */
+  suffix?: string;
+  /** "plain": a control at the popup's foot (the thinking level's), given the popup's close. */
+  foot?: (close: () => void) => ReactNode;
+  /** Why no other model can be chosen now: the picker opens and says so, with its models off. */
+  held?: string;
   /** What the trigger reads while nothing is picked, where "nothing" is itself a choice. */
   emptyLabel?: string;
+  /** The model `emptyLabel` names (the default it follows): its mark stands before the words. */
+  emptyModel?: ModelInfo;
   title?: string;
   /** Tool callers supply the candidates for one specific operation. */
   purpose?: "chat" | "tool";
   onClear?: () => void;
   /** The clear action's words (the picker's own when absent). */
   clearLabel?: string;
-  /** Opens the Models page when the no-key overlay button is pressed. */
+  /** Opens the Models page from the empty state, where it is not the app's navigation that does. */
   onOpenModels?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -79,44 +132,97 @@ export function ModelCatalogSelect({
   const current = models.find((m) => sameModelRef(m, value));
   const unset = value === null && emptyLabel !== undefined;
   // Display rule matches the model page's card: display name, or falls back to the upstream id
-  // (grouping is already conveyed by the provider logo).
+  // (the mark says whose it is).
   const label = current ? modelLabel(current) : (value?.modelId ?? emptyLabel ?? "…");
+  const provider = current?.provider ?? value?.provider ?? "custom";
+  const form = variant === "form";
+  const plain = variant === "plain";
+  const words = suffix ? `${label} ${suffix}` : label;
+  const trigger = (
+    <ModelSelectorTrigger
+      variant={form ? "outline" : "ghost"}
+      size={form ? "default" : "sm"}
+      disabled={disabled || !canOpen}
+      aria-label={`${words}, ${title}`}
+      // The sheet of a narrow window is not the popover the trigger speaks for.
+      aria-expanded={open}
+      caret={!plain}
+      {...(plain ? { "data-shorten": "6" } : {})}
+      // A form field takes its row's width; the kit's outline trigger draws it as the select
+      // beside it (regular weight, ink value, the select's chevron and inset).
+      className={form ? "w-full justify-start" : plain ? "ms-auto max-w-96" : undefined}
+    >
+      {plain && !unset ? (
+        <ModelWords
+          provider={provider}
+          modelId={value?.modelId ?? ""}
+          label={label}
+          {...(suffix !== undefined ? { level: suffix } : {})}
+        />
+      ) : (
+        <>
+          {unset ? (
+            emptyModel && (
+              <ModelMark
+                ink
+                provider={emptyModel.provider}
+                modelId={emptyModel.modelId}
+                name={modelLabel(emptyModel)}
+              />
+            )
+          ) : (
+            <ModelMark ink provider={provider} modelId={value?.modelId ?? ""} name={label} />
+          )}
+          <ModelSelectorName className={unset ? "text-muted-foreground" : undefined}>
+            {label}
+          </ModelSelectorName>
+        </>
+      )}
+    </ModelSelectorTrigger>
+  );
+  const close = () => setOpen(false);
   return (
-    <>
-      <ModelSelect
-        label={label}
-        provider={unset ? null : (current?.provider ?? value?.provider ?? "custom")}
-        muted={unset}
-        ariaLabel={title}
-        tooltip={`${title} · ${label}`}
-        disabled={disabled || !canOpen}
-        variant={variant}
-        expanded={open}
-        onClick={() => setOpen(true)}
-      />
-      <ModelPickerModal
-        open={open}
-        onClose={() => setOpen(false)}
-        title={title}
-        purpose={purpose}
-        {...(onClear
-          ? {
-              onClear: () => {
-                onClear();
-                setOpen(false);
-              },
-              ...(clearLabel !== undefined ? { clearLabel } : {}),
-            }
-          : {})}
-        models={models}
-        value={value}
-        {...(defaultModel !== undefined ? { defaultModel } : {})}
-        {...(onOpenModels !== undefined ? { onOpenModels } : {})}
-        onPick={(m) => {
-          onChange({ provider: m.provider, modelId: m.modelId });
-          setOpen(false);
-        }}
-      />
-    </>
+    <ModelPickerPopup
+      open={open}
+      onOpenChange={setOpen}
+      title={title}
+      models={models}
+      purpose={purpose}
+      value={value}
+      side={form ? "bottom" : "top"}
+      // The plain label sits at the toolbar's end: its popup opens over it, from that edge.
+      align={plain ? "end" : "start"}
+      foot={plain ? foot?.(close) : undefined}
+      stay={form}
+      onPick={(m) => {
+        close();
+        onChange({ provider: m.provider, modelId: m.modelId });
+      }}
+      {...(defaultModel !== undefined ? { defaultModel } : {})}
+      {...(onOpenModels !== undefined ? { onOpenModels } : {})}
+      {...(held !== undefined ? { held } : {})}
+      {...(clearLabel !== undefined ? { clearLabel } : {})}
+      {...(onClear
+        ? {
+            onClear: () => {
+              close();
+              onClear();
+            },
+          }
+        : {})}
+      trigger={
+        plain ? (
+          <Tooltip>
+            <TooltipTrigger render={trigger} />
+            <PromptInputDetailsHint>
+              <span className="wrap-anywhere">{words}</span>
+              <span className="shrink-0 text-background/70">{title}</span>
+            </PromptInputDetailsHint>
+          </Tooltip>
+        ) : (
+          trigger
+        )
+      }
+    />
   );
 }

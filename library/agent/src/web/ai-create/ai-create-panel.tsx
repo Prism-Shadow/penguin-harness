@@ -5,23 +5,48 @@
  * expert can take it elsewhere. Controlled and embeddable: AiCreateModal wraps it in a dialog, a
  * page may inline it. It sends nothing itself.
  */
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { CopyButton, HelpFold, Select, Textarea } from "@prismshadow/penguin-ui";
 import {
-  S,
-  agentDisplayName,
-  isConversationAgent,
-  toneInk,
-} from "@prismshadow/penguin-web/internal";
+  AppIcon,
+  CodeBlock,
+  CodeBlockContent,
+  CopyButton,
+  FieldError,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { S, agentDisplayName, isConversationAgent } from "@prismshadow/penguin-web/internal";
 import { composeAiPrompt } from "./ai-create-prompt";
 
 export interface AiExample {
+  /** Names it among its surface's examples. */
   key: string;
   label: string;
   /** One muted line under the label. */
   description?: string;
+  /**
+   * What it wears: a drawing of the app icon set by its name, or the icon of the thing it is about
+   * (a plugin, a model service). The set's `idea/<key>` when omitted.
+   */
+  icon?: string | ReactElement;
   /** Replaces the draft when the example is clicked. */
   prompt: string;
 }
@@ -30,12 +55,15 @@ export interface AiCreatePanelProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
-  /** Rendered above everything else — a HelpFold or a short lead. */
+  /** Rendered above everything else — a fold or a short lead. */
   intro?: ReactNode;
   examples: AiExample[];
   /** The surface's fixed instruction tail, joined after the draft (composeAiPrompt) and previewed in the fold. */
   tail?: string;
-  agents: readonly AgentSummary[];
+  /** Null until they are read: the panel says who does the work, or that nobody can, once it knows. */
+  agents: readonly AgentSummary[] | null;
+  /** Said in that line's place when they could not be read. */
+  agentsFailed?: ReactNode;
   agentId: string | null;
   onAgentChange?: (agentId: string) => void;
   /** Offer a picker beside the "done by" line instead of a fixed agent; needs onAgentChange. */
@@ -46,6 +74,8 @@ export interface AiCreatePanelProps {
    */
   byLine?: string | null;
   disabled?: boolean;
+  /** What is wrong with the draft, said under the prompt box (the box marks itself invalid). */
+  error?: ReactNode;
 }
 
 /** Minimum height of the prompt box, in rows; it grows with its content beyond that. */
@@ -58,25 +88,31 @@ const MIN_ROWS = 6;
  */
 export function PromptFold({ text }: { text: string }) {
   return (
-    <HelpFold title={S.aiCreate.fullPrompt} flush>
-      <div className="relative">
-        <pre className="max-h-48 overflow-auto rounded-md border border-gray-200 bg-gray-50 p-2 pr-8 font-sans text-xs leading-relaxed whitespace-pre-wrap text-gray-700 dark:border-gray-800 dark:bg-gray-950 dark:text-gray-300">
-          {text}
-        </pre>
-        <div className="absolute top-1.5 right-1.5">
-          <CopyButton text={text} label={S.aiCreate.copyPrompt} />
-        </div>
-      </div>
-    </HelpFold>
+    <Fold>
+      <FoldTrigger size="xs">{S.aiCreate.fullPrompt}</FoldTrigger>
+      <FoldContent keepMounted className="relative pt-1">
+        <CodeBlock size="sm">
+          <CodeBlockContent prose className="max-h-48 pe-9">
+            {text}
+          </CodeBlockContent>
+        </CodeBlock>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <CopyButton
+                value={text}
+                aria-label={S.aiCreate.copyPrompt}
+                size="icon-xs"
+                className="absolute end-1.5 top-2.5"
+              />
+            }
+          />
+          <TooltipContent>{S.aiCreate.copyPrompt}</TooltipContent>
+        </Tooltip>
+      </FoldContent>
+    </Fold>
   );
 }
-
-const exampleClass =
-  "min-w-0 rounded-md border px-2.5 py-1.5 text-left transition-colors duration-150 " +
-  "disabled:cursor-not-allowed disabled:opacity-60";
-const exampleIdleClass =
-  "border-gray-200 hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-gray-800/70";
-const exampleSelectedClass = "border-gray-900 bg-gray-50 dark:border-gray-200 dark:bg-gray-800";
 
 export function AiCreatePanel({
   value,
@@ -85,13 +121,16 @@ export function AiCreatePanel({
   intro,
   examples,
   tail,
-  agents,
+  agents: listed,
+  agentsFailed,
   agentId,
   onAgentChange,
   allowAgentChoice,
   byLine,
   disabled,
+  error,
 }: AiCreatePanelProps) {
+  const agents = listed ?? [];
   const agent = agents.find((a) => a.agentId === agentId) ?? null;
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // The height follows the rendered value — a seeded draft on mount, typing, an example click —
@@ -108,48 +147,62 @@ export function AiCreatePanel({
 
   return (
     <div className="space-y-3">
-      {intro !== undefined && (
-        <div className="text-xs text-gray-500 dark:text-gray-400">{intro}</div>
-      )}
+      {intro !== undefined && <div className="text-sm text-muted-foreground">{intro}</div>}
 
-      <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-        {byLine !== undefined ? (
-          byLine !== null && <span>{byLine}</span>
-        ) : agent !== null ? (
-          <span>{S.aiCreate.byAgent(agentDisplayName(agent))}</span>
-        ) : agents.length === 0 ? (
-          <span className={toneInk.attention}>{S.aiCreate.noAgent}</span>
-        ) : null}
-        {picker && (
-          <div className="ml-auto w-44">
-            <Select
-              size="sm"
-              aria-label={S.aiCreate.chooseAgent}
-              value={agentId ?? ""}
-              disabled={disabled}
-              onChange={(e) => onAgentChange(e.target.value)}
-            >
-              {agents.filter(isConversationAgent).map((a) => (
-                <option key={a.agentId} value={a.agentId}>
-                  {agentDisplayName(a)}
-                </option>
-              ))}
-            </Select>
-          </div>
-        )}
-      </div>
+      {agentsFailed ? (
+        agentsFailed
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          {byLine !== undefined ? (
+            byLine !== null && <span>{byLine}</span>
+          ) : agent !== null ? (
+            <span>{S.aiCreate.byAgent(agentDisplayName(agent))}</span>
+          ) : listed?.length === 0 ? (
+            <span className="text-foreground">{S.aiCreate.noAgent}</span>
+          ) : listed === null ? (
+            // The line's place, so that nothing moves when it comes.
+            <span aria-hidden>{"\u00a0"}</span>
+          ) : null}
+          {picker && (
+            <div className="ms-auto w-44">
+              <Select
+                items={agents
+                  .filter(isConversationAgent)
+                  .map((a) => ({ value: a.agentId, label: agentDisplayName(a) }))}
+                value={agentId ?? ""}
+                disabled={disabled}
+                onValueChange={(next) => {
+                  if (next) onAgentChange(next);
+                }}
+              >
+                <SelectTrigger size="sm" className="w-full" aria-label={S.aiCreate.chooseAgent}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {agents.filter(isConversationAgent).map((a) => (
+                    <SelectItem key={a.agentId} value={a.agentId}>
+                      {agentDisplayName(a)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+      )}
 
       <Textarea
         ref={textareaRef}
         rows={MIN_ROWS}
-        size="sm"
         value={value}
         placeholder={placeholder ?? S.aiCreate.placeholder}
         aria-label={S.aiCreate.promptLabel}
+        aria-invalid={error ? true : undefined}
         disabled={disabled}
-        className="max-h-[40vh] resize-none"
+        className="max-h-80 resize-none"
         onChange={(e) => onChange(e.target.value)}
       />
+      <FieldError>{error}</FieldError>
 
       <AiExamples examples={examples} value={value} onChange={onChange} disabled={disabled} />
 
@@ -168,31 +221,46 @@ export function AiExamples({
   if (examples.length === 0) return null;
   return (
     <div>
-      <div className="mb-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-        {S.aiCreate.examplesTitle}
-      </div>
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+      <div className="mb-1.5 text-sm font-medium">{S.aiCreate.examplesTitle}</div>
+      {/* Two columns from the dialog's width; an odd last card takes the whole row, so none is
+          left alone beside a gap. */}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {examples.map((ex) => {
           // Selected while the draft still IS the example; the first edit unselects it.
           const selected = value === ex.prompt;
           return (
-            <button
+            <Item
               key={ex.key}
-              type="button"
-              aria-pressed={selected}
-              disabled={disabled}
-              onClick={() => onChange(ex.prompt)}
-              className={`${exampleClass} ${selected ? exampleSelectedClass : exampleIdleClass}`}
-            >
-              <div className="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
-                {ex.label}
-              </div>
-              {ex.description !== undefined && (
-                <div className="truncate text-xs text-gray-500 dark:text-gray-400">
-                  {ex.description}
-                </div>
+              variant="outline"
+              size="xs"
+              selected={selected}
+              className={cn(
+                "min-w-0 flex-nowrap text-start disabled:pointer-events-none disabled:opacity-50 sm:odd:last:col-span-2",
+                selected && "border-foreground",
               )}
-            </button>
+              render={
+                <button
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={disabled}
+                  onClick={() => onChange(ex.prompt)}
+                />
+              }
+            >
+              <ItemMedia className="self-center">
+                {typeof ex.icon === "object" ? (
+                  ex.icon
+                ) : (
+                  <AppIcon app={ex.icon ?? `idea/${ex.key}`} size={32} />
+                )}
+              </ItemMedia>
+              <ItemContent className="min-w-0 gap-0">
+                <ItemTitle className="block truncate">{ex.label}</ItemTitle>
+                {ex.description !== undefined && (
+                  <ItemDescription className="line-clamp-2">{ex.description}</ItemDescription>
+                )}
+              </ItemContent>
+            </Item>
           );
         })}
       </div>

@@ -1,0 +1,32 @@
+/**
+ * How the old library's parts look, for a plugin from elsewhere that still draws with
+ * `@prismshadow/penguin-ui`. No screen of the app uses these rules: the sheet is a file of its own,
+ * in the page only while such a plugin runs (styles.ts).
+ *
+ * It stands before the app's sheet in the page, so for a name both set the app's own rule wins. That
+ * makes it the first to name the layers, in the order of styles.css.
+ *
+ * Tailwind doesn't run over it (it asks for no utilities), so its `@theme` and `@custom-variant` say
+ * nothing here. The utilities these parts are written with are in older-utilities.css.
+ */
+@layer properties, theme, base, components, utilities, older-utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
+@import "@prismshadow/penguin-ui/theme.css";
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
+@import "@prismshadow/penguin-ui/themes/modern/recipes.css" layer(ui-base);
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
+@import "@prismshadow/penguin-ui/themes/geek/recipes.css" layer(ui-theme);
+/* ui-allow hand-before: only for plugins built with the old library, which goes when they do */
+@import "@prismshadow/penguin-ui/themes/doodle/recipes.css" layer(ui-theme);
+
+/* The sheets the library's modules import for themselves, which the app's build leaves out of its own
+   (olderSheetsStayHere in vite.config.ts). Without a layer, as each module has them. */
+@import "../../../ui/src/components/content/prose/prose.css";
+@import "../../../ui/src/components/content/a2ui/a2ui.css";
+@import "../../../ui/src/components/charts/cartesian/line-chart.css";
+@import "../../../ui/src/components/content/a2ui/a2ui-motion.css";
+@import "../../../ui/src/components/content/prose/markdown-table.css";
+@import "../../../ui/src/components/chat/channel-bubble/channel-bubble.css";
+@import "../../../ui/src/components/files/file-tree/file-tree.css";
+@import "../../../ui/src/components/content/find/find.css";
+@import "../../../ui/src/components/files/tree-pane/tree-pane.css";

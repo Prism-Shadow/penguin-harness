@@ -9,8 +9,8 @@ import { provisionAndLogin } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
-const paletteInput = (page) => page.getByPlaceholder("输入以筛选命令…");
-const panel = (page) => page.locator("[data-crash-notice]");
+const paletteInput = (page) => page.getByRole("combobox", { name: "搜索与命令" });
+const panel = (page) => page.getByRole("alert").filter({ hasText: "这个页面没能显示" });
 
 async function fixture(page) {
   await provisionAndLogin(page.request, `rescue_wb_${Date.now().toString(36)}`, "password123");
@@ -52,7 +52,7 @@ async function fixture(page) {
   });
   for (const address of [path, detail])
     socket.answer("GET", address, { status: 200, body: { workbenches: [workbench] } });
-  socket.answer("GET", `/api/projects/${project}/app-center`, {
+  socket.answer("GET", new RegExp(`^/api/projects/${project}/app-center(\\?opening)?$`), {
     status: 200,
     body: {
       layout: null,
@@ -86,10 +86,14 @@ async function openPalette(page) {
   for (const action of [
     "退出全屏（回到应用窗口）",
     "Harness 历史",
-    "进入安全模式（不加载服务端贡献）",
+    // What it does follows its name in the row.
+    "进入安全模式",
   ]) {
-    await expect(page.getByRole("option", { name: action, exact: true })).toBeVisible();
+    // By typing: beside the app's own commands the list without a word shows only the first few.
+    await paletteInput(page).fill(action);
+    await expect(page.getByRole("option").filter({ hasText: action })).toBeVisible();
   }
+  await paletteInput(page).fill("");
 }
 
 for (const entry of ["direct", "window"]) {

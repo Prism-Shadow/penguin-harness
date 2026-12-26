@@ -15,7 +15,7 @@
  * `file → specifier` pair.
  */
 import { describe, expect, it } from "vitest";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, globSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -161,7 +161,20 @@ for (const [name, root] of EXTERNAL_ROOTS) {
   }
 }
 
+/** The suites under `dir`, and those of them that vitest.config.ts would never run. */
+const testFiles = (dir: string) => sourceFiles(dir).filter((f) => /\.test\.tsx?$/.test(f));
+const WEB = dirname(SRC);
+const FOUND = new Set(globSync(config.test!.include!, { cwd: WEB }).map((f) => resolve(WEB, f)));
+const unfound = (tests: string[]) =>
+  tests.filter((f) => !FOUND.has(f)).map((f) => relative(WEB, f));
+
 describe("web modules", () => {
+  it("vitest.config.ts runs every suite of the app", () => {
+    // The Base UI patches have a config of their own (vitest.patches.config.ts).
+    const tests = testFiles(TESTS).filter((f) => !f.includes(`${sep}base-ui-patches${sep}`));
+    expect(unfound(tests)).toEqual([]);
+  });
+
   for (const m of WEB_MODULES) {
     const dir = m.externalRoot === undefined ? `features/${m.name}/` : `external/${m.name}/`;
     const entry = `${dir}index`;
@@ -172,14 +185,9 @@ describe("web modules", () => {
     it(`the ${m.name} module has an entry, a kernel module and discoverable unit tests`, () => {
       expect(existsSync(join(rootDir, "index.ts")), `${entry}.ts`).toBe(true);
       expect(existsSync(join(rootDir, "module.ts")), `${dir}module.ts`).toBe(true);
-      expect(existsSync(join(rootDir, "test")), `${dir}test/`).toBe(true);
-      expect(config.test?.include).toContain("src/features/*/test/**/*.test.ts");
-      if (m.externalRoot !== undefined) {
-        expect(
-          config.test?.include?.some((pattern) => pattern.includes(m.externalRoot!)),
-          `vitest.config.ts includes ${m.externalRoot}/test/`,
-        ).toBe(true);
-      }
+      const tests = testFiles(join(rootDir, "test"));
+      expect(tests, `${dir}test/`).not.toEqual([]);
+      expect(unfound(tests), "vitest.config.ts includes them").toEqual([]);
     });
 
     it(`the app dictionaries provide the ${m.name} module's copy in both languages`, () => {

@@ -46,7 +46,7 @@ export async function listInOwnTable(
   // the file uses, so a file from another reader cannot drift from what this one accepts.
   let parsed: unknown;
   try {
-    parsed = parseProjectConfigToml(text);
+    parsed = parseProjectConfigToml(text, file);
   } catch (err) {
     throw new UnparseableConfig(err instanceof Error ? err.message : String(err));
   }

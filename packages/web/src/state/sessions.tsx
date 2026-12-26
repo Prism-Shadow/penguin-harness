@@ -8,15 +8,25 @@
  * program opened that nobody kept, live on the archive page instead) — plus per-category
  * totals. Pages run per (Agent, Workspace group, source): each fetches SIDEBAR_PAGE_SIZE
  * sessions (requesting one extra to detect "has more" — see splitPage); `loadMoreFor` fetches a
- * stream's first page when unloaded and the next page otherwise. A reload resets each
- * **loaded** stream back to its first page (a group's rows must not blank on an
- * event-triggered refresh).
+ * stream's first page when unloaded and the next page otherwise, `loadGroups` does so for many
+ * folders in one request, and `loadRestFor` reads a stream to its end, for a list opened whole. A
+ * reload resets each **loaded** stream back to its first page (a group's rows must not blank on an
+ * event-triggered refresh), and one read to its end is read to its end again.
+ *
+ * **Search**: `searchFor` asks every server for the conversations a query matches and holds the
+ * ones whose titles match, so the search covers what no page has loaded. A held row sits below
+ * its lists' watermarks, so no list shows it; it stays through reloads until `endSearch`.
  *
  * **Rows the sidebar does not draw**: the chat page hands the store the row it shows (add,
  * replace) whatever list that row is in — an archived Session's stub, a subagent opened from
  * the Agent panel, an organization's desk — so the status, title and PATCH writes keep reaching
- * the page; no fetch returns such a row, so a reload carries them over, the totals never count
+ * the page; no page returns such a row, so a reload carries them over, the totals never count
  * them, and the sidebar draws only the active ones (session-grouping.ts isSidebarRow).
+ *
+ * **Archived and at work**: archiving stops no work, so the person's own archived conversations
+ * with a run going on are held the same way — a reload's answer names them (`archivedAtWork`)
+ * and a live flip brings in one that starts later — and what they ask is shown where the
+ * waiting conversations are (session-grouping.ts waitsForPerson).
  *
  * **Activity order, cursor paging**: every page is asked for in the sidebar's own display order
  * (`order=activity`: last activity first) and continues from the key of the last row read
@@ -66,13 +76,16 @@ import {
 import type {
   ServerEvent,
   SessionBackgroundTasks,
+  SessionBatchPageRequest,
   SessionBatchResult,
   SessionCategory,
   SessionCategoryCounts,
   SessionInfo,
   SessionStatus,
+  SessionUnsaved,
 } from "@prismshadow/penguin-server/api";
 import { useStore } from "zustand/react";
+import { useShallow } from "zustand/react/shallow";
 import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
 import { ApiError } from "../api/client";
@@ -80,9 +93,16 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
+import { useAskBeforeLeaving } from "../lib/use-ask-before-leaving";
+import { keepMap, keepRows, keepSame } from "../lib/keep-rows";
+import { asItWasLast, stillRows, type LaidOutSession } from "../lib/still-rows";
+import { onceAFrame } from "../lib/once-a-frame";
+import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
+import { nextNews, question, questionOf, type Question } from "../lib/session-news";
+import { noteProjectSeen, noteRunEnded } from "../lib/session-seen";
 import {
   forgetSessionMachines,
   machineForSession,
@@ -105,9 +125,13 @@ import {
   SIDEBAR_PAGE_SIZE,
   activityKeyOf,
   activityWatermark,
+  compareActivityDesc,
   isOrgSession,
+  isOwnArchived,
   isSidebarRow,
+  matchesSessionQuery,
   sessionCategory,
+  waitsForPerson,
   splitPage,
   workspaceGroupKey,
   workspaceGroupMachine,
@@ -122,11 +146,16 @@ import {
   scopedValue,
   type Scoped,
 } from "../lib/project-scope";
-import { useProject } from "./project";
+import { onServerBack } from "../lib/read-until-listed";
+import { AWAY_GRACE_MS, unlessServerAway } from "../lib/server-reach";
+import { useAuth } from "./auth";
+import { useProject, type ListFailure } from "./project";
 
 /** A reload this server answered nothing to is tried again after this, doubling up to the ceiling. */
 const RELOAD_RETRY_MIN_MS = 2_000;
 const RELOAD_RETRY_MAX_MS = 30_000;
+/** The same while there is no list at all: the page says so, and waits for nothing else. */
+const RELOAD_MISSING_MAX_MS = 10_000;
 /**
  * A machine that answered none of a reload's questions rests this long, doubling up to the
  * ceiling (the reload retry's shape); then ONE question probes it (see `resting`).
@@ -134,15 +163,28 @@ const RELOAD_RETRY_MAX_MS = 30_000;
 export const MACHINE_REST_MIN_MS = 2_000;
 export const MACHINE_REST_MAX_MS = 30_000;
 
+/**
+ * The conversations of this Project aren't known, because `of` could not be read: the Projects, this
+ * one's Agents, or the conversations themselves. It goes by itself once the list is there.
+ */
+export interface SessionListFailure extends ListFailure {
+  of: "projects" | "agents" | "chats";
+  /** Reads it again now; settles once that read has. */
+  retry: () => Promise<void>;
+}
+
 interface SessionsContextValue {
+  /**
+   * Why there is no list, while `loading` stays raised: the list is still missing, and nothing may
+   * call it empty. Null while it is read for the first time, and once it is there.
+   */
+  listFailure: SessionListFailure | null;
   /**
    * Loaded rows, most recently active first: the sidebar's pages (paged per Agent and Workspace
    * group) plus the rows the chat page handed in for the conversation it shows, whichever list
    * those are in — the sidebar draws only its own (isSidebarRow).
    */
   sessions: SessionInfo[];
-  /** agentId → that Agent's loaded Session list, most recently active first (empty array if none). */
-  byAgent: ReadonlyMap<string, SessionInfo[]>;
   /** agentId → per-category totals from the last list fetch (the sidebar reads `active`; kept in step locally on add / remove / archive toggles). */
   countsByAgent: ReadonlyMap<string, SessionCategoryCounts>;
   /** agentId → the same totals broken down by Workspace group — a path ON a machine, keyed by workspaceGroupKey (workspace-mode groups read their own share from it; maintained like countsByAgent). */
@@ -234,6 +276,24 @@ interface SessionsContextValue {
   reload: () => Promise<void>;
   /** Fetches the first page for each given unloaded Agent and the next page for each loaded one with more (no-op otherwise); `workspaceGroup` pages that group's own stream instead of the Agent's whole one. */
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
+  /** `loadMoreFor` for many Workspace groups at once, in one request a server. */
+  loadGroups: (groups: readonly StreamAsk[]) => Promise<void>;
+  /**
+   * Reads these Agents' streams (one Workspace group's, when given) to their end, for a list
+   * opened whole; a reload then reads them to their end again, until `releaseRest`. Resolves to
+   * whether every server answered; the rows read stay either way.
+   */
+  loadRestFor: (agentIds: string[], workspaceGroup?: string) => Promise<boolean>;
+  /** The list was folded back: a reload asks for its first page alone again. */
+  releaseRest: (agentIds: string[], workspaceGroup?: string) => void;
+  /**
+   * Holds every conversation whose title matches the query, on every server, loaded or not; the
+   * rows land server by server. Resolves to the servers that could not say (null = this one).
+   * `signal` supersedes the ask: nothing lands after it.
+   */
+  searchFor: (query: string, signal?: AbortSignal) => Promise<SearchOutcome>;
+  /** The search closed: what it held goes with the next reload. */
+  endSearch: () => void;
   /**
    * Puts a row in the list: a Session just created (a draft's first message), or the one the
    * chat page looked up for the conversation it shows — held, whatever list it is in, so the
@@ -246,9 +306,10 @@ interface SessionsContextValue {
    * A Workspace group was archived whole (the sidebar's "delete workspace", already done on the
    * server): its loaded rows turn archived and its counted share leaves the active totals in one
    * update, so the group is gone before any event or reload lands; then one reload trues up.
-   * `groupKey` is the machine-qualified workspaceGroupKey the counts are stored under.
+   * `groupKey` is the machine-qualified workspaceGroupKey the counts are stored under. The rows in
+   * `kept` came in since and were left active, and the group stays with them.
    */
-  archiveGroup: (groupKey: string) => void;
+  archiveGroup: (groupKey: string, kept?: readonly string[]) => void;
   /**
    * Whether this client deleted the Session during this page's lifetime. A row missing from
    * the paged list normally means "not fetched yet", which the chat page resolves with a
@@ -273,6 +334,32 @@ interface SessionsContextValue {
 }
 
 /**
+ * What a list of the conversations is laid out from: the context without what goes on in a row
+ * (lib/still-rows.ts). A row that shows a mark reads its conversation with `useSessionRow`,
+ * a press that speaks of the marks with `useSessionRowNow`.
+ */
+export interface SessionListValue extends Omit<
+  SessionsContextValue,
+  "sessions" | "liveStatuses" | "askingMachineIds" | "listRound"
+> {
+  sessions: LaidOutSession[];
+  /** agentId → that Agent's loaded Session list, most recently active first (empty array if none). */
+  byAgent: ReadonlyMap<string, LaidOutSession[]>;
+}
+
+/** One list's streams: the Agents that hold its rows, on one Workspace group or whole. */
+export interface StreamAsk {
+  agentIds: readonly string[];
+  workspaceGroup?: string;
+}
+
+/** What a search over every server came back with. */
+export interface SearchOutcome {
+  /** The machines that did not answer or are out of reach, and null for this server. */
+  missing: (string | null)[];
+}
+
+/**
  * The row fields a `session_state` event carries alongside the status, straight from the
  * server's row. Both are needed to draw the glyph without refetching the list: `lastActiveAt`
  * decides read vs unread against the seen marker, and `hasTrace` decides settled vs never-ran.
@@ -283,6 +370,40 @@ export interface LiveRowFields {
 }
 
 const SessionsContext = createContext<SessionsContextValue | null>(null);
+const SessionListContext = createContext<SessionListValue | null>(null);
+/**
+ * What of the context stands apart from the conversations: what can be done with them, whether
+ * the list is there, and the servers behind it. It stays the same object while rows, titles,
+ * states and totals change.
+ */
+type SessionsBase = Pick<
+  SessionsContextValue,
+  | "loading"
+  | "listFailure"
+  | "machineLabels"
+  | "machineIds"
+  | "machinesUnreachable"
+  | "offlineMachineIds"
+  | "disconnectedMachineIds"
+  | "reload"
+  | "loadMoreFor"
+  | "loadGroups"
+  | "loadRestFor"
+  | "releaseRest"
+  | "searchFor"
+  | "endSearch"
+  | "add"
+  | "remove"
+  | "archiveGroup"
+  | "isDeleted"
+  | "replace"
+  | "setStatus"
+  | "setTitle"
+>;
+const SessionsBaseContext = createContext<SessionsBase | null>(null);
+const SessionsStoreContext = createContext<{ store: SessionsStore; shown: SessionsStore } | null>(
+  null,
+);
 
 /**
  * Page-state key of one (Agent, Workspace-group, source) stream of active rows. The scope is
@@ -428,12 +549,25 @@ interface SessionsStoreState {
    */
   liveStatuses: ReadonlyMap<string, SessionStatus>;
   loading: boolean;
+  /** This server answered about none of the Agents, and there is no list yet. */
+  failure: ListFailure | null;
 
   reload: () => Promise<void>;
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
+  loadGroups: (groups: readonly StreamAsk[]) => Promise<void>;
+  loadRestFor: (agentIds: string[], workspaceGroup?: string) => Promise<boolean>;
+  releaseRest: (agentIds: string[], workspaceGroup?: string) => void;
+  searchFor: (query: string, signal?: AbortSignal) => Promise<SearchOutcome>;
+  endSearch: () => void;
   add: (session: SessionInfo) => void;
+  /**
+   * Puts a conversation in its place that was just created, here or elsewhere, as the notice of
+   * its creation tells it. `source` is the machine that said so. A notice that comes twice, late or
+   * for a conversation deleted meanwhile changes nothing.
+   */
+  addCreated: (session: SessionInfo, source: string | null) => void;
   remove: (sessionId: string) => void;
-  archiveGroup: (groupKey: string) => void;
+  archiveGroup: (groupKey: string, kept?: readonly string[]) => void;
   replace: (session: SessionInfo) => void;
   /**
    * A Session's listing changed somewhere — archived, unarchived or deleted, by this tab or
@@ -449,8 +583,9 @@ interface SessionsStoreState {
    * resumed from the CLI, say. It is the most recently active row there is, so it belongs at the
    * top of the list, and no page will ever serve it: it moved above every cursor. One lookup on
    * `source` (where the event came from) fetches the row, and it joins the list when it is one
-   * of the list's own — an active conversation of a listed Agent, not deleted here (an archived
-   * or subagent Session running stays where it is listed: nowhere in the sidebar). Flips that
+   * of the list's own — an active conversation of a listed Agent, not deleted here. The
+   * person's own archived conversation is held as well, and drawn in no list; one a program
+   * opened and a subagent are not. Flips that
    * arrive while the lookup runs share it, and the newest of them is applied to the row it
    * returns. Settles once the lookup has; never rejects.
    */
@@ -472,6 +607,12 @@ interface SessionsStoreState {
    * while another one is open is marked at once instead of at the next list fetch.
    */
   setPendingApprovals: (sessionId: string, count: number) => void;
+  /**
+   * Whether the disk refuses one row's Trace, from the user channel's `session_unsaved`;
+   * undefined once all of it is saved. The open conversation says so above its composer, and
+   * leaving the page asks first while any row has it.
+   */
+  setUnsaved: (sessionId: string, unsaved: SessionUnsaved | undefined) => void;
 }
 
 /**
@@ -481,6 +622,19 @@ interface SessionsStoreState {
  * tombstone is that a re-visit of that dead id would fall back to the (404-ing) lookup again.
  */
 const DELETED_IDS_MAX = 500;
+
+/** Cap on the Sessions whose news is remembered, oldest out first: an answer is seconds away. */
+const NEWS_MAX = 500;
+
+/** What only the server's events move: a row that `replace()` brings may be behind them. */
+const RUN_FIELDS: ReadonlySet<string> = new Set([
+  "status",
+  "lastActiveAt",
+  "hasTrace",
+  "backgroundTasks",
+  "pendingApprovalCount",
+  "pendingFollowUpCount",
+] satisfies (keyof SessionInfo)[]);
 
 /**
  * Cap on remembered live statuses, for the same reason as DELETED_IDS_MAX: a very long-lived
@@ -531,6 +685,8 @@ function rememberStatus(
 type WantedPage = {
   agentId: string;
   scope: string;
+  /** Rows wanted: a page, or as many as one request carries for a stream read to its end. */
+  size: number;
 };
 
 /** What the reload merge consumes per answered page. */
@@ -543,10 +699,14 @@ type PageAnswer = {
     workspaceCounts?: Record<string, SessionCategoryCounts>;
     workspaceLatest?: Record<string, string>;
     workspaceLatestActive?: Record<string, string>;
+    /** Absent from a server that is older than the field, and on a group's page. */
+    archivedAtWork?: SessionInfo[];
     items: SessionInfo[];
     hasMore: boolean;
   }>;
   answered: boolean;
+  /** What the request threw, when the whole source did not answer. */
+  cause?: unknown;
 };
 
 /**
@@ -583,11 +743,33 @@ function oneAnswer(
         // A server from before the split sends only the every-Session stamp, which is what
         // the groups were ordered by then: it stands in.
         workspaceLatestActive: result.workspaceLatestActive ?? result.workspaceLatest,
-        ...splitPage(result.sessions, SIDEBAR_PAGE_SIZE),
+        archivedAtWork: result.archivedAtWork,
+        ...splitPage(result.sessions, want.size),
       },
     ],
     answered: true,
   };
+}
+
+/** The most rows one page request may ask for, less the extra one that says "there is more". */
+const REST_PAGE_SIZE = 999;
+/** The most page requests one batch may carry (the server's own limit). */
+const BATCH_MAX = 256;
+
+/** `api.batchSessions` for any number of page requests: split where a batch is full, answered in order. */
+async function askPages(
+  projectId: string,
+  requests: SessionBatchPageRequest[],
+  source: string | null,
+  signal?: AbortSignal,
+): Promise<SessionBatchResult[]> {
+  const batches: SessionBatchPageRequest[][] = [];
+  for (let i = 0; i < requests.length; i += BATCH_MAX)
+    batches.push(requests.slice(i, i + BATCH_MAX));
+  const answers = await Promise.all(
+    batches.map((batch) => api.batchSessions(projectId, batch, source, signal)),
+  );
+  return answers.flatMap((answer) => answer.results);
 }
 
 /**
@@ -604,8 +786,16 @@ export function createSessionsStore() {
     string,
     { done: Promise<void>; latest: { status: SessionStatus; row: LiveRowFields } }
   >();
+  /** Adds an id to a set that is kept short: the oldest is out first. */
+  const remember = (ids: Set<string>, sessionId: string) => {
+    ids.delete(sessionId);
+    ids.add(sessionId);
+    while (ids.size > DECLINED_IDS_MAX) ids.delete(ids.values().next().value!);
+  };
   /** Ids looked up and found not to be this list's — never asked about again (DECLINED_IDS_MAX). */
   const declined = new Set<string>();
+  /** Ids last heard to be archived: the notice of a creation that comes after that is late. */
+  const putAway = new Set<string>();
   /**
    * Adoption order: each adopted id → its sequence number. A reload that STARTED before an
    * adoption may have been answered before that Session ran, so its pages can lack the row: it
@@ -614,13 +804,72 @@ export function createSessionsStore() {
    */
   let adoptSeq = 0;
   const adoptedAt = new Map<string, number>();
+  /**
+   * What was last heard of each Session besides the answers to this list's own questions, field by
+   * field and with its place in order: the server's events, and changes made here. An answer may
+   * have been read before anything heard since its question, so it never overwrites that (withNews).
+   */
+  const news = new Map<string, { fields: Partial<SessionInfo>; at: Record<string, number> }>();
+  const hear = (sessionId: string, fields: Partial<SessionInfo>) => {
+    const now = nextNews();
+    const known = news.get(sessionId);
+    const at = Object.fromEntries(Object.keys(fields).map((name) => [name, now]));
+    news.delete(sessionId);
+    news.set(sessionId, {
+      fields: { ...known?.fields, ...fields },
+      at: { ...known?.at, ...at },
+    });
+    const [oldest] = news.keys();
+    if (news.size > NEWS_MAX && oldest !== undefined) news.delete(oldest);
+  };
+  /** A row with what was heard since it was asked for. */
+  const withNews = (row: SessionInfo, { asked, sets } = questionOf(row)): SessionInfo => {
+    const known = news.get(row.sessionId);
+    if (known === undefined) return row;
+    const since = Object.entries(known.fields).filter(
+      ([name]) => (known.at[name] ?? 0) > asked && !sets.includes(name),
+    );
+    return since.length === 0 ? row : { ...row, ...Object.fromEntries(since) };
+  };
+  /**
+   * The streams a list opened whole was read from (pageKey), of `wholeOf`'s Project: a reload
+   * reads them to their end again, or the opened list would shrink to its first page under the
+   * reader whenever a conversation started somewhere.
+   */
+  const whole = new Set<string>();
+  let wholeOf: string | null = null;
+  const wholeStreams = (projectId: string): Set<string> => {
+    if (wholeOf !== projectId) {
+      whole.clear();
+      wholeOf = projectId;
+    }
+    return whole;
+  };
+  /** Rows only the open search holds: no page serves them, so a reload carries them over. */
+  const found = new Set<string>();
+  /**
+   * Active rows put in the list that its totals may lack: their stream has more than was read, so
+   * a row handed in may be one it counted already. The notice of its creation says it was not.
+   */
+  const uncounted = new Set<string>();
+  /** The conversation last handed in by the page that opened it: no page of the list may serve it either. */
+  let opened: string | null = null;
+  /** Per search under way, the ids whose listing changed since it asked: its answer is out of date about them. */
+  const searching = new Set<Set<string>>();
   /** Listing changes gathered for the next flush, by Session id: the last word on an id wins. */
   const pendingListing = new Map<string, ListingChange>();
   let listingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Conversations said to be created, gathered for the next flush, with the machine that said so. */
+  const created = new Map<string, { session: SessionInfo; source: string | null }>();
+  let createdTimer: ReturnType<typeof setTimeout> | null = null;
   /** Reloads started and not yet settled: a flush that invalidates one asks again. */
   let reloadsInFlight = 0;
   /** Consecutive reloads this server answered nothing to (the retry backs off on it). */
   let retries = 0;
+  /** The reload booked for after one that this server answered nothing to. */
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Since when the list of this context is missing: the start of its first reload. */
+  let missing: { context: string; since: number } | null = null;
   /**
    * Machines that answered none of a reload's questions. A reload asks a machine about EVERY
    * Agent at once, so asking a silent one again on each reload multiplies one outage by the
@@ -708,7 +957,8 @@ export function createSessionsStore() {
      * it — a possible one-off drift self-heals on the next reload. A row of no sidebar list
      * (archived, subagent, company) is held for the page showing it and never counted.
      */
-    const insert = (session: SessionInfo) => {
+    const insert = (given: SessionInfo) => {
+      const session = withNews(given);
       // Only this Project's rows: a row handed in for a conversation of the Project just left
       // (a lookup that settled after the switch, a notification clicked later) is not this
       // list's, and held here it would put that Project's Agent under this one.
@@ -718,24 +968,94 @@ export function createSessionsStore() {
       // stream (scope "") is the one the totals were fetched against.
       const source = machineForSession(session.sessionId);
       const category = sessionCategory(session);
-      if (
-        !existed &&
-        category === "active" &&
-        get().pageState.get(pageKey(session.agentId, "", source))?.hasMore === false
-      ) {
-        adjustCount(session, category, 1);
+      if (!existed && category === "active") {
+        if (get().pageState.get(pageKey(session.agentId, "", source))?.hasMore === false)
+          adjustCount(session, category, 1);
+        else uncounted.add(session.sessionId);
       }
       set({
         sessions: [session, ...get().sessions.filter((s) => s.sessionId !== session.sessionId)],
       });
     };
 
-    /** Remembers an id as not this list's (DECLINED_IDS_MAX bounds the set, oldest out first). */
-    const decline = (sessionId: string) => {
-      declined.delete(sessionId);
-      declined.add(sessionId);
-      while (declined.size > DECLINED_IDS_MAX) declined.delete(declined.values().next().value!);
+    /** Its Workspace group's newest stamps with a conversation just created in it, as a fetch brings them. */
+    const stampGroup = ({ agentId, workspace, createdAt, sessionId }: SessionInfo) => {
+      const group = workspaceGroupKey(workspace, machineForSession(sessionId));
+      const stamped = (byAgent: ReadonlyMap<string, Readonly<Record<string, string>>>) => {
+        const groups = byAgent.get(agentId);
+        if ((groups?.[group] ?? "") >= createdAt) return byAgent;
+        return new Map(byAgent).set(agentId, { ...groups, [group]: createdAt });
+      };
+      set({
+        workspaceLatestByAgent: stamped(get().workspaceLatestByAgent),
+        workspaceLatestActiveByAgent: stamped(get().workspaceLatestActiveByAgent),
+      });
     };
+
+    /** Puts one conversation in the list that a notice said was created (addCreated). */
+    const joinCreated = (given: SessionInfo, source: string | null, readAgain: () => void) => {
+      const { sessionId, agentId } = given;
+      const { projectId, agentIds, agentIdsByMachine, deletedSessionIds } = get();
+      // The row is as it was at its creation: whatever was heard of it is newer, also what
+      // came before this notice.
+      const session = withNews(given, { asked: 0, sets: [] });
+      if (!ofProject(session, projectId) || !isSidebarRow(session)) return;
+      if (
+        putAway.has(sessionId) ||
+        deletedSessionIds.has(sessionId) ||
+        pendingListing.get(sessionId)?.kind === "deleted"
+      )
+        return;
+      // An Agent no page of this list is asked about has no group to show it in.
+      const listed =
+        agentIds.includes(agentId) ||
+        (source !== null && (agentIdsByMachine[source] ?? []).includes(agentId));
+      if (!listed) return;
+      // One on its way may have been read before this: read again.
+      if (reloadsInFlight > 0) readAgain();
+      if (get().loading) return;
+      rememberSessionMachine(sessionId, source);
+      declined.delete(sessionId);
+      // A row held already is this window's own, or this notice came before.
+      if (!get().sessions.some((s) => s.sessionId === sessionId)) {
+        insert(session);
+        if (source !== null && projectId !== null) {
+          const known = cachedMachineSessions(projectId, source);
+          rememberMachineSessions(projectId, source, [
+            session,
+            ...known.filter((s) => s.sessionId !== sessionId),
+          ]);
+        }
+      }
+      // Below what its stream was read to, the answer that was read had it, and counted it.
+      const read = get().pageState.get(pageKey(agentId, "", source));
+      if (uncounted.delete(sessionId) && read !== undefined) {
+        if (read.cursor === null || compareActivityDesc(given, read.cursor) < 0)
+          adjustCount(session, "active", 1);
+      }
+      stampGroup(session);
+    };
+
+    /**
+     * The conversations created since the last flush join the list, in one draw. A chat mostly
+     * starts as it is made: its state comes right behind, and brings the flush with it
+     * (adoptLiveSession), so its row is drawn once and is running from the start.
+     */
+    const flushCreated = () => {
+      if (createdTimer !== null) clearTimeout(createdTimer);
+      createdTimer = null;
+      const joining = [...created.values()];
+      created.clear();
+      let asked = false;
+      const readAgain = () => {
+        if (!asked) void get().reload();
+        asked = true;
+      };
+      for (const { session, source } of joining) joinCreated(session, source, readAgain);
+    };
+
+    /** Remembers an id as not this list's (DECLINED_IDS_MAX bounds the set, oldest out first). */
+    const decline = (sessionId: string) => remember(declined, sessionId);
 
     /** `deleted` with `ids` added, the oldest falling out past DELETED_IDS_MAX. */
     const withTombstones = (deleted: ReadonlySet<string>, ids: Iterable<string>) => {
@@ -763,6 +1083,7 @@ export function createSessionsStore() {
       if (pendingListing.size === 0) return;
       const changes = [...pendingListing.values()];
       pendingListing.clear();
+      for (const changed of searching) for (const change of changes) changed.add(change.sessionId);
       const { projectId } = get();
       let rows = get().sessions;
       const gone: string[] = [];
@@ -807,6 +1128,165 @@ export function createSessionsStore() {
       if (fetchUnheld) void get().reload();
     };
 
+    /**
+     * One page of every stream asked for: the first page when the stream is unloaded (skipped
+     * unless the counts say the Agent holds an active row), the next page when loaded with
+     * more — the rows strictly below the stream's cursor, in activity order.
+     * Appended rows are still deduplicated by sessionId: a row can reach the pool down two
+     * streams (the Agent's whole one and a group's own), and `add()` slips rows in too.
+     *
+     * A `workspaceGroup` pages ONE group's own server stream instead of the Agent's whole
+     * one, under its own cursor: this is what keeps a Workspace group's fetches from
+     * consuming the page its siblings were about to read and moving their rows on screen.
+     * Rows land in the same pool either way — a scope only decides which stream is being
+     * walked, so the pool absorbs any overlap by sessionId.
+     *
+     * A group's FIRST page continues from the Agent's whole-stream cursor on that source:
+     * the whole stream's loaded prefix, cut by Workspace, is a prefix of the group's, so the
+     * group's rows above that cursor are already in the pool. Starting over would re-read
+     * them and the click would appear to do nothing. When the whole stream is exhausted the
+     * pool holds every row the group has there, and the stream is settled without a request.
+     *
+     * Resolves to what is left: "done" when every stream asked for is at its end, "more" when
+     * one is not, "unanswered" when a server gave no answer for one, and "dropped" when a
+     * reload or a Project switch replaced the list the page was read for.
+     */
+    const readPages = async (
+      asks: readonly StreamAsk[],
+      size: number = SIDEBAR_PAGE_SIZE,
+    ): Promise<"done" | "more" | "unanswered" | "dropped"> => {
+      const { projectId, machineIds, pageState, countsByAgent } = get();
+      if (!projectId) return "done";
+      // One target per (Agent, scope, SOURCE): each server pages its own Sessions under its own
+      // cursor, and a cursor one machine reached says nothing about another's rows.
+      const targets: {
+        agentId: string;
+        scope: string;
+        source: string | null;
+        before: ActivityKey | null;
+      }[] = [];
+      /** Group pairs the whole stream already answers for (see above): loaded with nothing more to read. */
+      const settled: { key: string; cursor: ActivityKey | null }[] = [];
+      for (const { agentIds, workspaceGroup } of asks) {
+        const scope = scopeOf(workspaceGroup);
+        for (const agentId of new Set(agentIds)) {
+          for (const source of sourcesFor([null, ...machineIds], workspaceGroup)) {
+            const position = pageState.get(pageKey(agentId, scope, source));
+            if (position !== undefined) {
+              if (position.hasMore)
+                targets.push({ agentId, scope, source, before: position.cursor });
+              continue;
+            }
+            // An unloaded whole stream: the Agent's own totals still decide whether asking is
+            // worth a request — they are the SUM over sources, so a machine with none still
+            // gets one first page, which is what discovers that it has none.
+            if (scope === "") {
+              if ((countsByAgent.get(agentId)?.active ?? 0) > 0)
+                targets.push({ agentId, scope, source, before: null });
+              continue;
+            }
+            // An unloaded group stream: it continues from the whole stream (see above). The
+            // counts cannot gate it (they are not broken down by group here); the caller only
+            // asks for a group it has reason to believe holds rows.
+            const whole = pageState.get(pageKey(agentId, "", source));
+            if (whole !== undefined && !whole.hasMore) {
+              settled.push({ key: pageKey(agentId, scope, source), cursor: whole.cursor });
+              continue;
+            }
+            targets.push({ agentId, scope, source, before: whole?.cursor ?? null });
+          }
+        }
+      }
+      if (targets.length === 0 && settled.length === 0) return "done";
+      const g = gen;
+      const asking = question();
+      // One request per SOURCE, carrying every (Agent, cursor) it owes that source — the
+      // same fan-out as reload(), and for the same reason: workspace grouping asks for one
+      // page per group per Agent on first paint, which as individual requests was a second
+      // dozen-request wave behind the conversation.
+      const pagesBySource = new Map<string | null, typeof targets>();
+      for (const target of targets) {
+        const list = pagesBySource.get(target.source);
+        if (list === undefined) pagesBySource.set(target.source, [target]);
+        else list.push(target);
+      }
+      type PageRead = {
+        target: (typeof targets)[number];
+        /** Undefined when the server gave no page for the target. */
+        page?: ReturnType<typeof splitPage<SessionInfo>>;
+        /** The server does not host this Agent, so it has no page to give. */
+        absent?: boolean;
+      };
+      const results: PageRead[] = (
+        await Promise.all(
+          [...pagesBySource].map(async ([source, wants]): Promise<PageRead[]> => {
+            try {
+              const answers = await askPages(
+                projectId,
+                wants.map((w) => ({
+                  agentId: w.agentId,
+                  limit: size + 1,
+                  order: "activity",
+                  ...(w.before === null ? {} : { before: w.before }),
+                  category: "active",
+                  excludeOrg: true,
+                  ...(w.scope === "" ? {} : { workspaceGroup: w.scope }),
+                })),
+                source,
+              );
+              return wants.map((target, i) => {
+                const answer = answers[i];
+                // An Agent this server does not host has no page there; one that failed to
+                // answer is nothing to append. Either way the pair's own state is left
+                // untouched below, so the affordance stays and the user can retry.
+                if (answer === undefined || !answer.ok)
+                  return { target, absent: answer?.reason === "absent" };
+                return { target, page: splitPage(answer.sessions, size) };
+              });
+            } catch {
+              // Transient failure: same as above, for the whole source.
+              return wants.map((target) => ({ target }));
+            }
+          }),
+        )
+      ).flat();
+      // Project switch / reload raced this page: drop it.
+      if (g !== gen || !isCurrentProject(projectId, get().projectId)) return "dropped";
+      const prev = get().sessions;
+      const seen = new Set(prev.map((s) => s.sessionId));
+      // Deleted stays deleted (see the header): the page may have been read before it went.
+      const deleted = get().deletedSessionIds;
+      const appended: SessionInfo[] = [];
+      const nextPageState = new Map(get().pageState);
+      let unanswered = false;
+      let more = false;
+      for (const { target, page, absent } of results) {
+        if (page === undefined) {
+          if (!absent) unanswered = true;
+          continue;
+        }
+        for (const row of page.items) {
+          if (seen.has(row.sessionId) || deleted.has(row.sessionId)) continue;
+          seen.add(row.sessionId);
+          appended.push(withNews(row, asking));
+          rememberSessionMachine(row.sessionId, target.source);
+        }
+        const last = page.items.at(-1);
+        if (page.hasMore) more = true;
+        nextPageState.set(pageKey(target.agentId, target.scope, target.source), {
+          hasMore: page.hasMore,
+          // An empty page leaves the stream where it was read from.
+          cursor: last === undefined ? target.before : activityKeyOf(last),
+        });
+      }
+      for (const { key, cursor } of settled) nextPageState.set(key, { hasMore: false, cursor });
+      set({
+        ...(appended.length > 0 ? { sessions: [...prev, ...appended] } : {}),
+        pageState: nextPageState,
+      });
+      return unanswered ? "unanswered" : more ? "more" : "done";
+    };
+
     return {
       projectId: null,
       agentIds: [],
@@ -826,6 +1306,7 @@ export function createSessionsStore() {
       workspaceLatestActiveByAgent: new Map(),
       liveStatuses: new Map(),
       loading: true,
+      failure: null,
 
       reload: async () => {
         const { projectId, agentIds, machineIds, offlineMachineIds, agentIdsByMachine } = get();
@@ -834,8 +1315,13 @@ export function createSessionsStore() {
         // empty state renders. The Provider's reset step raised it and a later reload,
         // once an Agent set exists, is what clears it.
         if (!projectId || agentIds.length === 0) return;
+        clearTimeout(retryTimer);
+        const context = JSON.stringify([projectId, agentIds]);
+        if (get().loading && missing?.context !== context)
+          missing = { context, since: performance.now() };
         const g = ++gen;
         const adoptMark = adoptSeq;
+        const asking = question();
         // `loading` is not raised here. It means "no list of this context yet": it starts
         // raised, the Provider raises it again when the context (the Project, its Agent set)
         // changes, and the first applied list clears it. A re-read keeps what is shown — rows,
@@ -889,22 +1375,24 @@ export function createSessionsStore() {
           // its own — because a reload triggered by a server event must refresh them, not
           // blank them.
           const list = bySource.get(source) ?? [];
-          list.push({ agentId, scope: "" });
+          const sizeOf = (key: string) =>
+            wholeStreams(projectId).has(key) ? REST_PAGE_SIZE : SIDEBAR_PAGE_SIZE;
+          list.push({ agentId, scope: "", size: sizeOf(pageKey(agentId, "", source)) });
           for (const key of get().pageState.keys()) {
             const parsed = parsePageKey(key);
             if (parsed === null || parsed.agentId !== agentId || parsed.source !== source) continue;
-            if (parsed.scope !== "") list.push({ agentId, scope: parsed.scope });
+            if (parsed.scope !== "") list.push({ agentId, scope: parsed.scope, size: sizeOf(key) });
           }
           bySource.set(source, list);
         }
         /** One source's first pages; a source that fails to answer at all answers nothing. */
         const ask = async (source: string | null, wanted: WantedPage[]): Promise<PageAnswer[]> => {
           try {
-            const res = await api.batchSessions(
+            const res = await askPages(
               projectId,
               wanted.map((w) => ({
                 agentId: w.agentId,
-                limit: SIDEBAR_PAGE_SIZE + 1,
+                limit: w.size + 1,
                 order: "activity",
                 category: "active",
                 excludeOrg: true,
@@ -912,13 +1400,19 @@ export function createSessionsStore() {
               })),
               source,
             );
-            return wanted.map((w, i) => oneAnswer(w, source, res.results[i]));
-          } catch {
+            return wanted.map((w, i) => oneAnswer(w, source, res[i]));
+          } catch (cause) {
             // The whole SOURCE failed to answer — this server mid-swap, a connection held to
             // a server that is not serving, the network. Nothing is applied for it below,
             // which is the point: an empty result standing in for a failure replaces rows
             // that are perfectly alive (see oneAnswer).
-            return wanted.map((w) => ({ agentId: w.agentId, source, pages: [], answered: false }));
+            return wanted.map((w) => ({
+              agentId: w.agentId,
+              source,
+              pages: [],
+              answered: false,
+              cause,
+            }));
           }
         };
         // Superseded, or asked for a Project the list has since left: the Provider's context
@@ -947,6 +1441,9 @@ export function createSessionsStore() {
           // and one whose answer has not landed yet.
           const silent = new Set([...unansweredMachines, ...rested, ...pending]);
           const nextSessions: SessionInfo[] = [];
+          /** The person's archived conversations that run (`archivedAtWork`), and whose answers name them. */
+          const atWork: SessionInfo[] = [];
+          const namesAtWork = new Set<string>();
           const seen = new Set<string>();
           // Deleted stays deleted (see the header), read now: a deletion heard while the answers
           // were on their way counts.
@@ -1012,8 +1509,9 @@ export function createSessionsStore() {
               if (p.workspaceLatestActive) {
                 foldStamps(nextWorkspaceLatestActive, r.agentId, r.source, p.workspaceLatestActive);
               }
-              for (const s of p.items) {
-                if (seen.has(s.sessionId) || deleted.has(s.sessionId)) continue;
+              for (const read of p.items) {
+                if (seen.has(read.sessionId) || deleted.has(read.sessionId)) continue;
+                const s = withNews(read, asking);
                 seen.add(s.sessionId);
                 nextSessions.push(s);
                 if (r.source !== null)
@@ -1021,6 +1519,13 @@ export function createSessionsStore() {
                 // Where this row lives, so the two dozen Session-scoped calls about it reach
                 // the machine that holds it. Rebuilt by the very list that displays them,
                 // which is why the map is in memory and this is the only place it is filled.
+                rememberSessionMachine(s.sessionId, r.source);
+              }
+              if (p.archivedAtWork) namesAtWork.add(pageKey(r.agentId, "", r.source));
+              for (const s of p.archivedAtWork ?? []) {
+                if (seen.has(s.sessionId) || deleted.has(s.sessionId)) continue;
+                seen.add(s.sessionId);
+                atWork.push(s);
                 rememberSessionMachine(s.sessionId, r.source);
               }
             }
@@ -1129,8 +1634,15 @@ export function createSessionsStore() {
           // its page was read, and no page will serve it again: it is carried over. Older
           // adoptions are the pages' to decide — those were read with the Session already
           // there, and one that missed them sits below its stream's cursor.
+          // So is a row the open search found, which no first page serves either, and the
+          // conversation that is open, whose row says where the reader is. One of no sidebar
+          // list is held below.
+          const open = (s: SessionInfo) =>
+            s.sessionId === opened && !isOrgSession(s) && sessionCategory(s) === "active";
           for (const s of get().sessions) {
-            if ((adoptedAt.get(s.sessionId) ?? 0) <= adoptMark || seen.has(s.sessionId)) continue;
+            const adopted = (adoptedAt.get(s.sessionId) ?? 0) > adoptMark;
+            const kept = adopted || found.has(s.sessionId) || open(s);
+            if (!kept || seen.has(s.sessionId)) continue;
             seen.add(s.sessionId);
             nextSessions.push(s);
           }
@@ -1138,16 +1650,31 @@ export function createSessionsStore() {
           // Most recently active first across every source: each answered sorted, and
           // concatenating sorted lists does not give a sorted list.
           nextSessions.sort(mostRecentFirst);
-          // No fetch returns a row of no sidebar list — an organization's (`excludeOrg`), an
+          // No page returns a row of no sidebar list — an organization's (`excludeOrg`), an
           // archived one, a subagent — so one held here entered through add() or replace()
           // for the page showing it (an open desk, an archived stub, a child opened from the
           // Agent panel) and no reload can bring it back: carry it over, or that page's writes
-          // stop reaching it.
-          const held = get().sessions.filter(
-            (s) => !seen.has(s.sessionId) && (isOrgSession(s) || sessionCategory(s) !== "active"),
-          );
+          // stop reaching it. An archived one its server no longer names at work has settled,
+          // unless the channel has said since that it runs.
+          const settled = (s: SessionInfo) =>
+            isOwnArchived(s) &&
+            (s.status !== "idle" || s.pendingApprovalCount > 0) &&
+            namesAtWork.has(pageKey(s.agentId, "", machineForSession(s.sessionId))) &&
+            (get().liveStatuses.get(s.sessionId) ?? "idle") === "idle";
+          const held = get()
+            .sessions.filter(
+              (s) => !seen.has(s.sessionId) && (isOrgSession(s) || sessionCategory(s) !== "active"),
+            )
+            .map((s) =>
+              settled(s) ? { ...s, status: "idle" as const, pendingApprovalCount: 0 } : s,
+            );
+          uncounted.clear();
           set({
-            sessions: [...nextSessions, ...held],
+            sessions: keepRows(
+              get().sessions,
+              [...nextSessions, ...atWork, ...held],
+              (s) => s.sessionId,
+            ),
             // Who could not say whether they hold a Session: the chat page must not take this
             // server's "no such Session" for the answer while one of them is silent or asked.
             // A resting machine being probed again stays silent until it answers: a page that
@@ -1188,15 +1715,26 @@ export function createSessionsStore() {
             // Said out loud, and asked again on a timer: a page that opened during a swap or
             // a hiccup used to sit on the skeleton until some event happened to fire.
             const reasons = [...unanswered].map((agentId) => `${agentId}: no answer`);
-            const delay = Math.min(RELOAD_RETRY_MAX_MS, RELOAD_RETRY_MIN_MS * 2 ** retries);
+            const most = get().loading ? RELOAD_MISSING_MAX_MS : RELOAD_RETRY_MAX_MS;
+            const delay = Math.min(most, RELOAD_RETRY_MIN_MS * 2 ** retries);
             retries += 1;
             console.warn(
               `[sessions] this server answered for none of the Agents (${reasons.join("; ")}); ` +
                 `the list on screen is kept and asked again in ${delay} ms`,
             );
-            setTimeout(() => {
-              if (g === gen) void get().reload();
-            }, delay);
+            // Booked whatever else moves the list meanwhile (a conversation just made adds its
+            // row): the next reload, whoever asks for it, takes this one's place.
+            retryTimer = setTimeout(() => void get().reload(), delay);
+            // With no list to keep, the wait is said once it has outlasted a hiccup.
+            if (
+              missing?.context === context &&
+              performance.now() - missing.since >= AWAY_GRACE_MS
+            ) {
+              const cause = here.find((r) => r.cause !== undefined)?.cause;
+              unlessServerAway(cause, () => {
+                if (missing?.context === context && get().loading) set({ failure: { cause } });
+              });
+            }
             return;
           }
           retries = 0;
@@ -1206,7 +1744,8 @@ export function createSessionsStore() {
             set({ listRound: get().listRound + 1 });
             return;
           }
-          set({ loading: false });
+          missing = null;
+          set({ loading: false, failure: null });
           const there = (
             await Promise.all(machineSources.map(([source, wanted]) => ask(source, wanted)))
           ).flat();
@@ -1228,162 +1767,179 @@ export function createSessionsStore() {
           // flag exactly as it was — false with rows on screen, which is still true of them;
           // true with none, because none were fetched and saying otherwise is what paints an
           // empty state over a list that was merely unreadable this round.
-          if (g === gen && applied) set({ loading: false });
+          if (g === gen && applied) {
+            missing = null;
+            set({ loading: false, failure: null });
+          }
         }
       },
 
-      /**
-       * Page fetch for each given Agent: the first page when the stream is unloaded (skipped
-       * unless the counts say the Agent holds an active row), the next page when loaded with
-       * more — the rows strictly below the stream's cursor, in activity order.
-       * Appended rows are still deduplicated by sessionId: a row can reach the pool down two
-       * streams (the Agent's whole one and a group's own), and `add()` slips rows in too.
-       *
-       * `workspaceGroup` pages ONE group's own server stream instead of the Agent's whole
-       * one, under its own cursor: this is what keeps a Workspace group's "load more" from
-       * consuming the page its siblings were about to read and moving their rows on screen.
-       * Rows land in the same pool either way — a scope only decides which stream is being
-       * walked, so the pool absorbs any overlap by sessionId.
-       *
-       * A group's FIRST page continues from the Agent's whole-stream cursor on that source:
-       * the whole stream's loaded prefix, cut by Workspace, is a prefix of the group's, so the
-       * group's rows above that cursor are already in the pool. Starting over would re-read
-       * them and the click would appear to do nothing. When the whole stream is exhausted the
-       * pool holds every row the group has there, and the stream is settled without a request.
-       */
       loadMoreFor: async (agentIds, workspaceGroup) => {
-        const { projectId, machineIds } = get();
-        if (!projectId) return;
-        const sources = sourcesFor([null, ...machineIds], workspaceGroup);
-        const scope = scopeOf(workspaceGroup);
-        // One target per (Agent, SOURCE): each server pages its own Sessions under its own
-        // cursor, and a cursor one machine reached says nothing about another's rows.
-        const targets: { agentId: string; source: string | null; before: ActivityKey | null }[] =
-          [];
-        /** Group pairs the whole stream already answers for (see above): loaded with nothing more to read. */
-        const settled: { agentId: string; source: string | null; cursor: ActivityKey | null }[] =
-          [];
-        const { pageState, countsByAgent } = get();
-        for (const agentId of new Set(agentIds)) {
-          for (const source of sources) {
-            const position = pageState.get(pageKey(agentId, scope, source));
-            if (position !== undefined) {
-              if (position.hasMore) targets.push({ agentId, source, before: position.cursor });
-              continue;
-            }
-            // An unloaded whole stream: the Agent's own totals still decide whether asking is
-            // worth a request — they are the SUM over sources, so a machine with none still
-            // gets one first page, which is what discovers that it has none.
-            if (scope === "") {
-              if ((countsByAgent.get(agentId)?.active ?? 0) > 0)
-                targets.push({ agentId, source, before: null });
-              continue;
-            }
-            // An unloaded group stream: it continues from the whole stream (see above). The
-            // counts cannot gate it (they are not broken down by group here); the caller only
-            // asks for a group it has reason to believe holds rows.
-            const whole = pageState.get(pageKey(agentId, "", source));
-            if (whole !== undefined && !whole.hasMore) {
-              settled.push({ agentId, source, cursor: whole.cursor });
-              continue;
-            }
-            targets.push({ agentId, source, before: whole?.cursor ?? null });
-          }
-        }
-        if (targets.length === 0 && settled.length === 0) return;
-        const g = gen;
-        // One request per SOURCE, carrying every (Agent, cursor) it owes that source — the
-        // same fan-out as reload(), and for the same reason: workspace grouping asks for one
-        // page per group per Agent on first paint, which as individual requests was a second
-        // dozen-request wave behind the conversation.
-        const pagesBySource = new Map<string | null, typeof targets>();
-        for (const target of targets) {
-          pagesBySource.set(target.source, [...(pagesBySource.get(target.source) ?? []), target]);
-        }
-        const results = (
-          await Promise.all(
-            [...pagesBySource].map(async ([source, wants]) => {
-              let fetched: Array<{ target: (typeof targets)[number]; rows: SessionInfo[] } | null>;
-              try {
-                const res = await api.batchSessions(
-                  projectId,
-                  wants.map((w) => ({
-                    agentId: w.agentId,
-                    limit: SIDEBAR_PAGE_SIZE + 1,
-                    order: "activity",
-                    ...(w.before === null ? {} : { before: w.before }),
-                    category: "active",
-                    excludeOrg: true,
-                    ...(scope === "" ? {} : { workspaceGroup: scope }),
-                  })),
-                  source,
-                );
-                fetched = wants.map((w, i) => {
-                  const answer = res.results[i];
-                  // An Agent this server does not host, or one that failed to answer, is
-                  // nothing to append — the pair's own state is left untouched below, so the
-                  // affordance stays and the user can retry.
-                  if (answer === undefined || !answer.ok) return null;
-                  return { target: w, rows: answer.sessions };
-                });
-              } catch {
-                // Transient failure: same as above, for the whole source.
-                fetched = wants.map(() => null);
-              }
-              return fetched.map((f) =>
-                f === null
-                  ? null
-                  : {
-                      agentId: f.target.agentId,
-                      source,
-                      before: f.target.before,
-                      ...splitPage(f.rows, SIDEBAR_PAGE_SIZE),
-                    },
-              );
-            }),
-          )
-        ).flat();
-        // Project switch / reload raced this page: drop it.
-        if (g !== gen || !isCurrentProject(projectId, get().projectId)) return;
-        const ok = results.filter((r) => r !== null);
-        const prev = get().sessions;
-        const seen = new Set(prev.map((s) => s.sessionId));
-        // Deleted stays deleted (see the header): the page may have been read before it went.
-        const deleted = get().deletedSessionIds;
-        const appended: SessionInfo[] = [];
-        for (const r of ok) {
-          for (const row of r.items) {
-            if (seen.has(row.sessionId) || deleted.has(row.sessionId)) continue;
-            seen.add(row.sessionId);
-            appended.push(row);
-            rememberSessionMachine(row.sessionId, r.source);
-          }
-        }
-        const nextPageState = new Map(get().pageState);
-        for (const r of ok) {
-          const last = r.items.at(-1);
-          nextPageState.set(pageKey(r.agentId, scope, r.source), {
-            hasMore: r.hasMore,
-            // An empty page leaves the stream where it was read from.
-            cursor: last === undefined ? r.before : activityKeyOf(last),
-          });
-        }
-        for (const { agentId, source, cursor } of settled) {
-          nextPageState.set(pageKey(agentId, scope, source), { hasMore: false, cursor });
-        }
-        set({
-          ...(appended.length > 0 ? { sessions: [...prev, ...appended] } : {}),
-          pageState: nextPageState,
-        });
+        await readPages([{ agentIds, ...(workspaceGroup ? { workspaceGroup } : {}) }]);
       },
+
+      loadGroups: async (groups) => {
+        await readPages(groups);
+      },
+
+      loadRestFor: async (agentIds, workspaceGroup) => {
+        const { projectId, machineIds } = get();
+        if (!projectId) return true;
+        const ask: StreamAsk = { agentIds, ...(workspaceGroup ? { workspaceGroup } : {}) };
+        for (const source of sourcesFor([null, ...machineIds], workspaceGroup)) {
+          for (const agentId of agentIds)
+            wholeStreams(projectId).add(pageKey(agentId, scopeOf(workspaceGroup), source));
+        }
+        // Each page read moves its stream's cursor down, so this ends; a reload that lands in
+        // between drops the page under way and leaves new cursors to go on from.
+        for (let dropped = 0; dropped < 10;) {
+          const outcome = await readPages([ask], REST_PAGE_SIZE);
+          if (outcome === "done") return true;
+          if (outcome === "unanswered") return false;
+          // Another Project's list now: nothing of this one is left to say.
+          if (!isCurrentProject(projectId, get().projectId)) return true;
+          if (outcome === "dropped") dropped += 1;
+        }
+        return false;
+      },
+
+      releaseRest: (agentIds, workspaceGroup) => {
+        for (const source of sourcesFor([null, ...get().machineIds], workspaceGroup)) {
+          for (const agentId of agentIds)
+            whole.delete(pageKey(agentId, scopeOf(workspaceGroup), source));
+        }
+      },
+
+      searchFor: async (query, signal) => {
+        const { projectId, agentIds, machineIds, offlineMachineIds, agentIdsByMachine } = get();
+        if (!projectId || query.trim() === "") return { missing: [] };
+        const stopped = () =>
+          signal?.aborted === true || !isCurrentProject(projectId, get().projectId);
+        const missing = new Set<string | null>(offlineMachineIds);
+        const changed = new Set<string>();
+        searching.add(changed);
+        /** Holds the matching rows of one server's answers. The server also matches an id, a path or an Agent; the list searches titles. */
+        const hold = (rows: readonly SessionInfo[], source: string | null, asking: Question) => {
+          const prev = get().sessions;
+          const titles = new Map(prev.map((s) => [s.sessionId, s.title]));
+          const seen = new Set(titles.keys());
+          const deleted = get().deletedSessionIds;
+          const appended: SessionInfo[] = [];
+          /** Held under an older title: the search would leave out a row the server found. */
+          const retitled = new Map<string, SessionInfo["title"]>();
+          for (const read of rows) {
+            const row = withNews(read, asking);
+            if (!matchesSessionQuery(row, query)) continue;
+            // Kept through reloads even when a page holds it now: the page may lose it.
+            if (seen.has(row.sessionId)) {
+              found.add(row.sessionId);
+              if (titles.get(row.sessionId) !== row.title) retitled.set(row.sessionId, row.title);
+              continue;
+            }
+            if (deleted.has(row.sessionId) || changed.has(row.sessionId)) continue;
+            // An announced change still waiting to be applied counts as heard.
+            if (pendingListing.has(row.sessionId)) continue;
+            seen.add(row.sessionId);
+            found.add(row.sessionId);
+            appended.push(row);
+            rememberSessionMachine(row.sessionId, source);
+          }
+          if (appended.length === 0 && retitled.size === 0) return;
+          const known = prev.map((s) =>
+            retitled.has(s.sessionId) ? { ...s, title: retitled.get(s.sessionId) } : s,
+          );
+          set({ sessions: [...known, ...appended] });
+        };
+        const askServer = async (source: string | null) => {
+          let wants = [
+            ...new Set([
+              ...agentIds,
+              ...(source === null ? [] : (agentIdsByMachine[source] ?? [])),
+            ]),
+          ].map((agentId) => ({ agentId, before: null as ActivityKey | null }));
+          while (wants.length > 0) {
+            const asking = question();
+            const answers = await askPages(
+              projectId,
+              wants.map((w) => ({
+                agentId: w.agentId,
+                limit: REST_PAGE_SIZE + 1,
+                order: "activity",
+                ...(w.before === null ? {} : { before: w.before }),
+                category: "active",
+                excludeOrg: true,
+                search: query.trim(),
+              })),
+              source,
+              signal,
+            );
+            if (stopped()) return;
+            const next: typeof wants = [];
+            const rows: SessionInfo[] = [];
+            wants.forEach(({ agentId }, i) => {
+              const answer = answers[i];
+              // An Agent this server does not host has nothing to find there; one it could not
+              // read may have.
+              if (answer === undefined || !answer.ok) {
+                if (answer?.reason !== "absent") missing.add(source);
+                return;
+              }
+              const page = splitPage(answer.sessions, REST_PAGE_SIZE);
+              rows.push(...page.items);
+              const last = page.items.at(-1);
+              if (page.hasMore && last !== undefined)
+                next.push({ agentId, before: activityKeyOf(last) });
+            });
+            hold(rows, source, asking);
+            wants = next;
+          }
+        };
+        try {
+          // A resting machine is not asked: it answered nothing just now, and its silence would
+          // hold the search until the call times out.
+          await Promise.all(
+            [null, ...machineIds].map(async (source) => {
+              if (source !== null && resting.has(source)) {
+                missing.add(source);
+                return;
+              }
+              try {
+                await askServer(source);
+              } catch {
+                if (!stopped()) missing.add(source);
+              }
+            }),
+          );
+        } finally {
+          searching.delete(changed);
+        }
+        return { missing: [...missing] };
+      },
+
+      endSearch: () => found.clear(),
 
       add: (session) => {
         // Invalidate any in-flight reload: the newly created entry mustn't be wiped by a stale snapshot.
         gen += 1;
+        opened = session.sessionId;
         insert(session);
+        // What that reload was asked for still has to be read: nothing else asks again.
+        if (reloadsInFlight > 0) void get().reload();
+      },
+
+      addCreated: (session, source) => {
+        // No list yet: the one on its way may have been read before this.
+        if (get().loading) {
+          void get().reload();
+          return;
+        }
+        created.set(session.sessionId, { session, source });
+        createdTimer ??= setTimeout(flushCreated, LISTING_CHANGE_DELAY_MS);
       },
 
       adoptLiveSession: (sessionId, source, status, row) => {
+        // Its row is here already, and knows the flip (withNews).
+        if (created.has(sessionId)) flushCreated();
         const running = adopting.get(sessionId);
         if (running !== undefined) {
           running.latest = { status, row };
@@ -1405,7 +1961,7 @@ export function createSessionsStore() {
           let fetched: SessionInfo | null = null;
           let gone = false;
           try {
-            fetched = (await api.getSession(sessionId, source)).session;
+            fetched = withNews((await api.getSession(sessionId, source)).session);
           } catch (err) {
             // A 404 is an answer (the Session is gone, or was never this server's), and so is a
             // 403 (an admin refused it: asking again on the next flip changes nothing); anything
@@ -1417,13 +1973,12 @@ export function createSessionsStore() {
           const now = get();
           // The list moved on to another Project while this was asked: not its row.
           if (now.projectId !== projectId) return;
-          // Only the sidebar's own rows join it: an archived Session that runs (a schedule, an
-          // API caller, a kept Session archived again) and a subagent stay where they are listed.
+          // Only the person's own conversations join it, an archived one among them: a Session a
+          // program opened (a schedule, an API caller) and a subagent stay where they are listed.
           if (
             fetched === null ||
-            isOrgSession(fetched) ||
             fetched.projectId !== projectId ||
-            sessionCategory(fetched) !== "active"
+            !(isSidebarRow(fetched) || isOwnArchived(fetched))
           ) {
             if (fetched !== null || gone) decline(sessionId);
             return;
@@ -1466,13 +2021,16 @@ export function createSessionsStore() {
         });
       },
 
-      archiveGroup: (groupKey) => {
+      archiveGroup: (groupKey, kept = []) => {
         // Invalidate any in-flight reload: read before the archive, it would bring the rows back.
         gen += 1;
         const inGroup = (s: SessionInfo) =>
           isSidebarRow(s) &&
           workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === groupKey;
-        const sessions = get().sessions.map((s) => (inGroup(s) ? { ...s, archived: true } : s));
+        const stay = get().sessions.filter((s) => inGroup(s) && kept.includes(s.sessionId));
+        const sessions = get().sessions.map((s) =>
+          inGroup(s) && !stay.includes(s) ? { ...s, archived: true } : s,
+        );
         // The group's whole counted share leaves the active totals, loaded rows or not: the server
         // archived all of it, and a share left standing would form the group again from counts.
         const countsByAgent = new Map(get().countsByAgent);
@@ -1480,15 +2038,17 @@ export function createSessionsStore() {
         for (const [agentId, byGroup] of get().workspaceCountsByAgent) {
           const share = byGroup[groupKey];
           if (share === undefined || !(share.active > 0)) continue;
+          const active = stay.filter((s) => s.agentId === agentId).length;
+          const gone = Math.max(0, share.active - active);
           workspaceCountsByAgent.set(agentId, {
             ...byGroup,
-            [groupKey]: { active: 0, archived: share.archived + share.active },
+            [groupKey]: { active, archived: share.archived + gone },
           });
           const total = countsByAgent.get(agentId);
           if (total !== undefined) {
             countsByAgent.set(agentId, {
-              active: Math.max(0, total.active - share.active),
-              archived: total.archived + share.active,
+              active: Math.max(0, total.active - gone),
+              archived: total.archived + gone,
             });
           }
         }
@@ -1496,7 +2056,8 @@ export function createSessionsStore() {
         void get().reload();
       },
 
-      replace: (session) => {
+      replace: (given) => {
+        const session = withNews(given);
         const old = get().sessions.find((s) => s.sessionId === session.sessionId);
         // Not held (the page's row fell out of a reload, say): put it in, so the page that sent
         // the PATCH shows its result.
@@ -1504,17 +2065,30 @@ export function createSessionsStore() {
           insert(session);
           return;
         }
+        // Only what changed: the rest of the row may be older than the answer to another change.
+        const changed = Object.entries(session).filter(
+          ([name, value]) =>
+            !RUN_FIELDS.has(name) &&
+            JSON.stringify(value) !== JSON.stringify(old[name as keyof SessionInfo]),
+        );
+        hear(session.sessionId, Object.fromEntries(changed));
         // An archive toggle moves the row between the lists, in place: keep the totals in step.
-        if (sessionCategory(old) !== sessionCategory(session)) {
+        const moved = sessionCategory(old) !== sessionCategory(session);
+        if (moved) {
           adjustCount(session, sessionCategory(old), -1);
           adjustCount(session, sessionCategory(session), 1);
         }
         set({
           sessions: get().sessions.map((s) => (s.sessionId === session.sessionId ? session : s)),
         });
+        // A reload on its way counts the row where it was, and lists it there: ask again, as
+        // flushListing does.
+        if (moved && reloadsInFlight > 0) void get().reload();
       },
 
       noteListingChange: (change) => {
+        putAway.delete(change.sessionId);
+        if (change.kind === "archived") remember(putAway, change.sessionId);
         pendingListing.set(change.sessionId, change);
         listingTimer ??= setTimeout(flushListing, LISTING_CHANGE_DELAY_MS);
       },
@@ -1548,6 +2122,12 @@ export function createSessionsStore() {
        * ending, and company mode reads it for the Sessions this list never fetches.
        */
       setStatus: (sessionId, status, row) => {
+        const live = status === "running" || status === "compacting";
+        hear(sessionId, {
+          status,
+          ...(row !== undefined && { lastActiveAt: row.lastActiveAt }),
+          ...((live || row?.hasTrace === true) && { hasTrace: true }),
+        });
         const remembered = rememberStatus(get().liveStatuses, sessionId, status);
         // The remembered half of the write, empty when this status was already on record.
         const patch = remembered === get().liveStatuses ? {} : { liveStatuses: remembered };
@@ -1558,7 +2138,6 @@ export function createSessionsStore() {
           return;
         }
         const lastActiveAt = row?.lastActiveAt ?? target.lastActiveAt;
-        const live = status === "running" || status === "compacting";
         const hasTrace = target.hasTrace || row?.hasTrace === true || live;
         if (
           target.status === status &&
@@ -1568,6 +2147,8 @@ export function createSessionsStore() {
           if ("liveStatuses" in patch) set(patch);
           return;
         }
+        // Before the row's change and with no draw of its own: the draw for the row reads both.
+        if (!live) noteRunEnded(sessionId, lastActiveAt);
         set({
           ...patch,
           sessions: prev.map((s) =>
@@ -1584,6 +2165,7 @@ export function createSessionsStore() {
        * either way would re-render every row for nothing.
        */
       setTitle: (sessionId, title) => {
+        hear(sessionId, { title });
         const prev = get().sessions;
         const target = prev.find((s) => s.sessionId === sessionId);
         if (!target || target.title === title) return;
@@ -1599,6 +2181,7 @@ export function createSessionsStore() {
        * "has background work" test stays one `backgroundTasks !== undefined` check everywhere.
        */
       setBackgroundTasks: (sessionId, tasks) => {
+        hear(sessionId, { backgroundTasks: tasks });
         const prev = get().sessions;
         const target = prev.find((s) => s.sessionId === sessionId);
         if (!target) return;
@@ -1619,6 +2202,7 @@ export function createSessionsStore() {
 
       /** Same drop rule as `setBackgroundTasks`: an unlisted id is ignored, an equal count is a no-op. */
       setPendingApprovals: (sessionId, count) => {
+        hear(sessionId, { pendingApprovalCount: count });
         const prev = get().sessions;
         const target = prev.find((s) => s.sessionId === sessionId);
         if (!target || target.pendingApprovalCount === count) return;
@@ -1626,6 +2210,22 @@ export function createSessionsStore() {
           sessions: prev.map((s) =>
             s.sessionId === sessionId ? { ...s, pendingApprovalCount: count } : s,
           ),
+        });
+      },
+
+      /** Same drop rule as `setBackgroundTasks`: an unlisted id is ignored, an equal state is a no-op. */
+      setUnsaved: (sessionId, unsaved) => {
+        const prev = get().sessions;
+        const target = prev.find((s) => s.sessionId === sessionId);
+        if (!target) return;
+        const cur = target.unsaved;
+        if (cur?.reason === unsaved?.reason && cur?.since === unsaved?.since) return;
+        set({
+          sessions: prev.map((s) => {
+            if (s.sessionId !== sessionId) return s;
+            const { unsaved: _dropped, ...rest } = s;
+            return unsaved === undefined ? rest : { ...rest, unsaved };
+          }),
         });
       },
     };
@@ -1670,11 +2270,11 @@ export function applyUserEvent(
     return;
   }
   // A Session now exists that this list did not create — `penguin chat`, another tab, on this
-  // server or on a machine. Nothing short of a fetch can put the row in place with everything a
-  // row needs (title, workspace, counts), so reload; the same answer schedule_fired gives below,
-  // for the same reason. Only a person's conversation can land in this list: what a program
-  // opens (the Agent API, a schedule, `penguin run`) is archived until kept, and a subagent or
-  // company Session is in no list, so their creation leaves the list as it is.
+  // server or on a machine. The event carries its row, which joins the list as it is; an older
+  // server's does not, and nothing short of a fetch can then put the row in place. Only a
+  // person's conversation can land in this list: what a program opens (the Agent API, a
+  // schedule, `penguin run`) is archived until kept, and a subagent or company Session is in no
+  // list, so their creation leaves the list as it is.
   //
   // The Project is compared whatever the event came from. A machine's Projects carry THIS
   // server's ids — installing one creates the same Project over there, and every list call
@@ -1684,7 +2284,8 @@ export function applyUserEvent(
   // the whole list, Agents × sources.
   if (ev.type === "session_created") {
     if (ev.source === "user" && ev.projectId === store.getState().projectId) {
-      void store.getState().reload();
+      if (ev.session === undefined) void store.getState().reload();
+      else store.getState().addCreated(ev.session, source);
     }
     return;
   }
@@ -1692,6 +2293,8 @@ export function applyUserEvent(
   // action echoed back, another tab's, or one of the archive page's batches (one event per
   // Session). The store gathers them and applies a batch as one update.
   if (ev.type === "session_archived" || ev.type === "session_deleted") {
+    // Deleted wherever it was: in a list, on its archived page, one of a group in Settings.
+    if (ev.type === "session_deleted") void forgetSessionFiles(ev.sessionId);
     store.getState().noteListingChange(
       ev.type === "session_deleted"
         ? { kind: "deleted", sessionId: ev.sessionId, projectId: ev.projectId }
@@ -1751,6 +2354,11 @@ export function applyUserEvent(
   // the event carries the count as it now stands, so the row's mark follows without a fetch.
   if (ev.type === "session_approvals") {
     store.getState().setPendingApprovals(ev.sessionId, ev.count);
+    return;
+  }
+  // The disk began to refuse a Session's Trace, or has all of it again.
+  if (ev.type === "session_unsaved") {
+    store.getState().setUnsaved(ev.sessionId, ev.unsaved ?? undefined);
     return;
   }
   // The reconnect landed outside the channel's replay buffer, so an unknown number of the flips
@@ -1823,6 +2431,7 @@ type ListedState = Pick<
   | "workspaceLatestByAgent"
   | "workspaceLatestActiveByAgent"
   | "loading"
+  | "failure"
 >;
 
 /** What the list holds for a Project it has not been read for yet: nothing, and still loading. */
@@ -1834,6 +2443,7 @@ const NOTHING_LISTED: ListedState = {
   workspaceLatestByAgent: new Map(),
   workspaceLatestActiveByAgent: new Map(),
   loading: true,
+  failure: null,
 };
 
 /**
@@ -1856,16 +2466,28 @@ export function SessionsProvider({
   userEvents: readonly UserEventHandler[];
   children: ReactNode;
 }) {
-  const { currentProject, agents, projectsLoading, agentsLoading } = useProject();
+  const {
+    currentProject,
+    agents,
+    projectsLoading,
+    projectsFailure,
+    reloadProjects,
+    agentsLoading,
+    agentsFailure,
+    reloadAgents,
+  } = useProject();
   const projectId = currentProject?.projectId ?? null;
   /** Whether this window's own content is on screen: what the machines' reads below wait for. */
   const shown = useLocalShown();
+  const admin = useAuth().user?.isAdmin === true;
   // Stable key for the Agent set: the list object is a new reference on every reload,
   // so join the ids to avoid unnecessary reloads.
   const agentIdsKey = agents.map((a) => a.agentId).join(",");
 
   const [store] = useState(createSessionsStore);
-  const state = useStore(store);
+  const [{ shown: shownStore, gather }] = useState(() => onceAFrame(store));
+  const state = useStore(shownStore);
+  const stores = useMemo(() => ({ store, shown: shownStore }), [store, shownStore]);
 
   /**
    * The Project's machines, whose Sessions belong in this list too — the ones this server
@@ -2007,6 +2629,7 @@ export function SessionsProvider({
             // an unrelated reloadAgents() — same agent set, fired after every completed turn
             // — from flapping the app-wide flag.
             loading: true,
+            failure: null,
           }
         : {}),
     });
@@ -2016,6 +2639,7 @@ export function SessionsProvider({
     // the rows themselves: dropped while they are still displayed, every one of them would
     // route at THIS server until the refetch lands.
     if (contextChanged) forgetSessionMachines();
+    noteProjectSeen(projectId);
     void store.getState().reload();
   }, [
     store,
@@ -2027,15 +2651,24 @@ export function SessionsProvider({
     contextKey,
   ]);
 
+  // The server is back after it was out of reach: a list that is still missing is read at once.
+  useEffect(
+    () =>
+      onServerBack(() => {
+        if (store.getState().loading) void store.getState().reload();
+      }),
+    [store],
+  );
+
   // User-level event stream (/api/events); see applyUserEvent for what each event does. The
   // connection stays a single one for the whole login session and doesn't reconnect on Project
   // switches, so the handler reads current values through store.getState() rather than closing
-  // over them.
+  // over them. What a message changes is on screen with the next frame (lib/once-a-frame.ts).
   useEffect(() => {
     const conn = openUserEvents({
       onRecord: () => undefined,
       onServerEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        gather(() => applyUserEvent(store, userEvents, ev, () => window.location.reload()));
         // The surfaces that list this server's Sessions apart from the sidebar (the archive
         // page) follow the same channel.
         publishUserEvent(ev);
@@ -2050,7 +2683,7 @@ export function SessionsProvider({
       },
     });
     return () => conn.close();
-  }, [store, userEvents]);
+  }, [store, gather, userEvents]);
 
   // The machines aggregate (GET /api/projects/:projectId/machines/events): one stream for every
   // connected machine, each event routed as that machine's word — the routing the retired HTTP
@@ -2059,39 +2692,69 @@ export function SessionsProvider({
   // events (resync_required after a replay the buffer could not honour) are this server's: the
   // list facts missed are this list's. Reconnects on Project switches; the stream is per Project.
   // Opened once this window's own content is on screen: it is what sets the hub dialling the
-  // machines.
+  // machines. An administrator's only, as the machines are (state/machines.tsx): the server
+  // refuses anyone else, and each refusal would stand among that person's errors in the Cost Center.
   useEffect(() => {
-    if (projectId === null || !shown) return;
+    if (projectId === null || !shown || !admin) return;
     const conn = openMachineEvents(projectId, {
       onMachineEvent: (machineId, event) => {
-        applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId);
+        gather(() =>
+          applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId),
+        );
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
+        gather(() => applyUserEvent(store, userEvents, ev, () => window.location.reload()));
       },
     });
     return () => conn.close();
-  }, [store, projectId, shown, userEvents]);
+  }, [store, gather, projectId, shown, admin, userEvents]);
+
+  // What the disk refused of a conversation is on this page and in the server's memory: closing
+  // or reloading the page asks first, and in the desktop app so does quitting, which ends both.
+  useAskBeforeLeaving(state.sessions.some((s) => s.unsaved !== undefined));
 
   // The store is told about a Project switch in the effect above, one commit after useProject()
   // reports it — and in that commit every descendant's effects run before this Provider's. So
   // the list is published only for the Project it was read for: under any other it is empty and
   // loading, never the previous Project's rows (their Agents paired with the new Project).
   const listed = sessionsListFor(state, projectId);
-  const { pageState, countsByAgent } = listed;
+  const pageState = useKeptMap(listed.pageState);
+  const countsByAgent = useKeptMap(listed.countsByAgent);
+  const workspaceCountsByAgent = useKeptMap(listed.workspaceCountsByAgent);
+  const workspaceLatestByAgent = useKeptMap(listed.workspaceLatestByAgent);
+  const workspaceLatestActiveByAgent = useKeptMap(listed.workspaceLatestActiveByAgent);
+  // Read and found empty: the Agent list settled with no Agent in it — a Project that has none,
+  // or no Project at all (whose Agent list settles empty too, state/project.tsx). A list of
+  // Projects or Agents that could not be read is not this: nobody knows what is in it.
+  const unread = projectsFailure !== null || agentsFailure !== null;
+  const listedEmpty = !agentsLoading && !unread && agents.length === 0;
+  const { failure } = listed;
+  const listFailure = useMemo<SessionListFailure | null>(() => {
+    const of = (
+      what: SessionListFailure["of"],
+      { cause }: ListFailure,
+      read: () => Promise<void>,
+    ) => ({
+      of: what,
+      cause,
+      retry: () => read().catch(() => undefined),
+    });
+    if (projectsFailure !== null) return of("projects", projectsFailure, reloadProjects);
+    if (agentsFailure !== null) return of("agents", agentsFailure, reloadAgents);
+    return failure === null ? null : of("chats", failure, store.getState().reload);
+  }, [projectsFailure, reloadProjects, agentsFailure, reloadAgents, failure, store]);
   // This window's own content is on screen once this list is — or once there is no list to
-  // wait for (no Project, or one with no Agents) — and the remote reads may start.
+  // wait for (no Project, or one with no Agents, or a list that could not be read) — and the
+  // remote reads may start.
   const nothingToList =
-    (!projectsLoading && projectId === null) || (!agentsLoading && agents.length === 0);
+    listFailure !== null ||
+    (!projectsLoading && projectId === null) ||
+    (!agentsLoading && agents.length === 0);
   useEffect(() => {
     if (!listed.loading || nothingToList) noteLocalShown();
   }, [listed.loading, nothingToList]);
-  // Read and found empty: the Agent list settled with no Agent in it — a Project that has none,
-  // or no Project at all (whose Agent list settles empty too, state/project.tsx). A Project list
-  // that could not be read is not this: its Agent list never settles, and it stays loading.
-  const listedEmpty = !agentsLoading && agents.length === 0;
-  const { machineIds } = state;
+  const machineIds = useKept(state.machineIds);
 
   const sources = useMemo<(string | null)[]>(() => [null, ...machineIds], [machineIds]);
 
@@ -2148,12 +2811,15 @@ export function SessionsProvider({
     [store],
   );
 
-  // Keyed on the rows alone: the outer value memo re-runs on every store change (status,
-  // titles, page state), and rebuilding + re-sorting every Agent's bucket for those would be
-  // pure waste.
+  // The rows as a list lays them out: the same while only a mark in one of them changes.
+  const stillRef = useRef(listed.sessions);
+  const still = (stillRef.current = stillRows(stillRef.current, listed.sessions));
+
+  // Keyed on the rows alone: rebuilding and sorting every Agent's bucket for any other change of
+  // the store would be pure waste.
   const byAgent = useMemo(() => {
     const map = new Map<string, SessionInfo[]>();
-    for (const s of listed.sessions) {
+    for (const s of still) {
       const list = map.get(s.agentId);
       if (list) list.push(s);
       else map.set(s.agentId, [s]);
@@ -2162,7 +2828,7 @@ export function SessionsProvider({
     // place): sort each Agent's list in activity order, the key the server pages by.
     for (const list of map.values()) list.sort(mostRecentFirst);
     return map;
-  }, [listed.sessions]);
+  }, [still]);
 
   const machineLabels = useMemo<ReadonlyMap<string, string>>(() => {
     const entries = JSON.parse(machineLabelsJson) as [string | null, string][];
@@ -2171,55 +2837,248 @@ export function SessionsProvider({
     );
   }, [machineLabelsJson]);
 
-  const value = useMemo<SessionsContextValue>(() => {
-    // Out of reach: no connection held, or asked this round and silent.
-    const unreachable = [...new Set([...state.offlineMachineIds, ...state.silentMachineIds])];
+  // Out of reach: no connection held, or asked this round and silent.
+  const offlineMachineIds = useKept([
+    ...new Set([...state.offlineMachineIds, ...state.silentMachineIds]),
+  ]);
+  const disconnectedMachineIds = useKept(state.offlineMachineIds);
+  // Nothing to list is a list that has loaded, empty: with no Project, or a Project with no
+  // Agents, no read is ever made, so the store's flag would otherwise stay up for good and every
+  // surface waiting on it would show its skeleton forever.
+  const loading = listed.loading && !listedEmpty;
+  const base = useMemo<SessionsBase>(() => {
+    // The store's own functions, the same for as long as it lives.
+    const acts = store.getState();
     return {
-      sessions: listed.sessions,
-      byAgent,
-      countsByAgent: listed.countsByAgent,
-      workspaceCountsByAgent: listed.workspaceCountsByAgent,
-      workspaceLatestByAgent: listed.workspaceLatestByAgent,
-      workspaceLatestActiveByAgent: listed.workspaceLatestActiveByAgent,
-      liveStatuses: state.liveStatuses,
+      loading,
+      listFailure,
       machineLabels,
-      machineIds: state.machineIds,
-      isLoadedFor,
-      hasMoreFor,
-      activityWatermarkFor,
-      // Nothing to list is a list that has loaded, empty: with no Project, or a Project with no
-      // Agents, no read is ever made, so the store's flag would otherwise stay up for good and
-      // every surface waiting on it would show its skeleton forever.
-      loading: listed.loading && !listedEmpty,
-      machinesUnreachable: unreachable.length > 0,
-      offlineMachineIds: unreachable,
-      disconnectedMachineIds: state.offlineMachineIds,
-      askingMachineIds: state.askingMachineIds,
-      listRound: state.listRound,
-      reload: state.reload,
-      loadMoreFor: state.loadMoreFor,
-      add: state.add,
-      remove: state.remove,
-      archiveGroup: state.archiveGroup,
+      machineIds,
+      machinesUnreachable: offlineMachineIds.length > 0,
+      offlineMachineIds,
+      disconnectedMachineIds,
+      reload: acts.reload,
+      loadMoreFor: acts.loadMoreFor,
+      loadGroups: acts.loadGroups,
+      loadRestFor: acts.loadRestFor,
+      releaseRest: acts.releaseRest,
+      searchFor: acts.searchFor,
+      endSearch: acts.endSearch,
+      add: acts.add,
+      remove: acts.remove,
+      archiveGroup: acts.archiveGroup,
       isDeleted,
-      replace: state.replace,
-      setStatus: state.setStatus,
-      setTitle: state.setTitle,
+      replace: acts.replace,
+      setStatus: acts.setStatus,
+      setTitle: acts.setTitle,
     };
   }, [
-    state,
-    listed,
-    listedEmpty,
-    byAgent,
+    store,
+    loading,
+    listFailure,
     machineLabels,
-    isLoadedFor,
-    hasMoreFor,
-    activityWatermarkFor,
+    machineIds,
+    offlineMachineIds,
+    disconnectedMachineIds,
     isDeleted,
   ]);
 
-  return <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>;
+  const list = useMemo<SessionListValue>(
+    () => ({
+      ...base,
+      sessions: still,
+      byAgent,
+      countsByAgent,
+      workspaceCountsByAgent,
+      workspaceLatestByAgent,
+      workspaceLatestActiveByAgent,
+      isLoadedFor,
+      hasMoreFor,
+      activityWatermarkFor,
+    }),
+    [
+      base,
+      still,
+      byAgent,
+      countsByAgent,
+      workspaceCountsByAgent,
+      workspaceLatestByAgent,
+      workspaceLatestActiveByAgent,
+      isLoadedFor,
+      hasMoreFor,
+      activityWatermarkFor,
+    ],
+  );
+  const value = useMemo<SessionsContextValue>(() => {
+    const { byAgent: _laidOut, ...shared } = list;
+    return {
+      ...shared,
+      sessions: listed.sessions,
+      liveStatuses: state.liveStatuses,
+      askingMachineIds: state.askingMachineIds,
+      listRound: state.listRound,
+    };
+  }, [list, listed.sessions, state.liveStatuses, state.askingMachineIds, state.listRound]);
+
+  return (
+    <SessionsStoreContext.Provider value={stores}>
+      <SessionsBaseContext.Provider value={base}>
+        <SessionListContext.Provider value={list}>
+          <SessionsContext.Provider value={value}>{children}</SessionsContext.Provider>
+        </SessionListContext.Provider>
+      </SessionsBaseContext.Provider>
+    </SessionsStoreContext.Provider>
+  );
 }
+
+/** The value of the render before while this one says the same: a list made anew each time. */
+function useKept<T>(value: T): T {
+  const kept = useRef(value);
+  kept.current = keepSame(kept.current, value);
+  return kept.current;
+}
+
+/** `useKept` for a map by id. */
+function useKeptMap<K, V>(value: ReadonlyMap<K, V>): ReadonlyMap<K, V> {
+  const kept = useRef(value);
+  kept.current = keepMap(kept.current, value);
+  return kept.current;
+}
+
+/** The context without its conversations (SessionsBase), for a page that does not list them. */
+export function useSessionsBase(): SessionsBase {
+  const base = useContext(SessionsBaseContext);
+  if (base === null) throw new Error("useSessionsBase must be used within SessionsProvider");
+  return base;
+}
+
+/**
+ * The conversations `pick` takes out of the list. The caller is drawn again when one of these
+ * changes, comes or goes, and not for the others.
+ */
+export function useSessionRows(
+  pick: (rows: readonly SessionInfo[]) => readonly SessionInfo[],
+): readonly SessionInfo[] {
+  const { currentProject } = useProject();
+  const projectId = currentProject?.projectId ?? null;
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    useShallow((state) => pick(sessionsListFor(state, projectId).sessions)),
+  );
+}
+
+/** The conversations as a list lays them out (SessionListValue), for a surface that lists them all. */
+export function useSessionList(): SessionListValue {
+  const list = useContext(SessionListContext);
+  if (list === null) throw new Error("useSessionList must be used within SessionsProvider");
+  return list;
+}
+
+/** Each list's rows by id: every row of a list looks itself up in it. */
+const rowsById = new WeakMap<readonly SessionInfo[], ReadonlyMap<string, SessionInfo>>();
+
+function rowIn(rows: readonly SessionInfo[], sessionId: string): SessionInfo | undefined {
+  let byId = rowsById.get(rows);
+  if (byId === undefined) {
+    byId = new Map(rows.map((row) => [row.sessionId, row]));
+    rowsById.set(rows, byId);
+  }
+  return byId.get(sessionId);
+}
+
+/**
+ * A row of `useSessionList` as its conversation is now, with its marks. The caller is drawn again
+ * when that conversation changes, and not for the others. One that the list no longer holds stays
+ * as it was last, whatever its marks were when it was laid out.
+ */
+export function useSessionRow(row: LaidOutSession): SessionInfo {
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    (state) => rowIn(state.sessions, row.sessionId) ?? asItWasLast(row),
+  );
+}
+
+/**
+ * Looks up a row of `useSessionList` as it is at that moment, for what a press says of its marks
+ * (how many of a folder still run). One that the list no longer holds is as it was last.
+ */
+export function useSessionRowNow(): (row: LaidOutSession) => SessionInfo {
+  const store = useContext(SessionsStoreContext)?.store ?? FALLBACK_EMPTY_SESSIONS_STORE;
+  return useCallback(
+    (row) => rowIn(store.getState().sessions, row.sessionId) ?? asItWasLast(row),
+    [store],
+  );
+}
+
+/**
+ * Whether this window knows that a Session was deleted (see `isDeleted`), followed on its own: the
+ * mark is often set when no row changes any more, because the list was read again before the
+ * deletion was announced.
+ */
+export function useSessionDeleted(sessionId: string | null): boolean {
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    (state) => sessionId !== null && state.deletedSessionIds.has(sessionId),
+  );
+}
+
+/**
+ * The store itself: to read it from an event handler, or to follow every change of it, also one
+ * that no frame shows because the next came first.
+ */
+export function useSessionsStore(): SessionsStore | null {
+  return useContext(SessionsStoreContext)?.store ?? null;
+}
+
+/**
+ * Granular selector for a single Session's title without subscribing to the full SessionsContext.
+ * Re-renders the caller only when this specific session's title changes.
+ * Undefined while the list is still being read, so a caller can wait for the name; null where there
+ * is none to come.
+ */
+export function useSessionTitle(
+  sessionId: string | undefined,
+  projectId: string | null,
+): string | null | undefined {
+  const store = useContext(SessionsStoreContext)?.shown;
+  const title = useStore(
+    store ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    useCallback(
+      (state: SessionsStoreState) => {
+        if (!sessionId || !store) return null;
+        const listed = sessionsListFor(state, projectId);
+        const row = listed.sessions.find((one) => one.sessionId === sessionId);
+        return row === undefined && listed.loading ? undefined : (row?.title ?? null);
+      },
+      [sessionId, projectId, store],
+    ),
+  );
+  return title;
+}
+
+/**
+ * How many of this Project's conversations wait for the person (waitsForPerson): the archived ones,
+ * or those the sidebar lists, without the one that is `open` on screen.
+ */
+function useWaitingCount(archived: boolean, open?: string): number {
+  const { currentProject } = useProject();
+  const projectId = currentProject?.projectId ?? null;
+  return useStore(
+    useContext(SessionsStoreContext)?.shown ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    useCallback(
+      (state: SessionsStoreState) =>
+        sessionsListFor(state, projectId).sessions.filter(
+          (s) => s.archived === archived && s.sessionId !== open && waitsForPerson(s),
+        ).length,
+      [projectId, archived, open],
+    ),
+  );
+}
+
+export const useArchivedWaiting = (): number => useWaitingCount(true);
+export const useListedWaiting = (open: string | undefined): number => useWaitingCount(false, open);
+
+const FALLBACK_EMPTY_SESSIONS_STORE = createSessionsStore();
 
 export function useSessions(): SessionsContextValue {
   const ctx = useContext(SessionsContext);

@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { LibraryPlugin } from "../plugin/library-reader.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { InstalledReads, readFileNow } from "./installed-reads.js";
 import { workbenchesDir } from "./paths.js";
 import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
 import { fileHolds } from "./same-files.js";
@@ -24,9 +25,10 @@ const safeSource = (rel: string): boolean =>
   !path.isAbsolute(rel) &&
   !rel.includes("\\") &&
   rel.split("/").every((part) => part !== "" && !part.startsWith(".") && part !== "node_modules");
-async function receipt(dir: string): Promise<Receipt | null> {
+/** The install receipt in a workbench folder; null when there is none that reads. A small file, read at once. */
+function receipt(dir: string): Receipt | null {
   try {
-    const data = JSON.parse(await fs.readFile(path.join(dir, receiptFile), "utf8"));
+    const data = JSON.parse(readFileNow(path.join(dir, receiptFile)));
     if (
       data === null ||
       typeof data !== "object" ||
@@ -49,28 +51,24 @@ async function receipt(dir: string): Promise<Receipt | null> {
  * a sandboxed command cannot write.
  */
 export async function installedPlugin(dir: string): Promise<string | null> {
-  return (await receipt(dir))?.plugin ?? null;
+  return receipt(dir)?.plugin ?? null;
 }
 export async function listInstalledWorkbenches(
   root: string,
   project: string,
   agent: string,
 ): Promise<InstalledWorkbench[]> {
-  const base = workbenchesDir(root, project, agent);
-  let dirs;
-  try {
-    dirs = await fs.readdir(base, { withFileTypes: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-  const installed: InstalledWorkbench[] = [];
-  for (const dir of dirs) {
-    if (!dir.isDirectory()) continue;
-    const item = await receipt(path.join(base, dir.name));
-    if (!item) continue;
+  const installed = await installedWorkbenches.list(workbenchesDir(root, project, agent));
+  return installed.map((item) => ({ ...item })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The Agents' installed workbenches as last read (./installed-reads.ts). */
+const installedWorkbenches = new InstalledReads<InstalledWorkbench>(
+  (dir) => {
+    const item = receipt(dir);
+    if (!item) return null;
     try {
-      const pkg = JSON.parse(await fs.readFile(path.join(base, dir.name, "package.json"), "utf8"));
+      const pkg = JSON.parse(readFileNow(path.join(dir, "package.json")));
       // Rollback restores package.json, but ownership stays with the plugin. Read the code's
       // version so an older restored revision can be offered the current library update.
       const version =
@@ -79,21 +77,23 @@ export async function listInstalledWorkbenches(
           : typeof pkg.penguin?.version === "string"
             ? pkg.penguin.version
             : "";
-      installed.push({
-        name: dir.name,
+      return {
+        name: path.basename(dir),
         plugin: item.plugin,
         version,
         ...(typeof item.pluginVersion === "string" && item.pluginVersion !== ""
           ? { pluginVersion: item.pluginVersion }
           : {}),
-      });
+      };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !(error instanceof SyntaxError))
         throw error;
+      return null;
     }
-  }
-  return installed.sort((a, b) => a.name.localeCompare(b.name));
-}
+  },
+  (err) => err.code === "ENOENT",
+);
+
 export class WorkbenchNameTakenError extends Error {
   constructor(name: string) {
     super(
@@ -137,7 +137,7 @@ export async function assertPluginWorkbenchesInstallable(
       }
       if (existing) {
         if (!existing.isDirectory()) throw new WorkbenchNameTakenError(workbench.name);
-        const current = await receipt(dir);
+        const current = receipt(dir);
         // A folder holding only state can precede provisioning (restored data); source is never adopted silently.
         const contents = await fs.readdir(dir);
         if (current?.plugin !== plugin.name && contents.some((name) => name !== "state.json"))
@@ -159,7 +159,7 @@ export async function installPluginWorkbenches(
 ): Promise<void> {
   for (const workbench of plugin.workbenches ?? []) {
     const dir = path.join(workbenchesDir(root, project, agent), workbench.name);
-    const previous = await receipt(dir);
+    const previous = receipt(dir);
     const files = { ...workbench.files, ...workbench.assets };
     const paths = Object.keys(files);
     const finalReceipt = JSON.stringify({

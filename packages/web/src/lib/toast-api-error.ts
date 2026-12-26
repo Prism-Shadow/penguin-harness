@@ -1,18 +1,69 @@
 /**
  * A failure said in a toast: its words and, for every failure but a refusal, 「[报告问题]」 with
  * its problem report (lib/failure.tsx). A refusal (validation, sign-in, permission, not found, a
- * conflict, a limit) reads exactly as a plain `toastError` does; `toastError(text)` itself is for
+ * conflict, a limit) reads exactly as a plain `toast.error` does; `toast.error(text)` itself is for
  * a check the page made before any request.
+ *
+ * The two refusals a message can meet for want of a setting carry the press that sets it: a model
+ * without a key, and a Project without a default model.
+ *
+ * A request that found no server at all while the shell's banner says so raises no toast: the
+ * banner is the one place that says it, for as long as it lasts (lib/server-reach.ts).
  */
-import { toastError } from "@prismshadow/penguin-ui";
-import type { Failure } from "@prismshadow/penguin-ui";
+import { openReport, type Failure } from "./report";
+import { toast } from "@prismshadow/penguin-kit";
 import { failureOf } from "./failure";
 import type { FailureContext } from "./failure";
+import { ApiError } from "../api/client";
+import { requestDefaultModels } from "./default-models-request";
+import { requestModelSettings } from "./model-settings-request";
+import { unlessServerAway } from "./server-reach";
+import { S } from "./strings";
 
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
-  toastFailure(failureOf(err, ctx));
+  const help = helpWith(err, ctx);
+  if (help !== null) return errorWithButton(help.text, help.label, help.press);
+  const failure = failureOf(err, ctx);
+  unlessServerAway(err, () => toastFailure(failure));
 }
 
-export function toastFailure(failure: Failure): void {
-  toastError(failure.text, failure.report === null ? undefined : { report: failure.report });
+/** Long enough to reach its button, ms. */
+const BUTTON_STAYS_MS = 10_000;
+
+/** An error with a button, which closes the toast as it is pressed. */
+function errorWithButton(text: string, label: string, press: () => void): void {
+  const onClick = () => {
+    press();
+    toast.close(id);
+  };
+  const id = toast.error(text, { duration: BUTTON_STAYS_MS, action: { label, onClick } });
+}
+
+/** What sets the thing the refusal was for; null for every other failure. */
+function helpWith(
+  err: unknown,
+  ctx: FailureContext | undefined,
+): { text: string; label: string; press: () => void } | null {
+  if (!(err instanceof ApiError)) return null;
+  if (err.code === "no_default_model") {
+    const { text, label } = S.errors.chooseDefaultModel;
+    return { text, label, press: requestDefaultModels };
+  }
+  const { provider, modelId } = ctx ?? {};
+  if (err.code !== "model_credential_missing" || provider === undefined || modelId === undefined)
+    return null;
+  const { text, label } = S.errors.enterModelKey;
+  return {
+    text: text(modelId),
+    label,
+    press: () => requestModelSettings({ provider, modelId, what: "key" }),
+  };
+}
+
+export function toastFailure({ text, report }: Failure): void {
+  if (report === null) toast.error(text);
+  else
+    errorWithButton(text, S.report.action, () =>
+      openReport(typeof report === "function" ? report() : report),
+    );
 }

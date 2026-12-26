@@ -31,6 +31,7 @@ import {
   agentsMdPath,
   BUILTIN_AGENT_IDS,
   createAgent as coreCreateAgent,
+  forgetTraces,
   provisionSystemAgent,
   SYSTEM_AGENT_ID,
   installSkill,
@@ -42,6 +43,7 @@ import {
   scheduleDir,
   skillsDir,
   systemConfigPath,
+  tracesDir,
   comparePluginVersions,
   groupPlugins,
   parseSkillFrontmatter,
@@ -217,11 +219,12 @@ export class AgentService implements AgentLifecycle {
   }
 
   /**
-   * Union of DB index ∪ directory scan; unmanaged directory Agents are backfilled into the DB.
-   * Only what `AgentConfig.exists` accepts is listed — the rule every route checks. A Project
-   * made before the system Agent existed is given it first (see `ensureSystemAgent`).
+   * The Agents a listing shows, oldest first: union of DB index ∪ directory scan; unmanaged
+   * directory Agents are backfilled into the DB. Only what `AgentConfig.exists` accepts is listed —
+   * the rule every route checks. A Project made before the system Agent existed is given it first
+   * (see `ensureSystemAgent`).
    */
-  async listAgents(projectId: string): Promise<AgentListItem[]> {
+  private async listedRows(projectId: string) {
     await this.ensureSystemAgent(projectId);
     const known = new Map(this.agents.list(projectId).map((r) => [r.agentId, r]));
 
@@ -247,10 +250,6 @@ export class AgentService implements AgentLifecycle {
       known.set(agentId, row);
     }
 
-    // The plugin library is read once for the whole list (every Agent is checked against the
-    // same files). Meta reads and mtime stats for each Agent run in parallel (Promise.all
-    // preserves the sorted order).
-    const library = indexAgentPlugins(await this.library.current());
     // An index row is listed only while its folder is an Agent by the routes' own rule: a row
     // whose folder has lost its system_config.yaml would be a card that neither opens nor deletes.
     const present = await Promise.all(
@@ -258,7 +257,7 @@ export class AgentService implements AgentLifecycle {
         (await this.agentConfig.exists(projectId, row.agentId)) ? row : null,
       ),
     );
-    const sorted = present
+    return present
       .filter((row) => row !== null)
       .sort((a, b) =>
         a.createdAt === b.createdAt
@@ -267,8 +266,26 @@ export class AgentService implements AgentLifecycle {
             ? -1
             : 1,
       );
+  }
+
+  async agentNames(projectId: string): Promise<{ agentId: string; name: string }[]> {
     return Promise.all(
-      sorted.map(async (row) => {
+      (await this.listedRows(projectId)).map(async ({ agentId }) => ({
+        agentId,
+        name: (await this.agentConfig.readCardMeta(projectId, agentId)).name ?? agentId,
+      })),
+    );
+  }
+
+  /** Every Agent {@link listedRows} lists, with all its card shows. */
+  async listAgents(projectId: string): Promise<AgentListItem[]> {
+    const rows = await this.listedRows(projectId);
+    // The plugin library is read once for the whole list (every Agent is checked against the
+    // same files). Meta reads and mtime stats for each Agent run in parallel (Promise.all
+    // preserves the sorted order).
+    const library = indexAgentPlugins(await this.library.current());
+    return Promise.all(
+      rows.map(async (row) => {
         // A migration that fails (an unreadable folder) is reported where the Agent's
         // workbenches are opened; one Agent's must not fail the list of all of them.
         await this.migrateWorkbenches(projectId, row.agentId).catch(() => undefined);
@@ -652,6 +669,8 @@ export class AgentService implements AgentLifecycle {
   async deleteAgent(projectId: string, agentId: string): Promise<AgentDeletionInfo> {
     await refuseBuiltinDeletion(this.agentConfig, projectId, agentId);
     const deletionId = await this.moveAside(projectId, agentId);
+    // A subagent of this Agent that another Agent's Session ran can have records waiting for room.
+    await forgetTraces(tracesDir(this.root, projectId, agentId));
     this.agents.delete(projectId, agentId);
     // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
     // A link where a level belongs is left alone rather than followed; the deletion stands.

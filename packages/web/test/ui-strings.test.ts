@@ -1,5 +1,5 @@
 /**
- * The shared UI package's accessibility fallbacks in the app's words (lib/ui-strings.ts).
+ * The shared UI package's accessibility fallbacks in the app's words (older-plugins/strings.ts).
  *
  * - Each language hands over one stable object, so the provider's value does not change between
  *   renders, and the two languages hand over different words.
@@ -7,7 +7,7 @@
  *   chart's spoken summary reads them.
  */
 import { describe, expect, it } from "vitest";
-import { uiStringsFor } from "../src/lib/ui-strings";
+import { uiStringsFor } from "../src/older-plugins/strings";
 
 describe("uiStringsFor", () => {
   it("keeps one object per language, so the provider's value does not change between renders", () => {

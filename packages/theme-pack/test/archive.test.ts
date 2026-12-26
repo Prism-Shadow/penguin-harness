@@ -157,7 +157,7 @@ describe("the built-in packs' export form", () => {
       [
         "tokens.css",
         text(
-          "/* Frost's values, on the bare root. */\n:root {\n  --ui-canvas: #fafafa;\n  --ui-fg: #232527;\n  --ui-accent: #232527;\n}\n:root.dark {\n  --ui-canvas: #1b1c1e;\n}\n",
+          "/* Frost's values, on the bare root. */\n:is(:root, [data-theme-scope]) {\n  --ui-canvas: #fafafa;\n  --ui-fg: #232527;\n  --ui-accent: #232527;\n}\n:is(:root, [data-theme-scope]).dark {\n  --ui-canvas: #1b1c1e;\n}\n",
         ),
       ],
       [
@@ -168,7 +168,9 @@ describe("the built-in packs' export form", () => {
       ],
       [
         "accents.css",
-        text(':root[data-theme="modern"][data-accent="forest"] { --ui-accent: #006838; }\n'),
+        text(
+          ':is(:root, [data-theme-scope])[data-theme="modern"][data-accent="forest"] { --ui-accent: #006838; }\n',
+        ),
       ],
     ]);
 
@@ -184,6 +186,10 @@ describe("the built-in packs' export form", () => {
     expect(tokens).toContain("/* Frost's values, on the bare root. */");
     expect(tokens).toContain(':root[data-theme="modern"] {');
     expect(tokens).toContain(':root[data-theme="modern"].dark {');
+    // A built-in's values also hold inside an element that shows the theme; a pack's do not.
+    expect(decode(files.get("accents.css"))).toBe(
+      ':root[data-theme="modern"][data-accent="forest"] { --ui-accent: #006838; }\n',
+    );
     // A base-keyed recipe, wherever one sits, is scoped to the pack's id the same way.
     expect(rescopeBase(decode(baseFolder().get("recipes.css")), "modern")).toContain(
       ':root[data-theme="modern"]:not([data-motion="reduced"]) .ui-stream',

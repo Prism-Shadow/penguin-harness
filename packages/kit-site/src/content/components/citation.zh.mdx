@@ -1,0 +1,80 @@
+---
+title: Citation
+description: A numbered reference in text that shows its source.
+descriptionZh: "正文中的编号引用，可查看其来源。"
+base: base
+component: true
+---
+
+{/* en: sha256:968daef9bbe9 */}
+
+<ComponentPreview name="citation-demo" />
+
+悬停、轻点标记或在标记上按 Enter，就会显示来源；卡片里的链接在新标签页中打开。读屏软件把标记读作「来源 1」「来源 2」，依此类推。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Citation,
+  CitationContent,
+  CitationDescription,
+  CitationSource,
+  CitationTitle,
+  CitationTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Citation index={1} href="https://en.wikipedia.org/wiki/Emperor_penguin">
+  <CitationTrigger />
+  <CitationContent>
+    <CitationSource />
+    <CitationTitle>Emperor penguin</CitationTitle>
+    <CitationDescription>The male incubates the egg for around 65 to 75 days.</CitationDescription>
+  </CitationContent>
+</Citation>
+```
+
+`CitationSource` 显示一个地球图标和 `href` 的域名。传入 children 显示网站名称，传入 `icon` 显示它的网站图标。组件库不会去获取网站图标。
+
+## 来源列表 \{#source-list\}
+
+标记也可以单独使用，比如放在回答下方的一行来源里。这时给每个 `CitationTrigger` 加上 `align-baseline`。
+
+<ComponentPreview name="citation-list" />
+
+## API 参考 \{#api-reference\}
+
+### Citation \{#citation\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------- | -------- | ------- | -------------------------------------------- |
+| `index` | `number` | - | 标记显示的序号，从 1 开始。 |
+| `href` | `string` | - | 来源的地址。 |
+
+它还接受 Base UI [Popover](https://base-ui.com/react/components/popover) 根组件的属性，比如 `open` 和 `onOpenChange`。
+
+### CitationTrigger \{#citationtrigger\}
+
+标记本身。没有 children 时显示 `index`。
+
+### CitationContent \{#citationcontent\}
+
+卡片本身。它接受 [PopoverContent](/docs/components/popover) 的属性，比如 `side`（默认为 `"top"`）和 `align`。
+
+### CitationSource \{#citationsource\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ---------- | ----------- | --------------- | --------------------------------- |
+| `icon` | `ReactNode` | 地球图标 | 网站图标。 |
+| `children` | `ReactNode` | 域名 | 网站名称。 |
+| `href` | `string` | 引用自身的地址 | 覆盖链接。 |
+
+### CitationTitle、CitationDescription \{#citationtitle-citationdescription\}
+
+来源的标题，最多两行；以及摘录，最多四行。

@@ -11,6 +11,7 @@ import {
   isLocalSurfaceUrl,
   parsePortFile,
   putAway,
+  showAgain,
   rendererGoneLine,
   rendererReloadDelayMs,
   restartDelayMs,
@@ -101,6 +102,28 @@ describe("putAway", () => {
       putAway(target, platform);
       expect(calls).toEqual(["hide"]);
     }
+  });
+});
+
+describe("showAgain", () => {
+  function shown(visible: boolean, platform: NodeJS.Platform) {
+    const calls: string[] = [];
+    const window = {
+      isVisible: () => visible,
+      show: () => calls.push("show"),
+      webContents: { focus: () => calls.push("focus the page") },
+    };
+    showAgain(window, platform);
+    return calls;
+  }
+
+  it("gives the page of a hidden window the focus before macOS picks its first link", () => {
+    expect(shown(false, "darwin")).toEqual(["focus the page", "show"]);
+  });
+
+  it("leaves the focus alone in a window that is on screen, and elsewhere", () => {
+    expect(shown(true, "darwin")).toEqual(["show"]);
+    expect(shown(false, "win32")).toEqual(["show"]);
   });
 });
 

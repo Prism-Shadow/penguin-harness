@@ -433,7 +433,8 @@ export interface BackgroundTaskDone {
   id: string;
   /**
    * Terminal status of the run. `stopped` is a command somebody ended on purpose (a stop
-   * signal from outside, a capacity eviction): settled, but nothing to react to — see the
+   * signal from outside, a capacity eviction), or a round on another Session's subagent that a
+   * person stopped there: settled, but nothing to react to — see the
    * block's leading sentence, which tells the model so in as many words.
    */
   status: "completed" | "failed" | "stopped";

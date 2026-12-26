@@ -9,9 +9,10 @@ import {
   isBindableChord,
   isModifierCode,
 } from "@prismshadow/penguin-web/internal";
-import type { Chord, KeyLike, Platform } from "@prismshadow/penguin-web/internal";
+import type { Chord, KeyLike, KeptAction, Platform } from "@prismshadow/penguin-web/internal";
 
-export type RecorderNotice = "needsModifier";
+/** Why a key was refused: it only types, or every app does something else with it. */
+export type RecorderNotice = "needsModifier" | { kept: KeptAction };
 
 export type RecorderState =
   | { phase: "idle" }
@@ -47,9 +48,15 @@ function modifiersOf(e: KeyLike, platform: Platform): Chord | null {
  * One keydown while recording. Escape alone cancels; Backspace or Delete alone unbinds; a
  * modifier-only press previews; a key without a real modifier (Mod, Ctrl, Alt off a Mac; Shift
  * alone is typing) that is not an F key is refused with a notice, since a global chord on it
- * would steal typing from every input; anything else commits.
+ * would steal typing from every input, and so is one that `kept` says every app needs; anything
+ * else commits.
  */
-export function recorderStep(state: RecorderState, e: KeyLike, platform: Platform): RecorderStep {
+export function recorderStep(
+  state: RecorderState,
+  e: KeyLike,
+  platform: Platform,
+  kept?: (chord: Chord, typed: string) => KeptAction | null,
+): RecorderStep {
   if (state.phase !== "recording") return { state };
   if (e.repeat === true || e.isComposing === true) return { state };
   const code = e.code !== "" ? e.code : codeFromKey(e.key);
@@ -65,6 +72,10 @@ export function recorderStep(state: RecorderState, e: KeyLike, platform: Platfor
   if (chord === null) return { state }; // Meta on Windows/Linux belongs to the OS
   if (!isBindableChord(chord, platform)) {
     return { state: { phase: "recording", preview: null, notice: "needsModifier" } };
+  }
+  const item = kept?.(chord, e.key) ?? null;
+  if (item !== null) {
+    return { state: { phase: "recording", preview: null, notice: { kept: item } } };
   }
   return { state: RECORDER_IDLE, commit: chord };
 }

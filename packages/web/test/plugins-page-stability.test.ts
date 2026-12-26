@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The plugin market's install status while a machine connects, answers slowly, fails or blinks
- * (library/plugin/src/web/plugins-page.tsx, agent-installs.ts). A card's status word and its "used by"
- * count change only when an answer says something different — never because a read is in
+ * (library/plugin/src/web/plugins-page.tsx, agent-installs.ts). What a plugin's detail says of who has it
+ * changes only when an answer says something different — never because a read is in
  * flight, failed, or a machine went out of reach — so every scenario reads the whole sequence of
  * what the card showed, not only where it ended.
  *
@@ -19,6 +19,8 @@
  *   a re-read answering the same changes no text.
  * - Given a machine leaves the Project's list, its Agents stop counting and what was remembered
  *   of their installs is forgotten; this server's stays.
+ * - Given an Agent that joins this server while the page is open (made in another window) and whose
+ *   installs aren't read yet, the rows keep their groups and places, and the open detail stays.
  * - Given a machine in the Project, the header's overflow menu is there from the first paint and
  *   stays in its place while the machine drops out of reach and comes back; meanwhile the menu's
  *   entry for the machine says it is out of reach.
@@ -34,6 +36,7 @@ import {
   rememberAgentInstalls,
   rememberMachineAgents,
 } from "../src/lib/machine-cache";
+import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
 import { publishMachinesChanged } from "../src/state/machines";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent-app";
@@ -50,6 +53,8 @@ import {
 } from "./helpers/dom";
 import { json } from "./helpers/fetch";
 
+/** A held button: disabled, or kept focusable with its reason (`aria-disabled`, the kit's way). */
+const isHeld = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
 const CHARTS = {
   name: "charts",
   description: "Draw charts",
@@ -90,33 +95,33 @@ const GPU_HELPER = {
 } as AgentSummary;
 
 /** The machine's `helper`, as the dialog's buttons name it. */
-const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
+const MACHINE_HELPER = en.plugins.onMachine(AGENT_ID, "gpu-box");
 
-// The row's meta line counts the Agents that carry the plugin; the detail lists them.
-const COUNT = '[data-plugin="charts"] [data-store-meta]';
-/** The meta line's "used by" part, or "" while it has none. */
-const usedPart = (words: string) =>
-  words.split(" · ").find((part) => part.startsWith("used by")) ?? "";
-const textOf = (selector: string) => {
-  const words = document.querySelector(selector)?.textContent?.trim();
-  return words === undefined ? null : usedPart(words);
-};
-const counts = () => watchText(COUNT, (node) => usedPart(node.textContent?.trim() ?? ""));
+// One line of the detail names the Agents that carry the plugin.
+const COUNT = "[data-holders]";
+const textOf = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? null;
+const counts = () => watchText(COUNT, (node) => node.textContent?.trim() ?? "");
 const offlineNotice = () =>
   document.body.textContent?.includes(en.appCenter.machinesOffline("gpu-box"));
-const MORE = `button[aria-label="${en.plugins.market.more}"]`;
-/** The machines the header's overflow menu offers, opening and closing it around the read. */
-const machineEntries = async () => {
-  await click(button(en.plugins.market.more));
-  const entries = [...document.querySelectorAll('[role="menuitemradio"]')].map(
-    (o) => o.textContent?.trim() ?? "",
-  );
-  await click(button(en.plugins.market.more));
-  return entries;
-};
+const PICKER = `button[aria-label="${en.plugins.viewMachine}"]`;
+/** The page header's controls, in the order they sit. */
+const headerControls = () =>
+  [...document.querySelectorAll("button")]
+    .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim() ?? "")
+    .filter((name) =>
+      [en.plugins.viewMachine, en.plugins.importPlugin, "More actions"].includes(name),
+    );
+/** The entries of the open machine picker. */
+const pickerEntries = () =>
+  [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.trim() ?? "");
+/** What the row offers: Open once an Agent has it. */
+const ACTION = '[data-plugin="charts"] [data-market-action]';
 
-const USED_BY_1 = en.plugins.usedByAgents(1);
-const USED_BY_2 = en.plugins.usedByAgents(2);
+const ON_AGENTS_1 = en.plugins.market.installedOn("Helper", 1);
+const ON_AGENTS_2 = en.plugins.market.installedOn(
+  `Helper, ${AGENT_ID} ${en.chat.machineTag("gpu-box")}`,
+  2,
+);
 
 /** Reads of an Agent's installed plugins answered so far on that server (null: this one). */
 const installsReads = (server: AgentServer, machine: string | null) =>
@@ -148,7 +153,9 @@ async function serverWithCharts(onMachine: boolean) {
   return { server, machineInstalls };
 }
 
-const openPage = () => mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
+/** The market with the plugin's detail open. */
+const DETAIL = "/plugins?plugin=charts";
+const openPage = (at = DETAIL) => mountAgentApp(h(PluginsPage), { route: "/plugins", at });
 
 /** Reads of the Project's machine list answered so far: how the page hears of a link change. */
 const machinesReads = (server: AgentServer) =>
@@ -172,18 +179,18 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     vi.useRealTimers();
   });
 
-  it("reads Installed, used by 1, while the machine is held, then used by 2 once it answers", async () => {
+  it("counts one Agent while the machine is held, then two once it answers", async () => {
     const { server } = await serverWithCharts(true);
     const gpu = server.hold("gpu1");
-    const usedBy = counts();
+    const installs = counts();
     await openPage();
-    await waitFor(() => textOf(COUNT) === USED_BY_1, 40);
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_1, 40);
     for (let i = 0; i < 5; i++) await settle();
-    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_1]);
+    expect(installs.texts().filter((value) => value !== "")).toEqual([ON_AGENTS_1]);
 
     await run(() => gpu.release());
-    await waitFor(() => textOf(COUNT) === USED_BY_2, 40);
-    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_1, USED_BY_2]);
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_2, 40);
+    expect(installs.texts().filter((value) => value !== "")).toEqual([ON_AGENTS_1, ON_AGENTS_2]);
     expect(installsReads(server, null)).toBe(1);
   });
 
@@ -192,16 +199,15 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     rememberMachineAgents(PROJECT_ID, "gpu1", [GPU_HELPER]);
     rememberAgentInstalls(PROJECT_ID, "gpu1", AGENT_ID, machineInstalls!);
     server.failNext("gpu1", new RegExp(`^/api/projects/${PROJECT_ID}/agents$`));
-    const usedBy = counts();
+    const installs = counts();
     await openPage();
-    await waitFor(() => listReads(server, "gpu1") >= 1 && textOf(COUNT) === USED_BY_2, 40);
-    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
+    await waitFor(() => listReads(server, "gpu1") >= 1 && textOf(COUNT) === ON_AGENTS_2, 40);
+    expect(installs.texts().filter((value) => value !== "")).toEqual([ON_AGENTS_2]);
 
     // The detail's 「Installed on」 holds the machine's Agent with the failure, not this server's.
-    await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
     const machineRow = () => button(`${en.plugins.uninstallRun.fromAgent} · ${MACHINE_HELPER}`);
-    expect(machineRow().disabled).toBe(true);
-    expect(machineRow().getAttribute("data-tooltip")).toContain(
+    expect(isHeld(machineRow())).toBe(true);
+    expect(machineRow().getAttribute("aria-description")).toContain(
       en.machines.composer.failed("").trim(),
     );
     expect(button(`${en.plugins.uninstallRun.fromAgent} · Helper`).disabled).toBe(false);
@@ -211,23 +217,23 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     const machineReads = listReads(server, "gpu1");
     await setReachable(server, false);
     await setReachable(server, true);
-    await waitFor(() => listReads(server, "gpu1") > machineReads && !machineRow().disabled, 40);
+    await waitFor(() => listReads(server, "gpu1") > machineReads && !isHeld(machineRow()), 40);
     expect(installsReads(server, null)).toBe(localReads);
-    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
+    expect(installs.texts().filter((value) => value !== "")).toEqual([ON_AGENTS_2]);
   });
 
   it("changes no status text and asks this server nothing when the machine blinks", async () => {
     const { server } = await serverWithCharts(true);
     await openPage();
-    await waitFor(() => textOf(COUNT) === USED_BY_2, 40);
-    const usedBy = counts();
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_2, 40);
+    const installs = counts();
     const localReads = installsReads(server, null);
 
     await setReachable(server, false);
     expect(offlineNotice()).toBe(true);
     await setReachable(server, true);
     await waitFor(() => !offlineNotice(), 40);
-    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
+    expect(installs.texts().filter((value) => value !== "")).toEqual([ON_AGENTS_2]);
     expect(installsReads(server, null)).toBe(localReads);
   });
 
@@ -236,24 +242,24 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { server } = await serverWithCharts(true);
     const router = await openPage();
-    await waitFor(() => textOf(COUNT) === USED_BY_2, 40);
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_2, 40);
     await run(() => router.navigate("/chat"));
     expect(textOf(COUNT)).toBeNull();
 
     vi.setSystemTime(Date.now() + 3_000);
     const localReads = installsReads(server, null);
-    const usedBy = counts();
-    await run(() => router.navigate("/plugins"));
-    expect(textOf(COUNT)).toBe(USED_BY_2);
+    const installs = counts();
+    await run(() => router.navigate(DETAIL));
+    expect(textOf(COUNT)).toBe(ON_AGENTS_2);
     await waitFor(() => installsReads(server, null) === localReads + 1, 40);
     for (let i = 0; i < 5; i++) await settle();
-    expect(usedBy.texts().filter((value) => value !== "")).toEqual([USED_BY_2]);
+    expect(installs.texts().filter((value) => value !== "")).toEqual([ON_AGENTS_2]);
   });
 
   it("forgets what it remembered of a machine that leaves the Project's list", async () => {
     await serverWithCharts(true);
     await openPage();
-    await waitFor(() => textOf(COUNT) === USED_BY_2, 40);
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_2, 40);
     expect(cachedAgentInstalls(PROJECT_ID, "gpu1", AGENT_ID)).not.toBeNull();
 
     // The machine is removed: the server's machine list stops naming it.
@@ -266,35 +272,97 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
       return json({ ...body, machines: body.machines.filter((m) => m.machineId !== "gpu1") });
     });
     await run(() => publishMachinesChanged());
-    await waitFor(() => textOf(COUNT) === USED_BY_1, 40);
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_1, 40);
     expect(cachedAgentInstalls(PROJECT_ID, "gpu1", AGENT_ID)).toBeNull();
     expect(cachedAgentInstalls(PROJECT_ID, null, AGENT_ID)).not.toBeNull();
   });
 
-  it("keeps the overflow menu in its place while the machine drops out of reach and comes back", async () => {
-    const { server } = await serverWithCharts(false);
-    const more = watchText(MORE, (node) => node.getAttribute("aria-label") ?? "");
+  it("stays as it is while an Agent that just joined this server is read", async () => {
+    const MAPS = {
+      ...CHARTS,
+      name: "maps",
+      title: "Maps",
+      skills: [{ name: "map", description: "Draw a map", version: "2026.10.01.1" }],
+    } as PluginItem;
+    const server = agentServer(undefined, { library: [CHARTS, MAPS] });
+    await api.installAgentPlugins(PROJECT_ID, AGENT_ID, ["charts"], null);
     await openPage();
-    await waitFor(() => hasButton(en.plugins.market.more) && textOf(COUNT) !== null, 40);
-    expect(await machineEntries()).toEqual([
-      en.plugins.allMachines,
-      en.plugins.thisServer,
-      "gpu-box",
+    await waitFor(() => textOf(COUNT) === ON_AGENTS_1, 40);
+    const rows = () =>
+      [...document.querySelectorAll("[data-market-group]")].map((group) => [
+        group.getAttribute("data-market-group"),
+        ...[...group.querySelectorAll("[data-plugin]")].map((row) =>
+          row.getAttribute("data-plugin"),
+        ),
+      ]);
+    const before = rows();
+    expect(before).toEqual([
+      ["offers", "maps"],
+      ["installed", "charts"],
     ]);
+    const detail = topDialog();
+    const action = document.querySelector(ACTION);
+
+    // Another window makes an Agent; this page hears of it and asks what it has.
+    const listed = () =>
+      server
+        .requests()
+        .filter((r) => r.method === "GET" && r.path === `/api/projects/${PROJECT_ID}/agents`)
+        .length;
+    const lists = listed();
+    const slow = server.holdNext(null, /\/agents\/joined\/plugins$/);
+    await run(() =>
+      fetch(`/api/projects/${PROJECT_ID}/agents/import?agentId=joined`, { method: "POST" }),
+    );
+    await run(() =>
+      window.dispatchEvent(
+        new CustomEvent(WORKBENCH_UPDATED_EVENT, { detail: { projectId: PROJECT_ID } }),
+      ),
+    );
+    await waitFor(() => listed() > lists, 40);
+    for (let i = 0; i < 5; i++) await settle();
+    expect(rows()).toEqual(before);
+    expect(topDialog()).toBe(detail);
+    expect(document.querySelector(ACTION)).toBe(action);
+
+    const reads = installsReads(server, null);
+    await run(() => slow.release());
+    await waitFor(() => installsReads(server, null) > reads, 40);
+    await settle();
+    expect(rows()).toEqual(before);
+    expect(topDialog()).toBe(detail);
+  });
+
+  it("keeps the machine picker in its place while the machine drops out of reach and comes back", async () => {
+    const { server } = await serverWithCharts(false);
+    // The words the picker shows: its value, not the select's icon beside it.
+    const picker = watchText(
+      PICKER,
+      (node) => node.querySelector('[data-slot="select-value"]')?.textContent?.trim() ?? "",
+    );
+    await openPage("/plugins");
+    await waitFor(
+      () => hasButton(en.plugins.viewMachine) && textOf(ACTION) === en.plugins.openApp,
+      40,
+    );
+    const controls = headerControls();
+    expect(controls).toEqual([en.plugins.viewMachine, en.plugins.importPlugin, "More actions"]);
 
     await setReachable(server, false);
-    expect(await machineEntries()).toEqual([
+    expect(headerControls()).toEqual(controls);
+    await click(button(en.plugins.viewMachine));
+    expect(pickerEntries()).toEqual([
       en.plugins.allMachines,
       en.plugins.thisServer,
       en.plugins.machineOutOfReach("gpu-box"),
     ]);
+    await click(button(en.plugins.viewMachine));
 
     await setReachable(server, true);
-    expect(await machineEntries()).toEqual([
-      en.plugins.allMachines,
-      en.plugins.thisServer,
-      "gpu-box",
-    ]);
-    expect(more.texts()).toEqual([en.plugins.market.more]);
+    await click(button(en.plugins.viewMachine));
+    expect(pickerEntries()).toEqual([en.plugins.allMachines, en.plugins.thisServer, "gpu-box"]);
+    await click(button(en.plugins.viewMachine));
+    expect(headerControls()).toEqual(controls);
+    expect(picker.texts()).toEqual([en.plugins.allMachines]);
   });
 });

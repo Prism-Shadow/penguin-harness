@@ -23,7 +23,6 @@ import {
 } from "@prismshadow/penguin-library-model/web/models/models-page";
 import {
   detectableBaseUrl,
-  displayWidthCh,
   envHintFor,
   isCustomLikeGroup,
   isGenericProtocolClientType,
@@ -91,19 +90,6 @@ describe("protocolSelectorValue", () => {
     // "openai-chat" here (as it once did) rendered a choice the user never made.
     expect(protocolSelectorValue("")).toBeNull();
     expect(protocolSelectorValue("   ")).toBeNull();
-  });
-});
-
-describe("displayWidthCh (padding reserved for the in-field suffix)", () => {
-  it("counts ASCII as one column, so the protocol paths reserve exactly their length", () => {
-    expect(displayWidthCh("/chat/completions")).toBe(17);
-    expect(displayWidthCh("/responses")).toBe(10);
-    expect(displayWidthCh("Select protocol")).toBe(15);
-  });
-
-  it("counts CJK as two, so a localized placeholder is not under-reserved by half", () => {
-    expect(displayWidthCh("选择协议")).toBe(8);
-    expect(displayWidthCh("")).toBe(0);
   });
 });
 

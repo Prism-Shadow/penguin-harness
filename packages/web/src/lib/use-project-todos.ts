@@ -63,7 +63,7 @@ const generation = new Map<string, number>();
 
 /**
  * Mounted hooks subscribe here so any refresh of the module cache reaches every consumer at
- * once — the sidebar's nav dots, the collapsed rail's icons, the mobile menu button and the
+ * once — the sidebar's nav dots, the mobile menu button and the
  * page notices all react without a remount. Active hooks await the shared promise themselves;
  * passive ones only ever read the cache, and without this push they would miss a result that
  * lands while they are mounted.

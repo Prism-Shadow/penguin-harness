@@ -30,6 +30,7 @@ import { currentPlatform } from "../lib/shortcuts/platform";
 import { SHORTCUT_COMMANDS } from "../lib/shortcuts/registry";
 import { bindingOf, keyboardLayout, subscribeKeymap } from "../lib/shortcuts/store";
 import type { CommandId } from "../lib/shortcuts/types";
+import { checkDockTabInFront, subscribeDockTabInFront } from "../lib/dock-tab-in-front";
 
 /** What the shell's preload hands the page. */
 export interface MenuBridge {
@@ -60,9 +61,12 @@ const MENU_COMMANDS = SHORTCUT_COMMANDS.filter((cmd) => cmd.scope === "global");
  */
 const LOOK_AFTER_MS = 120;
 
-/** Whether the menu's entry would do something now. */
+/**
+ * Whether the menu's entry would do something now. Closing a tab is answered for behind an open
+ * dialog too: an entry that is gone hands ⌘W to the window, which must not close under the dialog.
+ */
 function answered(id: CommandId): boolean {
-  return canRunCommand(id) && !heldBack(id);
+  return canRunCommand(id) && (id === "dock.closeTab" || !heldBack(id));
 }
 
 function menuKeys(): Record<string, string | null> {
@@ -97,7 +101,12 @@ export function serveDesktopMenu(bridge: MenuBridge): () => void {
   window.addEventListener("resize", soon);
   document.documentElement.addEventListener("pointerleave", report);
   const stopReporting = subscribeKeymap(report);
-  const stopWatchingPanels = subscribeDock(soon);
+  const stopFollowing = subscribeDockTabInFront(report);
+  // The panel draws in the same turn as its store changes; what is in front is read after that.
+  const stopWatchingTabs = subscribeDock(() => {
+    setTimeout(checkDockTabInFront, 0);
+    soon();
+  });
   const stopListening = bridge.onCommand((id, byKey) => {
     const command = MENU_COMMANDS.find((cmd) => cmd.id === id);
     // Nothing took it: what the menu knows of the page may be old.
@@ -110,7 +119,8 @@ export function serveDesktopMenu(bridge: MenuBridge): () => void {
     window.removeEventListener("resize", soon);
     document.documentElement.removeEventListener("pointerleave", report);
     stopReporting();
-    stopWatchingPanels();
+    stopFollowing();
+    stopWatchingTabs();
     stopListening();
     bridge.setKeys({}, []);
   };

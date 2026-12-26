@@ -6,7 +6,14 @@
  * root carries them, its link goes in after the components' stylesheet, a replace moves the link
  * to the new address, and a built-in pack takes it out.
  */
-import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "@prismshadow/penguin-kit/themes";
+import {
+  analyzePack,
+  composite,
+  contrastRatio,
+  parseColor,
+  resolveThemeValue,
+} from "@prismshadow/penguin-ui/testing";
 import { describe, expect, it } from "vitest";
 import {
   applyWorkbenchTheme,
@@ -23,11 +30,44 @@ import { THEME_PACK_ATTR } from "../src/lib/theme-pack-links";
 
 const appRoot = (classes: string[], fontSize: string, attrs: Record<string, string> = {}) => ({
   classList: { contains: (t: string) => classes.includes(t) },
-  style: { fontSize },
+  style: Object.assign([] as string[], { fontSize, getPropertyValue: () => "" }),
   getAttribute: (name: string) => attrs[name] ?? null,
 });
 
 describe("workbench theme", () => {
+  it("answers the UI package's tokens from the kit's when the app is on the kit", () => {
+    const values: Record<string, string> = {
+      "--ui-fg-subtle": "#979b9f",
+      "--ui-focus-ring": "3px solid grey",
+      "--foreground": "oklch(0.145 0 0)",
+      "--muted-foreground": "oklch(0.54 0 0)",
+      "--ring": "oklch(0.6 0.14 248)",
+    };
+    const theme = readAppTheme(appRoot([], "16px"), (p) => values[p] ?? "");
+    expect(theme.vars["--ui-fg-subtle"]).toBe("oklch(0.54 0 0)");
+    expect(theme.vars["--ui-fg"]).toBe("oklch(0.145 0 0)");
+    expect(theme.vars["--ui-focus-ring"]).toBe("2px solid oklch(0.6 0.14 248)");
+    expect(theme.vars["--ui-focus-ring-offset"]).toBe("2px");
+    // A kit token the app does not define leaves the UI package's value alone.
+    expect(theme.vars["--ui-canvas"]).toBeUndefined();
+  });
+
+  it.each(THEME_IDS.flatMap((id) => THEME_MODES.map((mode) => [id, mode] as const)))(
+    "keeps quiet text readable over a wallpaper: %s, %s",
+    (id, mode) => {
+      const [pack, base] = [analyzePack(id), analyzePack(INITIAL_THEME_ID)];
+      const of = (name: string) => resolveThemeValue(name, mode, pack, base, null) ?? "";
+      const { vars } = readAppTheme(appRoot([], "16px"), of, "", null, true);
+      const canvas = parseColor(of("--ui-canvas"))!;
+      // The picture shows through at a quarter in its lightest and darkest places.
+      for (const spot of ["#ffffff", "#000000"]) {
+        const ground = composite({ ...parseColor(spot)!, a: 0.25 }, canvas);
+        for (const name of ["--ui-fg-muted", "--ui-fg-subtle"])
+          expect(contrastRatio(parseColor(vars[name]!)!, ground), name).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
   it("reads the resolved appearance rather than recomputing it", () => {
     // A token of the contract, and two names published pages read from before it: the body
     // font stack and a gray of Tailwind's scale.
@@ -276,6 +316,25 @@ describe("workbench theme", () => {
     expect(readDocumentTheme(doc)).toBe(first);
     link.href = "/api/themes/paper/files/index.css?v=9a7b3c4d";
     expect(readDocumentTheme(doc).packHref).toBe(link.href);
+  });
+
+  it("brings the reader's own fonts along, and reads them again when they name another", () => {
+    const own = { textContent: '@font-face{font-family:"Mine";src:url("/api/me/fonts/one")}' };
+    const attrs: Record<string, string> = { "data-font-mono": "own" };
+    const doc = {
+      documentElement: appRoot([], "16px", attrs),
+      head: {
+        querySelectorAll: (selector: string) => (selector.startsWith("style") ? [own] : []),
+      },
+      defaultView: { getComputedStyle: () => ({ getPropertyValue: () => "" }) },
+      styleSheets: [],
+      baseURI: "http://app.test/",
+    } as unknown as Document;
+    const first = readDocumentTheme(doc);
+    expect(first.attrs["data-font-mono"]).toBe("own");
+    expect(first.fontFaces).toContain("http://app.test/api/me/fonts/one");
+    own.textContent = own.textContent.replace("one", "two");
+    expect(readDocumentTheme(doc).fontFaces).toContain("http://app.test/api/me/fonts/two");
   });
 
   it("collects the app's font faces with absolute URLs", () => {

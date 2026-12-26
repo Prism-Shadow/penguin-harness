@@ -82,7 +82,7 @@ import type {
   TokenUsagePayload,
   ToolStatus,
 } from "@prismshadow/amsp";
-import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
+import { elideHistoryRecord, isRecordUnsaved } from "@prismshadow/penguin-core/interfaces";
 import type { ElidedBody, HistoryRecordLike } from "@prismshadow/penguin-core/interfaces";
 import type { MessagesPageInfo, TracePosition } from "@prismshadow/penguin-server/api";
 import {
@@ -125,6 +125,8 @@ export interface UserTextItem {
   sender?: "harness";
   /** Message timestamp (milliseconds): shown on footer hover. History and real time share the same source — this message's own timestamp. */
   atMs?: number;
+  /** Set by the controller for a follow-up that took the place of its queued row, as for a steer below. */
+  replacesPending?: true;
 }
 
 /**
@@ -334,7 +336,13 @@ export interface SubagentItem {
   model: StreamModel;
 }
 
-export interface AbortItem {
+/** A line that a run ended on, holding the unfinished turn's input until a Retry sends it. */
+export interface HeldRunEnd {
+  /** When a Retry sent the request again (its request_begin, epoch ms); absent until then. */
+  sentAgainAtMs?: number;
+}
+
+export interface AbortItem extends HeldRunEnd {
   kind: "abort";
   id: number;
   /** Machine-readable cause (the records' ErrorCode vocabulary); the banner localizes from it. */
@@ -349,7 +357,7 @@ export interface AbortItem {
  * A run-ending LLM failure, from a `request_end` with status `fatal` (an LLM failure
  * produces no abort event — the request_end is its terminal record).
  */
-export interface LlmErrorItem extends RequestFailureFacts {
+export interface LlmErrorItem extends RequestFailureFacts, HeldRunEnd {
   kind: "llm_error";
   id: number;
   /** Machine-readable cause (request_end.error_code). */
@@ -380,7 +388,7 @@ function isReconnectStatus(status: string | undefined): status is ReconnectStatu
 }
 
 /** An LLM Request ending retryable → the engine retries carrying the content already produced. */
-export interface ReconnectItem extends RequestFailureFacts, WorkStep {
+export interface ReconnectItem extends RequestFailureFacts, WorkStep, HeldRunEnd {
   kind: "reconnect";
   id: number;
   /** Trigger status (legacy Traces carry the finer pre-convergence spellings). */
@@ -405,8 +413,8 @@ export interface ReconnectItem extends RequestFailureFacts, WorkStep {
   /**
    * CLIENT-clock arrival time of the request_end (the countdown anchor — client-local, so
    * server clock skew cannot bend the ticker). On history replay the following
-   * request_begin/abort arrives immediately and flips retrying/gaveUp, so a replayed item
-   * never stays in the waiting state to tick.
+   * request_begin/abort arrives immediately and flips retrying/gaveUp; one that still waits is
+   * set back by what has passed of its wait (resumeCountdown).
    */
   arrivedAtMs?: number;
 }
@@ -616,6 +624,16 @@ export interface TaskStatsItem {
   model?: { provider: string; modelId: string };
 }
 
+/**
+ * Something is missing here: the Trace holds only the mark of a record that the disk refused. It
+ * goes when the record is saved; in a fork made before that, and after PenguinHarness ended
+ * before that, it stays.
+ */
+export interface MissingPartItem {
+  kind: "missing_part";
+  id: number;
+}
+
 export type ChatItem =
   | UserTextItem
   | UserSteeringItem
@@ -630,6 +648,7 @@ export type ChatItem =
   | ReconnectItem
   | CompactionItem
   | ModelChangeItem
+  | MissingPartItem
   | McpConnectItem
   | TaskStatsItem;
 
@@ -774,7 +793,7 @@ export interface StreamModel {
   /** Task segmentation state. */
   taskOpen: boolean;
   taskFirstItemId: number;
-  /** Latest normal request or abort outcome, published on the last work step only when the Task closes. */
+  /** Latest request or abort outcome, published on the last work step when the run is cut short, else when the Task closes. */
   taskOutcome: NonNullable<WorkStep["workOutcome"]>["state"] | null;
   /**
    * Local-clock instant the running Task's header elapsed ticks from — display
@@ -997,6 +1016,14 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     return;
   }
   if (isEventMessage(msg)) {
+    // The mark is no part of a Task either: it opens, touches and times none. One line does for
+    // several in a row.
+    if (isRecordUnsaved(msg)) {
+      if (model.items.at(-1)?.kind !== "missing_part") {
+        model.items.push({ kind: "missing_part", id: nextId(model) });
+      }
+      return;
+    }
     // session_update: a Session-level setting changed. Like session_meta it is no part of a
     // Task — the Session writes it at a Task boundary, possibly long before the next Task — so
     // it opens, touches and times none, and renders nothing of its own. The one setting it
@@ -1019,7 +1046,10 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     }
     // A Retry's first request opens its Task here, before anything is timed against the
     // cut-short one — the same point a Prompt opens its own (see StreamModel.runEnded).
-    if (startsRetryRun(model, msg)) startTask(model, msg.timestamp, nowMs);
+    if (startsRetryRun(model, msg)) {
+      markSentAgain(model, tsMs ?? nowMs);
+      startTask(model, msg.timestamp, nowMs);
+    }
     touchTask(model, msg.timestamp);
     handleEvent(model, msg.payload as EventPayload, tsMs, nowMs);
     advanceLastTs(model, msg.timestamp);
@@ -1101,6 +1131,17 @@ function startsRetryRun(model: StreamModel, msg: AmspRecord): boolean {
   );
 }
 
+/** Tells the line that the last run ended on that its request went out again. */
+function markSentAgain(model: StreamModel, atMs: number): void {
+  const end = model.items.findLast(
+    (item) =>
+      item.kind === "abort" ||
+      item.kind === "llm_error" ||
+      (item.kind === "reconnect" && item.gaveUp === true),
+  );
+  if (end !== undefined) (end as HeldRunEnd).sentAgainAtMs = atMs;
+}
+
 /** Whether the message is a complete user image — the only kind that can join an open steering message. */
 function isCompleteUserImage(msg: AmspRecord): boolean {
   return msg.type === "model_msg" && (msg.payload as { type?: string }).type === "image_url";
@@ -1169,6 +1210,17 @@ export function seedHistoryWindow(
 }
 
 /**
+ * A page opened in the middle of a wait for the next attempt counts what is left of it, on the
+ * server's clock like the wait itself; the record alone would start the count over.
+ */
+function resumeCountdown(model: StreamModel, nowMs: number, serverNowMs: number | null): void {
+  const waiting = findLastWaitingReconnect(model);
+  if (waiting?.arrivedAtMs === undefined || waiting.atMs === undefined) return;
+  const waited = (serverNowMs ?? nowMs) - waiting.atMs;
+  waiting.arrivedAtMs = nowMs - Math.min(Math.max(0, waited), waiting.plannedDelayMs ?? 0);
+}
+
+/**
  * Replay a history rebuild. `serverNowMs` is the server's clock when it produced the
  * response (see StreamControllerDeps.loadMessages); null when unavailable.
  */
@@ -1179,6 +1231,7 @@ export function pushMessages(
   serverNowMs: number | null = null,
 ): void {
   for (const msg of messages) pushMessage(model, msg, nowMs);
+  resumeCountdown(model, nowMs, serverNowMs);
   if (serverNowMs !== null) observeServerTime(model.workClock, serverNowMs, nowMs);
   // Re-anchor a Task still open at the end of the replay. Every message in a
   // rebuild is fed the same `nowMs`, so startTask stamped taskStartLocalMs
@@ -1210,9 +1263,14 @@ export function pushMessages(
   }
 }
 
-/** The live stream received task_state:idle: finalize the current Task from its Trace timestamps. */
-export function notifyTaskIdle(model: StreamModel): void {
+/**
+ * The live stream received task_state:idle: finalize the current Task from its Trace timestamps.
+ * False when none was open, and nothing changed.
+ */
+export function notifyTaskIdle(model: StreamModel): boolean {
+  const open = model.taskOpen;
   finalizeOpenTask(model);
+  return open;
 }
 
 /** History rebuild is complete (end of stream): finalize the last Task using message timestamps. */
@@ -1223,6 +1281,17 @@ export function finalizeHistory(model: StreamModel): void {
 /** Register an approval clicked on this end (so the subsequent approval_decision event is labeled "manual"). */
 export function registerLocalDecision(model: StreamModel, toolCallId: string): void {
   model.localDecisions.add(toolCallId);
+}
+
+/** The answer given on this end did not count (another came first, or it never arrived). */
+export function forgetLocalDecision(
+  model: StreamModel,
+  origin: readonly string[] | undefined,
+  toolCallId: string,
+): void {
+  model.localDecisions.delete(toolCallId);
+  const card = findToolCard(model, origin, toolCallId);
+  if (card?.decisionSource === "manual") card.decisionSource = "remote";
 }
 
 /**
@@ -1312,6 +1381,23 @@ function startTask(model: StreamModel, timestamp: string, nowMs: number): void {
   resetTaskCounters(model.stats);
 }
 
+/** Write how this Task ended on its last work step, whose group names it in its heading. */
+function settleWorkOutcome(model: StreamModel): void {
+  if (!model.taskOutcome) return;
+  for (let i = model.items.length - 1; i >= 0; i--) {
+    const item = model.items[i]!;
+    if (item.id < model.taskFirstItemId) return;
+    if (
+      item.kind === "thinking" ||
+      item.kind === "tool_call" ||
+      (item.kind === "reconnect" && !item.gaveUp)
+    ) {
+      item.workOutcome = { state: model.taskOutcome };
+      return;
+    }
+  }
+}
+
 function finalizeOpenTask(model: StreamModel): void {
   if (!model.taskOpen) return;
   model.taskOpen = false;
@@ -1337,20 +1423,7 @@ function finalizeOpenTask(model: StreamModel): void {
   // latency folded into it.
   const endMs = model.taskLastReqEndMs ?? model.taskLastTsMs;
   const elapsed = Math.max(0, endMs - model.taskFirstTsMs);
-  if (model.taskOutcome) {
-    for (let i = model.items.length - 1; i >= 0; i--) {
-      const item = model.items[i]!;
-      if (item.id < model.taskFirstItemId) break;
-      if (
-        item.kind === "thinking" ||
-        item.kind === "tool_call" ||
-        (item.kind === "reconnect" && !item.gaveUp)
-      ) {
-        item.workOutcome = { state: model.taskOutcome };
-        break;
-      }
-    }
-  }
+  settleWorkOutcome(model);
   const stats = endTask(model.stats, elapsed);
   if (model.nested) return;
   const reply = collectTaskAssistant(model);
@@ -1382,8 +1455,10 @@ function finalizeOpenTask(model: StreamModel): void {
   // (see isWrapUpCompaction), so this loop is what still places the row correctly in the
   // cases that test declines to judge — a mid-stream join, or a round whose reply never
   // landed as an item.
+  // A missing part at the end is ahead of what comes next, not between a reply and its footer.
+  const after = ["compaction", "model_change", "missing_part"];
   let at = model.items.length;
-  while (at > 0 && ["compaction", "model_change"].includes(model.items[at - 1]!.kind)) at--;
+  while (at > 0 && after.includes(model.items[at - 1]!.kind)) at--;
   model.items.splice(at, 0, statsItem);
 }
 
@@ -2065,6 +2140,9 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // The stop ended the run with its turn held: a Retry's first request opens a new Task.
       model.runEnded = true;
       model.taskOutcome = "stopped";
+      // At once: the marker takes the steps' place at the end, and until the idle that follows
+      // (none does in a nested conversation) their heading would read as done.
+      settleWorkOutcome(model);
       return;
     }
     case "token_usage":
@@ -2311,6 +2389,8 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
           : p.status === "completed"
             ? "done"
             : null;
+      // As after a stop: what ended the run stands below its steps before the idle comes.
+      if (model.runEnded) settleWorkOutcome(model);
       // A fatal end stops the run — no abort event follows; this request_end is the
       // terminal record, rendered as an error banner.
       if (p.status === "fatal") {

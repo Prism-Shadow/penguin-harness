@@ -2,14 +2,9 @@
  * The `rowActions` contributions as the list reads them (pure, unit tested, apart from the one
  * composed hook): the conversation-row entries, the Workspace-group entries, and the row marks.
  *
- * Contributed conversation-row entries sit after rename and before archive, in `order` — among
- * the actions that change the Session, ahead of the ones that file or end it
- * (components/ui/session-row-menu.tsx gives the built-in order).
+ * Where a contributed entry stands in a menu, and with which key, is the menu's to say (menus.tsx).
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { RowActionItem } from "@prismshadow/penguin-ui";
-import type { Contributed } from "@prismshadow/penguin-core/kernel";
-import { contributionShown, useContributionShown } from "@prismshadow/penguin-web/internal";
 import type {
   RowAction,
   SessionRowEntry,
@@ -17,6 +12,8 @@ import type {
   SessionRowMarkKind,
   WorkspaceGroupEntry,
 } from "@prismshadow/penguin-web/internal";
+import type { Contributed } from "@prismshadow/penguin-core/kernel";
+import { contributionShown, useContributionShown } from "@prismshadow/penguin-web/internal";
 import type { RowActionData } from "./iface";
 
 /** What a row's marks say, by kind; an absent kind draws no mark. */
@@ -30,6 +27,8 @@ export interface RowExtensions {
   workspaceEntries: readonly (WorkspaceGroupEntry & FromModule)[];
   marks: readonly SessionRowMark[];
 }
+
+const noLabel = () => null;
 
 /**
  * The contributions with each entry carrying its module and each mark falling silent while that
@@ -54,7 +53,7 @@ export function gatedRowActions(contributions: readonly Contributed[]): Contribu
               kind: mark.kind,
               useLabel: () => {
                 const label = mark.useLabel();
-                return useContributionShown(from) ? label : () => null;
+                return useContributionShown(from) ? label : noLabel;
               },
             },
           }
@@ -89,31 +88,29 @@ export function rowExtensionsOf(contributions: readonly Contributed[]): RowExten
   };
 }
 
-/** The built-in menu items with the contributed ones after rename (at the end when there is no rename). */
-export function withEntries(
-  builtIn: readonly RowActionItem[],
-  contributed: readonly RowActionItem[],
-): RowActionItem[] {
-  const at = builtIn.findIndex((item) => item.id === "rename");
-  const cut = at < 0 ? builtIn.length : at + 1;
-  return [...builtIn.slice(0, cut), ...contributed, ...builtIn.slice(cut)];
-}
-
 /**
  * One hook over every mark's `useLabel`: what each row's marks say. The list of marks is fixed
  * at boot, so every render calls the same hooks in the same order; the first mark of a kind wins.
+ * While every mark says it with the same function, so does this: the rows are drawn again for new
+ * words alone, not for every drawing of the list.
  */
 export function composeMarks(marks: readonly SessionRowMark[]): () => (s: SessionInfo) => RowMarks {
+  let last: ((s: SessionInfo) => string | null)[] = [];
+  let marksOf: ((s: SessionInfo) => RowMarks) | undefined;
   return () => {
-    const labels = marks.map((m) => ({ kind: m.kind, label: m.useLabel() }));
-    return (s) => {
+    const labels = marks.map((m) => m.useLabel());
+    if (marksOf !== undefined && labels.every((label, i) => label === last[i])) return marksOf;
+    last = labels;
+    marksOf = (s) => {
       const out: RowMarks = {};
-      for (const { kind, label } of labels) {
-        if (out[kind] !== undefined) continue;
+      labels.forEach((label, i) => {
+        const { kind } = marks[i]!;
+        if (out[kind] !== undefined) return;
         const text = label(s);
         if (text !== null) out[kind] = text;
-      }
+      });
       return out;
     };
+    return marksOf;
   };
 }

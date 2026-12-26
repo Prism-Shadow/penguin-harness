@@ -21,23 +21,22 @@ In the sidebar, select **Models**. Models are listed in groups, one per provider
 - **Open and close groups.** Select a group's header to open or close it. On your first visit all groups are closed. The browser remembers which groups you opened, per Project.
 - **Reorder groups.** Drag a group's header to move it. The order is saved in this browser, per Project, and the model picker in the chat uses the same order. Dragging is not available on touch screens or while searching.
 - **Search.** Type in **Search models: id / name / provider** to show only the matching models. While you search, every matching group is open.
-- **Order within a group.** A group lists its models by price, low to high. The price compared is the one billed right now, after a running promotion or off-peak rate, weighted as 85% cache hits, 10% cache misses (cache writes) and 5% output. Free models come first, models without a price come last, and equal prices are ordered by name. To change it, select the gear at the end of the group's header and choose **Price (low to high)**, **Price (high to low)** or **Name (A→Z)**; the current choice is checked. Each group keeps its own order, saved in this browser. Search results follow it; the order of the groups and the model picker in the chat do not change.
+- **Order within a group.** A group is divided by what its models are for: chat, image generation, text to speech, video generation and so on. In each part the newest come first: a line of models runs from the highest version in its names down, and the lines follow the built-in catalog. To change it, select “…” at the end of the group's header and choose **Newest first**, **Price (low to high)**, **Price (high to low)** or **Name (A→Z)**. The price orders compare the price billed right now, after a running promotion or off-peak rate, weighted as 85% cache hits, 10% cache misses (cache writes) and 5% output. Models without a price always come last, and equal prices are ordered by name. In the menu, the current choice is checked. Each group keeps its own order, saved in this browser. Search results follow it; the order of the groups and the model picker in the chat do not change.
 
-Each model card shows the model's display name, tags, context window, prices, key status, and the Tokens the model has used so far.
+Each row shows a model's display name and tags, what it reads besides text, its context window and its price. What a model reads stands as a small coloured tile per kind: images, video, audio or files. A key is mentioned only where it isn't the group's: **Own key** or **No key**.
 
 | Tag | Meaning |
 | --- | --- |
 | **Default** | The Project's default model |
-| **Vision** | The model accepts images |
-| **Audio** | The model hears audio clips from the chat input. The model picker shows it too |
-| **Proxy vision** | The model reads images for models without vision |
+| **Preview** | The provider calls the model a preview |
+| **Vision model** | The model reads images for models without vision |
 | **Fast** | Fast mode is on |
 | **Free** | All three prices are 0 |
 | **N% off** | A promotion or an off-peak rate currently applies; see [Prices and promotions](#prices-and-promotions) |
 
-Prices are shown per million Tokens, in the order cache read / cache write / output. The currency is the one chosen under **Currency** in the settings: **USD $** or **CNY ¥**, converted at a fixed rate of 7.
+A price is one figure for input and one for output, per million Tokens. A model billed another way has one price with its unit, such as an hour of audio, a million characters or an image. Hover over a price to see every figure, cache hits included, and the off-peak hours where there are any. The currency is the one chosen in the [Cost Center](/usage): **USD $** or **CNY ¥**, converted at a fixed rate of 7. An image, video or speech model shows its output at the price of what it makes; what it charges for text is in the note over the price.
 
-Select a card to open **Model settings**. It links to the provider's model list (**Get model IDs**), to the model's own page (**Model page**) and, like the group settings dialog, to the provider's key console (**Manage keys**).
+Select a model to open its settings. The dialog opens on what the model reads and makes, its price, its context window with the Tokens it has used so far, and its longest output; below, make it the default or the vision model. Its key, address and other settings are in the fold under that. It links to the provider's model list (**Get model IDs**), to the model's own page (**Model page**) and, like the group settings dialog, to the provider's key console (**Manage keys**).
 
 A group's header shows the provider's logo, the group's name, its model count and an arrow that turns when the group opens, then, on hover or focus, the star that makes it a favorite. On the right it holds, from left to right:
 
@@ -151,7 +150,7 @@ Select the model's card to open **Model settings**. Saved models show **Vision**
 
 The API key, base URL and protocol stay in view. The context window, **Max output tokens**, prices, **Fast mode** and **Thinking levels** sit in **Details**, collapsed by default each time the dialog opens. An API key or base URL the model leaves to its group reads "Leave blank to use the group's setting", without the group's value. An API key with nothing to fall back on, meaning no key of its own, no group key that reaches it and no environment variable the server sets, reads "Enter an API key", or "Leave blank to use no API key" for a model its client calls without a key (vLLM, a self-hosted MMSP server).
 
-Changing **Model ID** or **Group** renames the entry; its credential and its default or proxy vision role move with it. **Delete model** removes the model's configuration and API key.
+Changing **Model ID** or **Group** renames the entry; its credential and its role as default or vision model move with it. **Delete model** removes the model's configuration and API key.
 
 ## Create a model group with AI
 
@@ -277,12 +276,12 @@ Keep in mind:
 
 ### Account balances
 
-TokenDance, Penguin Go and DeepSeek report the balance of the account a key belongs to. Once one of these groups has a key, its header shows the balance in the currency chosen under **Currency** in the settings, converted at the same fixed rate of 7 as prices. The balance is always read with the **group key**: keys set on single models never count, so models holding different keys do not change it. Without a group key, DeepSeek uses the server's `DEEPSEEK_API_KEY`, which its models already use (see [Set API keys](#set-api-keys)), while the group has no base URL or DeepSeek's own `https://api.deepseek.com`; setting any other base URL ends it. TokenDance and Penguin Go require a stored group key. An account holding several currencies shows their sum: ¥110 and $5 read `¥145`, or `$20.71`. The server asks the provider with the key, so the key never reaches the browser.
+TokenDance, Penguin Go and DeepSeek report the balance of the account a key belongs to. Once one of these groups has a key, its header shows the balance in the currency chosen in the [Cost Center](/usage), converted at the same fixed rate of 7 as prices. The balance is always read with the **group key**: keys set on single models never count, so models holding different keys do not change it. Without a group key, DeepSeek uses the server's `DEEPSEEK_API_KEY`, which its models already use (see [Set API keys](#set-api-keys)), while the group has no base URL or DeepSeek's own `https://api.deepseek.com`; setting any other base URL ends it. TokenDance and Penguin Go require a stored group key. The key goes only to the provider the group is connected to: while the group's requests go to another address, through its own base URL or the server's `DEEPSEEK_BASE_URL`, no balance is requested. An account holding several currencies shows their sum: ¥110 and $5 read `¥145`, or `$20.71`. The server asks the provider with the key, so the key never reaches the browser.
 
-Penguin Go reads `/api/me/by-key` at the same `PENGUIN_GO_ORIGIN` used for authorization, defaulting to `https://go.penguin.ooo`. The secondary domain `https://token.penguin.ooo` can be configured explicitly; requests do not switch domains automatically. Its CNY ledger balance is converted to the display currency in PenguinHarness. The group header queries once when it loads; it has no periodic refresh until the balance is pinned.
+Penguin Go reads `/api/me/by-key` at the origin of the group's base URL: `https://go.penguin.ooo`, the secondary domain `https://token.penguin.ooo`, or the `PENGUIN_GO_ORIGIN` used for authorization. Requests do not switch domains automatically. Its CNY ledger balance is converted to the display currency in PenguinHarness. The group header queries once when it loads; it has no periodic refresh until the balance is pinned.
 
 - Select the amount to open its menu of three lines: **Pin to bottom-left** (**Unpin** once pinned), **Refresh balance**, which reads the balance again, skipping the minute for which the server keeps an answer, and "Updated: YYYY-MM-DD HH:mm", when it was read, in your local time.
-- A balance that cannot be read shows "—", and the menu's last line reads "Update failed:" with the reason.
+- A balance that cannot be read shows "—", and the menu's last line reads "Update failed:" with the reason. A group whose requests go to another address also shows "—", and the line says that no balance is requested.
 - **Pin to bottom-left** keeps the balance next to your name at the bottom left of the sidebar, in the same currency; **Unpin** takes it away. One balance can be pinned at a time: pinning another replaces it. The pin is saved with your account, not in the browser, and members can pin too. The pinned balance is read when the app loads and every five minutes after that.
 
 The balance is read with `GET /api/projects/:id/models/balance?provider=<group>`, which every member of the Project may call.
@@ -322,15 +321,15 @@ The first model added to a table without a default becomes the default automatic
 
 **Default model settings** also holds the models used for the multimodal jobs (text generation, image generation, image understanding, video generation, speech recognition and speech synthesis) and, in a quieter group, the tools (web search and reading a web page). Each picker lists only the models that can do that job. Project settings › **Multimodal models** shows the same rows. In the settings of a model that cannot chat, such as a speech, search or image model, **Use model** chooses it for every job it can do, after you confirm, and names the ones it took; once it is used for all of them, the button reads **Stop using model**.
 
-A card's **Default** tag marks the default chat model. Its **In use** tag marks a model chosen for a multimodal job or a tool; hover the tag to see which. A chat model can carry both. The proxy vision model has its own tag.
+A card's **Default** tag marks the default chat model. Its **In use** tag marks a model chosen for a multimodal job or a tool; hover the tag to see which. A chat model can carry both. The vision model has its own tag.
 
-### Set the proxy vision model
+### Set the vision model
 
-A model without vision cannot see images. When it reads an image with `read_file`, a proxy vision model describes the image for it. There is none by default.
+A model without vision cannot see images. When it reads an image with `read_file`, a vision model describes the image for it. There is none by default.
 
 In **Default model settings** or Project settings › **Multimodal models**, choose the model for **Image understanding**. Only models with **Vision support** on are listed.
 
-The proxy vision role is cleared when that model is deleted or its vision is turned off. For a model with `vision = false`, such as `deepseek-v4-pro`, the text-only member of the DeepSeek group, images from the conversation are saved to the Session scratchpad and handed over as a file path in the text. `read_file` passes an image to the proxy vision model for a description instead of returning it. See [Tools & Approval](/tools).
+The vision model's role is cleared when that model is deleted or its vision is turned off. For a model with `vision = false`, such as `deepseek-v4-pro`, the text-only member of the DeepSeek group, images from the conversation are saved to the Session scratchpad and handed over as a file path in the text. `read_file` passes an image to the vision model for a description instead of returning it. See [Tools & Approval](/tools).
 
 ## Test a connection
 
@@ -368,7 +367,7 @@ Adding:
 - adds the catalog's presets the Project does not have, deleted ones included and retired rows excepted (see [Preset models](#preset-models)). An added model carries the catalog's facts, and a protocol or endpoint only where its own differs from its group's in the catalog, as in a new Project: a group you pointed at a proxy takes its new models along. Where the group's settings lack a field, because you cleared it or an upgrade could not move it there, the added model stores the catalog's value for that field itself, so it never falls to the client's default endpoint or protocol with the group key;
 - writes a built-in group's settings from the catalog only when the Project has neither models nor settings for that group, as for a group new to the catalog;
 - writes the promotions of the added models;
-- never changes a model the Project already has: its prices, context window, vision flag, display name, protocol and promotion may be your own edits. Models and groups you added, existing group settings, API keys and the default and proxy vision models are left alone as well.
+- never changes a model the Project already has: its prices, context window, vision flag, display name, protocol and promotion may be your own edits. Models and groups you added, existing group settings, API keys and the default and vision models are left alone as well.
 
 A catalog correction to a model the Project already has, such as a new price or context window, therefore reaches it only through **Restore defaults** or by editing the model.
 
@@ -378,7 +377,7 @@ A catalog correction to a model the Project already has, such as a new price or 
 - Every model that is not a preset is deleted: the models you added, in any group, and those an earlier version added that the catalog has since dropped, retired rows included. Groups you created are deleted with their settings and key.
 - Built-in groups' settings return to the catalog's base URL and protocol: **Custom**'s base URL is cleared, and **vLLM**'s goes back to `http://127.0.0.1:8000/v1`.
 - Promotions return to the catalog's.
-- As in a new Project, no default model and no proxy vision model are set.
+- As in a new Project, no default model and no vision model are set.
 - The API keys of built-in groups and of preset models stay where they are. A built-in group with no group key gets one when every model in it that holds a key, deleted ones included, holds the same one and the group key would reach all of them; the models drop their copies. Other keys on deleted models go with them.
 - Penguin Go is reset like every other group, so the models the platform added beyond the presets and the platform's promotions go too. **Sync models** in the group's **Connected** menu brings them back; see [The Penguin Go group](#the-penguin-go-group).
 - Usage recorded on a deleted model that new Projects were once given as their default, such as `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp`, stays priced: the catalog keeps its list price for that. The cost center reports usage on any other deleted model as uncosted, as it does after you delete a model yourself.
@@ -473,7 +472,7 @@ Two things the switch cannot check for you:
 
 An entry that stores `fast_mode = true` on a model that cannot serve it keeps its switch in the dialog, marked unsupported, so you can always turn it off.
 
-The connection test sends the dialog's current fast-mode state, so **Test connection** shows a fast-mode rejection before you save. Background requests, such as Session title generation and `read_file`'s proxy vision reads, never use fast mode. Only the conversation's own requests do.
+The connection test sends the dialog's current fast-mode state, so **Test connection** shows a fast-mode rejection before you save. Background requests, such as Session title generation and the images the vision model reads for `read_file`, never use fast mode. Only the conversation's own requests do.
 
 ## Connect a local or self-hosted endpoint
 
@@ -656,7 +655,7 @@ Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-
   - `glm-5.2` at 20%
   - `glm-5.3`, `glm-5.3-flash` and `qwen3.8-max` at 10%
 
-  Gemini 4 Argon is 50% off in Google and OpenRouter through 2026-11-30: list prices of $4 input, $20 output and $0.20 cached input become $2, $10 and $0.10 per million tokens. Penguin Go records Google's standard $4, $20 and $0.20 as its list prices, as the platform's catalog does, with any promotion supplied by the platform on connection or **Sync models**.
+  Gemini 4 Argon's introductory 50% off ended on 2026-11-30. The Google, OpenRouter and Penguin Go rows record the standard $4 input, $20 output and $0.20 cached input per million tokens; any Penguin Go promotion is supplied by the platform on connection or **Sync models**. A Project that received the Google row while the offer ran still has the 50% beside it, and its costs come out at half: change one of the row's prices and save, then set it back, or use **Restore defaults**.
 
   Gemini 3.8 Flash and 3.6 Flash are also 50% off, both in the google group and on OpenRouter (`google/gemini-3.8-flash`, `google/gemini-3.6-flash`), because Google halves them through 2026-12-31. Atlas Cloud's `qwen/qwen3.6-35b-a3b` is 25% off. A Project is preset with the **list** price: the server keeps the promotion beside it, in its own database rather than in `.project_config.toml`, and takes it off when usage is priced, so the cost center charges what the seller charges. The model card shows the rate being billed right now as a tag, and the model dialog says **These are list prices. A running promotion takes N% off them; changing a price cancels it**.
 - **Your own prices.** Editing a row's price cancels its promotion and takes the discount tag off the card: the figure is then yours, not the seller's.
@@ -684,7 +683,7 @@ Each `ModelEntry` has these fields:
 | `pricing` | Three price buckets (unit `usd_per_mtok`, USD per million tokens): `cache_read` / `cache_write` / `output` |
 | `api_key` / `base_url` | The model's own key and endpoint, both optional; when blank, the model uses its group's (the key only when it reaches the model's endpoint), then its client's environment variables: the key with no base URL or the client's default endpoint, the base URL with none (see [Set API keys](#set-api-keys)) |
 
-The file also holds `default_model`, optionally `vision_model`, the proxy vision model, and each group's settings in `[providers.<group>]` (see [Group settings](#group-settings) and [Project config](/configuration#project-config)). A new Project's file already holds the settings of every built-in group the catalog gives an endpoint or protocol. File shape (illustrative):
+The file also holds `default_model`, optionally `vision_model`, the vision model, and each group's settings in `[providers.<group>]` (see [Group settings](#group-settings) and [Project config](/configuration#project-config)). A new Project's file already holds the settings of every built-in group the catalog gives an endpoint or protocol. File shape (illustrative):
 
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }

@@ -1,19 +1,20 @@
 /**
  * Two commands on one chord. Because the matcher's resolution is deterministic (focus scope
- * first, then registry order) a conflict is a warning about which one will fire, not an error.
+ * first, then a person's own choice, then registry order: `firesFirst`) a conflict is a warning about
+ * which one will fire, not an error.
  */
 import { chordEquals } from "@prismshadow/penguin-web/internal";
 import type { Chord, CommandId, Keymap, ShortcutCommand } from "@prismshadow/penguin-web/internal";
 
 export type ConflictKind =
-  /** Same scope (or both global): only the first in registry order ever fires. */
+  /** Same scope (or both global): only one of them ever fires. */
   | "same-scope"
   /** One global, one focus-scoped: the focus command wins while its surface has focus, and the global one is unreachable there. */
   | "shadowed";
 
 export interface Conflict {
   chord: Chord;
-  /** The two ids in registry order: `a` is the one that fires in a same-scope conflict. */
+  /** The two ids in registry order. */
   a: CommandId;
   b: CommandId;
   kind: ConflictKind;

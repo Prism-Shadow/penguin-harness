@@ -1,25 +1,30 @@
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import { MicIcon } from "kubai-icons-react/line";
 import {
   Button,
-  Chevron,
-  ICON_GAP,
-  ICON_SIZE,
-  SettingsGroup,
-  Spinner,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  Skeleton,
   Textarea,
-  ToggleRow,
-  toastError,
-  toastSuccess,
+  toast,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import {
+  SettingsBlock,
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   getVoicePolish,
   patchVoicePolish,
   type VoicePolishSettings,
   type VoicePolishUpdate,
   apiErrorText,
+  ReadFailed,
   S,
 } from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
@@ -28,7 +33,7 @@ import { PROJECT_SETTINGS_SCOPE } from "./shared";
  * Dictation's polish, under the operation rows — the multimodal tools plugin's transcript editing
  * (`…/multimodal-tools/voice-polish/settings`): the switch (it commits on click) with the text
  * generation model it uses as its hint — polishing shares that binding's model rather than
- * choosing one of its own — and the instructions, folded, which save with their own button.
+ * choosing one of its own — and the instructions, folded, saved by the card's last row.
  * Read again when the bindings change (`refreshKey`), since the model in the hint is one of them.
  */
 export function DictationPolishSettings({
@@ -45,34 +50,59 @@ export function DictationPolishSettings({
 }) {
   const [settings, setSettings] = useState<VoicePolishSettings | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
+  /** The newest read: it ends the one before it. */
+  const reading = useRef<AbortController | null>(null);
+  const load = useCallback(async () => {
+    reading.current?.abort();
     const job = new AbortController();
-    getVoicePolish(projectId, null, job.signal).then(setSettings, (e: unknown) => {
-      if (!job.signal.aborted) toastError(apiErrorText(e));
-    });
-    return () => job.abort();
-  }, [projectId, refreshKey]);
+    reading.current = job;
+    try {
+      const read = await getVoicePolish(projectId, null, job.signal);
+      if (job.signal.aborted) return;
+      setSettings(read);
+      setFailed(null);
+    } catch (e) {
+      if (!job.signal.aborted) setFailed({ cause: e });
+    }
+  }, [projectId]);
+  useEffect(() => {
+    void load();
+    return () => reading.current?.abort();
+  }, [load, refreshKey]);
   const save = async (patch: VoicePolishUpdate): Promise<boolean> => {
     setBusy(true);
     try {
       setSettings(await patchVoicePolish(projectId, patch));
       return true;
     } catch (e) {
-      toastError(apiErrorText(e));
+      toast.error(apiErrorText(e));
       return false;
     } finally {
       setBusy(false);
     }
   };
-  if (!settings) return <Spinner label={S.common.loading} />;
+  const failure = failed !== null && (
+    <ReadFailed
+      title={S.readFailed.dictation}
+      cause={failed.cause}
+      context={{ what: "dictation's settings could not be loaded" }}
+      onRetry={load}
+    />
+  );
+  if (!settings)
+    return failure || <Skeleton className="h-12 w-full" aria-label={S.common.loading} />;
   return (
-    <PolishForm settings={settings} owner={owner} busy={busy} labelOf={labelOf} onSave={save} />
+    <>
+      {failure}
+      <PolishForm settings={settings} owner={owner} busy={busy} labelOf={labelOf} onSave={save} />
+    </>
   );
 }
 
 /**
- * The form over loaded settings. The fold follows the disclosure pattern: a real button with
- * `aria-expanded`, its panel kept in the DOM and `hidden` while closed.
+ * The card over loaded settings: the switch's row, then the instructions in the kit's
+ * Fold (a real button with `aria-expanded`; its panel kept in the DOM, hidden, while folded).
  */
 function PolishForm({
   settings,
@@ -90,72 +120,68 @@ function PolishForm({
   const { enabled, prompt, defaultPrompt, model } = settings;
   const form = useFormDraft(prompt, { scope: PROJECT_SETTINGS_SCOPE });
   useSaving(busy, PROJECT_SETTINGS_SCOPE);
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
   const restore = () => form.setDraft(defaultPrompt);
   const submit = async () => {
     const next = form.draft.trim();
     if (await onSave({ prompt: next && next !== defaultPrompt ? next : null })) {
       form.adopt(next || defaultPrompt);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     }
   };
   return (
-    <div className="space-y-3">
-      <SettingsGroup title={S.voice.dictation}>
-        <ToggleRow
-          label={S.voice.polish}
-          status={
-            model ? S.voice.polishWith(labelOf(model), model.provider) : S.voice.polishNeedsText
-          }
-          checked={enabled}
-          disabled={!owner || busy || (!model && !enabled)}
-          onChange={(value) => void onSave({ enabled: value })}
-        />
-      </SettingsGroup>
-      <div className="border-t border-line-muted pt-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((v) => !v)}
-          className={`flex items-center rounded-md py-1 text-xs font-medium text-fg-muted transition-colors duration-150 hover:text-fg ${ICON_GAP.row}`}
-        >
-          <Chevron open={open} size={ICON_SIZE.chevronDense} />
-          {S.voice.prompt}
-        </button>
-        <div id={panelId} hidden={!open} className="space-y-3 pt-2">
-          <Textarea
-            aria-label={S.voice.prompt}
-            rows={8}
-            maxLength={8000}
-            value={form.draft}
-            readOnly={!owner}
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
+    <SettingsCard
+      title={S.voice.dictation}
+      footer={
+        owner && (
+          <SettingsFormFooter
+            dirty={form.dirty}
+            busy={busy && form.dirty}
+            onReset={form.reset}
+            onSave={() => void submit()}
+            saveLabel={S.common.save}
+            resetLabel={S.common.reset}
           />
-          {owner && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy || form.draft === defaultPrompt}
-                onClick={restore}
-              >
-                {S.voice.restorePrompt}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={!form.dirty || busy}
-                onClick={() => void submit()}
-              >
-                {S.common.save}
-              </Button>
+        )
+      }
+    >
+      <SettingsSwitchRow
+        icon={MicIcon}
+        label={S.voice.polish}
+        description={
+          model ? S.voice.polishWith(labelOf(model), model.provider) : S.voice.polishNeedsText
+        }
+        checked={enabled}
+        disabled={!owner || busy || (!model && !enabled)}
+        onChange={(value) => void onSave({ enabled: value })}
+      />
+      <SettingsBlock>
+        <Fold>
+          <FoldTrigger className="-ms-2 text-muted-foreground">{S.voice.prompt}</FoldTrigger>
+          <FoldContent keepMounted>
+            <div className="flex flex-col items-start gap-2 pt-2">
+              <Textarea
+                aria-label={S.voice.prompt}
+                rows={8}
+                maxLength={8000}
+                value={form.draft}
+                readOnly={!owner}
+                disabled={busy}
+                onChange={(e) => form.setDraft(e.target.value)}
+              />
+              {owner && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy || form.draft === defaultPrompt}
+                  onClick={restore}
+                >
+                  {S.voice.restorePrompt}
+                </Button>
+              )}
             </div>
-          )}
-        </div>
-      </div>
-    </div>
+          </FoldContent>
+        </Fold>
+      </SettingsBlock>
+    </SettingsCard>
   );
 }

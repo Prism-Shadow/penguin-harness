@@ -21,18 +21,17 @@ import { isSessionMeta, isTaskBegin } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 
 export class InputEcho {
-  private pending: AmspRecord[];
+  private published = false;
   /** The opening `task_begin` has gone out. */
   private begun = false;
 
   constructor(
-    input: readonly AmspRecord[],
+    /** Read when the echo goes out: the run may still save the input's audio before it opens. */
+    private readonly input: () => readonly AmspRecord[],
     private readonly publish: (msg: AmspRecord) => void,
     /** This run opens a new context's file: the echo waits behind its `session_meta`. */
     private readonly afterContextMeta = false,
-  ) {
-    this.pending = [...input];
-  }
+  ) {}
 
   /** Call with each streamed message before it is published: anything but an opening record takes the echo out first. */
   before(msg: AmspRecord): void {
@@ -56,9 +55,9 @@ export class InputEcho {
 
   /** Publishes what is still held (nothing, once published); call when the stream ends. */
   flush(): void {
-    const held = this.pending;
-    this.pending = [];
-    for (const msg of held) this.publish(msg);
+    if (this.published) return;
+    this.published = true;
+    for (const msg of this.input()) this.publish(msg);
   }
 }
 

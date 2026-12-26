@@ -7,7 +7,7 @@
 
 [English](2026-12-22-unread-permission-settings.md)
 
-Project 配置文件里拼错的 `approval_mode` 过去当作“未设置”，从新对话页开始的对话因此以 `allow-all` 运行。现在它按 `always-ask` 处理。Project 设置的默认值标签页会引用文件里的原文，服务器日志记一次文件与该值。命令策略遵循同样的规则：既不是 `true` 也不是 `false` 的开关会打开策略，而不是关闭它。
+Project 配置文件里拼错的 `approval_mode` 过去当作“未设置”，新 Session 因此以 `allow-all` 开始。现在它按 `always-ask` 处理。Project 设置的默认值标签页会引用文件里的原文，服务器日志记一次文件与该值。命令策略遵循同样的规则：既不是 `true` 也不是 `false` 的开关会打开策略，而不是关闭它。
 
 ## 细节
 

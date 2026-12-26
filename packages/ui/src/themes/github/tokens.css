@@ -11,9 +11,9 @@
  * proposals in the same palette, consumed by nothing yet.
  *
  * Dark is no longer the app's white-on-pure-black inversion (user decision, 2026-09-29): the
- * canvas lifts to #121212, the body ink sits at about 12:1 with the muted ink at 6:1 and the
- * subtle at 4.7:1 (a first pass at 9:1 read too dim), and the near-white is kept for headings
- * and emphasis, the way claude.dev and opencode.ai set their dark pages. The dark rule
+ * canvas lifts to #121212, the body ink sits at about 14:1 with the muted ink at 7.5:1 and the
+ * subtle at 5.6:1, clearing 11 / 6 / 4.5:1 on the muted fill too (a first pass at 9:1 read too
+ * dim), and the near-white is kept for headings and emphasis, the way claude.dev and opencode.ai set their dark pages. The dark rule
  * re-points the whole gray bridge to that ramp, so the app's `dark:text-gray-*` classes calm
  * with the tokens.
  *
@@ -35,7 +35,7 @@
  * stock 0.25rem unit, one face for chrome and reading, no field behind the window, quick fades
  * with a few px of slide. `.ui-shell` is a no-op here — the window's look is its own classes.
  */
-:root[data-theme="github"] {
+:is(:root, [data-theme-scope])[data-theme="github"] {
   /* ---- Gray bridge: stock Tailwind v4 gray — the v0.2.13 look, restored 2026-10-02 after a
      neutral pass (W1a) read worse to the owner. The oklch values are tailwindcss/theme.css's.
      ---- */
@@ -55,17 +55,18 @@
   /* ---- Colour — surfaces ---- */
   --ui-canvas: #ffffff;
   --ui-surface: #ffffff;
-  --ui-surface-muted: var(--color-gray-50);
+  --ui-surface-muted: var(--color-gray-100);
   --ui-fill-neutral: var(--color-gray-100);
-  --ui-inset: var(--color-gray-50);
+  --ui-inset: var(--color-gray-100);
   --ui-overlay: #ffffff;
-  --ui-overlay-backdrop: oklab(0% 0 0 / 0.45); /* = bg-black/45, alpha exactly .45 */
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3); /* Fluent's Smoke, the same in both modes */
   --ui-icon-plate: #ffffff;
 
   /* ---- Colour — text ---- */
   --ui-fg: var(--color-gray-900);
   --ui-fg-emphasis: var(--ui-fg);
-  --ui-fg-muted: var(--color-gray-500);
+  /* A trace under gray-500, for 4.5:1 on the muted surfaces too. */
+  --ui-fg-muted: oklch(54% 0.027 264.364);
   --ui-fg-subtle: var(--color-gray-400);
   --ui-fg-link: #0b57d0; /* brand-700 */
   --ui-fg-link-hover: #1a73e8; /* brand-600 */
@@ -160,7 +161,7 @@
   --ui-chart-bar-opacity: 1;
 
   /* ---- Colour — code ---- */
-  --ui-code-bg: var(--color-gray-50);
+  --ui-code-bg: var(--color-gray-100);
   --ui-code-line: var(--color-gray-200);
   --ui-code-gutter: var(--color-gray-400);
   --ui-code-selection: oklch(90.1% 0.058 230.902); /* sky-200 */
@@ -181,23 +182,29 @@
   --ui-border-w: 1px;
   --ui-border-w-thick: 2px;
 
-  /* ---- Elevation: Tailwind's stock shadow-sm / lg / xl / 2xl; no glass ---- */
+  /* ---- Elevation: Fluent 2's ramp (shadow4 / 16 / 64 / 28), untinted, doubled in dark; no
+     glass ---- */
   --ui-shadow-flat: 0 0 #0000;
-  --ui-shadow-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --ui-shadow-overlay: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --ui-shadow-modal: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-  --ui-shadow-drawer: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --ui-shadow-raised: 0 0 2px var(--ui-shadow-ambient), 0 2px 4px var(--ui-shadow-key);
+  --ui-shadow-overlay: 0 0 2px var(--ui-shadow-ambient), 0 8px 16px var(--ui-shadow-key);
+  --ui-shadow-modal: 0 0 8px var(--ui-shadow-ambient), 0 32px 64px var(--ui-shadow-key);
+  --ui-shadow-drawer: 0 0 8px var(--ui-shadow-ambient), 0 14px 28px var(--ui-shadow-key);
+  --ui-shadow-ambient: rgb(0 0 0 / 0.12);
+  --ui-shadow-key: rgb(0 0 0 / 0.14);
   --ui-glass-bg: var(--ui-overlay);
   --ui-glass-blur: 0px;
   --ui-glass-saturate: 100%;
   --ui-glass-line: var(--ui-line);
 
-  /* ---- Shell: today's window — the sidebar's muted fill beside the canvas, one rule between
-     them, no field, no inset, no corner, no shadow. Every value is a reference, so dark needs
-     no second copy. ---- */
-  --ui-shell-field: var(--ui-canvas);
-  --ui-shell-nav-bg: var(--ui-surface-muted);
-  --ui-shell-main-bg: var(--ui-canvas);
+  /* ---- Shell: the window chrome (title bar and sidebar, one plane) a grey step under the white
+     canvas; the sidebar clear over it, one rule between the columns, no inset, no corner, no
+     shadow. Dark sets its own field. ---- */
+  --ui-shell-field: #dfe2e6;
+  --ui-shell-nav-bg: transparent;
+  --ui-shell-nav-vibrant: none;
+  --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 80%, var(--ui-fg));
+  /* A step under the white surfaces, so a message box is told from the page. */
+  --ui-shell-main-bg: #fbfcfc;
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
   --ui-shell-radius: 0px;
@@ -292,10 +299,9 @@
   --ui-h5-tracking: normal;
   --ui-h5-transform: none;
   --ui-h5-font: var(--ui-font-sans);
-  /* The h6 rung is the group label's (the eyebrow's): the app sets the Sessions label, its time
-     and Agent groups and the settings dialog's rail in 11 px semibold capitals tracked wide, in
-     px so they hold at every root size. */
-  --ui-h6-size: 11px;
+  /* The h6 rung is the group label's (the eyebrow's): small semibold capitals tracked wide, which
+     grow with the text size like the list under them. */
+  --ui-h6-size: 0.75rem;
   --ui-h6-lh: 1rem;
   --ui-h6-weight: 600;
   --ui-h6-tracking: 0.025em;
@@ -352,7 +358,7 @@
   --ui-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ui-ease-overlay-in: ease-out;
   --ui-ease-overlay-out: ease-in;
-  --ui-live-timing: linear;
+  --ui-live-timing: steps(20);
   /* Presence, reveal and layout: the app's own feel — a layer fades in over 150ms with a 4px
      slide from its edge and leaves faster, streamed text fades in, the sidebar's width eases. */
   --ui-dur-enter: 150ms;
@@ -362,10 +368,10 @@
   --ui-enter-shift: 4px;
   --ui-enter-scale: 1;
   --ui-enter-blur: 0px;
-  --ui-page-duration: 0ms;
-  --ui-page-enter: none;
-  --ui-page-exit: none;
-  --ui-dur-reveal: 150ms;
+  --ui-page-duration: var(--duration-spring-effects-default);
+  --ui-page-enter: ui-page-fade-in;
+  --ui-page-exit: ui-page-fade-out;
+  --ui-dur-reveal: var(--duration-spring-effects-fast);
   --ui-reveal-blur: 0px;
   --ui-dur-layout: 200ms;
   --ui-ease-layout: var(--ui-ease-in-out);
@@ -387,10 +393,10 @@
   --ui-icon-tint-violet: oklch(54.1% 0.281 293.009); /* violet-600 */
   --ui-icon-tint-pink: oklch(59.2% 0.249 0.584); /* pink-600 */
   --ui-icon-tint-red: oklch(57.7% 0.245 27.325); /* red-600 */
-  --ui-icon-tint-orange: oklch(64.6% 0.222 41.116); /* orange-600 */
+  --ui-icon-tint-orange: oklch(55.3% 0.195 38.402); /* orange-700 */
   --ui-icon-tint-amber: oklch(55.5% 0.163 48.998); /* amber-700 */
   --ui-icon-tint-green: oklch(52.7% 0.154 150.069); /* green-700 */
-  --ui-icon-tint-teal: oklch(60% 0.118 184.704); /* teal-600 */
+  --ui-icon-tint-teal: oklch(51.1% 0.096 186.391); /* teal-700 */
   --ui-icon-tint-slate: oklch(55.4% 0.046 257.417); /* slate-500 */
 
   /* App tiles: the shadow an app icon casts (its colours are its own): on a hairline. */
@@ -423,12 +429,12 @@
    and duotone opacity, the solid fills and their labels, the backdrop — keeps its one value
    from there, and a `var()` in it resolves against this rule's values (`--ui-glass-bg:
    var(--ui-overlay)` is the dark overlay). */
-:root[data-theme="github"].dark {
+:is(:root, [data-theme-scope])[data-theme="github"].dark {
   /* ---- Gray bridge: one neutral ramp (no indigo tint) for a calm dark. The four dark steps
      lift off pure black — the canvas is 950 at #121212 — and the ink steps come down from
-     white: 50 is the near-white kept for headings, 100 the body ink at about 12:1 on the
-     canvas, 300 a secondary ink at about 8:1, 400 the muted ink at about 6:1, 500 the subtle
-     ink for placeholders and meta text at about 4.7:1 on the muted surface. The app's message
+     white: 50 is the near-white kept for headings, 100 the body ink at about 14:1 on the
+     canvas, 300 a secondary ink at about 8.6:1, 400 the muted ink at about 7.5:1, 500 the subtle
+     ink for placeholders and meta text at about 5.6:1 on the canvas. The app's message
      prose is `dark:text-gray-100` and its meta text `dark:text-gray-400`, so re-pointing the
      whole ramp is what sets the app's dark. ---- */
   --color-gray-950: #121212;
@@ -436,11 +442,11 @@
   --color-gray-800: #262626;
   --color-gray-700: #333333;
   --color-gray-600: #5a5a5a;
-  --color-gray-500: #8a8a8a;
-  --color-gray-400: #a1a1a1;
+  --color-gray-500: #8d8d8d;
+  --color-gray-400: #a4a4a4;
   --color-gray-300: #b0b0b0;
   --color-gray-200: #c2c2c2;
-  --color-gray-100: #d6d6d6;
+  --color-gray-100: #dddddd;
   --color-gray-50: #f0f0f0;
   /* Stays literal white in dark: the app's `dark:border-white/10`, `dark:bg-white/10`,
      `dark:hover:bg-white` and `ring-white` read it as light INK, and its few unpaired `bg-white`
@@ -452,12 +458,14 @@
      step below ---- */
   --ui-canvas: var(--color-gray-950);
   --ui-surface: var(--color-gray-900);
-  --ui-surface-muted: #202020;
+  --ui-surface-muted: #262626;
   --ui-fill-neutral: var(--color-gray-800);
-  --ui-inset: #0e0e0e;
+  --ui-inset: #090909;
   --ui-overlay: var(--color-gray-900);
 
-  /* ---- Colour — text: body about 12:1, headings near-white, muted about 6:1, subtle 4.7:1 ---- */
+  /* ---- Colour — text: body about 14:1, headings near-white, muted about 7.5:1, subtle 5.6:1
+     on the canvas; the muted fill (L 0.269) steps 0.051 above the card, and on it body is
+     11.1:1, muted 6.1:1, subtle 4.6:1 ---- */
   --ui-fg: var(--color-gray-100);
   --ui-fg-emphasis: var(--color-gray-50);
   --ui-fg-muted: var(--color-gray-400);
@@ -546,4 +554,11 @@
   --ui-selection-bg: rgb(255 255 255 / 0.18);
   --ui-scrollbar-thumb: rgb(232 234 237 / 0.2);
   --ui-scrollbar-thumb-hover: rgb(232 234 237 / 0.35);
+
+  /* ---- Planes (DESIGN.md §Elevation): the chrome darkest (L 0.129), the inset 0.14, the canvas
+     0.182, cards and overlays 0.218; the ramp's colours doubled ---- */
+  --ui-shell-field: #070707;
+  --ui-shell-main-bg: var(--ui-canvas);
+  --ui-shadow-ambient: rgb(0 0 0 / 0.24);
+  --ui-shadow-key: rgb(0 0 0 / 0.28);
 }

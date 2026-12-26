@@ -16,6 +16,8 @@ import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ProjectProvider } from "../src/state/project";
 import { ThemeProvider } from "../src/state/theme";
+import { LocaleProvider } from "../src/state/locale";
+import { LANG_KEY } from "../src/state/locale-pref";
 import { button, click, mount, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
@@ -66,14 +68,21 @@ function server() {
 }
 
 /** The range picker's field, named by the page; null while the page shows none. */
-const rangePicker = () =>
-  [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]')].find((each) =>
-    each.getAttribute("aria-label")?.startsWith(`${en.usage.rangeDates}: `),
-  ) ?? null;
+const rangePicker = () => {
+  const field = document.querySelector<HTMLButtonElement>('[data-slot="date-picker-trigger"]');
+  if (field === null) return null;
+  // Named by the page's word for it, then by the span it shows.
+  const [name] = field.getAttribute("aria-labelledby")!.split(" ");
+  expect(document.getElementById(name!)?.textContent).toBe(en.usage.rangeDates);
+  return field;
+};
 
 /** Chooses `label` in the page's range Select. */
 async function chooseRange(label: string): Promise<void> {
   await click(button(en.usage.rangeLabel));
+  // The kit's Select takes no choice in the first moments after it opens (so the press that
+  // opened it cannot also choose): wait those out, as a hand does.
+  await new Promise((resolve) => setTimeout(resolve, 400));
   const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
     (each) => each.textContent?.trim() === label,
   );
@@ -96,6 +105,7 @@ beforeEach(() => {
     removeEventListener() {},
   }));
   setActiveStrings(en);
+  localStorage.setItem(LANG_KEY, "en");
   localStorage.setItem("penguin.lastProjectId", PROJECT.projectId);
 });
 afterEach(async () => {
@@ -108,22 +118,29 @@ describe("the Cost Center's date range", () => {
   it("shows its range picker only while the range is Custom, and reads the span confirmed in it", async () => {
     const api = server();
     await mount(
-      h(MemoryRouter, null, h(ThemeProvider, null, h(ProjectProvider, null, h(UsagePage)))),
+      // The charts and the errors table write dates in the UI language (LocaleProvider).
+      h(
+        LocaleProvider,
+        null,
+        h(MemoryRouter, null, h(ThemeProvider, null, h(ProjectProvider, null, h(UsagePage)))),
+      ),
     );
     await waitFor(() => api.spans().length > 0);
     expect(api.spans()).toEqual(["2026-11-06..2026-11-12"]);
     expect(rangePicker()).toBeNull();
 
     await chooseRange(en.usage.rangeCustom);
-    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 6, 2026 – Nov 12, 2026");
+    // The kit writes the parts both ends share once (formatDateRange): one month, one year.
+    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 6 – 12, 2026");
 
     await click(rangePicker()!);
     await click(day(2));
     await click(day(9));
     expect(api.spans().at(-1)).toBe("2026-11-06..2026-11-12");
-    await click(button(en.datePicker.confirm));
+    // The kit's range picker writes the span on Apply (its own word, from the kit's strings).
+    await click(button("Apply"));
     await waitFor(() => api.spans().at(-1) === "2026-11-02..2026-11-09");
-    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 2, 2026 – Nov 9, 2026");
+    expect(rangePicker()?.textContent?.replace(/\s/g, " ")).toBe("Nov 2 – 9, 2026");
 
     await chooseRange(en.usage.range30d);
     await waitFor(() => api.spans().at(-1) === "2026-10-14..2026-11-12");

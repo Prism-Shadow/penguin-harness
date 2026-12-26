@@ -18,10 +18,10 @@
  *
  * A Project is created with a display name different from the username: a newly registered
  * user's initial Project is named after the user, and the account button at the sidebar's foot
- * shows the username too, so locating by name would match both.
+ * shows the username too, so the switcher is located in the sidebar's header.
  */
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin, userFor } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -44,15 +44,6 @@ async function configureModels(request, projectId, modelIds = ["claude-4-8"]) {
     },
   });
   expect(put.ok(), `put models ${projectId}`).toBeTruthy();
-}
-
-/**
- * A user name for this test run: `--repeat-each` reruns a test against the same data root, where
- * the first run's Projects already exist, so each repetition provisions its own user.
- */
-function userFor(base) {
-  const index = test.info().repeatEachIndex;
-  return index === 0 ? base : `${base}${index}`;
 }
 
 async function ok(res, what) {
@@ -199,16 +190,21 @@ function seededRandom(seed) {
 }
 
 /**
- * Opens the switcher (its trigger reads the current Project's name) and picks `to`. The menu row
- * is the only button whose name starts with `to` while `from` is current. Retried, because a
- * render landing between the two clicks may close the menu on a throttled machine.
+ * Opens the Project switcher at the sidebar's head (it reads the current Project's name) and
+ * picks `to` among its Project radio rows. Retried, because a render landing between the two
+ * clicks may close the menu on a throttled machine; a pick that got through there, though its
+ * click ran out of time, is not made again.
  */
 async function switchProject(page, from, to) {
+  const switcher = (project) =>
+    page
+      .locator('aside [data-sidebar="header"] button[aria-haspopup="menu"]')
+      .filter({ hasText: project })
+      .first();
   await expect(async () => {
-    const row = page.getByRole("button", { name: new RegExp(`^${to}`) });
-    if (!(await row.first().isVisible())) {
-      await page.getByRole("button", { name: from, exact: true }).click({ timeout: 2_000 });
-    }
+    if (from !== to && (await switcher(to).isVisible())) return;
+    const row = page.getByRole("menuitemradio", { name: new RegExp(`^${to}`) });
+    if (!(await row.first().isVisible())) await switcher(from).click({ timeout: 2_000 });
     await row.first().click({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
 }
@@ -233,26 +229,23 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.goto("/");
 
   // First wait for the initial Project's sidebar to settle: during this time it fetches the
-  // Agent list and lands on the draft page (the brand heading marks the draft page); operating
+  // Agent list and lands on the draft page (its heading marks it); operating
   // the dropdown midway through would get closed by a subsequent re-render.
   const generalAgent = page.getByText("General Agent").first();
   const draftTitle = page.getByRole("heading", { name: "PenguinHarness" });
   await expect(generalAgent).toBeVisible();
   await expect(draftTitle).toBeVisible();
 
-  // Switch to this newly created Project (a different id: takes the normal switch path).
-  const byName = page.getByRole("button", { name: PROJ });
-  await page.getByRole("button", { name: U }).first().click(); // the initial Project's display name defaults to the username
-  await byName.first().click();
+  // Switch to this newly created Project (a different id: takes the normal switch path). The
+  // initial Project's display name defaults to the username.
+  await switchProject(page, U, PROJ);
 
   // Wait for the new Project's sidebar to settle too (Agent list + draft page).
   await expect(generalAgent).toBeVisible();
   await expect(draftTitle).toBeVisible();
 
-  // The key action: click this "currently selected" Project again in the dropdown.
-  await byName.first().click(); // the top trigger button (currently displaying PROJ)
-  await expect(byName).toHaveCount(2); // the trigger button + the same-named item in the menu
-  await byName.nth(1).click();
+  // The key action: click this "currently selected" Project again in the switcher.
+  await switchProject(page, PROJ, PROJ);
 
   // The regression point: both the Agent and the draft page are still there (before the fix,
   // these two assertions would fail — the sidebar gets cleared and stuck in loading).
@@ -271,8 +264,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   expect(del.ok(), "uninstall agent-optimization on target project").toBeTruthy();
 
   // Switch back to the initial Project, populating the plugin library page's snapshot (default_agent has everything preinstalled -> Installed).
-  await byName.first().click();
-  await page.getByRole("button", { name: U }).first().click();
+  await switchProject(page, PROJ, U);
   await expect(generalAgent).toBeVisible();
   // The plugin market is a system app: the App Center's tile opens it.
   await page.getByRole("link", { name: "应用中心" }).click();
@@ -291,8 +283,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
 
   // Staying on the plugin library page while switching to target: the same-named default_agent
   // no longer carries it, so the row reads Install and the detail lists no Agent.
-  await page.getByRole("button", { name: U }).first().click();
-  await byName.first().click();
+  await switchProject(page, U, PROJ);
   await expect(
     page.locator('[data-plugin="default-rsi-toolkit"] [data-market-action="install"]'),
   ).toBeVisible();
@@ -372,7 +363,9 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
 
   const conversationOf = (projectId) => new RegExp(`/chat/(${sessions[projectId]}|new)$`);
   await page.goto(`/chat/${sessions[a]}`);
-  await expect(page.getByRole("button", { name: "Alpha Project", exact: true })).toBeVisible({
+  await expect(
+    page.locator('aside [data-sidebar="header"]').getByText("Alpha Project", { exact: true }),
+  ).toBeVisible({
     timeout: 30_000,
   });
   await expect(page).toHaveURL(new RegExp(`/chat/${sessions[a]}$`));
@@ -389,7 +382,7 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   }
 
   // The Agents page of each Project lists its own Agent and never the other's.
-  await page.getByRole("link", { name: "智能体" }).click();
+  await page.getByRole("link", { name: "Agent" }).click();
   const main = page.getByRole("main");
   await expect(main.getByText("Alpha Agent", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(main.getByText("Beta Agent", { exact: true })).toHaveCount(0);

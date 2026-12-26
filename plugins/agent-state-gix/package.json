@@ -39,7 +39,8 @@
     "icon.svg",
     "ifaces.json",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "!dist/metafile-*.json"
   ],
   "publishConfig": {
     "access": "public"

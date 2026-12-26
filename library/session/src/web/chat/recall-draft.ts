@@ -15,9 +15,19 @@
  *   copies are already deleted server-side, making the chips the only copy left. Images
  *   never release the chip: a goal carries them on its round-1 message.
  *
+ * Messages no run delivered come back on their own, and there can be several: a stopped run's
+ * steering, or everything a stopped server had queued. Each goes in front of what is there, so
+ * they are fetched newest first and end up in the order they were sent (nextReturned). One that cannot
+ * be read at first keeps none of the others waiting, and goes below the older ones when it comes.
+ * One that another page is taking holds up the older ones: they are for that page as well. After a
+ * reload the draft brings back what it has of them, and the rest is put to it (notInTray).
+ *
  * A stopped run's message put back by 「[修改]」 merges the same way, and brings the Skills it
  * was sent with into the selection (mergeRestoredSkills).
  */
+import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
+import type { TraySnapshot } from "@prismshadow/penguin-web/internal";
+
 export interface RecalledDraftMerge {
   /** The new draft body: recalled text in front, the current draft behind. */
   text: string;
@@ -30,11 +40,29 @@ export function mergeRecalledDraft(args: {
   recalledText: string;
   /** What is currently typed (the composer's live value, not a stale render's). */
   currentText: string;
+  /**
+   * The words of messages that were sent before it and are in the draft already. While the draft
+   * still begins with them, the recalled text goes below them.
+   */
+  above?: string;
   /** Number of file attachments the recall brought back. */
   recalledFiles: number;
   /** Whether the goal chip is currently staged. */
   goalOn: boolean;
 }): RecalledDraftMerge {
+  const { above = "" } = args;
+  if (above !== "" && args.currentText.startsWith(above)) {
+    // To the end of that line: something may have been typed right behind the words.
+    const end = args.currentText.indexOf("\n", above.length);
+    const cut = end < 0 ? args.currentText.length : end;
+    const { text, dropGoal } = mergeRecalledDraft({
+      ...args,
+      above: "",
+      currentText: args.currentText.slice(cut + 1),
+    });
+    const before = args.currentText.slice(0, cut);
+    return { text: text === "" ? before : `${before}\n${text}`, dropGoal };
+  }
   const current = args.currentText;
   const text = current.trim()
     ? args.recalledText
@@ -42,6 +70,37 @@ export function mergeRecalledDraft(args: {
       : current
     : args.recalledText;
   return { text, dropGoal: args.goalOn && args.recalledFiles > 0 };
+}
+
+/**
+ * The returned message to fetch next: the newest one not asked for yet (`asked`), given the list
+ * oldest first as the server has it; none while a newer one is `awaited` from another page.
+ */
+export function nextReturned<M extends { id: string }>(
+  returned: readonly M[],
+  asked: ReadonlySet<string>,
+  awaited: ReadonlySet<string>,
+): M | undefined {
+  const next = returned.findLast(({ id }) => awaited.has(id) || !asked.has(id));
+  return next === undefined || awaited.has(next.id) ? undefined : next;
+}
+
+/**
+ * What was attached to a returned message and is not in the box. A page can have the files already: it
+ * read the message before a reload, or a page beside a tool did, which stores its files and not its words.
+ */
+export function notInTray(
+  message: RecalledMessageResponse,
+  tray: TraySnapshot,
+): Pick<RecalledMessageResponse, "images" | "audio" | "files"> {
+  return {
+    images: message.images.filter((url) => !tray.images.some((image) => image.url === url)),
+    audio: (message.audio ?? []).filter((url) => !tray.audio.some((clip) => clip.url === url)),
+    files: message.files.filter(
+      ({ fileName, dataUrl }) =>
+        !tray.files.some((file) => file.name === fileName && file.url === dataUrl),
+    ),
+  };
 }
 
 /**

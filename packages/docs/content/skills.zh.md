@@ -159,7 +159,7 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 3. 如果已安装同名包，点击**覆盖安装**确认。
 
 > [!WARNING]
-> 导入的钩子包立即生效。只要 Agent 开着钩子，这些脚本就会在本机的每个钩子点运行，请只导入你信任的包。它们在对话的[沙盒](/settings#沙盒)下运行，与 Agent 的命令遵守同一份策略；沙盒关闭时，它们拥有 harness 自身的权限。
+> 导入的钩子包立即生效。只要 Agent 开着钩子，这些脚本就会在本机的每个钩子点运行，请只导入你信任的包。它们在对话的[沙箱](/settings#沙箱)下运行，与 Agent 的命令遵守同一份策略；沙箱关闭时，它们拥有 harness 自身的权限。
 
 ## 服务端插件
 
@@ -176,7 +176,7 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 - **内置插件**只在所选机器的当前 Project 中关闭服务。内置文件和 Agent 上的内容会保留，其他 Project 不受影响。
 - **管理员安装的插件**会从这台机器上的所有 Project 和 Agent 卸载。确认前请查看[受影响的 Agent 和工作台数据](#导入与导出插件)。
 
-随 PenguinHarness 发布、提供应用中心系统应用的插件不能移除，也不能停用。在[设置 › 插件](/settings#插件)的**服务端模块请求**中，它的一行显示为**系统应用，内置**，没有**停用**。它在每个 Project 中运行；某个 Project 的配置里丢了它，服务器下次启动时会补回。
+随 PenguinHarness 发布、提供应用中心系统应用的插件不能移除，也不能停用。在[插件市场 › 模块请求](/settings#不在设置里的选项)中，它的一行显示为**系统应用，内置**，没有**停用**。它在每个 Project 中运行；某个 Project 的配置里丢了它，服务器下次启动时会补回。
 
 只有管理员可以安装或卸载服务端模块。卡片上的状态显示为**已安装**；服务器无法免重启应用改动时显示**待重启**；加载失败时显示**加载失败**，指向状态可看到原因。
 
@@ -197,7 +197,7 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 
 转换时保留 PenguinHarness 插件能承载的部分，其余的列出来。上游的 Skill 成为插件包的 Skill，frontmatter 精简为 `name`、`description` 和日期 `version`。显示名、短描述、分类、SVG 图标和第一条默认 Prompt 写进插件包的卡片。MCP Server 同样带入：该 Skill 的 `port-mcp.mjs` 脚本把 Codex 的 `.mcp.json` 或 Claude Code 的 `mcpServers` 映射转成插件包的 [MCP Server 条目](#插件中的-mcp-server)。它的 `write-module.mjs` 脚本把这些全部声明在插件包的 `src/index.ts` 中，Agent 先构建插件包（`npm install`，然后 `npm run build`），再安装它。`<GMAIL_PUBLIC_CLIENT_ID>` 这类占位符和上游 Server 读取的环境变量都转成指向 Vault 的 `${KEY}` 引用，并逐个列为待设置的键；上游公开的 client secret 不带入，同样改为待设置的键；随插件分发的 stdio 命令改写为以 `${PLUGIN_ROOT}` 开头。只是转向某个 Skill 的命令、子 Agent、其他工具的钩子、托管应用和图片都不带入，插件包的 README 在「未带入」一节逐项列出。托管应用（`.app.json`）是 ChatGPT 的连接器 id，只在 ChatGPT 内部有效。
 
-无论从哪种方式安装，这个包的安装脚本都会以服务端用户的身份在服务器上运行，与从 npm 安装时相同。包里的 stdio MCP Server 是一条命令：装有它的 Agent 每次开启会话，服务器都会运行它，会话设置了[沙盒](/settings#沙盒)时在沙盒内运行；远程 MCP Server 则是服务器要连接的地址。插件详情会把两者都列出来。与 PenguinHarness 自带的服务端插件同名的包会被拒绝，安装后发现不是插件的包也会被拒绝；从链接安装时，被拒绝之前它的安装脚本已经运行过。
+无论从哪种方式安装，这个包的安装脚本都会以服务端用户的身份在服务器上运行，与从 npm 安装时相同。包里的 stdio MCP Server 是一条命令：装有它的 Agent 每次开启会话，服务器都会运行它，会话设置了[沙箱](/settings#沙箱)时在沙箱内运行；远程 MCP Server 则是服务器要连接的地址。插件详情会把两者都列出来。与 PenguinHarness 自带的服务端插件同名的包会被拒绝，安装后发现不是插件的包也会被拒绝；从链接安装时，被拒绝之前它的安装脚本已经运行过。
 
 没有 npm 的服务端（桌面端在未安装 Node.js 时即如此）会自己安装没有依赖、没有安装脚本的包：按包名从「插件源」设置的 npm registry 及其镜像安装，从 zip 或包目录导入，卸载也同样不经 npm。解包之前先按 registry 固定的 sha512 校验下载内容，只写入普通文件；从 zip 或目录安装时只取 `npm pack` 会发布的文件，被 `.gitignore` 或 `.npmignore` 排除的文件（如 `.env`）不会装进去。在这样的服务端上，需要 npm 的包和任何链接都会被拒绝，并说明原因、提示安装自带 npm 的 Node.js；装好后重启 PenguinHarness，让它找到 npm。
 
@@ -259,7 +259,9 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | | `use-keenable` | 通过 Keenable 搜索网页、以 markdown 读取页面：无需 key 的 MCP 服务器加一个 curl Skill，可选在 Vault 中放 key 以提高限额（不预装：由 [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps) 仓库发布，需要时从插件市场安装） |
 | | `multimodal-tools` | 把项目的模型当作工具使用，包含两个 Skill：`multimodal-tools`（用 `penguin tools` 生成文字、理解图片、搜索网页、读取网页、生成图像、视频或语音，以及转写录音）和 `deep-research`（深入调研一个问题：子问题交给子 Agent，按来源本身的语言搜索，用 `penguin tools fetch` 阅读一手来源，记录来源日志，并在工作区保存附编号来源的 Markdown 报告）。只要答案取决于网上的信息，Agent 就先用它搜索、读取网页，而不是凭记忆回答。预装：它的服务端模块为每个 Project 提供 `penguin tools`，每个工具使用项目设置 › 多模态模型中为它绑定的模型 |
 | | `browser-automation` | 用 `penguin browser` 驱动 Agent 浏览器，即桌面应用的[内置浏览器](/builtin-browser)或[你自己的 Chrome](/builtin-browser#使用你自己的-chrome)：以简化 HTML 或纯文本读取页面，用 JavaScript 以及可信的点击和输入操作页面，提取亚马逊订单这样的数据，登录用的是你自己的账号。你要求 Agent 在浏览器或某个网站上操作，或者任务离不开你的登录状态时，Agent 才使用它；查资料走网页搜索。预装；浏览器本身也由它提供——每个 Project 都列入的服务端模块、应用里的面板与设置，以及 `penguin browser` 命令 |
-| | `storage` | [设置 › 存储空间](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage)：数据根按分类、Project 与 Agent 的空间占用，以及先审阅再删除的草稿区、孤立临时工作区与缓存清理。预装：每个 Project 都列入的服务端模块、页面、命令，以及让 Agent 告诉你空间被什么占用的 Skill（它自己从不删除任何东西） |
+| | `computer-use` | [电脑操作](/computer-use)：用 `penguin computer` 和一个 Skill 查看并操作服务端所在机器桌面上的应用，支持 macOS、Windows 与 Linux。真实的鼠标键盘，以及读取剪贴板与通知，默认关闭，由管理员开启。预装 |
+| | `storage` | [设置 › 存储与备份](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage)：数据根按分类、Project 与 Agent 的空间占用，以及先审阅再删除的草稿区、孤立临时工作区与缓存清理。预装：每个 Project 都列入的服务端模块、页面、命令，以及让 Agent 告诉你空间被什么占用的 Skill（它自己从不删除任何东西） |
+| | `backup` | [设置 › 存储与备份](/settings#备份)，以及 [`penguin backup`](/cli#penguin-backup)：分别备份 Project、插件列表、Agent 和对话，或一次备份成一个文件，再在本机或另一台电脑上恢复。备份中不含 API key 与 Vault 的值。预装：每个 Project 都列入的服务端模块、页面与命令，没有要装到 Agent 上的内容 |
 | | `use-bento-slides` | Bento 幻灯片，含 `bento-slides` Skill 与幻灯片[工作台](#workbench-插件)（AI PPT）：你在 Bento 编辑器里修改文稿的同时，Agent 修改同一份文稿，双方的修改都会保留。该 Skill 也编写单文件 `.bento.html` 文稿，支持素材到图表的映射、morph 过渡和状态幻灯片（预装） |
 | | `humanizer` | 去除任何语言文字中的 AI 写作痕迹，改写成书籍、报纸和百科全书的语体（不预装：需要时从插件库安装） |
 | | `goal` | [目标模式](/goal-mode)背后的 stop 钩子：让 Session 持续朝着目标推进，直到完成、受阻或 Token 预算耗尽（新初始化的 `default_agent` 预装；已有的 Agent 从插件库安装） |
@@ -267,19 +269,22 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | | `continual-learning` | Task 运行超过 30 轮才结束时，把 Task 的精简摘录交给后台子 Agent，由它把有长期价值的发现沉淀到 Agent 的 Skill 中（不预装：需要时从插件库安装） |
 | | `trace-lookup` | 在会话的 Trace 文件里查回更早的内容：先搜出某个细节所在的行，再只读这几行；用于压缩摘要或模型切换指向 Agent 所接续的上一段上下文的 Trace 时（新初始化的 `default_agent` 预装；已有的 Agent 从插件库安装） |
 | | `agent-company` | [公司模式](/company-mode)的完整工具包，包含七个 Skill：`company-setup`（与用户一起创建组织：一次问一个问题、给出摘要供确认，然后执行 `penguin org create`；从不招聘，也不提交工单）、`company-employee`（每个工位 Session 和工单 Session 都要遵循的协议：触发块、工单看板、阻塞、重负载或不可逆的工作先向董事会请示、频道礼仪、预算）、`company-ceo`（把使命拆解为工单、招聘、划分 Workspace、审查、向董事会汇报）、`company-hr`（日历排班、招聘与离职、评估）、`company-finance`（预算、每日审计、告警与暂停）、`company-research`（科研组织的作者与审稿人：先固定评测脚本与指标，在董事会批准的资源额度内跑实验循环、只保留能提升指标的改动，每个结论都交给一个设法推翻它的审稿人）和 `company-mirror`（数字分身公司：每位真实同事对应一个分身，绑定到这位同事的机器人，只传话、不开工单）。组织在创建 CEO、招聘员工时会安装它；需要能创建组织的 Agent 则从插件库安装 |
-| | `penguin-support` | PenguinHarness 产品客服，包含 `penguin-support` Skill（依据官方文档和源码解答产品问题、排查故障）和客服[工作台](#workbench-插件)：问题列表、新建问题弹窗，以及支持追问的对话详情。默认 Project 的内置客服 Agent「PenguinHarness Support」自带该插件，其他 Agent 可从插件库安装 |
-| 实用工具 | `fridge-keeper` | 按位置、数量和保质期记录食材。 |
+| | `penguin-support` | PenguinHarness 产品客服，包含 `penguin-support` Skill（依据官方文档和源码解答产品问题、排查故障）和客服[工作台](#workbench-插件)，可在其中提问、追问并查看回答的出处。默认 Project 的内置客服 Agent「PenguinHarness Support」自带该插件，其他 Agent 可从插件库安装 |
+| 实用工具 | `task-manager` | 你的页面此刻在运行什么：每个页面、它开出的 Session 与其中的进程，以及 Token 与费用；管理员开启采集后还有 CPU 与内存。预装：每个 Project 都列入的服务端模块、应用中心里的**任务管理器**页，以及让 Agent 读到同一棵树的 Skill |
+| | `fridge-keeper` | 按位置、数量和保质期记录食材。 |
 | | `action-minutes` | 记录会议决定、跟进行动项并导出纪要。 |
 | 娱乐 | `tabletop-desk` | 管理出场顺序、掷骰并记录场景笔记。 |
 | | `party-charades` | 两队共用一块屏幕限时猜词。 |
 | | `daily-draw` | 每天抽一支签，在手记里写下感想。 |
 | 软件开发 | `software-development` | 端到端的软件开发，包含两个 Skill：`software-engineering`（在最小范围内调查、实现和验证）和 `web-design`（以一流产品为标杆设计网页与应用界面：先研究参考，动手前就形式与视觉方向向用户问一轮，设计每一种状态，再渲染并自查；PenguinHarness 自己的视觉语言保留为可选方向之一） |
+| | `penguin-testing-electron` | 用于开发插件：从源码仓库或指定版本启动桌面应用，装入要测试的插件并在其中运行它的测试。需要 PenguinHarness 源码与 Playwright（不预装：需要时从插件库安装） |
 | | `use-claude-code` | 通过 SSH 在远程主机上运行 Claude Code：持久 expect 会话、带 stdin 修复的无头 `-p` 模式、tmux 驱动的交互式 TUI，以及多轮连续性（不预装：需要时从插件库安装） |
 | AI 应用开发 | `agent-development` | PenguinHarness 上的 Agent 开发，包含六个 Skill：`agent-initialization`（根据需求搭建 Agent：它的 `AGENTS.md`、Skill 与钩子）、`penguin-sdk`（基于 SDK 构建 Agent/AI/RAG 应用，或经 Agent API 把程序接入 Agent；动手前先问用哪种方式）、`penguin-plugin`（把应用做成带工作台（Workbench）的插件包，安装到 Agent 并放进应用中心，或只在一个 Agent 上搭建工作台；构建、测试、分享与提交插件包——见[插件](/plugins#分享插件)）、`unified-llm-api`（通过 `@prismshadow/mmsp` 调用模型 API）、`penguin-config`（管理模型密钥、默认值和 Vault 机密）和 `penguin-orchestration`（在 shell 里驱动 Agent、Session、成本和定时任务） |
 | | `model-development` | 在自己的硬件上做模型开发，包含三个 Skill：`llamafactory`（微调）、`ollama`（运行本地模型）和 `vllm`（在 OpenAI 兼容端点后面提供服务） |
 | | `skill-porting` | 把外部来源（插件市场、skills.sh 注册表、GitHub 仓库或本地文件夹）的 Skill 经审查和规范化后移植到 Agent；也可以用其中的 `plugin-porting` Skill 把整个 Codex 或 Claude Code 插件转成 PenguinHarness 插件包，安装到服务端；或用其中的 `agent-porting` Skill 把 Claude Code、Codex、DeepSeek Harness、Qoder、Qwen Code 或 WorkBuddy 的 Agent 迁移成新的 Agent（见[导入 Agent](/agents#导入-agent)） |
-| Agent 运行沙箱 | `sandbox-bwrap`、`sandbox-seatbelt`、`sandbox-wsl`、`sandbox-dsh` | 服务端插件，不属于插件库内容：封禁 Agent 执行的每条命令的后端，由管理员安装到服务端。见[服务端插件](#服务端插件)和[设置](/settings#沙盒) |
+| Agent 运行沙箱 | `sandbox-bwrap`、`sandbox-seatbelt`、`sandbox-wsl`、`sandbox-dsh` | 服务端插件，不属于插件库内容：封禁 Agent 执行的每条命令的后端，由管理员安装到服务端。见[服务端插件](#服务端插件)和[设置](/settings#沙箱) |
 | 其他 | `agent-state-gix` | 服务端插件：以进程内原生 gitoxide 写入与读回工作台版本，无需外部 Git 进程。见[服务端插件](#服务端插件) |
+| | `agent-state-gitcl` | 服务端插件：构建中没有对应平台的 gitoxide、或管理员选定它时，用本机的 `git` 写入与读回同样的版本。见[服务端插件](#服务端插件) |
 
 ## 工作原理
 
@@ -503,9 +508,9 @@ Skill 分两步加载：先加载索引，正文按需读取。
 
 安装插件时，工作台复制到 Agent State 中的 `agent_state/workbenches/<id>/`，Agent 自己编写的工作台也位于这里。更新替换插件携带的源文件，保留记录状态与历史版本；如果名称已被其他插件或手工创建的工作台使用，则拒绝安装。卸载会删除工作台及其历史版本，此前的版本不再列出；数据文件夹默认保留，重新安装该插件即可找回。
 
-工作台每次成功加载且源码有变化时，都会记录一个版本，即 `agent_state.git/` 中的一次提交。这是与 Agent 的 `agent_state/` 并列的裸 git 仓库，由服务端自行写入，不需要安装 git。只有工作台的源码入库；它的 `state.json`、服务端生成的 `.build/` 与 `.harness/`、`node_modules/`、Vault 以及 Agent State 的其余内容都不入库。恢复某个版本会把源码精确换成该版本并重新加载，`state.json` 保持不变。仓库位于 Agent State 之外，Agent State 的快照、导出与导入既不携带它，也不改动它。装有 git 时可以读取历史，例如 `git --git-dir=<agent>/agent_state.git log --oneline -- workbenches/<id>`；不要向仓库提交，也不要删除它。由成员的请求（恢复、重载、导入、开关、移除）记录的版本，作者是该成员，名字取其显示名；其余字段，以及 Agent 自己编辑后记录的版本，用服务端的 Git 身份，读法与 git 相同（`GIT_AUTHOR_*` 与 `GIT_COMMITTER_*`，然后是仓库与全局配置中的 `user.*`，然后是 `EMAIL`），都没有时为 `PenguinHarness <penguin@localhost>`。这些提交由[服务端插件](#服务端插件) `agent-state-gix` 通过进程内 gitoxide 写入与读回（也可选用基于本机 Git 命令行的 `agent-state-gitcl`）。关闭、恢复、移除、导出或导入工作台，见[工作台](/agents#工作台)。
+工作台每次成功加载且源码有变化时，都会记录一个版本，即 `agent_state.git/` 中的一次提交。这是与 Agent 的 `agent_state/` 并列的裸 git 仓库，由服务端自行写入，不需要安装 git。只有工作台的源码入库；它的 `state.json`、服务端生成的 `.build/` 与 `.harness/`、`node_modules/`、Vault 以及 Agent State 的其余内容都不入库。恢复某个版本会把源码精确换成该版本并重新加载，`state.json` 保持不变。仓库位于 Agent State 之外，Agent State 的快照、导出与导入既不携带它，也不改动它。装有 git 时可以读取历史，例如 `git --git-dir=<agent>/agent_state.git log --oneline -- workbenches/<id>`；不要向仓库提交，也不要删除它。由成员的请求（恢复、重载、导入、开关、移除）记录的版本，作者是该成员，名字取其显示名；其余字段，以及 Agent 自己编辑后记录的版本，用服务端的 Git 身份，读法与 git 相同（`GIT_AUTHOR_*` 与 `GIT_COMMITTER_*`，然后是仓库与全局配置中的 `user.*`，然后是 `EMAIL`），都没有时为 `PenguinHarness <penguin@localhost>`。这些提交由[服务端插件](#服务端插件) `agent-state-gix` 通过进程内 gitoxide 写入与读回（没有对应平台 gitoxide 的构建，由使用本机 `git` 的 `agent-state-gitcl` 接替）。管理员可以在**设置 › 服务端 › 高级**里选定其中一个，或保持**自动**，并看到正在使用的版本。关闭、恢复、移除、导出或导入工作台，见[工作台](/agents#工作台)。
 
-工作台有三个自己的文件夹，`host.dataPaths()` 建好后以 `{ dataDir, cacheDir, stateDir }` 返回。`dataDir` 即 `<agent>/app/data/<id>/`，与 Agent 的 `agent_state/` 并列，存放工作台与其 Agent 共同读写的文件：处理器用 Node 自带的 `node:fs` 读写（工作台的服务端代码可以直接使用带类型的 Node 模块），页面需要什么由它自己的路由提供；Agent 用自己的文件工具编辑处理器给出的路径。`cacheDir` 即 `<agent>/app/cache/<id>/`，存放可重新生成的文件。`stateDir` 存放 Unix socket、管道、锁等只在运行时有意义的文件，位于数据根目录 `run/` 下的短路径，因为 Unix socket 的路径至多 103 字节；`host.socketPath(name)` 给出要监听的路径，超长时报错并说明上限，在 Windows 上则给出命名管道（`\\.\pipe\…`）。在这些文件夹中写入不触发加载，也不记录版本。在 `workspace-write` 沙盒下，Agent 的命令可以写入这三个文件夹，因此处理器不跟随 Agent 可能留下的链接。导出 Agent 时勾选**含其数据**才带上 `dataDir`，另两个从不导出；移除工作台时三者一并删除。以上是缺省的 Agent 级。从插件安装的应用还可以用 `host.dataPaths("server")`，由本服务器上同一插件工作台的所有副本跨 Project 共用（如 TTS 模型的权重、本地语言模型），或 `host.dataPaths("machine")`，由这台电脑上本 OS 用户的所有 PenguinHarness 共用（如一个精简的本地服务）。这两级只由处理器写入，Agent 的沙盒命令可以读、不能写；它们从不导出，不随工作台删除，也不存放任何一个 Project 不应让另一个看到的内容。
+工作台有三个自己的文件夹，`host.dataPaths()` 建好后以 `{ dataDir, cacheDir, stateDir }` 返回。`dataDir` 即 `<agent>/app/data/<id>/`，与 Agent 的 `agent_state/` 并列，存放工作台与其 Agent 共同读写的文件：处理器用 Node 自带的 `node:fs` 读写（工作台的服务端代码可以直接使用带类型的 Node 模块），页面需要什么由它自己的路由提供；Agent 用自己的文件工具编辑处理器给出的路径。`cacheDir` 即 `<agent>/app/cache/<id>/`，存放可重新生成的文件。`stateDir` 存放 Unix socket、管道、锁等只在运行时有意义的文件，位于数据根目录 `run/` 下的短路径，因为 Unix socket 的路径至多 103 字节；`host.socketPath(name)` 给出要监听的路径，超长时报错并说明上限，在 Windows 上则给出命名管道（`\\.\pipe\…`）。在这些文件夹中写入不触发加载，也不记录版本。在 `workspace-write` 沙箱下，Agent 的命令可以写入这三个文件夹，因此处理器不跟随 Agent 可能留下的链接。导出 Agent 时勾选**含其数据**才带上 `dataDir`，另两个从不导出；移除工作台时三者一并删除。以上是缺省的 Agent 级。从插件安装的应用还可以用 `host.dataPaths("server")`，由本服务器上同一插件工作台的所有副本跨 Project 共用（如 TTS 模型的权重、本地语言模型），或 `host.dataPaths("machine")`，由这台电脑上本 OS 用户的所有 PenguinHarness 共用（如一个精简的本地服务）。这两级只由处理器写入，Agent 的沙箱命令可以读、不能写；它们从不导出，不随工作台删除，也不存放任何一个 Project 不应让另一个看到的内容。
 
 工作台可以在 Agent 工作时实时跟随它发起的会话。页面引入 `../sdk/workbench.js`，这是服务端为每个工作台提供的页面 SDK；`followSession(sessionId)` 以当前登录用户的权限读取该 Session 的 [AMSP 记录](/amsp-records)，回答因此随 Agent 的生成逐字出现；`abortSession(sessionId)` 停止当前这一轮。工作台的服务端代码通过 `host.subscribe(sessionId, listener)` 收到同样的记录。发起任务与保存结果仍由工作台自己的处理器完成，用 `host.sessionResult` 读取结果、定时轮询的做法照常可用。这些都不需要 Agent API 密钥。
 
@@ -538,9 +543,11 @@ createRoot(document.getElementById("root")!).render(<App />);
 
 工作台页面是透明的：页面自己不设背景时，透出应用在它下面的底色——主题的页面色或你设置的自定义背景，与对话页一致。想要不透明的页面，就写 `body { background: var(--wb-canvas); }`（TSX 页面在自己的样式表里用 `var(--ui-canvas)`）。
 
+工作台页面可以把标题和按钮放到窗口顶行，和应用其他页面一致。标签页在 `renderer.iframe` 里写上 `"titleRow": true`，页面在顶行内容每次变化时发送 `penguin:title-row`，内容是完整的一行：标题、状态、返回、按钮、菜单和选项列表。顶行由应用绘制，点击后应用用 `penguin:title-row-press` 通知页面。文本框留在页面里。没有声明的页面保留自己的页头；在停靠栏里、手机上和整页显示时，所有页面都显示自己的页头。完整的消息格式见 `penguin-plugin` Skill。
+
 工作台页面可以把自己的位置记在地址里，刷新、链接与前进后退都回到原处：窗口以 `at` 记下位置（`/apps?app=<agentId>/<workbenchId>&at=…`），整页同样带它（`/app/<projectId>/<agentId>/<workbenchId>[/<标签键>]?at=…`）。页面与宿主用与[系统应用的页面](/plugins#应用窗口中的页面)相同的 `penguin:location` 与 `penguin:navigate` 消息交换位置，页面的根元素同样带 `lang` 与 `data-project-id`。两种消息都不发的页面不受影响。
 
-内置 `penguin-support` 插件为默认 Project 的客服 Agent 安装 `penguin-support` Skill 和客服工作台：居中的问题列表、新建问题弹窗，以及支持追问的对话详情。问题运行时，对话框里会随生成显示回答和 Agent 正在做的事，并提供**停止**按钮。新版本以插件更新的形式提供，已安装的副本只在你更新时才被替换。也可以把该插件安装到其他 Agent。
+内置 `penguin-support` 插件为默认 Project 的客服 Agent 安装 `penguin-support` Skill 和客服工作台，可在其中提问、追问并查看回答的出处。查阅期间可以看到正在生成的回答和 Agent 正在做的事，也可以随时**停止**。新版本以插件更新的形式提供，已安装的副本只在你更新时才被替换。也可以把该插件安装到其他 Agent。
 
 内置 `rsi-workbench` 插件为新 Project 的 `default_agent` 安装 `benchmark-design` 与 `agent-evaluation` 两个 Skill 和自进化工作台，即管理 Benchmark 的应用：创建、导入和导出 Benchmark，用它评估 Agent，再根据分数优化 Agent，每个任务都作为你自己的对话立即发起。它的 Benchmark 是工作台数据，位于 Agent 目录下的 `app/data/benchmark/`，所以装了它的每个 Agent 各有一套。见[自进化工作台](/self-evolution-workbench)。
 

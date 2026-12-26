@@ -181,8 +181,9 @@ for (const theme of themes) {
             }
             await page.goto(`${base}/app.html?${params}`, { waitUntil: "load" });
             await page.waitForSelector("html[data-gallery-ready]", { timeout: 30_000 });
-            // A surface that opens a dialog is not ready until the dialog is on screen.
-            if (surface.open) await page.waitForSelector('[role="dialog"]', { timeout: 30_000 });
+            // A surface that opens Settings is not ready until its page is on screen.
+            if (surface.open)
+              await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
             await page.waitForTimeout(settle);
             const file = path.join(dir, `${id}.png`);
             await page.screenshot({ path: file });

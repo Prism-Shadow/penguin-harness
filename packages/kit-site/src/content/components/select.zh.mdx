@@ -1,0 +1,142 @@
+---
+title: Select
+description: Pick one value from a list behind a button, when there are too many to show.
+descriptionZh: "从按钮展开的列表里选一个值，适合选项多到放不下的时候。"
+base: base
+component: true
+featured: true
+links:
+  doc: https://base-ui.com/react/components/select
+  api: https://base-ui.com/react/components/select#api-reference
+---
+
+{/* en: sha256:2adcaadc6001 */}
+
+<ComponentPreview name="select-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Field,
+  FieldLabel,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+const items = [
+  { label: "This machine", value: "local" },
+  { label: "build-box-02", value: "build-box-02" },
+  { label: "gpu-runner", value: "gpu-runner" },
+]
+
+<Select items={items}>
+  <SelectTrigger className="w-44">
+    <SelectValue placeholder="Choose a machine" />
+  </SelectTrigger>
+  <SelectContent>
+    <SelectGroup>
+      {items.map((item) => (
+        <SelectItem key={item.value} value={item.value}>
+          {item.label}
+        </SelectItem>
+      ))}
+    </SelectGroup>
+  </SelectContent>
+</Select>
+```
+
+关闭时，焦点回到它自己的触发器。消息框旁边的选择器请用 [Popover](/docs/components/popover)，它会把焦点还给消息框。
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Select`：
+
+```text
+Select
+├── SelectTrigger
+│   └── SelectValue
+└── SelectContent
+    ├── SelectGroup
+    │   ├── SelectLabel
+    │   ├── SelectItem
+    │   └── SelectItem
+    ├── SelectSeparator
+    └── SelectGroup
+        ├── SelectLabel
+        ├── SelectItem
+        └── SelectItem
+```
+
+## 选中项与触发器对齐 \{#align-item-with-trigger\}
+
+在 `SelectContent` 上用 `alignItemWithTrigger` 控制选中项是否与触发器对齐。为 `true`（默认）时，弹出层的位置让选中项正好盖在触发器上。为 `false` 时，弹出层对齐触发器的边缘。
+
+<ComponentPreview name="select-align-item" />
+
+## 分组 \{#groups\}
+
+用 `SelectGroup`、`SelectLabel` 和 `SelectSeparator` 组织选项。
+
+<ComponentPreview name="select-groups" />
+
+## 可滚动 \{#scrollable\}
+
+选项超过十来个时列表会滚动，边缘有箭头。
+
+<ComponentPreview name="select-scrollable" />
+
+## 无边框 \{#plain\}
+
+在设置行里用 `variant="plain"`：去掉边框，把值和上下箭头放在行尾，与其他行的开关和按钮对齐。
+
+<ComponentPreview name="select-plain" />
+
+## 关闭后的焦点 \{#focus-after-closing\}
+
+列表一开始关闭，焦点就回到触发器，即使之前正在某个输入框里写字也是如此：和浏览器自带的选择框一样，填表时从这个控件接着往下走。搜索框在列表里的 [Combobox](/docs/components/combobox) 也是这样。
+
+要让焦点去别处，给 `SelectContent` 的 `finalFocus` 传一个 ref。
+
+## 禁用 \{#disabled\}
+
+<ComponentPreview name="select-disabled" />
+
+## 无效 \{#invalid\}
+
+给 `Field` 组件加 `data-invalid` 属性，给 `SelectTrigger` 组件加 `aria-invalid` 属性，显示错误状态。
+
+```tsx showLineNumbers /data-invalid/ /aria-invalid/
+<Field data-invalid>
+  <FieldLabel>Machine</FieldLabel>
+  <SelectTrigger aria-invalid>
+    <SelectValue />
+  </SelectTrigger>
+</Field>
+```
+
+<ComponentPreview name="select-invalid" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Select](https://base-ui.com/react/components/select#api-reference) 文档。
+
+### SelectTrigger
+
+| 属性      | 类型                   | 默认值      |
+| --------- | ---------------------- | ----------- |
+| `size`    | `"sm" \| "default"`    | `"default"` |
+| `variant` | `"default" \| "plain"` | `"default"` |
+| `wrap`    | `boolean`              | `false`     |
+
+`plain` 用作分组列表 [Inset Group](/docs/components/inset-group) 里设置行的触发器。设置 `wrap` 后，放不下的值会换行，不再用省略号截断；当几个值只有结尾不同时使用。

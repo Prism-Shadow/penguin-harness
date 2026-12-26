@@ -38,23 +38,29 @@
  * running then (the terminal that started its Task closed, or another surface started one)
  * needs nothing of its own: the view joins the run under way and the chat follows it before
  * its first prompt, as it follows any run.
+ * At an approval question only a clear yes allows and a clear no denies (approval-answer.ts in
+ * the session library); anything else asks again. A message being typed when the question comes
+ * is set aside and comes back after it; the end of the input denies.
  * Ctrl-C behavior (state-dependent): buffer has content -> clear it; awaiting approval
- * -> deny; running -> abort the current turn; empty buffer -> y/N exit confirmation.
+ * -> deny; running -> abort the current turn; empty buffer -> y/N exit confirmation. While a run
+ * is followed and the server is away (session-view.ts), nothing can be denied or aborted: it leaves
+ * the chat.
  * Docs: /docs/cli § "penguin chat".
  */
 import { clearLine, createInterface, cursorTo, type Interface, type Key } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Command } from "commander";
-import type {
-  ApprovalDecision,
-  AmspRecord,
-  ThinkingLevelName,
-  ToolCallPayload,
-} from "@prismshadow/penguin-core";
+import type { ApprovalDecision, ThinkingLevelName } from "@prismshadow/penguin-core";
 import { buildInfo } from "@prismshadow/penguin-core";
 
-import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
+import type { BareEnter, SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
-  parseApprovalAnswer,
+  answerFrom,
+  BARE_ENTER,
+  bareEnterOn,
+  confirmed,
+  SETTLE_MS,
+  TYPE_AHEAD_MS,
   resolveApprovalMode,
   ApiError,
   connectionLabel,
@@ -96,6 +102,7 @@ import {
 } from "../server-session.js";
 import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
+import type { ApprovalPrompt } from "../server-task.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -135,8 +142,19 @@ export function decideSigint(state: ChatState, hasBufferedInput: boolean): Sigin
 interface RlInternals {
   line: string;
   cursor: number;
+  /** The rows of the prompt above the cursor's, which the next refresh goes up. */
+  prevRows?: number;
   _refreshLine?: () => void;
 }
+
+/**
+ * How long nothing is typed before somebody writing a message is taken to have looked up. Longer
+ * than the gap between two keys, shorter than reading a question takes.
+ */
+const TYPING_PAUSE_MS = 400;
+
+/** How long a Ctrl-C tries to reach a server that is away before it leaves the chat. */
+const ABORT_WAIT_MS = 1000;
 
 const MAIN_PROMPT = "> ";
 const CONT_PROMPT = "… ";
@@ -241,7 +259,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         // later request of this Session; a subagent it spawns inherits the level its
         // parent's context opened with, not the pin — run_subagent's own argument sets a
         // child's level).
-        const caller = await callerSessionContext(client, t);
+        const { session: caller, approvalMode } = await callerSessionContext(client, t);
         const thinking = flagThinking ?? caller?.thinkingLevel;
         pending = {
           workspace: resolveWorkspace(opts.workspace, caller?.workspace),
@@ -252,8 +270,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               : {}),
           ...(opts.approve !== undefined
             ? { approvalMode: mode }
-            : caller
-              ? { approvalMode: caller.approvalMode }
+            : approvalMode !== undefined
+              ? { approvalMode }
               : {}),
           ...(thinking ? { thinkingLevel: thinking } : {}),
         };
@@ -328,7 +346,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         new StreamRenderer(out, t, {
           collapseToolOutput: !verbose,
           echoInput: true,
-          hideInput: () => hideSteeringPrompt(),
+          hideInput: () => hideQuestion() ?? hideSteeringPrompt(),
         });
       let renderer = newRenderer();
 
@@ -344,7 +362,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         sessionId,
         t,
         renderer: () => renderer,
-        approvalPrompt: (tc) => interactivePrompt(tc),
+        approvalPrompt: (tc, asked) => interactivePrompt(tc, asked),
         out,
         onBusy: () => onBusy(),
       });
@@ -414,6 +432,22 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         );
       };
       let state: ChatState = "idle";
+      /** When a key last came, or the open approval question. */
+      let lastKeyAt = 0;
+      /** At a question over a message being typed: the keys since are still that message's. */
+      let typesOn = false;
+      /** Whoever sits here has looked up from that message: they were answering the question that went. */
+      let lookedUp = false;
+      /** That message, out of the input line until the question is answered. */
+      let aside = { line: "", cursor: 0 };
+      /** Puts what was typed at the question into that message, where its cursor stood. */
+      const typedOn = (text: string): void => {
+        const { line, cursor } = aside;
+        aside = {
+          line: line.slice(0, cursor) + text + line.slice(cursor),
+          cursor: cursor + text.length,
+        };
+      };
       let steeringVisible = false;
       const showSteeringPrompt = (): void => {
         if (
@@ -431,9 +465,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       };
       // Let readline erase its own wrapped rows. The draft and its cursor survive a
       // run ending or an approval temporarily taking the terminal.
-      const hideSteeringPrompt = (): (() => void) | undefined => {
-        if (!steeringVisible) return;
-        steeringVisible = false;
+      const eraseInput = (): void => {
         const { line, cursor } = rli;
         rli.line = "";
         rli.cursor = 0;
@@ -441,12 +473,38 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         rl.prompt(true);
         rli.line = line;
         rli.cursor = cursor;
+      };
+      const hideSteeringPrompt = (): (() => void) | undefined => {
+        if (!steeringVisible) return;
+        steeringVisible = false;
+        eraseInput();
         return showSteeringPrompt;
+      };
+      // A question is asked again below what is printed while it is open: an Enter approves only
+      // what stands right above it. Over a pipe nothing can be erased, and it stays there too.
+      const hideQuestion = (): (() => void) | undefined => {
+        if (state !== "approving" || pendingApproval === null) return;
+        if (isTTY && out.isTTY) eraseInput();
+        else out.write("\n");
+        return () => {
+          rl.setPrompt(t.approvePrompt(bareEnter));
+          rl.prompt(true);
+        };
       };
       if (isTTY) {
         // Readline echoes a printable key immediately, including keys followed by Enter
         // in the same stdin chunk. Establish the prompt before its keypress listener.
         inputStream.prependListener("keypress", (text: string | undefined, key: Key) => {
+          const now = Date.now();
+          if (typesOn && now - lastKeyAt >= TYPING_PAUSE_MS) {
+            // From here on the keys are an answer; what stands in the line is still the message.
+            typesOn = false;
+            typedOn(rli.line);
+            rli.line = "";
+            rli.cursor = 0;
+            rl.prompt();
+          }
+          lastKeyAt = now;
           if (
             (text && !key.ctrl && !key.meta && text >= " ") ||
             key.name === "up" ||
@@ -471,9 +529,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (marksOn) out.write(promptMark(kind, exitCode));
       };
       /** Set while a run is followed; SIGINT posts /abort through it exactly once per run. */
-      let abortTurn: (() => void) | null = null;
+      let abortTurn: (() => Promise<unknown>) | null = null;
       let pendingLine: ((line: string | null | typeof BUSY) => void) | null = null;
-      let pendingApproval: ((decision: ApprovalDecision) => void) | null = null;
+      let pendingApproval: ((decision: ApprovalDecision | null) => void) | null = null;
+      /** What Enter alone does at the open approval question. */
+      let bareEnter: BareEnter = BARE_ENTER;
+      /** When that question went on the screen, the last time it was asked. */
+      let askedAt = 0;
       /** Settles when readline closes: `/exit` typed while a run is followed leaves it running. */
       let markClosed: () => void = () => {};
       const closing = new Promise<void>((resolve) => {
@@ -627,7 +689,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       rl.on("line", (line) => {
         if (state === "confirming-exit") {
-          if (parseApprovalAnswer(line) === "allow") {
+          if (confirmed(line)) {
             rl.close();
           } else {
             state = "idle";
@@ -652,10 +714,24 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         if (state === "approving" && pendingApproval) {
+          // Somebody writing "why" when the question comes has typed `y` and Enter after it.
+          if (typesOn) typedOn(line);
+          const decision = typesOn ? null : answerFrom(stdin, line, bareEnter);
+          // A yes that comes before anybody can have read the question was not for it.
+          const unread = isTTY && decision === "allow" && Date.now() - askedAt < SETTLE_MS;
+          if (decision === null || unread) {
+            // The call goes on waiting, and the question comes again. Its Enter alone answers
+            // nothing: the line may be the first of several.
+            out.write(`${unread ? t.approveTooSoon() : t.approveUnclear()}\n`);
+            askedAt = Date.now();
+            bareEnter = "ask";
+            rl.setPrompt(t.approvePrompt(bareEnter));
+            rl.prompt();
+            return;
+          }
           const resolve = pendingApproval;
           pendingApproval = null;
-          // Tool approval defaults to allow: pressing Enter (empty input) is treated as allow.
-          resolve(parseApprovalAnswer(line, "allow"));
+          resolve(decision);
           return;
         }
         // running: a non-empty message becomes a steering message for the running Task, a
@@ -683,22 +759,54 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         }
       });
 
+      const leave = (): void => {
+        if (closed) return;
+        out.write("\n");
+        rl.close();
+      };
+
+      /** Ctrl-C while a run is followed: stops it, or leaves the chat when no server hears that. */
+      const interrupt = async (): Promise<void> => {
+        const away = view?.connected === false;
+        const abort = abortTurn;
+        abortTurn = null;
+        if (abort === null) {
+          if (away) leave();
+          return;
+        }
+        const answer = abort();
+        if (!away) {
+          out.write(`\n${t.taskInterrupted()}\n`);
+          // Any answer will do: a run that is over already is refused.
+          answer.catch((err: unknown) => {
+            if (!(err instanceof ApiError)) leave();
+          });
+          return;
+        }
+        const taken = await Promise.race([
+          answer.then(
+            () => true,
+            () => false,
+          ),
+          delay(ABORT_WAIT_MS, false, { ref: false }),
+        ]);
+        if (taken) renderer.note(t.taskInterrupted());
+        else leave();
+      };
+
       rl.on("SIGINT", () => {
         const hasBuffer = rli.line.length > 0 || composer.hasPending();
         const action = decideSigint(state, hasBuffer);
         if (action === "deny") {
-          if (pendingApproval) {
+          if (view?.connected === false) leave();
+          else if (pendingApproval) {
             const resolve = pendingApproval;
             pendingApproval = null;
             out.write("\n");
             resolve("deny");
           }
         } else if (action === "abort") {
-          if (abortTurn) {
-            out.write(`\n${t.taskInterrupted()}\n`);
-            abortTurn();
-            abortTurn = null;
-          }
+          void interrupt();
         } else if (action === "clear") {
           composer.reset();
           rl.setPrompt(MAIN_PROMPT);
@@ -711,14 +819,19 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           rl.setPrompt(t.confirmExit());
           rl.prompt();
         } else {
-          out.write("\n");
-          rl.close();
+          leave();
         }
       });
 
       rl.on("close", () => {
         closed = true;
         markClosed();
+        // The end of the input is no yes.
+        if (pendingApproval) {
+          const resolve = pendingApproval;
+          pendingApproval = null;
+          resolve("deny");
+        }
         if (pendingLine) {
           const resolve = pendingLine;
           pendingLine = null;
@@ -769,30 +882,76 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         });
 
       // Interactive approval prompt: reuses the persistent readline; the tool call is
-      // already rendered above via streaming, so it is not re-rendered here.
-      const interactivePrompt = (_tc: AmspRecord<ToolCallPayload>): Promise<ApprovalDecision> =>
-        new Promise((resolve) => {
-          const { line, cursor } = rli;
+      // already rendered above via streaming, so it is not re-rendered here. What was typed before
+      // the question is no answer to it: keys still on their way go to the line they were typed
+      // for, and that line steps aside whole and comes back once the question is answered. Its
+      // writer may not have looked up yet: until they pause, what they type goes on with it. The
+      // Enter meant to send it may be the next key, so over a waiting message Enter alone answers
+      // nothing. A question that is open no longer goes, and the keys of whoever was answering it
+      // with it: they neither answer the next one, which then takes a typed yes only, nor send the
+      // message that comes back.
+      const interactivePrompt: ApprovalPrompt = async (_tc, { signal, swapped, show }) => {
+        if (swapped) {
+          const gone = new Promise((resolve) => signal.addEventListener("abort", resolve));
+          await Promise.race([pasteFilter?.settled, gone]);
+        } else if (isTTY) await delay(TYPE_AHEAD_MS);
+        if (signal.aborted) return null;
+        if (closed) return "deny";
+        show();
+        return new Promise((resolve) => {
+          aside = { line: rli.line, cursor: rli.cursor };
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
+          const waits = aside.line.length > 0 || composer.hasPending();
+          typesOn = isTTY && waits && !(swapped && lookedUp);
+          askedAt = lastKeyAt = Date.now();
+          // Written to a file, the question may be seen by nobody: Enter alone is no answer to it.
+          const seen = out.isTTY === true;
+          bareEnter = isTTY && (typesOn || swapped || !seen) ? "ask" : bareEnterOn(stdin);
+          const gone = (): void => {
+            // Whoever is still writing their message never saw the question: their keys count.
+            lookedUp = !typesOn || Date.now() - lastKeyAt >= TYPING_PAUSE_MS;
+            if (lookedUp) void pasteFilter?.settle(SETTLE_MS);
+            const close = pendingApproval;
+            pendingApproval = null;
+            close?.(null);
+          };
+          signal.addEventListener("abort", gone);
           pendingApproval = (decision) => {
+            signal.removeEventListener("abort", gone);
             state = "running";
-            rli.line = line;
-            rli.cursor = cursor;
+            // Ctrl-C answers in the middle of the message: what was typed on is part of it.
+            if (typesOn) typedOn(rli.line);
+            typesOn = false;
+            rli.line = aside.line;
+            rli.cursor = aside.cursor;
+            // The rows of the question are done with, also where no Enter told readline so.
+            rli.prevRows = 0;
             // A paste still waiting for Enter holds output again before the screen unlocks
             // and drains what queued during the question.
             syncInputHold();
             resolve(decision);
-            if (line.length > 0 || composer.hasPending()) queueMicrotask(showSteeringPrompt);
+            if (closed || (aside.line.length === 0 && !composer.hasPending())) return;
+            // Behind what is said about a question that was taken back.
+            if (decision === null) setImmediate(showSteeringPrompt);
+            else queueMicrotask(showSteeringPrompt);
           };
-          rl.setPrompt(t.approvePrompt());
+          rl.setPrompt(t.approvePrompt(bareEnter));
           rl.prompt();
         });
+      };
 
-      /** The view of `current`, joined now when the chat has none on it (a Session just created or switched to). */
+      /**
+       * The view of `current`, joined now when the chat has none on it (a Session just created or
+       * switched to), or when the server was away: the run that follows is then seen from its start.
+       */
       const viewOn = async (current: SessionInfo): Promise<SessionView> => {
-        if (view !== null && view.sessionId === current.sessionId) return view;
+        if (view !== null && view.sessionId === current.sessionId) {
+          if (view.connected) return view;
+          // While it is still away, the message fails here, at once, and the view goes on waiting.
+          await getSessionInfo(client, current.sessionId);
+        }
         view?.close();
         view = null;
         const { view: joined } = await SessionView.join(viewOptions(current.sessionId));
@@ -803,14 +962,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       /** Runs `body` as this chat's turn on `current`: Ctrl-C POSTs /abort, exactly once. */
       const asTurn = async <T>(current: SessionView, body: () => Promise<T>): Promise<T> => {
-        let aborted = false;
-        abortTurn = () => {
-          if (aborted) return;
-          aborted = true;
-          void client
-            .request("POST", `/api/sessions/${current.sessionId}/abort`)
-            .catch(() => undefined);
-        };
+        abortTurn = () => client.request("POST", `/api/sessions/${current.sessionId}/abort`);
         try {
           return await body();
         } finally {

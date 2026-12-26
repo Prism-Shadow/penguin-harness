@@ -1,7 +1,7 @@
 /**
  * The work group's one head and body, shared by both groups the transcript draws: the agent's run
  * (运行中 / 运行完毕, work-group.tsx) and a compaction (压缩中 / 压缩完毕, compaction-banner.tsx).
- * Both are the shared UI package's `ActivityGroup` given step navigation, so they share one
+ * Both are the transcript's `ActivityGroup` (body/activity-card.tsx, on the kit's Trace) given step navigation, so they share one
  * header (title as status, step count, duration, chevron, the running mark, the failed state),
  * one body (the steps one tree level down, each the transcript's own thinking or tool row) and
  * one expand policy (open while running, folded once settled, the reader's toggles kept, the
@@ -10,9 +10,10 @@
  * and the rows a compaction adds after its steps (its summary or its hand-over).
  *
  * The count is the run group's: the tool calls started in the group, omitted at zero. Thinking
- * and retry rows are steps on screen but add nothing to it.
+ * and retry rows are steps on screen but add nothing to it. Refused calls are counted beside it, so
+ * a folded group never passes one off as done.
  */
-import { useContext } from "react";
+import { Fragment, useContext } from "react";
 import type { ReactNode } from "react";
 import {
   ActivityGroup,
@@ -20,7 +21,7 @@ import {
   type ActivityGroupProps,
   type ActivityGroupRow,
   type ActivityStepSummary,
-} from "@prismshadow/penguin-ui";
+} from "./body/activity-card";
 
 import {
   FindRevealContext,
@@ -32,10 +33,12 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
-import { toolHeaderDetails } from "./tool-call-card";
-import { toolActivity } from "./tool-activity";
+import { ToolApproval } from "./tool-approval";
+import { toolRowDetails } from "./tool-call-card";
+import { toolActivity, toolAwaitsReader } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
-import { summarizeWork } from "./work-summary";
+import { ladderGoesOn } from "./request-notice";
+import { summarizeWork, undoneWork } from "./work-summary";
 
 /** Whether a step is still in progress (drives spinner display): streaming, executing, or has a pending approval. */
 export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
@@ -48,9 +51,12 @@ export function stepActive(item: ChatItem, ctx: StreamRenderContext): boolean {
   return false;
 }
 
-/** Which steps have an action the reader may need to reach from a different page. */
-export function stepNeedsAction(item: ChatItem, ctx: StreamRenderContext): boolean {
-  if (item.kind === "reconnect") return !item.gaveUp && !item.retrying;
+/**
+ * Which steps have an action the reader may need to reach from a different page. `last`: the step
+ * the run is at, where a retry goes on for as long as its attempt runs.
+ */
+export function stepNeedsAction(item: ChatItem, ctx: StreamRenderContext, last = false): boolean {
+  if (item.kind === "reconnect") return ladderGoesOn(item, last);
   return (
     item.kind === "tool_call" && ctx.pendingApprovals.has(approvalKey(ctx.origin, item.toolCallId))
   );
@@ -71,6 +77,7 @@ function stepSummary(
   item: ChatItem,
   ctx: StreamRenderContext,
   toolAliases: boolean,
+  last: boolean,
 ): ActivityStepSummary | undefined {
   if (item.kind === "thinking") {
     return {
@@ -80,17 +87,21 @@ function stepSummary(
     };
   }
   if (item.kind === "tool_call") {
-    const { state, stateLabel } = toolActivity(item, stepNeedsAction(item, ctx));
-    const { description, path } = toolHeaderDetails(
+    const { state, stateLabel } = toolActivity(
+      item,
+      stepNeedsAction(item, ctx),
+      toolAwaitsReader(item, ctx),
+    );
+    const { description, target } = toolRowDetails(
       item.name,
       item.argumentsText,
       !item.callStreaming,
-    );
+    ).shown;
     return {
       kind: "tool",
       label: toolDisplayName(item.name, toolAliases) || S.chat.unknownTool,
       description,
-      path,
+      target,
       state,
       stateLabel,
     };
@@ -99,7 +110,7 @@ function stepSummary(
     return {
       kind: "event",
       label: S.chat.workRetryStep(item.attempt),
-      state: item.retrying ? "done" : "waiting",
+      state: ladderGoesOn(item, last) ? "waiting" : "done",
     };
   }
 }
@@ -124,49 +135,87 @@ export function SessionStepGroup({
   head,
   steps,
   ctx,
+  live = false,
   renderStep,
   after = [],
   expandable = false,
+  persistKey,
 }: {
   head: StepGroupHead;
   /** The group's steps in order: thinking, tool calls and in-turn retry notices. */
   steps: readonly ChatItem[];
   ctx: StreamRenderContext;
+  /** Whether the run is still at this group: its last step may go on. */
+  live?: boolean;
   /** One step's row, the transcript's own (the run group's may hold a retry line). */
-  renderStep: (item: ChatItem) => ReactNode;
+  renderStep: (item: ChatItem, last: boolean) => ReactNode;
   /** Rows after the steps, the caller's own: a compaction's summary or its hand-over. */
   after?: readonly ActivityGroupRow[];
   /** Keep the chevron with no row yet: a compaction that will write a summary has it from its start. */
   expandable?: boolean;
+  /** Stable key within the session for persisting expand/collapse state across unmounts. */
+  persistKey?: string;
 }) {
   const appearance = useActivityAppearance();
   const toolAliases = appearance?.toolAliases ?? false;
   // `pending` forces the body open without touching the group's own open state, so the reader's
-  // choice is back once the reason is gone: an approval or retry waiting inside, or a search of
-  // this region, which can only see the rows while they are mounted.
+  // choice is back once the reason is gone: a subagent's approval waiting inside, or a search of
+  // this region, which can only see the rows while they are mounted. What the person can answer
+  // here, a step's own approval or a retry that goes on, stands under the group and forces nothing.
   const revealedForFind = useContext(FindRevealContext);
   const { steps: count } = summarizeWork(steps);
+  const lastStep = live ? steps.at(-1) : undefined;
+  const needsAction = (item: ChatItem) => stepNeedsAction(item, ctx, item === lastStep);
+  const { denied, failed, all, exits } = undoneWork(steps);
+  // What the title says of all of them is not counted again.
+  const told = head.state === "denied" || (head.state === "failed" && all && !denied.length);
+  const undone = told
+    ? undefined
+    : S.chat.workGroupUndone(failed.length, denied.length, exits) || undefined;
+  // What stands under the group is not listed as well; a call that waits is, where it is alone.
+  const listed = steps.filter((item) => !needsAction(item));
+  const alone = listed.length === 0 && after.length === 0;
+  const childAsks = steps.some((item) => hasChildApproval(item, ctx));
   const rows: ActivityGroupRow[] = [
-    ...steps.map((item) => ({
+    ...(alone ? steps.filter((item) => item.kind === "tool_call") : listed).map((item) => ({
       key: item.id,
-      summary: () => stepSummary(item, ctx, toolAliases),
-      active: stepActive(item, ctx) || stepNeedsAction(item, ctx),
-      needsAction: stepNeedsAction(item, ctx),
-      content: renderStep(item),
+      summary: () => stepSummary(item, ctx, toolAliases, item === lastStep),
+      active: stepActive(item, ctx) || needsAction(item),
+      needsAction: needsAction(item) || (item.kind === "tool_call" && toolAwaitsReader(item, ctx)),
+      oneLine: item.kind === "thinking" || item.kind === "tool_call",
+      content: () => renderStep(item, item === lastStep),
     })),
     ...after,
   ];
-  return (
+  const group = (
     <ActivityGroup
       {...head}
+      // The line keeps to its title; what it waits for stands under it.
+      titled={steps.some(needsAction) && !childAsks}
       displayMode={appearance?.activityDisplayMode ?? DEFAULT_ACTIVITY_DISPLAY_MODE}
       count={count ? S.chat.workGroupSteps(count) : undefined}
-      pending={
-        revealedForFind ||
-        steps.some((item) => stepNeedsAction(item, ctx) || hasChildApproval(item, ctx))
-      }
+      undone={undone}
+      pending={revealedForFind || childAsks}
       stepNavigation={{ elapsed: S.chat.workElapsed, revealAll: revealedForFind }}
+      {...(persistKey !== undefined ? { persistKey } : {})}
       {...(rows.length > 0 || expandable ? { rows } : {})}
     />
+  );
+  // A retry that is all there is so far says it alone. A group may have no steps at all: a compaction.
+  const bare =
+    steps.length > 0 &&
+    after.length === 0 &&
+    steps.every((item) => item.kind === "reconnect" && needsAction(item));
+  return (
+    <>
+      {!bare && group}
+      {steps.map(
+        (item) =>
+          (item.kind === "tool_call" && <ToolApproval key={item.id} item={item} ctx={ctx} />) ||
+          (item.kind === "reconnect" && needsAction(item) && (
+            <Fragment key={item.id}>{renderStep(item, item === lastStep)}</Fragment>
+          )),
+      )}
+    </>
   );
 }

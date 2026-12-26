@@ -38,7 +38,7 @@ export function Drawer({
   return (
     <div className="fixed inset-0 z-modal">
       <div
-        // ui-scrim: the dimmed layer behind the drawer; a theme may blur the page through it.
+        // ui-scrim: the dimmed layer behind the drawer.
         className="ui-scrim anim-fade absolute inset-0 bg-[var(--ui-overlay-backdrop)]"
         onMouseDown={onClose}
       />

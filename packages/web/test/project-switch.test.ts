@@ -59,6 +59,7 @@ import {
 } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { LocaleProvider } from "../src/state/locale";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import type { FetchRequest } from "./helpers/fetch";
 
@@ -449,7 +450,7 @@ describe("pages over a Project switch", () => {
     const router = await mountAgentApp(h(Fragment, null, h(SwitchProject), h(AgentSettingsPage)), {
       at: `/agents/${AGENT_ID}`,
     });
-    await waitFor(() => document.querySelector("input, textarea") !== null);
+    await waitFor(() => document.querySelector('[data-slot="settings-hero"]') !== null);
 
     await click(button("switch"));
     await waitFor(() => whereIs(router) === "/agents");
@@ -498,10 +499,15 @@ describe("pages over a Project switch", () => {
     const releaseA = server.hold((r) => r.path === `/api/projects/${A}/usage`);
     localStorage.setItem("penguin.lastProjectId", A);
     await mount(
+      // The Cost Center writes its dates in the UI language (LocaleProvider).
       h(
-        MemoryRouter,
-        { initialEntries: ["/usage?agentId=alpha"] },
-        h(ThemeProvider, null, h(ProjectProvider, null, h(SwitchToB), h(UsagePage))),
+        LocaleProvider,
+        null,
+        h(
+          MemoryRouter,
+          { initialEntries: ["/usage?agentId=alpha"] },
+          h(ThemeProvider, null, h(ProjectProvider, null, h(SwitchToB), h(UsagePage))),
+        ),
       ),
     );
     await waitFor(() => server.fetch.requests.some((r) => r.path === `/api/projects/${A}/usage`));

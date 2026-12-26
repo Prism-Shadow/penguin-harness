@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The Runtime tab of the Agent settings page (the agents feature's runtime-form.ts and the tab in
- * agent-settings-page.tsx) under the settings commit model.
+ * The Runtime part of an Agent's page (the agents feature's runtime-form.ts and agent-runtime.tsx)
+ * under the settings commit model: a card for the task's limits and one for compaction, each a
+ * form of its own.
  *
  * The form's rules:
  * - A box cleared of a saved value is a change, and one Save cannot make: the server cannot drop
@@ -16,10 +17,12 @@
  * - Save sends only the keys that changed, each in its own section.
  *
  * On the page:
+ * - A card's Save sends that card alone; what is typed in the other stays, unsaved.
  * - Save is held while nothing changed, goes live on an edit, and is held again — with the hint
  *   under the box — while a saved number is cleared; Reset puts the stored values back.
  * - Save writes at once, with no question first, sends only what changed, and leaves the tab
  *   clean on the stored answer.
+ * - What is typed while a save is on its way stays when the answer comes, unsaved.
  * - A refused save keeps the edit, still unsaved.
  * - An unset Agent thinking level shows the Project default without making the form dirty;
  *   choosing a localized tier waits for Save and sends its wire value.
@@ -30,7 +33,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved, sameDraft, toastStore } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import {
@@ -52,15 +55,17 @@ import {
   click,
   dialogs,
   field,
+  run,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const STORED: RuntimeDraft = runtimeDraftOf(agentConfig().config);
 const edit = (patch: Partial<RuntimeDraft>): RuntimeDraft => ({ ...STORED, ...patch });
 const dirty = (draft: RuntimeDraft) =>
-  !sameDraft(normalizeRuntime(draft), normalizeRuntime(STORED));
+  JSON.stringify(normalizeRuntime(draft)) !== JSON.stringify(normalizeRuntime(STORED));
 
 describe("the Runtime form's rules", () => {
   it("treats a box cleared of a saved value as a change Save cannot make", () => {
@@ -145,26 +150,45 @@ const hasField = (label: string) => {
     return false;
   }
 };
-const save = () => button(en.common.save);
-const reset = () => button(en.common.reset);
+/** A button of the card that holds `at`: each card has its own Save and Reset. */
+const inCard = (at: HTMLElement, label: string) =>
+  [...at.closest('[data-slot="inset-group-content"]')!.querySelectorAll("button")].find(
+    (b) => b.textContent === label,
+  )!;
+const save = (at: HTMLElement = maxTurns()) => inCard(at, en.common.save);
+/** Picks a tier in the open thinking-level list (a kit Select): pressed as a mouse does. */
+async function pickTier(name: string) {
+  const tier = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (el) => el.textContent?.trim() === name,
+  )!;
+  await run(() => tier.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })));
+  tier.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  await run(() => tier.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+}
+const reset = (at: HTMLElement = maxTurns()) => inCard(at, en.common.reset);
 
 describe("the Runtime tab", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
-  beforeEach(() => toastStore.setState({ items: [] }));
+  let heard: ReturnType<typeof hearToasts>;
+  beforeEach(() => {
+    heard = hearToasts();
+  });
   afterEach(async () => {
     await unmountAll();
   });
 
-  it("holds Save while clean, and while a saved number is cleared, with the hint; Reset restores", async () => {
-    await openRuntime();
+  it("holds Save while clean; a cleared saved number is named on Save and not sent; Reset restores", async () => {
+    const { server } = await openRuntime();
     expect(save().disabled).toBe(true);
     await type(maxTurns(), "80");
     expect(save().disabled).toBe(false);
 
     await type(maxTurns(), "");
-    expect(save().disabled).toBe(true);
+    expect(document.body.textContent).not.toContain(en.agent.numberCannotClear);
+    await click(save());
     expect(document.body.textContent).toContain(en.agent.numberCannotClear);
+    expect(server.writes("/config")).toEqual([]);
     expect(hasUnsaved()).toBe(true);
 
     await click(reset());
@@ -191,7 +215,7 @@ describe("the Runtime tab", () => {
     expect(save().disabled).toBe(true);
     expect(server.writes()).toEqual([]);
     await click(button(en.chat.thinkingLevel));
-    await click(button("high"));
+    await pickTier("high");
     expect(server.writes()).toEqual([]);
     await click(save());
     expect(server.writes("/config").at(-1)?.body).toEqual({
@@ -207,12 +231,12 @@ describe("the Runtime tab", () => {
     // The stored `none` reads by name: off.
     expect(button(en.chat.thinkingLevel).textContent).toContain("off");
     await click(button(en.chat.thinkingLevel));
-    await click(button("low"));
+    await pickTier("low");
     await click(button(en.chat.thinkingLevel));
-    await click(button("off"));
+    await pickTier("off");
     expect(hasUnsaved()).toBe(false);
     await click(button(en.chat.thinkingLevel));
-    await click(button("medium"));
+    await pickTier("medium");
     await click(reset());
     expect(button(en.chat.thinkingLevel).textContent).toContain("off");
     expect(server.writes()).toEqual([]);
@@ -227,38 +251,38 @@ describe("the Runtime tab", () => {
     await type(maxRounds(), "3");
     await type(reminder(), "");
     await type(handoffNote(), "Carry on.\n{{USER_MESSAGES}}");
-    expect(save().disabled).toBe(false);
-    await click(reset());
+    expect(save(maxRounds()).disabled).toBe(false);
+    await click(reset(maxRounds()));
     expect(maxRounds().value).toBe("8");
     expect(reminder().value).toBe("Round {{ROUNDS_USED}} done.");
     expect(handoffNote().value).toBe("No summary.\n{{LAST_TURN}}");
-    expect(save().disabled).toBe(true);
+    expect(save(maxRounds()).disabled).toBe(true);
     expect(server.writes()).toEqual([]);
 
     await type(maxRounds(), "3");
     await type(reminder(), "");
     await type(handoffNote(), "Carry on.\n{{USER_MESSAGES}}");
-    await click(save());
+    await click(save(maxRounds()));
     await waitFor(() => server.writes("/config").length === 1);
     expect(server.writes("/config")[0]!.body).toEqual({
       config: {
         compaction: { maxRounds: 3, reminder: "", handoffNote: "Carry on.\n{{USER_MESSAGES}}" },
       },
     });
-    await waitFor(() => save().disabled);
+    await waitFor(() => save(maxRounds()).disabled);
     // Compaction settings only: a running conversation picks them up at its next checkpoint.
-    expect(toastStore.getState().items.map((t) => t.text)).toEqual([en.agent.savedTakesEffectNow]);
+    expect(heard).toEqual([["success", en.agent.savedTakesEffectNow]]);
     expect(reminder().value).toBe("");
     expect(hasUnsaved()).toBe(false);
   });
 
-  it("holds Save with the tool rounds' own hint while they are not an integer of 0 or more", async () => {
-    await openRuntime();
+  it("names the tool rounds' own rule on Save while they are not an integer of 0 or more", async () => {
+    const { server } = await openRuntime();
     await type(maxRounds(), "-1");
-    expect(save().disabled).toBe(true);
+    await click(save(maxRounds()));
     expect(document.body.textContent).toContain(en.agent.maxRoundsInvalid);
+    expect(server.writes("/config")).toEqual([]);
     await type(maxRounds(), "0");
-    expect(save().disabled).toBe(false);
     expect(document.body.textContent).not.toContain(en.agent.maxRoundsInvalid);
   });
 
@@ -274,11 +298,48 @@ describe("the Runtime tab", () => {
     expect(hasField(en.agent.compactionReminder)).toBe(false);
     expect(hasField(en.agent.compactionHandoffNote)).toBe(false);
     await type(field(en.agent.compactionPrompt), "Shorter.");
-    await click(save());
+    await click(save(field(en.agent.compactionPrompt)));
     await waitFor(() => server.writes("/config").length === 1);
     expect(server.writes("/config")[0]!.body).toEqual({
       config: { compaction: { prompt: "Shorter." } },
     });
+  });
+
+  it("saves one card and leaves what is typed in the other", async () => {
+    const { server } = await openRuntime();
+    await type(maxTurns(), "80");
+    await type(maxRounds(), "3");
+    await click(save());
+    await waitFor(() => server.writes("/config").length === 1);
+    expect(server.writes("/config")[0]!.body).toEqual({ config: { maxTurns: 80 } });
+    expect(maxRounds().value).toBe("3");
+    expect(hasUnsaved()).toBe(true);
+    await click(save(maxRounds()));
+    await waitFor(() => server.writes("/config").length === 2);
+    expect(server.writes("/config")[1]!.body).toEqual({ config: { compaction: { maxRounds: 3 } } });
+    await waitFor(() => !hasUnsaved());
+  });
+
+  it.each([
+    ["a new number", "81"],
+    ["the number stored before", "50"],
+  ])("keeps %s typed while a save is on its way, and sends it with the next", async (_, typed) => {
+    const { server } = await openRuntime();
+    expect(maxTurns().value).toBe("50");
+    await type(maxTurns(), "80");
+    server.hold();
+    await click(save());
+    await type(maxTurns(), typed);
+    await run(() => server.release());
+    await waitFor(() => server.writes("/config").length === 1 && !save().disabled);
+    expect(maxTurns().value).toBe(typed);
+    expect(hasUnsaved()).toBe(true);
+    await click(save());
+    await waitFor(() => !hasUnsaved());
+    expect(server.writes("/config").map((write) => write.body)).toEqual([
+      { config: { maxTurns: 80 } },
+      { config: { maxTurns: Number(typed) } },
+    ]);
   });
 
   it("keeps a refused edit, still unsaved", async () => {
@@ -286,8 +347,8 @@ describe("the Runtime tab", () => {
     server.refuseNext(400, "invalid_config", "max_turns refused");
     await type(maxTurns(), "80");
     await click(save());
-    await waitFor(() => toastStore.getState().items.length > 0);
-    expect(toastStore.getState().items.map((t) => t.kind)).toEqual(["error"]);
+    await waitFor(() => heard.length > 0);
+    expect(heard.map(([kind]) => kind)).toEqual(["error"]);
     expect(maxTurns().value).toBe("80");
     expect(save().disabled).toBe(false);
     expect(hasUnsaved()).toBe(true);

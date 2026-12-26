@@ -1,7 +1,7 @@
 /**
  * The app's surfaces: what the gallery frames, one page each (`/s/<id>`), grouped the way the
  * index and the left nav list them. A surface is a route of the real Web App plus how the
- * frame opens it — signed in or out, and a dialog to open once it is up. The titles and
+ * frame opens it — signed in or out, and the Settings page to open once it is up. The titles and
  * descriptions are chrome copy (`S.surfaces`), keyed by these ids.
  *
  * Pure data with no value imports, so Node can import this file as it is (the screenshot
@@ -9,12 +9,20 @@
  * store's (src/app/mock/ids.ts).
  */
 
+/**
+ * The moment and the timezone the Gallery's still pictures are taken at, and compared at
+ * (kit-site's capture-gallery.mjs, e2e/kit-snapshots.spec.mjs): the demo's dates, its charts by
+ * day and its calendar then draw the same on any day and any machine.
+ */
+export const CAPTURE_CLOCK = { time: "2026-12-22T14:30:00Z", timezoneId: "UTC" } as const;
+
 export const SURFACE_GROUP_IDS = [
   "conversation",
   "workbench",
   "resources",
   "measure",
   "system",
+  "company",
 ] as const;
 export type SurfaceGroupId = (typeof SURFACE_GROUP_IDS)[number];
 
@@ -44,10 +52,17 @@ export const SURFACE_IDS = [
   "settings-storage",
   "desktop-window",
   "login",
+  "company-overview",
+  "company-channel",
+  "company-chart",
+  "company-calendar",
+  "company-tickets",
+  "company-finance",
+  "company-handbook",
 ] as const;
 export type SurfaceId = (typeof SURFACE_IDS)[number];
 
-/** A dialog the frame asks the app to open once it is up: Settings, on the page named after the dot. */
+/** What the frame asks the app to open once it is up: Settings, on the page named after the dot. */
 export type SurfaceOpen = "settings" | `settings.${string}`;
 
 export interface Surface {
@@ -60,6 +75,8 @@ export interface Surface {
   open?: SurfaceOpen;
   /** Frame the app as the desktop shell's main window on this platform (the title band). */
   window?: "darwin" | "win32" | "linux";
+  /** Turn company mode on, in the company work mode, with the demo organization. */
+  company?: true;
 }
 
 export const SURFACES: readonly Surface[] = [
@@ -106,6 +123,14 @@ export const SURFACES: readonly Surface[] = [
   // A page whose scroller fills the main column, so its scrollbar runs to the window's corner.
   { id: "desktop-window", group: "system", route: "/plugins", window: "win32" },
   { id: "login", group: "system", route: "/login", signedOut: true },
+  // Company mode, on the demo organization (mock/company-demo.ts).
+  { id: "company-overview", group: "company", route: "/org/demo/docs-team/overview", company: true },
+  { id: "company-channel", group: "company", route: "/org/demo/docs-team/channels/default_channel", company: true },
+  { id: "company-chart", group: "company", route: "/org/demo/docs-team/chart", company: true },
+  { id: "company-calendar", group: "company", route: "/org/demo/docs-team/calendar", company: true },
+  { id: "company-tickets", group: "company", route: "/org/demo/docs-team/tickets", company: true },
+  { id: "company-finance", group: "company", route: "/org/demo/docs-team/finance", company: true },
+  { id: "company-handbook", group: "company", route: "/org/demo/docs-team/handbook", company: true },
 ];
 
 const BY_ID = new Map<string, Surface>(SURFACES.map((surface) => [surface.id, surface]));

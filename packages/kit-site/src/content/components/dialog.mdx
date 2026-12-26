@@ -1,0 +1,135 @@
+---
+title: Dialog
+description: A window over the page for one short task. The page behind waits until it closes.
+descriptionZh: "覆盖在页面上、用于一项简短任务的窗口。关闭前，后面的页面无法操作。"
+featured: true
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/dialog
+  api: https://base-ui.com/react/components/dialog#api-reference
+---
+
+<ComponentPreview
+  name="dialog-demo"
+  description="A dialog for editing profile details."
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Dialog>
+  <DialogTrigger>Rename</DialogTrigger>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Rename session</DialogTitle>
+      <DialogDescription>
+        The new name shows in the sidebar and in shared links.
+      </DialogDescription>
+    </DialogHeader>
+  </DialogContent>
+</Dialog>
+```
+
+## Composition
+
+Use the following composition to build a `Dialog`:
+
+```text
+Dialog
+├── DialogTrigger
+└── DialogContent
+    ├── DialogHeader
+    │   ├── DialogTitle
+    │   └── DialogDescription
+    ├── DialogBody
+    └── DialogFooter
+```
+
+`DialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
+
+Use a `DialogBody` for any dialog with more than about four fields, or with anything that can grow: a list, an expanding section, a fetched result. Put everything between the header and the footer in it. The body is then the one part that scrolls, and the header and the footer stay in place.
+
+A hairline marks an edge of the body that hides content. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls, but the header, the footer and the close button still stay on screen: they stick to the top and the bottom while the fields scroll between them.
+
+A dialog opened over another dialog draws no second scrim. The parent dims instead, so only the child reads as active.
+
+The parent’s brightness is `--dialog-nested-dim`, 0.7 in light mode and 0.55 in dark mode, the tone of the page under the scrim. This holds whether the child is rendered inside the parent or elsewhere in the tree, such as an unsaved-changes prompt mounted once at the app root.
+
+## Top Placement
+
+A dialog is centred, so when its height changes, its top edge moves by half the change. With tabs or a segmented control whose panels differ in height, that moves the tab strip away from the pointer. `placement="top"` pins the top edge 12% of the viewport down instead, so only the bottom edge moves.
+
+<ComponentPreview name="dialog-top-placement" />
+
+## Initial Focus
+
+When the dialog opens, focus goes to the first control outside the footer (not to a “?” that explains the title), so pressing Enter right away doesn't confirm. Without one, focus goes to the dialog itself, not to the close button in the corner. Pass a ref to `initialFocus` to focus something else, or `false` to leave focus on the trigger.
+
+Content that arrives after the dialog opened, such as a loaded form, gets the focus on its first field or choice. That happens once, and only if the person hasn’t pressed a key or the mouse yet.
+
+```tsx
+import * as React from "react"
+
+import { Dialog, DialogContent, DialogTrigger, Input } from "@prismshadow/penguin-kit"
+
+export function Rename() {
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  return (
+    <Dialog>
+      <DialogTrigger>Rename</DialogTrigger>
+      <DialogContent initialFocus={nameRef}>
+        <Input aria-label="Folder" defaultValue="Projects" />
+        <Input ref={nameRef} aria-label="Name" />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+## Custom Close Button
+
+Replace the default close control with your own button.
+
+<ComponentPreview name="dialog-close-button" />
+
+## No Close Button
+
+Use `showCloseButton={false}` to hide the close button.
+
+<ComponentPreview name="dialog-no-close-button" />
+
+## Sticky Footer
+
+Keep actions visible while the content scrolls. Put the content in a `DialogBody`; it scrolls between the header and the footer, and keyboard users can tab to it and scroll.
+
+The footer stands on the dialog's own surface, with no band or line above it. Inside it an `outline` or `secondary` button is a soft fill without a border, so keep `variant="outline"` for Cancel.
+
+Three ordinary buttons fit on one line. Where one button doesn't fit, all of them stack at full width, the last one in the markup on top. Add `sm:flex-nowrap` to `DialogFooter` to keep them on one line.
+
+<ComponentPreview name="dialog-sticky-footer" />
+
+## Scrollable Content
+
+Long content can scroll while the header stays in view.
+
+<ComponentPreview name="dialog-scrollable-content" />
+
+## API Reference
+
+See the [Base UI](https://base-ui.com/react/components/dialog#api-reference) documentation for more information.

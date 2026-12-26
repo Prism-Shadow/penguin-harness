@@ -19,17 +19,17 @@
  *   dictionary.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
+import { INITIAL_THEME_ID } from "@prismshadow/penguin-kit/themes";
 import {
   FONT_CJK_OPTIONS,
   FONT_LATIN_OPTIONS,
   TEXT_SIZES,
   THEME_STORAGE_KEYS,
   applyThemeAttributes,
-} from "@prismshadow/penguin-ui/boot";
+} from "@prismshadow/penguin-kit/boot";
 import { shownTheme } from "../src/state/theme-entries";
 import { effectiveAccent, readThemePrefs } from "../src/state/theme-prefs";
-import { fontChoices } from "@prismshadow/penguin-library-setting/web/appearance-section";
+import { fontChoices } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { memoryStorage } from "./helpers/storage";
@@ -91,6 +91,7 @@ describe("reading the stored appearance", () => {
       textSize: "m",
       fontLatin: "theme",
       fontCjk: "theme",
+      fontMono: "theme",
     });
   });
 

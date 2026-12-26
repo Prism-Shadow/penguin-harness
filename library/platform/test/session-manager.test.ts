@@ -22,7 +22,10 @@
  *   without a person; an organization's Session denies what would wait for a person, while a
  *   development Session under the same mode still waits; a mode PATCHed mid-run applies to the
  *   next decision; an abort collapses pending approvals to deny before the signal fires.
+ * - A subagent that works on after a reload replaced its runtime still asks through the Session.
  * - A sub-session inherits its parent's organization stamp and persists its session_meta.
+ *   A row the disk has no room for is written, and its title made, once there is room; unless its
+ *   parent is gone by then.
  *
  * Lifecycle:
  * - Session deletion interrupts and blocks new Tasks until it ends; a loader answering a new id
@@ -41,7 +44,7 @@
  *   prompt.
  */
 import type { ErrorRecordArgs, UsageContext } from "@prismshadow/penguin-library-observability";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -796,13 +799,20 @@ describe("session-manager", () => {
     expect(runInputs[1]).toEqual(["follow-up 1"]);
     expect(manager.pendingFollowUpCount("session-1")).toBe(1);
 
+    const allow = () =>
+      manager.decideApproval(
+        "session-1",
+        "tc-1",
+        "allow",
+        manager.pendingApprovals("session-1")[0]!.id,
+      );
     // Finishing each run starts the next queued input, in order, one at a time.
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
-    manager.decideApproval("session-1", "tc-1", "allow");
+    allow();
     await waitFor(() => runInputs.length === 3);
     expect(runInputs[2]).toEqual(["follow-up 2"]);
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
-    manager.decideApproval("session-1", "tc-1", "allow");
+    allow();
     await waitFor(
       () =>
         manager.statusOf("session-1") === "idle" && manager.pendingFollowUpCount("session-1") === 0,
@@ -903,6 +913,37 @@ describe("session-manager", () => {
       .filter((m) => (m.payload as { type?: string }).type === "text")
       .map((m) => (m.payload as { text: string }).text);
     expect(texts).toContain("decision=allow");
+  });
+
+  it("a call asked about twice: a late second yes to the first question answers nothing", async () => {
+    const manager = makeManager(
+      loaderOf(
+        fakeSession("session-1", {
+          async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
+            const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-1" });
+            yield tc;
+            const decisions = [await opts.approve(tc), await opts.approve(tc)];
+            yield assistantText(decisions.join(", "));
+          },
+        }),
+      ),
+    );
+    const questions = (): string[] => manager.pendingApprovals("session-1").map(({ id }) => id);
+    await manager.startTask("session-1", [userText("go")]);
+    await waitFor(() => questions().length === 1);
+    const [first] = questions();
+    expect(manager.decideApproval("session-1", "tc-1", "allow", first)).toBe(true);
+    await waitFor(() => questions().length === 1);
+    const [second] = questions();
+    expect(second).not.toBe(first);
+
+    expect(manager.decideApproval("session-1", "tc-1", "allow", first)).toBe(false);
+    // One without an id may be meant for the first as well.
+    expect(() => manager.decideApproval("session-1", "tc-1", "allow")).toThrow(/stays open/);
+    expect(questions()).toEqual([second]);
+    expect(manager.decideApproval("session-1", "tc-1", "deny", second)).toBe(true);
+    await waitFor(() => manager.statusOf("session-1") === "idle");
+    expect(recorded.map((m) => (m.payload as { text?: string }).text)).toContain("allow, deny");
   });
 
   it("deny-all / read-only decide automatically (no human handoff)", async () => {
@@ -1086,6 +1127,107 @@ describe("session-manager", () => {
     expect(childTitle!.ctx).toMatchObject({ agentId: "child_agent", modelId: "m1" });
     // The sub-session has no SSE channel of its own: title events are delivered over the parent session's channel.
     expect(childTitle!.req.notifyOn).toBe("session-1");
+  });
+
+  it("sub-session registration on a full disk: the row and its title follow once there is room", async () => {
+    const childId = "child-1";
+    const fake = fakeSession("session-1", {
+      async *run() {
+        yield toolCall({
+          name: "run_subagent",
+          arguments: JSON.stringify({ prompt: "Look it up" }),
+          toolCallId: "sub-1",
+        });
+        const meta = sessionMeta({
+          session_id: childId,
+          model_id: "m-child",
+          provider: "custom",
+          model_context_window: 1000,
+          system_prompt: "sys",
+          agent_state: "/root/p1/child_agent/agent_state",
+          // Longer than the room left in the database's last page.
+          workspace: `/tmp/${"w".repeat(20_000)}`,
+          source: "subagent",
+        });
+        yield withOrigin(meta, childId);
+        yield withOrigin(assistantText("child done"), childId);
+        yield assistantText("done");
+      },
+    });
+    const titled: string[] = [];
+    const lines: string[] = [];
+    const manager = new SessionManager({
+      sessions,
+      channels,
+      sources,
+      loader: loaderOf(fake),
+      recorder: { record: async () => {} },
+      titles: { maybeGenerate: (ctx) => titled.push(ctx.sessionId) },
+      log: (line) => lines.push(line),
+    });
+    db.exec("PRAGMA max_page_count = 1");
+    await manager.startTask("session-1", [userText("go")]);
+    await waitFor(() => manager.statusOf("session-1") === "idle");
+    expect(sessions.findById(childId)).toBeNull();
+    expect(titled).not.toContain(childId);
+    expect(lines.join("\n")).toContain("database or disk is full");
+
+    db.exec("PRAGMA max_page_count = 100000");
+    await waitFor(() => titled.includes(childId), 10_000);
+    expect(sessions.findById(childId)).toMatchObject({
+      agentId: "child_agent",
+      parentSessionId: "session-1",
+      hasTrace: true,
+    });
+    await manager.shutdown();
+  });
+
+  it("sub-session registration on a full disk: a deleted parent takes the subagent along", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const full = Object.assign(new Error("database or disk is full"), { errcode: 13 });
+      const insert = vi.spyOn(sessions, "insertOrIgnore").mockImplementation(() => {
+        throw full;
+      });
+      const child = withOrigin(
+        sessionMeta({
+          session_id: "child-1",
+          model_id: "m-child",
+          provider: "custom",
+          model_context_window: 1000,
+          system_prompt: "sys",
+          agent_state: "/root/p1/child_agent/agent_state",
+          workspace: "/tmp/w-child",
+          source: "subagent",
+        }),
+        "child-1",
+      );
+      const manager = makeManager(
+        loaderOf(
+          fakeSession("session-1", {
+            async *run() {
+              yield child;
+            },
+          }),
+        ),
+      );
+      await manager.startTask("session-1", [userText("go")]);
+      await vi.waitUntil(
+        () => manager.statusOf("session-1") === "idle" && insert.mock.calls.length,
+      );
+      vi.advanceTimersByTime(3000);
+      expect(insert).toHaveBeenCalledTimes(2);
+      sessions.deleteById("session-1");
+      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(3000);
+      expect(insert).toHaveBeenCalledTimes(2);
+      insert.mockRestore();
+      vi.advanceTimersByTime(3000);
+      expect(sessions.findById("child-1")).toBeNull();
+      await manager.shutdown();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("approval mode takes effect immediately: after a mid-run PATCH, the next decision uses the new mode", async () => {
@@ -1595,6 +1737,33 @@ describe("session-manager", () => {
     await manager.startTask("session-3", [userText("c")]);
     await waitFor(() => manager.statusOf("session-3") === "idle");
     expect(loads).toBe(2);
+  });
+
+  it("lists and answers the question of a subagent whose runtime reloads replaced", async () => {
+    let loads = 0;
+    const manager = makeManager({
+      load: async () => (loads++, approvalFakeSession("session-1")),
+    });
+    let ask!: ApproveFn;
+    manager.adopt(ROW, {
+      ...approvalFakeSession("session-1"),
+      hasRunningBackgroundSubagents: () => true,
+      setSubagentApprovalFallback: (approve) => (ask = approve),
+    });
+    manager.invalidateProjectRuntimes("p1");
+    await manager.preload("session-1");
+
+    const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "call-1" });
+    const answer = ask(withOrigin(call, "session-child"));
+    expect(manager.pendingApprovalCount("session-1")).toBe(1);
+
+    // The open question does not hold back the next change of the settings.
+    manager.invalidateProjectRuntimes("p1");
+    await manager.preload("session-1");
+    expect(loads).toBe(2);
+    expect(manager.pendingApprovalCount("session-1")).toBe(1);
+    expect(manager.decideApproval("session-1", "call-1", "allow")).toBe(true);
+    expect(await answer).toBe("allow");
   });
 
   it("sweepIdle: entries that are running / have pending approvals are not evicted", async () => {

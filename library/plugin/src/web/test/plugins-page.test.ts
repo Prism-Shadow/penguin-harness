@@ -301,9 +301,10 @@ describe("grouping", () => {
     const { rows, statusOf } = pageRows();
     const categories = pluginCategories(GROUPS, "en");
     expect(titles(groupRows(rows, statusOf, "category", categories))).toEqual([
-      ["Office Productivity", ["goal"]],
-      ["Software Development", ["software-development"]],
-      ["Agent Sandbox", ["sandbox-bwrap", "sandbox-wsl"]],
+      // Category titles from data are drawn in sentence case.
+      ["Office productivity", ["goal"]],
+      ["Software development", ["software-development"]],
+      ["Agent sandbox", ["sandbox-bwrap", "sandbox-wsl"]],
       ["Other", ["mystery"]],
     ]);
     expect(pluginCategories(GROUPS, "zh").map((c) => c.title)).toContain("办公效率");
@@ -514,6 +515,17 @@ describe("pluginUpdatePlan", () => {
     ]);
     expect(plan.plugins).toEqual(["shared"]);
     expect(plan.perAgent).toHaveLength(3);
+  });
+
+  it("takes only the plugins it is told of: those a tab or a search shows", () => {
+    const agents = [
+      agent("alpha", { name: "vllm", version: "2" }, { name: "web-design", version: "2" }),
+      agent("beta", { name: "vllm", version: "2" }),
+    ];
+    expect(pluginUpdatePlan(agents, new Set(["web-design", "not-behind"]))).toEqual({
+      perAgent: [{ agentId: "alpha", names: ["web-design"] }],
+      plugins: ["web-design"],
+    });
   });
 });
 

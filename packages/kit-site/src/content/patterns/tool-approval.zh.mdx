@@ -1,0 +1,81 @@
+---
+title: Tool approval
+titleZh: 工具审批
+description: Allow what this one command needs, and nothing more.
+descriptionZh: 只允许这条命令需要的范围。
+covers: Command, scope, saved rules
+coversZh: 命令、范围、已保存的规则
+group: agent
+order: 4
+---
+
+{/* en: sha256:28e5953fed63 */}
+
+<Hero name="tool-approval" />
+
+<Anatomy title="待审批">
+
+1. 命令
+2. 范围
+3. 将保存的规则
+4. 快捷键：Y 允许，N 拒绝
+5. 队列：按 J 打开下一个审批
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 展示 Agent 要运行的完整命令，而不是它的概括。
+- 范围从最窄开始，由用户自己放宽。
+- 选项会存成规则时，列出这条规则会匹配哪些命令。
+- 命中拒绝规则时，直接拦截、不再询问，并写明是哪条规则。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do example="pattern-approval-exact">
+
+用户点「仅本次允许」之前就能看到 `rm -rf`。
+
+</Do>
+<Dont example="pattern-approval-summary">
+
+用户批准的是一句话，不是命令。
+
+</Dont>
+<Do example="pattern-approval-rule-preview">
+
+用户看得到 `git push` 不在范围内。
+
+</Do>
+<Dont example="pattern-approval-blanket">
+
+「始终允许 git」连 `git push` 也一并允许了。
+
+</Dont>
+<Do example="pattern-approval-deny-rule">
+
+用户不会被要求推翻自己定的规则。
+
+</Do>
+<Dont example="pattern-approval-prompt-despite-deny">
+
+点一下就推翻了用户自己定的拒绝规则。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [确认 Confirmation](/docs/components/confirmation)
+- [权限规则 Permission rule](/docs/components/permission-rule)
+- [工具调用 Tool](/docs/components/tool)
+- [通知](/patterns/notification-hierarchy)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-approval-flow" label="完整流程" />

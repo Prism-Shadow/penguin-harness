@@ -1,0 +1,114 @@
+---
+title: Accordion
+description: Headings that each open a section below them, for FAQs and settings that most people skip.
+descriptionZh: "一组标题，点开一个就展开它下面的内容，适合常见问题和多数人不看的设置。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/accordion
+  api: https://base-ui.com/react/components/accordion#api-reference
+---
+
+<ComponentPreview
+  name="accordion-demo"
+  align="start"
+  width="sm"
+  previewClassName="h-75"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Accordion defaultValue={["item-1"]}>
+  <AccordionItem value="item-1">
+    <AccordionTrigger>What counts toward the budget?</AccordionTrigger>
+    <AccordionContent>
+      Input and output tokens on every model, at each model’s own price.
+    </AccordionContent>
+  </AccordionItem>
+</Accordion>
+```
+
+## Composition
+
+Use the following composition to build an `Accordion`:
+
+```text
+Accordion
+├── AccordionItem
+│   ├── AccordionTrigger
+│   └── AccordionContent
+└── AccordionItem
+    ├── AccordionTrigger
+    └── AccordionContent
+```
+
+## Basic
+
+<ComponentPreview
+  name="accordion-basic"
+  align="start"
+  width="sm"
+  previewClassName="h-75"
+/>
+
+## Multiple
+
+Set `multiple` when readers compare items side by side; without it, opening one item closes the others.
+
+<ComponentPreview
+  name="accordion-multiple"
+  align="start"
+  width="sm"
+  previewClassName="h-112.5"
+/>
+
+## Disabled
+
+Set `disabled` on an `AccordionItem` to keep that item shut while the others still open.
+
+<ComponentPreview
+  name="accordion-disabled"
+  align="start"
+  width="sm"
+  previewClassName="h-75"
+/>
+
+## Borders
+
+Put the `Accordion` in a `flush` `Card` to frame it. The rules between the items then reach the card’s edges, and `px-4` on each `AccordionItem` keeps the text off them.
+
+<ComponentPreview
+  name="accordion-borders"
+  align="start"
+  width="sm"
+  previewClassName="h-75"
+/>
+
+## Card
+
+Wrap the `Accordion` in a `Card` component.
+
+<ComponentPreview
+  name="accordion-card"
+  align="start"
+  width="sm"
+  previewClassName="h-109"
+/>
+
+## API Reference
+
+See the [Base UI](https://base-ui.com/react/components/accordion#api-reference) documentation for more information.

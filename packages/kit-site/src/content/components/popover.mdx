@@ -1,0 +1,110 @@
+---
+title: Popover
+description: A panel that opens from a button, for a short note or a few settings beside it.
+descriptionZh: "从按钮弹出的面板，放一段简短说明或几项就近的设置。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/popover
+  api: https://base-ui.com/react/components/popover#api-reference
+---
+
+<ComponentPreview name="popover-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Popover>
+  <PopoverTrigger render={<Button variant="outline" />}>
+    Budget
+  </PopoverTrigger>
+  <PopoverContent>
+    <PopoverHeader>
+      <PopoverTitle>Session limits</PopoverTitle>
+      <PopoverDescription>The session pauses at $20.00.</PopoverDescription>
+    </PopoverHeader>
+  </PopoverContent>
+</Popover>
+```
+
+Name every popover: use a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
+
+## Composition
+
+Use the following composition to build a `Popover`:
+
+```text
+Popover
+├── PopoverTrigger
+└── PopoverContent
+```
+
+## Basic
+
+A title and a line of description: enough for a note that needs no controls.
+
+<ComponentPreview name="popover-basic" />
+
+## Align
+
+Use the `align` prop on `PopoverContent` to control the horizontal alignment.
+
+<ComponentPreview name="popover-alignments" />
+
+## With Form
+
+Change a setting or two in place, without leaving the page.
+
+<ComponentPreview name="popover-form" />
+
+## Initial Focus
+
+**This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
+
+## Focus After Closing
+
+**This differs from shadcn/ui.** Focus moves as the popover starts to close, so a key pressed right after Escape is not lost.
+
+- Somebody was writing in a field when it opened: that field has the focus again, and they write on.
+- A key opened it from its trigger: the trigger has it.
+- The mouse opened it, and nobody was writing: nothing has it. Space would open the popover again.
+
+This makes a popover the part for a picker beside a message box. A [Select](/docs/components/select) gives the focus to its own trigger. To send it somewhere else, pass `finalFocus` a ref.
+
+## Changing Size
+
+A popover whose content grows or shrinks while it is open (a section that expands, a step that swaps) can glide to its new height instead of jumping: set `animateSize` on `PopoverContent`. The content is laid out at its final size at once; only the box moves.
+
+## Cards in a Popover
+
+A card on a popover's ground has nothing to stand out from. Use `variant="surface"` on `PopoverContent` when it holds cards.
+
+```tsx
+<PopoverContent variant="surface">…</PopoverContent>
+```
+
+## A Column at the Side
+
+In a wide popup, put what chooses the rest in a `PopupSide`: the providers beside their models. The chosen one is a ghost `Button` with `aria-current`.
+
+<ComponentPreview name="popover-side" />
+
+## API Reference
+
+`PopoverContent` adds `animateSize` (`boolean`, default `false`): glide to a new height while open. `collisionAvoidance={{ side: "shift" }}` keeps it whole when its `side` has no room for it, and lets it lie over its trigger. Everything else: see the [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) documentation.

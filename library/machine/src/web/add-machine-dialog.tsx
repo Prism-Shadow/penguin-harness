@@ -15,18 +15,17 @@
  * The footer: Cancel and Add, and a box ticked from the start, "Install and connect right after
  * adding". Ticked, Add enables the machines (`use`: install, start, connect, hand over the Model
  * config), and their cards show the progress; unticked, it only puts them on the page, each card
- * offering Enable. Add waits for a ticked host, or for a filled-in host with nothing wrong; Enter
+ * offering Enable. Add is always pressable (the kit's Forms pattern): with no host ticked it says
+ * so under the list, and with the host form incomplete each wrong field says what to type; Enter
  * does not press it.
  *
  * The dialog is one form, as every dialog that creates a record is: the hosts ticked, the host
  * typed in and the box are its draft (the search and the tab are not), so closing it with any of
  * them changed asks first, and nothing closes it while Add is in flight.
  *
- * How each part looks is the shared package's add-machine shell (`AddMachineShell`,
- * `MachineHostList`, `MachineHostRow`, `AddMachineFooter` in `@prismshadow/penguin-ui`);
- * `AddMachineBody` and `AddMachineFooter` here hand it this dialog's words and rows and are pure
- * functions of their props; the dialog around them holds the state, reads the hosts' lines once
- * when it opens, and makes the requests.
+ * The parts are kit compositions (`Tabs`, `SearchInput`, `Checkbox`, `Field`, `Alert`, `Dialog`);
+ * `AddMachineBody` and `AddMachineFooter` are pure functions of their props; the dialog around
+ * them holds the state, reads the hosts' lines once when it opens, and makes the requests.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type {
@@ -35,15 +34,43 @@ import type {
   SshHostSummary,
 } from "@prismshadow/penguin-library-machine/contract";
 import {
-  AddMachineFooter as AddMachineFooterView,
-  AddMachineShell,
-  MachineHostList,
-  MachineHostRow,
-  Modal,
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldTitle,
+  SearchInput,
+  Spinner,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
-import { api, ApiError, S, failureNode } from "@prismshadow/penguin-web/internal";
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, InfoIcon, PenLineIcon, PlusIcon } from "lucide-react";
+import {
+  api,
+  ApiError,
+  S,
+  failureNode,
+  focusFirstInvalid,
+  inOpenDialog,
+} from "@prismshadow/penguin-web/internal";
 import { ADD_TABS, addPlan, hostRows, type AddTab, type HostRow } from "./add-machine-view";
 import { highlightSegments } from "./machines-match";
 import {
@@ -60,6 +87,7 @@ import {
   type HostForm,
   type SignIn,
 } from "./ssh-host-dialog";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 export interface AddMachineBodyProps {
   tab: AddTab;
@@ -76,6 +104,8 @@ export interface AddMachineBodyProps {
   form: HostForm;
   /** What the fields say: each malformed value, or a name already taken, under its field. */
   errors: HostErrors;
+  /** Add pressed with nothing ticked on the first tab: said under the list. */
+  pickError?: string | undefined;
   onField: (field: HostField, value: string) => void;
   onSignIn: (signIn: SignIn) => void;
   /** Why the last Add did not go through, when the server said so; null otherwise. */
@@ -83,9 +113,10 @@ export interface AddMachineBodyProps {
 }
 
 /**
- * One host to tick: the shared row, with the search's matched characters picked out of its name,
- * how its block reaches it, and — when another Project already installed it — that it costs no
- * transfer.
+ * One host to tick: the whole row toggles. The server icon leads it, the name follows — the
+ * search's matched characters in the strong ink, the rest muted — with how its block reaches it
+ * muted beside it, and a badge at the end when another Project already installed it (no
+ * transfer then).
  */
 function HostRowItem({
   row,
@@ -97,23 +128,43 @@ function HostRowItem({
   onPick: (id: string) => void;
 }) {
   const { machine } = row;
+  const segments =
+    row.positions.length === 0 ? [] : highlightSegments(machine.alias, row.positions);
+  const id = `add-host-${machine.id}`;
   return (
-    <MachineHostRow
-      alias={machine.alias}
-      segments={row.positions.length === 0 ? [] : highlightSegments(machine.alias, row.positions)}
-      reach={row.reach}
-      note={
-        machine.elsewhere === undefined
-          ? null
-          : S.machines.addDialog.elsewhere(machine.elsewhere.version)
-      }
-      checked={on}
-      onToggle={() => onPick(machine.id)}
-    />
+    // A choice card (the kit Field page's choice card): the whole card is the box's label.
+    <FieldLabel htmlFor={id} data-host={machine.alias} data-picked={on ? "true" : "false"}>
+      <Field orientation="horizontal">
+        <Checkbox id={id} checked={on} onCheckedChange={() => onPick(machine.id)} />
+        <FieldContent>
+          <FieldTitle className="font-mono break-all">
+            {segments.length === 0
+              ? machine.alias
+              : segments.map((segment, i) => (
+                  <span key={i} className={segment.hit ? undefined : "text-muted-foreground"}>
+                    {segment.text}
+                  </span>
+                ))}
+          </FieldTitle>
+          {row.reach !== null && (
+            <FieldDescription className="font-mono break-all">{row.reach}</FieldDescription>
+          )}
+        </FieldContent>
+        {machine.elsewhere !== undefined && (
+          <Badge variant="outline">
+            {S.machines.addDialog.elsewhere(machine.elsewhere.version)}
+          </Badge>
+        )}
+      </Field>
+    </FieldLabel>
   );
 }
 
-/** The first tab: a search over the hosts not on the page yet, and a row to tick per host. */
+/**
+ * The first tab: a search over the hosts not on the page yet, and a row to tick per host. With
+ * nothing left in the config, one muted line and a button to the other tab; a search that matches
+ * nothing says so.
+ */
 function ConfigPanel({
   rows,
   offered,
@@ -122,53 +173,92 @@ function ConfigPanel({
   picked,
   onPick,
   onTab,
+  pickError,
 }: Pick<
   AddMachineBodyProps,
-  "rows" | "offered" | "query" | "onQuery" | "picked" | "onPick" | "onTab"
+  "rows" | "offered" | "query" | "onQuery" | "picked" | "onPick" | "onTab" | "pickError"
 >) {
   const a = S.machines.addDialog;
+  if (offered === 0) {
+    // Nothing left in the config: the other tab is how a machine gets here.
+    return (
+      <div data-empty="no-hosts" className="flex flex-col items-start gap-3 py-2">
+        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {a.noHosts}
+        </p>
+        <Button size="sm" variant="outline" data-action="to-manual" onClick={() => onTab("manual")}>
+          <PenLineIcon />
+          {a.tabs.manual}
+        </Button>
+      </div>
+    );
+  }
   return (
-    <MachineHostList
-      query={query}
-      onQuery={onQuery}
-      searchLabel={a.search}
-      // Nothing left in the config: the other tab is how a machine gets here.
-      exhausted={
-        offered === 0
-          ? { text: a.noHosts, actionLabel: a.tabs.manual, onAction: () => onTab("manual") }
-          : null
-      }
-      noMatch={rows.length === 0 ? a.noMatch(query.trim()) : null}
-    >
-      {rows.map((row) => (
-        <HostRowItem
-          key={row.machine.id}
-          row={row}
-          on={picked.has(row.machine.id)}
-          onPick={onPick}
-        />
-      ))}
-    </MachineHostList>
+    <div className="space-y-3">
+      <SearchInput
+        value={query}
+        onValueChange={onQuery}
+        placeholder={a.search}
+        aria-label={a.search}
+      />
+      {rows.length === 0 ? (
+        <p data-empty="no-match" className="py-2 text-sm text-muted-foreground">
+          {a.noMatch(query.trim())}
+        </p>
+      ) : (
+        <FieldGroup
+          role="group"
+          aria-label={a.tabs.config}
+          className="max-h-80 gap-2 overflow-y-auto"
+        >
+          {rows.map((row) => (
+            <HostRowItem
+              key={row.machine.id}
+              row={row}
+              on={picked.has(row.machine.id)}
+              onPick={onPick}
+            />
+          ))}
+        </FieldGroup>
+      )}
+      <FieldError>{pickError}</FieldError>
+    </div>
   );
 }
 
+/**
+ * The body: a tab per way in (kit `Tabs`, the line look), the active tab's panel, and — when the
+ * last Add did not go through — why, under it.
+ */
 export function AddMachineBody(props: AddMachineBodyProps) {
   const a = S.machines.addDialog;
   const { tab, onTab, form, errors, onField, onSignIn, error } = props;
   return (
-    <AddMachineShell
-      intro={a.intro}
-      tabs={ADD_TABS.map((key) => ({ key, label: a.tabs[key] }))}
-      tab={tab}
-      onTab={onTab}
-      error={error}
-    >
-      {tab === "config" ? (
-        <ConfigPanel {...props} />
-      ) : (
-        <HostFields form={form} errors={errors} onChange={onField} onSignIn={onSignIn} />
+    <div className="space-y-4">
+      <Tabs value={tab} onValueChange={(next) => onTab(next as AddTab)}>
+        <TabsList variant="line">
+          {ADD_TABS.map((key) => (
+            <TabsTrigger key={key} value={key}>
+              {a.tabs[key]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={tab} data-tab={tab} className="pt-4">
+          {tab === "config" ? (
+            <ConfigPanel {...props} />
+          ) : (
+            <HostFields form={form} errors={errors} onChange={onField} onSignIn={onSignIn} />
+          )}
+        </TabsContent>
+      </Tabs>
+      {error !== null && (
+        <Alert variant="warning">
+          <CircleAlertIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
-    </AddMachineShell>
+    </div>
   );
 }
 
@@ -177,23 +267,49 @@ export interface AddMachineFooterProps {
   onInstallNow: (on: boolean) => void;
   /** Add's word: how many the first tab has ticked, when more than one. */
   submitLabel: string;
-  canSubmit: boolean;
   busy: boolean;
   onCancel: () => void;
   onSubmit: () => void;
 }
 
 /**
- * The footer: the box at the start of the row, Cancel and Add at its end; on a phone the box takes
- * a line of its own above them.
+ * The footer: the box at the start of the row, Cancel and Add at its end. On a phone the footer
+ * stacks in reverse (Add on top); the box is ordered last so it still sits above the buttons it
+ * changes, and comes before them in tab order.
  */
-export function AddMachineFooter(props: AddMachineFooterProps) {
+export function AddMachineFooter({
+  installNow,
+  onInstallNow,
+  submitLabel,
+  busy,
+  onCancel,
+  onSubmit,
+}: AddMachineFooterProps) {
   return (
-    <AddMachineFooterView
-      {...props}
-      installNowLabel={S.machines.addDialog.installNow}
-      cancelLabel={S.common.cancel}
-    />
+    <DialogFooter className="sm:items-center">
+      <Field
+        orientation="horizontal"
+        className="w-auto max-sm:order-last sm:mr-auto in-data-stacked:order-last"
+      >
+        <Checkbox
+          id="add-machine-install-now"
+          data-option="install-now"
+          checked={installNow}
+          onCheckedChange={(on) => onInstallNow(on)}
+        />
+        <FieldLabel htmlFor="add-machine-install-now" className="font-normal">
+          {S.machines.addDialog.installNow}
+        </FieldLabel>
+      </Field>
+      <Button variant="outline" disabled={busy} onClick={onCancel}>
+        {S.common.cancel}
+      </Button>
+      {/* Always pressable: pressing it says what is missing (the kit's Forms pattern). */}
+      <Button disabled={busy} aria-busy={busy} data-action="add" onClick={onSubmit}>
+        {busy ? <Spinner /> : <PlusIcon />}
+        {submitLabel}
+      </Button>
+    </DialogFooter>
   );
 }
 
@@ -221,6 +337,8 @@ export interface AddedMachines {
 }
 
 export function AddMachineDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   state,
   onClose,
@@ -231,7 +349,7 @@ export function AddMachineDialog({
   state: MachinesResponse;
   onClose: () => void;
   onAdded: (added: AddedMachines) => void;
-}) {
+} & DialogPresenceProps) {
   const a = S.machines.addDialog;
   const [tab, setTab] = useState<AddTab>(ADD_TABS[0]);
   const [hosts, setHosts] = useState<SshHostSummary[]>([]);
@@ -275,9 +393,11 @@ export function AddMachineDialog({
   ) {
     found.alias = S.machines.host.exists;
   }
-  const errors = shownErrors(found);
+  // Checked on Add (the kit's Forms pattern); after the first press, as fields change.
+  const [submitted, setSubmitted] = useState(false);
+  const errors = shownErrors(found, submitted && tab === "manual");
   if (refused !== undefined) errors[refused.field] = refused.text;
-  const canSubmit = tab === "manual" ? !hasErrors(found) : picked.size > 0;
+  const pickError = submitted && tab === "config" && picked.size === 0 ? a.pickNone : undefined;
 
   const pick = (id: string) =>
     draft.setDraft((prev) => ({
@@ -296,7 +416,16 @@ export function AddMachineDialog({
   };
 
   const submit = async () => {
-    if (busy || !canSubmit) return;
+    if (busy) return;
+    setSubmitted(true);
+    if (tab === "manual" && hasErrors(found)) return focusFirstInvalid();
+    if (tab === "config" && picked.size === 0) {
+      // Nothing offered: the way in is the other tab, whose button the panel shows.
+      if (offered === 0) {
+        inOpenDialog('[data-action="to-manual"]')?.focus();
+      }
+      return;
+    }
     setError(null);
     const plan = addPlan(tab, [...picked], form.alias, installNow);
     setBusy(true);
@@ -334,41 +463,52 @@ export function AddMachineDialog({
 
   const count = tab === "config" ? picked.size : 1;
   return (
-    <Modal
-      open
-      title={a.title}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
+    <Dialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      {/* Anchored at the top: the hand-filled tab is twice as tall as the list, and switching
+          must not move the tab strip under the pointer. The body scrolls between the header
+          and the footer when the window is short. */}
+      <DialogContent className="sm:max-w-lg" placement="top">
+        <DialogHeader>
+          <DialogTitle>{a.title}</DialogTitle>
+          <DialogDescription>{a.intro}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <AddMachineBody
+            tab={tab}
+            onTab={(next) => {
+              setTab(next);
+              setSubmitted(false);
+              setError(null);
+            }}
+            rows={rows}
+            offered={offered}
+            query={query}
+            onQuery={setQuery}
+            picked={picked}
+            onPick={pick}
+            form={form}
+            errors={errors}
+            pickError={pickError}
+            onField={field}
+            onSignIn={signIn}
+            error={error}
+          />
+        </DialogBody>
         <AddMachineFooter
           installNow={installNow}
           onInstallNow={(on) => draft.patch({ installNow: on })}
           submitLabel={count > 1 ? a.submitCount(count) : a.submit}
-          canSubmit={canSubmit}
           busy={busy}
           onCancel={requestClose}
           onSubmit={() => void submit()}
         />
-      }
-    >
-      <AddMachineBody
-        tab={tab}
-        onTab={(next) => {
-          setTab(next);
-          setError(null);
-        }}
-        rows={rows}
-        offered={offered}
-        query={query}
-        onQuery={setQuery}
-        picked={picked}
-        onPick={pick}
-        form={form}
-        errors={errors}
-        onField={field}
-        onSignIn={signIn}
-        error={error}
-      />
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }

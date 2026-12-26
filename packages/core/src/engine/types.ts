@@ -3,6 +3,7 @@
  * embedder): what the engine is given, what it is asked, and what it answers. Types only —
  * the algorithm that uses them is `context-engine.ts`.
  */
+import type { UnsavedTrace } from "../trace/unsaved.js";
 import type {
   AmspRecord,
   CompactionEndPayload,
@@ -25,6 +26,16 @@ export interface TraceSink {
   rotate?(): Promise<void>;
   /** Optional: absolute path of the file the next `write` lands in (what stop hooks read the conversation from). */
   currentPath?(): string;
+  /** Optional: the current file's text, with the records the disk refuses in their places. */
+  contents?(): Promise<string>;
+  /** Optional: what the sink holds in memory because the disk refused it, null when nothing (see trace/writer.ts). */
+  unsaved?(): UnsavedTrace | null;
+  /** Optional: attaches the single listener for the moments `unsaved` begins, changes its reason and ends; `filled`: some of what was missing is in its place now. */
+  onUnsavedChange?(listener: (filled: boolean) => void): void;
+  /** Optional: tries once more to write what is held; true when nothing is left waiting. */
+  saveUnsaved?(): Promise<boolean>;
+  /** Optional: tries once more to write what is held and ends the retries; true when nothing is left waiting. */
+  close?(): Promise<boolean>;
 }
 
 /**
@@ -251,10 +262,10 @@ export interface ContextEngineDeps {
    */
   bootstrapRecords?: AmspRecord[];
   /**
-   * Input adapter for images: puts each image message's picture on disk and names it by an
-   * `[attached image: …]` line appended to the input's user text; an image record it keeps
-   * (for a model that views images) must be a reference, never inline bytes. Absent = images
-   * reach the model as they were given. `run`'s Prompt is folded by the caller before it
+   * Input adapter for images and audio clips: puts each one on disk and names it by an
+   * `[attached image: …]` or `[attached file: …]` line appended to the input's user text; a
+   * record it keeps (for a model that takes it) must be a reference, never inline bytes.
+   * Absent = both reach the model as they were given. `run`'s Prompt is folded by the caller before it
    * reaches the engine; this hook exists for the one input the engine assembles itself —
    * steering (see `steeringMessages`). A `null` answer leaves the input as it is too.
    *

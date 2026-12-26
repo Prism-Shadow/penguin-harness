@@ -36,6 +36,7 @@ PenguinHarness 的全部运行时数据都存放在本地文件系统上。配�
         │   │                         # each with its own MEMORY.md index
         │   └── workbenches/          # one folder per workbench: source, ui/, state.json
         ├── agent_state.git/          # bare git repository the server writes: workbench versions
+        ├── workbench-builds/         # what each workbench's compiled output was made from, written by the server
         ├── app/                      # workbench folders beside the Agent State: data/<workbench>/
         │                             # (exported with the workbench's data) and cache/<workbench>/;
         │                             # data/benchmark/ holds the Self-Evolution Workbench's
@@ -82,6 +83,7 @@ Trace 是只追加的 JSON Lines 文件，每行是一条 AMSP 记录，详见 [
 - 追加在写入器内部串行执行。并发生产者（模型流、并行的工具执行）写出的记录严格一条接一条落盘，每条都是一整行、中间不断开。数 MB 的记录（比如 base64 图片的 Data URL）绝不会因并发追加而撕裂；文件轮转也绝不会把一条记录切成两半。
 - 每条记录都用一次 `write(2)` 追加，不用 `fs.appendFile`：后者会把超过 512 KiB 的负载拆成多次底层写入。因此进程异常退出最多截断最后一条记录，绝不会从中间撕开一条。
 - Session 恢复继续写入已有文件之前，写入器会先探测文件尾部。如果上一次崩溃留下了断行（结尾没有换行符），下一条记录前会先补一个换行符，断行就不会吞掉之后追加的记录。
+- 磁盘拒绝写入的记录（磁盘已满、没有权限）不会丢弃。写入器把它和它在文件中的位置留在内存里（占用的内存没有上限），然后继续：之后的每条记录照常尝试写入，放得下的立即写入磁盘。每条缺少的记录的位置上会先写入一条负载类型为 `record_unsaved` 的 `event_msg`，约 100 字节，因此记录的位置不会改变。可用空间不足 64 KB 时不写这一条，补上缺少的记录后，后面的记录会顺延。写入器每三秒尝试补上缺少的记录。后面还没有写入别的内容时，直接追加；否则先复制文件，把记录放回原来的位置，替换 `record_unsaved` 事件，再用副本替换原文件，因此读取时不会看到错误的顺序；副本没有写成时，隔它所用时间的五倍再试，最长 15 秒。两种方式都会在磁盘上留出 4 MB，供后续记录使用。全部写入之前，Session 保持加载，对话中会说明有一部分没有保存以及原因，关闭页面前会先询问。服务器结束时仍留在内存里的内容会丢失；关闭过程中会做最后一次尝试。此时 `record_unsaved` 事件会保留，在记录写入之前创建的分叉中也会保留；对话会在那里显示一行字，说明缺少一部分内容。删除 Session 或它的 Agent 时，仍留在内存里的内容一并丢弃。
 
 实现见 `packages/core/src/trace/writer.ts`。
 
@@ -117,7 +119,7 @@ Trace 是只追加的 JSON Lines 文件，每行是一条 AMSP 记录，详见 [
 
 Trace 是恢复的唯一事实来源，不存在需要保持同步的独立 Session 数据库。`resumeSession` 的工作流程如下：
 
-1. 找到这个 Session 索引最大的 Trace 文件。
+1. 找到这个 Session 索引最大的 Trace 文件。没有自己记录的文件会被跳过：创建它的进程在写入第一条记录之前就结束了。磁盘拒绝写入 `session_meta`、直到进程结束也没能补上的文件同样会被跳过：它后面的内容仍会显示，对话从它之前继续。
 2. 从文件里的 `session_meta` 读取运行时配置：
    - Workspace（在 Session 的整个生命周期内不可变），以及这个上下文所用的模型（文件末尾有模型切换的 `session_update`、其后没有请求时，取该记录所记的模型：切换已完成，新文件尚未开出）；
    - 该上下文开启时使用的系统提示词。
@@ -210,6 +212,6 @@ Web App 的 Trace 视图和用量、成本统计都来自这份数据，不存�
 ### 跨部署迁移 Trace 文件
 
 - **导出：** 在对话的 Trace 面板中，**导出**会把选中的文件原样下载为 JSONL。
-- **导入：** 在[设置](/settings#导入-trace) → **通用**中，**导入 Trace** 会把文件添加到你选择的 Project 和 Agent，成为一个新对话。文件最大 14 MB。
+- **导入：** 在[设置 › 存储与备份](/settings#导入-trace)中，**导入对话记录**会把文件添加到你选择的 Project 和 Agent，成为一个新对话。文件最大 14 MB。
 
 如果文件的 session id 已在本安装的任何位置存在，导入即失败，因此导入的文件总是成为新 Session 的 001 号文件。

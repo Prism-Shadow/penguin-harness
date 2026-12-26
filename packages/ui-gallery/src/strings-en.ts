@@ -61,6 +61,7 @@ export const en: GalleryStrings = {
     resources: "Resources",
     measure: "Measure",
     system: "System",
+    company: "Company",
   },
   surfaces: {
     chat: {
@@ -110,6 +111,46 @@ export const en: GalleryStrings = {
       description:
         "The General Agent improves the docs Agent with the Default RSI Toolkit: it reads the Reference score and the weakest case's Trace, snapshots the Agent State and edits it, evaluates every case through parallel evaluator subagents, and keeps the new version because it scores higher.",
       how: "Sidebar › General Agent › “Improve Docs Expert on Docs QA v1”. A round starts from App Center › Self-Evolution Workbench › a Benchmark › Use › Optimize › Start.",
+    },
+    "company-overview": {
+      title: "Company · overview",
+      description:
+        "The organization at a glance: today's events, what waits on you, the board, the budget and the latest all-hands messages.",
+      how: "Company mode › Overview.",
+    },
+    "company-channel": {
+      title: "Company · channel",
+      description:
+        "The all-hands channel: messages from employees and members, @mentions, system notices and the composer.",
+      how: "Company mode › Sidebar › all-hands.",
+    },
+    "company-chart": {
+      title: "Company · org chart",
+      description:
+        "The org chart: the CEO and the employees under it, with each one's state, duties and budget.",
+      how: "Company mode › Org chart.",
+    },
+    "company-calendar": {
+      title: "Company · calendar",
+      description:
+        "The employees' timed events: weekly and daily triggers, their last outcome and a paused one.",
+      how: "Company mode › Calendar.",
+    },
+    "company-tickets": {
+      title: "Company · tickets",
+      description: "The ticket board: five columns, with a running, a blocked and a review ticket.",
+      how: "Company mode › Tickets.",
+    },
+    "company-finance": {
+      title: "Company · finance",
+      description:
+        "This month's spend: the daily curve, the spend by employee and by ticket, and a paused budget.",
+      how: "Company mode › Finance.",
+    },
+    "company-handbook": {
+      title: "Company · handbook",
+      description: "The organization's handbook: the documents every run reads first.",
+      how: "Company mode › Handbook.",
     },
     "chat-new": {
       title: "New chat",
@@ -185,20 +226,20 @@ export const en: GalleryStrings = {
     settings: {
       title: "Settings",
       description:
-        "The settings dialog: profile, general, appearance (theme, mode, accent, text size, fonts), account, and the server settings.",
+        "Settings, a page per category: account, general, appearance (theme, mode, accent, text size, fonts), and the server settings.",
       how: "The account menu at the bottom of the sidebar › Settings.",
     },
     "settings-appearance": {
       title: "Appearance settings",
       description:
-        "The settings dialog on its Appearance page: theme, mode, accent, the five text sizes and the font pairing — where theme switching lives.",
+        "Settings on its Appearance page: theme, mode, accent, the five text sizes and the font pairing — where theme switching lives.",
       how: "The account menu at the bottom of the sidebar › Settings › Appearance.",
     },
     "settings-storage": {
       title: "Storage",
       description:
-        "The settings dialog on its Storage page: what the data root holds with its usage bar by category, the breakdowns by Project and by folder, and the review dialogs that clean up temporary files and old chats.",
-      how: "The account menu at the bottom of the sidebar › Settings › Storage.",
+        "Settings on Conversations & storage, at the storage section: what the data root holds with its usage bar by category, the breakdowns by Project and by folder, and the reviews that clean up temporary files and old chats.",
+      how: "The account menu at the bottom of the sidebar › Settings › Storage & backup.",
     },
     "desktop-window": {
       title: "Desktop window",
@@ -412,7 +453,7 @@ export const en: GalleryStrings = {
     },
     hookJobs: {
       "ui-glass":
-        "a frosted surface: a transient layer over content, and Frost's plugin and skill tiles",
+        "a floating layer: a transient surface over content, and Frost's plugin and skill tiles",
       "ui-eyebrow": "a group label naming the items below it",
       "ui-display": "the one display title of a page or hero",
       "ui-live": "motion for something running right now",
@@ -2817,7 +2858,7 @@ export const en: GalleryStrings = {
           title: "PenguinHarness Q&A Assistant",
           tagline: "Product questions, sourced answers and a support workbench.",
           description:
-            "Answers questions about PenguinHarness and cites the documentation or the source for every claim; its support workbench works through a list of questions one conversation at a time.",
+            "Answers questions about PenguinHarness and cites the documentation or the source for every claim; its support workbench is where you ask and follow up.",
         },
         {
           title: "Bento Slides",
@@ -2841,7 +2882,7 @@ export const en: GalleryStrings = {
       shotDeck: "A deck introducing an app built from one request.",
       about: "About",
       aboutBody:
-        "Answers questions about PenguinHarness: installing it, configuring it, models and plugins. Every claim carries the document or the source it rests on, one click from the original file. The support workbench lines up the questions waiting for an answer, and opens, answers and closes them one at a time.",
+        "Answers questions about PenguinHarness: installing it, configuring it, models and plugins. Every claim carries the document or the source it rests on, one click from the original file. In the support workbench you ask, follow up and mark a question resolved.",
       installs: "What it installs",
       parts: [
         {
@@ -2853,7 +2894,7 @@ export const en: GalleryStrings = {
         {
           name: "Support workbench",
           kind: "Workbench",
-          description: "The question list, the conversation and the answer in one window.",
+          description: "Ask questions, follow up and check the sources of the answers.",
         },
       ],
       prompt: "I've just installed PenguinHarness. How do I give an agent an MCP server?",

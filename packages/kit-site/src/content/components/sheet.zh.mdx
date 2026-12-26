@@ -1,0 +1,107 @@
+---
+title: Sheet
+description: A panel that slides in from an edge, for detail or settings beside the page.
+descriptionZh: "从屏幕边缘滑出的面板，在页面旁放详情或设置。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/dialog
+  api: https://base-ui.com/react/components/dialog#api-reference
+---
+
+{/* en: sha256:e044c4e2b50c */}
+
+<ComponentPreview name="sheet-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Sheet,
+  SheetBody,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Sheet>
+  <SheetTrigger>Edit agent</SheetTrigger>
+  <SheetContent>
+    <SheetHeader>
+      <SheetTitle>Edit agent</SheetTitle>
+      <SheetDescription>Changes apply to the next session.</SheetDescription>
+    </SheetHeader>
+  </SheetContent>
+</Sheet>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Sheet`：
+
+```text
+Sheet
+├── SheetTrigger
+└── SheetContent
+    ├── SheetHeader
+    │   ├── SheetTitle
+    │   └── SheetDescription
+    ├── SheetBody
+    └── SheetFooter
+```
+
+侧边面板停靠在所在的边上：紧贴边缘，直角，与页面相接的一侧有一条细线。它投下面板级的阴影：浅色模式为 `shadow-28`，深色模式为 `shadow-64`。
+
+内容可能比侧边面板高时，把头部和底部栏之间的内容放进 `SheetBody`。这时只有它滚动：头部和底部栏留在原位，哪一侧还有内容，哪一侧就有一条细线，键盘用户可以用 Tab 聚焦它再滚动。
+
+左右两侧的面板里，底部栏的操作按钮按面板宽度纵向排列。顶部和底部的面板横跨整个窗口，按钮按自身宽度横排在末端。
+
+从侧边面板里打开对话框时，不会叠加第二层遮罩层。侧边面板会变暗（`--dialog-nested-dim`），只有对话框看起来处于活动状态。
+
+## 初始焦点 \{#initial-focus\}
+
+**这里与 shadcn/ui 不同**：侧边面板打开时，焦点落在页脚之外的第一个控件上，没有则落在面板本身上，所以立刻按 Enter 不会误确认。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
+
+```tsx
+import * as React from "react"
+
+import { Sheet, SheetContent, SheetTrigger, Input } from "@prismshadow/penguin-kit"
+
+export function Rename() {
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  return (
+    <Sheet>
+      <SheetTrigger>Rename</SheetTrigger>
+      <SheetContent initialFocus={nameRef}>
+        <Input ref={nameRef} aria-label="Name" />
+      </SheetContent>
+    </Sheet>
+  )
+}
+```
+
+## 方向 \{#side\}
+
+在 `SheetContent` 上用 `side` prop 设置侧边面板从屏幕哪条边出现，可选 `top`、`right`、`bottom` 或 `left`。面板从这条边滑入，也从这条边离开。
+
+<ComponentPreview name="sheet-side" />
+
+## 无关闭按钮 \{#no-close-button\}
+
+在 `SheetContent` 上用 `showCloseButton={false}` 隐藏关闭按钮。
+
+<ComponentPreview name="sheet-no-close-button" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Dialog](https://base-ui.com/react/components/dialog#api-reference) 文档。

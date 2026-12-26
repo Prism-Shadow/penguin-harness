@@ -38,13 +38,13 @@ test("Support restores both bundled pages and keeps the same question when reope
       .getByRole("button", { name: "Restore" })
       .click();
     await page
-      .getByRole("dialog", { name: "Restore version" })
+      .getByRole("alertdialog", { name: "Restore version" })
       .getByRole("button", { name: "Restore" })
       .click();
   };
   await open();
   await expect(content.contentFrame().getByText(question)).toBeVisible();
-  await expect(content.contentFrame().locator("#live")).toHaveCount(1);
+  await expect(content.contentFrame().locator("#root")).toHaveCount(1);
   await toSettings();
   const list = await history();
   await expect(list.getByRole("listitem")).toHaveCount(2);
@@ -55,7 +55,7 @@ test("Support restores both bundled pages and keeps the same question when reope
   await expect(content).toHaveAttribute("src", /history-2026\.10\.14\.3\.html/);
   await content.contentFrame().getByText(question).click();
   await expect(content.contentFrame().getByText(/Select its workspace/)).toBeVisible();
-  await expect(content.contentFrame().locator("#live")).toHaveCount(0);
+  await expect(content.contentFrame().locator("#root")).toHaveCount(0);
   await content.contentFrame().getByRole("button", { name: "Close" }).click();
   await row
     .locator("xpath=ancestor::li")
@@ -66,6 +66,6 @@ test("Support restores both bundled pages and keeps the same question when reope
   await toSettings();
   await restore(current);
   await row.click();
-  await expect(content.contentFrame().locator("#live")).toHaveCount(1);
+  await expect(content.contentFrame().locator("#root")).toHaveCount(1);
   await expect(content.contentFrame().getByText(question)).toBeVisible();
 });

@@ -52,9 +52,13 @@ export interface FakeSessionState {
   archived: boolean;
   /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
   source?: string;
+  /** Which client opened it (`SessionInfo.client`); absent reads as the Web App's. */
+  client?: string;
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
+  /** The disk refuses some of its records (`SessionInfo.unsaved`). */
+  unsaved?: { reason: string; since: string };
   /** Bodies of every POST /tasks, in order. */
   tasks: Json[];
   /** What the Session took as steering, in order: POST /steer bodies, and `{ text }` of a task POST it steered with (`steerIfBusy`). */
@@ -216,6 +220,9 @@ function mentionsOf(text: string): string[] {
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value !== "";
 
+/** An error answer of the server. */
+type Refusal = { status: number; code: string; message: string };
+
 export class FakeServer {
   /**
    * Every request, in order: the path without its query, the query on its own, the parsed body,
@@ -296,6 +303,12 @@ export class FakeServer {
   steerMode: "accept" | "reject" = "accept";
   /** How many Session-create POSTs still fail, with a 503 the way a server that is down or restarting answers. */
   failSessionCreates = 0;
+  /** While set, reading one Session fails with a 500: the server knows it but cannot answer for it. */
+  failSessionReads = false;
+  /** While set, deleting a Session fails with a 500. */
+  failSessionDeletes = false;
+  /** The Project's own approval mode: what a Session created without naming one starts with. */
+  pinnedApprovalMode: string | null = null;
   /** Codes the next task POSTs are refused with, one per request, oldest first: a 409 each, the way a goal without its plugin is refused. */
   refuseTasks: string[] = [];
   /** The Project's default model GET models reports: what a Session created without one runs on. */
@@ -320,9 +333,17 @@ export class FakeServer {
   reportsOwedByTask = 0;
   /** False answers as a server from before the `quiescent` marker: no idle `task_state` carries it. */
   quiescenceMarker = true;
-  /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
+  /**
+   * Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here.
+   * An answer it returns is the server's refusal.
+   */
   onApproval:
-    ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => void) | null = null;
+    | ((
+        session: FakeSessionState,
+        toolCallId: string,
+        body: Json | undefined,
+      ) => Refusal | void | Promise<Refusal | void>)
+    | null = null;
   /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
   password = "fake-password";
   usage: Json = {
@@ -489,6 +510,9 @@ export class FakeServer {
   latencyMs = 0;
   private readonly subscribers = new Map<string, Subscriber[]>();
   private savedFetch: typeof globalThis.fetch | null = null;
+  private gone = false;
+  /** The requests that did not reach it while it was gone. */
+  missed = 0;
   private savedEnv = new Map<string, string | undefined>();
   private scratch: string | null = null;
 
@@ -558,6 +582,10 @@ export class FakeServer {
       else process.env[key] = value;
     }
     if (this.scratch) fs.rmSync(this.scratch, { recursive: true, force: true });
+    this.closeStreams();
+  }
+
+  private closeStreams(): void {
     for (const subs of this.subscribers.values()) {
       for (const sub of subs) {
         if (!sub.closed) {
@@ -570,6 +598,30 @@ export class FakeServer {
         }
       }
     }
+  }
+
+  /**
+   * The server is gone, as after a crash: no request reaches it any more, and its streams end —
+   * unless `streamsTell` is false, as when the network goes: nobody hears of it there.
+   */
+  vanish(streamsTell = true): void {
+    this.gone = true;
+    if (streamsTell) this.closeStreams();
+  }
+
+  /** Its streams end, and it goes on answering. */
+  dropStreams(): void {
+    this.closeStreams();
+  }
+
+  /** How many streams are open on a Session. */
+  watching(sessionId: string): number {
+    return (this.subscribers.get(sessionId) ?? []).filter((sub) => !sub.closed).length;
+  }
+
+  /** It is back after `vanish`, with its Sessions as they are now. */
+  comeBack(): void {
+    this.gone = false;
   }
 
   /**
@@ -642,11 +694,13 @@ export class FakeServer {
       createdAt: s.createdAt,
       lastActiveAt: s.lastActiveAt,
       status: s.status,
-      pendingApprovalCount: 0,
+      pendingApprovalCount: s.status === "idle" ? 0 : this.pendingApprovals.length,
       pendingFollowUpCount: 0,
       hasTrace: s.tasks.length > 0,
       archived: s.archived,
       ...(s.source !== undefined ? { source: s.source } : {}),
+      ...(s.client !== undefined ? { client: s.client } : {}),
+      ...(s.unsaved !== undefined ? { unsaved: s.unsaved } : {}),
     };
   }
 
@@ -2020,6 +2074,10 @@ export class FakeServer {
   }
 
   private async handle(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    if (this.gone) {
+      this.missed += 1;
+      throw new TypeError("fetch failed");
+    }
     // An optional answering delay: with one set, a request waits it out — slow enough
     // for a `--timeout` budget to expire.
     if (this.latencyMs > 0) {
@@ -2254,7 +2312,11 @@ export class FakeServer {
           ...(typeof body?.workspace === "string" ? { workspace: body.workspace } : {}),
           ...(typeof body?.modelId === "string" ? { modelId: body.modelId } : {}),
           ...(typeof body?.provider === "string" ? { provider: body.provider } : {}),
-          ...(typeof body?.approvalMode === "string" ? { approvalMode: body.approvalMode } : {}),
+          ...(typeof body?.approvalMode === "string"
+            ? { approvalMode: body.approvalMode }
+            : this.pinnedApprovalMode !== null
+              ? { approvalMode: this.pinnedApprovalMode }
+              : {}),
           // The server's listing rule: a Session `penguin run` opens is archived until someone
           // keeps it, so `session ls` shows it only with -a.
           ...(body?.source === "cli" ? { archived: true } : {}),
@@ -2400,8 +2462,12 @@ export class FakeServer {
       const rest = m[2] ?? "";
       const session = this.sessions.get(sessionId);
       if (!session) return this.error(404, "session_not_found", "Session does not exist.");
-      if (rest === "" && method === "GET") return this.json({ session: this.sessionInfo(session) });
+      if (rest === "" && method === "GET") {
+        if (this.failSessionReads) return this.error(500, "internal", "Something went wrong.");
+        return this.json({ session: this.sessionInfo(session) });
+      }
       if (rest === "" && method === "DELETE") {
+        if (this.failSessionDeletes) return this.error(500, "internal", "Something went wrong.");
         this.sessions.delete(sessionId);
         return new Response(null, { status: 204 });
       }
@@ -2568,8 +2634,17 @@ export class FakeServer {
         session.aborts += 1;
         return new Response(null, { status: 202 });
       }
+      if (rest === "/approvals" && method === "GET") {
+        const approvals = this.pendingApprovals.map(({ id, toolCall }) => ({
+          id,
+          tool_call: (toolCall as { payload: Json }).payload,
+        }));
+        return this.json({ approvals });
+      }
       if (/^\/approvals\//.test(rest) && method === "POST") {
-        this.onApproval?.(session, decodeURIComponent(rest.slice("/approvals/".length)), body);
+        const callId = decodeURIComponent(rest.slice("/approvals/".length));
+        const refused = await this.onApproval?.(session, callId, body);
+        if (refused) return this.error(refused.status, refused.code, refused.message);
         return new Response(null, { status: 204 });
       }
     }

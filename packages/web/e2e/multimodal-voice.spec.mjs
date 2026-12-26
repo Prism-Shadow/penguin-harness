@@ -86,6 +86,14 @@ function toneWav() {
 async function seed(page, asrEndpoint, chatModel = CHAT) {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
+  // The page of an earlier test closed on the message it had just sent. The account's draft may
+  // still say that it is on its way, and New chat would go on to that conversation.
+  const { drafts } = await (await page.request.get(`${BASE}/api/me/drafts`)).json();
+  for (const key of Object.keys(drafts)) {
+    const data = { drafts: { [key]: null } };
+    const cleared = await page.request.patch(`${BASE}/api/me/drafts`, { data });
+    expect(cleared.ok(), await cleared.text()).toBeTruthy();
+  }
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = projects[0].projectId;
   const api = `${BASE}/api/projects/${project}`;
@@ -101,6 +109,9 @@ async function seed(page, asrEndpoint, chatModel = CHAT) {
     if (m.provider === "deepseek") entry.apiKey = "sk-local-test";
     return entry;
   });
+  // Another spec of the run may have written a table of its own over the Project's.
+  if (!rows.some((r) => r.provider === ARGON.provider && r.modelId === ARGON.modelId))
+    rows.push({ ...ARGON });
   for (const ref of [ASR, TTS])
     if (!rows.some((r) => r.provider === ref.provider && r.modelId === ref.modelId))
       rows.push({ ...ref, apiKey: "sk-local-test" });
@@ -136,24 +147,20 @@ async function bind(page, api, key, model) {
   expect(res.ok(), await res.text()).toBeTruthy();
 }
 
-test("a tool model's dialog binds it; its card marks it and Project settings shows it", async ({
+test("a tool model's dialog binds it; its row marks it and Project settings shows it", async ({
   page,
 }) => {
   const { api } = await seed(page);
   await bind(page, api, "s2t", null);
   await page.goto(`${BASE}/models`);
-  await page.getByPlaceholder(/Search models/).fill("DeepSeek ASR");
-  const card = page
-    .locator('[data-slot="card"]')
-    .filter({ has: page.locator('[data-slot="name"]').filter({ hasText: "DeepSeek ASR" }) })
-    .last();
-  await expect(card.getByText("In use", { exact: true })).toHaveCount(0);
-  await card.locator('[data-slot="name"]').click();
-  const dialog = page.getByRole("dialog").last();
+  await page.getByRole("searchbox").first().fill("DeepSeek ASR");
+  const row = page.locator(`[data-model="${ASR.provider}/${ASR.modelId}"]`);
+  await expect(row.getByText("In use", { exact: true })).toHaveCount(0);
+  await row.getByRole("button", { name: "DeepSeek ASR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "DeepSeek ASR", exact: true });
   await dialog.getByRole("button", { name: "Use model", exact: true }).click();
   await page
-    .getByRole("dialog")
-    .last()
+    .getByRole("alertdialog", { name: "Use model", exact: true })
     .getByRole("button", { name: "Confirm", exact: true })
     .click();
   await expect
@@ -163,17 +170,15 @@ test("a tool model's dialog binds it; its card marks it and Project settings sho
     })
     .toEqual(ASR);
   await page.keyboard.press("Escape");
-  await expect(card.getByText("In use", { exact: true })).toHaveAttribute(
-    "data-tooltip",
-    /Speech recognition/,
-  );
+  await row.getByText("In use", { exact: true }).hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText(/Speech recognition/);
 
   await page.goto(`${BASE}/models?projectSettings=multimodal`);
   const settings = page.getByRole("dialog");
-  await expect(settings.getByText("Image understanding")).toBeVisible();
-  await expect(settings.getByRole("button", { name: /^Speech recognition/ })).toContainText(
-    "DeepSeek ASR",
-  );
+  await expect(settings.getByText("Image understanding", { exact: true })).toBeVisible();
+  await expect(
+    settings.getByRole("button", { name: "DeepSeek ASR, Speech recognition", exact: true }),
+  ).toBeVisible();
 });
 
 test("The model library displays chat audio support without an editable switch", async ({
@@ -181,16 +186,15 @@ test("The model library displays chat audio support without an editable switch",
 }) => {
   await seed(page);
   await page.goto(`${BASE}/models`);
-  await page.getByPlaceholder(/Search models/).fill("Gemini 4 Argon");
-  const card = page
-    .locator('[data-slot="card"]')
-    .filter({ has: page.getByText("Gemini 4 Argon", { exact: true }) })
-    .filter({ has: page.getByText("Audio", { exact: true }) })
-    .first();
-  await card.locator('[data-slot="name"]').click();
-  const dialog = page.getByRole("dialog").last();
-  const badges = dialog.locator("span").filter({ has: page.getByText("Vision", { exact: true }) });
-  await expect(badges.getByText("Audio", { exact: true })).toBeVisible();
+  await page.getByRole("searchbox").first().fill("Gemini 4 Argon");
+  const row = page.locator(`[data-model="${ARGON.provider}/${ARGON.modelId}"]`);
+  await expect(row.getByText("Audio", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Gemini 4 Argon", exact: true });
+  // Its facts under the name; the folded details have a price for audio, too.
+  const facts = dialog.locator('[data-slot="meta-line-item"]');
+  await expect(facts.filter({ hasText: /^Vision$/ })).toBeVisible();
+  await expect(facts.filter({ hasText: /^Audio$/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Details" }).click();
   await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
@@ -201,12 +205,11 @@ test("Recording and file hints explain when the model cannot take audio", async 
   await seed(page);
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
-  const upload = page.locator("button").filter({ hasText: /^Upload file/ });
-  const record = page.locator("button").filter({ hasText: /^Upload recording/ });
-  await expect(upload).toBeEnabled();
-  await expect(record).toBeDisabled();
-  await expect(record).toContainText("Audio not supported");
-  await expect(upload.locator("+ button")).toHaveText(await record.innerText());
+  const upload = page.getByRole("menuitem", { name: /^Upload file/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
+  await expect(upload).not.toHaveAttribute("aria-disabled", "true");
+  await expect(record).toHaveAttribute("aria-disabled", "true");
+  await expect(record).toContainText("Not with this model");
 
   const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
   await picker.setFiles({ name: "sample.wav", mimeType: "audio/wav", buffer: toneWav() });
@@ -216,7 +219,7 @@ test("Recording and file hints explain when the model cannot take audio", async 
   await expect(hint).not.toBeVisible();
 });
 
-test("Upload recording previews a WAV, cancels cleanly and sends only the chosen clips", async ({
+test("A recording can be heard, cancelled and kept, and only the chosen clips are sent", async ({
   page,
 }) => {
   await microphoneSignal(page, 0.2);
@@ -235,7 +238,7 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
   });
   await page.goto(`${BASE}/chat/new`);
   const more = page.getByRole("button", { name: "More input options" });
-  const record = page.locator("button").filter({ hasText: /^Upload recording/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const composer = page.locator('[data-slot="composer"]');
   await composer.locator("textarea").fill("Compare these clips");
@@ -255,7 +258,7 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
   await page.getByRole("button", { name: "Finish recording" }).click();
   await expect(composer.getByText(/^recording-\d{6}\.wav$/)).toBeVisible();
   await expect(composer.locator("audio")).toHaveCount(1);
-  const play = composer.getByRole("button", { name: "Play", exact: true });
+  const play = composer.getByRole("button", { name: /^Play recording-/ });
   await play.click();
   await expect
     .poll(() => composer.locator("audio").evaluate((audio) => audio.currentTime))
@@ -264,16 +267,33 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
     await more.click();
     const [picker] = await Promise.all([
       page.waitForEvent("filechooser"),
-      page
-        .locator("button")
-        .filter({ hasText: /^Upload file/ })
-        .click(),
+      page.getByRole("menuitem", { name: /^Upload file/ }).click(),
     ]);
     await picker.setFiles({ name, mimeType: "audio/x-wav", buffer: toneWav() });
   };
   await upload("discard.wav");
   await composer.getByRole("button", { name: "Remove file discard.wav" }).click();
   await upload("reference.wav");
+  await expect(composer.locator("audio")).toHaveCount(2);
+  // What was said when the page is left, and when it is loaded again, stays in the box.
+  await more.click();
+  await record.click();
+  await page.getByRole("meter").first().waitFor();
+  await page.waitForTimeout(300);
+  // Any page of the sidebar: an app such as Models has a row there only while it is open.
+  await page.getByRole("link", { name: "Agents", exact: true }).click();
+  // The chat stays behind the next page, out of sight. Once that page stands, the recording has
+  // ended; back sooner than that, it goes on.
+  await expect(composer).toBeHidden();
+  await expect(composer.locator("audio")).toHaveCount(3);
+  await page.goBack();
+  await expect(composer.locator("audio")).toHaveCount(3);
+  await page.reload();
+  await expect(composer.locator("audio")).toHaveCount(3);
+  await composer
+    .getByRole("button", { name: /^Remove file recording-/ })
+    .last()
+    .click();
   await expect(composer.locator("audio")).toHaveCount(2);
   expect(tasks).toHaveLength(0);
   await send.click();

@@ -349,6 +349,13 @@ export const TOKEN_GROUPS = [
       "--ui-shadow-overlay",
       "--ui-shadow-modal",
       "--ui-shadow-drawer",
+      // The two colours of the Fluent 2 shadow ramp (key: sharp and directional; ambient: the soft
+      // halo). The kit builds every step from them; the four above override whole steps.
+      "--ui-shadow-ambient",
+      "--ui-shadow-key",
+      // A layer over the page is solid and blurs nothing, so no recipe here reads the first three.
+      // They stay, solid and without blur: a plugin's page that was built with its own copy of the
+      // shared styles (Self-Evolution) still draws its panels from them.
       "--ui-glass-bg",
       "--ui-glass-blur",
       "--ui-glass-saturate",
@@ -361,9 +368,15 @@ export const TOKEN_GROUPS = [
     // The app window's own frame (the `ui-shell` hook): the field behind it — one flat colour,
     // never a gradient — the two columns' fills, the rule between them, and the main column's
     // inset, corner and shadow when it floats. Primer's values are today's rendering.
+    // `--ui-shell-nav-vibrant` is the field laid translucent over the desktop window's own
+    // material (macOS vibrancy) where the pack wants the material behind its navigation column,
+    // or `none` where the column stays opaque. `--ui-shell-fg-muted-vibrant` is the muted ink on
+    // the field, which is darker than a page, and of the whole app while that material is on.
     names: [
       "--ui-shell-field",
       "--ui-shell-nav-bg",
+      "--ui-shell-nav-vibrant",
+      "--ui-shell-fg-muted-vibrant",
       "--ui-shell-main-bg",
       "--ui-shell-line",
       "--ui-shell-gap",

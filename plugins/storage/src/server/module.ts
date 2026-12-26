@@ -7,7 +7,7 @@
  * core's plugin subpath, both bundled into the plugin's dist (tsup.config.ts):
  * - the data root's layout (`DataLayout`), so every path follows the host's helpers;
  * - the session runtime's in-use answers (`SessionActivity`), asked in the same synchronous step
- *   as a removal;
+ *   as a removal, and the machines service's for the program unpacked for them (`MachineImages`);
  * - the deleting folders (`DeletingFolders`), the host's one way to move a folder aside and
  *   remove it in the background — the way an Agent deletion goes;
  * - the access rule (`Access`), the Project, Session and Trace indexes, the listing rule and the
@@ -27,6 +27,7 @@ import type {
   DeletingFolders,
   FileReveal,
   Log,
+  MachineImages,
   ProjectConfigStore,
   Projects,
   SessionActivity,
@@ -73,15 +74,17 @@ export class StorageModule {
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly fileReveal!: FileReveal;
+  @Use() private readonly machineImages!: MachineImages;
   @Bind("StorageModule.routes") routes!: Hono<AppEnv>;
-  /** Ends this generation's measurements when it is disposed. */
-  private readonly stopping = new AbortController();
 
   setup(ctx: ClassCtx) {
-    ctx.effect(() => this.stopping.abort());
+    // Ends this generation's measurements when it is disposed. It belongs to the setup, not to the
+    // object: the host sets the same object up again when a plugin is added or removed.
+    const stopping = new AbortController();
+    ctx.effect(() => stopping.abort());
     const layout = this.layout;
     const limiter = new FsLimiter(STORAGE_FS_SLOTS);
-    const signal = this.stopping.signal;
+    const signal = stopping.signal;
     const now = () => Date.now();
     const log = (line: string) => this.log.line(line);
     const access = this.access;
@@ -103,6 +106,7 @@ export class StorageModule {
       log,
     });
     const activity = this.activity;
+    const machineImages = this.machineImages;
     const sessionService = this.sessionService;
     const cleanup = new StorageCleanupService({
       layout,
@@ -110,6 +114,7 @@ export class StorageModule {
       activity: {
         sessionInUse: (sessionId) => activity.sessionInUse(sessionId),
         agentInUse: (projectId, agentId) => activity.agentInUse(projectId, agentId),
+        installImageInUse: () => machineImages.installImageInUse(),
       },
       folders: this.folders,
       sessions: this.sessionsRepo,

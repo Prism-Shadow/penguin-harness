@@ -5,12 +5,15 @@
  * - Given plugin rows (the create dialog's library picker) and a search that matches none, it
  *   says no plugin matches.
  * - Given Skill rows and a search that matches none, it says no Skill matches.
+ *
+ * And it goes by keyboard: Down and Up between the search box and the rows, Enter flips the row it
+ * is on, and in the search box the one match that is left.
  */
 import { createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SkillPickList } from "@prismshadow/penguin-library-agent/web/skills";
 import { en, LocaleProvider, setActiveStrings } from "@prismshadow/penguin-web/internal";
-import { field, mount, type, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { field, mount, run, type, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
@@ -58,5 +61,46 @@ describe("an empty search in the pick list", () => {
     );
     await type(field(en.chat.skillsSearchPlaceholder), "llamafactory");
     expect(skills.container.textContent).toContain(en.chat.skillsNoMatch);
+  });
+});
+
+describe("the pick list by keyboard", () => {
+  const press = (key: string) =>
+    run(() =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      ),
+    );
+
+  it("walks from the search box through the rows and flips the one it is on", async () => {
+    const onToggle = vi.fn();
+    await mount(
+      h(
+        LocaleProvider,
+        null,
+        h(SkillPickList, {
+          skills: [row("alpha"), row("beta"), row("gamma")],
+          selected: [],
+          onToggle,
+          emptyHint: "Nothing to pick.",
+        }),
+      ),
+    );
+    const search = field(en.chat.skillsSearchPlaceholder);
+    search.focus();
+    await press("Enter");
+    expect(onToggle).not.toHaveBeenCalled();
+    await press("ArrowDown");
+    await press("ArrowDown");
+    await press("Enter");
+    expect(onToggle).toHaveBeenLastCalledWith("beta");
+    await press("ArrowUp");
+    await press("ArrowUp");
+    expect(document.activeElement).toBe(search);
+
+    await type(search, "gam");
+    await press("Enter");
+    expect(onToggle).toHaveBeenLastCalledWith("gamma");
+    expect(onToggle).toHaveBeenCalledTimes(2);
   });
 });

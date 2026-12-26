@@ -62,7 +62,8 @@ pnpm 注入的副本，因此插件文件的改动——改过的 SKILL.md、改
 （`YYYY.MM.DD.N`）属于安装时写进 Agent 的部件：改了 `skills/<name>/` 下的任何文件，就要递增该 Skill 的
 SKILL.md frontmatter 中的 `version`；改了钩子脚本或 `src/index.ts` 中 hooks 贡献的命令，就要递增该贡献的
 `version`。已装副本正是靠这些版本得知自己落后，部件改动而版本未递增的 PR 会被 CI 拒绝
-（`scripts/check-plugin-versions.mjs`）。
+（`scripts/check-plugin-versions.mjs`）。新插件的版本从仓库当前版本开始，并在
+`packages/docs/content/skills.{en,zh}.md` 的内置插件库表格里占一行（`scripts/check-plugin-lists.mjs`）。
 
 会触及数据的开发入口默认使用各自独立的数据根目录，与已安装 CLI/server 的 `~/.penguin/data`
 分开——在仓库上折腾永远不会把状态与你真实的 Agent 混在一起。`pnpm dev`、`pnpm dev:server` 与

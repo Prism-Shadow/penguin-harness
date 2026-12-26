@@ -27,6 +27,7 @@ import {
 import { measureProcesses, type ProcSampler } from "./proc.js";
 import {
   buildTree,
+  sessionRuns,
   type PageSeed,
   type ProcessSeed,
   type ProjectSeed,
@@ -97,8 +98,8 @@ export interface TaskRouteDeps {
   removeProcess?(sessionId: string, processId: string): "removed" | "running" | "not_found";
   /** Aborts a Session's current running turn. */
   abortSession?(sessionId: string): boolean;
-  /** Denies a pending tool approval. */
-  denyApproval?(sessionId: string, toolCallId: string): boolean;
+  /** Denies a pending tool approval; `id` is the approval's own. */
+  denyApproval?(sessionId: string, toolCallId: string, id: string): boolean;
   /** Sends an OS signal to a spawned process group / pid; defaults to `sendProcessSignal`. */
   signalPid?(pid: number, signal: TaskProcessSignal): boolean;
 }
@@ -192,6 +193,25 @@ function pendingSeed(approval: PendingApproval): ToolCallSeed {
 
 export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
+  /** The approvals that show as rows of this Session: its own calls. A subagent's show as the subagent's. */
+  const ownApprovals = (sessionId: string): PendingApproval[] =>
+    deps.pendingOf(sessionId).filter((a) => !a.origin?.length || a.origin.at(-1) === sessionId);
+
+  /** The rows of this Session's calls: the ones that wait for an approval, then the ones that run. */
+  const callsOf = (sessionId: string): ToolCallSeed[] => [
+    ...ownApprovals(sessionId).map(pendingSeed),
+    ...deps.toolCallsOf(sessionId).map((call) => ({
+      toolCallId: call.toolCallId,
+      name: call.name,
+      startedAtMs: call.startedAtMs,
+      ...(call.detail !== undefined ? { detail: call.detail } : {}),
+      ...(call.description !== undefined ? { description: call.description } : {}),
+      ...(call.pid !== undefined ? { pid: call.pid } : {}),
+      ...(call.subagentSessionId !== undefined
+        ? { subagentSessionId: call.subagentSessionId }
+        : {}),
+    })),
+  ];
 
   routes.get("/", async (c) => {
     const now = deps.now();
@@ -241,35 +261,24 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
 
     // Cap idle sessions to `idleLimit` (most recently active first) before querying per-session
     // runtime state, tokens and costs so a server with many historical sessions stays fast.
-    const activeSessions = allSessions.filter((session) => session.status !== "idle");
+    // A chat between two replies whose command or subagent still works is one that runs.
+    const active = new Set(
+      allSessions.filter((session) =>
+        sessionRuns(session, callsOf(session.sessionId), deps.processesOf(session.sessionId)),
+      ),
+    );
     const idleSessions = allSessions
-      .filter((session) => session.status === "idle")
+      .filter((session) => !active.has(session))
       .sort(
         (a, b) =>
           b.lastActiveAt.localeCompare(a.lastActiveAt) || a.sessionId.localeCompare(b.sessionId),
       );
     const idleTotal = idleSessions.length;
-    const sessions = [...activeSessions, ...idleSessions.slice(0, idleLimit)];
+    const sessions = [...active, ...idleSessions.slice(0, idleLimit)];
 
     const idsByProject = new Map<string, string[]>();
     for (const session of sessions) {
-      toolCalls.set(session.sessionId, [
-        ...deps
-          .pendingOf(session.sessionId)
-          .filter((a) => !a.origin?.length || a.origin[a.origin.length - 1] === session.sessionId)
-          .map(pendingSeed),
-        ...deps.toolCallsOf(session.sessionId).map((call) => ({
-          toolCallId: call.toolCallId,
-          name: call.name,
-          startedAtMs: call.startedAtMs,
-          ...(call.detail !== undefined ? { detail: call.detail } : {}),
-          ...(call.description !== undefined ? { description: call.description } : {}),
-          ...(call.pid !== undefined ? { pid: call.pid } : {}),
-          ...(call.subagentSessionId !== undefined
-            ? { subagentSessionId: call.subagentSessionId }
-            : {}),
-        })),
-      ]);
+      toolCalls.set(session.sessionId, callsOf(session.sessionId));
       processes.set(session.sessionId, deps.processesOf(session.sessionId));
       const list = idsByProject.get(session.projectId) ?? [];
       list.push(session.sessionId);
@@ -392,11 +401,11 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
     }
 
     // 3. Pending tool approval in this session.
-    const pending = deps
-      .pendingOf(sessionId)
-      .find((app) => app.toolCall.payload.tool_call_id === processId);
+    const pending = ownApprovals(sessionId).find(
+      (app) => app.toolCall.payload.tool_call_id === processId,
+    );
     if (pending !== undefined) {
-      deps.denyApproval?.(sessionId, processId);
+      deps.denyApproval?.(sessionId, processId, pending.id);
       return c.body(null, 204);
     }
 

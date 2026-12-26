@@ -1,0 +1,11 @@
+# The app builds without type declarations
+
+- **Date:** 2026-12-22
+- **Type:** process
+- **Scope:** `scripts`, `packages`, `library`, `plugins`
+
+[中文版](2026-12-22-javascript-only-builds.zh.md)
+
+`PENGUIN_BUILD_JS_ONLY=1` now holds for every package, not for the server alone: a build with it makes the JavaScript the app needs and no declaration files. On a quiet 4-core Linux machine the packages took 406 seconds instead of 490, and 804 seconds of processor time instead of 1156. The interface tables and the plugin docs read other packages' types from their sources, so they need no declarations and never show those of an earlier build. A test keeps a new package from leaving the switch out.
+
+Without the switch, a build writes the same files as before. After a build with it, `pnpm typecheck` needs a full `pnpm build` first.

@@ -307,6 +307,7 @@ describe("a shortened line with no hint of its own", () => {
     expect(shortenedLines(scrolling, styleOf)).toBeNull();
     expect(shortenedLines(scrolling.children[0]!, styleOf)).toBeNull();
     const wrapped = node("span", plain, [node("span", ellipsis)], [TOOLTIP_OWNED_ATTR]);
+    expect(shortenedLines(wrapped.children[0]!, styleOf)).toBeNull();
     const row = node("button", plain, [wrapped, node("span", ellipsis)]);
     expect(shortenedLines(row, styleOf)?.lines).toEqual([row.children[1]]);
   });

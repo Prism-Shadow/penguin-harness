@@ -83,59 +83,23 @@ export function resolveHighlighter(
   return highlight ? provided : null;
 }
 
-/**
- * The highlighted code, with no box around it.
- *
- * With `lineNumbers`, the lines become blocks (see highlighter-core.ts's BLOCK_LINES) so a CSS
- * counter can draw a gutter that survives wrapping, and the unhighlighted fallback is split
- * into the same line elements — one gutter, whichever path rendered the code, and one shape for
- * a caller that needs to lay something else over it. Each line is an element of its own that
- * outlives an edit, and keeps its colours while its text is what was highlighted (code-lines.ts):
- * typing redraws the lines it touches, not the file and its gutter. The lines stand in chunks
- * that the browser lays out only near the screen (prose.css's `.line-chunk`), so a large file
- * costs what is on screen, not its length.
- */
-export function CodeSurface({
-  language,
+/** Headless code layout shared by the published UI and host renderers. */
+export function useCodeLayout({
   code,
+  language,
   highlight = true,
   lineNumbers = false,
   wrap = false,
   settleMs = 0,
-  className = "",
-  arrivals,
-  children,
+  overlaid = false,
 }: {
-  language: string;
   code: string;
-  /**
-   * Who highlights: `true` (the default) the nearest `CodeHighlighterProvider`'s highlighter, a
-   * function that one, `false` nobody — the code shows plain.
-   */
+  language: string;
   highlight?: boolean | CodeHighlighter;
-  /** Draw a line-number gutter (and, with it, put each line in a block of its own). */
   lineNumbers?: boolean;
-  /** Soft-wrap long lines instead of scrolling sideways. */
   wrap?: boolean;
-  /**
-   * Wait this long after the last change before highlighting. 0 (the default) highlights every
-   * change, which is right for code that is rendered once; an editor passes a delay so that
-   * typing costs nothing but a re-render. While a highlight is pending the surface shows the
-   * CURRENT text, never the previous text's colours over it — a code layer that lags the
-   * keystrokes it sits under is worse than a colourless one. A numbered surface keeps the colours
-   * of the lines the change left alone and draws only the lines it touched plain; an unnumbered
-   * one draws the whole block plain.
-   */
   settleMs?: number;
-  className?: string;
-  /**
-   * Runs of the code still fading in, as offsets into it (a streaming reply's block, see
-   * stream-arrivals.ts): the unhighlighted text puts each in a `data-arrive` span. A highlighted
-   * or numbered surface ignores them.
-   */
-  arrivals?: readonly RevealArrival[];
-  /** Laid over the code in the same scroll box (the Files panel's editor puts its textarea here). */
-  children?: ReactNode;
+  overlaid?: boolean;
 }) {
   const highlighter = resolveHighlighter(highlight, useCodeHighlighter());
   const [highlighted, setHighlighted] = useState<{
@@ -254,7 +218,6 @@ export function CodeSurface({
    * An editor's textarea over the code lays its own text out whole, so every line under it is
    * laid out too (prose.css's `.code-overlaid`) and needs no estimate.
    */
-  const overlaid = children !== undefined && children !== null && children !== false;
   useWrapRows(
     { surface: surfaceRef, layer: layerRef },
     wrap && !overlaid ? lines : null,
@@ -262,6 +225,87 @@ export function CodeSurface({
     String(lineCount).length + 2,
   );
 
+  return {
+    surfaceRef,
+    gutterRef,
+    setLayer,
+    column,
+    numbers,
+    chunks,
+    split,
+    htmlProp,
+    lines,
+    longest,
+  };
+}
+
+/**
+ * The highlighted code, with no box around it.
+ *
+ * With `lineNumbers`, the lines become blocks (see highlighter-core.ts's BLOCK_LINES) so a CSS
+ * counter can draw a gutter that survives wrapping, and the unhighlighted fallback is split
+ * into the same line elements — one gutter, whichever path rendered the code, and one shape for
+ * a caller that needs to lay something else over it. Each line is an element of its own that
+ * outlives an edit, and keeps its colours while its text is what was highlighted (code-lines.ts):
+ * typing redraws the lines it touches, not the file and its gutter. The lines stand in chunks
+ * that the browser lays out only near the screen (prose.css's `.line-chunk`), so a large file
+ * costs what is on screen, not its length.
+ */
+export function CodeSurface({
+  language,
+  code,
+  highlight = true,
+  lineNumbers = false,
+  wrap = false,
+  settleMs = 0,
+  className = "",
+  arrivals,
+  children,
+}: {
+  language: string;
+  code: string;
+  /**
+   * Who highlights: `true` (the default) the nearest `CodeHighlighterProvider`'s highlighter, a
+   * function that one, `false` nobody — the code shows plain.
+   */
+  highlight?: boolean | CodeHighlighter;
+  /** Draw a line-number gutter (and, with it, put each line in a block of its own). */
+  lineNumbers?: boolean;
+  /** Soft-wrap long lines instead of scrolling sideways. */
+  wrap?: boolean;
+  /**
+   * Wait this long after the last change before highlighting. 0 (the default) highlights every
+   * change, which is right for code that is rendered once; an editor passes a delay so that
+   * typing costs nothing but a re-render. While a highlight is pending the surface shows the
+   * CURRENT text, never the previous text's colours over it — a code layer that lags the
+   * keystrokes it sits under is worse than a colourless one. A numbered surface keeps the colours
+   * of the lines the change left alone and draws only the lines it touched plain; an unnumbered
+   * one draws the whole block plain.
+   */
+  settleMs?: number;
+  className?: string;
+  /**
+   * Runs of the code still fading in, as offsets into it (a streaming reply's block, see
+   * stream-arrivals.ts): the unhighlighted text puts each in a `data-arrive` span. A highlighted
+   * or numbered surface ignores them.
+   */
+  arrivals?: readonly RevealArrival[];
+  /** Laid over the code in the same scroll box (the Files panel's editor puts its textarea here). */
+  children?: ReactNode;
+}) {
+  const overlaid = children !== undefined && children !== null && children !== false;
+  const {
+    surfaceRef,
+    gutterRef,
+    setLayer,
+    column,
+    numbers,
+    chunks,
+    split,
+    htmlProp,
+    lines,
+    longest,
+  } = useCodeLayout({ code, language, highlight, lineNumbers, wrap, settleMs, overlaid });
   return (
     <div
       ref={surfaceRef}

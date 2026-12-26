@@ -32,14 +32,6 @@ export function WallpaperBackdrop() {
   );
 }
 
-/** Filtering a separate layer leaves navigation menus outside the filter's stacking context. */
-export function NavigationBackdrop() {
-  const wallpaper = useContext(WallpaperContext);
-  return wallpaper === undefined ? null : (
-    <div aria-hidden="true" className="ui-glass" data-glass="navigation" />
-  );
-}
-
 /**
  * A surface's role on a custom background (`data-wallpaper-surface`, read by wallpaper.css), one
  * of three kinds: `canvas` turns clear; `panel` keeps a light fill; `tone`, a strip tinted with a

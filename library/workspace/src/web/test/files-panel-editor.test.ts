@@ -162,7 +162,9 @@ const editor = (): HTMLTextAreaElement | null =>
 
 /** The text the source view (or the editor's code layer) shows. */
 const preview = (): string =>
-  [...document.querySelectorAll(".code-surface .line")].map((l) => l.textContent).join("\n");
+  [...document.querySelectorAll('[data-slot="source-code"] .line')]
+    .map((l) => l.textContent)
+    .join("\n");
 
 /** Whether `dialog` offers a button named `name`. */
 const hasButton = (dialog: HTMLElement, name: string): boolean =>
@@ -183,6 +185,22 @@ afterEach(async () => {
 });
 
 describe("the Files panel editor's ✓ and ✗", () => {
+  it("copies the current draft, including an empty one, and returns to the file on discard", async () => {
+    const files = disk();
+    const writeText = vi.fn(async (_value: string) => {});
+    await openEditor();
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+    for (const draft of ["unsaved draft\n", ""]) {
+      await type(editor()!, draft);
+      await click(button(S.chat.copyCode));
+      expect(writeText).toHaveBeenLastCalledWith(draft);
+    }
+    await click(button(S.files.discardChanges));
+    await click(button(S.chat.copyCode));
+    expect(writeText).toHaveBeenLastCalledWith(ORIGINAL);
+    expect(files.writes()).toEqual([]);
+  });
+
   it("✓ writes the typed text at once against the opened version and goes back to the preview", async () => {
     const files = disk();
     await openEditor();

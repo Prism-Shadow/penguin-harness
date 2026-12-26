@@ -12,6 +12,7 @@
  * next input assembly, i.e. when the tool output returns).
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -57,8 +58,8 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await ta.waitFor();
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // Steer while the ~8s tool run keeps the Task busy (default mid-run mode is steer).
   await ta.fill(STEER_TEXT);
@@ -66,7 +67,7 @@ test("a steered message survives reload as a queued row — not a draft — and 
   // The message waits in the queued tray, and the composer is cleared.
   await expect(ta).toHaveValue("");
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText(STEER_TEXT),
+    page.getByRole("list", { name: "排队中的引导" }).getByText(STEER_TEXT),
   ).toBeVisible();
   await expect(page.getByText("排队中", { exact: true })).toBeVisible();
 
@@ -75,10 +76,11 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await page.reload();
   const ta2 = page.locator("textarea").first();
   await ta2.waitFor();
-  await expect(page.getByRole("list", { name: "排队中的插话" }).getByText(STEER_TEXT)).toBeVisible({
+  await expect(page.getByRole("list", { name: "排队中的引导" }).getByText(STEER_TEXT)).toBeVisible({
     timeout: 5000,
   });
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(0);
+  const said = page.getByRole("log").getByText(STEER_TEXT, { exact: true });
+  await expect(said).toHaveCount(0);
   await expect(ta2).toHaveValue("");
 
   // Delivered with the next turn: the row left as the bubble came, so the text shows exactly
@@ -86,8 +88,8 @@ test("a steered message survives reload as a queued row — not a draft — and 
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30_000,
   });
-  await expect(page.locator("p", { hasText: STEER_TEXT })).toHaveCount(1);
-  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
+  await expect(said).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
 });
 
 test("a skill selected in the running slash menu steers this Task once and keeps the original draft", async ({
@@ -108,15 +110,15 @@ test("a skill selected in the running slash menu steers this Task once and keeps
   const composer = page.locator("textarea").first();
   await composer.fill("slow stream test");
   await composer.press("Enter");
-  const approval = page.getByRole("button", { name: "允许", exact: true });
+  const approval = page.getByRole("button", { name: "仅本次允许", exact: true });
   await expect(approval).toBeVisible();
   const note = "Review the saved notes";
   await composer.fill(note + " /");
-  const row = page.getByRole("button").filter({ has: page.getByText(cmd, { exact: true }) });
+  const row = page.getByRole("option").filter({ has: page.getByText(cmd, { exact: true }) });
   await expect(row).toBeVisible();
   for (const command of ["/goal", "/compact", "/model", "/agent", "/plan"]) {
     await expect(
-      page.getByRole("button").filter({ has: page.getByText(command, { exact: true }) }),
+      page.getByRole("option").filter({ has: page.getByText(command, { exact: true }) }),
     ).toHaveCount(0);
   }
   await composer.press("Escape");
@@ -140,12 +142,12 @@ test("a skill selected in the running slash menu steers this Task once and keeps
   await expect(composer).toHaveValue("");
   // Queued, its Skills block read as the slash command that picked it.
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText(cmd + " " + note),
+    page.getByRole("list", { name: "排队中的引导" }).getByText(cmd + " " + note),
   ).toBeVisible();
-  await approval.click();
+  await answer(approval);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30000,
   });
-  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
-  await expect(page.locator("p", { hasText: note })).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
+  await expect(page.getByRole("log").getByText(note)).toHaveCount(1);
 });

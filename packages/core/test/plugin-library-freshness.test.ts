@@ -21,6 +21,12 @@
  * And for a page that opens (currentLibraryPlugins):
  *
  * - An edit is listed at once, and the event loop turns between two steps of a check.
+ * - Asks that come while the files are being checked share one further check, which lists an edit
+ *   made before they came.
+ * - When a check fails because the host's package.json cannot be read for a moment, those who asked
+ *   meanwhile get the failure and everyone after them the library.
+ * - Whichever file call of an installed package's reading fails once, as when the server is out of
+ *   file handles, the next ask lists the package whole.
  * - For a caller that a recent check will do, the files are not checked again, but a package
  *   put in place of another is listed at once.
  * - A library that would not read is read again on the next ask.
@@ -34,6 +40,7 @@ import {
   currentLibraryPlugins,
   libraryPlugin,
   loadLibraryPlugins,
+  useInstalledPluginPrefix,
   usePushedPluginLibrary,
 } from "../src/index.js";
 import { libraryHost, pluginPackage, skillFile } from "./helpers/plugin-packages.js";
@@ -72,6 +79,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  useInstalledPluginPrefix(null);
   usePushedPluginLibrary(null);
   await fs.rm(root, { recursive: true, force: true });
 });
@@ -207,6 +215,114 @@ describe("the library for a page that opens", () => {
     await currentLibraryPlugins();
     done = true;
     expect(turns).toBeGreaterThan(1);
+  });
+
+  it("answers all who ask during a check with one more, begun after them", async () => {
+    await currentLibraryPlugins();
+    let late: Promise<Array<Awaited<ReturnType<typeof currentLibraryPlugins>>>>;
+    const early = currentLibraryPlugins();
+    const file = at("skills/one/SKILL.md");
+    nodeFs.writeFileSync(file, nodeFs.readFileSync(file, "utf8").replace("Do one.", "Go one."));
+    // Of an edited package: the kept stamp no longer holds, then the stamp of the new reading.
+    const ran = await checks(async () => {
+      late = Promise.all(Array.from({ length: 9 }, () => currentLibraryPlugins()));
+      await Promise.all([early, late]);
+    });
+    for (const plugins of await late!) expect(plugins[0]!.skills[0]!.description).toBe("Go one.");
+    expect(ran).toBeLessThanOrEqual(4);
+  });
+
+  it("is there again after a check that failed while others waited", async () => {
+    const host = path.join(root, "package.json");
+    const text = nodeFs.readFileSync(host, "utf8");
+    const early = currentLibraryPlugins();
+    const waiting = [currentLibraryPlugins(), currentLibraryPlugins()];
+    nodeFs.writeFileSync(host, text.slice(0, 20));
+    const answers = await Promise.allSettled([early, ...waiting]);
+    expect(answers.slice(1).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+    await expect(currentLibraryPlugins()).rejects.toThrow();
+    nodeFs.writeFileSync(host, text);
+    for (let i = 0; i < 2; i++) {
+      expect((await currentLibraryPlugins()).map(({ name }) => name)).toEqual(["sample"]);
+    }
+  });
+
+  it("lists an installed package whole again after any one file call of its reading failed", async () => {
+    const prefix = path.join(root, "prefix");
+    await libraryHost(prefix, {
+      "@acme/notes": {
+        ...pluginPackage(
+          { name: "@acme/notes", version: "1.0.0", description: "Notes." },
+          {
+            card: { shortDescription: "Notes.", icon: "icon.svg" },
+            skills: ["notes"],
+            hooks: { version: "2026.12.01.1", stop: [{ command: "run" }] },
+            workbenches: ["board"],
+            other: { "PluginLibraryModule.docs": [{ id: "notes.docs", path: "docs" }] },
+          },
+        ),
+        "icon.svg": ICON("#222222"),
+        "skills/notes/SKILL.md": skillFile("notes", "2026.12.01.1"),
+        "hooks/run.mjs": "export {};\n",
+        "docs/notes.md": "# Notes\n",
+        "workbenches/board/package.json": JSON.stringify({
+          penguin: { version: "2026.12.01.1", modules: ["board"] },
+        }),
+      },
+    });
+    await settle(prefix);
+    useInstalledPluginPrefix(prefix);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const whole = await currentLibraryPlugins();
+    const notes = whole.find(({ name }) => name === "notes")!;
+    expect([notes.icon, notes.docsDir, notes.hooks, notes.workbenches?.[0]]).not.toContain(
+      undefined,
+    );
+
+    const installed = path.join(prefix, "node_modules", "@acme", "notes");
+    let seconds = 0;
+    /** Dates the package anew, so the next ask reads its files again. */
+    const redate = () => {
+      const then = new Date(Date.now() - 7_200_000 + ++seconds * 1000);
+      nodeFs.utimesSync(path.join(installed, "package.json"), then, then);
+    };
+    let calls = 0;
+    let failing = -1;
+    const failed = new Set<string>();
+    for (const name of ["readFileSync", "readdirSync", "statSync", "lstatSync"] as const) {
+      const real = nodeFs[name] as (...args: unknown[]) => unknown;
+      vi.spyOn(nodeFs, name).mockImplementation(((...args: unknown[]) => {
+        if (String(args[0]).startsWith(installed) && calls++ === failing) {
+          failed.add(`${name} ${path.relative(installed, String(args[0]))}`);
+          throw Object.assign(new Error("EMFILE: too many open files"), {
+            code: "EMFILE",
+            syscall: "open",
+          });
+        }
+        return real(...args);
+      }) as never);
+    }
+    redate();
+    expect(await currentLibraryPlugins()).toEqual(whole);
+    const total = calls;
+    for (let i = 0; i < total; i++) {
+      redate();
+      [calls, failing] = [0, i];
+      await currentLibraryPlugins().catch(() => {});
+      failing = -1;
+      expect(await currentLibraryPlugins(), [...failed].at(-1)).toEqual(whole);
+    }
+    expect([...failed]).toEqual(
+      expect.arrayContaining([
+        "readFileSync package.json",
+        "readFileSync ifaces.json",
+        "readFileSync skills/notes/SKILL.md",
+        "lstatSync icon.svg",
+        "lstatSync docs",
+        "lstatSync hooks",
+        "readFileSync workbenches/board/package.json",
+      ]),
+    );
   });
 
   it("lists a package put in place of another at once", async () => {

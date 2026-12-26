@@ -5,13 +5,13 @@
  *   GET /api/amsp/v1/sessions/:sessionId/approvals[?wait=<1–60>]   the key door (routes.ts)
  *   GET /api/sessions/:sessionId/approvals[?wait=<1–60>]           the cookie door (sessions.ts)
  *
- * The answer is `{ approvals: [{ tool_call, origin? }] }`: each call's `tool_call` record payload,
- * and the child Session chain of a subagent's call. Without `wait` it answers at once. With it,
+ * The answer is `{ approvals: [{ id, tool_call, origin? }] }`: the question's id, its call's
+ * `tool_call` record payload, and the child Session chain of a subagent's call. Without `wait` it answers at once. With it,
  * an empty list is held until a call appears — told by the internal `approval_request` the
  * manager publishes on the Session's channel — or the seconds run out (an empty list), or the
  * caller goes away. `wait` outside 1–60 is clamped; anything but a whole number is a 400.
  *
- * Decisions go back through `POST …/approvals/:toolCallId`; the engine then records an
+ * Decisions go back through `POST …/approvals/:toolCallId` with that `id`; the engine then records an
  * `approval_decision`, on the stream like every record.
  */
 import type { Context } from "hono";
@@ -53,6 +53,7 @@ export async function pendingApprovals(
   const wait = waitSeconds(c.req.query("wait"));
   const list = (): ApprovalsResponse => ({
     approvals: deps.manager.pendingApprovals(sessionId).map((p) => ({
+      id: p.id,
       tool_call: p.toolCall.payload,
       ...(p.origin !== undefined && p.origin.length > 0 ? { origin: [...p.origin] } : {}),
     })),

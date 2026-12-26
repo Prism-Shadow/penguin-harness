@@ -6,6 +6,13 @@
  * mechanism implements the reads and writes these name.
  */
 
+/** A workbench this server process has given a page id (see {@link WorkbenchInfo.pageId}). */
+export interface KnownWorkbench {
+  id: string;
+  name: string;
+  pageId: string;
+}
+
 /**
  * One workbench as the server holds it. One that does not run (its own switch or the Agent-wide
  * one is off) is listed from its folder alone, never loaded for the listing: `revision` and
@@ -42,6 +49,13 @@ export interface WorkbenchInfo {
    */
   hints: string[];
   /**
+   * What its pages make by hand though the component kit has a part for it, the worst first, each
+   * with the place and the part to write: for the Agent that writes them, never for the user. The
+   * page runs all the same. Looked for after a load that compiled them: null until then, absent
+   * where nobody looked.
+   */
+  pageHints?: string[] | null;
+  /**
    * What the current package.json declares for the App Center, with `show` as it takes effect: a
    * manifest that declares nothing, or no `show`, reads `show: true`. Absent when the declaration
    * does not hold up (a hint says why), and from a server that predates the default.
@@ -52,6 +66,8 @@ export interface WorkbenchInfo {
    * shortcut carries (the icon route with the image's revision). Absent without one that reads clean.
    */
   icon?: IconRef;
+  /** The Lucide icon that declaration names, as its shortcut carries it (`AppCenterShortcut.lucide`). */
+  lucide?: AppGlyph;
   /**
    * The full-colour icon that declaration names (`appCenter.colorIcon`), shown in the App Center or
    * not: the same `IconRef` its shortcut carries. Absent without one that holds up.
@@ -82,6 +98,8 @@ export type WorkbenchTabRenderer = {
     src: string;
     /** Let a user gesture capture relative mouse movement in this tab. */
     pointerLock?: boolean;
+    /** The page says what stands on the window's top row, and puts its own header away there. */
+    titleRow?: boolean;
   };
 };
 
@@ -129,19 +147,37 @@ export interface WorkbenchAppCenter {
   /** At most 60 characters; the first tab's `titleZh` when absent. */
   titleZh?: string;
   /**
-   * An image file under `ui/`, at most 256 KB: SVG, PNG, JPEG, WebP, GIF or AVIF, its extension
-   * naming the format its bytes are, and an SVG holding no script, handler or outside reference.
-   * The default app icon when absent.
+   * A Lucide icon id ("chart-column", https://lucide.dev/icons), drawn in white on the app icon's
+   * tile for `iconHue` (the kit's `AppIcon` mark). Absent, or an
+   * id Lucide does not have, the app wears the default app icon. A path to an image file under `ui/` (the
+   * earlier form) still reads and is served at the icon route: a monochrome SVG is drawn the same
+   * way as a Lucide icon, any other image is not.
    */
   icon?: string;
+  /** The tile for a Lucide `icon` (one of AppIconHue); one the app's id picks when absent. */
+  iconHue?: AppIconHue;
   /**
-   * A full-colour square icon under `ui/`, in the formats and size `icon` takes but never a
-   * monochrome SVG: the App Center's tile and the sidebar's round mark draw it filling the shape.
-   * Kept only when it holds up; one that does not is dropped with a hint, and the shortcut stays.
+   * A full-colour square icon under `ui/`, in the formats and size an image `icon` takes but never
+   * a monochrome SVG: every app icon of the app draws it filling the tile, before the Lucide
+   * icon. Kept only when it holds up; one that does not is dropped with
+   * a hint, and the shortcut stays.
    */
   colorIcon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
   tab?: string;
+}
+
+/**
+ * The tints a manifest may name for its icon's tile. The App Center maps each to the app icons'
+ * palette tile of its family (app-icon-of.tsx: amber is orange, violet purple, pink red), since a
+ * tile has to carry a white mark.
+ */
+export type AppIconHue = "red" | "amber" | "green" | "teal" | "blue" | "violet" | "pink";
+
+/** The Lucide icon a manifest declares for its tile: its id, and the tint when it names one. */
+export interface AppGlyph {
+  name: string;
+  hue?: AppIconHue;
 }
 
 /** One tile of the App Center: a workbench whose manifest does not keep it off. */
@@ -160,8 +196,13 @@ export interface AppCenterShortcut {
    */
   icon?: IconRef;
   /**
+   * The declared Lucide icon (`appCenter.icon` as an id, with `iconHue`): what every tile draws.
+   * Absent without one; the tile draws the default drawing for the app's id.
+   */
+  lucide?: AppGlyph;
+  /**
    * The declared full-colour icon (`…/app-center/color-icon?rev=<hash>`, `tint` false): drawn
-   * filling the App Center's tile and the sidebar's round mark, before `icon`. Absent without a
+   * filling the App Center's tile and the sidebar's mark, before `lucide`. Absent without a
    * declared one that holds up.
    */
   colorIcon?: IconRef;
@@ -198,7 +239,12 @@ export interface AppCenterShortcut {
 export interface WorkbenchUiRuntime {
   /** Bare specifier → the runtime file it loads. */
   imports: Record<string, string>;
-  stylesheet: string;
+  /** In the order they are linked. */
+  stylesheets: string[];
+  /** The sheet of the pages' own classes, by its path under `ui/`; null when they have none. */
+  classes: string | null;
+  /** The runtime's modules the pages load, named so the browser needn't find them one by one. */
+  preload: string[];
 }
 
 /** A file of this server's page runtime, with a strong validator of its bytes. */

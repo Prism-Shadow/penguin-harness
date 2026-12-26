@@ -8,8 +8,8 @@
  *   shows the entries with their `${KEY}` references as written.
  * - GET …/mcp-servers lists the Agent's servers the same way; a key set in the vault drops out
  *   of the missing ones.
- * - DELETE …/mcp-servers/:name removes exactly that server; a name the Agent does not have is
- *   404.
+ * - DELETE …/mcp-servers/:name removes exactly that server and tells the Project's open tabs; a
+ *   name the Agent does not have is 404, and tells nothing.
  * - A server name the Agent already has from someone else refuses the whole install with 409
  *   `mcp_server_name_taken`, naming the server and the Agent; nothing is installed — not the
  *   plugin's skills either. Creating an Agent seeded with two plugins that carry the same server
@@ -24,6 +24,7 @@ import type {
   AgentPluginsInstallResponse,
   AgentSkillsResponse,
 } from "../src/api/types.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import { contentTable } from "./plugin-fixtures.js";
 import type { TestApp } from "./helpers.js";
@@ -129,6 +130,10 @@ describe("a plugin's MCP servers on an Agent", () => {
     });
     expect(JSON.stringify([listed, config])).not.toContain(DUMMY_TOKEN);
 
+    const told: unknown[] = [];
+    t.deps.channels
+      .get(userChannelKey("admin"))
+      .subscribe((evt) => told.push(JSON.parse(evt.data)));
     expect((await admin.delete(`${AGENT}/mcp-servers/cf-local`)).status).toBe(204);
     const after = (await (
       await admin.get(`${AGENT}/mcp-servers`)
@@ -137,6 +142,8 @@ describe("a plugin's MCP servers on an Agent", () => {
     const again = await admin.delete(`${AGENT}/mcp-servers/cf-local`);
     expect(again.status).toBe(404);
     expect(await again.json()).toMatchObject({ error: { code: "unknown_mcp_server" } });
+    const [, projectId, agentId] = /projects\/([^/]+)\/agents\/([^/]+)/.exec(AGENT)!;
+    expect(told).toEqual([{ type: "agent_installs_changed", projectId, agentId }]);
   });
 
   it("refuses to create an Agent seeded with two plugins that carry a server of the same name, leaving no Agent", async () => {

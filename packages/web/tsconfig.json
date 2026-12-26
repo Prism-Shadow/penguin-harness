@@ -6,6 +6,20 @@
     "jsx": "react-jsx",
     "useDefineForClassFields": true,
     "paths": {
+      "@prismshadow/penguin-kit": ["../kit/node_modules/.cache/penguin-kit-types/src/index.d.ts"],
+      "@prismshadow/penguin-kit/boot": [
+        "../kit/node_modules/.cache/penguin-kit-types/src/themes/boot.d.ts"
+      ],
+      "@prismshadow/penguin-kit/themes": [
+        "../kit/node_modules/.cache/penguin-kit-types/src/themes/entry.d.ts"
+      ],
+      "@prismshadow/penguin-kit/credits": [
+        "../kit/node_modules/.cache/penguin-kit-types/src/fonts/credits.d.ts"
+      ],
+      "lucide-react": ["./node_modules/lucide-react/dist/lucide-react.d.ts"],
+      "kubai-icons-react": ["./node_modules/kubai-icons-react/dist/index.d.ts"],
+      "kubai-icons-react/line": ["./node_modules/kubai-icons-react/dist/line/index.d.ts"],
+      "recharts": ["../kit/node_modules/recharts/types/index.d.ts"],
       "@prismshadow/penguin-library-agent/types": ["../../library/agent/dist/types.d.ts"],
       "@prismshadow/penguin-library-agent/web": ["../../library/agent/src/web/index.ts"],
       "@prismshadow/penguin-library-agent/web/*": ["../../library/agent/src/web/*"],
@@ -75,7 +89,6 @@
       "@prismshadow/penguin-web/test/reply-link": ["./src/lib/reply-link.ts"],
       "@prismshadow/penguin-web/test/sse": ["./src/api/sse.ts"],
       "@prismshadow/penguin-web/test/machines": ["./src/state/machines.tsx"],
-      "@prismshadow/penguin-web/test/ui-strings": ["./src/lib/ui-strings.ts"],
       "@prismshadow/penguin-web/test/plugin-host": ["./src/web-app/plugin-host.ts"],
       "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"]
     }

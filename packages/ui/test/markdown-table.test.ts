@@ -6,7 +6,8 @@
  * - A table renders inside a scroll box and stays a `<table>`.
  * - A column of figures reads as numbers, its header included; a column of names beside it reads
  *   as short cells.
- * - A dash or "n/a" in a column of figures does not turn it back into text, and carries no kind.
+ * - A dash or "n/a" in a column of figures does not turn it back into text, and reads as a figure.
+ * - A prose cell of up to 90 display columns is marked as one that may stay on one line.
  * - A figure column the author aligned is left to the author: no number kind, the alignment kept.
  * - A cell up to 36 display columns stays on one line and a longer one may wrap, a CJK character
  *   counting two.
@@ -73,14 +74,34 @@ describe("a Markdown table in a reply", () => {
     for (const text of ["Model", "Luna", "Astra"]) expect(kindOf(html, text)).toBe("short");
   });
 
-  it("keeps a column of figures numeric past a dash or an n/a, which carry no kind", () => {
+  it("keeps a column of figures numeric past a dash or an n/a, which take the column's kind", () => {
     const html = reply(
       ["| Run | Score |", "| --- | --- |", "| a | 40% |", "| b | — |", "| c | n/a |"].join("\n"),
     );
     expect(kindOf(html, "Score")).toBe("num");
     expect(kindOf(html, "40%")).toBe("num");
-    expect(kindOf(html, "—")).toBeUndefined();
-    expect(kindOf(html, "n/a")).toBeUndefined();
+    expect(kindOf(html, "—")).toBe("num");
+    expect(kindOf(html, "n/a")).toBe("num");
+  });
+
+  it("reads a blank cell in a column of text as a short cell", () => {
+    const html = reply(["| Name | Note |", "| --- | --- |", "| a | — |", "| b | ok |"].join("\n"));
+    expect(kindOf(html, "—")).toBe("short");
+  });
+
+  it("marks a prose cell of up to 90 display columns as one that may stay on one line", () => {
+    const latin = (n: number) => "a ".repeat(n / 2).trim();
+    const html = reply(["| Text |", "| --- |", `| ${latin(80)} |`, `| ${latin(120)} |`].join("\n"));
+    const line = (text: string) =>
+      /data-cell-line/.test(
+        [...html.matchAll(/<td\b([^>]*)>([\s\S]*?)<\/td>/g)].find(
+          ([, , inner]) => inner === text,
+        )?.[1] ?? "",
+      );
+    expect(kindOf(html, latin(80))).toBe("prose");
+    expect(line(latin(80))).toBe(true);
+    expect(kindOf(html, latin(120))).toBe("prose");
+    expect(line(latin(120))).toBe(false);
   });
 
   it("does not read versions, dates or ratios as figures", () => {

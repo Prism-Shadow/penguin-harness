@@ -1,35 +1,34 @@
-import { Fragment, useRef, useState } from "react";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
+import { AppWindowIcon, CheckIcon, SparklesIcon, UploadIcon } from "lucide-react";
 import {
-  AppGlyphIcon,
-  Dropdown,
-  Heading,
-  ICON_SIZE,
-  ICONS,
-  MenuItem,
-  PenguinLogo,
-  SearchInput,
-  TextAction,
-} from "@prismshadow/penguin-ui";
+  Button,
+  Command,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  Truncate,
+} from "@prismshadow/penguin-kit";
 import {
-  PENGUIN_LOGO_URL,
   S,
-  VersionStamp,
-  appGlyphOf,
   useLocale,
   useProject,
-  useVersionInfo,
+  useWaitingChats,
+  WaitingChats,
 } from "@prismshadow/penguin-web/internal";
+import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
 import { SavedPrompts } from "./saved-prompts";
 import { useProjectApps, type ProjectApps } from "./use-project-apps";
+import { ComposerFooter } from "./body/composer-footer";
+import { StartBrand } from "./start-brand";
 
 export interface StartDashboardProps {
-  /** The composer and the pills under it: set between the brand and the examples. */
+  /** The message box and its row: pinned at the page's foot, where a conversation has it. */
   composer: ReactNode;
   /** Whether the Agent's Skills have been read: until then nothing knows what a fill would pin. */
   skillsLoaded: boolean;
@@ -57,69 +56,60 @@ export function StartDashboard({
   const { currentProject } = useProject();
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
   return (
-    <div className="ui-start anim-fade flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-3 md:px-4">
-      <div className="mx-auto my-auto w-full min-w-0 max-w-3xl shrink-0 py-4">
-        <div data-slot="brand" className="mb-5 flex flex-col items-center gap-1 text-center">
-          <div className="flex max-w-full items-center justify-center gap-3">
-            <div data-slot="brand-mark" className="size-12 shrink-0">
-              <PenguinLogo src={PENGUIN_LOGO_URL} className="h-full w-full rounded-[24%]" />
-            </div>
-            <Heading
-              level={1}
-              display
-              data-slot="title"
-              className="min-w-0 [overflow-wrap:anywhere]"
-            >
-              <AppName />
-            </Heading>
-          </div>
-          <p className="text-sm text-fg-muted">{S.chat.start.tagline}</p>
+    // `ui-start`: the whole start page, the composer included (the theme hook).
+    <div
+      data-prompt-input-room=""
+      className="ui-start has-[[data-composer-list]]:[--beside-list:hidden] has-[[data-composer-list]]:[--beside-list-opacity:0] relative flex min-h-0 flex-1 flex-col"
+    >
+      {/* The conversation's transcript before its first message: the region a conversation
+          scrolls in, holding the brand and the quick starts, centred in the room
+          above the composer. They leave with the page once the first message is sent. */}
+      <div
+        data-slot="start"
+        data-fold-scroller=""
+        data-prompt-input-page=""
+        className="@container-[size]/start isolate flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
+      >
+        {/* What there is no room for isn't there, never half of it, and nothing jumps as it goes. The
+            brand and the examples stand in the middle of the room. Where both don't fit, the examples
+            stand at its foot, where they had come to by then, and the brand wraps into a second
+            column, which is cut; it is on the left, where nothing scrolls to it. The air grows evenly
+            with the room: a step in it would move them. */}
+        <div className="m-auto flex min-h-0 w-full max-w-3xl min-w-0 flex-col-reverse flex-wrap-reverse content-start gap-y-10 overflow-clip py-(--air) [overflow-clip-margin:--spacing(1)] [--air:clamp(--spacing(1),(100cqh_-_5.5rem)/8,--spacing(8))]">
+          <StartBrand className="order-1 w-full pb-2" />
+          <ExamplesSection
+            ready={skillsLoaded}
+            fill={fill}
+            exampleText={exampleText}
+            readComposerText={readComposerText}
+            projectId={activeProjectId}
+            machineId={machineId}
+          />
         </div>
-        {composer}
-        <ExamplesSection
-          ready={skillsLoaded}
-          fill={fill}
-          exampleText={exampleText}
-          readComposerText={readComposerText}
-          projectId={activeProjectId}
-          machineId={machineId}
-        />
       </div>
-      <StartVersionLine />
+      {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
+          person just above the composer, then the message box and its row. */}
+      <ComposerFooter>
+        <WaitingRow />
+        {composer}
+      </ComposerFooter>
     </div>
   );
 }
 
 /**
- * The product's name with a break opportunity between its words ("Penguin" / "Harness"): one
- * word to a reader, but a display title too wide for a phone column at the largest text size
- * breaks there instead of pushing the page sideways.
+ * The home speaks about other work only when it needs the person: one row, just above the
+ * composer and on its edges, while a conversation waits on an approval. Nothing waiting, it takes
+ * no room: the foot grows upward, so the composer under it never moves.
  */
-function AppName() {
-  const words = S.appName.split(/(?=[A-Z])/);
-  return words.map((word, i) => (
-    <Fragment key={i}>
-      {i > 0 && <wbr />}
-      {word}
-    </Fragment>
-  ));
-}
-
-/** The release footer: the running version and its build date, as the App info dialog shows them. */
-function StartVersionLine() {
-  const { locale } = useLocale();
-  const { version } = useVersionInfo(true);
+function WaitingRow() {
   return (
-    <p
-      data-slot="version"
-      className="shrink-0 pb-1 pt-3 text-center text-xs tabular-nums text-fg-subtle"
-    >
-      {version === null ? (
-        "\u00a0"
-      ) : (
-        <VersionStamp version={version.version} buildDate={version.buildDate} locale={locale} />
-      )}
-    </p>
+    <div data-slot="waiting" className="mb-2 flex w-full empty:hidden">
+      <WaitingChats
+        chats={useWaitingChats()}
+        className="rounded-[calc(var(--radius-2xl)+var(--spacing))]"
+      />
+    </div>
   );
 }
 
@@ -127,10 +117,10 @@ function StartVersionLine() {
 // Examples and shortcuts
 // ---------------------------------------------------------------------------
 
-const TASK_GLYPHS: Record<ExampleTaskId, string> = {
-  buildApp: ICONS.appWindow,
-  optimizeApp: ICONS.sparkles,
-  publishApp: ICONS.upload,
+const TASK_GLYPHS: Record<ExampleTaskId, ReactNode> = {
+  buildApp: <AppWindowIcon />,
+  optimizeApp: <SparklesIcon />,
+  publishApp: <UploadIcon />,
 };
 
 /** The shortcuts that open a list of the Project's apps and fill a prompt naming the one picked. */
@@ -167,8 +157,10 @@ export function filterAppShortcuts(
 }
 
 /**
- * The body of an app shortcut's menu: a search over the apps, each row filling the prompt
- * `promptOf` writes for it, the row whose prompt the composer holds checked.
+ * The body of an app shortcut's list: a search over the apps, each row filling the prompt
+ * `promptOf` writes for it, the row whose prompt the composer holds checked. The kit's Command:
+ * the arrows walk the rows from the search box and Enter picks; the filtering is ours, so an app
+ * matches by either title, its id or its Agent.
  */
 function AppPickList({
   list: { apps, error, retry },
@@ -184,77 +176,70 @@ function AppPickList({
   onPick: (app: AppCenterShortcut) => void;
 }) {
   const [query, setQuery] = useState("");
-  const listRef = useRef<HTMLDivElement>(null);
   const filtered = apps === null ? [] : filterAppShortcuts(apps, locale, query);
   const searchLabel = S.chat.start.appsSearchPlaceholder;
+  const note = (text: ReactNode) => (
+    <p className="px-3 py-2 text-xs text-muted-foreground">{text}</p>
+  );
   return (
-    <>
-      <div className="border-b border-line-muted px-2 pb-1.5 pt-0.5">
-        <SearchInput
-          variant="menu"
-          autoFocus
-          value={query}
-          onChange={setQuery}
-          placeholder={searchLabel}
-          aria-label={searchLabel}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              const first = listRef.current?.querySelector<HTMLElement>("button");
-              if (first) {
-                e.preventDefault();
-                first.focus();
-              }
-            }
-          }}
-        />
-      </div>
-      <div ref={listRef} className="max-h-56 overflow-y-auto">
-        {apps === null ? (
-          error !== null ? (
-            <p className="px-3 py-1.5 text-xs text-fg-muted">
-              {error} <TextAction onClick={retry}>{S.common.retry}</TextAction>
-            </p>
-          ) : (
-            <p className="px-3 py-1.5 text-xs text-fg-subtle">{S.common.loading}</p>
+    <Command shouldFilter={false} className="max-h-72">
+      <CommandInput
+        autoFocus
+        value={query}
+        onValueChange={setQuery}
+        placeholder={searchLabel}
+        aria-label={searchLabel}
+      />
+      {apps === null ? (
+        error !== null ? (
+          note(
+            <>
+              {error}{" "}
+              <Button variant="link" size="xs" onClick={retry}>
+                {S.common.retry}
+              </Button>
+            </>,
           )
-        ) : apps.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-fg-subtle">{S.chat.start.appsEmptyHint}</p>
-        ) : filtered.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-fg-subtle">{S.chat.start.appsNoMatch}</p>
         ) : (
-          filtered.map((app) => {
+          note(S.common.loading)
+        )
+      ) : apps.length === 0 ? (
+        note(S.chat.start.appsEmptyHint)
+      ) : filtered.length === 0 ? (
+        note(S.chat.start.appsNoMatch)
+      ) : (
+        <CommandList>
+          {filtered.map((app) => {
             const title = appShortcutTitle(app, locale);
             const on = exampleText !== null && promptOf(app) === exampleText;
+            const key = `${app.agentId}/${app.workbenchId}`;
             return (
-              <MenuItem
-                key={`${app.agentId}/${app.workbenchId}`}
-                density="sm"
-                aria-pressed={on}
-                checked={on}
+              <CommandItem
+                key={key}
+                value={key}
+                data-checked={on}
+                aria-checked={on}
                 onSelect={() => onPick(app)}
-                glyph={
-                  // The app's bare mark, as every app entry outside the App Center draws it.
-                  <AppGlyphIcon
-                    glyph={appGlyphOf(app)}
-                    image={app.icon ?? null}
-                    size={ICON_SIZE.inlineGlyph}
-                    className="text-fg-subtle"
-                  />
-                }
-                label={
-                  <>
-                    <span>{title}</span>{" "}
-                    <span className="text-fg-subtle">
-                      {app.agentName} / {app.workbenchId}
-                    </span>
-                  </>
-                }
-              />
+              >
+                {/* One drawing for every row: the app's own icon, or the
+                    default one, as the sidebar and the App Center draw it. */}
+                <span aria-hidden className="flex size-4 shrink-0">
+                  <TileIcon shortcut={app} size={16} />
+                </span>
+                {/* One line per row: the title keeps its words first, the Agent / id after it
+                    gives way; each carries its full text as a title while cut. */}
+                <span className="flex min-w-0 flex-1 gap-1.5 whitespace-nowrap">
+                  <Truncate className="shrink-0">{title}</Truncate>{" "}
+                  <Truncate className="flex-1 text-muted-foreground">
+                    {`${app.agentName} / ${app.workbenchId}`}
+                  </Truncate>
+                </span>
+              </CommandItem>
             );
-          })
-        )}
-      </div>
-    </>
+          })}
+        </CommandList>
+      )}
+    </Command>
   );
 }
 
@@ -299,19 +284,12 @@ function ExamplesSection({
         slot: "suggestion",
         current,
         disabled: !ready,
-        menu: true,
-        expanded: open,
-        glyph: current ? ICONS.check : TASK_GLYPHS[id],
+        glyph: current ? <CheckIcon /> : TASK_GLYPHS[id],
         run: () => setOpenMenu(open ? null : id),
-        wrap: (button) => (
-          <Dropdown
-            button={button}
-            open={open}
-            setOpen={(next) => setOpenMenu(next ? id : null)}
-            portal={{ direction: "down", align: "left" }}
-            menuClass="w-[26rem]"
-            className="min-w-0 max-w-full"
-          >
+        menu: {
+          open,
+          onOpenChange: (next) => setOpenMenu(next ? id : null),
+          content: (
             <AppPickList
               list={list}
               locale={locale}
@@ -322,8 +300,8 @@ function ExamplesSection({
                 fill(promptOf(app), task.skills);
               }}
             />
-          </Dropdown>
-        ),
+          ),
+        },
       };
     }
     const copy = S.chat.exampleTasks[task.id];
@@ -335,7 +313,7 @@ function ExamplesSection({
       slot: "suggestion",
       current,
       disabled: !ready,
-      glyph: current ? ICONS.check : TASK_GLYPHS[task.id],
+      glyph: current ? <CheckIcon /> : TASK_GLYPHS[task.id],
       run: () => fill(copy.prompt, task.skills),
     };
   });

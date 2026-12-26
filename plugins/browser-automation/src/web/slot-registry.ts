@@ -81,10 +81,13 @@ export function hasVisibleSlot(): boolean {
  * fullscreen phase (lifting, full, returning, back in the flow), once that step has been
  * committed: the attribute and the fixed box exist only from the commit on, and the box stays
  * lifted, and clipping, through the whole exit animation — a read at the store's flip, or one
- * cached from before it, would place the page against the wrong boxes.
+ * cached from before it, would place the page against the wrong boxes. The layer hears of it, so
+ * the page is placed anew and the new boxes are watched.
  */
 export function invalidateSlotClips(): void {
+  if (slots.size === 0) return;
   for (const entry of slots.values()) entry.geometry = null;
+  notify();
 }
 
 /**
@@ -108,23 +111,28 @@ function readGeometry(element: HTMLElement): SlotGeometry {
   return { clips: clippingAncestors(element) };
 }
 
-/** The slot on screen, with what the layer needs to place a page over it. */
+/** A slot, with what the layer needs to place a page over it. */
 export interface VisibleSlot extends SlotGeometry {
   element: HTMLElement;
 }
 
-/**
- * The slot on screen, with the ancestors that clip it; null when no browser panel is showing. A
- * slot under a cover (an inert ancestor: the dock's panels while the conversation's machine is out
- * of reach) is not on screen — the page would paint over the cover's words — and its page parks
- * until the cover goes; the frame loop reads this every frame, so it comes back on the next one.
- */
-export function visibleSlot(): VisibleSlot | null {
+/** The slot on screen, with the ancestors that clip it; null when no browser panel is showing. */
+export function shownSlot(): VisibleSlot | null {
   let best: SlotEntry | null = null;
   for (const entry of slots.values()) {
     if (entry.visible && (best === null || entry.shownAt > best.shownAt)) best = entry;
   }
-  if (best === null || best.element.closest("[inert]") !== null) return null;
+  if (best === null) return null;
   best.geometry ??= readGeometry(best.element);
   return { element: best.element, clips: best.geometry.clips };
+}
+
+/**
+ * The slot a page can be laid over now. One under a cover (an inert ancestor: the dock's panels
+ * while the conversation's machine is out of reach) is not: the page would paint over the cover's
+ * words. Its page parks until the cover goes, which the layer watches for (slot-follower.ts).
+ */
+export function visibleSlot(): VisibleSlot | null {
+  const slot = shownSlot();
+  return slot === null || slot.element.closest("[inert]") !== null ? null : slot;
 }

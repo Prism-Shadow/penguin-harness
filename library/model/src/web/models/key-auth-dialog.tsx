@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useInsertionEffect, useRef, useState, type ReactNode } from "react";
 import type { DefaultModelOffer } from "@prismshadow/penguin-server/api";
 import type {
   PlatformAuthFlowErrorCode,
@@ -13,7 +13,19 @@ import {
   failureNode,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
-import { Button, Modal, Spinner } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon } from "lucide-react";
 const POLL_MS = 3_000;
 
 type Phase = "starting" | "ready" | "waiting" | "applying" | "failed" | "done";
@@ -100,7 +112,9 @@ export function KeyAuthDialog({
     });
   };
 
-  useEffect(
+  // An insertion effect ends as the dialog is closed. The others also end as its page is left, and
+  // the start under way goes on through that.
+  useInsertionEffect(
     () => () => {
       startGenerationRef.current += 1;
     },
@@ -245,23 +259,29 @@ export function KeyAuthDialog({
         onAppliedRef.current(nextApplied, next.defaultOffer);
       }
     } catch (cause) {
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      // It is saved already, or being saved: an earlier try got through and its answer was lost.
+      // Asking for the state tells which.
+      if (code?.endsWith("_auth_not_retryable")) {
+        setPhase("waiting");
+        return;
+      }
       setError(failureNode(cause, { what: "a provider key could not be saved" }));
-      setRetryableApply(true);
+      const gone = code === endpoints.flowNotFoundCode;
+      if (gone) setFlow(null);
+      setRetryableApply(!gone);
       setPhase("failed");
     }
   };
 
   const primary =
     phase === "failed" && retryableApply ? (
-      <Button size="sm" variant="primary" onClick={() => void retryApply()}>
-        {S.models.oauthRetry}
-      </Button>
+      <Button onClick={() => void retryApply()}>{S.models.oauthSaveAgain}</Button>
     ) : (
       <Button
-        size="sm"
-        variant="primary"
         disabled={
-          phase === "starting" || phase === "waiting" || phase === "applying" || retrySeconds > 0
+          // While it waits the button opens the same page again: its tab may have been closed.
+          phase === "starting" || phase === "applying" || retrySeconds > 0
         }
         onClick={() => {
           if (flow !== null) {
@@ -280,33 +300,24 @@ export function KeyAuthDialog({
       </Button>
     );
 
+  const working = phase === "starting" || phase === "waiting" || phase === "applying";
   return (
-    <Modal
+    <Dialog
       open
-      title={S.models.oauthTitle(providerLabel)}
-      onClose={close}
-      footer={
-        phase === "done" ? (
-          <Button size="sm" onClick={close}>
-            {S.common.close}
-          </Button>
-        ) : (
-          <>
-            <Button size="sm" onClick={close}>
-              {S.common.cancel}
-            </Button>
-            {primary}
-          </>
-        )
-      }
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
     >
-      <div className="space-y-3">
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
-        </p>
-        {(phase === "starting" || phase === "waiting" || phase === "applying") && (
-          <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <Spinner size="xs" label={S.common.loading} />
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.models.oauthTitle(providerLabel)}</DialogTitle>
+          <DialogDescription>
+            {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
+          </DialogDescription>
+        </DialogHeader>
+        {working && (
+          <p className="flex items-center gap-2 text-muted-foreground">
+            <Spinner />
             {phase === "starting"
               ? S.models.platformKeyStarting
               : phase === "applying"
@@ -314,8 +325,27 @@ export function KeyAuthDialog({
                 : S.models.oauthWaiting}
           </p>
         )}
-        {error !== null && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-      </div>
-    </Modal>
+        {error !== null && (
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <DialogFooter>
+          {phase === "done" ? (
+            <Button variant="outline" onClick={close}>
+              {S.common.close}
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={close}>
+                {S.common.cancel}
+              </Button>
+              {primary}
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

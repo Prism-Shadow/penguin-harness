@@ -1,9 +1,7 @@
 /**
  * Group balances in the Web App: how an amount reads (balance.ts) — in the vendor's own figures
  * and in the display currency — what the header and the sidebar show for each state of a
- * reading (group-balance.tsx), how the per-account pin is read back out of the free-form prefs,
- * and the TokenDance banner: its per-browser dismissal, and the brand name set apart for the
- * sweep that rides it.
+ * reading (group-balance.tsx), and how the per-account pin is read back out of the free-form prefs.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -18,12 +16,6 @@ import {
   parsePinnedBalance,
 } from "@prismshadow/penguin-library-model/web/models/balance";
 import { balanceView } from "@prismshadow/penguin-library-model/web/models/group-balance";
-import {
-  TOKENDANCE_BANNER_DISMISSED_KEY,
-  TokenDanceBanner,
-  bannerDismissed,
-  splitBrand,
-} from "@prismshadow/penguin-library-model/web/models/tokendance-banner";
 import { S } from "@prismshadow/penguin-web/internal";
 import { elementsOf, readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 
@@ -113,6 +105,28 @@ describe("what a balance reads as", () => {
     expect(view.title).toContain("401");
   });
 
+  it("a group on an address of its own is a dash with its own sentence: nothing failed, nothing is awaited", () => {
+    const view = balanceView(
+      {
+        loading: false,
+        answer: {
+          ok: false,
+          provider: "deepseek",
+          error: "custom_base_url",
+          message:
+            "The DeepSeek group's requests do not go to DeepSeek, so no balance was asked for.",
+          fetchedAt: reading.fetchedAt,
+        },
+      },
+      "DeepSeek",
+      "CNY",
+    );
+    expect(view.text).toBe("—");
+    expect(view.updated).toBe(S.models.balanceOwnAddress("DeepSeek"));
+    expect(view.title).toBe(view.updated);
+    expect(view.title).not.toContain(S.models.balanceFailed(""));
+  });
+
   it("a request that failed outright is a dash too; nothing read yet is not", () => {
     const failed = balanceView(
       { loading: false, requestError: "Network error" },
@@ -151,49 +165,5 @@ describe("the pinned balance", () => {
     expect(isPinned(pin, "p2", "tokendance")).toBe(false);
     expect(isPinned(pin, "p1", "deepseek")).toBe(false);
     expect(isPinned(null, "p1", "tokendance")).toBe(false);
-  });
-});
-
-describe("the TokenDance banner's dismissal", () => {
-  it("is remembered per browser under its own key", () => {
-    const store = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => void store.set(key, value),
-    };
-    expect(bannerDismissed(storage)).toBe(false);
-    storage.setItem(TOKENDANCE_BANNER_DISMISSED_KEY, "1");
-    expect(bannerDismissed(storage)).toBe(true);
-  });
-
-  it("a storage that refuses to answer shows the banner rather than failing", () => {
-    const broken = {
-      getItem: (): string | null => {
-        throw new Error("denied");
-      },
-      setItem: () => undefined,
-    };
-    expect(bannerDismissed(broken)).toBe(false);
-  });
-});
-
-describe("the TokenDance banner's sweep", () => {
-  it("sets the brand name in an element of its own, and the sentence still reads whole", () => {
-    expect(splitBrand("Connect TokenDance to start", "TokenDance")).toEqual([
-      "Connect ",
-      " to start",
-    ]);
-    const brand = providerInfo("tokendance")!.label;
-    const html = renderToStaticMarkup(createElement(TokenDanceBanner, { onConnect: () => {} }));
-    const sentence = elementsOf(readMarkup(html)).find((el) => el.tag === "p")!;
-    expect(seenText(sentence)).toBe(S.models.tokenDanceBanner);
-    expect(sentence.children.filter((child) => typeof child !== "string").map(seenText)).toEqual([
-      brand,
-    ]);
-  });
-
-  it("leaves a wording without the name plain", () => {
-    expect(splitBrand("Connect your wallet", "TokenDance")).toBeNull();
-    expect(splitBrand("TokenDance", "")).toBeNull();
   });
 });

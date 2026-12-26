@@ -141,6 +141,7 @@
     "./web/app-center/app-center-windows": "./src/web/app-center/app-center-windows.tsx",
     "./web/app-center/app-search": "./src/web/app-center/app-search.ts",
     "./web/app-center/arrangement": "./src/web/app-center/arrangement.ts",
+    "./web/app-center/folder-name-dialog": "./src/web/app-center/folder-name-dialog.tsx",
     "./web/app-center/recent-apps": "./src/web/app-center/recent-apps.ts",
     "./web/app-center/legacy-benchmark-redirect": "./src/web/app-center/legacy-benchmark-redirect.tsx",
     "./web/app-center/system-app-page": "./src/web/app-center/system-app-page.tsx",
@@ -166,13 +167,14 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
+    "@prismshadow/penguin-library-ui-rules": "workspace:*",
     "fflate": "^0.8.3",
     "hono": "4.13.24",
     "isomorphic-git": "1.44.10",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "^8.5.3"
+    "react-router": "^8.5.3",
+    "tailwindcss": "4.3.2"
   },
   "devDependencies": {
     "@penguinharness/agent-state-gitcl": "workspace:*",

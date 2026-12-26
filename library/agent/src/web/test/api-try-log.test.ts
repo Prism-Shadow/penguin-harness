@@ -24,6 +24,10 @@
  *   did not reach its end.
  * - An approval the SDK finds through the Session's approvals resource offers Allow and Deny on
  *   its tool call's row; Allow posts the decision and the buttons go.
+ * - Given two subagents that ask under one `tool_call_id`, when one row's Allow is pressed, then the
+ *   answer names that row's question, and the other row still waits.
+ * - Given a subagent stopped alone while it asks, its row's buttons go and another's stay: its
+ *   Request ends, and no decision is recorded.
  * - Stop once the run has named its Session posts the Session's abort; Stop before that aborts
  *   the request and says nothing went wrong.
  * - New conversation forgets the Session and the output and keeps the input.
@@ -33,10 +37,11 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp";
-import { ApprovalButtons } from "@prismshadow/penguin-ui";
+import { TryApproval } from "../agents/api-try-parts";
 import {
   addRecord,
   approvalDesk,
+  askOn,
   initialTryState,
   rawLines,
   reduceTry,
@@ -79,8 +84,8 @@ const ev = (payload: object, origin?: string[]) => rec("event_msg", payload, ori
 const msg = (payload: object, origin?: string[]) => rec("model_msg", payload, origin);
 const partial = (type: string, eventType: string, fields: object, origin?: string[]) =>
   msg({ type, event_type: eventType, ...fields }, origin);
-const call = (id: string, args: string) =>
-  msg({ type: "tool_call", name: "exec_command", arguments: args, tool_call_id: id });
+const call = (id: string, args: string, origin?: string[]) =>
+  msg({ type: "tool_call", name: "exec_command", arguments: args, tool_call_id: id }, origin);
 
 /** The new Session's session_meta: what names it on its first run's stream. */
 const meta = () =>
@@ -223,7 +228,8 @@ const tagged = (markup: string, testid: string) =>
   );
 const words = (inner: string) =>
   inner
-    .replace(/<[^>]+>/g, " ")
+    // A tag, its quoted attributes whole: a class can hold a ">" (`[&>svg]:…`).
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 /** The rendered view's rows as a reader sees them: the number, the label, the content. */
@@ -331,7 +337,7 @@ describe("the panel", () => {
     expect(shown[10]).toBe("11 text It is 09:30 UTC.");
     expect(h.state.sessionId).toBe(SESSION);
     expect(h.state.input).toBe("");
-    const strip = words(html(h.state).split('data-slot="foot"')[1]!);
+    const strip = words(html(h.state).split('data-testid="api-try-outcome"')[1]!);
     expect(strip).toContain("completed");
     expect(strip).toContain("86 / 2728");
 
@@ -389,7 +395,9 @@ describe("the panel", () => {
       }
       if (req.path === APPROVALS) {
         return json({
-          approvals: [{ tool_call: call("call_9", '{"cmd":"rm -rf build"}').payload }],
+          approvals: [
+            { id: "question-1", tool_call: call("call_9", '{"cmd":"rm -rf build"}').payload },
+          ],
         });
       }
       if (req.path === `${APPROVALS}/call_9`) {
@@ -412,17 +420,97 @@ describe("the panel", () => {
       desk,
     );
     await vi.waitFor(() => {
-      expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(1);
+      expect(find(ApiTryView(viewProps(h.state)), TryApproval)).toHaveLength(1);
     });
     const [buttons] = find(
       ApiTryView(viewProps(h.state, { onApprove: async (id, d) => void desk.answer(id, d) })),
-      ApprovalButtons,
+      TryApproval,
     );
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
-    expect(answered).toEqual({ decision: "allow" });
-    expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
+    expect(answered).toEqual({ decision: "allow", id: "question-1" });
+    expect(find(ApiTryView(viewProps(h.state)), TryApproval)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
+  });
+
+  it("answers the question of the card that was pressed when two subagents ask under one id", async () => {
+    let body!: ReturnType<typeof live>;
+    const asked = [
+      { id: "q-echo", origin: ["child-1"], args: '{"cmd":"echo harmless"}' },
+      { id: "q-rm", origin: ["child-2"], args: '{"cmd":"rm -rf build"}' },
+    ];
+    let open = asked;
+    const posted: unknown[] = [];
+    stubFetch((req) => {
+      if (req.path === TRY_PATH) {
+        body = live(req.signal);
+        body.record(meta());
+        for (const { args, origin } of asked) body.record(call("exec_command", args, origin));
+        return body.response;
+      }
+      if (req.path === APPROVALS) {
+        const approvals = open.map(({ id, origin, args }) => ({
+          id,
+          origin,
+          tool_call: call("exec_command", args).payload,
+        }));
+        return json({ approvals });
+      }
+      const { id, decision } = req.body as { id: string; decision: string };
+      const { origin } = open.find((question) => question.id === id)!;
+      open = open.filter((question) => question.id !== id);
+      posted.push(req.body);
+      body.record(
+        ev({ type: "approval_decision", decision, tool_call_id: "exec_command" }, origin),
+      );
+      if (open.length === 0) {
+        body.record(ev({ type: "task_end" }));
+        body.send(DONE);
+        body.close();
+      }
+      return new Response(null, { status: 204 });
+    });
+    const h = harness();
+    const desk = approvalDesk(h.dispatch);
+    const running = runTry(
+      TARGET,
+      h.dispatch,
+      tryBody(h.state),
+      new AbortController().signal,
+      desk,
+    );
+    /** The commands that wait for an answer, and a press on the first one's button. */
+    const waiting = () =>
+      h.state.rows.flatMap((row) => (row.kind === "item" && row.approval?.pending ? row.text : []));
+    const press = (decision: "allow" | "deny") => {
+      const onApprove = async (id: string, d: "allow" | "deny") => void desk.answer(id, d);
+      const [first] = find(ApiTryView(viewProps(h.state, { onApprove })), TryApproval);
+      return (first!.props.onDecide as (d: "allow" | "deny") => Promise<void>)(decision);
+    };
+
+    await vi.waitFor(() => expect(waiting()).toEqual(asked.map(({ args }) => args)));
+    await press("allow");
+    await vi.waitFor(() => expect(posted).toEqual([{ decision: "allow", id: "q-echo" }]));
+    expect(waiting()).toEqual(['{"cmd":"rm -rf build"}']);
+
+    await press("deny");
+    await running;
+    expect(posted.at(-1)).toEqual({ decision: "deny", id: "q-rm" });
+    expect(waiting()).toEqual([]);
+  });
+
+  it("takes the buttons off a subagent's call when that subagent is stopped alone", () => {
+    const calls = [call("call_1", "{}", ["child-1"]), call("call_1", "{}", ["child-2"])];
+    const waiting = (rows: TryRow[]) =>
+      rows.flatMap((row) => (row.kind === "item" && row.approval?.pending ? [row.origin] : []));
+    let rows = calls.reduce<TryRow[]>(addRecord, []);
+    for (const row of rows) if (row.kind === "item") rows = askOn(rows, row.approval!.key);
+    expect(waiting(rows)).toEqual(["child-1", "child-2"]);
+
+    rows = addRecord(rows, ev({ type: "request_end", status: "completed" }, ["child-2"]));
+    expect(waiting(rows)).toEqual(["child-1", "child-2"]);
+    rows = addRecord(rows, ev({ type: "request_end", status: "aborted" }, ["child-1"]));
+    expect(waiting(rows)).toEqual(["child-2"]);
   });
 
   it("stops through the Session's abort once it has one, and by closing the request before", async () => {

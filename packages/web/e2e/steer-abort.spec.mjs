@@ -10,6 +10,7 @@
  * is the window this whole case lives in — steer, then stop before delivery.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -55,8 +56,8 @@ test("interrupting mid-tool-call returns the queued steering message to the comp
   await ta.waitFor();
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // Steer while the ~8s tool run keeps the Task busy: queued, not yet delivered.
   await ta.fill(STEER_TEXT);
@@ -64,13 +65,13 @@ test("interrupting mid-tool-call returns the queued steering message to the comp
   await expect(ta).toHaveValue("");
   // Queued in the tray on the composer's top edge.
   await expect(
-    page.getByRole("list", { name: "排队中的插话" }).getByText(STEER_TEXT),
+    page.getByRole("list", { name: "排队中的引导" }).getByText(STEER_TEXT),
   ).toBeVisible();
 
   // Interrupt while the tool is still running — the case that used to lose the message.
-  await page.getByRole("button", { name: "停止" }).click();
+  await page.getByRole("button", { name: "停止", exact: true }).click();
 
   // It comes back to the input box, ready to send again, and its queued row goes.
   await expect(ta).toHaveValue(STEER_TEXT, { timeout: 15_000 });
-  await expect(page.getByRole("list", { name: "排队中的插话" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "排队中的引导" })).toHaveCount(0);
 });

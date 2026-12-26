@@ -1,0 +1,271 @@
+/* Both layers use the same metrics. Only the outer host scrolls. */
+.pk-source-code {
+  --code-pad-x: calc(var(--spacing) * 3);
+  --code-pad-y: calc(var(--spacing) * 2.5);
+}
+.pk-source-code :is(pre, textarea) {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  padding: var(--code-pad-y) var(--code-pad-x);
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: normal;
+  tab-size: 4;
+  font-family: var(--font-mono);
+}
+.pk-source-code pre {
+  color: var(--foreground);
+}
+
+.pk-source-wrap :is(pre, textarea) {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.pk-source-nowrap :is(pre, textarea) {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.pk-source-nowrap pre {
+  min-width: max-content;
+}
+
+.pk-source-code pre {
+  counter-reset: code-line;
+}
+.pk-source-code .line {
+  display: block;
+  counter-increment: code-line;
+  padding-left: var(--code-gutter, 4ch);
+  text-indent: calc(-1 * var(--code-gutter, 4ch));
+}
+.pk-source-code textarea {
+  padding-left: calc(var(--code-pad-x) + var(--code-gutter, 4ch));
+}
+
+.pk-source-code .line-chunk {
+  display: block;
+  content-visibility: auto;
+}
+.pk-source-nowrap .line-chunk {
+  width: max-content;
+  min-width: calc(var(--code-longest, 0) * 1ch + var(--code-gutter, 4ch));
+  contain-intrinsic-block-size: auto calc(var(--chunk-lines) * 1lh);
+}
+.pk-source-wrap .line-chunk {
+  contain-intrinsic-block-size: auto calc(var(--chunk-rows, var(--chunk-lines)) * 1lh);
+}
+.pk-source-code .line-chunk > .line:first-child {
+  counter-reset: code-line var(--chunk-start);
+}
+
+.pk-source-editor .line-chunk {
+  content-visibility: visible;
+}
+.pk-source-editor .line-chunk > .line:first-child {
+  counter-reset: none;
+}
+.pk-source-code .line::before {
+  content: counter(code-line);
+  display: inline-block;
+  width: var(--code-gutter, 4ch);
+  padding-right: 1.25ch;
+  text-align: right;
+  text-indent: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--muted-foreground);
+}
+
+.pk-source-code.pk-source-nowrap {
+  display: grid;
+
+  isolation: isolate;
+}
+.pk-source-code.pk-source-nowrap > * {
+  grid-area: 1 / 1;
+}
+.pk-source-nowrap .line {
+  text-indent: 0;
+}
+.pk-source-nowrap .line::before {
+  content: "";
+  width: 0;
+  padding: 0;
+}
+.pk-source-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  justify-self: start;
+  align-self: start;
+  box-sizing: content-box;
+  width: calc(var(--code-gutter, 4ch) - 1.25ch);
+  padding: var(--code-pad-y) 1.25ch var(--code-pad-y) var(--code-pad-x);
+  font-family: var(--font-mono);
+  white-space: pre;
+  text-align: right;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--muted-foreground);
+}
+
+.pk-source-editor {
+  display: grid;
+  min-height: 100%;
+}
+.pk-source-editor > * {
+  grid-area: 1 / 1;
+}
+
+.pk-source-editor.pk-source-wrap {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pk-source-editor textarea {
+  overflow: hidden;
+  resize: none;
+  color: transparent;
+  outline: none;
+  caret-color: var(--foreground);
+}
+.pk-source-editor textarea::selection {
+  background-color: color-mix(in oklab, var(--primary) 25%, transparent);
+}
+
+.pk-source-editor-host[data-composing="true"] textarea {
+  color: var(--foreground);
+}
+.pk-source-editor-host[data-composing="true"] .pk-source-editor > :not(textarea, .pk-source-gutter) {
+  visibility: hidden;
+}
+
+.pk-source-editor-host[data-composing="true"] .pk-source-editor .line::before {
+  visibility: visible;
+}
+
+/* Let a classified table scroll horizontally before splitting numbers, file names or code. */
+.pk-markdown .pk-table :is([data-cell="num"], [data-cell="short"], code:not(pre > code)) {
+  min-width: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.pk-markdown .pk-table [data-cell="num"] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.pk-markdown .pk-table [data-cell="prose"] {
+  min-width: 20rem;
+}
+/* Once the box scrolls sideways anyway (the container's data-overflow), a prose cell of up to 90
+   columns stays on one line: wrapped, it would only make its row taller than the rest while it
+   sits out of view. A table that fits keeps wrapping it. */
+.pk-markdown .pk-table-container[data-overflow~="x"] > .pk-table [data-cell="prose"][data-cell-line] {
+  white-space: nowrap;
+}
+.pk-markdown .pk-table-row {
+  transition-duration: var(--duration-spring-effects-fast);
+}
+
+/* A trailing run settles as soon as its transition finishes. */
+@property --pk-stream-veil {
+  syntax: "<number>";
+  initial-value: 0;
+  inherits: false;
+}
+@keyframes pk-text-arrival {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pk-reply-arrival {
+  from {
+    opacity: 0;
+    filter: blur(var(--ui-reveal-blur, 0px));
+  }
+}
+.pk-markdown[data-reveal="fade"] > [data-slot="caret"] {
+  display: none;
+}
+.pk-markdown[data-reveal="typewriter"] > p:has(+ [data-slot="caret"]) {
+  display: inline;
+}
+.pk-markdown[data-reveal="typewriter"] > [data-slot="caret"] {
+  display: inline-block;
+  width: 1ch;
+  height: 1em;
+  vertical-align: text-bottom;
+  background-color: var(--foreground);
+  color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .pk-markdown[data-reveal="fade"]:is([data-state="streaming"], [data-settling]) {
+    transition: --pk-stream-veil var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+    mask-image: linear-gradient(to bottom, currentColor calc(100% - 1.5lh), color-mix(in srgb, currentColor calc((1 - var(--pk-stream-veil) * 0.4) * 100%), transparent));
+  }
+  :root:not([data-motion="reduced"]) .pk-markdown[data-reveal="fade"][data-state="streaming"] {
+    --pk-stream-veil: 1;
+  }
+  /* Beside a sidebar that folds (the shell says so), paragraphs are on their way beside the column,
+     and a mask would cut them off at its edge: the veil clears with the press, is gone while the
+     page moves, and comes back when it stands. One without an edge costs a frame. */
+  :root:not([data-motion="reduced"]) [data-folding] .pk-markdown[data-reveal="fade"][data-state="streaming"] {
+    --pk-stream-veil: 0;
+  }
+  :root:not([data-motion="reduced"]) [data-page-folding] .pk-markdown[data-reveal="fade"]:is([data-state="streaming"], [data-settling]) {
+    mask-image: none;
+  }
+  :root:not([data-motion="reduced"]) .pk-markdown [data-arrive] {
+    animation: pk-text-arrival var(--duration-spring-effects-default) var(--ease-spring-effects-default) both;
+  }
+  /* A theme that shows the text as it lands fades the reply in once, whole, as it arrives. The page
+     keeps that it has played (the `animationend` of the reply's own box, which has no other
+     animation). What a host draws in a reply whole, a card for one, arrives the same way in every
+     theme: it carries `data-reveal` itself. */
+  :root:not([data-motion="reduced"]) :is(.pk-markdown[data-reveal="instant"], .pk-markdown [data-reveal="true"]) {
+    animation: pk-reply-arrival var(--ui-dur-reveal, 0ms) var(--ui-ease-out, ease-out) backwards;
+  }
+}
+
+/* A host grammar can supply KaTeX markup directly. Scroll long equations inside the reading
+   column, keeping the opening and closing marks with an inline expression. */
+.pk-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: var(--spacing);
+}
+/* One that fits must not scroll. KaTeX hangs scripts, roots and accents out of their line, and ends each
+   subscript 2px past its box: the padding takes both in, and the margin gives the room back to the text. */
+.pk-markdown :not(.katex-display) > .katex {
+  display: inline-block;
+  max-width: 100%;
+  margin: -0.25em -2px;
+  padding: 0.25em 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+.pk-markdown .math-nobreak {
+  white-space: nowrap;
+}
+.pk-markdown .math-nobreak > .katex {
+  max-width: calc(100% - 2em);
+}
+.pk-markdown .math-nobreak > .math-inline {
+  white-space: normal;
+}
+/* KaTeX's own faces hold no Chinese, and it only marks where some stands: it takes the text's face. */
+.pk-markdown .katex .cjk_fallback {
+  font-family: var(--font-sans);
+}
+/* A formula KaTeX can't read shows its source, and why it can't in the element's title. */
+.pk-markdown .katex-error {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.pk-markdown a {
+  overflow-wrap: anywhere;
+}

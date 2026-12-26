@@ -1,7 +1,7 @@
 /**
  * Organization dialogs, invoked from the sidebar's organization switcher (and the empty
- * landing): create an organization — display name, the id (still required, generated from
- * that name by the field's own button), a one-sentence mission, the Project it belongs to
+ * landing): create an organization — display name (the id is made from it, or written under
+ * Details), a one-sentence mission, the Project it belongs to
  * when the user has several, the model its sessions run on (the Project default unless
  * chosen), the company workspace (the organization's own directory unless one is picked) and
  * the CEO's monthly budget, which is the whole company's and is typed in the currency the
@@ -41,7 +41,15 @@
  * dialog does once it succeeds — adopt the organization as the shell's current one, then open
  * where the creation leads.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router";
 import type { AgentsResponse, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import type {
@@ -53,26 +61,61 @@ import type {
   OrganizationSettings,
 } from "@prismshadow/penguin-library-organization/types";
 import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Checkbox,
-  ConfirmModal,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
   FieldError,
-  ICON_GAP,
-  InfoPopover,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldTitle,
   Input,
-  Modal,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
   Textarea,
-  toastSuccess,
+  toast,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { BotIcon, InfoIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
   api,
   ApiError,
   S,
   apiErrorText,
-  toneInk,
   SEMANTIC_ID_PATTERN,
   useAuth,
   agentDisplayName,
@@ -89,10 +132,16 @@ import {
   ModelCatalogSelect,
   modelLabel,
   sameModelRef,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
-import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
+import {
+  SemanticIdDetails,
+  sayNotCreated,
+  useCreateRun,
+  useSemanticId,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";
 
@@ -102,6 +151,7 @@ import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 
 import {
   EMPTY_ORG_DRAFT,
+  draftBudget,
   clearOrgDraft,
   hasContent,
   loadOrgDraft,
@@ -130,8 +180,186 @@ const DEFAULT_ORG_LANGUAGE: OrgLanguage = "en";
  */
 const DEFAULT_CEO_BUDGET_USD = 100;
 
-/** The error codes that are about the id the user typed; every other failure is the form's. */
-const ID_ERROR_CODES = new Set(["org_exists", "invalid_org_id"]);
+/** A typed field with its title, its "?", the line under it (a hint, or the error in its place). */
+function TextField({
+  label,
+  value,
+  onChange,
+  info,
+  required = false,
+  optional = false,
+  description,
+  error,
+  placeholder,
+  disabled = false,
+  autoFocus = false,
+  mono = false,
+  rows,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  info?: ReactNode;
+  /** The control's own `required`, for assistive technology; nothing is drawn for it. */
+  required?: boolean;
+  /** Says "(optional)" after the label (the kit's Forms pattern). */
+  optional?: boolean;
+  description?: ReactNode;
+  error?: string | undefined;
+  placeholder?: string;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  mono?: boolean;
+  /** A textarea of this many rows instead of a one-line box. */
+  rows?: number;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const invalid = error !== undefined;
+  const common = {
+    id,
+    value,
+    required,
+    disabled,
+    autoFocus,
+    autoComplete: "off",
+    "aria-invalid": invalid || undefined,
+    ...(invalid || description !== undefined ? { "aria-describedby": under } : {}),
+    ...(placeholder !== undefined ? { placeholder } : {}),
+    ...(mono ? { className: "font-mono" } : {}),
+  };
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel
+        htmlFor={id}
+        {...(info !== undefined ? { info, infoSubject: label } : {})}
+        optional={optional}
+      >
+        {label}
+      </FieldLabel>
+      {rows !== undefined ? (
+        <Textarea {...common} rows={rows} onChange={(e) => onChange(e.target.value)} />
+      ) : (
+        <Input {...common} onChange={(e) => onChange(e.target.value)} />
+      )}
+      {invalid ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        description !== undefined && <FieldDescription id={under}>{description}</FieldDescription>
+      )}
+    </Field>
+  );
+}
+
+/** A pick-one list with its title: the kit's Select, as wide as the form. */
+function SelectField<T extends string>({
+  label,
+  info,
+  required = false,
+  value,
+  items,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  info?: ReactNode;
+  required?: boolean;
+  value: T;
+  items: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  return (
+    <Field>
+      <FieldLabel htmlFor={id} {...(info !== undefined ? { info, infoSubject: label } : {})}>
+        {label}
+      </FieldLabel>
+      <Select
+        items={items}
+        value={value}
+        required={required}
+        disabled={disabled}
+        onValueChange={(next) => {
+          if (next !== null) onChange(next as T);
+        }}
+      >
+        <SelectTrigger id={id} aria-required={required || undefined} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+/** An alert dialog's verdict: the kit's AlertDialogAction, run by `onConfirm`. */
+function ConfirmAction({
+  onConfirm,
+  ...props
+}: Omit<ComponentProps<typeof AlertDialogAction>, "onClick"> & { onConfirm: () => void }) {
+  return <AlertDialogAction {...props} onClick={onConfirm} />;
+}
+
+/**
+ * A yes-or-no question over the dialog, on the kit's AlertDialog: the verdict's button carries
+ * `onConfirm`, Cancel and Esc close it — except while the action runs, which it then sees
+ * through. `destructive` reddens the verdict for a deletion.
+ */
+function ConfirmDialog({
+  open,
+  title,
+  confirmLabel,
+  busy = false,
+  confirmDisabled = false,
+  destructive = false,
+  onClose,
+  onConfirm,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  confirmLabel: string;
+  busy?: boolean;
+  confirmDisabled?: boolean;
+  destructive?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{children}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <ConfirmAction
+            variant={destructive ? "destructive" : "default"}
+            disabled={busy || confirmDisabled}
+            onConfirm={onConfirm}
+          >
+            {busy && <Spinner />}
+            {confirmLabel}
+          </ConfirmAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 /** The Project's configured models, loaded once per open; null until they arrive, with the failure kept beside them. */
 function useProjectModels(projectId: string, open: boolean) {
@@ -203,8 +431,8 @@ function ModelField({
       : S.company.modelProjectDefault;
   const loading = models === null && loadError === null;
   return (
-    <div>
-      <InfoFieldLabel label={S.company.modelField} info={S.company.modelInfo} />
+    <Field>
+      <InfoFieldLabel label={S.company.modelField} info={S.company.modelInfo} optional />
       <ModelCatalogSelect
         models={list}
         value={value}
@@ -213,26 +441,20 @@ function ModelField({
         disabled={disabled || loading}
         variant="form"
         emptyLabel={loading ? S.common.loading : defaultLabel}
+        {...(defaultInfo !== undefined ? { emptyModel: defaultInfo } : {})}
       />
       {loadError !== null ? (
         <FieldError>{loadError}</FieldError>
       ) : value === null ? null : (
-        <span className="mt-1 flex flex-wrap items-baseline gap-x-2">
-          {stale && (
-            <span className="text-xs text-gray-500 dark:text-gray-500">{S.company.modelStale}</span>
-          )}
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {stale && <span className="text-xs text-muted-foreground">{S.company.modelStale}</span>}
           {/* The way back to the Project default, as the action that carries it out. */}
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange(null)}
-            className="whitespace-nowrap text-xs text-gray-500 underline decoration-gray-300 underline-offset-2 transition-colors duration-150 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-60 dark:text-gray-400 dark:hover:text-gray-200"
-          >
+          <Button variant="link" size="xs" disabled={disabled} onClick={() => onChange(null)}>
             {S.company.modelClear}
-          </button>
+          </Button>
         </span>
       )}
-    </div>
+    </Field>
   );
 }
 
@@ -247,8 +469,8 @@ function WorkspaceField({
   onChange: (path: string) => void;
 }) {
   return (
-    <div>
-      <InfoFieldLabel label={S.company.workspaceField} info={S.company.workspaceInfo} />
+    <Field>
+      <InfoFieldLabel label={S.company.workspaceField} info={S.company.workspaceInfo} optional />
       <WorkspaceSelect
         projectId={projectId}
         workspace={value}
@@ -258,7 +480,7 @@ function WorkspaceField({
         emptyLabel={S.company.workspaceEmpty}
         clearLabel={S.company.workspaceClear}
       />
-    </div>
+    </Field>
   );
 }
 
@@ -279,12 +501,16 @@ function WorkspaceField({
  * as long as the refresh takes, and the settled-list check that forgets deleted organizations
  * reads the same list.
  */
-export function useOrganizationCreated(): (detail: OrganizationDetail) => Promise<void> {
+export function useOrganizationCreated(): (
+  detail: OrganizationDetail,
+  away: boolean,
+) => Promise<void> {
   const navigate = useNavigate();
   const { reloadOrganizations, setCurrentOrg } = useCompany();
   return useCallback(
-    async (detail: OrganizationDetail) => {
+    async (detail: OrganizationDetail, away: boolean) => {
       await reloadOrganizations();
+      if (away) return;
       const target = orgCreatedTarget(detail);
       setCurrentOrg(target.key);
       navigate(target.path);
@@ -303,11 +529,15 @@ export function CreateOrganizationDialog({
   /** A proposal the dialog opens filled in with (the empty landing's cards); the id is still generated. */
   initial?: { name: string; mission: string };
   onClose: () => void;
-  onCreated: (detail: OrganizationDetail) => void;
+  /** `away`: the person closed the dialog before the answer came, so nobody goes there. */
+  onCreated: (detail: OrganizationDetail, away: boolean) => void;
 }) {
   const { projects, currentProject, reloadAgents } = useProject();
   const { user } = useAuth();
-  const { currency } = useTheme();
+  const { organizations } = useCompany();
+  const { currency: shownCurrency } = useTheme();
+  /** The form counts in the currency it was opened with: a number never changes its money. */
+  const [currency, setCurrency] = useState(shownCurrency);
   const [projectId, setProjectId] = useState("");
   const [orgId, setOrgId] = useState("");
   const [name, setName] = useState("");
@@ -315,13 +545,15 @@ export function CreateOrganizationDialog({
   const [modelRef, setModelRef] = useState<ModelRefDto | null>(null);
   const [workspace, setWorkspace] = useState("");
   const [ceoBudget, setCeoBudget] = useState(() => fromStoredUsd(DEFAULT_CEO_BUDGET_USD, currency));
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [idError, setIdError] = useState<string | undefined>(undefined);
   const [missionError, setMissionError] = useState<string | undefined>(undefined);
   const [budgetError, setBudgetError] = useState<string | undefined>(undefined);
   const [formError, setFormError] = useState<ReactNode>(null);
   /** A stored draft was put back into the fields: the notice above them says so and offers to drop it. */
   const [restored, setRestored] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const run = useCreateRun();
+  const { busy } = run;
   /** "Clear draft" awaiting confirmation: it empties every field and the stored draft. */
   const [confirmClear, setConfirmClear] = useState(false);
   const { models, error: modelsError } = useProjectModels(projectId, open);
@@ -342,9 +574,11 @@ export function CreateOrganizationDialog({
     setMission(draft.mission);
     setModelRef(draft.model);
     setWorkspace(draft.workspace);
+    setCurrency(shownCurrency);
     setCeoBudget(
-      draft.ceoBudget === "" ? fromStoredUsd(DEFAULT_CEO_BUDGET_USD, currency) : draft.ceoBudget,
+      draftBudget(draft, shownCurrency) ?? fromStoredUsd(DEFAULT_CEO_BUDGET_USD, shownCurrency),
     );
+    setNameError(undefined);
     setIdError(undefined);
     setMissionError(undefined);
     setBudgetError(undefined);
@@ -378,8 +612,22 @@ export function CreateOrganizationDialog({
   // Every edit is written straight through: the draft exists for the close nobody meant.
   useEffect(() => {
     if (!open || draftKey === null) return;
-    saveOrgDraft(draftKey, { orgId, name, mission, workspace, model: modelRef, ceoBudget });
-  }, [open, draftKey, orgId, name, mission, workspace, modelRef, ceoBudget]);
+    saveOrgDraft(draftKey, {
+      orgId,
+      name,
+      mission,
+      workspace,
+      model: modelRef,
+      ceoBudget,
+      currency,
+    });
+  }, [open, draftKey, orgId, name, mission, workspace, modelRef, ceoBudget, currency]);
+
+  /** The draft the form stands on now; null while the dialog is closed. */
+  const shownDraftKey = useRef<string | null>(null);
+  useEffect(() => {
+    shownDraftKey.current = open ? draftKey : null;
+  }, [open, draftKey]);
 
   /** Whether there is anything in the form a "clear draft" would remove. */
   const draftContent = hasContent({
@@ -389,6 +637,7 @@ export function CreateOrganizationDialog({
     workspace,
     model: modelRef,
     ceoBudget,
+    currency,
   });
 
   const dropDraft = () => {
@@ -397,185 +646,223 @@ export function CreateOrganizationDialog({
     resetForm();
   };
 
+  const ids = useSemanticId({
+    typed: orgId,
+    name,
+    kind: "org",
+    taken: organizations.filter((o) => o.projectId === projectId).map((o) => o.orgId),
+  });
+
   const submit = async () => {
+    if (run.waiting) return;
     const id = orgId.trim();
     const budget = ceoBudget.trim();
     let bad = false;
-    if (!id) {
-      setIdError(S.common.requiredField);
+    // The id is made from the name; a typed one is checked.
+    if (!id && !name.trim()) {
+      setNameError(S.company.nameRequired);
       bad = true;
-    } else if (!SEMANTIC_ID_PATTERN.test(id)) {
+    }
+    if (id && !SEMANTIC_ID_PATTERN.test(id)) {
       setIdError(S.company.orgIdHint);
       bad = true;
     }
     if (!mission.trim()) {
-      setMissionError(S.common.requiredField);
+      setMissionError(S.company.missionRequired);
       bad = true;
     }
     if (!isBudgetText(budget)) {
       setBudgetError(S.company.ceoBudgetHint);
       bad = true;
     }
-    if (bad || !projectId) return;
-    setBusy(true);
+    if (bad) {
+      // The fields mark themselves invalid on this render; put the caret in the first.
+      focusFirstInvalid();
+      return;
+    }
+    if (!projectId) return;
+    const current = run.start();
     setFormError(null);
+    const kept = () => (draftKey === null ? "" : JSON.stringify(loadOrgDraft(draftKey)));
+    const sent = kept();
     try {
       // An omitted budget is the server's own default (100 USD a month); what was typed is in
       // the reader's currency and goes out in USD, which is what the chart file holds.
       const ceoBudgetUsd = toStoredUsd(budget, currency);
-      const body: OrganizationCreateRequest = {
-        orgId: id,
+      const body: Omit<OrganizationCreateRequest, "orgId"> = {
         mission: mission.trim(),
         ...(name.trim() ? { name: name.trim() } : {}),
         ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
         ...(modelRef !== null ? { model: modelRef } : {}),
         ...(ceoBudgetUsd !== null ? { ceoBudget: ceoBudgetUsd } : {}),
       };
-      const detail = await api.createOrganization(projectId, body);
+      const detail = await ids.create(
+        (made) => api.createOrganization(projectId, { orgId: made, ...body }),
+        current,
+      );
       // The creation made the CEO's Agent, an employee from the start: the Agent list carries
       // every employment mark the shell shows, so it is read again.
       void reloadAgents().catch(() => undefined);
-      // The draft did its job: what it held is now an organization.
-      if (draftKey !== null) clearOrgDraft(draftKey);
-      setRestored(false);
-      toastSuccess(S.company.createdOpeningCeo);
-      onCreated(detail);
+      // The draft did its job: what it held is now an organization. Opened again meanwhile, the
+      // form holds it too, unless something else was typed since: that is another one, and stays.
+      if (!current.left || kept() === sent) {
+        if (draftKey !== null) clearOrgDraft(draftKey);
+        if (!current.left || shownDraftKey.current === draftKey) {
+          setRestored(false);
+          if (current.left) resetForm();
+        }
+      }
+      toast.success(
+        current.left
+          ? S.semanticId.createdAnyway(name.trim() || detail.orgId)
+          : S.company.createdOpeningCeo,
+      );
+      onCreated(detail, current.left);
     } catch (e) {
-      if (e instanceof ApiError && ID_ERROR_CODES.has(e.code)) setIdError(apiErrorText(e));
+      if (current.left) {
+        sayNotCreated(name.trim() || ids.value, e, "an organization could not be created");
+        return;
+      }
+      if (ids.refusesTyped(e)) setIdError(apiErrorText(e));
       else setFormError(failureNode(e, { what: "an organization could not be created" }));
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
   return (
-    <Modal
+    <Dialog
       open={open}
-      title={S.company.createTitle}
-      onClose={busy ? () => undefined : onClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <>
+      onOpenChange={(next) => {
+        if (!next) run.leave(onClose, onClose);
+      }}
+    >
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.company.createTitle}</DialogTitle>
+        </DialogHeader>
+        {/* Seven fields, one of them a textarea: the body scrolls between a fixed header and footer. */}
+        <DialogBody>
+          <FieldGroup className="gap-4">
+            {restored && (
+              <Alert>
+                <InfoIcon />
+                <AlertDescription>{S.company.draftRestored}</AlertDescription>
+              </Alert>
+            )}
+            {projects.length > 1 && (
+              <SelectField
+                label={S.project.switcher}
+                required
+                value={projectId}
+                disabled={busy}
+                items={projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
+                onChange={setProjectId}
+              />
+            )}
+            {/* The name is all the id takes: it is made from it, and stands folded away at the end. */}
+            <TextField
+              label={S.company.displayName}
+              value={name}
+              error={nameError}
+              autoFocus
+              disabled={busy}
+              onChange={(text) => {
+                setName(text);
+                setNameError(undefined);
+              }}
+            />
+            <TextField
+              label={S.company.mission}
+              required
+              rows={3}
+              value={mission}
+              error={missionError}
+              info={S.company.missionHint}
+              placeholder={S.company.missionPlaceholder}
+              disabled={busy}
+              onChange={(text) => {
+                setMission(text);
+                setMissionError(undefined);
+              }}
+            />
+            <ModelField
+              models={models}
+              loadError={modelsError}
+              value={modelRef}
+              onChange={setModelRef}
+              disabled={busy}
+            />
+            <WorkspaceField projectId={projectId} value={workspace} onChange={setWorkspace} />
+            <MoneyPerMonthInput
+              label={S.company.ceoBudget}
+              currency={currency}
+              value={ceoBudget}
+              info={S.company.ceoBudgetHint}
+              optional
+              {...(budgetError !== undefined ? { error: budgetError } : {})}
+              disabled={busy}
+              onChange={(text) => {
+                setCeoBudget(text);
+                setBudgetError(undefined);
+              }}
+            />
+            <SemanticIdDetails
+              projectId={projectId}
+              kind="org"
+              label={S.company.orgId}
+              hint={S.company.orgIdHint}
+              info={S.company.orgIdInfo}
+              value={orgId}
+              made={ids.value}
+              restored={restored && orgId !== ""}
+              source={name.trim() || mission}
+              error={idError}
+              disabled={busy}
+              onChange={(id) => {
+                setOrgId(id);
+                setIdError(undefined);
+              }}
+            />
+            {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
+          </FieldGroup>
+        </DialogBody>
+        <DialogFooter>
           {/* Dropping the draft is a form action, not a dialog verdict: it sits away from
               Cancel / Create so a click on it can never be mistaken for either. */}
           {draftContent && (
             <Button
-              size="sm"
+              variant="ghost"
               onClick={() => setConfirmClear(true)}
               disabled={busy}
-              className="mr-auto"
+              className="sm:mr-auto"
             >
               {S.company.clearDraft}
             </Button>
           )}
-          <Button size="sm" onClick={onClose} disabled={busy}>
+          <Button variant="outline" onClick={() => run.leave(onClose, onClose)}>
             {S.common.cancel}
           </Button>
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => void submit()}>
-            {busy ? S.company.creating : S.common.create}
+          <Button disabled={run.waiting} onClick={() => void submit()}>
+            {run.waiting && <Spinner />}
+            {run.waiting ? S.company.creating : S.common.create}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {restored && (
-          <p className="rounded-md bg-gray-100 px-2.5 py-1.5 text-xs text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-            {S.company.draftRestored}
-          </p>
-        )}
-        {projects.length > 1 && (
-          <Select
-            size="sm"
-            label={S.project.switcher}
-            required
-            value={projectId}
-            disabled={busy}
-            onChange={(e) => setProjectId(e.target.value)}
-          >
-            {projects.map((p) => (
-              <option key={p.projectId} value={p.projectId}>
-                {projectDisplayName(p)}
-              </option>
-            ))}
-          </Select>
-        )}
-        {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the thing is where anyone starts anyway. */}
-        <Input
-          label={S.company.displayName}
-          size="sm"
-          value={name}
-          info={S.company.displayNameHint}
-          autoFocus
-          disabled={busy}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <SemanticIdField
-          projectId={projectId}
-          kind="org"
-          label={S.company.orgId}
-          hint={S.company.orgIdHint}
-          info={S.company.orgIdInfo}
-          value={orgId}
-          source={name.trim() || mission}
-          error={idError}
-          disabled={busy}
-          onChange={(id) => {
-            setOrgId(id);
-            setIdError(undefined);
+        </DialogFooter>
+        <ConfirmDialog
+          open={confirmClear}
+          title={S.company.clearDraft}
+          confirmLabel={S.company.clearDraftConfirmLabel}
+          destructive
+          onClose={() => setConfirmClear(false)}
+          onConfirm={() => {
+            setConfirmClear(false);
+            dropDraft();
           }}
-        />
-        <Textarea
-          label={S.company.mission}
-          required
-          size="sm"
-          rows={3}
-          value={mission}
-          error={missionError}
-          info={S.company.missionHint}
-          placeholder={S.company.missionPlaceholder}
-          disabled={busy}
-          onChange={(e) => {
-            setMission(e.target.value);
-            setMissionError(undefined);
-          }}
-        />
-        <ModelField
-          models={models}
-          loadError={modelsError}
-          value={modelRef}
-          onChange={setModelRef}
-          disabled={busy}
-        />
-        <WorkspaceField projectId={projectId} value={workspace} onChange={setWorkspace} />
-        <MoneyPerMonthInput
-          label={S.company.ceoBudget}
-          currency={currency}
-          value={ceoBudget}
-          info={S.company.ceoBudgetHint}
-          {...(budgetError !== undefined ? { error: budgetError } : {})}
-          disabled={busy}
-          onChange={(text) => {
-            setCeoBudget(text);
-            setBudgetError(undefined);
-          }}
-        />
-        {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-      </div>
-      <ConfirmModal
-        open={confirmClear}
-        title={S.company.clearDraft}
-        confirmLabel={S.company.clearDraftConfirmLabel}
-        cancelLabel={S.common.cancel}
-        onClose={() => setConfirmClear(false)}
-        onConfirm={() => {
-          setConfirmClear(false);
-          dropDraft();
-        }}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.company.clearDraftConfirm}</p>
-      </ConfirmModal>
-    </Modal>
+        >
+          {S.company.clearDraftConfirm}
+        </ConfirmDialog>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -626,39 +913,57 @@ const normalizedOrgDraft = (d: OrgSettingsDraft) => ({
 });
 
 /**
- * What the delete takes along, under its checkbox: the Agents deleted for good and the ones
- * kept with the reason, one line each (a long line truncates and shows whole on hover).
+ * What the delete reaches, as the delete-impact block lists it: one row per Agent, those that go
+ * for good first, then the ones kept with the reason. A long list scrolls inside the dialog.
  */
-function DeletePlanLines({ plan }: { plan: OrgDeletePlan }) {
-  const separator = S.todo.listSeparator;
-  const deleted = plan.toDelete.map(agentDisplayName).join(separator);
-  const kept = plan.kept
-    .map(({ agent, reason }) =>
-      reason.kind === "builtin"
-        ? S.company.deleteOrgKeptBuiltin(agentDisplayName(agent))
-        : reason.kind === "employment_unknown"
-          ? S.company.deleteOrgKeptUnknown(agentDisplayName(agent))
-          : S.company.deleteOrgKeptElsewhere(
-              agentDisplayName(agent),
-              reason.orgNames.join(separator),
-            ),
-    )
-    .join(separator);
+function DeleteImpact({ plan }: { plan: OrgDeletePlan }) {
+  if (plan.toDelete.length === 0 && plan.kept.length === 0) return null;
   return (
-    <>
-      {plan.toDelete.length > 0 && (
-        <span className="block truncate">{S.company.deleteOrgWillDelete(deleted)}</span>
-      )}
-      {plan.kept.length > 0 && (
-        <span className="block truncate">{S.company.deleteOrgWillKeep(kept)}</span>
-      )}
-    </>
+    <ItemGroup flush aria-label={S.company.deleteOrgImpact} className="max-h-48 overflow-y-auto">
+      {plan.toDelete.map((agent) => (
+        <Item key={agent.agentId} size="xs" data-impact="deleted">
+          <ItemMedia variant="icon">
+            <Trash2Icon />
+          </ItemMedia>
+          <ItemContent className="min-w-0 flex-row items-baseline gap-2">
+            <ItemTitle>{agentDisplayName(agent)}</ItemTitle>
+            <span className="truncate text-sm text-muted-foreground">
+              {S.company.deleteOrgGone}
+            </span>
+          </ItemContent>
+        </Item>
+      ))}
+      {plan.kept.map(({ agent, reason }) => (
+        <Item key={agent.agentId} size="xs" data-impact="kept">
+          <ItemMedia variant="icon">
+            <BotIcon />
+          </ItemMedia>
+          <ItemContent className="min-w-0 flex-row items-baseline gap-2">
+            <ItemTitle>{agentDisplayName(agent)}</ItemTitle>
+            <span className="truncate text-sm text-muted-foreground">
+              {reason.kind === "builtin"
+                ? S.company.deleteOrgKeptReason.builtin
+                : reason.kind === "employment_unknown"
+                  ? S.company.deleteOrgKeptReason.unknown
+                  : S.company.deleteOrgKeptReason.elsewhere(
+                      reason.orgNames.join(S.todo.listSeparator),
+                    )}
+            </span>
+          </ItemContent>
+        </Item>
+      ))}
+    </ItemGroup>
   );
 }
 
-export function OrganizationSettingsDialog(props: OrganizationSettingsProps) {
-  // Mounted only while open, so every opening reads the stored settings afresh.
-  return props.open ? <OrganizationSettingsForm {...props} /> : null;
+export function OrganizationSettingsDialog({ open, ...props }: OrganizationSettingsProps) {
+  // Mounted only while open (and through its exit, DialogPresence), so every opening reads the
+  // stored settings afresh.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <OrganizationSettingsForm {...props} {...presence} />}
+    </DialogPresence>
+  );
 }
 
 function OrganizationSettingsForm({
@@ -667,7 +972,9 @@ function OrganizationSettingsForm({
   onClose,
   onChanged,
   onDeleted,
-}: OrganizationSettingsProps) {
+  open,
+  onOpenChangeComplete,
+}: Omit<OrganizationSettingsProps, "open"> & Required<DialogPresenceProps>) {
   /** Stored settings as loaded on open (null until then) — the form's baseline. */
   const [settings, setSettings] = useState<OrganizationSettings | null>(null);
   const [loadError, setLoadError] = useState<ReactNode>(null);
@@ -688,8 +995,18 @@ function OrganizationSettingsForm({
   const deleteListAsked = useRef(0);
   const { models, error: modelsError } = useProjectModels(projectId, true);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  /** The organization always has a name, a mission and a timezone: an emptied one holds Save. */
-  const valid = name.trim() !== "" && mission.trim() !== "" && timezone.trim() !== "";
+  /**
+   * The organization always has a name, a mission and a timezone: an emptied one is said under
+   * its field when Save is pressed (the kit's Forms pattern), then as it changes.
+   */
+  const problems = {
+    name: name.trim() === "" ? S.company.nameRequired : undefined,
+    mission: mission.trim() === "" ? S.company.missionRequired : undefined,
+    timezone: timezone.trim() === "" ? S.company.timezoneRequired : undefined,
+  };
+  const valid = Object.values(problems).every((p) => p === undefined);
+  const [submitted, setSubmitted] = useState(false);
+  const shown: Partial<typeof problems> = submitted ? problems : {};
   const deleteList = deleteRead?.agents ?? null;
   const deletePlan: OrgDeletePlan | null =
     deleteRead === null
@@ -799,9 +1116,9 @@ function OrganizationSettingsForm({
           }),
         );
       } else if (report.deletedAgents.length > 0) {
-        toastSuccess(`${S.company.deletedWithAgents(orgId, report.deletedAgents.length)}${kept}`);
+        toast.success(`${S.company.deletedWithAgents(orgId, report.deletedAgents.length)}${kept}`);
       } else {
-        toastSuccess(`${S.company.deleted(orgId)}${kept}`);
+        toast.success(`${S.company.deleted(orgId)}${kept}`);
       }
       onClose();
       onDeleted?.();
@@ -810,7 +1127,7 @@ function OrganizationSettingsForm({
       // timeout): whether it is still there decides between the refusal and leaving its pages.
       if (await organizationGone()) {
         setConfirmDelete(false);
-        toastSuccess(S.company.deletedAnswerLost(orgId));
+        toast.success(S.company.deletedAnswerLost(orgId));
         onClose();
         onDeleted?.();
       } else {
@@ -853,7 +1170,7 @@ function OrganizationSettingsForm({
     setBusy(true);
     try {
       setSettings(await api.patchOrganization(projectId, orgId, body));
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
       onChanged();
       return true;
     } catch (e) {
@@ -865,7 +1182,12 @@ function OrganizationSettingsForm({
   };
 
   const save = () => {
-    if (settings === null || !form.dirty || !valid) return;
+    if (settings === null || !form.dirty) return;
+    setSubmitted(true);
+    if (!valid) {
+      focusFirstInvalid();
+      return;
+    }
     const body: OrganizationPatchRequest = {};
     if (name.trim() !== settings.name) body.name = name.trim();
     if (mission.trim() !== settings.mission) body.mission = mission.trim();
@@ -888,195 +1210,237 @@ function OrganizationSettingsForm({
 
   const hydrated = settings !== null;
   const paused = settings?.status === "paused";
+  const typeIdHint = S.company.deleteOrgTypeId(orgId);
+  const typeIdField = `${orgId}-delete-type-id`;
+  const agentsBox = `${orgId}-delete-agents`;
+  const sections = S.company.settingsSections;
   return (
-    <Modal
-      open
-      title={S.company.settingsTitle}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!hydrated || busy || !form.dirty || !valid}
-            onClick={save}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
-      <div className="space-y-3">
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{S.company.settingsTitle}</DialogTitle>
+        </DialogHeader>
         {loadError !== null && (
           <ErrorLine message={S.company.settingsLoadFailed} detail={loadError} onRetry={load} />
         )}
-        {/* Status row: the pause / resume is immediate (its own PATCH), not part of Save —
-              stopping an organization is a decision, not a draft. */}
-        <div className="flex items-center justify-between gap-3">
-          <span
-            className={`flex items-center ${ICON_GAP.row} text-xs font-semibold text-gray-600 dark:text-gray-400`}
-          >
-            {S.company.status}
-            <InfoPopover label={S.company.status}>{S.company.pauseInfo}</InfoPopover>
-          </span>
-          <span className="flex items-center gap-2">
-            {settings !== null && <OrgStatusPill org={settings} />}
-            <Button
-              size="sm"
-              disabled={!hydrated || busy}
-              onClick={() => void patch({ status: paused ? "active" : "paused" })}
-            >
-              {paused ? S.company.resume : S.company.pause}
-            </Button>
-          </span>
-        </div>
-        <Input
-          label={S.company.displayName}
-          size="sm"
-          required
-          value={name}
-          disabled={!hydrated || busy}
-          onChange={(e) => form.patch({ name: e.target.value })}
-        />
-        <Textarea
-          label={S.company.mission}
-          size="sm"
-          rows={3}
-          required
-          value={mission}
-          disabled={!hydrated || busy}
-          info={S.company.missionHint}
-          onChange={(e) => form.patch({ mission: e.target.value })}
-        />
-        <ModelField
-          models={models}
-          loadError={modelsError}
-          value={modelRef}
-          onChange={(next) => form.patch({ modelRef: next })}
-          disabled={!hydrated || busy}
-        />
-        <WorkspaceField
-          projectId={projectId}
-          value={workspace}
-          onChange={(next) => form.patch({ workspace: next })}
-        />
-        <Input
-          label={S.company.timezone}
-          size="sm"
-          required
-          value={timezone}
-          disabled={!hydrated || busy}
-          hint={S.company.timezoneHint}
-          info={S.company.timezoneInfo}
-          className="font-mono"
-          onChange={(e) => form.patch({ timezone: e.target.value })}
-        />
-        <div>
-          <InfoFieldLabel label={S.company.language} info={S.company.languageInfo} />
-          <Select
-            size="sm"
-            aria-label={S.company.language}
-            value={language}
-            disabled={!hydrated || busy}
-            onChange={(e) => form.patch({ language: e.target.value as OrgLanguage })}
-          >
-            {ORG_LANGUAGES.map((l) => (
-              <option key={l} value={l}>
-                {S.company.languages[l]}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <InfoFieldLabel label={S.company.approvalMode} info={S.company.approvalModeInfo} />
-          <Select
-            size="sm"
-            aria-label={S.company.approvalMode}
-            value={approvalMode}
-            disabled={!hydrated || busy}
-            onChange={(e) => form.patch({ approvalMode: e.target.value as OrgApprovalMode })}
-          >
-            {APPROVAL_MODES.map((m) => (
-              <option key={m} value={m}>
-                {S.company.approvalModes[m] ?? m}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {/* Deleting is its own decision, below everything Save writes: immediate, confirmed by
-              typing the id, and refused by the server for anyone but the Project's owner. */}
-        <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-gray-800">
-          <span
-            className={`flex min-w-0 items-center ${ICON_GAP.row} text-xs font-semibold text-gray-600 dark:text-gray-400`}
-          >
-            {S.company.deleteOrg}
-            <InfoPopover label={S.company.deleteOrg}>{S.company.deleteOrgDesc}</InfoPopover>
-          </span>
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={!hydrated || busy}
-            onClick={openDeleteConfirm}
-          >
-            {S.common.delete}
+        {/* Three sections of fields: they scroll between a fixed header and footer, so Save and
+            the close button stay on screen. */}
+        <DialogBody>
+          <FieldGroup>
+            <FieldSet>
+              <FieldLegend>{sections.profile}</FieldLegend>
+              <FieldGroup>
+                <TextField
+                  label={S.company.displayName}
+                  required
+                  value={name}
+                  error={shown.name}
+                  disabled={!hydrated || busy}
+                  onChange={(text) => form.patch({ name: text })}
+                />
+                <TextField
+                  label={S.company.mission}
+                  required
+                  rows={3}
+                  value={mission}
+                  error={shown.mission}
+                  disabled={!hydrated || busy}
+                  description={S.company.missionHint}
+                  onChange={(text) => form.patch({ mission: text })}
+                />
+              </FieldGroup>
+            </FieldSet>
+            <FieldSeparator />
+            <FieldSet>
+              <FieldLegend>{sections.runs}</FieldLegend>
+              <FieldGroup>
+                <ModelField
+                  models={models}
+                  loadError={modelsError}
+                  value={modelRef}
+                  onChange={(next) => form.patch({ modelRef: next })}
+                  disabled={!hydrated || busy}
+                />
+                <WorkspaceField
+                  projectId={projectId}
+                  value={workspace}
+                  onChange={(next) => form.patch({ workspace: next })}
+                />
+                <SelectField
+                  label={S.company.approvalMode}
+                  info={S.company.approvalModeInfo}
+                  value={approvalMode}
+                  disabled={!hydrated || busy}
+                  items={APPROVAL_MODES.map((m) => ({
+                    value: m,
+                    label: S.company.approvalModes[m] ?? m,
+                  }))}
+                  onChange={(next) => form.patch({ approvalMode: next })}
+                />
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField
+                    label={S.company.timezone}
+                    required
+                    mono
+                    value={timezone}
+                    error={shown.timezone}
+                    disabled={!hydrated || busy}
+                    description={S.company.timezoneHint}
+                    info={S.company.timezoneInfo}
+                    onChange={(text) => form.patch({ timezone: text })}
+                  />
+                  <SelectField
+                    label={S.company.language}
+                    info={S.company.languageInfo}
+                    value={language}
+                    disabled={!hydrated || busy}
+                    items={ORG_LANGUAGES.map((l) => ({ value: l, label: S.company.languages[l] }))}
+                    onChange={(next) => form.patch({ language: next })}
+                  />
+                </div>
+              </FieldGroup>
+            </FieldSet>
+            <FieldSeparator />
+            {/* Pausing and deleting are decisions, not drafts: each acts at once (deleting after
+              its confirmation), apart from everything Save writes. */}
+            <FieldSet>
+              <FieldLegend>{sections.lifecycle}</FieldLegend>
+              <FieldGroup>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle className="flex flex-wrap items-center gap-2">
+                      {S.company.status}
+                      {settings !== null && <OrgStatusPill org={settings} />}
+                    </FieldTitle>
+                    <FieldDescription>{S.company.pauseInfo}</FieldDescription>
+                  </FieldContent>
+                  <Button
+                    variant="outline"
+                    disabled={!hydrated || busy}
+                    onClick={() => void patch({ status: paused ? "active" : "paused" })}
+                  >
+                    {paused ? S.company.resume : S.company.pause}
+                  </Button>
+                </Field>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>{S.company.deleteOrg}</FieldTitle>
+                    <FieldDescription>{S.company.deleteOrgDesc}</FieldDescription>
+                  </FieldContent>
+                  <Button
+                    variant="destructive"
+                    disabled={!hydrated || busy}
+                    onClick={openDeleteConfirm}
+                  >
+                    {S.common.delete}
+                  </Button>
+                </Field>
+              </FieldGroup>
+            </FieldSet>
+          </FieldGroup>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" onClick={requestClose} disabled={busy}>
+            {S.common.cancel}
           </Button>
-        </div>
-      </div>
-      <ConfirmModal
-        open={confirmDelete}
-        title={S.company.deleteOrg}
-        busy={busy}
-        // Nothing is armed until the Agents it names have arrived; after a failed read the box
-        // is off, and the organization alone can go.
-        confirmDisabled={
-          typedId.trim() !== orgId || (deleteList === null && deleteListFailure === null)
-        }
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        widthClass="sm:max-w-md"
-        // The delete is permanent for the Agents: once it runs, it is seen through.
-        onClose={() => (busy ? undefined : setConfirmDelete(false))}
-        onConfirm={() => void doDelete()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.company.deleteOrgConfirm}</p>
-        <Checkbox
-          size="sm"
-          className="mt-3 w-full"
-          checked={agentsGo}
-          disabled={busy || deletePlan === null}
-          onChange={setDeleteAgents}
-          label={S.company.deleteOrgAgents(deletePlan === null ? null : deletePlan.toDelete.length)}
-          hint={agentsGo ? <DeletePlanLines plan={deletePlan} /> : undefined}
-        />
-        {agentsGo && deletePlan !== null && deletePlan.unreadable.length > 0 && (
-          <p className={`mt-1.5 text-xs ${toneInk.attention}`}>
-            {S.company.deleteOrgChartUnreadable(
-              deletePlan.unreadable.map((c) => c.orgName).join(S.todo.listSeparator),
-            )}
-          </p>
-        )}
-        {deleteListFailure !== null ? (
-          <ErrorLine className="mt-2" message={deleteListFailure} onRetry={readDeleteList} />
-        ) : (
-          deletePlan === null && (
-            <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{S.common.loading}</p>
-          )
-        )}
-        <Input
-          size="sm"
-          className="mt-3 font-mono"
-          aria-label={S.company.deleteOrgTypeId(orgId)}
-          placeholder={orgId}
-          value={typedId}
-          disabled={busy}
-          hint={S.company.deleteOrgTypeId(orgId)}
-          onChange={(e) => setTypedId(e.target.value)}
-        />
-      </ConfirmModal>
-    </Modal>
+          {/* Waits for a change, never for the form to be right: pressing it checks it. */}
+          <Button disabled={!hydrated || busy || !form.dirty} onClick={save}>
+            {S.common.save}
+          </Button>
+        </DialogFooter>
+        {/* The delete-impact block: what goes, what stays, and the id typed to mean it. */}
+        <AlertDialog
+          open={confirmDelete}
+          onOpenChange={(next) => {
+            // The delete is permanent for the Agents: once it runs, it is seen through.
+            if (!next && !busy) setConfirmDelete(false);
+          }}
+        >
+          <AlertDialogContent className="sm:max-w-lg">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {S.company.deleteOrgTitle(settings?.name ?? orgId)}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{S.company.deleteOrgConfirm}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <FieldGroup className="gap-4">
+              <Field
+                orientation="horizontal"
+                data-disabled={busy || deletePlan === null || undefined}
+              >
+                <Checkbox
+                  id={agentsBox}
+                  checked={agentsGo}
+                  disabled={busy || deletePlan === null}
+                  onCheckedChange={(checked) => setDeleteAgents(checked)}
+                />
+                <FieldLabel htmlFor={agentsBox} className="font-normal">
+                  {S.company.deleteOrgAgents(
+                    deletePlan === null ? null : deletePlan.toDelete.length,
+                  )}
+                </FieldLabel>
+              </Field>
+              {agentsGo && deletePlan !== null && <DeleteImpact plan={deletePlan} />}
+              {agentsGo && deletePlan !== null && deletePlan.unreadable.length > 0 && (
+                <Alert>
+                  <TriangleAlertIcon />
+                  <AlertDescription>
+                    {S.company.deleteOrgChartUnreadable(
+                      deletePlan.unreadable.map((c) => c.orgName).join(S.todo.listSeparator),
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
+              {deleteListFailure !== null ? (
+                <ErrorLine message={deleteListFailure} onRetry={readDeleteList} />
+              ) : (
+                deletePlan === null && (
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Spinner />
+                    {S.common.loading}
+                  </p>
+                )
+              )}
+              <Field>
+                <FieldLabel htmlFor={typeIdField}>{typeIdHint}</FieldLabel>
+                <Input
+                  id={typeIdField}
+                  autoFocus
+                  className="font-mono"
+                  placeholder={orgId}
+                  value={typedId}
+                  disabled={busy}
+                  autoComplete="off"
+                  onChange={(e) => setTypedId(e.target.value)}
+                />
+              </Field>
+            </FieldGroup>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+              <ConfirmAction
+                variant="destructive"
+                // Nothing is armed until the Agents it names have arrived; after a failed read
+                // the box is off, and the organization alone can go.
+                disabled={
+                  busy ||
+                  typedId.trim() !== orgId ||
+                  (deleteList === null && deleteListFailure === null)
+                }
+                onConfirm={() => void doDelete()}
+              >
+                {busy && <Spinner />}
+                {S.company.deleteOrg}
+              </ConfirmAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </DialogContent>
+    </Dialog>
   );
 }

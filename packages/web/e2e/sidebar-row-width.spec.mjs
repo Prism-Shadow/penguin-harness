@@ -5,18 +5,16 @@
  * implicit column is `auto`. With the body's minimum width left automatic, that column grew to
  * the widest row's min-content width, where a truncating title counts at its full text width:
  * one long title pushed every row of its group past the sidebar's edge, so the title never
- * truncated and the edge cut off each row's time (「4 小」) and the hovered row's actions.
+ * truncated and the edge cut off each row's mark and the hovered row's actions.
  *
  * Seeded: the temporary workspace holding a long mixed CJK/Latin title beside a short one, and a
  * real Workspace holding a long title and a long-titled CLI-opened Session the user kept (it
- * wears its source glyph among the marks), plus an archived one the sidebar never lists. The
- * browser clock runs 23 hours ahead, so every row's time reads 「23 小时前」, the widest relative
- * form.
+ * wears its source glyph as its mark), plus an archived one the sidebar never lists.
  *
  * - In each theme, at the narrowest pinned sidebar (below the `lg` breakpoint), in each
  *   grouping (Workspace, Agent, time) with the long row hovered: every row sits inside the
  *   list's content box, the list does not overflow sideways, the long titles truncate, and each
- *   row's time and hover actions stay inside its trailing slot.
+ *   row's mark and its "more" button stay inside the row.
  * - The same holds in the drawer on a 320 px phone.
  */
 import { test, expect, request } from "@playwright/test";
@@ -89,16 +87,15 @@ test.beforeAll(async () => {
   await ctx.dispose();
 });
 
-/** Opens the conversation list with the theme and grouping stored, the clock 23 hours ahead. */
+/** Opens the conversation list with the theme and grouping stored. */
 async function openList(page, { theme, grouping, drawer = false }) {
   await login(page.request, U, P);
   // The language and the theme are the account's (account-prefs.mjs); the grouping is this
   // browser's own.
   await setAccountPrefs(page.request, { lang: "zh", themeId: theme });
   await page.addInitScript((g) => localStorage.setItem("penguin.sidebarGroupMode", g), grouping);
-  await page.clock.setFixedTime(new Date(Date.now() + 23 * 3600_000));
   await page.goto(`${BASE}/chat`);
-  if (drawer) await page.getByRole("button", { name: /^Session/ }).click();
+  if (drawer) await page.getByRole("button", { name: /^对话/ }).click();
   // Below md the pinned column is still in the document, hidden; the drawer holds the list.
   const rows = page.locator('[data-testid="session-row"]').filter({ visible: true });
   await expect(rows.filter({ hasText: REPORTED })).toBeVisible();
@@ -111,8 +108,8 @@ async function openList(page, { theme, grouping, drawer = false }) {
 
 /**
  * Every rendered row against the list that scrolls it, in client pixels, and what is out of
- * place: the row past the list's content box, the slot past the row, the time or the hover
- * actions past the slot, a long title drawn whole rather than truncated.
+ * place: the row past the list's content box, the mark or the "more" button past the row, a long
+ * title drawn whole rather than truncated.
  */
 const misplacedRows = (page, longTitles) =>
   page.evaluate((longTitles) => {
@@ -139,24 +136,23 @@ const misplacedRows = (page, longTitles) =>
         right: box.left + list.clientLeft + list.clientWidth - parseFloat(style.paddingRight),
       };
       const row = button.parentElement.getBoundingClientRect();
-      const slotEl = button.parentElement.querySelector("[data-session-details]");
-
-      const slot = slotEl.getBoundingClientRect();
-      const titleEl = button.querySelector(".truncate");
+      const titleEl = button.querySelector('[data-row-part="title"]');
       const title = titleEl.textContent;
       const problems = [];
-      // The clock runs 23 hours ahead, so the slot is checked against the widest relative time.
-      if (slotEl.textContent !== "23 小时前") problems.push(`time reads "${slotEl.textContent}"`);
       if (list.scrollWidth > list.clientWidth)
         problems.push(`list overflows sideways (${list.scrollWidth} > ${list.clientWidth})`);
       if (!inside(row, content))
         problems.push(
           `row ${row.left.toFixed(1)}..${row.right.toFixed(1)} outside ${content.left.toFixed(1)}..${content.right.toFixed(1)}`,
         );
-      if (!inside(slot, row)) problems.push("details outside the row");
-      for (const detail of slotEl.children) {
-        if (!inside(detail.getBoundingClientRect(), slot))
-          problems.push("detail outside the trailing area");
+      // The mark (when the row has one) and the "more" button, where they are drawn.
+      const parts = [
+        button.querySelector('[data-row-part="glyph"]'),
+        button.parentElement.querySelector('[data-sidebar="menu-action"]'),
+      ].filter((el) => el !== null && el.getClientRects().length > 0);
+      for (const part of parts) {
+        if (!inside(part.getBoundingClientRect(), row))
+          problems.push("a trailing part outside the row");
       }
       if (longTitles.includes(title) && titleEl.scrollWidth <= titleEl.clientWidth)
         problems.push("long title not truncated");
@@ -188,50 +184,37 @@ test("in the phone's drawer, every row stays inside the list", async ({ page }) 
   expect(report).toEqual([]);
 });
 
-test("a workspace reveals its actions and a Session reveals its details on pointer or keyboard focus", async ({
+test("a folder and a conversation reveal their more button on pointer or keyboard focus, and nothing moves", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openList(page, { theme: "modern", grouping: "workspace" });
   const opener = page.locator('[data-testid="session-row"]').filter({ hasText: LONG }).first();
   const row = opener.locator("..");
-  const details = row.locator("[data-session-details]");
-  const actions = page
-    .locator("[data-workspace-actions]")
-    .filter({ has: page.locator('[aria-haspopup="menu"]') })
-    .first();
-  const header = actions.locator("../..");
+  const more = row.locator('[data-sidebar="menu-action"]');
+  const folder = page.locator("[data-session-group-head]").first();
+  const folderMore = folder.locator('[data-sidebar="menu-action"]');
+  // Shown and hidden by opacity, so the row keeps its layout either way.
+  const shown = (locator) => expect(locator).toHaveCSS("opacity", "1");
+  const hidden = (locator) => expect(locator).toHaveCSS("opacity", "0");
   await page.mouse.move(1200, 850);
-  const avatar = row.locator("[data-session-avatar]");
-  const time = details.locator("[data-session-time]");
-  const rowActions = details.locator("[data-session-actions]");
-  await expect(avatar).toBeHidden();
-  await expect(rowActions).toBeHidden();
-  await expect(time).toBeVisible();
-  await expect(actions).toBeHidden();
-  const title = opener.locator(".truncate");
+  await hidden(more);
+  await hidden(folderMore);
+  const title = opener.locator('[data-row-part="title"]');
   const initialTitle = await title.boundingBox();
   const initialRow = await row.boundingBox();
   await opener.hover();
-  await expect(avatar).toBeVisible();
-  await expect(time).toBeHidden();
-  await expect(rowActions).toBeVisible();
+  await shown(more);
   expect(await title.boundingBox()).toEqual(initialTitle);
   expect((await row.boundingBox()).height).toBe(initialRow.height);
-  await header.hover();
-  await expect(actions).toBeVisible();
+  await folder.hover();
+  await shown(folderMore);
   await page.mouse.move(1200, 850);
   await opener.focus();
-  await expect(avatar).toBeVisible();
-  await expect(time).toBeHidden();
-  await expect(rowActions).toBeVisible();
+  await shown(more);
   await page.keyboard.press("Tab");
-  await expect(details.locator("button").first()).toBeFocused();
-  const more = details.locator('button[aria-haspopup="menu"]');
-  await more.focus();
+  await expect(more).toBeFocused();
   await more.press("Enter");
-  await expect(page.getByRole("button", { name: "删除对话", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "删除", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await header.locator("button").first().focus();
-  await expect(actions).toBeVisible();
 });

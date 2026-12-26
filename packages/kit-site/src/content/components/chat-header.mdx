@@ -1,0 +1,99 @@
+---
+title: Chat Header
+description: "The bar above a conversation: its title on one side, its actions on the other."
+descriptionZh: "对话上方的栏：一侧是标题，另一侧是操作。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="chat-header-demo" frame="strip"
+  previewClassName="h-auto"
+/>
+
+Put a back button or an avatar first if you need one. A long title truncates so the actions stay on screen; hover the title to see all of it.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderDescription,
+  ChatHeaderTitle,
+  Button,
+} from "@prismshadow/penguin-kit"
+import { EllipsisIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<ChatHeader>
+  <ChatHeaderContent>
+    <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
+    <ChatHeaderDescription>Claude Sonnet 5.5</ChatHeaderDescription>
+  </ChatHeaderContent>
+  <ChatHeaderActions>
+    <Button variant="ghost" size="icon-sm" aria-label="More">
+      <EllipsisIcon />
+    </Button>
+  </ChatHeaderActions>
+</ChatHeader>
+```
+
+## Composition
+
+```text
+ChatHeader
+├── (Button, Avatar)
+├── ChatHeaderContent
+│   ├── ChatHeaderTitle
+│   └── ChatHeaderDescription
+├── ChatHeaderFind
+└── ChatHeaderActions
+    └── ChatHeaderStats
+        └── (IconText)
+```
+
+## Figures
+
+`ChatHeaderStats` is one button for the conversation's figures, to open their details in a popover. In a header narrower than 36rem it becomes one icon. Each figure is an [Icon Text](/docs/components/icon-text) with a `label`.
+
+<ComponentPreview name="chat-header-stats" />
+
+## Find Bar
+
+Put `ChatHeaderFind` between the title and the actions, and an open [Find Bar](/docs/components/find-bar) in it. While `data-find-open` is on the `ChatHeader` it stands under the title in a narrow header, in the title's place from 48rem, and beside the title from 56rem.
+
+## API Reference
+
+### ChatHeader
+
+A `header` with a border below. Add `sticky top-0 z-10` to keep it in view.
+
+Its height is `--pane-header-height` whatever it holds: 48px at the stock spacing. A right [Dock](/docs/components/dock)’s header and `DockSubBar` read the same variable, so the bars of panes side by side end on one line. Size a bar of your own with `h-(--pane-header-height)`.
+
+### ChatHeaderTitle
+
+An `h2` on one line.
+
+### ChatHeaderContent, ChatHeaderDescription, ChatHeaderActions
+
+`ChatHeaderContent` stacks the title and description. `ChatHeaderDescription` is the line under the title. `ChatHeaderActions` holds the buttons at the end.
+
+### ChatHeaderStats
+
+A ghost `Button` with the button's props.
+
+| Prop    | Type              | Default        | Description                                                |
+| ------- | ----------------- | -------------- | ---------------------------------------------------------- |
+| `label` | `string`          | -              | What the button opens, such as "Session details".          |
+| `icon`  | `React.ReactNode` | `<InfoIcon />` | Stands for the figures in a narrow header.                 |
+
+### ChatHeaderFind
+
+The place of an open find bar. It takes no room while `data-find-open` is off.

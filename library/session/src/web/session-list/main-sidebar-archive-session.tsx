@@ -1,187 +1,76 @@
+import { useCallback, useRef } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import {
-  api,
-  failureNode,
-  forgetSession,
-  removeFromSessionOrder,
-  saveSessionOrder,
-  showDeletionLeftovers,
-  toastApiError,
-  usePageWorkspace,
-} from "@prismshadow/penguin-web/internal";
+import { removeFromSessionOrder, usePageWorkspace } from "@prismshadow/penguin-web/internal";
 
-import { removePinnedSession, savePinnedSessions } from "./pinned-sessions";
-
-import {
-  DRAFT_SESSION_ID,
-  clearDraft,
-  sessionDraftKey,
-  removeDraftSession,
-  prepareNewChatDraft,
-  hasUnsentDraft,
-} from "../chat";
+import { DRAFT_SESSION_ID, removeDraftSession } from "../chat";
 import { docksOnScreen, openPanel, dockWorkspace } from "../dock";
+import { useConversationActs } from "./conversation-acts";
+import { afterLeaving, rowElement } from "./leaving-row";
 import type { useMainSidebarFetchScope } from "./main-sidebar-fetch-scope";
+import { startNewChat } from "./start-new-chat";
 
 /** Consecutive live main statements 116..122, called once in original hook order. */
-
 export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSidebarFetchScope>) {
   const pages = usePageWorkspace();
   const {
     navigate,
     user,
     setCurrentAgentId,
-    remove,
-    replace,
     activeSessionId,
-    byAgent,
     currentProjectId,
-    groupMode,
-    pinnedSessions,
-    setPinnedSessions,
-    sessionOrder,
     setSessionOrder,
-    deletingSession,
-    setDeletingSession,
-    setDeletingBusy,
     deletingDraft,
     setDeletingDraft,
-    renamingSession,
-    setRenamingSession,
-    setRenameBusy,
-    setRenameError,
     onNavigate,
+    mineRef,
   } = scope;
 
+  /** What a row on its way out leaves the focus to, run once the question it was asked in is gone. */
+  const leftRef = useRef<() => void>(() => undefined);
+  const settleFocus = useCallback(() => {
+    const settle = leftRef.current;
+    leftRef.current = () => undefined;
+    // The dialog hands the focus back as it leaves the page.
+    requestAnimationFrame(settle);
+  }, []);
+
+  const { run: conversationRun, dialogs: conversationDialogs } = useConversationActs(onNavigate);
   /**
-   * Archive: persists immediately and moves the row out of the list in place (fails silently;
-   * the next list refresh self-corrects). Archiving the conversation on screen leaves it for a
-   * new chat, as the New chat button does — it is filed away, not something to read on; only
-   * its URL, opened again later, shows the archived stub.
+   * The acts of a row here. A row that leaves by one of them leaves at once, also while the list
+   * holds still under the hand, and a deleted one is dropped from the order in hand.
    */
-  const archiveSession = async (s: SessionInfo) => {
-    try {
-      const res = await api.patchSession(s.sessionId, { archived: true });
-      // Leave first, so the page never paints the stub for the row it is about to drop.
-      if (activeSessionId === s.sessionId) newChat();
-      replace(res.session);
-    } catch {
-      /* Ignore: non-critical operation */
-    }
-  };
-
-  const confirmRename = async (title: string) => {
-    if (!renamingSession) return;
-    setRenameBusy(true);
-    setRenameError(null);
-    try {
-      const res = await api.patchSession(renamingSession.sessionId, { title });
-      replace(res.session);
-      setRenamingSession(null);
-    } catch (e) {
-      setRenameError(failureNode(e, { what: "a conversation could not be renamed" }));
-    } finally {
-      setRenameBusy(false);
-    }
-  };
-
-  const confirmDeleteSession = async () => {
-    if (!deletingSession) return;
-    setDeletingBusy(true);
-    const target = deletingSession;
-    try {
-      const answer = await api.deleteSession(target.sessionId);
-      // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
-      // chat page from re-fetching the Session it is still routed at during the frames before
-      // the navigate() below lands. Ordering the two is deliberately NOT the mechanism: the
-      // list lives in a zustand store whose updates are not subject to React's transition
-      // lanes, so scheduling tricks here cannot be relied on to sequence them.
-      remove(target.sessionId);
-      // The session is gone, so clear its input draft too (no orphaned keys left in localStorage; keys are scoped per user, #68).
-      if (user) clearDraft(sessionDraftKey(user.userId, target.sessionId));
-      // Prune its pin and manual-order entry as well (both helpers return the same
-      // reference when the id wasn't present — the write is skipped then).
-      const prunedPins = removePinnedSession(pinnedSessions, target.sessionId);
-      if (prunedPins !== pinnedSessions) {
-        setPinnedSessions(prunedPins);
-        savePinnedSessions(currentProjectId, prunedPins);
-      }
-      forgetSession(currentProjectId, target.sessionId);
-      const prunedOrder = removeFromSessionOrder(sessionOrder, target.sessionId);
-      if (prunedOrder !== sessionOrder) {
-        setSessionOrder(prunedOrder);
-        saveSessionOrder(currentProjectId, groupMode, prunedOrder);
-      }
-      setDeletingSession(null);
-      // Deleted, and what it left on disk (if anything) is named for a person to remove.
-      showDeletionLeftovers("session", answer);
-      // The deleted session was the one open: jump to this Agent's next conversation, otherwise
-      // fall back to the chat home page. Only a conversation of this list is auto-opened —
-      // never an archived one (filed away — landing there would look like the chat vanished
-      // into thin air), the rule latestConversation follows.
-      if (activeSessionId === target.sessionId) {
-        const rest = (byAgent.get(target.agentId) ?? []).filter(
-          (s) => s.sessionId !== target.sessionId,
-        );
-        navigate(rest[0] ? `/chat/${rest[0].sessionId}` : "/chat");
-      }
-    } catch (e) {
-      toastApiError(e);
-    } finally {
-      setDeletingBusy(false);
-    }
-  };
+  const rowActs = useCallback(
+    (s: SessionInfo) =>
+      conversationRun(s, {
+        onStart: () => {
+          mineRef.current.add(s.sessionId);
+          leftRef.current = afterLeaving(rowElement("session", s.sessionId)?.closest("li"));
+        },
+        onRefused: () => {
+          mineRef.current.delete(s.sessionId);
+          leftRef.current = () => undefined;
+        },
+        onChanged: (row) => {
+          if (row === null) setSessionOrder((order) => removeFromSessionOrder(order, s.sessionId));
+          else if (row.archived) settleFocus();
+        },
+        onClosed: settleFocus,
+      }),
+    [conversationRun, setSessionOrder, mineRef, settleFocus],
+  );
 
   const go = (to: string) => {
-    navigate(to);
+    const result = navigate(to);
     onNavigate?.();
+    return result;
   };
 
-  /**
-   * New chat: enters draft state (/chat/new) without creating a Session — Model / Workspace /
-   * approval mode are all chosen on the draft input card, and the Session is only actually
-   * created when the first message is sent. Route state carries only what the clicked entry
-   * is about: the agent-mode group header's "+" names that group's Agent, the workspace-mode
-   * group header's "+" names that group's Workspace path ("" = a temporary workspace), and the
-   * pinned "New chat" and the header's create button name nothing. Every field left unnamed
-   * starts on the Project's new-chat defaults, then the built-in fallback (new-chat.ts).
-   */
-  const newChat = ({
-    agentId,
-    workspace,
-    machineId,
-    browseFiles,
-  }: { agentId?: string; workspace?: string; machineId?: string; browseFiles?: boolean } = {}) => {
-    if (
-      agentId === undefined &&
-      workspace === undefined &&
-      !browseFiles &&
-      user &&
-      currentProjectId &&
-      hasUnsentDraft(user.userId, currentProjectId) &&
-      pages?.resumeDraft()
-    ) {
-      onNavigate?.();
-      return;
-    }
-    // Typed-but-unsent text in the ACTIVE new-chat draft becomes a parked draft
-    // conversation first (a row in the list below, sendable anytime — draft-sessions.ts),
-    // so this click always lands on an empty composer and never silently shelves content;
-    // the selections a text-less earlier visit left behind are released with it.
-    if (user && currentProjectId) prepareNewChatDraft(user.userId, currentProjectId);
-    if (agentId) setCurrentAgentId(agentId);
-    const state = {
-      ...(agentId ? { agentId } : {}),
-      // The machine travels WITH the path, always — including its absence. A path names a
-      // different directory on every machine, so handing the composer one without the other
-      // is handing it a directory it cannot find.
-      ...(workspace !== undefined ? { workspace, machineId } : {}),
-      // The chat page opens the dock's Files panel on arrival (a group's "Browse files").
-      ...(browseFiles === true ? { browseFiles } : {}),
-    };
-    navigate(`/chat/${DRAFT_SESSION_ID}`, Object.keys(state).length > 0 ? { state } : undefined);
-    onNavigate?.();
-  };
+  /** New chat, from any of the list's buttons (start-new-chat.ts). */
+  const newChat = (options?: Parameters<typeof startNewChat>[1]) =>
+    startNewChat(
+      { navigate, user, projectId: currentProjectId, setCurrentAgentId, pages, onNavigate },
+      options,
+    );
 
   /**
    * A Workspace group's "Browse files": the dock's Files panel on that directory. A page already
@@ -203,6 +92,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   /** Confirmed parked-draft deletion: drops the entry; a deleted draft that is open falls back to the plain new-chat page. */
   const confirmDeleteDraft = () => {
     if (!deletingDraft) return;
+    leftRef.current = afterLeaving(rowElement("draft", deletingDraft.id)?.closest("li"));
     if (user && currentProjectId) {
       removeDraftSession(user.userId, currentProjectId, deletingDraft.id);
     }
@@ -211,9 +101,10 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   };
   return {
     ...scope,
-    archiveSession,
-    confirmRename,
-    confirmDeleteSession,
+    rowActs,
+    conversationDialogs,
+    leftRef,
+    settleFocus,
     go,
     newChat,
     browseFiles,

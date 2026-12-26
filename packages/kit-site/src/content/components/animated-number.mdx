@@ -1,0 +1,48 @@
+---
+title: Animated Number
+description: A number that counts to its new value when it changes.
+descriptionZh: "数值变化时逐步滚动到新值的数字。"
+base: base
+component: true
+---
+
+<ComponentPreview name="animated-number-demo" />
+
+Use it for a figure that changes while people watch, such as a session’s cost or token count. The first value appears at once; later changes count to the new value.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { AnimatedNumber } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AnimatedNumber value={48210} />
+```
+
+## Format
+
+Pass `Intl.NumberFormat` options to `format`. For anything else, pass a `formatter` function.
+
+<ComponentPreview name="animated-number-format" />
+
+## Accessibility
+
+Digits keep a fixed width, so the number doesn’t jitter as it counts. With reduced motion on, every change is instant. Screen readers hear only the final value.
+
+## API Reference
+
+### AnimatedNumber
+
+| Prop        | Type                          | Default          | Description                                                  |
+| ----------- | ----------------------------- | ---------------- | ------------------------------------------------------------ |
+| `value`     | `number`                      | -                | Rolls from the old value to the new one when it changes.     |
+| `spring`    | `SpringPreset`                | `spring.effects.default` | The spring it counts on. See [Motion](/design/motion).              |
+| `format`    | `Intl.NumberFormatOptions`    | -                | `Intl.NumberFormat` options, such as currency or compact notation. |
+| `locales`   | `Intl.LocalesArgument`        | the `KitProvider` locale | The locale to format in.                                     |
+| `formatter` | `(value: number) => string`   | -                | Formats each value it shows. Overrides `format`.             |
+| `className` | `string`                      | -                | Additional classes to apply to the number.                   |

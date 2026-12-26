@@ -1,19 +1,20 @@
 /**
- * A tool call card's preview helpers (features/chat/tool-call-card.tsx). All of them tolerate
+ * What a tool call's row says about it (tool-call-card.tsx): labels, which may be cut. What a
+ * person approves is never one of these (approval-request.test.ts). All of them tolerate
  * incomplete mid-stream JSON.
  *
- * - The approval row shows the real arguments: `$ <cmd>` for exec_command (its `command` alias
- *   too, `cmd` winning), the shortened path for file tools and old image tools, and the raw
- *   single line otherwise; a description argument never replaces the command.
  * - A path is shortened to at most one parent directory plus the file name.
  * - The header subtitle shows the model's description for command and subagent tools and the
  *   file path for file tools, on one line, holding a still-streaming field back until it
  *   closes (#137) and showing whatever is there once the arguments settle.
  * - A file path the subtitle shortened keeps its whole form for the hover hint; a description,
  *   or a path short enough to show whole, has none.
- * - A pending file-tool approval decodes the rewrite, the content or the read window.
  * - A call launched with the background flag is marked; one moved to the background later is
  *   marked from the note its output carries.
+ * - The row says what the call acts on after its name: a file tool's whole path (the row cuts
+ *   it), a command's description (else the command), a URL or a query, and for an unknown tool
+ *   its first string argument.
+ * - Of an argument sent twice the row names the one the tool gets.
  * - "Move to background" is offered only while exec_command or run_subagent executes on a
  *   main-session card past the delay, and never for a call already in the background.
  */
@@ -22,60 +23,15 @@ import {
   toolHeaderDetails,
   isBackgroundCall,
   isDetachedCall,
-  pendingFilePayload,
-  previewArguments,
   shortenPath,
   showsBackgroundAction,
+  toolRowDetails,
 } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
 
 const headerSubtitle = (...args: Parameters<typeof toolHeaderDetails>) =>
   toolHeaderDetails(...args).subtitle;
 const headerSubtitlePath = (...args: Parameters<typeof toolHeaderDetails>) =>
   toolHeaderDetails(...args).subtitleFull;
-
-describe("previewArguments", () => {
-  it("renders exec_command as $ <cmd>", () => {
-    expect(previewArguments("exec_command", '{"cmd":"ls -la"}')).toBe("$ ls -la");
-    // Mid-stream (incomplete JSON) still extracts the cmd prefix.
-    expect(previewArguments("exec_command", '{"cmd":"echo h')).toBe("$ echo h");
-  });
-
-  it("previews exec_command's shell text under the `command` alias core also runs", () => {
-    expect(previewArguments("exec_command", '{"command":"ls -la"}')).toBe("$ ls -la");
-    // `cmd` is what runs when both are present, so it is what the approval row shows.
-    expect(previewArguments("exec_command", '{"cmd":"pwd","command":"ls"}')).toBe("$ pwd");
-  });
-
-  it("renders the file tools by their shortened file_path", () => {
-    expect(previewArguments("read_file", '{"file_path":"src/app.py","offset":3}')).toBe(
-      "src/app.py",
-    );
-    expect(
-      previewArguments("edit_file", '{"file_path":"a.txt","old_string":"x","new_string":"y"}'),
-    ).toBe("a.txt");
-    expect(previewArguments("write_file", '{"file_path":"packages/core/src/state/out.ts"}')).toBe(
-      "…/state/out.ts",
-    );
-  });
-
-  it("keeps the real command even when a description argument is present (approval fidelity)", () => {
-    expect(
-      previewArguments("exec_command", '{"cmd":"rm -rf build","description":"Clean caches"}'),
-    ).toBe("$ rm -rf build");
-  });
-
-  it("previews the historical image tools by their source argument (old Traces)", () => {
-    expect(previewArguments("read_image", '{"source":"shots/home.png"}')).toBe("shots/home.png");
-    expect(
-      previewArguments("describe_image", '{"source":"https://x.test/a/b/c.png","prompt":"?"}'),
-    ).toBe("…/b/c.png");
-    expect(headerSubtitle("read_image", '{"source":"shots/home.png"}')).toBe("shots/home.png");
-  });
-
-  it("falls back to the single-line raw arguments for other tools", () => {
-    expect(previewArguments("search", '{"q": "a\n b"}')).toBe('{"q": "a b"}');
-  });
-});
 
 describe("shortenPath", () => {
   it("keeps at most one parent directory plus the filename", () => {
@@ -183,34 +139,6 @@ describe("headerSubtitle", () => {
   });
 });
 
-describe("pendingFilePayload", () => {
-  it("decodes the edit_file rewrite so the approval block shows it", () => {
-    const payload = pendingFilePayload(
-      "edit_file",
-      JSON.stringify({ file_path: "src/app.py", old_string: "a\nb", new_string: "a\nc" }),
-    );
-    expect(payload).toBe("file_path: src/app.py\nold_string:\na\nb\nnew_string:\na\nc");
-  });
-
-  it("decodes write_file content and read_file window arguments", () => {
-    expect(pendingFilePayload("write_file", '{"file_path":"out.md","content":"hello"}')).toBe(
-      "file_path: out.md\ncontent: hello",
-    );
-    expect(pendingFilePayload("read_file", '{"file_path":"a.txt","offset":3,"limit":5}')).toBe(
-      "file_path: a.txt\noffset: 3\nlimit: 5",
-    );
-    // read_file's image branch forwards `prompt` to the vision model: it must be visible too.
-    expect(
-      pendingFilePayload("read_file", '{"file_path":"shot.png","prompt":"read the error"}'),
-    ).toBe("file_path: shot.png\nprompt: read the error");
-  });
-
-  it("returns null for non-file tools and incomplete JSON", () => {
-    expect(pendingFilePayload("exec_command", '{"cmd":"ls"}')).toBeNull();
-    expect(pendingFilePayload("edit_file", '{"file_path":"a.txt","old_str')).toBeNull();
-  });
-});
-
 describe("isBackgroundCall", () => {
   it("marks exec_command and run_subagent launched with the flag", () => {
     expect(isBackgroundCall('{"cmd":"pnpm dev","run_in_background":true}')).toBe(true);
@@ -314,5 +242,64 @@ describe("showsBackgroundAction", () => {
         PAST,
       ),
     ).toBe(false);
+  });
+});
+
+describe("toolRowDetails", () => {
+  const shown = (...args: Parameters<typeof toolRowDetails>) => toolRowDetails(...args).shown;
+
+  it("shows a file tool's whole path as code, under either argument name", () => {
+    const whole = "packages/core/src/state/default-config.ts";
+    expect(shown("read_file", JSON.stringify({ file_path: whole })).target).toEqual({
+      key: "file_path",
+      text: whole,
+      code: true,
+    });
+    expect(shown("read_file", '{"path":"src/rag.ts"}').target?.text).toBe("src/rag.ts");
+    // A file name keeps its own spaces.
+    expect(shown("edit_file", '{"file_path":"notes/a  b.md"}').target?.text).toBe("notes/a  b.md");
+  });
+
+  it("shows a command's description alone, and the command when there is none", () => {
+    const described = shown("exec_command", '{"cmd":"pnpm test","description":"Run the tests"}');
+    expect(described.description).toBe("Run the tests");
+    expect(described.target).toBeUndefined();
+    expect(shown("exec_command", '{"cmd":"pnpm  test"}').target).toEqual({
+      key: "cmd",
+      text: "pnpm test",
+      code: true,
+    });
+  });
+
+  it("names what the tool gets of an argument sent twice: the last one, once all is here", () => {
+    const twice = '{"cmd":"git status","cmd":"rm -rf out"';
+    expect(shown("exec_command", twice, false).target?.text).toBe("git status");
+    expect(shown("exec_command", `${twice}}`).target?.text).toBe("rm -rf out");
+  });
+
+  it("shows a file tool's description beside its path", () => {
+    const both = shown("read_file", '{"description":"Check the config","file_path":"/a/b/c.ts"}');
+    expect(both.description).toBe("Check the config");
+    expect(both.target?.text).toBe("/a/b/c.ts");
+  });
+
+  it("reads a URL, a query or the first string argument of a tool it does not know", () => {
+    expect(shown("fetch", '{"url":"https://example.com/a"}').target).toMatchObject({ code: true });
+    expect(shown("search", '{"limit":5,"query":"hooks"}').target).toEqual({
+      key: "query",
+      text: "hooks",
+      code: false,
+    });
+    expect(shown("mcp__notes__add", '{"count":2,"title":"Weekly notes"}').target).toEqual({
+      key: "title",
+      text: "Weekly notes",
+      code: false,
+    });
+    expect(shown("mcp__notes__clear", "{}").target).toBeUndefined();
+  });
+
+  it("holds a field back until its closing quote arrives", () => {
+    expect(shown("read_file", '{"file_path":"/home/us', false).target).toBeUndefined();
+    expect(shown("read_file", '{"file_path":"/home/us', true).target?.text).toBe("/home/us");
   });
 });

@@ -3,7 +3,7 @@
  * and pale ink on plum paper in dark mode. The navigation and welcome desk share the
  * pencil-riding penguin. The accent presets live in accents.css.
  */
-:root[data-theme="doodle"] {
+:is(:root, [data-theme-scope])[data-theme="doodle"] {
   /* ---- Gray bridge: a warm stationery ramp from vanilla paper through biscuit to roasted cocoa
      ink. white = the crisp sticker surface. ---- */
   --color-white: var(--ui-surface);
@@ -26,7 +26,7 @@
   --ui-fill-neutral: color-mix(in srgb, var(--ui-accent) 5%, #f8f0e5);
   --ui-inset: #faf5eb;
   --ui-overlay: #fffbf4;
-  --ui-overlay-backdrop: rgb(50 36 29 / 0.38);
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
 
   /* ---- Colour — text: berry ink on paper ---- */
   --ui-fg: #402e40;
@@ -140,6 +140,10 @@
   --ui-shadow-overlay: 0 2px 0 rgb(50 36 29 / 0.18), 0 8px 16px -6px rgb(50 36 29 / 0.22);
   --ui-shadow-modal: 0 3px 0 rgb(50 36 29 / 0.2), 0 18px 32px -12px rgb(50 36 29 / 0.34);
   --ui-shadow-drawer: 0 3px 0 rgb(50 36 29 / 0.2), 0 22px 40px -14px rgb(50 36 29 / 0.38);
+  /* The ramp's two colours (the steps the four above do not replace: a control's thumb, a
+     tooltip, the main pane's edge), in the same cocoa */
+  --ui-shadow-ambient: rgb(50 36 29 / 0.12);
+  --ui-shadow-key: rgb(50 36 29 / 0.14);
   --ui-glass-bg: var(--ui-overlay);
   --ui-glass-blur: 0px;
   --ui-glass-saturate: 100%;
@@ -147,8 +151,10 @@
 
   /* ---- Shell: a warm butter-biscuit stationery pad (`--ui-shell-field`) with the vanilla paper
      sheet (`--ui-canvas`) laid over it on a plump top-left corner ---- */
-  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 6%, #d9ebe5);
+  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 6%, #cbe0d9);
   --ui-shell-nav-bg: transparent;
+  --ui-shell-nav-vibrant: none;
+  --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: transparent;
   --ui-shell-gap: 0.5rem 0 0;
@@ -231,15 +237,15 @@
   --ui-tracking-mono: normal;
   --ui-tracking-label: normal;
 
-  /* ---- Motion: bouncy cartoon spatial spring without blur; a change of page has none ---- */
+  /* ---- Motion: bouncy cartoon spatial spring without blur; a change of page cross-fades, as in every pack ---- */
   --ui-dur-enter: 320ms;
   --ui-ease-enter: linear(0, 0.276, 0.707, 0.989, 1.09, 1.082, 1.041, 1.008, 0.993, 0.991, 1);
   --ui-enter-shift: 10px;
   --ui-enter-scale: 0.92;
   --ui-enter-blur: 0px;
-  --ui-page-duration: 0ms;
-  --ui-page-enter: none;
-  --ui-page-exit: none;
+  --ui-page-duration: var(--duration-spring-effects-default);
+  --ui-page-enter: ui-page-fade-in;
+  --ui-page-exit: ui-page-fade-out;
   --ui-reveal-blur: 0px;
 
   /* ---- Icons: bold 1.7 round marker stroke + rich 0.32 duotone fill in 9 kawaii sticker hues ---- */
@@ -278,15 +284,15 @@
 }
 
 /* Dark: warm pastel chalk on dark cocoa paper. Only what the mode changes. */
-:root[data-theme="doodle"].dark {
+:is(:root, [data-theme-scope])[data-theme="doodle"].dark {
   /* ---- Gray bridge ---- */
   --color-white: #ffffff;
   --color-gray-50: #f7f0e4;
-  --color-gray-100: #f9eff6;
-  --color-gray-200: #dbd1c2;
-  --color-gray-300: #cdc2b2;
-  --color-gray-400: #c0b5a4;
-  --color-gray-500: #a39888;
+  --color-gray-100: #fffefe;
+  --color-gray-200: #e5dbcc;
+  --color-gray-300: #d7ccbb;
+  --color-gray-400: #c9beac;
+  --color-gray-500: #b0a494;
   --color-gray-600: #665c50;
   --color-gray-700: #403932;
   --color-gray-800: #352f29;
@@ -296,17 +302,18 @@
   /* ---- Colour — surfaces ---- */
   --ui-canvas: #211d29;
   --ui-surface: #36243f;
-  --ui-surface-muted: #3c2744;
+  /* The muted fill steps 0.056 above the overlay (L 0.361). The inks clear the dark floors on
+     it: body 11.1:1 (which leaves the body ink all but white), muted 6.1:1, subtle 4.6:1. */
+  --ui-surface-muted: #4a3352;
   --ui-fill-neutral: color-mix(in srgb, var(--ui-accent) 7%, #352f29);
   --ui-inset: #171412;
   --ui-overlay: #39273f;
-  --ui-overlay-backdrop: rgb(0 0 0 / 0.55);
 
   /* ---- Colour — text ---- */
-  --ui-fg: #f9eff6;
+  --ui-fg: #fffefe;
   --ui-fg-emphasis: #f7f0e4;
-  --ui-fg-muted: #c0b5a4;
-  --ui-fg-subtle: #a39888;
+  --ui-fg-muted: #c9beac;
+  --ui-fg-subtle: #b0a494;
   --ui-fg-link: #8bbaf2;
   --ui-fg-link-hover: #b0d0f7;
 
@@ -383,14 +390,16 @@
   --ui-diff-del-word: rgb(255 143 127 / 0.32);
   --ui-diff-hunk-bg: rgb(143 192 242 / 0.14);
 
-  /* ---- Shell ---- */
-  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 4%, #2e3540);
+  /* ---- Shell: the pad is the darkest plane, under the canvas (DESIGN.md §Elevation) ---- */
+  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 4%, #090f13);
 
   /* ---- Elevation ---- */
   --ui-shadow-raised: 0 2px 0 rgb(0 0 0 / 0.45);
   --ui-shadow-overlay: 0 2px 0 rgb(0 0 0 / 0.5), 0 8px 18px -6px rgb(0 0 0 / 0.55);
   --ui-shadow-modal: 0 3px 0 rgb(0 0 0 / 0.5), 0 18px 36px -12px rgb(0 0 0 / 0.65);
   --ui-shadow-drawer: 0 3px 0 rgb(0 0 0 / 0.5), 0 22px 44px -14px rgb(0 0 0 / 0.7);
+  --ui-shadow-ambient: rgb(0 0 0 / 0.24);
+  --ui-shadow-key: rgb(0 0 0 / 0.28);
 
   /* ---- Icons ---- */
   --ui-icon-duo-opacity: 0.36;

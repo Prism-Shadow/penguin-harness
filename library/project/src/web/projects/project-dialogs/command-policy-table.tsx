@@ -1,43 +1,97 @@
 /**
- * The security page's rule table: one page of the rule list at a time, in one column grid the
- * header and every row share — the name, the regular expression, what a hit does, whether the
- * rule is on, and the owner's edit and delete — one line per rule. The pattern truncates to its
- * column with the whole of it in the tooltip, and the name's tooltip adds the description. At
- * phone width a row becomes a two-line card (the name and its controls, then the pattern) and
- * the header steps aside, so nothing scrolls sideways.
+ * The security page's rules, as cards of rows: the person's own rules first, then the factory ones
+ * by what they are about. A row says in a sentence which commands it holds, with an example under
+ * it, then the owner's switch and edit.
  *
- * A rule whose pattern the server cannot compile carries an amber sign after its name and a
- * line under the row giving the engine's reason: a stored one the server's read reports (the
- * matcher skips it, so it guards nothing), or a draft one the last save was refused over.
+ * A factory rule reads as our sentence only while its name, pattern and description are the factory
+ * ones: whoever changed any of them wrote a rule of their own, and it reads by its description, or
+ * by its name without one. The pattern itself shows only in the editor. What a hit does is named on
+ * the rows that refuse; asking is what the page's own line says.
  *
- * What is shown is a slice of the draft the section holds: turning a page changes what is on
- * screen and nothing else, so an unsaved edit on one page is still there after visiting
- * another. Every column is a fixed width or a share of the row, never sized by its content, so a
- * page turn moves no column.
+ * A rule whose pattern the server cannot compile says so on its row, with the engine's reason: a
+ * stored one the server's read reports (the matcher skips it, so it guards nothing), or a draft one
+ * the last save was refused over.
+ *
+ * The cards only arrange what is on screen: each row acts on its rule's place in the draft list,
+ * whose order stays as stored.
  */
 import type { ReactNode } from "react";
 import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
+import { Badge, Switch } from "@prismshadow/penguin-kit";
+import { PencilIcon } from "lucide-react";
 import {
-  Badge,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  IconButton,
-  Switch,
-} from "@prismshadow/penguin-ui";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
-/** Rules on one page of the table. */
-export const RULES_PER_PAGE = 10;
+  IconAction,
+  SettingsCard,
+  SettingsRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
+import { S } from "@prismshadow/penguin-web/internal";
 
-/** How many pages `count` rules take; an empty list is one (empty) page. */
-export function pageCountOf(count: number): number {
-  return Math.max(1, Math.ceil(count / RULES_PER_PAGE));
+/**
+ * The factory rules by subject, each with commands it catches (its row's example). A rule this list
+ * lacks (a newer server's) is shown among the person's own, by its description.
+ */
+export const FACTORY_RULE_GROUPS = [
+  {
+    key: "files",
+    rules: {
+      "rm-recursive-force": ["rm -rf build"],
+      mkfs: ["mkfs.ext4 /dev/sda1"],
+      "dd-to-block-device": ["dd if=disk.img of=/dev/sda"],
+      "overwrite-block-device": ["cat disk.img > /dev/sda"],
+      "fork-bomb": [":(){ :|:& };:"],
+    },
+  },
+  {
+    key: "publish",
+    rules: {
+      "git-push-force": ["git push --force"],
+      "git-push-default-branch": ["git push origin main"],
+      "gh-pr-merge-close": ["gh pr merge", "gh pr close"],
+      "gh-release": ["gh release create", "gh release delete"],
+      "package-publish": ["npm publish", "pnpm publish"],
+    },
+  },
+  {
+    key: "windows",
+    rules: {
+      "windows-recursive-delete": ["Remove-Item build -Recurse -Force", "rd /s /q build"],
+      "windows-format-volume": ["format D:", "Format-Volume"],
+      "windows-disk-overwrite": ["Clear-Disk 1"],
+      "windows-fork-bomb": ["%0|%0"],
+    },
+  },
+] as const satisfies ReadonlyArray<{ key: string; rules: Record<string, readonly string[]> }>;
+
+type GroupKey = (typeof FACTORY_RULE_GROUPS)[number]["key"];
+
+/** What a rule reads as: our sentence with its examples, or the person's own words. */
+interface RuleWords {
+  group: GroupKey | null;
+  title: string;
+  detail: string | null;
 }
 
-/** The page the rule at `index` is on. */
-export function pageOf(index: number): number {
-  return Math.floor(index / RULES_PER_PAGE);
+export function ruleWords(
+  rule: CommandPolicyRuleDto,
+  factory: readonly CommandPolicyRuleDto[],
+): RuleWords {
+  const untouched = factory.some(
+    (f) =>
+      f.name === rule.name &&
+      f.pattern === rule.pattern &&
+      (f.description ?? "") === (rule.description ?? ""),
+  );
+  const title = S.project.commandPolicySentences[rule.name];
+  if (untouched && title !== undefined) {
+    for (const { key, rules } of FACTORY_RULE_GROUPS) {
+      const examples = (rules as Record<string, readonly string[]>)[rule.name];
+      if (examples !== undefined) return { group: key, title, detail: examples.join("  ·  ") };
+    }
+  }
+  const own = rule.description ?? "";
+  return own === ""
+    ? { group: null, title: rule.name, detail: null }
+    : { group: null, title: own, detail: rule.name };
 }
 
 /** A rule the server refused to store, by identity in the draft, with the engine's reason. */
@@ -46,21 +100,12 @@ export interface RejectedRule {
   reason: string;
 }
 
-/**
- * The column tracks above phone width. The two text columns share what the fixed ones leave,
- * most of it to the name: the factory patterns open alike (the same command-word prefix), so a
- * wider pattern column would show more of the same; the full pattern is its tooltip. The fixed
- * ones fit their header and their widest value in either language ("Asks first", "Disabled",
- * two icon buttons).
- */
-const COLUMNS = {
-  owner: "sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_4.75rem_3.25rem_3.25rem]",
-  member: "sm:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_4.75rem_3.25rem]",
-} as const;
+/** The anchor a rule's row carries, by its place in the list. */
+export const ruleAnchor = (index: number): string => `command-policy-rule-${index}`;
 
-export function RuleTable({
+export function RuleCards({
   rules,
-  page,
+  factory,
   isOwner,
   locked,
   editing,
@@ -68,13 +113,13 @@ export function RuleTable({
   rejected,
   onToggle,
   onEdit,
-  onDelete,
 }: {
-  /** The whole draft list; the table shows `page` of it. */
+  /** The whole draft list. */
   rules: CommandPolicyRuleDto[];
-  page: number;
+  /** The factory rules, which are the ones that read as our sentences. */
+  factory: readonly CommandPolicyRuleDto[];
   isOwner: boolean;
-  /** Every control off: a save in flight, or the policy switched off. */
+  /** Every control off: a save in flight. */
   locked: boolean;
   /** The row being edited, "new" while the add form is open, null when idle. */
   editing: number | "new" | null;
@@ -83,133 +128,63 @@ export function RuleTable({
   rejected: RejectedRule | null;
   onToggle: (index: number, enabled: boolean) => void;
   onEdit: (index: number) => void;
-  onDelete: (index: number) => void;
 }) {
-  const columns = isOwner ? COLUMNS.owner : COLUMNS.member;
-  const start = page * RULES_PER_PAGE;
-  const shown = rules.slice(start, start + RULES_PER_PAGE);
-  return (
-    <div>
-      {/* The column titles are for the eye: each control names its rule and column itself. */}
-      <div
-        aria-hidden="true"
-        className={`hidden gap-x-3 border-b border-line-muted py-1.5 text-xs font-medium text-fg-muted sm:grid ${columns}`}
+  const rows = rules.map((rule, index) => ({ rule, index, words: ruleWords(rule, factory) }));
+  return [null, ...FACTORY_RULE_GROUPS.map((g) => g.key)].map((group) => {
+    const own = rows.filter((row) => row.words.group === group);
+    if (own.length === 0) return null;
+    return (
+      <SettingsCard
+        key={group ?? "own"}
+        title={
+          group === null ? S.project.commandPolicyOwnRules : S.project.commandPolicyGroups[group]
+        }
       >
-        <span className="truncate">{S.project.commandPolicyRuleName}</span>
-        <span className="truncate">{S.project.commandPolicyColPattern}</span>
-        <span className="truncate">{S.project.commandPolicyRuleAction}</span>
-        <span className="truncate">{S.project.commandPolicyColEnabled}</span>
-      </div>
-      <div className="divide-y divide-line-muted">
-        {shown.map((r, k) => {
-          const i = start + k;
-          if (editing === i) return <div key={`edit-${i}`}>{editor(i)}</div>;
-          // What is wrong with the row's pattern, if anything: the reason the last save was
-          // refused over this draft rule, or the server's own read of a stored one it cannot
-          // compile (which matching skips). Either way the row says so in a line of its own.
+        {own.map(({ rule, index, words }) => {
+          // Windows has the same sentences as the first card: its buttons say which one they are.
+          const said =
+            group === "windows"
+              ? `${S.project.commandPolicyGroups.windows} ${words.title}`
+              : words.title;
+          if (editing === index) return <div key={index}>{editor(index)}</div>;
           const problem =
-            rejected?.rule === r
+            rejected?.rule === rule
               ? S.project.commandPolicyPatternRejectedHint(rejected.reason)
-              : r.patternError !== undefined
-                ? S.project.commandPolicyRuleSkipped(r.patternError)
-                : null;
+              : rule.patternError !== undefined
+                ? S.project.commandPolicyRuleSkipped(rule.patternError)
+                : undefined;
           return (
-            <div
-              key={`${r.name}-${i}`}
-              className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2 ${columns} ${r.enabled ? "" : "opacity-60"}`}
+            <SettingsRow
+              key={index}
+              anchor={ruleAnchor(index)}
+              label={words.title}
+              description={
+                words.detail !== null && <span className="font-mono">{words.detail}</span>
+              }
+              error={problem}
             >
-              <div className={`flex min-w-0 items-center ${ICON_GAP.row}`}>
-                {/* The tooltip leads with the name, which a narrow column may cut short. */}
-                <span
-                  className="truncate text-sm font-medium"
-                  data-tooltip={
-                    r.description !== undefined ? `${r.name} — ${r.description}` : r.name
-                  }
-                >
-                  {r.name}
-                </span>
-                {problem !== null && (
-                  <span
-                    role="img"
-                    className={`shrink-0 ${toneInk.attention}`}
-                    aria-label={S.project.commandPolicyPatternMark}
-                  >
-                    <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowLead} />
-                  </span>
-                )}
-              </div>
-              <p
-                className="col-span-2 row-start-2 truncate font-mono text-xs text-fg-muted sm:col-span-1 sm:row-start-auto"
-                data-tooltip={r.pattern}
-                data-tooltip-content="code"
-              >
-                {r.pattern}
-              </p>
-              {/* One cluster on a phone's first line; above it, `contents` lets each of these
-                  take its own column of the row's grid. */}
-              <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 sm:contents">
-                <span className="flex">
-                  {r.action === "ask" ? (
-                    // A labelled pill says the rule asks; its meaning is on hover.
-                    <Badge tone="attention" size="sm" tooltip={S.project.commandPolicyAskPillHint}>
-                      {S.project.commandPolicyAskPill}
-                    </Badge>
-                  ) : (
-                    <span className="text-xs text-fg-muted">
-                      {S.project.commandPolicyActionDeny}
-                    </span>
-                  )}
-                </span>
-                {isOwner ? (
-                  <span className="flex">
-                    <Switch
-                      checked={r.enabled}
-                      aria-label={S.project.commandPolicyRuleSwitch(r.name)}
-                      disabled={locked}
-                      onChange={(v) => onToggle(i, v)}
-                    />
-                  </span>
-                ) : (
-                  <span className="text-xs text-fg-muted">
-                    {r.enabled ? S.project.commandPolicyOn : S.project.commandPolicyOff}
-                  </span>
-                )}
-                {isOwner && (
-                  <span className="flex items-center justify-end gap-1">
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      label={S.project.commandPolicyEditRuleNamed(r.name)}
-                      title={S.project.commandPolicyEditRule}
-                      disabled={locked || editing !== null}
-                      onClick={() => onEdit(i)}
-                    >
-                      <GlyphIcon d={ICONS.pencil} size={ICON_SIZE.iconButton} />
-                    </IconButton>
-                    <IconButton
-                      variant="ghost"
-                      size="sm"
-                      label={S.project.commandPolicyDeleteRuleNamed(r.name)}
-                      title={S.common.delete}
-                      disabled={locked || editing !== null}
-                      onClick={() => onDelete(i)}
-                    >
-                      <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-                    </IconButton>
-                  </span>
-                )}
-              </div>
-              {problem !== null && (
-                <p
-                  className={`col-span-2 row-start-3 text-xs ${toneInk.attention} sm:col-span-full sm:row-start-2`}
-                >
-                  {problem}
-                </p>
+              {rule.action !== "ask" && (
+                <Badge variant="secondary">{S.project.commandPolicyActionDeny}</Badge>
               )}
-            </div>
+              {isOwner && (
+                <IconAction
+                  label={S.project.commandPolicyEditRuleNamed(said)}
+                  disabled={locked || editing !== null}
+                  onClick={() => onEdit(index)}
+                >
+                  <PencilIcon />
+                </IconAction>
+              )}
+              <Switch
+                checked={rule.enabled}
+                aria-label={S.project.commandPolicyRuleSwitch(said)}
+                disabled={!isOwner || locked}
+                onCheckedChange={(v) => onToggle(index, v)}
+              />
+            </SettingsRow>
           );
         })}
-      </div>
-    </div>
-  );
+      </SettingsCard>
+    );
+  });
 }

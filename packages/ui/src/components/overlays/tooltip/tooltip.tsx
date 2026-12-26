@@ -284,11 +284,13 @@ export function shortenedLines<T extends LineNode>(
   styleOf: (node: T) => LineStyle,
 ): LineSubject<T> | null {
   let node: T | null = start;
+  let clamped: T | null = null;
   for (let depth = 0; node !== null && depth <= LINE_SEARCH_DEPTH; depth++) {
     if (node.hasAttribute(TOOLTIP_OWNED_ATTR)) return null;
-    if (shortensText(styleOf(node))) return { at: node, lines: [node] };
+    if (clamped === null && shortensText(styleOf(node))) clamped = node;
     node = node.parentElement as T | null;
   }
+  if (clamped !== null) return { at: clamped, lines: [clamped] };
   if (!start.matches(CONTROL_SELECTOR)) return null;
   const inside = start.querySelectorAll("*");
   const lines: T[] = [];

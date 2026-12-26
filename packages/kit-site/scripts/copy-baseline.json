@@ -1,0 +1,23 @@
+{
+  "$comment": "Blocking copy violations (checks 37, 38, 42, 43) tolerated until the cleanup in docs/ui-rewrite/copy-cleanup.md. Only shrink it: node scripts/check-copy.mjs --update-baseline.",
+  "entries": [
+    {
+      "check": "43",
+      "file": "packages/kit-site/src/examples/input-group-label.tsx",
+      "lang": "en",
+      "text": "We&apos;ll use this to send you notifications"
+    },
+    {
+      "check": "43",
+      "file": "packages/kit-site/src/examples/input-group-textarea-examples.tsx",
+      "lang": "en",
+      "text": "Instructions can't be empty."
+    },
+    {
+      "check": "43",
+      "file": "packages/kit-site/src/examples/input-group-tooltip.tsx",
+      "lang": "en",
+      "text": "We&apos;ll use this to send you notifications"
+    }
+  ]
+}

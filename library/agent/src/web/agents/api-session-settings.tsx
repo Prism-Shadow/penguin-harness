@@ -1,25 +1,25 @@
-/** The owner's new-API-Session defaults, using the App's existing form pickers. */
-import { useEffect, useState, type ReactNode } from "react";
+/**
+ * Two parts of the API page: the card of what a new API Session starts with (each choice is written
+ * at once), and the row of the concurrency limit with its Save and Reset, for a card's end.
+ */
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type {
   AgentApiResponse,
   AgentApiSettings,
   AgentApiUpdateRequest,
   ModelsResponse,
 } from "@prismshadow/penguin-server/api";
+import { Button, Input, useFormDraft, useSaving } from "@prismshadow/penguin-kit";
 import {
-  Button,
-  FieldLabel,
-  Input,
-  RuledSection,
-  useFormDraft,
-  useSaving,
-} from "@prismshadow/penguin-ui";
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useInstantSetting,
   useAgentLocation,
   S,
-  toneInk,
   failureNode,
   ModelCatalogSelect,
   effectiveThinkingLevel,
@@ -51,12 +51,20 @@ export function ApiConcurrencySettings({
   const machineId = useAgentLocation();
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<ReactNode>(null);
+  const id = useId();
   useSaving(busy, form.scope);
   const limit = Number(form.draft.limit);
   const valid = form.draft.limit.trim() !== "" && Number.isSafeInteger(limit) && limit >= 1;
-  const error = form.dirty && !valid ? S.agent.apiConcurrencyInvalid : saveError;
+  // Checked on Save (the kit's Forms pattern); after the first press, as the box changes.
+  const [submitted, setSubmitted] = useState(false);
+  const error = submitted && !valid ? S.agent.apiConcurrencyInvalid : saveError;
   const save = async () => {
-    if (!valid || !form.dirty || disabled || busy) return;
+    if (!form.dirty || disabled || busy) return;
+    setSubmitted(true);
+    if (!valid) {
+      document.getElementById(id)?.focus();
+      return;
+    }
     setBusy(true);
     onBusy(true);
     setSaveError(null);
@@ -77,51 +85,46 @@ export function ApiConcurrencySettings({
     }
   };
   return (
-    <form
-      className="min-w-0 space-y-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <Input
-        size="sm"
-        type="number"
-        min={1}
-        step={1}
+    <>
+      <SettingsRow
         label={S.agent.apiConcurrency}
-        info={S.agent.apiConcurrencyHint}
-        value={form.draft.limit}
-        disabled={disabled || busy}
-        error={error ?? undefined}
-        onChange={(e) => {
-          form.patch({ limit: e.target.value });
+        labelFor={id}
+        description={S.agent.apiConcurrencyHint}
+        error={error || undefined}
+      >
+        {(describedBy) => (
+          <div data-field className="w-32 max-w-full @max-lg:w-full">
+            <Input
+              id={id}
+              inputMode="numeric"
+              value={form.draft.limit}
+              disabled={disabled || busy}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={describedBy}
+              onChange={(e) => {
+                form.patch({ limit: e.target.value });
+                setSaveError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) void save();
+              }}
+            />
+          </div>
+        )}
+      </SettingsRow>
+      <SettingsFormFooter
+        dirty={form.dirty}
+        busy={busy}
+        onReset={() => {
+          form.reset();
           setSaveError(null);
+          setSubmitted(false);
         }}
+        onSave={() => void save()}
+        saveLabel={S.common.save}
+        resetLabel={S.common.reset}
       />
-      <div className="flex gap-2">
-        <Button
-          size="sm"
-          variant="primary"
-          type="submit"
-          loading={busy}
-          disabled={disabled || !form.dirty || !valid}
-        >
-          {S.common.save}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={disabled || busy || !form.dirty}
-          onClick={() => {
-            form.reset();
-            setSaveError(null);
-          }}
-        >
-          {S.common.reset}
-        </Button>
-      </div>
-    </form>
+    </>
   );
 }
 
@@ -190,66 +193,60 @@ export function ApiSessionSettings({
       ? null
       : effectiveThinkingLevel(inherited.agent, inherited.project, thinkingRow);
   return (
-    <RuledSection title={S.agent.apiSessionSettings} info={S.agent.apiSessionSettingsHint}>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="min-w-0">
-          <FieldLabel>{S.chat.model}</FieldLabel>
-          <ModelCatalogSelect
-            models={models?.models ?? []}
-            value={value.model}
-            {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
-            onChange={(model) => void write.set({ model })}
-            disabled={locked || models === null}
-            variant="form"
-            emptyLabel={S.company.modelProjectDefault}
-          />
-          {loadError !== null && <p className={`mt-1 text-xs ${toneInk.danger}`}>{loadError}</p>}
-          {value.model !== null && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={locked}
-              onClick={() => void write.set({ model: null })}
-            >
-              {S.company.modelClear}
-            </Button>
-          )}
-        </div>
-        {/* The level applies to the model above (the Project default when none is set): that
-            model's levels, and no field at all for a model with nothing to choose. There is no
-            "unset": the server stores a level on every write (the one shown until then is the
-            level a run starts from), and converts it when the model changes. */}
-        {offersThinkingChoice(pickerLevels(thinkingRow)) && (
-          <div className="min-w-0">
-            <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
-            <ThinkingLevelSelect
-              variant="form"
-              value={value.thinkingLevel ?? defaultThinking}
-              disabled={locked}
-              row={thinkingRow}
-              {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
-              onChange={(level) =>
-                void write.set({
-                  thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
-                })
-              }
-            />
-          </div>
-        )}
-        <div className="min-w-0 md:col-span-2">
-          <FieldLabel>{S.chat.workspace}</FieldLabel>
-          <WorkspaceSelect
-            projectId={projectId}
-            agentId={agentId}
-            workspace={value.workspace ?? ""}
-            onChange={(workspace) => void write.set({ workspace: workspace || null })}
-            // A machine's Agent runs its API sessions there: the Workspace is browsed on it alone.
-            {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
-            variant="form"
+    <SettingsCard title={S.agent.apiSessionSettings} footnote={S.agent.apiSessionSettingsHint}>
+      <SettingsRow label={S.chat.model} error={loadError ?? undefined}>
+        {value.model !== null && (
+          <Button
+            size="sm"
+            variant="ghost"
             disabled={locked}
+            onClick={() => void write.set({ model: null })}
+          >
+            {S.company.modelClear}
+          </Button>
+        )}
+        <ModelCatalogSelect
+          models={models?.models ?? []}
+          value={value.model}
+          {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
+          onChange={(model) => void write.set({ model })}
+          disabled={locked || models === null}
+          variant="form"
+          emptyLabel={S.company.modelProjectDefault}
+        />
+      </SettingsRow>
+      {/* The level applies to the model above (the Project default when none is set): that
+          model's levels, and no row at all for a model with nothing to choose. There is no
+          "unset": the server stores a level on every write (the one shown until then is the
+          level a run starts from), and converts it when the model changes. */}
+      {offersThinkingChoice(pickerLevels(thinkingRow)) && (
+        <SettingsRow label={S.chat.thinkingLevel}>
+          <ThinkingLevelSelect
+            variant="form"
+            value={value.thinkingLevel ?? defaultThinking}
+            disabled={locked}
+            row={thinkingRow}
+            {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
+            onChange={(level) =>
+              void write.set({
+                thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,
+              })
+            }
           />
-        </div>
-      </div>
-    </RuledSection>
+        </SettingsRow>
+      )}
+      <SettingsRow label={S.chat.workspace}>
+        <WorkspaceSelect
+          projectId={projectId}
+          agentId={agentId}
+          workspace={value.workspace ?? ""}
+          onChange={(workspace) => void write.set({ workspace: workspace || null })}
+          // A machine's Agent runs its API sessions there: the Workspace is browsed on it alone.
+          {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
+          variant="form"
+          disabled={locked}
+        />
+      </SettingsRow>
+    </SettingsCard>
   );
 }

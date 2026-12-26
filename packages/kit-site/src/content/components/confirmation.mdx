@@ -1,0 +1,197 @@
+---
+title: Confirmation
+description: Asks a person to allow or deny a tool call.
+descriptionZh: "请人允许或拒绝一次工具调用。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="confirmation-demo"
+  previewClassName="h-auto"
+/>
+
+After a decision, `Confirmation` shrinks to one line that says what was decided. It takes the same `state` as [Tool](/docs/components/tool) and the AI SDK's `approval` record. It renders nothing while the call's input is still arriving.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRejected,
+  ConfirmationRequest,
+  ConfirmationScope,
+  ConfirmationScopeItem,
+  ConfirmationTitle,
+  CodeBlock,
+  CodeBlockContent,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Confirmation state="approval-requested">
+  <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
+  <ConfirmationRequest>
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap>git push origin fix/session-list</CodeBlockContent>
+    </CodeBlock>
+  </ConfirmationRequest>
+  <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
+  <ConfirmationRejected>You denied this command</ConfirmationRejected>
+  <ConfirmationScope defaultValue="once">
+    <ConfirmationScopeItem value="once">Only this time</ConfirmationScopeItem>
+    <ConfirmationScopeItem value="session">For this session</ConfirmationScopeItem>
+  </ConfirmationScope>
+  <ConfirmationActions>
+    <ConfirmationAction decision="deny" onClick={() => console.log("deny")}>
+      Deny
+    </ConfirmationAction>
+    <ConfirmationAction decision="allow" onClick={() => console.log("allow")}>
+      Allow
+    </ConfirmationAction>
+  </ConfirmationActions>
+</Confirmation>
+```
+
+## Composition
+
+```text
+Confirmation
+├── ConfirmationCaption
+├── ConfirmationTitle
+├── ConfirmationDescription
+├── ConfirmationWarning
+├── ConfirmationRequest
+├── ConfirmationScope
+│   └── ConfirmationScopeItem
+├── ConfirmationAccepted
+├── ConfirmationRejected
+└── ConfirmationActions
+    └── ConfirmationAction
+
+ConfirmationQueue
+├── Confirmation (any number, anywhere inside)
+└── ConfirmationQueueNext
+```
+
+## Examples
+
+### Outcomes
+
+`ConfirmationAccepted` shows once the call is allowed, and `ConfirmationRejected` once it is denied (`approval.approved` is `false`, or `state` is `"output-denied"`).
+
+<ComponentPreview
+  name="confirmation-outcomes"
+  previewClassName="h-auto"
+/>
+
+### Scope
+
+`ConfirmationScope` lets the person allow this call once, for the session, or for the project. Give the widest scope a `description` that names the rule it saves, and repeat the chosen scope in the outcome. Number keys pick a scope, then Y or N decides.
+
+<ComponentPreview
+  name="confirmation-scope"
+  previewClassName="h-auto"
+/>
+
+To show which commands the rule would match, put a [Permission Rule](/docs/components/permission-rule) in `ConfirmationRequest`.
+
+### Warning
+
+`ConfirmationWarning` says what the person has to know before they decide, such as a path outside the workspace. Put it right under the title, over the call. To approve an edit, show it once, as a [Diff](/docs/components/diff#exact) with `exact`.
+
+<ComponentPreview
+  name="confirmation-warning"
+  previewClassName="h-auto"
+/>
+
+### Queue
+
+When an agent asks several times in a row, wrap the confirmations in `ConfirmationQueue`. Press J and K to move between the ones still waiting, and Y or N to decide. `ConfirmationQueueNext` is a button that jumps to the next one.
+
+<ComponentPreview
+  name="confirmation-queue"
+  previewClassName="h-auto"
+/>
+
+### Keys From Anywhere
+
+For keys that work from anywhere, bind them in your app and pass them to the actions as `shortcut`, each key by itself (`["⌃", "⌘", "Y"]`). They stand in the button’s tooltip.
+
+Give them a modifier, such as ⌃⌘Y, so typing never decides. Where several confirmations wait, set `shortcutsLive` only on the one the keys answer.
+
+### With a Tool Call
+
+Put the confirmation under the tool call, outside its collapsible part. Let the title ask the question in the person’s terms: “Edit release-plan.md?”. Where that does not name the tool, a `ConfirmationCaption` over the title does.
+
+See [Tool](/docs/components/tool#approval).
+
+## Behavior
+
+- Label the buttons with words, such as "Allow once" and "Deny". Put Deny first and Allow last.
+- With `decision` set on the actions, Y allows and N denies once Tab or an arrow key has moved the focus into the confirmation, except in a text field. The buttons show the letters while they work. After a click in the confirmation, or when a dialog gives the focus back, they do nothing, so a "yes" typed there allows nothing.
+- If `onClick` returns a promise, the actions stay disabled but focusable until it settles, so a decision is never sent twice. Pass `focusableWhenDisabled={false}` for a plain `disabled`.
+- After a decision made with the focus in the confirmation, the focus goes back to where it was before. In a `ConfirmationQueue`, or with nowhere to go back to, it moves to the outcome.
+- Use `ConfirmationDescription` for one line on why this call asks, such as a project rule.
+
+## API Reference
+
+### Confirmation
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `state` | Tool state | `"approval-requested"` | The tool call's state. |
+| `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | The AI SDK's approval record. |
+| `shortcutsLive` | `boolean` | `true` | Whether the keys answer this confirmation now: the actions' `shortcut`s, and the letters with the focus inside. When they don't, the tooltips show the `shortcut`s dimmed. |
+
+### ConfirmationRequest, ConfirmationActions
+
+Shown only while `state` is `approval-requested`.
+
+### ConfirmationAction
+
+A `Button`, `size="sm"`. Its `onClick` may return a promise.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `decision` | `"allow" \| "deny"` | | Binds Y (allow) or N (deny) and shows the key in the button while it works. Deny defaults to `variant="outline"`. |
+| `shortcut` | `readonly string[] \| null` | | The keys your app binds to this answer, one by one as it writes them (`["⌃", "⌘", "Y"]`). Shown in the button’s tooltip, in place of the letter. |
+
+### ConfirmationScope
+
+A [Radio Group](/docs/components/radio-group) (`value`, `defaultValue`, `onValueChange`), shown only while `state` is `approval-requested`.
+
+### ConfirmationScopeItem
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The scope. |
+| `description` | `ReactNode` | - | A line under the label, such as the rule an "always" scope saves. |
+| `disabled` | `boolean` | `false` | Prevents choosing this scope. |
+
+### ConfirmationQueue
+
+A `div`. J and K move between the confirmations inside it that still wait.
+
+### ConfirmationQueueNext
+
+A `Button` that focuses the next confirmation still waiting and says how many wait. Renders nothing when none waits.
+
+### ConfirmationCaption
+
+A small muted line over the title that names the tool asking, such as “Run command” or “Push”. With it, the title says what is being approved in the person’s terms instead of repeating the tool’s name.
+
+### ConfirmationWarning
+
+One sentence beside a warning mark, shown only while the call waits.
+
+### ConfirmationTitle, ConfirmationDescription, ConfirmationAccepted, ConfirmationRejected
+
+Text parts. The title shows a shield icon while the call waits.

@@ -19,7 +19,7 @@ describe("TranscriptNote", () => {
   it("is a frame holding one settled event head, the names outside the label", () => {
     const html = note({ meta: ["09:00", null] });
     expect(html).toMatch(
-      /<div class="ui-frame [^"]*"><p class="ui-activity [^"]*" data-slot="head" data-kind="event" data-state="done">/,
+      /<div data-activity-frame="" class="ui-frame [^"]*"><p class="ui-activity [^"]*" data-slot="head" data-kind="event" data-state="done">/,
     );
     expect(html).toMatch(/<span data-slot="label"[^>]*>Using skills<\/span>/);
     expect(html).toMatch(/<span data-slot="detail"[^>]*>pdf, docx<\/span>/);

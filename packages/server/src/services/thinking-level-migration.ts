@@ -59,8 +59,9 @@ type RawTable = Record<string, unknown>;
 const isLevel = (value: unknown): value is ThinkingLevelName =>
   typeof value === "string" && (THINKING_LEVEL_NAMES as readonly string[]).includes(value);
 
+/** A TOML date is an object too. */
 const isTable = (value: unknown): value is RawTable =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+  value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
 
 export interface ThinkingLevelMigrationDeps {
   ledger: ProjectDataMigrations;

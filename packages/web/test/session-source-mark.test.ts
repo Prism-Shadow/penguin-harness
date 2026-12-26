@@ -2,6 +2,8 @@
  * The source mark of a Session a program opened (lib/session-source-mark.ts), on the archive
  * page's rows and on a sidebar row the user kept.
  *
+ * - Every source is drawn in Kubai line, the set of the other marks in the row's end column.
+ *
  * - Given an API, scheduled or CLI Session, archived or kept, it carries one mark with a
  *   tooltip, and no two sources share a drawing or a name.
  * - Given a person's conversation (`user`, or a row not yet classified), a subagent or a
@@ -12,7 +14,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { SessionInfo, SessionSource } from "@prismshadow/penguin-server/api";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { AlarmClockIcon } from "kubai-icons-react/line";
 import { backgroundSourceMark, programSource } from "../src/lib/session-source-mark";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -47,10 +49,10 @@ describe("backgroundSourceMark", () => {
     for (const archived of [true, false]) {
       const marks = PROGRAMS.map((source) => backgroundSourceMark(session({ source, archived })));
       for (const mark of marks) {
-        expect(mark?.sourceGlyph).toBeTruthy();
+        expect(mark?.sourceIcon).toBeTruthy();
         expect(mark?.sourceLabel).toBeTruthy();
       }
-      expect(new Set(marks.map((m) => m?.sourceGlyph)).size).toBe(PROGRAMS.length);
+      expect(new Set(marks.map((m) => m?.sourceIcon)).size).toBe(PROGRAMS.length);
       expect(new Set(marks.map((m) => m?.sourceLabel)).size).toBe(PROGRAMS.length);
     }
   });
@@ -64,8 +66,8 @@ describe("backgroundSourceMark", () => {
   });
 
   it("never draws a scheduled task's Session with the alarm clock a task still to fire uses", () => {
-    expect(backgroundSourceMark(session({ source: "schedule" }))?.sourceGlyph).not.toBe(
-      ICONS.alarmClock,
+    expect(backgroundSourceMark(session({ source: "schedule" }))?.sourceIcon).not.toBe(
+      AlarmClockIcon,
     );
   });
 

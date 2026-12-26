@@ -8,11 +8,17 @@
  *   the deployment without an engine, and the log says which.
  * - Under automatic selection, `agent-state-gix` wins when ready; otherwise the first in
  *   contribution order that is ready. An explicit preference overrides both when ready.
+ * - In a build without the native file `agent-state-gix` needs, the host's `git` records and reads
+ *   the versions. Each engine says one line in the log and nothing anywhere else.
  */
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { openGitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
 import { EngineChoice } from "../src/engines.js";
+import { AgentStateRepo } from "../src/repo.js";
 
 const ROOT = path.join(path.sep, "data");
 /** An engine that is never driven: choosing it is all these tests ask. */
@@ -135,6 +141,40 @@ describe("the engine that records versions", () => {
     // Returning to auto restores gix.
     choice.setPreferred("auto");
     expect(choice.current()).toBe(gix);
+  });
+
+  it("is the host's git where the build has no gitoxide file for its platform", async (ctx) => {
+    if ((await probeGit()) === null) return ctx.skip();
+    const { choice, logged } = choose(
+      [
+        "agent-state-gix.engine",
+        () => {
+          throw new Error("the native half did not load");
+        },
+      ],
+      ["agent-state-gitcl.engine", openGitclGitEngine],
+    );
+    await expect.poll(() => choice.status().active?.name).toBe("agent-state-gitcl");
+    expect(logged.filter((line) => line.startsWith("[agent-state] "))).toEqual([
+      "[agent-state] agent-state-gix: not started (the native half did not load)",
+      `[agent-state] agent-state-gitcl: ${choice.current().name} records Agent State versions`,
+    ]);
+
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-engine-"));
+    try {
+      const repo = new AgentStateRepo({
+        gitdir: path.join(dir, "agent_state.git"),
+        engine: choice.current(),
+        now: () => new Date(),
+        log: () => {},
+      });
+      const source = [{ rel: "index.tsx", body: Buffer.from("export default 1;\n") }];
+      const { commit } = await repo.commitPath("workbenches/board", source, "board: 1");
+      const [version] = await repo.history("workbenches/board");
+      expect(version).toMatchObject({ commit });
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("the error to ask with names why each contribution has none", async () => {

@@ -23,10 +23,21 @@ import type { SourceFile } from "./helpers/roots";
 const SCAN = scanSources();
 
 /**
- * Elements whose whole job is to render a field's or a section's title: the field label, and a
- * plain `<label>` naming its control by `htmlFor` (the "?" stands beside it, outside it).
+ * Elements whose whole job is to render a field's, a section's or a notice's title: the field
+ * label, the kit's title parts, and a plain `<label>` naming its control by `htmlFor` (the "?" stands
+ * beside it, outside it).
  */
-const TITLE_ELEMENTS = new Set(["FieldLabel", "label"]);
+const TITLE_ELEMENTS = new Set([
+  "AlertTitle",
+  "FieldLabel",
+  "CardTitle",
+  "ChatHeaderTitle",
+  "DialogTitle",
+  "PageHeaderTitle",
+  "SectionTitle",
+  "SheetTitle",
+  "label",
+]);
 
 /**
  * The "?" right of a statistic's total. Its anchor is a reading — a value in an element of its

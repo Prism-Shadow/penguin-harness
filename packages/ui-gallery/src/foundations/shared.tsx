@@ -132,7 +132,7 @@ export function ReplayButton({ onClick, label }: { onClick: () => void; label?: 
 /**
  * The app window through `.ui-shell`: a navigation column with three rows (the first selected) and
  * a main column with a title and a line of text, in the anatomy the recipes select on. Frost lays
- * its flat field behind it under a frosted navigation column; Console rules the columns and marks
+ * its flat field behind it and floats the main column on it; Console rules the columns and marks
  * the selected row; Primer leaves the specimen's own classes alone.
  */
 export function ShellSpecimen() {
@@ -148,7 +148,7 @@ export function ShellSpecimen() {
         <span className="gf-shell-row">{agents}</span>
         <span className="gf-shell-row">{models}</span>
       </div>
-      <div data-slot="main" className="gf-shell-main">
+      <div data-slot="main" data-shell-main="" className="gf-shell-main">
         <strong className="gf-shell-title">{specimen.heading}</strong>
         <p className="gf-shell-text">{specimen.ui}</p>
       </div>

@@ -64,17 +64,20 @@ export function settledReveal(text: string, now: number): RevealState {
  * delta), but a large first delta can land in the same commit as the fragment, so a reply that
  * mounts with no more than two backlogs of text (twice what the rate shows in
  * {@link REVEAL_MAX_LAG_MS}) is a new one and is revealed from its start. One that mounts with
- * more — a reload or a switch back into a running Session — reveals only the last backlog again,
- * so the text the reader has already seen does not type itself out a second time.
+ * more (a reload), or that was `there` before its view came on screen (a switch back into a
+ * running Session), shows all it has: nobody watched that text arrive, and writing it out would
+ * roll the page through it. Only what comes from then on is revealed. Its live edge is cut like
+ * any other, so half a word or a lone list mark waits for the next delta.
  */
 export function startReveal(
   text: string,
   now: number,
   pace: { streaming: boolean; rate: number },
+  there = false,
 ): RevealState {
   if (!pace.streaming || pace.rate <= 0) return settledReveal(text, now);
   const backlog = (pace.rate * REVEAL_MAX_LAG_MS) / 1000;
-  const cursor = text.length <= 2 * backlog ? 0 : text.length - backlog;
+  const cursor = there || text.length > 2 * backlog ? text.length : 0;
   return {
     text,
     cursor,
@@ -82,6 +85,28 @@ export function startReveal(
     settleBy: now + REVEAL_MAX_LAG_MS,
     at: now,
   };
+}
+
+/** How many streams left midway are remembered: more than can be on screen at once. */
+const LEFT_MAX = 16;
+
+/**
+ * What was on screen of the streams whose view went away midway, for the view that brings one
+ * back. They are told apart by their text alone, so whatever renders them (a reply, a thinking
+ * row, a tool's output, in the page or in a panel) keeps no key for it.
+ */
+export class LeftMidway {
+  private texts: string[] = [];
+
+  leave(shown: string): void {
+    if (shown === "") return;
+    this.texts = [...this.texts.filter((text) => text !== shown), shown].slice(-LEFT_MAX);
+  }
+
+  /** How much of the text a reader has had on screen: the longest one left that it goes on from. */
+  seen(text: string): number {
+    return Math.max(0, ...this.texts.filter((t) => text.startsWith(t)).map((t) => t.length));
+  }
 }
 
 /** The length of the prefix two strings share. */

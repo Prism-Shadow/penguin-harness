@@ -64,6 +64,9 @@ OUT_DIR = PACKAGE_DIR / "src" / "fonts" / "misans"
 PARTITION_DIR = PACKAGE_DIR / "node_modules" / "@fontsource-variable" / "noto-sans-sc"
 
 FAMILY = "MiSans"
+LATIN_FAMILY = f"{FAMILY} Latin"
+# CJK Radicals Supplement: from here on the characters are the Chinese face's.
+HAN_FROM = 0x2E80
 PACKAGE_URL = "https://hyperos.mi.com/font-download/MiSans.zip"
 
 # CSS weight -> (member of the official zip, its sha256). MiSans names its own weights on a
@@ -301,16 +304,21 @@ def build(package: Path, target: Path, jobs: int) -> None:
             data, held = results[(weight, name)]
             file = f"misans-{weight}-{name}.woff2"
             (target / file).write_bytes(data)
-            faces_css.append(
-                "@font-face {\n"
-                f'  font-family: "{FAMILY}";\n'
-                "  font-style: normal;\n"
-                "  font-display: swap;\n"
-                f"  font-weight: {weight};\n"
-                f'  src: url("./{file}") format("woff2");\n'
-                f"  unicode-range: {format_range(held)};\n"
-                "}\n"
-            )
+            # The same files once more under a second name, without their Han, kana and full-width
+            # forms: a stack that names it leaves those to the Chinese face after it.
+            latin = [point for point in held if point < HAN_FROM]
+            for family, points in ((FAMILY, held), (LATIN_FAMILY, latin)):
+                if points:
+                    faces_css.append(
+                        "@font-face {\n"
+                        f'  font-family: "{family}";\n'
+                        "  font-style: normal;\n"
+                        "  font-display: swap;\n"
+                        f"  font-weight: {weight};\n"
+                        f'  src: url("./{file}") format("woff2");\n'
+                        f"  unicode-range: {format_range(points)};\n"
+                        "}\n"
+                    )
 
     version = font_version(faces[400])
     header = f"""/**
@@ -320,7 +328,8 @@ def build(package: Path, target: Path, jobs: int) -> None:
  * MiSans Regular as weight 400 and MiSans Medium as weight 500, {len(slices)} slices each: one per
  * slice of the unicode-range partition of @fontsource-variable/noto-sans-sc {partition_version} that
  * MiSans has characters for, plus `{EXTRA_SLICE}` for its other non-ideograph characters. Ideographs
- * outside the partition are not shipped and fall back to the system CJK face.
+ * outside the partition are not shipped and fall back to the system CJK face. "{LATIN_FAMILY}" is
+ * the same files again, for their characters before U+{HAN_FROM:04X} alone.
  *
  * Licence: the MiSans Font Intellectual Property License Agreement (fonts/LICENSES/misans.txt).
  * The software must state that it uses MiSans, and the font is never offered on its own.

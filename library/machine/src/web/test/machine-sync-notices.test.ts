@@ -43,6 +43,10 @@ import {
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
+// Each page loads the dialog's modules afresh — the kit with them — so a test takes longer than
+// the suite's default allows on a cold transform.
+vi.setConfig({ testTimeout: 120_000 });
+
 const OPENAI: MachineEnvOnly = {
   projectId: "p1",
   provider: "openai",
@@ -156,8 +160,8 @@ const skippedShown = () => document.querySelector("[data-skipped]") !== null;
 function crossOf(marker: string): HTMLButtonElement {
   const cross = document
     .querySelector(marker)
-    ?.closest(".ui-notice")
-    ?.querySelector<HTMLButtonElement>('[data-slot="actions"] button');
+    ?.closest('[data-slot="alert"]')
+    ?.querySelector<HTMLButtonElement>('[data-slot="alert-action"] button');
   if (cross === null || cross === undefined) throw new Error(`no close cross by ${marker}`);
   return cross;
 }

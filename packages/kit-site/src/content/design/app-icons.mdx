@@ -1,0 +1,71 @@
+---
+title: App icons
+description: Our apps wear their own full-colour drawings; any other app names a Lucide icon in its manifest.
+---
+
+<ComponentPreview name="design-app-icon-tiles" />
+
+Every app and plugin PenguinHarness ships wears its own flat drawing in full colour. It stands free on whatever is under it: no tile, no corner, no shadow. The colours are the icon’s own, the same in every theme and mode, as on a phone: an app icon is an identity, like an avatar.
+
+An app we don’t ship sits on a tile, so any picture or mark holds its shape: a 22% corner in every pack, and the theme’s shadow. It wears, in order: its full-colour `colorIcon`; its declared Lucide `icon`, white on its hue’s tile; its monochrome SVG icon, the same way; else the default app icon, a puzzle piece with no tile. Never a letter of its name.
+
+## Declare the icon
+
+An app names its icon in its own `package.json`, beside its title:
+
+```json nonumbers
+{
+  "penguin": {
+    "appCenter": {
+      "title": "Expense log",
+      "titleZh": "报销登记",
+      "icon": "receipt",
+      "iconHue": "green"
+    }
+  }
+}
+```
+
+- `icon` is a Lucide id: the kebab-case name at the end of its page on lucide.dev, such as `receipt` for lucide.dev/icons/receipt.
+- `iconHue` is one of `red`, `amber`, `green`, `teal`, `blue`, `violet` and `pink`. Leave it out and the app’s id picks a tile, so neighbours differ.
+- Without `icon`, or with an id Lucide doesn’t have, the app wears the default app icon.
+- An image path (`"icon": "ui/icon.svg"`, the earlier form) is drawn when it is a monochrome SVG, white on a tile; any other image is not.
+
+## Pick the icon
+
+- Draw what the app does, not its name or its format. An expense log is a `receipt`, not a `notebook`; a release calendar is `calendar-days`; a citation checker is `quote`.
+- Prefer a concrete object to an abstract one: `file-search` over `search`, `square-kanban` over `layout-grid`.
+- Skip icons that only say “an app”: `sparkles`, `box`, `package`, `app-window`, `layout-grid`, `blocks`, `puzzle`, `star` and `zap`. Every tile already says that.
+- Don’t borrow a built-in app’s object: `layers` (Models), `shopping-bag` (Plugins), `server` (Machines), `coins` (Cost Center), `brain` (Memory), `activity` (Task Manager), `square-terminal` (Terminal) and `globe` (Browser). Pick a neighbour, such as `chart-line` for a dashboard.
+- One drawing, nothing added: no text, no badge, no brand mark.
+
+## Pick the hue
+
+| Hue      | Suits                                  |
+| -------- | -------------------------------------- |
+| `red`    | Dates, deadlines, schedules            |
+| `amber`  | Boards, documents, notes               |
+| `green`  | Money, expenses, growth                |
+| `teal`   | The web, feeds, reading                |
+| `blue`   | Data, search, infrastructure           |
+| `violet` | Models, writing, review                |
+| `pink`   | Images, media, design                  |
+
+A tile must carry white, so `amber` lands on the orange tile, `violet` on purple and `pink` on red. Set `iconHue` when the app’s job suggests one; otherwise leave it out. A hue is never a status: a failed build wears its own mark on the card.
+
+## Do and don’t
+
+<DoDont>
+<Do example="design-app-icon-do">
+
+Each icon says what the app does: a receipt, a calendar, a quote.
+
+</Do>
+<Dont example="design-app-icon-dont">
+
+A notebook names the format, sparkles and a box could be any app.
+
+</Dont>
+</DoDont>
+
+In code, every app icon is the kit’s [App Icon](/docs/components/app-icon): `<AppIcon app="models" />` for one of ours, `<AppIcon mark={ReceiptIcon} hue="green" />` for a declared icon, `<AppIcon app={appId} />` for the default. A new app or plugin of ours gets one SVG file, `packages/kit/src/assets/app-icons/<name>.svg`: a 240 by 240 canvas with the drawing inside the middle 220, plain paths in flat colours, a clear ground. Until it has one, it wears the default.

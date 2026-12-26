@@ -38,6 +38,7 @@ The rules a reader can rely on:
 5. **Usage closes each Request.** `token_usage` comes before its Request's `request_end`: `request` is that Request's count, `session` the Session's running total, both `{cache_read, cache_write, output, total}`, with an optional `modalities` split when something is not text (see [`token_usage`](/amsp-records)).
 6. **The stream is the Trace, plus fragments.** Every record the main Session writes to its Trace streams exactly once, when it is written, in Trace order. The exceptions:
    - two kinds of record are written to the Trace and never streamed: the `request_begin` / `request_end` pair of a compaction's own request, and `subagent` pointers;
+   - a `record_unsaved` event takes the place in the Trace of a record the disk refused, and is never streamed: the record itself was, when it was refused;
    - a subagent's records carry `origin`, stream on the parent's stream only, and are kept in the child's own Trace;
    - when a new context opens, its `mcp_connect_begin` / `mcp_connect_end` pair and `tool_list_ready` stream as the context opens, and are written once its file opens; so does the `[model_switch_from]` hand-off a model switch opens the next context with.
 7. **What falls between `compaction_begin` and `compaction_end` belongs to the compaction.** A text there is the summary, not an answer.
@@ -181,13 +182,14 @@ When an API conversation's [approval mode](/agent-api#approval-mode) asks about 
 
 ```text
 GET  …/sessions/:sessionId/approvals[?wait=<seconds>]
-     → 200 {"approvals": [{"tool_call": <the tool_call record's payload>, "origin"?: [...]}]}
-POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "deny"}
+     → 200 {"approvals": [{"id": "...", "tool_call": <the tool_call record's payload>, "origin"?: [...]}]}
+POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "deny", "id"?: "..."}
      → 204, or 404 approval_not_found when it was already decided or never waited
 ```
 
 - Without `wait`, the list is answered at once. With it, an empty list is held until a call waits, answered empty when the seconds run out, and closed if the caller goes away. `wait` is clamped to 1–60; anything but a whole number is `400`.
 - A subagent's call is listed with its `origin` and answered through the main Session's id.
+- Send the listed `id` with every answer. A `tool_call_id` comes from the model's provider and can repeat, so an answer without `id` is taken only while one approval was ever asked for under it. After a second one, it is refused with `409` `approval_ambiguous`.
 - Every call the engine runs gets an `approval_decision` record, the automatic ones included: `allow`, `deny`, or `forbidden` when the command policy vetoed the call. A program that sees a completed `tool_call` with no decision yet can poll the resource until every call has one.
 - Once the conversation is unarchived, the Web App can answer the same call; the first answer decides. The server sets no timeout.
 - The cookie door lists the same calls at `GET /api/sessions/:sessionId/approvals`, and answers them at `POST /api/sessions/:sessionId/approvals/:toolCallId`.

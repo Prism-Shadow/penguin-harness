@@ -25,8 +25,15 @@
  *    every 200ms for ~8s (reload-midstream.spec reloads while its output streams)
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
+ *  - "long reply test" -> a reply of 300 parts at once (headings, prose, lists, code), then one more
+ *    part each 200ms for ~2min (reply-parts.spec leaves it and comes back)
  *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
- *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *    that conversation; with "without an end" until it is stopped (scroll-follow-bounce.spec
+ *    wheels up while each reply streams)
+ *  - "still at rest test <n>" -> a finished reply whose kind goes round with <n>: prose, a table, a
+ *    code block, a file the card under it lists, a picture without a size, a diagram
+ *    (still-at-rest.spec parks a reader in a long conversation of them, diagram-rest.spec asks for
+ *    the diagram)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -42,13 +49,22 @@ const PAIR_LONG_ECHO =
 /** Background-subagent FAILURE prompt: the child session's every request is rejected 400, so its run fails after the retry ladder. */
 const SUBAGENT_FAIL_PROMPT = "Fail the TODO count on purpose";
 
+/** A child that asks for nothing and writes more than a screen (subagent-waits.spec reads it while its sibling asks). */
+const SUBAGENT_READER_PROMPT = "Read the release notes aloud";
+
 const PORT = Number(process.env.MOCK_PORT || 8931);
 
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
 let malformedTurns = 0;
 
-/** Count of requests seen in the "quota retry" conversation: the first 5 are rejected 403 (insufficient_user_quota), the 6th streams normally. */
-let quotaTurns = 0;
+/** Count of requests seen in the "overload retry" conversation: the first 2 are answered 503, the 3rd streams normally. */
+let overloadTurns = 0;
+
+/** A provider with too much to do: every request is worth sending again. */
+function overloaded(res) {
+  res.writeHead(503, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: { type: "overloaded_error", message: "too busy right now" } }));
+}
 
 function sse(res, event, data) {
   res.write(`event: ${event}\n`);
@@ -181,36 +197,17 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // "Quota give-up" test case: EVERY request is rejected 403 with the quota code — the
-    // spec clicks the reconnect countdown's give-up button mid-wait, so the conversation
-    // must never recover on its own (the abort ends it instead).
-    if (flat.includes("quota giveup test") && !isTitle) {
-      res.writeHead(403, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          error: { code: "insufficient_user_quota", message: "no active subscription" },
-        }),
-      );
-      return;
-    }
+    // "Overload give-up" test case: EVERY request is answered 503, so the conversation never
+    // recovers on its own: the spec gives up during a wait.
+    if (flat.includes("overload giveup test") && !isTitle) return overloaded(res);
 
-    // "Quota retry" test case: the first 5 requests of the conversation are rejected 403
-    // with the provider's quota-exhaustion code (as OpenAI-compatible gateways do).
-    // GenerativeModel classifies them retryable (timeout) and the engine reconnects with
-    // exponential backoff (250/500/1000/2000/4000ms) — the 4s wait before retry #5 is the
-    // window the spec uses to observe the live countdown and click "retry now"; the 6th
-    // attempt streams a normal final answer.
-    if (flat.includes("quota retry test") && !isTitle) {
-      quotaTurns += 1;
-      if (quotaTurns <= 5) {
-        res.writeHead(403, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            error: { code: "insufficient_user_quota", message: "no active subscription" },
-          }),
-        );
-        return;
-      }
+    // "Overload retry" test case: the first 2 requests of the conversation are answered 503. The
+    // wait before the 3rd is the ladder's 4 s, the window in which the spec sees the countdown and
+    // clicks "retry now"; the 3rd attempt streams a normal final answer.
+    if (flat.includes("overload retry test") && !isTitle) {
+      overloadTurns += 1;
+      if (overloadTurns <= 2) return overloaded(res);
+      overloadTurns = 0;
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
@@ -218,7 +215,7 @@ const server = http.createServer((req, res) => {
       });
       messageStart(res, msgCount);
       block(res, 0, { type: "text", text: "" }, [
-        { type: "text_delta", text: "Quota recovered; the answer is 42." },
+        { type: "text_delta", text: "Service is back; the answer is 42." },
       ]);
       messageStop(res, "end_turn", 10);
       return;
@@ -289,6 +286,35 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Formula fixture (formula-fits.spec): formulas in running text that fit, one that is wider than a
+    // phone, and the same one on a line of its own.
+    if (flat.includes("formula test") && !isTitle) {
+      const long = Array.from({ length: 24 }, (_, i) => `a_{${i}}`).join("+");
+      const reply = [
+        "The tide $f(x)$ rises at noon.",
+        "The buoy $a_n$ is lit, then $x_i^2$, $\\sqrt{x_j}$, $\\hat{y}_j$ and $\\frac{a_n}{b_g}$.",
+        `The harbour $\\left(${long}\\right)$ is long.`,
+        `$$\n${long}\n$$`,
+      ].join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 40);
+      return;
+    }
+
+    // Message-menu test case (context-menus.spec): one reply with everything a right-click tells
+    // apart: words, a web link, a file of the Workspace the spec wrote there, and a code block.
+    if (flat.includes("message menu test")) {
+      const reply = [
+        "The tables are in order.",
+        "They come from [the harbour office](https://example.com/tides), and [the plan](plan.md) follows them.",
+        "```sh\npnpm run harbour\n```",
+        "Written to `plan.md`.",
+      ].join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 40);
+      return;
+    }
+
     // Files-card test case: the reply carries two backtick paths — demo.html was actually
     // written into the Workspace beforehand by the spec via files/content, while
     // missing-report.pdf doesn't exist; the card should only list the former. This branch
@@ -302,6 +328,36 @@ const server = http.createServer((req, res) => {
         },
       ]);
       messageStop(res, "end_turn", 18);
+      return;
+    }
+
+    // Tool-picture test: the Agent reads the picture the spec put into the Workspace, so the
+    // call's result is an image.
+    if (flat.includes("tool picture test") && !hasToolResult && !isTitle) {
+      block(res, 0, { type: "tool_use", id: "toolu_picture", name: "read_file", input: {} }, [
+        { type: "input_json_delta", partial_json: JSON.stringify({ file_path: "photo.png" }) },
+      ]);
+      messageStop(res, "tool_use", 12);
+      return;
+    }
+
+    // Picture test case: the reply shows a picture, whose name says how soon the spec serves it, and
+    // a diagram between two lines of text.
+    const pictured = /(soon|late) picture test/.exec(flat);
+    if (pictured) {
+      block(res, 0, { type: "text", text: "" }, [
+        {
+          type: "text_delta",
+          text: [
+            "Here is the sketch.",
+            `![A sketch](/sketches/${pictured[1]}.svg)`,
+            "And how it works:",
+            `\`\`\`mermaid\nflowchart TD\n  A[Read ${pictured[1]}] --> B[Think] --> C[Write]\n\`\`\``,
+            "That is all of it.",
+          ].join("\n\n"),
+        },
+      ]);
+      messageStop(res, "end_turn", 30);
       return;
     }
 
@@ -382,6 +438,16 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // A command in a later Task of the same conversation (sent-while-unread.spec), by the last
+    // message as above: under always-ask it waits for an answer of its own.
+    if (lastFlat.includes("run it once more")) {
+      block(res, 0, { type: "tool_use", id: "toolu_mock_2", name: "exec_command", input: {} }, [
+        { type: "input_json_delta", partial_json: '{"cmd": "ls -la"}' },
+      ]);
+      messageStop(res, "tool_use", 15);
+      return;
+    }
+
     // Background-notify test case (background-notify.spec): turn 1 launches a command with
     // run_in_background (returns a process_id immediately); turn 2 closes the task while
     // the command is still running; ~2s later the command exits and the harness injects a
@@ -457,6 +523,52 @@ const server = http.createServer((req, res) => {
         { type: "text_delta", text: "Started in the background; the report will follow." },
       ]);
       messageStop(res, "end_turn", 11);
+      return;
+    }
+
+    // One of two subagents asks (subagent-waits.spec): the parent launches both in the background and
+    // ends its turn. The reader writes more than a screen and calls no tool; its sibling is the
+    // usual child, whose command asks under always-ask.
+    if (flat.includes("two subagents test")) {
+      if (!hasToolResult) {
+        [SUBAGENT_READER_PROMPT, SUBAGENT_PROMPT].forEach((prompt, i) =>
+          block(
+            res,
+            i,
+            { type: "tool_use", id: `toolu_two_${i}`, name: "run_subagent", input: {} },
+            [
+              {
+                type: "input_json_delta",
+                partial_json: JSON.stringify({
+                  prompt,
+                  description: prompt,
+                  run_in_background: true,
+                }),
+              },
+            ],
+          ),
+        );
+        messageStop(res, "tool_use", 25);
+        return;
+      }
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: "Both subagents are on their way." },
+      ]);
+      messageStop(res, "end_turn", 11);
+      return;
+    }
+    if (flat.includes(SUBAGENT_READER_PROMPT)) {
+      const sentence = "What changed, and what a person sees of it. ".repeat(6);
+      block(
+        res,
+        0,
+        { type: "text", text: "" },
+        Array.from({ length: 24 }, (_, n) => ({
+          type: "text_delta",
+          text: `Note ${n + 1}. ${sentence}\n\n`,
+        })),
+      );
+      messageStop(res, "end_turn", 900);
       return;
     }
 
@@ -653,6 +765,42 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // The approval card's cases (approval-card.spec): an edit of forty lines with a character nobody
+    // sees far below the fold, then two commands at once whose cards are the same size.
+    if (flat.includes("approval card test") && !isTitle) {
+      const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`);
+      const calls = !flat.includes("toolu_card_edit")
+        ? [
+            [
+              "edit",
+              "edit_file",
+              {
+                file_path: "docs/plan.md",
+                old_string: lines.join("\n"),
+                new_string: lines.join("\n").replace("line 38", "li\u200bne 38"),
+              },
+            ],
+          ]
+        : !flat.includes("toolu_card_one")
+          ? [
+              ["one", "exec_command", { cmd: "printf card-1" }],
+              ["two", "exec_command", { cmd: "printf card-2" }],
+            ]
+          : [];
+      if (calls.length === 0) {
+        block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: "Cards done." }]);
+        messageStop(res, "end_turn", 12);
+        return;
+      }
+      calls.forEach(([id, name, args], i) =>
+        block(res, i, { type: "tool_use", id: `toolu_card_${id}`, name, input: {} }, [
+          { type: "input_json_delta", partial_json: JSON.stringify(args) },
+        ]),
+      );
+      messageStop(res, "tool_use", 24);
+      return;
+    }
+
     // Two approval gates let the real Session stay on each page until the browser advances it.
     if (flat.includes("activity pages test") && !isTitle) {
       if (flat.includes("toolu_activity_2")) {
@@ -707,6 +855,40 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // A long reply, most of it there at once, that goes on being written (reply-parts.spec).
+    if (flat.includes("long reply test")) {
+      const kinds = [
+        (i) => `## Part ${i}`,
+        (i) =>
+          `Words of part ${i}, long enough to go on in a second line of the column they are in, whatever its width may be at the time.`,
+        (i) => `- one of part ${i}\n- two of part ${i}`,
+        (i) => `\`\`\`ts\nconst part${i} = ${i};\n\`\`\``,
+      ];
+      const part = (i) => `${kinds[i % kinds.length](i)}\n\n`;
+      const say = (text) =>
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text },
+        });
+      sse(res, "content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      let n = 300;
+      say(Array.from({ length: n }, (_, i) => part(i + 1)).join(""));
+      const tick = () => {
+        if (res.destroyed) return;
+        n += 1;
+        say(part(n));
+        if (n < 900) return void setTimeout(tick, 200);
+        sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+        messageStop(res, "end_turn", 80);
+      };
+      setTimeout(tick, 200);
+      return;
+    }
     // Slow TEXT test case (reload-midstream.spec): a single text block streamed one delta
     // every 200ms (~8s total) so the page can be reloaded while the assistant text is
     // still streaming. Single turn: ends with end_turn, no tool call.
@@ -735,10 +917,60 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Still-at-rest test case (still-at-rest.spec, diagram-rest.spec): replies of many heights, and
+    // in them what gets its height late: a table, a code block coloured after it is drawn, a card of
+    // files the server is asked about, a picture that says no size, a diagram.
+    const rest = isTitle ? null : /still at rest test (\d+)/.exec(lastFlat);
+    if (rest) {
+      const n = Number(rest[1]);
+      const prose = (lines) =>
+        `Reply ${n}. ${"Some words to read in this reply. ".repeat(3 * lines)}`;
+      const parts = [
+        prose(2 + (n % 5)),
+        [
+          prose(1 + (n % 3)),
+          "| Package | Role | Lines |\n| --- | --- | ---: |\n" +
+            Array.from(
+              { length: 3 + (n % 4) },
+              (_, i) => `| \`part-${i}\` | row ${i} of table ${n} | ${(i + n) * 137} |`,
+            ).join("\n"),
+          "- first point\n- second point\n- third point",
+          `\`\`\`js\n${`const step${n} = await measure("a long conversation", ${n});\n`.repeat(3 + (n % 7))}\`\`\``,
+          `The notes are in \`notes.md\`; \`missing-${n}.md\` is not there yet.`,
+          `![A picture](/penguin-logo.svg?${n})`,
+          `\`\`\`mermaid\nflowchart LR\n  A[Ask ${n}] --> B[Read] --> C[Answer]\n\`\`\``,
+        ][n % 7],
+        prose(1 + (n % 2)),
+      ];
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: parts.join("\n\n") }]);
+      messageStop(res, "end_turn", 200);
+      return;
+    }
+
+    // Follow-resize test case (follow-resize.spec): prose between code blocks of many heights. A
+    // code block off screen is not laid out and stands at the height it last had, so a change of
+    // the transcript's width gives the blocks near its edge another height a step later.
+    if (lastFlat.includes("follow resize test") && !isTitle) {
+      const text = Array.from({ length: 12 }, (_, i) => {
+        const line = `const step${i} = await measure("the transcript follows its end", ${i});`;
+        return (
+          `Step ${i + 1}. ${"The text above and below a block of code wraps at the reply's width. ".repeat(4)}\n\n` +
+          `\`\`\`js\n${Array.from({ length: 3 + ((i * 7) % 17) }, () => line).join("\n")}\n\`\`\``
+        );
+      }).join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: `${text}\n\nEnd of the steps.` },
+      ]);
+      messageStop(res, "end_turn", 4000);
+      return;
+    }
+
     // Scroll-bounce test case (scroll-follow-bounce.spec): a reply that grows by a visible step
     // on every commit — one three-line paragraph every 50ms for ~4s — so the reader can wheel up
     // from the bottom while the transcript is still following new text. Every request of that
-    // conversation answers this way, so the spec can stream one reply per gesture.
+    // conversation answers this way, so the spec can stream one reply per gesture. "Without an end"
+    // it goes on until it is stopped, for two minutes at most: on a slow machine a gesture takes
+    // longer than any fixed reply.
     if (flat.includes("scroll bounce test")) {
       sse(res, "content_block_start", {
         type: "content_block_start",
@@ -749,6 +981,7 @@ const server = http.createServer((req, res) => {
         "The transcript keeps following this reply while it grows, and a reader who scrolls " +
         "up from the bottom must stay exactly where the gesture left them, however much text " +
         "arrives below, until they scroll back down or press the button that returns them.";
+      const last = flat.includes("without an end") ? 2400 : 80;
       let n = 0;
       const tick = () => {
         n += 1;
@@ -757,7 +990,8 @@ const server = http.createServer((req, res) => {
           index: 0,
           delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
         });
-        if (n < 80) {
+        if (res.destroyed) return;
+        if (n < last) {
           setTimeout(tick, 50);
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });

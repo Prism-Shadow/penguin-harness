@@ -17,9 +17,12 @@
  * - Given a conversation on this server, the read's own error is shown with a Retry; when the read
  *   failed (the server's converged 500, the network gone), Report stands beside Retry, and not
  *   when it was refused (a conversation that is not there).
+ * - Given that, a pressed Retry keeps the keyboard's focus and its words while it asks, asks no
+ *   second time, and can be pressed again after another refusal; a try nobody pressed for doesn't
+ *   show on it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { act, createElement as h, useState } from "react";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
@@ -30,9 +33,14 @@ import {
   settle,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
+// Loaded once while the file is collected: each test below builds a fresh module graph, and that
+// graph only re-runs modules already transformed, instead of transforming the kit and its icons
+// inside one test's time limit.
+import "@prismshadow/penguin-library-session/web/chat/history-load-failed";
 
 const PROJECT = "proj";
 const MACHINE = "QS7J4YVgSovi-Z2c";
@@ -288,6 +296,48 @@ describe("a conversation's history that could not be read", () => {
     expect(document.querySelector("[data-retry-phase]")).toBeNull();
     await click(button(modules.en.common.retry));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the focus on a pressed Retry until the next refusal, and shows no try but a press's", async () => {
+    server("waiting");
+    const { failed, en, router } = await fresh();
+    const onRetry = vi.fn();
+    let ask: (asking: boolean) => void;
+    function Page() {
+      const [asking, setAsking] = useState(false);
+      ask = setAsking;
+      return h(failed.HistoryLoadFailed, {
+        projectId: PROJECT,
+        sessionId: SESSION,
+        error: TRANSPORT_ERROR,
+        asking,
+        onRetry: () => {
+          onRetry();
+          setAsking(true);
+        },
+      });
+    }
+    await mount(h(router.MemoryRouter, null, h(Page)));
+    const retry = button(en.common.retry);
+    const waits = () => (retry as HTMLButtonElement).disabled || retry.ariaDisabled === "true";
+    retry.focus();
+
+    await act(async () => ask(true));
+    expect(waits()).toBe(false);
+    await act(async () => ask(false));
+
+    await click(retry);
+    expect(waits()).toBe(true);
+    expect(document.activeElement).toBe(retry);
+    expect(retry.textContent).toContain(en.common.retry);
+    await click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await act(async () => ask(false));
+    await waitForMotion(() => !waits());
+    expect(document.activeElement).toBe(retry);
+    await click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
   it.each<[string, unknown, boolean]>([

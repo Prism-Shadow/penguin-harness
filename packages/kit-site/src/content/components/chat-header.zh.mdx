@@ -1,0 +1,101 @@
+---
+title: Chat Header
+description: "The bar above a conversation: its title on one side, its actions on the other."
+descriptionZh: "对话上方的栏：一侧是标题，另一侧是操作。"
+base: base
+component: true
+---
+
+{/* en: sha256:a70221902702 */}
+
+<ComponentPreview
+  name="chat-header-demo" frame="strip"
+  previewClassName="h-auto"
+/>
+
+需要返回按钮或头像时，放在最前面。标题过长会被截断，操作按钮始终留在屏幕上；悬停标题可查看全文。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderDescription,
+  ChatHeaderTitle,
+  Button,
+} from "@prismshadow/penguin-kit"
+import { EllipsisIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<ChatHeader>
+  <ChatHeaderContent>
+    <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
+    <ChatHeaderDescription>Claude Sonnet 5.5</ChatHeaderDescription>
+  </ChatHeaderContent>
+  <ChatHeaderActions>
+    <Button variant="ghost" size="icon-sm" aria-label="More">
+      <EllipsisIcon />
+    </Button>
+  </ChatHeaderActions>
+</ChatHeader>
+```
+
+## 组合 \{#composition\}
+
+```text
+ChatHeader
+├── (Button, Avatar)
+├── ChatHeaderContent
+│   ├── ChatHeaderTitle
+│   └── ChatHeaderDescription
+├── ChatHeaderFind
+└── ChatHeaderActions
+    └── ChatHeaderStats
+        └── (IconText)
+```
+
+## 数字 \{#figures\}
+
+`ChatHeaderStats` 是一个按钮，放对话的几个数字，点开后在弹出层里看详情。标题栏窄于 36rem 时，它变成一个图标。每个数字用带 `label` 的 [Icon Text](/docs/components/icon-text)。
+
+<ComponentPreview name="chat-header-stats" />
+
+## 查找栏 \{#find-bar\}
+
+把 `ChatHeaderFind` 放在标题和操作之间，打开的 [Find Bar](/docs/components/find-bar) 放在里面。`ChatHeader` 上有 `data-find-open` 时，窄的标题栏里它在标题下方，从 48rem 起占标题的位置，从 56rem 起在标题旁边。
+
+## API 参考 \{#api-reference\}
+
+### ChatHeader \{#chatheader\}
+
+下方带边框的 `header`。加 `sticky top-0 z-10` 让它始终可见。
+
+不管里面放什么，它的高度都是 `--pane-header-height`：默认间距下为 48px。右侧 [Dock](/docs/components/dock) 的头部和 `DockSubBar` 读取同一个变量，所以并排窗格的栏底边在一条线上。自己写的栏用 `h-(--pane-header-height)` 设置高度。
+
+### ChatHeaderTitle \{#chatheadertitle\}
+
+单行的 `h2`。
+
+### ChatHeaderContent、ChatHeaderDescription、ChatHeaderActions \{#chatheadercontent-chatheaderdescription-chatheaderactions\}
+
+`ChatHeaderContent` 把标题和描述上下排列。`ChatHeaderDescription` 是标题下方的一行。`ChatHeaderActions` 在末端放按钮。
+
+### ChatHeaderStats \{#chatheaderstats\}
+
+幽灵样式的 `Button`，接受按钮的属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `label` | `string` | - | 按钮打开什么，比如「会话信息」。 |
+| `icon` | `React.ReactNode` | `<InfoIcon />` | 标题栏较窄时代替这些数字。 |
+
+### ChatHeaderFind \{#chatheaderfind\}
+
+打开的查找栏的位置。没有 `data-find-open` 时不占地方。

@@ -1,0 +1,73 @@
+---
+title: Streaming
+titleZh: 流式输出
+description: Follow new text only while the reader is at the end, and never move what they are reading.
+descriptionZh: 读者在末尾时才跟随新内容，正在读的地方绝不挪动。
+covers: Follow and stay put, logs, partial code, diffs
+coversZh: 跟随与停留、日志、未写完的代码、Diff
+group: agent
+order: 2
+---
+
+{/* en: sha256:457c754259d9 */}
+
+<Hero name="streaming-output" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 读者在末尾时才跟随新内容；一旦往上翻，视图就不再移动。
+- 视图停住时，给一个回到末尾的按钮。
+- 代码块从第一行起就按代码显示，不等结尾的围栏。
+- 命令输出流进自己的框里，框内自动跟到最新一行。
+- 文件的编辑结束之前，一直标为正在写入。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="streaming-reading-jump">
+
+视图停在读者读到的地方，有个按钮通往新内容。
+
+</Do>
+<Dont art="streaming-reading-yanked">
+
+视图跳到了新内容，正在读的段落不见了。
+
+</Dont>
+<Do art="streaming-code-block">
+
+还没写完的代码块已经按代码显示。
+
+</Do>
+<Dont art="streaming-code-raw">
+
+代码块结束前，读者看到的是一串反引号。
+
+</Dont>
+<Do art="streaming-log-boxed">
+
+日志在自己的框里滚动。
+
+</Do>
+<Dont art="streaming-log-dumped">
+
+整段日志都铺进了对话里。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [消息滚动区 Message Scroller](/docs/components/message-scroller)
+- [Markdown](/docs/components/markdown)
+- [日志 Log View](/docs/components/log-view)
+- [Diff](/docs/components/diff)
+- [工具调用](/patterns/tool-calls)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-streaming-follow" label="流式输出的回复" />

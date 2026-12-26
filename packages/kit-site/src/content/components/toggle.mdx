@@ -1,0 +1,62 @@
+---
+title: Toggle
+description: A button that stays pressed, such as Bold.
+descriptionZh: "保持按下状态的按钮，比如加粗。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/toggle
+  api: https://base-ui.com/react/components/toggle#api-reference
+---
+
+<ComponentPreview name="toggle-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Toggle } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Toggle>Bookmark</Toggle>
+```
+
+## Outline
+
+Use `variant="outline"` for an outline style.
+
+<ComponentPreview name="toggle-outline" />
+
+## With Text
+
+<ComponentPreview name="toggle-text" />
+
+## Size
+
+Use the `size` prop to change the size of the toggle. An icon alone takes `size="icon"` or `size="icon-sm"`, which are square, and an `aria-label`.
+
+<ComponentPreview name="toggle-sizes" />
+
+## Row of Words
+
+Use `align="start"` for a row that can be pinned or picked: as wide as its place, and a long one wraps.
+
+`size="xs"` has the 12px text of a dense panel. `touch` makes it at least 40px under a finger. This differs from shadcn/ui.
+
+<ComponentPreview name="toggle-align" />
+
+## Disabled
+
+<ComponentPreview name="toggle-disabled" />
+
+## API Reference
+
+See the [Base UI Toggle](https://base-ui.com/react/components/toggle#api-reference) documentation.
+
+Set `data-highlighted` to show the hover fill from outside, as when the pointer is on the piece of a chart that the toggle stands for.
+
+Set `filled` for an outline icon that is filled while pressed, such as a pin or a star.

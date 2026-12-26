@@ -1,182 +1,223 @@
-# UI review in a real browser
+# UI review: look at the real page before you report
 
-## Try the task before coding
+Typecheck, unit tests and the scanners prove that a UI change compiles and follows the written rules.
+None of them sees the page. App Center search in
+[#2074](https://github.com/Prism-Shadow/penguin-harness/pull/2074) passed every check and still
+shipped an oversized search box unlike the Agents page's, beside a 最近使用 row that did not read
+as a group. The owner found it in the first screenshot they opened. This page is the step that
+would have caught it: **every UI change is reviewed in a real browser by the agent that made it,
+before the work is reported done.**
 
-In Playwright, open the product the user already works in. On a board, find a task with a
-long title and several PRs. Which PR still needs review? If you lack access, try the same
-task in a comparable working product and say which one you inspected. For a landing page,
-visit the official marketing site and follow the headline's promise to the demo or download.
+It doesn't replace the rules: `packages/kit/DESIGN.md` and the kit's pattern for the job, `SKILL.md`
+beside this folder, and `.agents/skills/penguin-harness-dev/reference/ai-slop.md`. It is how you check
+that you followed them, plus the visual questions no rule spells out: does this look like its
+neighbours, and does the grouping read at a glance?
 
-Use public pages or authorised views. Keep sensitive data out of captures, recordings
-and traces. Store reference PNGs privately outside the PR. Separate
-figures the user supplied from browser measurements. Note the pane size and state.
+## The process (mandatory for any UI change)
 
-With the deciding label in view and the data settled, pass unique Playwright locators for
-the label and its row to this helper. Supply a private PNG path only when capture is allowed.
+1. **Commit first**, so that what you look at is what you hand over, not a local draft. Then run
+   `node scripts/check-ui-rules.mjs`: what a script can find is not worth a screenshot.
+2. **Start the real app on this machine, on data of its own.** The web end-to-end harness
+   (`packages/web/e2e/run.sh`) builds the app, starts a mock model and the server on a temporary data
+   folder, and seeds the admin password that `packages/web/e2e/auth.mjs` signs in with. Write a
+   throwaway spec in `packages/web/e2e/` that is never committed, and run it with ports nobody else
+   uses:
 
-```js
-async function inspectTask(label, row, path) {
-  const measure = (locator) =>
-    locator.evaluate((el) => {
-      const s = getComputedStyle(el);
-      const { x, y, width, height } = el.getBoundingClientRect();
-      return {
-        x, y, width, height,
-        font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, lineHeight: s.lineHeight,
-        margin: s.margin, padding: s.padding, gap: s.gap, radius: s.borderRadius,
-        borders: [s.borderTop, s.borderRight, s.borderBottom, s.borderLeft],
-        color: s.color, background: s.backgroundColor, shadow: s.boxShadow,
-      };
-    });
-  await row.waitFor();
-  await label.waitFor();
-  await label.evaluate(async (el) => { await el.ownerDocument.fonts.ready; });
-  const result = { label: await measure(label), row: await measure(row) };
-  if (path) await label.page().screenshot({ path, scale: "device" });
-  return result;
-}
-```
+   ```sh
+   MOCK_PORT=<free> SRV_PORT=<free> bash packages/web/e2e/run.sh <spec>   # SKIP_BUILD=1 once built
+   ```
 
-Compare adjacent bounds to see how much space the margins and gap actually left. For a
-translucent row, sample the rendered backdrop beside the text in the PNG. Compare the
-screenshots of the same task side by side. If repeated padding pushes the last PR out of
-view in Penguin, try the reference's shared gutter with Penguin's spacing tokens. Count
-the complete links still visible before changing the type size.
+   To click through by hand, follow the `penguin-harness-manual-test` skill: its own data folder, never
+   `~/.penguin`. Seed the data the page needs (Agents, apps, machines) so that it looks like a real
+   account, not an empty install. The desktop window's own parts (title bar, window buttons, drag
+   regions) are looked at in the desktop shell, not in a browser.
+3. **Shoot the changed pages in Chromium**, headless, through Playwright:
+   - light and dark;
+   - zh and en;
+   - **every width**: 1440, 1280, 1024, 768 and 390 px, with the sidebar and the dock open. Between two
+     of these, look for the width where something wraps, gets cut or lands on top of something else;
+   - **the largest text size** (`textSize: "xl"` through `setAccountPrefs`) at 390 and 1024 px, in both
+     languages: that is where a row runs out of room first;
+   - **a low window**, down to 640 by 480 px, the smallest the desktop window gets, with the dock open at
+     the bottom and ten lines in the message box: what the person needs next stays in view;
+   - normal data and the worst case: the longest real name, a hundred items, none;
+   - the theme packs the change could break, set through `setAccountPrefs`
+     (`packages/web/e2e/account-prefs.mjs`): `github` (Primer), `modern` (Frost) for its colours,
+     `geek` (Console) for monospace widths, `doodle` for wider glyphs. All four when the change
+     touches `packages/kit`, `packages/ui` or theme CSS.
 
-## Reproduce the work on the pushed branch
+   Shoot the states a resting page hides: hover, keyboard focus, an open menu or popup, the empty,
+   loading and error states. For anything that opens, folds or resizes, record it and look at frames
+   from the middle of the motion.
+4. **Look at every screenshot yourself, full size.** Open each PNG, not just the test's pass line. Zoom
+   (crop 3 to 4 times) wherever two controls meet. Ask whether the owner would call it ugly, and check
+   it against the list below.
+5. **Compare each changed control with its nearest sibling.** For every control the diff adds or
+   restyles, find the closest page that already has the same kind of control. A search box compares
+   with the Agents or Models page's search, a list row with the conversation list, a tile with the App
+   Center's grid, a menu with a conversation row's menu. They must match: same height, radius, padding,
+   font size and weight, icon size, and placement. Measure them; don't judge by eye (see "Measuring a
+   sibling" below). A difference must be a decision you can state in one sentence.
+6. **Fix, shoot again, and only then report.** Every finding is fixed on the branch, then shot again in
+   the same matrix. Name the before shots (the same spec on the branch you started from) and the after
+   shots by path. Keep them outside the repo and never commit them. If something stays unfixed, say so
+   and why.
 
-**Push the PR first. Review every UI change on the pushed branch before reporting it.**
-Use the [component conventions](component-rules.md) and the development skill's
-[design guidance](../../penguin-harness-dev/reference/ai-slop.md) as the basis for review.
+Triage what you find the way a design reviewer would. **Blocker** is broken or unreadable. **High**
+means it does not match its sibling or the grouping is unclear, and it is fixed before review.
+**Medium** can be a follow-up, and **nit** is optional. Describe each problem by its effect ("the
+box stands 10px taller than the toolbar beside it") rather than as a CSS patch, so the fix can be
+chosen.
 
-Use Playwright Chromium on the designated test host. For the app, run a temporary spec
-through `env SRV_PORT=<free> MOCK_PORT=<free> bash packages/web/e2e/run.sh <spec>`
-with free ports from `ss -tln`. The harness builds the real app, starts the mock model
-and server with temporary data, and seeds credentials for `e2e/auth.mjs`. Build
-`@prismshadow/penguin-ui` first if it fails to resolve. For a manual run follow
-`penguin-harness-manual-test`, isolate the data root and leave the first-login link untouched.
+### Measuring a sibling
 
-Give the account enough real content to make choices difficult. Run the same task on
-`origin/main` and the branch. Put a neighbouring page through the same interaction for
-each changed control. Compare header search with Agents or Models, a row and its menu with
-the Session list, a tile with App Center. Use matching data, theme, locale and pane dimensions.
-
-Capture native PNGs at **1440 and 1024 CSS pixels wide**, adding **390** for responsive
-layouts. For boards capture **390, 768, 1024 and 1440**. Also measure the actual host
-after the shell takes its share. The [routing dashboard](product-layout.md#deciding-what-needs-you-in-a-routing-dashboard)
-has **380–390 × 850–900 CSS pixels** available inside its frame. At each width, cross **deviceScaleFactor 1
-and 2** with **light and dark, zh and en**.
-
-In the app use `setAccountPrefs` from [account-prefs.mjs](../../../../packages/web/e2e/account-prefs.mjs)
-after login and before navigation. Include `github` (Primer) and at least the other pack
-most likely to break. Frost (`modern`) exposes translucency and pill radii, Console (`geek`)
-monospace widths, and Doodle (`doodle`) pen edges and wide glyphs. Use **all four** for
-`packages/ui` or theme CSS changes. Public sites use their own appearance controls.
-
-Keep the window still while dragging a split. Capture the narrow and expanded panes and
-look on either side of each layout change. Repeat at 390 and 1024 with XL app text
-(`textSize: "xl"`) in both languages. Higher screenshot resolution leaves the layout
-unchanged, so check [text enlargement](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)
-separately.
-
-## Read each screenshot beside its neighbour
-
-Open every PNG at original size yourself. At 1×, see where your eye lands first. Does the
-page give the most useful thing the most attention? A search box taller than the adjacent
-controls can look like the purpose of a page. In [App Center](product-layout.md), the
-heading and alignment tell you where the recent apps end and the catalogue starts.
-Check that related labels and actions [share edges](https://developer.apple.com/design/human-interface-guidelines/layout),
-with [less space inside a group](https://www.refactoringui.com/) than between groups. Look for a
-redundant border, badge or [gradient](component-rules.md#gradients-only-where-they-have-a-job)
-competing with the content. Inspect tight joins and corners at 3–4×.
-
-Use the helper in the spec to measure each changed control and its Penguin counterpart.
-Match the icon size, position and wording as well as the computed styles. Explain any
-deliberate difference in the PR.
-
-Measure inside the frame. Subtract padding and fixed controls from the pane's `clientHeight`.
-Compare the resulting visible area with the complete rows or values the task needs. A second
-result under a sticky footer can make comparison impossible even with no horizontal overflow.
-Check a long translation and an unbroken ID. Keep a truncated name available in full, button
-labels whole and recovery text readable. Trace an unexpected `scrollWidth > clientWidth` to
-its source. Pan wide content inside its table, canvas or dedicated strip. Scroll the active
-pane without moving the shell.
-
-## Try to interrupt the task
-
-Capture hover, keyboard focus and the menu or popup open. Move between them with Tab and
-exercise Enter, Space and Escape where applicable. Focus should remain visible and return
-when the popup closes. Check icon-only actions for an accessible name and tooltip, then use
-each action. For switches and checkboxes, shoot the explanation open and closed. Keep
-[meaning behind the question mark](component-rules.md#explanatory-text-semantics-disclose-formatting-stays)
-and leave only state or caution visible. Watch for an action moving the label as it appears.
-
-Measure [text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
-over the actual surface in each mode, including muted hints on wallpaper. Aim for 4.5:1 or
-better for ordinary text, 3:1 for large text and [essential visual cues](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
-Distinguish selected, hover, focus and disabled states. Check the [clickable area and spacing](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
-against the 24 × 24 CSS pixel minimum or an applicable exception.
-
-Try the same short pane with touch enabled. A coarse pointer can change target sizes
-and wrap the toolbar while the viewport stays exactly the same. Compare the bottom of
-the action with the visible scroll area. If only the label fits, move secondary detail
-or let the controls scroll fully into view. Preserve the clickable area.
-
-Capture empty, loading and failed states. An empty view should suggest a useful next step.
-Try the long task again with a missing reviewer and a broken PR link. Can you still find
-and open the other PRs?
-
-Reload twice and refetch. A slow remote once made installed plugins flicker between states.
-Show local data immediately and keep the last known value in place until it changes,
-preserving a [clear system status](https://www.nngroup.com/articles/ten-usability-heuristics/).
-Reserve space for a slow result and skip skeletons for instant reads.
-Follow [the failure policy](component-rules.md#failures-offer-the-report),
-retry and check the draft survives. Listen to `page.on("console")` throughout and resolve
-errors and warnings.
-
-Try a background refresh halfway through editing. Pass a text input or textarea locator
-in a test account and a callback that triggers the refresh and waits for a visible change
-elsewhere in the results. The next keystroke should still replace the selected word.
+In the throwaway spec, read the computed box of the new control and its sibling at the same theme,
+mode and width, then compare the numbers:
 
 ```js
-import { expect } from "@playwright/test";
-
-async function checkDraft(field, refresh) {
-  await field.fill("review diff");
-  await field.evaluate((el) => el.setSelectionRange(7, 11));
-  await refresh();
-  await expect(field).toBeFocused();
-  await field.page().keyboard.type("changes");
-  await expect(field).toHaveValue("review changes");
-}
+const box = (loc) =>
+  loc.evaluate((el) => {
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return { h: r.height, radius: s.borderRadius, pad: s.padding, font: s.fontSize, weight: s.fontWeight };
+  });
+console.log(await box(page.getByRole("searchbox").first())); // then the same on the sibling page
 ```
 
-Inspect [motion](component-rules.md#motion-what-opens-folds-what-resizes-moves) at 0.1× in
-every pack, including frames during a nested fold or resize. Confirm the resting layout
-with reduced motion.
+Height, radius, padding and font size should be equal. A mismatch usually means a fixed `h-*`
+or a `text-*` class on a control, or another step of the kit's control scale: 24, 28, 32 or 36 px for a
+button, 28 or 32 for a field (`packages/kit/DESIGN.md`, "Density and spacing").
 
-## Finish the review
+## The checklist
 
-Describe the effect on the person using the page. Pair the screenshot with the file and line,
-as in [Vercel's review skill](https://github.com/vercel-labs/agent-skills/blob/main/skills/web-design-guidelines/SKILL.md).
-Follow [OneRedOak's design review](https://github.com/OneRedOak/claude-code-workflows/tree/main/design-review)
-in judging severity by the effect on the task. Broken or unreadable work blocks delivery.
-Resolve unclear grouping and unintended differences from sibling controls before review.
-Minor polish may follow up.
+Each item says how to check it. Where a general guideline disagrees with the repo's rules, the repo's
+rules win; about looks that is `packages/kit/DESIGN.md`.
 
-When someone says “the last PR disappears”, reproduce it at their pane width. If the
-toolbar wraps, measure the visible pane and the last link's bounds, then assert the
-whole link stays in view. Fix it on the branch, push and repeat the same measurements,
-screenshots and assertions. Keep the temporary spec and PNGs out of git. Put durable paths
-to shareable Penguin before and after shots in the PR and explain any remaining issue
-there before reporting.
+- **Consistent with sibling pages.** Same kind of control, same look: measure it against the nearest
+  sibling (step 5). Same words for the same action across pages (one verb from the button to its
+  toast).
+- **Visual hierarchy.** Squint at the 1x shot: the one thing the page is for should stand out first.
+  Hierarchy comes from scale, weight and muted ink, not from colouring scattered words.
+- **Grouping.** Each group needs a visible header or a rule, and more space between groups than
+  inside a group. If you cannot tell where one group ends without reading the items, it fails. A
+  header row (`最近使用` and the rest) needs a clear heading and a gap that is bigger than the gap
+  between rows.
+- **Spacing rhythm.** Gaps come from the Tailwind scale (4, 8, 12, 16, 24…), never arbitrary values. In
+  the shot, the same relationship (label to field, row to row) has the same gap everywhere on the
+  page.
+- **Alignment to a grid.** Lay a ruler (or read `getBoundingClientRect().left`) across rows. Icons,
+  titles and controls in a column share one x. A new section's left edge meets the page's existing
+  edge. Rows in one sidebar section align with the rows of the next.
+- **Control sizing.** Inputs, selects and buttons in one toolbar have the same height;
+  a search box is as large as its siblings' search boxes, not larger.
+- **Every width, nothing covered.** Between 1440 and 390 px, with side panels open, no button wraps its
+  row into two for no reason, nothing is cut, and nothing lies over text. A floating button covers
+  only itself: no band or mask around it.
+- **Nothing jumps.** What opens by itself moves nothing already on screen. Follow the edges of the
+  neighbours while it opens.
+- **Density.** A pane is sized to its rows. Rows are one line (icon, name, its badges, no raw
+  ids). There is no empty half-screen beside short rows and no wall of controls: count the
+  controls in the main path and justify each one.
+- **Few controls, quiet chrome.** Status is an icon and a word, never red prose or a bare dot, and what
+  runs stays quiet. Icon buttons are flat. A menu holds the actions that are actually used, and each
+  must work, from the mouse and by its letter. Secondary actions live where they belong (settings, the
+  detail page), not in every row.
+- **Toggles explain behind the "?".** For every switch and checkbox the diff touches: nothing
+  under its name says what it means, changes or when it applies — that is in the "?" beside the
+  name, and the only visible line is its current state or a caution. Shoot the "?" open as well as
+  closed. `packages/web/test/toggle-explanation.test.ts` catches the hand-built shapes; this catches
+  wording that slipped into a `status`. A row of a Settings page is the exception: its meaning stands
+  under its name.
+- **Empty, loading and error states.** Shoot each one. Empty says what to do. Loading reserves the
+  final layout (no skeleton for a local read that answers at once). An error says what happened in
+  plain words and offers the report. Local data never waits for a remote read.
+- **No text jumping.** Reload the page twice and trigger a refetch: a shown value changes only when
+  its data changed. Labels keep a stable width, lists do not reorder, and a hover-revealed control
+  does not shift its row.
+- **Hover, focus and keyboard.** Tab through the changed area in the browser. Every control is
+  reachable, shows a visible `focus-visible` ring, and works with Enter, Space and Esc. Icon-only
+  buttons carry an `aria-label` and a tooltip. Hover changes a control's fill and moves nothing.
+- **Truncation and overflow, zh and en.** Use the longest real string in both languages. A
+  name truncates with an ellipsis inside its row (`min-w-0` on the flex child) and shows whole on hover;
+  a button's label wraps where its room ends rather than leaving it. Nothing widens a card or adds a
+  second scrollbar.
+- **Contrast in dark mode.** Check dark separately; never assume the light values carry over. Body
+  text stays readable, muted text is still legible, and dividers and control borders stay visible.
+  Selected, hover and disabled states are as distinguishable as in light.
+- **Themes.** Every colour, radius and shadow comes from tokens, so the change looks native in each
+  pack you shot. Watch Frost's cool grounds, Console's monospace widths and Doodle's wider
+  glyphs.
+- **Icons.** One set inside one component, one size for one role: Lucide, and Kubai in the sidebar and
+  on the Settings pages. An app or a plugin is its own full-colour icon, the same drawing
+  everywhere, and nothing without an image is a letter from its name (`packages/kit/DESIGN.md`,
+  "Iconography").
+- **Gradients and decoration.** If a gradient, glow, blur, shadow or badge is in the shot, name its
+  job (data shape, state, the one emphasis). Otherwise remove it. Try removing one more element before
+  you finish.
+- **Motion.** Slow it to 0.1× and look at the frames in between in
+  each theme pack. What opens folds, inner parts too; nothing else moves on load; and reduced motion
+  comes to rest in the right place.
+- **Fast.** Fill the page with a long real list, then scroll it and type beside it while a trace runs
+  (`browser.startTracing`, as `packages/web/e2e/fold-restyle.spec.mjs` does). Do the same for whatever
+  opens or moves. No frame's own work passes 3 ms.
+- **Console.** The page logs no errors or warnings while you click through it. Read
+  `page.on("console")` in the spec.
 
-## Further reading
+## Common failures we shipped
 
-For the visual choices behind that review, see Anthropic's [frontend-design](https://github.com/anthropics/skills/tree/main/skills/frontend-design)
-(Apache-2.0) on giving a page its own identity and [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)
-(MIT) on contrast and layout stability. The [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines)
-(MIT) and [OneRedOak's design review](https://github.com/OneRedOak/claude-code-workflows/tree/main/design-review)
-(MIT) inform the interaction and browser review above. For spacing, compare
-[Material's layout guidance](https://m3.material.io/foundations/layout/understanding-layout/spacing)
-with the active theme's spacing unit. Follow Penguin's own conventions where advice differs.
+- **An oversized search box**
+  ([#2074](https://github.com/Prism-Shadow/penguin-harness/pull/2074)). The App Center's search
+  was oversized and unlike the Agents page's `Input size="sm"`, and the 最近使用 row had no
+  clear separation from the other apps. Tests passed; the sibling comparison and the
+  grouping check would have caught both.
+- **Monochrome app icons rejected as too restrained.** One neutral tile for every app in the App
+  Center was turned down (owner: 「太克制」). Every app keeps a drawing and a colour of its own.
+- **Coloured tiles in the sidebar rejected**
+  ([#2076](https://github.com/Prism-Shadow/penguin-harness/pull/2076)). Putting the App Center's
+  tactile tile into sidebar rows, the "+" and the floating ball made the chrome noisy. That was one
+  tint per app. Since 2026-12-22 every app has a drawn icon of its own, and the sidebar and the App
+  Center show the same one, so check that a row of them still reads calmly.
+- **A ten-item overflow menu** (sidebar app rows, #2076). The `⋯` held minimize, new window,
+  move up, reload, history, ZIP, settings and more; some did nothing, and the row also showed
+  fullscreen and close all the time. It became Chrome-tab behaviour: close always visible, `⋯` on
+  hover with two working items (fullscreen, reload), and the rest left to Agent settings.
+- **Text jumping.** The plugin market's per-Agent install status flipped back and forth after a
+  remote machine was added. A value changes only when its data changed: a refetch that returns the
+  same data renders nothing new, and a slow remote keeps its last known value.
+
+## Sources
+
+The ideas above are distilled in our own words from these. None of their text is copied, and the
+repo's own decisions override them where they differ (for example, the Vercel guidelines ask for
+Title Case buttons; this repo uses sentence case and zh copy).
+
+- Anthropic, `frontend-design` skill,
+  [anthropics/skills](https://github.com/anthropics/skills/tree/main/skills/frontend-design).
+  Apache-2.0. Ideas used: screenshot and critique your own build, structure must encode
+  information, motion only to show what changed, remove one element before finishing.
+- Vercel, `web-design-guidelines` skill
+  ([vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills)), which bundles the
+  [Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines). The
+  guidelines are MIT. The skills repo states no licence of its own, and only the MIT guidelines'
+  ideas are used: visible focus, labelled icon buttons, `min-w-0` truncation, short, average and
+  long content, interactive states that raise contrast, and empty states.
+- UI UX Pro Max,
+  [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill).
+  MIT. Ideas used: check dark-mode contrast independently, dividers visible in both modes, state
+  changes without layout shift, one icon style per level.
+- OneRedOak, `design-review` agent,
+  [OneRedOak/claude-code-workflows](https://github.com/OneRedOak/claude-code-workflows/tree/main/design-review).
+  MIT. Ideas used: the live environment first, a phased pass over interaction, viewports, polish,
+  accessibility and robustness, a blocker-to-nit triage, problems described rather than prescribed,
+  and a console check.
+- Jakob Nielsen, [10 Usability Heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/)
+  (Nielsen Norman Group). All rights reserved; NN/g allows use with credit. Ideas used: consistency
+  and standards, visibility of system status, minimalist design, error recovery.
+- Adam Wathan and Steve Schoger, [Refactoring UI](https://www.refactoringui.com/) (The UI Company).
+  Commercial book, all rights reserved. Ideas used: hierarchy from weight and colour as well as
+  size, more space between groups than within, spacing from a constrained scale, fewer borders.
+- Apple, [Human Interface Guidelines: Layout](https://developer.apple.com/design/human-interface-guidelines/layout).
+  All rights reserved. Ideas used: order by importance, alignment and indentation carry hierarchy,
+  group with space or separators, progressive disclosure when choices pile up.
+- Google, [Material Design 3: spacing](https://m3.material.io/foundations/layout/understanding-layout/spacing).
+  No open content licence was found on the pages read. Idea used: spacing from one base increment.

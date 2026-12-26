@@ -5,7 +5,13 @@
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
+import type {
+  ApprovalMode,
+  SessionInfo,
+  SessionResponse,
+  SessionSandbox,
+  ShownPermission,
+} from "./session.js";
 
 /** Session grouping category: active (normal) vs archived. */
 export type SessionCategory = "active" | "archived";
@@ -50,7 +56,10 @@ export interface SessionContextParts {
   contextClosed: boolean;
 }
 
-/** Immutable location of one record in a Session's append-only Trace. */
+/**
+ * Location of one record in a Session's append-only Trace. It never changes, but for one case: a
+ * record that a nearly full disk refused is written later, ahead of those already there.
+ */
 export interface TracePosition {
   /** Trace shard index (`001` on disk becomes `1`). */
   fileIndex: number;
@@ -118,13 +127,19 @@ export interface SessionsResponse {
    */
   workspaceLatest?: Record<string, string>;
   /**
-   * Present with `counts`: each Workspace path's newest `active` Session, as its `createdAt`
-   * (a path holding none is absent). With `workspaceCounts` this is what lets the sidebar list
-   * every Workspace that holds conversations and place the groups by recency before — or
-   * without — loading any of their rows; an archived Session does not move a group it is not
-   * shown in.
+   * Present with `counts`: when an `active` Session of each Workspace path was last worked in
+   * (the newest `lastActiveAt`; a path holding none is absent). With `workspaceCounts` this is
+   * what lets the sidebar list every Workspace that holds conversations and place the groups by
+   * recency before — or without — loading any of their rows; an archived Session does not move a
+   * group it is not shown in.
    */
   workspaceLatestActive?: Record<string, string>;
+  /**
+   * Present with `counts`: the user's own `archived` conversations (`source` `user`) with a run
+   * going on, whatever the category, the group or the page asked for. Archiving stops no work,
+   * and no list of active Sessions holds them, so what one of them asks would reach nobody.
+   */
+  archivedAtWork?: SessionInfo[];
 }
 
 export interface SessionCreateRequest {
@@ -138,13 +153,28 @@ export interface SessionCreateRequest {
   provider?: string;
   /** Any existing directory on the server; defaults to auto-creating a temporary Workspace. */
   workspace?: string;
-  /** Defaults to allow-all. */
+  /**
+   * Defaults to the mode the Project pins for new chats, then the default sandbox preset's, then
+   * allow-all.
+   */
   approvalMode?: ApprovalMode;
   /**
    * The Session's sandbox policy; either half omitted takes the server's Sandbox settings.
    * A non-admin may not pick anything looser than those settings (403 `sandbox_forbidden`).
    */
   sandbox?: Partial<SessionSandbox>;
+  /**
+   * What the sender's page showed of the two: the Session starts with this or stricter, whatever
+   * the defaults have become since the page read them. It holds for a value named above too, so
+   * a page leaves out the half the person picked. `main` calls the mode's half
+   * `shownApprovalMode` (#2342): one name is enough, so a merge from there keeps this one only.
+   */
+  noLooserThan?: ShownPermission;
+  /**
+   * The key of the message this Session is made for (TaskCreateRequest.messageKey). The same
+   * request again, when the first got no answer, is answered with the Session made then.
+   */
+  messageKey?: string;
   /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
@@ -172,6 +202,8 @@ export interface SessionCreateResponse {
 export interface SessionForkRequest {
   /** The final root assistant text record of the completed Task to keep. */
   position: TracePosition;
+  /** When that record was written (its `timestamp`, ms): a position that has another record by now is refused. */
+  atMs?: number;
 }
 
 export interface SessionForkResponse {
@@ -188,6 +220,10 @@ export interface SessionForkResponse {
 export type SessionDeleteResponse = SkippedPaths;
 
 export interface SessionPatchRequest {
+  /**
+   * 409 `approval_follows_parent` on a subagent's Session when it is looser than the mode of the
+   * Session that spawned it: a subagent's never is.
+   */
   approvalMode?: ApprovalMode;
   /**
    * Change this Session's sandbox policy; applies from its next command. A non-admin may not
@@ -274,6 +310,17 @@ export interface TaskCreateResponse {
 }
 
 /**
+ * GET /api/sessions/:id/sent/:messageKey: whether a message whose answer never came was taken
+ * (TaskCreateRequest.messageKey). One that is still being taken in is waited for.
+ */
+export interface SentMessageResponse {
+  /** What it was answered with; absent when no message was taken under this key. */
+  taken?: TaskCreateResponse;
+  /** For how long (ms) this server has kept every key: it cannot speak for an older message. */
+  keptMs: number;
+}
+
+/**
  * POST /api/sessions/:id/interrupt: send one waiting message now — the queued follow-up
  * `followUpId` names, or the undelivered steering message `steerId` names (exactly one; 400
  * otherwise). It goes to the head of the follow-up queue and the run is aborted (see
@@ -307,6 +354,10 @@ export interface SteerRequest {
    * An image or a file may name a staged upload (`{ uploadId }`), as a task input's part can.
    */
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
+  /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
+  noLooserThan?: ShownPermission;
+  /** Names the message, as TaskCreateRequest.messageKey. */
+  messageKey?: string;
   /** Audio clips riding the steering message — WAV / MP3 data URLs, the rule of a task input's `{type:"audio"}` parts (PRFC-0041). */
   audio?: string[];
 }
@@ -332,6 +383,9 @@ export interface SubagentMessageResponse {
  * longer queued, with a code per endpoint because the reasons read differently to the user:
  * `not_pending` — the steering message already reached the model; `follow_up_started` — the
  * follow-up already auto-started as a task of its own (unknown ids land on the same code).
+ *
+ * GET /api/sessions/:id/steer/:steerId answers the same about a message no run delivered
+ * (`returnedSteering`), and leaves it and its files where they are.
  */
 export interface RecalledMessageResponse {
   text: string;
@@ -345,6 +399,12 @@ export interface RecalledMessageResponse {
 
 export interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  /**
+   * The question that is answered: the `id` of its `approval_request`. A `tool_call_id` can repeat,
+   * so without it the answer is taken only while one single question was ever asked under this
+   * one, else 409 `approval_ambiguous`.
+   */
+  id?: string;
 }
 
 /**
@@ -405,6 +465,11 @@ export interface SessionBatchPageRequest {
   withCounts?: boolean;
   /** The user's own rows only: leave an organization's own sessions out of page and totals. */
   excludeOrg?: boolean;
+  /**
+   * Title search, as the Agent-level list's `search`: rows whose title, id, Workspace or Agent
+   * holds it (case-insensitive). The search palette asks every Agent of a Project in one request.
+   */
+  search?: string;
 }
 
 /**
@@ -425,13 +490,34 @@ export interface SessionsBatchResponse {
   results: SessionBatchResult[];
 }
 
+/**
+ * GET /api/projects/:p/sessions/archive?workspaceGroup= — what archiving that Workspace group would
+ * archive now: its active Sessions, loaded in a list or not.
+ */
+export interface SessionsArchiveCount {
+  count: number;
+  /** How many of them are at work (a run, a compaction, background tasks) and wait for no approval. */
+  running: number;
+  /** How many wait for an approval. */
+  waiting: number;
+  /** When they were counted (ISO), for the request's `until`. */
+  asOf: string;
+}
+
 /** POST /api/projects/:p/sessions/archive — archives every active Session of one Workspace group. */
 export interface SessionsArchiveRequest {
   /** The group's path, or the merged temporary group's sentinel (`temp`) — the list's `workspaceGroup`. */
   workspaceGroup: string;
+  /**
+   * The count's `asOf` (ISO) the person agreed to: a Session created or unarchived since is left
+   * alone and named in `kept`.
+   */
+  until?: string;
 }
 
 export interface SessionsArchiveResponse {
   /** Sessions this call archived. */
   done: number;
+  /** With `until` only, when there are any: the Sessions left alone because they came in since. */
+  kept?: string[];
 }

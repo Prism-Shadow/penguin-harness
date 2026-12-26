@@ -17,13 +17,18 @@ import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbenc
 import { mintAgentApiKey } from "../amsp/keys.js";
 import { APPROVAL_MODES } from "../http/routes/sessions.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import { installsChanged } from "./installs-changed.js";
 import type {
   AgentConfig,
   AgentLifecycle,
   Memory,
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
-import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type {
+  Access,
+  ProjectConfigStore,
+  ProjectEvents,
+} from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
@@ -99,6 +104,7 @@ export class AgentRoutes {
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly docsSync!: DocsSync;
+  @Use() private readonly projectEvents!: ProjectEvents;
   @Bind("agents.memory") memoryRoutes!: Hono<AppEnv>;
   @Bind("agents.skills") skillsRoutes!: Hono<AppEnv>;
   @Bind("agents.api") apiRoutes!: Hono<AppEnv>;
@@ -119,6 +125,7 @@ export class AgentRoutes {
       config: this.config,
       access,
       docsSync: this.docsSync,
+      installsChanged: installsChanged(this.projectEvents),
     });
     const clock = this.clock;
     this.apiRoutes = agentApiRoutes({

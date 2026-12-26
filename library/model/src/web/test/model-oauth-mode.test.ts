@@ -13,9 +13,14 @@
  *   and no toast: the authorization ran in another tab, where a toast would go unseen.
  * - Given the report on screen, the model table is not read again until Close, which reads it
  *   once and opens no second authorization.
+ * - Given the page is left and comes back, the flow in hand and the code typed are still there,
+ *   also when the server answered the start meanwhile.
+ * - Given three slow starts, of which the first and the last asked for the same, only the last
+ *   one's flow is taken.
+ * - Given a code that came too late, the dialog says so in our words and offers to start again.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, createElement as h } from "react";
+import { Activity, act, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import type {
   ModelInfo,
@@ -26,7 +31,7 @@ import type {
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   setActiveStrings,
   zh,
@@ -79,8 +84,11 @@ const APPLIED = 3;
  */
 function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callback" | "manual") {
   const starts: ModelOAuthStartRequest[] = [];
-  const state = { tableReads: 0, redirected: false };
-  stubFetch((req) => {
+  const state = { tableReads: 0, redirected: false, expired: false };
+  let holding = false;
+  /** Answers the start of this place in the row, while they are held. */
+  const answers: (() => void)[] = [];
+  stubFetch(async (req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
@@ -90,6 +98,7 @@ function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callba
       return json({ providers: {}, models: [TOKENDANCE_ROW] });
     }
     if (req.path.endsWith("/code") && req.method === "POST") {
+      if (state.expired) return apiError(404, "model_oauth_flow_not_found");
       return json({ ok: true, applied: APPLIED } satisfies ModelOAuthCodeResponse);
     }
     if (req.path.startsWith("/api/projects/p1/model-oauth/flow-") && req.method === "GET") {
@@ -102,20 +111,25 @@ function modelsServer(opened: (asked: ModelOAuthStartRequest["mode"]) => "callba
     if (req.path === "/api/projects/p1/model-oauth/start") {
       const body = req.body as ModelOAuthStartRequest;
       starts.push(body);
+      const flowId = `flow-${starts.length}`;
+      if (holding) await new Promise<void>((resolve) => answers.push(resolve));
       return json({
-        flowId: `flow-${starts.length}`,
+        flowId,
         authorizeUrl: "https://provider.example/auth",
         mode: opened(body.mode),
       } satisfies ModelOAuthStartResponse);
     }
     return apiError(404, "not_found");
   });
-  return { starts, state };
+  const holdStarts = () => {
+    holding = true;
+    return answers;
+  };
+  return { starts, state, holdStarts };
 }
 
-async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
-  const server = modelsServer(opened);
-  await mount(
+const mountPage = () =>
+  mount(
     h(
       MemoryRouter,
       null,
@@ -126,17 +140,23 @@ async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
       ),
     ),
   );
-  await waitFor(() => hasButton(en.models.oauthKey));
-  await click(button(en.models.oauthKey));
+
+async function openConnectDialog(opened: Parameters<typeof modelsServer>[0]) {
+  const server = modelsServer(opened);
+  await mountPage();
+  await waitFor(() => hasButton(en.models.signInAction));
+  await click(button(en.models.signInAction));
   await waitFor(() => server.starts.length > 0);
   return server;
 }
+
+let said: ReturnType<typeof hearToasts>;
 
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
-  toastStore.setState({ items: [] });
+  said = hearToasts();
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: false,
     media: query,
@@ -147,6 +167,7 @@ beforeEach(() => {
 afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -174,6 +195,90 @@ describe("the key-authorization dialog's route back", () => {
   });
 });
 
+describe("the key-authorization dialog's starts", () => {
+  it("takes only the last of three slow ones, though the first asked for the same", async () => {
+    const server = modelsServer((asked) => asked ?? "callback");
+    await mountPage();
+    await waitFor(() => hasButton(en.models.signInAction));
+    const answers = server.holdStarts();
+    await click(button(en.models.signInAction));
+    await waitFor(() => answers.length === 1);
+    await click(button(en.models.oauthManualSwitch));
+    await waitFor(() => answers.length === 2);
+    await click(button(en.models.oauthCallbackSwitch));
+    await waitFor(() => answers.length === 3);
+
+    await act(async () => answers[0]!());
+    await settle();
+    expect(button(en.models.oauthAuthorize).disabled).toBe(true);
+    await act(async () => answers[2]!());
+    await waitFor(() => !button(en.models.oauthAuthorize).disabled);
+  });
+
+  it("says in our words that a code came too late, and what to do", async () => {
+    const server = await openConnectDialog(() => "manual");
+    await waitFor(() => hasButton(en.models.oauthSubmitCode));
+    server.state.expired = true;
+    await type(field(en.models.oauthCodeLabel), "one-time-code");
+    await click(button(en.models.oauthSubmitCode));
+    await waitFor(() => hasButton(en.models.oauthRetry));
+    expect(document.body.textContent).toContain(en.errors.byCode.model_oauth_flow_not_found);
+  });
+});
+
+describe("the key-authorization dialog on a page that is left and comes back", () => {
+  const at = (mode: "visible" | "hidden") =>
+    h(
+      MemoryRouter,
+      null,
+      h(
+        LocaleProvider,
+        null,
+        h(
+          ThemeProvider,
+          null,
+          h(
+            AuthProvider,
+            null,
+            h(ProjectProvider, null, h(Activity, { mode, children: h(ModelsPage) })),
+          ),
+        ),
+      ),
+    );
+
+  it("keeps its flow and the code typed", async () => {
+    const server = modelsServer(() => "manual");
+    const { rerender } = await mount(at("visible"));
+    await waitFor(() => hasButton(en.models.signInAction));
+    await click(button(en.models.signInAction));
+    await waitFor(() => hasButton(en.models.oauthSubmitCode));
+    await type(field(en.models.oauthCodeLabel), "one-time-code");
+
+    await rerender(at("hidden"));
+    await settle();
+    await rerender(at("visible"));
+    await settle();
+    expect((field(en.models.oauthCodeLabel) as HTMLInputElement).value).toBe("one-time-code");
+    expect(server.starts).toHaveLength(1);
+  });
+
+  it("takes the flow the server opened meanwhile", async () => {
+    const server = modelsServer((asked) => asked ?? "callback");
+    const { rerender } = await mount(at("visible"));
+    await waitFor(() => hasButton(en.models.signInAction));
+    const answers = server.holdStarts();
+    await click(button(en.models.signInAction));
+    await waitFor(() => server.starts.length === 1);
+
+    await rerender(at("hidden"));
+    answers[0]!();
+    await settle();
+    await rerender(at("visible"));
+    await waitFor(() => !button(en.models.oauthAuthorize).disabled);
+    expect(server.starts).toHaveLength(1);
+  });
+});
+
 describe("the key-authorization dialog's outcome", () => {
   /** The words of the buttons in the dialog on top. */
   const dialogButtons = () =>
@@ -185,7 +290,8 @@ describe("the key-authorization dialog's outcome", () => {
     expect(document.body.textContent).toContain(report());
     expect(dialogButtons()).toContain(en.common.close);
     expect(dialogButtons()).not.toContain(en.common.cancel);
-    expect(toastStore.getState().items).toEqual([]);
+    // Its own toasts, and those of a failed request, which go the older way.
+    expect(said).toEqual([]);
   };
 
   it("reports a redeemed code in the dialog, naming the provider and the server's count", async () => {

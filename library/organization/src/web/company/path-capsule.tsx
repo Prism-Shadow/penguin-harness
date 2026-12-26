@@ -7,9 +7,9 @@
  * Markdown (`PathMarkdown`) and in plain text (`PathText`). The stored text is never rewritten:
  * the capsule is only how it is drawn.
  *
- * The copy follows the app's one copy affordance (copy-button.tsx): optimistic write, the
- * feedback shown at the control as the glyph swapping to the check and the tooltip flipping to
- * "copied", and a live region beside it for screen readers.
+ * The copy follows the kit's copy affordance (CopyButton's useCopyToClipboard): the glyph swaps
+ * to the check and the hint flips to "copied" once the text has reached the clipboard, and a
+ * live region beside it says so to screen readers.
  *
  * In Markdown the pass works on the mdast the shared pipeline produced, so everything the
  * parser already decided holds: a path inside a fenced block or a link's label stays as it is,
@@ -25,16 +25,15 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
 import {
-  CopiedStatus,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Md,
-  MdExtensionsProvider,
-  useCopied,
-} from "@prismshadow/penguin-ui";
-import type { MdExtensions } from "@prismshadow/penguin-ui";
-import { S, STAT_ICONS } from "@prismshadow/penguin-web/internal";
+  Markdown,
+  MarkdownProvider,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useCopyToClipboard,
+} from "@prismshadow/penguin-kit";
+import { CheckIcon, FileIcon, FolderIcon } from "lucide-react";
+import { S } from "@prismshadow/penguin-web/internal";
 
 import {
   codePath,
@@ -66,34 +65,41 @@ export function CitedFileOpenerProvider({
 
 /** One data path as a capsule, reading `label` when the writer named it. */
 export function PathCapsule({ path, label }: { path: string; label?: string }) {
-  const { copied, flash } = useCopied();
+  const { copied, copy } = useCopyToClipboard();
   const open = useContext(OpenCitedFileContext);
   const file = pathKind(path) === "file";
   const opens = open !== null && file;
-  const glyph = copied ? STAT_ICONS.check : file ? ICONS.file : ICONS.folder;
+  const Glyph = copied ? CheckIcon : file ? FileIcon : FolderIcon;
   const hint = opens ? S.company.pathCapsule.openHint(path) : S.company.pathCapsule.hint(path);
   return (
     <>
-      <button
-        type="button"
-        data-tooltip={copied ? S.common.copied : hint}
-        data-tooltip-extra
-        aria-label={opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)}
-        onClick={() =>
-          opens ? open({ path, ...(label !== undefined ? { label } : {}) }) : flash(path)
-        }
-        // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
-        // centres itself instead of dragging the baseline down to its own bottom edge.
-        className="inline-flex max-w-full items-baseline gap-1 rounded bg-gray-100 px-1 text-gray-700 transition-colors duration-150 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400/40 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-      >
-        <GlyphIcon
-          d={glyph}
-          size={ICON_SIZE.inlineGlyph}
-          className="self-center text-gray-500 dark:text-gray-400"
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            // ui-allow raw-control: the kit's Link in a sentence only leads to a page; this name opens a file or copies its path, on a ground of its own
+            // ui-allow hand-box: the kit's Link in a sentence only leads to a page; this name opens a file or copies its path, on a ground of its own
+            <button
+              type="button"
+              aria-label={
+                opens ? S.company.pathCapsule.open(path) : S.company.pathCapsule.copy(path)
+              }
+              onClick={() =>
+                opens ? open({ path, ...(label !== undefined ? { label } : {}) }) : void copy(path)
+              }
+              // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
+              // centres itself instead of dragging the baseline down to its own bottom edge.
+              className="inline-flex max-w-full items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <Glyph aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
+              <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>
+            </button>
+          }
         />
-        <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>
-      </button>
-      <CopiedStatus copied={copied} />
+        <TooltipContent>{copied ? S.common.copied : hint}</TooltipContent>
+      </Tooltip>
+      <span aria-live="polite" aria-atomic="true" className="sr-only">
+        {copied ? S.common.copied : ""}
+      </span>
     </>
   );
 }
@@ -265,7 +271,7 @@ function CapsuleNode({ children, ...props }: { children?: ReactNode; "data-label
 /** The element the pass produces, drawn as the capsule: for a surface that runs the pass itself. */
 export const PATH_COMPONENTS: Components = { [CAPSULE_TAG]: CapsuleNode };
 
-/** Markdown with its data paths drawn as capsules. The caller supplies the `md-body` container. */
+/** Markdown (the kit's) with its data paths drawn as capsules. */
 export function PathMarkdown({ text, scope }: { text: string; scope: PathScope }) {
   const { projectId } = scope;
   // A fresh plugin list is a new processor for react-markdown, so it is rebuilt only when the
@@ -274,7 +280,11 @@ export function PathMarkdown({ text, scope }: { text: string; scope: PathScope }
     () => [[remarkPathCapsules, { projectId }]],
     [projectId],
   );
-  return <Md text={text} extraPlugins={plugins} components={PATH_COMPONENTS} />;
+  return (
+    <Markdown size="sm" remarkPlugins={plugins} components={PATH_COMPONENTS}>
+      {text}
+    </Markdown>
+  );
 }
 
 /**
@@ -289,12 +299,13 @@ export function PathCapsulesProvider({
   projectId: string | null;
   children: ReactNode;
 }) {
-  const extensions = useMemo<MdExtensions>(
-    () => ({
-      plugins: [[remarkPathCapsules, { projectId, links: false }]],
-      components: PATH_COMPONENTS,
-    }),
+  const plugins = useMemo<NonNullable<Options["remarkPlugins"]>>(
+    () => [[remarkPathCapsules, { projectId, links: false }]],
     [projectId],
   );
-  return <MdExtensionsProvider extensions={extensions}>{children}</MdExtensionsProvider>;
+  return (
+    <MarkdownProvider remarkPlugins={plugins} components={PATH_COMPONENTS}>
+      {children}
+    </MarkdownProvider>
+  );
 }

@@ -1,7 +1,6 @@
 /**
- * Subagent topology of one Task: pure extraction + layout, no React/DOM (unit-tested in
- * test/agent-topology.test.ts; rendering lives in agent-topology-view.tsx — same split as the
- * usage charts' chart-geom.ts / chart-svg.tsx).
+ * Subagent topology of one Task: pure extraction, no React/DOM (unit-tested in
+ * test/agent-topology.test.ts; agent-topology-view.tsx draws it).
  *
  * Extraction walks a single Task's slice of the main model — by default the most recent
  * Task that REFERENCES A SUBAGENT (task boundaries from the "starts a new Task" predicate
@@ -14,11 +13,6 @@
  * (an input_subagent repoll can reference the same child twice). Each child node carries its elapsed-time sources
  * (from the nested model's activity stamps — wall clock of the whole spawn, never a sum of its
  * items).
- *
- * Layout is a simple layered tree: depth = column (left to right), leaves get successive rows
- * and a parent centers on its children; edges are orthogonal elbows between node midlines.
- * Node boxes are fixed-size (labels truncate inside them), which keeps the layout free of any
- * text measurement; graphs are small (≲15 nodes) and the view scrolls horizontally on overflow.
  */
 import { sessionRunning } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
@@ -26,6 +20,9 @@ import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
 
 /** Marker tag of a harness completion notice; the cheap prefilter before the marker parse. */
 const BACKGROUND_DONE_TAG = "background_task_done";
+
+/** An end of a run that is not a finished answer. */
+export type RunOutcome = "failed" | "stopped";
 
 export interface TopologyNode {
   sessionId: string;
@@ -37,6 +34,8 @@ export interface TopologyNode {
   spawnThinkingLevel: string | null;
   /** Still running: the child's own last Task is open (childRunning); the root: the Task's own running state. */
   running: boolean;
+  /** How its last run ended, where it did not simply finish; read only while nothing runs. */
+  outcome?: RunOutcome | undefined;
   /** 0 = the main session; +1 per spawn hop. */
   depth: number;
   /** Origin chain used to render this node's conversation as ctx.origin (ends with this node's own session id; empty for the root). */
@@ -139,8 +138,8 @@ export function agentIdFromRunSubagentArgs(argsJson: string): string | null {
 /**
  * The model-written `description` argument of run_subagent — one sentence saying what this
  * child was spawned to do. It is the only human-readable statement of a subagent's purpose
- * (the agent name says who, not what), so the graph renders it as each node's second line and
- * repeats it untruncated in the node tooltip. Optional: a model may omit it, and
+ * (the agent name says who, not what), so its row in the tree says it after the name, or as the
+ * name where several subagents share one. Optional: a model may omit it, and
  * `call_description: false` removes the property from the schema entirely — both read as null.
  */
 export function descriptionFromRunSubagentArgs(argsJson: string): string | null {
@@ -278,6 +277,31 @@ export function childRunning(
   return listed?.get(sessionId) === true;
 }
 
+/**
+ * How the last run in `items` ended. The records that end one early each leave an item behind
+ * what the run had written; anything the model wrote after it belongs to a run that went on.
+ */
+function runOutcome(items: readonly ChatItem[]): RunOutcome | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i]!;
+    switch (item.kind) {
+      case "abort":
+        return "stopped";
+      case "llm_error":
+        return "failed";
+      case "reconnect":
+        return item.gaveUp ? "failed" : undefined;
+      case "assistant_text":
+      case "thinking":
+      case "tool_call":
+      case "user_text":
+      case "user_image":
+        return undefined;
+    }
+  }
+  return undefined;
+}
+
 /** Shared walker behind both extractions: builds the node list from one Task slice of the main items. */
 function extractFromSlice(
   slice: readonly ChatItem[],
@@ -294,6 +318,7 @@ function extractFromSlice(
       description: null,
       spawnThinkingLevel: null,
       running: root.running,
+      outcome: runOutcome(slice),
       depth: 0,
       origin: [],
       parentId: null,
@@ -330,6 +355,7 @@ function extractFromSlice(
       // Running while the child's own last Task is open (see extractTopology), whatever the
       // parent's notes about it last said.
       running: childRunning(sessionId, child, listed),
+      outcome: runOutcome(child.items),
       depth: origin.length,
       origin,
       parentId,
@@ -396,103 +422,26 @@ export function modelAtOrigin(model: StreamModel, origin: readonly string[]): St
   return cur;
 }
 
-// ---------------------------------------------------------------------------
-// Layout
-// ---------------------------------------------------------------------------
-
-/** Fixed node box (avatar + truncated name + elapsed time + status glyph) — no text measurement, so the layout stays pure. */
-// Node box: two stacked lines — the Agent name (with elapsed + status) over the spawning
-// call's description. Sized uniformly rather than per-node: variable heights would have to be
-// threaded through row placement and edge geometry below, for the sake of a few nodes that
-// carry no description (the root never does) and simply center their single line instead.
-// Every length here is a CSS pixel at the default 16px root: the view sets them in rem, so the
-// box keeps fitting its two lines at every text size.
-export const NODE_W = 200;
-export const NODE_H = 46;
-export const GAP_X = 32;
-export const GAP_Y = 10;
-export const PAD = 6;
-
-export interface PlacedNode {
-  node: TopologyNode;
-  /** Top-left corner of the node box (layout units within the canvas: CSS pixels at a 16px root). */
-  x: number;
-  y: number;
-}
-
-export interface PlacedEdge {
-  fromId: string;
-  toId: string;
-  /** SVG path between the two node midlines: straight when aligned, orthogonal elbow otherwise. */
-  path: string;
-}
-
-export interface TopologyLayout {
-  width: number;
-  height: number;
-  nodes: PlacedNode[];
-  edges: PlacedEdge[];
-}
-
-/** Layered tree layout over extractTopology's output (root included; child order = extraction order). */
-export function layoutTopology(nodes: readonly TopologyNode[]): TopologyLayout {
-  const childrenOf = new Map<string, TopologyNode[]>();
-  for (const n of nodes) {
-    if (n.parentId === null) continue;
-    const list = childrenOf.get(n.parentId);
-    if (list) list.push(n);
-    else childrenOf.set(n.parentId, [n]);
+/**
+ * The nodes as a tree: each Agent's own subagents by its session id, in extraction order. One whose
+ * parent is not among the nodes (its records are not on this page) stands under the root.
+ */
+export function subagentsByParent(
+  nodes: readonly TopologyNode[],
+): ReadonlyMap<string, readonly TopologyNode[]> {
+  const known = new Set(nodes.map((node) => node.sessionId));
+  const root = nodes.find((node) => node.depth === 0);
+  const children = new Map<string, TopologyNode[]>();
+  for (const node of nodes) {
+    if (node === root) continue;
+    const parent =
+      node.parentId !== null && known.has(node.parentId) ? node.parentId : root?.sessionId;
+    if (parent === undefined) continue;
+    const list = children.get(parent);
+    if (list) list.push(node);
+    else children.set(parent, [node]);
   }
-
-  // Leaves take successive rows; a parent centers on its first and last child (rows can be fractional).
-  const rowOf = new Map<string, number>();
-  let nextLeafRow = 0;
-  const assignRow = (node: TopologyNode): number => {
-    const kids = childrenOf.get(node.sessionId) ?? [];
-    let row: number;
-    if (kids.length === 0) {
-      row = nextLeafRow++;
-    } else {
-      const rows = kids.map(assignRow);
-      row = (rows[0]! + rows[rows.length - 1]!) / 2;
-    }
-    rowOf.set(node.sessionId, row);
-    return row;
-  };
-  for (const n of nodes) if (n.parentId === null) assignRow(n);
-
-  const placed: PlacedNode[] = nodes.map((node) => ({
-    node,
-    x: PAD + node.depth * (NODE_W + GAP_X),
-    y: PAD + (rowOf.get(node.sessionId) ?? 0) * (NODE_H + GAP_Y),
-  }));
-  const byId = new Map(placed.map((p) => [p.node.sessionId, p]));
-
-  const edges: PlacedEdge[] = [];
-  for (const p of placed) {
-    if (p.node.parentId === null) continue;
-    const from = byId.get(p.node.parentId);
-    if (!from) continue;
-    const x1 = from.x + NODE_W;
-    const y1 = from.y + NODE_H / 2;
-    const x2 = p.x;
-    const y2 = p.y + NODE_H / 2;
-    const midX = x1 + GAP_X / 2;
-    edges.push({
-      fromId: from.node.sessionId,
-      toId: p.node.sessionId,
-      path: y1 === y2 ? `M ${x1} ${y1} H ${x2}` : `M ${x1} ${y1} H ${midX} V ${y2} H ${x2}`,
-    });
-  }
-
-  const maxDepth = nodes.reduce((acc, n) => Math.max(acc, n.depth), 0);
-  const rows = Math.max(1, nextLeafRow);
-  return {
-    width: PAD * 2 + (maxDepth + 1) * NODE_W + maxDepth * GAP_X,
-    height: PAD * 2 + rows * NODE_H + (rows - 1) * GAP_Y,
-    nodes: placed,
-    edges,
-  };
+  return children;
 }
 
 // ---------------------------------------------------------------------------

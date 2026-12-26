@@ -42,9 +42,9 @@ const MAX_MARKERS = 500;
 /** One Project's markers: when the user last looked at each Session, plus the baseline below. */
 export interface SessionSeenState {
   /**
-   * Epoch ms first written for this Project. Everything that last ran at or before it counts as
-   * read without its own marker — otherwise enabling the feature would light up every historical
-   * conversation at once, which is noise, not information.
+   * Epoch ms this browser first showed the Project. Everything that last ran at or before it counts
+   * as read without its own marker — otherwise every historical conversation would light up at
+   * once, which is noise, not information. 0 only for a stored blob without one: see `read`.
    */
   seededAt: number;
   /** sessionId → epoch ms the user last had it open. */
@@ -60,7 +60,7 @@ function storageOf(injected?: SessionSeenStorage): SessionSeenStorage | null {
     // throws a SecurityError when site data is blocked (or in a partitioned iframe).
     return localStorage;
   } catch {
-    return null; // No storage at all (privacy mode edge): every finished Session reads as read.
+    return null; // No storage at all (privacy mode edge): each visit is a first look.
   }
 }
 
@@ -135,7 +135,7 @@ export function isSessionUnread(state: SessionSeenState, sessionId: string, last
 
 // —— Module-level store: storage key → markers, every subscriber re-renders on change ——
 
-// The Map doubles as the lazy parse cache: read() seeds a missing key IN PLACE (no new
+// The Map doubles as the lazy parse cache: read() fills in a missing key IN PLACE (no new
 // reference, no notification — it runs inside a render via useSessionSeen's selector), while
 // write() swaps in a new Map so subscribers are notified. Same shape as draft-sessions.ts.
 const seenStore = createStore<{ cache: Map<string, SessionSeenState> }>(() => ({
@@ -155,31 +155,72 @@ function read(key: string, storage?: SessionSeenStorage): SessionSeenState {
       state = EMPTY;
     }
   }
+  // The first look: from now on, a reply is new.
+  if (state.seededAt === 0) state = { seededAt: Date.now(), seen: state.seen };
   cache.set(key, state);
   return state;
 }
 
-function write(key: string, state: SessionSeenState, storage?: SessionSeenStorage): void {
+/** Applies one change to the stored copy alone, which gets `seededAt` if it has none. */
+function store(
+  key: string,
+  change: (state: SessionSeenState) => SessionSeenState,
+  seededAt: number,
+  storage?: SessionSeenStorage,
+): void {
   const s = storageOf(storage);
-  if (s) {
-    try {
-      s.setItem(key, serializeSessionSeen(state));
-    } catch {
-      // Quota / private mode: the in-memory copy still serves this tab.
-    }
+  if (!s) return;
+  try {
+    const raw = s.getItem(key);
+    const stored = parseSessionSeen(raw);
+    const next = serializeSessionSeen(
+      change({ seededAt: stored.seededAt || seededAt, seen: stored.seen }),
+    );
+    if (next !== raw) s.setItem(key, next);
+  } catch {
+    // Quota / private mode: the in-memory copy still serves this tab.
   }
-  seenStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, state) }));
+}
+
+/**
+ * Applies one change to this window's copy and to the stored one, where other windows write too.
+ * `quiet`: no mark on screen changes with it, so nothing is drawn for it; the next read has it.
+ */
+function write(
+  key: string,
+  change: (state: SessionSeenState) => SessionSeenState,
+  storage?: SessionSeenStorage,
+  quiet = false,
+): void {
+  const current = read(key, storage);
+  const next = change(current);
+  if (next === current) return;
+  store(key, change, current.seededAt, storage);
+  if (quiet) seenStore.getState().cache.set(key, next);
+  else seenStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, next) }));
+}
+
+/** One Project's markers now. */
+export function sessionSeenOf(projectId: string, storage?: SessionSeenStorage): SessionSeenState {
+  return read(sessionSeenKey(projectId), storage);
 }
 
 /** Reactive read of one Project's markers (the EMPTY constant when no Project is selected). */
 export function useSessionSeen(projectId: string | null): SessionSeenState {
-  return useStore(seenStore, () => (projectId ? read(sessionSeenKey(projectId)) : EMPTY));
+  return useStore(seenStore, () => (projectId ? sessionSeenOf(projectId) : EMPTY));
 }
 
 /**
- * Marks a Session read. Also stamps `seededAt` on a Project's first ever write, which is what
- * makes pre-existing conversations start out read rather than all-unread.
+ * Remembers when this browser first showed a Project, called before its list is asked for: what
+ * ran until then is read, and a reply from then on is unread, however long its row takes to come.
  */
+export function noteProjectSeen(projectId: string | null, storage?: SessionSeenStorage): void {
+  if (projectId === null) return;
+  const { seededAt } = sessionSeenOf(projectId, storage);
+  store(sessionSeenKey(projectId), (state) => state, seededAt, storage);
+}
+
+/** Marks a Session read. */
 export function noteSessionSeen(
   projectId: string | null,
   sessionId: string,
@@ -187,12 +228,56 @@ export function noteSessionSeen(
   storage?: SessionSeenStorage,
 ): void {
   if (projectId === null) return;
-  const key = sessionSeenKey(projectId);
-  const current = read(key, storage);
-  const seeded = current.seededAt === 0 ? { seededAt: Date.now(), seen: current.seen } : current;
-  const next = markSessionSeen(seeded, sessionId, lastActiveAt);
-  if (next === current) return;
-  write(key, next, storage);
+  // Already read as far as it goes: the later time only counts where the oldest markers are dropped.
+  const quiet = !isSessionUnread(sessionSeenOf(projectId, storage), sessionId, lastActiveAt);
+  mark(projectId, sessionId, lastActiveAt, storage, quiet);
+}
+
+function mark(
+  projectId: string,
+  sessionId: string,
+  lastActiveAt: string,
+  storage: SessionSeenStorage | undefined,
+  quiet: boolean,
+): void {
+  const now = Date.now();
+  write(
+    sessionSeenKey(projectId),
+    (state) => markSessionSeen(state, sessionId, lastActiveAt, now),
+    storage,
+    quiet,
+  );
+}
+
+/** The conversations on screen in this window: session id → its Project, one entry per page. */
+const onScreen = new Map<string, string[]>();
+
+/**
+ * Tells that a conversation is on screen, until the returned function is called. A run of it that
+ * ends meanwhile is read as it ends (`noteRunEnded`).
+ */
+export function watchSession(projectId: string, sessionId: string): () => void {
+  onScreen.set(sessionId, [...(onScreen.get(sessionId) ?? []), projectId]);
+  return () => {
+    const left = [...(onScreen.get(sessionId) ?? [])];
+    left.splice(left.indexOf(projectId), 1);
+    if (left.length > 0) onScreen.set(sessionId, left);
+    else onScreen.delete(sessionId);
+  };
+}
+
+/**
+ * A run ended, and the caller is about to change its row: of a conversation on screen the reply
+ * is read then and there. Nothing is drawn for the marker itself. The draw for the row reads it,
+ * so the row never stands there with its new state and the old marker.
+ */
+export function noteRunEnded(
+  sessionId: string,
+  lastActiveAt: string,
+  storage?: SessionSeenStorage,
+): void {
+  for (const projectId of new Set(onScreen.get(sessionId)))
+    mark(projectId, sessionId, lastActiveAt, storage, true);
 }
 
 /** Drops a deleted Session's marker so the id cannot linger in storage forever. */
@@ -202,11 +287,7 @@ export function forgetSession(
   storage?: SessionSeenStorage,
 ): void {
   if (projectId === null) return;
-  const key = sessionSeenKey(projectId);
-  const current = read(key, storage);
-  const next = forgetSessionSeen(current, sessionId);
-  if (next === current) return;
-  write(key, next, storage);
+  write(sessionSeenKey(projectId), (state) => forgetSessionSeen(state, sessionId), storage);
 }
 
 /** Test seam: drops the in-memory parse cache so a fresh storage stub is re-read. */

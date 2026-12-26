@@ -1,9 +1,5 @@
-import { useEffect } from "react";
-import {
-  SIDEBAR_PAGE_SIZE,
-  cutAtWatermark,
-  groupPageSlice,
-} from "@prismshadow/penguin-web/internal";
+import { useEffect, useLayoutEffect } from "react";
+import { SIDEBAR_PAGE_SIZE, cutAtWatermark } from "@prismshadow/penguin-web/internal";
 import type { useMainSidebarShownDrafts } from "./main-sidebar-shown-drafts";
 
 /** Consecutive live main statements 113..115, called once in original hook order. */
@@ -11,14 +7,18 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
   const {
     isLoadedFor,
     activityWatermarkFor,
-    loadMoreFor,
+    loadGroups,
+    loadRestFor,
     groupMode,
+    collapsedGroups,
     pendingLoads,
     setPendingLoads,
+    setUnreadLists,
     workspaceGroupCounts,
     orderedWorkspaceGroups,
     searching,
-    shownGroupPage,
+    searchAsking,
+    askedRef,
   } = scope;
 
   /**
@@ -28,37 +28,59 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
    * fetches nothing of its own at all.
    *
    * This is what makes the groups independent. Sharing one per-Agent cursor meant a group's
-   * "load more" consumed the page its siblings were about to read: their rows appeared,
-   * their reveal counts moved, and the group that asked could grow by less than a page — or
-   * by nothing at all.
+   * fetch consumed the page its siblings were about to read: their rows appeared, their
+   * reveal counts moved, and the group that asked could grow by less than a page — or by
+   * nothing at all.
    */
   const fetchScope = (groupKey: string): string | undefined =>
     groupMode === "workspace" ? groupKey : undefined;
 
-  /** loadMoreFor with an in-flight marker for the triggering "More" row (disable + loading text). */
-  const trackedLoadMore = (groupKey: string, agentIds: string[]) => {
-    setPendingLoads((prev) => new Set(prev).add(groupKey));
-    void loadMoreFor(agentIds, fetchScope(groupKey)).finally(() => {
-      setPendingLoads((prev) => {
-        const next = new Set(prev);
-        next.delete(groupKey);
-        return next;
-      });
+  /** Marks lists as being read (`on`) or as done with it. */
+  const markPending = (keys: readonly string[], on: boolean) =>
+    setPendingLoads((prev) => {
+      const next = new Set(prev);
+      for (const key of keys) {
+        if (on) next.add(key);
+        else next.delete(key);
+      }
+      return next;
     });
+
+  /**
+   * Reads a list's streams to their end. The reveal row says it is loading while the server is
+   * asked, and says so when it did not answer. With every row already in memory it asks nothing,
+   * and the streams are still kept whole through the next reload.
+   */
+  const loadRest = (listKey: string, agentIds: string[], canFetch: boolean) => {
+    setUnreadLists((prev) => {
+      if (!prev.has(listKey)) return prev;
+      const next = new Set(prev);
+      next.delete(listKey);
+      return next;
+    });
+    if (canFetch) markPending([listKey], true);
+    void loadRestFor(agentIds, fetchScope(listKey))
+      .then((answered) => {
+        if (!answered) setUnreadLists((prev) => new Set(prev).add(listKey));
+      })
+      .finally(() => {
+        if (canFetch) markPending([listKey], false);
+      });
   };
 
   /**
-   * Workspace mode: give every rendered group its own first page. The initial load reads
+   * Workspace mode: give every open folder its own first page. The initial load reads
    * the Agent's whole stream, which is one stream cut by Workspace — it fills the groups
    * unevenly, so a group can come up with two rows while the neighbour it shares an Agent
    * with got eight. Any group left short of a full first page (or of its own total, if that
    * is smaller) asks for one down its own stream, once: the scoped pair is loaded from then
    * on and this is inert.
    *
-   * Only the groups on screen ask — the pager bounds that to one page of groups — and a
-   * search is left alone, since it renders loaded matches only and fetching cannot find more.
+   * The folders ask together, in one request (loadGroups), however many there are, so their
+   * rows land in one update. A closed folder asks when it opens. A search is left alone: it has
+   * its own request.
    *
-   * The ask is marked in flight like a "More" click (pendingLoads), for two reasons: a group
+   * The ask is marked in flight like an opened list's (pendingLoads), for two reasons: a group
    * the counts know but no page has loaded rows of starts out empty, and its body must read
    * as loading rather than as having no conversations; and the marker is what keeps this
    * effect from asking twice — every landed page changes the group list and re-runs it, and
@@ -67,7 +89,9 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
    */
   useEffect(() => {
     if (groupMode !== "workspace" || searching) return;
-    for (const group of groupPageSlice(orderedWorkspaceGroups, shownGroupPage)) {
+    const asks: { agentIds: string[]; workspaceGroup: string }[] = [];
+    for (const group of orderedWorkspaceGroups) {
+      if (collapsedGroups.has(group.key) || pendingLoads.has(group.key)) continue;
       const counts = workspaceGroupCounts.get(group.key);
       const total = counts?.totals.active ?? 0;
       const agents = [
@@ -79,28 +103,27 @@ export function useMainSidebarFetchScope(scope: ReturnType<typeof useMainSidebar
       const loaded = cutAtWatermark(group.sessions, activityWatermarkFor(agents, group.key)).length;
       if (loaded >= Math.min(SIDEBAR_PAGE_SIZE, total)) continue;
       const unloaded = agents.filter((id) => !isLoadedFor(id, group.key));
-      if (unloaded.length === 0) continue;
-      const key = group.key;
-      if (pendingLoads.has(key)) continue;
-      setPendingLoads((prev) => new Set(prev).add(key));
-      void loadMoreFor(unloaded, group.key).finally(() => {
-        setPendingLoads((prev) => {
-          const next = new Set(prev);
-          next.delete(key);
-          return next;
-        });
-      });
+      if (unloaded.length > 0) asks.push({ agentIds: unloaded, workspaceGroup: group.key });
     }
+    if (asks.length === 0) return;
+    const keys = asks.map((ask) => ask.workspaceGroup);
+    markPending(keys, true);
+    void loadGroups(asks).finally(() => markPending(keys, false));
   }, [
     groupMode,
     searching,
+    collapsedGroups,
     orderedWorkspaceGroups,
-    shownGroupPage,
     workspaceGroupCounts,
     isLoadedFor,
     activityWatermarkFor,
-    loadMoreFor,
+    loadGroups,
     pendingLoads,
   ]);
-  return { ...scope, fetchScope, trackedLoadMore };
+  // Known before the rows land. What the reader asked for comes in at once, under the pointer too:
+  // more of a list, and what a search finds. A machine that connects waits like anything else.
+  useLayoutEffect(() => {
+    askedRef.current = pendingLoads.size > 0 || searchAsking;
+  });
+  return { ...scope, fetchScope, loadRest };
 }

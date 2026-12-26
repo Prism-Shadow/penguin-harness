@@ -1,8 +1,8 @@
 /**
  * What stands over the dock's panels while the conversation's machine is out of reach: the chat
  * page decides it (the same reading its input box's cover takes, machine-cover.tsx) and provides
- * it around the dock area; each dock surface lays it over its panel bodies (`CoveredPane`), and
- * keeps its tab strip and its own controls usable. A conversation on this server, or on a machine
+ * it around the dock area; each dock surface lays it over its panel bodies (the kit's `CoveredPane`),
+ * and keeps its tab strip and its own controls usable. A conversation on this server, or on a machine
  * that is connected, provides none, and the dock is exactly as it was.
  *
  * The panel bodies stay mounted under it. The one thing a body may want to know is that it is
@@ -12,7 +12,11 @@
  * included: a portal keeps the context of where it is created.
  */
 import { createContext, useContext, useEffect, type ReactNode } from "react";
-import { hasCover } from "@prismshadow/penguin-ui";
+
+/** Whether a cover slot was handed something to show. */
+function hasCover(cover: ReactNode): boolean {
+  return cover !== undefined && cover !== null && cover !== false;
+}
 
 const DockCover = createContext<ReactNode>(null);
 

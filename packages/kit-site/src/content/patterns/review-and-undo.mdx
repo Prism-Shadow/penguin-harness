@@ -1,0 +1,68 @@
+---
+title: Review and undo
+titleZh: 审阅与撤销
+description: Show what the agent changed before it’s kept, and let the person rewind to any message.
+descriptionZh: 保留改动前，先让用户看 Agent 改了什么；也能回退到任意一条消息之前。
+covers: Changed files, keep or undo, checkpoints, rewind
+coversZh: 改动的文件、保留或撤销、检查点、回退
+group: agent
+order: 9
+---
+
+<Hero name="review-and-undo" />
+
+<Anatomy>
+
+1. The changed files, first
+2. Keep or undo each file
+3. A checkpoint at every message
+4. What a rewind can’t take back
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Lead with the changed files and their diffs, before the agent’s summary.
+- Let the person keep or undo each file, and all of them at once.
+- Put a checkpoint at every message, and say whether rewinding restores the code, the conversation or both.
+- Before a rewind, list what it can’t undo: commands that ran, pushes, messages sent.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="review-rewind-warns">
+
+The person knows the push stays pushed.
+
+</Do>
+<Dont art="review-rewind-silent">
+
+The rewind says done, and the pushed branch is still on GitHub.
+
+</Dont>
+<Do art="review-changes-first">
+
+The changed files come before the agent’s summary.
+
+</Do>
+<Dont art="review-summary-only">
+
+The person has only the agent’s word for what changed.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Changes](/docs/components/changes)
+- [Diff](/docs/components/diff)
+- [Who did what](/patterns/agent-provenance)
+- [Background tasks](/patterns/background-tasks)
+
+## Code
+
+<PatternCode example="pattern-review-changes" label="Keep or undo each file" />

@@ -1,0 +1,90 @@
+---
+title: Tabs
+description: Switch between views of the same thing, one panel at a time.
+descriptionZh: "在同一事物的几个视图之间切换，每次显示一个面板。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/tabs
+  api: https://base-ui.com/react/components/tabs#api-reference
+---
+
+{/* en: sha256:5eccfcbc431f */}
+
+
+<ComponentPreview
+  name="tabs-demo"
+  previewClassName="h-96"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tabs defaultValue="sessions">
+  <TabsList>
+    <TabsTrigger value="sessions">Sessions</TabsTrigger>
+    <TabsTrigger value="usage">Usage</TabsTrigger>
+  </TabsList>
+  <TabsContent value="sessions">3 running, 1 waiting for approval.</TabsContent>
+  <TabsContent value="usage">$104.40 across 3 projects this month.</TabsContent>
+</Tabs>
+```
+
+切换标签页时，面板先淡出再淡入，外框滑到新面板的高度，所以外面的对话框或弹出层会平滑地变大变小，而不是跳变。胶囊和下划线会滑到选中的标签页。
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Tabs`：
+
+```text
+Tabs
+├── TabsList
+│   ├── TabsTrigger
+│   └── TabsTrigger
+├── TabsContent
+└── TabsContent
+```
+
+## 下划线 \{#line\}
+
+在 `TabsList` 上用 `variant="line"` prop 得到下划线样式。
+
+<ComponentPreview name="tabs-line" />
+
+**这里与 shadcn/ui 不同**：下划线是一个会滑到当前标签的指示器，所以触发器上的 `after:` class 不起作用。
+
+加上 `ruled` 后，标签栏与所在的位置同宽，所有标签页下面有一条线。用于面板顶部的标签页。
+
+<ComponentPreview name="tabs-ruled" />
+
+## 放不下时 \{#overflow\}
+
+列表太窄、放不下全部标签页时，会横向滚动，并在边缘渐隐。如果实际使用中会出现这种情况，请在 `TabsList` 上设置 `overflow="menu"`：列表后面的按钮会打开一个菜单，列出全部标签页，并勾选当前的那个。只有存在看不到的标签页时，才显示这个按钮。
+
+<ComponentPreview name="tabs-overflow" />
+
+## 垂直 \{#vertical\}
+
+用 `orientation="vertical"` 得到垂直标签页。
+
+<ComponentPreview name="tabs-vertical" />
+
+## 禁用 \{#disabled\}
+
+<ComponentPreview name="tabs-disabled" />
+
+## 图标 \{#icons\}
+
+<ComponentPreview name="tabs-icons" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Tabs](https://base-ui.com/react/components/tabs#api-reference) 文档。

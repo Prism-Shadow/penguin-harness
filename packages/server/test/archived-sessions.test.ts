@@ -15,6 +15,8 @@
  *   per row it returns.
  * - Given archived runs beside a conversation, the Session list stamps each Workspace's newest
  *   Session (the picker's) and, apart, its newest active one (the sidebar's order).
+ * - Given archived Sessions with a run going on, the Session list's counts name the person's own
+ *   ones with what they ask, on any page and until the run ends; never a program's, never an idle one.
  * - Given a query, it matches a stored title and a first-prompt title; the source filter keeps
  *   one kind (`user` = archived by hand); a Project filter keeps one Project.
  * - Given ids, unarchive keeps each archived one in the sidebar's list, through a later run;
@@ -27,8 +29,10 @@
  * - Given a group's batch pinned to the time its count was read, it acts on the Sessions that
  *   count saw: one archived or created after it is left alone, and so is a running one, which a
  *   group's delete never aborts (deleting it by id still does); a row it excludes — unticked
- *   after Select all — stays where it is.
- * - Given a running archived Session, delete aborts its run before the files go.
+ *   after Select all — stays where it is. One used or unarchived while the batch goes on is left
+ *   alone too.
+ * - Given a running archived Session, delete aborts its run before the files go. Named as running
+ *   (`evenInUse`) with the time it was read, it goes too, unless it was unarchived since.
  * - Given a subagent or company Session, archiving or unarchiving it is a 409 that changes
  *   nothing.
  * - Given a change, the Project's owner and members hear `session_archived` /
@@ -124,6 +128,8 @@ describe("the archive page", () => {
       extra?: AmspRecord[];
       /** When it was created and last active (ISO); by default each seed is a second newer. */
       at?: string;
+      /** When it was last active, if later than it was created. */
+      activeAt?: string;
     } = {},
   ): Promise<string> {
     seq += 1;
@@ -144,7 +150,7 @@ describe("the archive page", () => {
       client: opts.client ?? "web",
       hasTrace: traced,
       createdAt: stamp,
-      lastActiveAt: stamp,
+      lastActiveAt: opts.activeAt ?? stamp,
     });
     if (traced) {
       const meta = {
@@ -276,7 +282,7 @@ describe("the archive page", () => {
     }
   });
 
-  it("stamps a Workspace's newest Session for the picker and its newest active one for the sidebar", async () => {
+  it("stamps a Workspace's newest Session for the picker and its last active use for the sidebar", async () => {
     const w = await world();
     const conversation = await seed(w.p1, { workspace: "/tmp/arch-ws-stamp" });
     const run = await seed(w.p1, { source: "cli", workspace: "/tmp/arch-ws-stamp" });
@@ -292,6 +298,68 @@ describe("the archive page", () => {
     // A Workspace holding nothing but archived Sessions is recently used, but no sidebar group.
     expect(list.workspaceLatest?.["/tmp/arch-ws-runs"]).toBe(created(onlyRuns));
     expect(list.workspaceLatestActive).not.toHaveProperty("/tmp/arch-ws-runs");
+  });
+
+  it("says when each folder was last worked in, also one with no conversation in the page", async () => {
+    const w = await world();
+    const day = (n: number) => `2026-10-0${n}T09:00:00.000Z`;
+    // Begun first and worked in until the 5th; begun on the 2nd and left; an archived one after.
+    await seed(w.p1, { workspace: "/tmp/arch-ws-long", at: day(1), activeAt: day(5) });
+    await seed(w.p1, { workspace: "/tmp/arch-ws-short", at: day(2), activeAt: day(3) });
+    await seed(w.p1, { workspace: "/tmp/arch-ws-long", source: "cli", at: day(7) });
+    const newest = await seed(w.p1, { workspace: "/tmp/arch-ws-now", at: day(8) });
+    const list = await json<SessionsResponse>(
+      w.owner.get(
+        `/api/projects/${w.p1}/agents/${AGENT}/sessions?category=active&counts=1&order=activity&limit=1`,
+      ),
+    );
+    expect(list.sessions.map((s) => s.sessionId)).toEqual([newest]);
+    expect(list.workspaceLatestActive).toEqual({
+      "/tmp/arch-ws-long": day(5),
+      "/tmp/arch-ws-short": day(3),
+      "/tmp/arch-ws-now": day(8),
+    });
+  });
+
+  it("names the person's archived conversations at work beside the counts, on any page of the list", async () => {
+    const w = await world();
+    const ends: Array<() => void> = [];
+    const run = async (sessionId: string) => {
+      t.deps.manager.adopt(
+        t.deps.sessionsRepo.findById(sessionId)!,
+        fakeSession(sessionId, {
+          async *run() {
+            yield requestBegin();
+            await new Promise<void>((resolve) => ends.push(resolve));
+          },
+        }),
+      );
+      await t.deps.manager.startTask(sessionId, [userText("long job")]);
+      await waitFor(() => t.deps.manager.statusOf(sessionId) === "running");
+    };
+    const mine = await seed(w.p1);
+    const idle = await seed(w.p1);
+    const scheduled = await seed(w.p1, { source: "schedule" });
+    const active = await seed(w.p1);
+    for (const id of [mine, idle])
+      expect((await w.owner.patch(`/api/sessions/${id}`, { archived: true })).status).toBe(200);
+    for (const id of [mine, scheduled, active]) await run(id);
+
+    const list = (query: string) =>
+      json<SessionsResponse>(
+        w.owner.get(`/api/projects/${w.p1}/agents/${AGENT}/sessions?category=active${query}`),
+      );
+    const page = await list("&counts=1&excludeOrg=1&order=activity&limit=1");
+    expect(page.archivedAtWork?.map((s) => [s.sessionId, s.status, s.archived])).toEqual([
+      [mine, "running", true],
+    ]);
+    expect(page.sessions.map((s) => s.sessionId)).toEqual([active]);
+    // Without the counts nothing walks the whole list, and the field is left out.
+    expect(await list("&limit=1")).not.toHaveProperty("archivedAtWork");
+
+    for (const end of ends) end();
+    await waitFor(() => t.deps.manager.statusOf(mine) === "idle");
+    expect((await list("&counts=1")).archivedAtWork).toEqual([]);
   });
 
   it("matches a stored title and a first-prompt title, and filters by source and by Project", async () => {
@@ -428,7 +496,12 @@ describe("the archive page", () => {
     );
 
     const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
-    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 2, missing: [] });
+    // The count saw the running one too: it is named as kept.
+    expect(await batch(w.owner, "delete", { filter })).toEqual({
+      done: 2,
+      missing: [],
+      kept: [running],
+    });
     for (const gone of [counted, byHand]) expect(t.deps.sessionsRepo.findById(gone)).toBeNull();
     expect(t.deps.manager.statusOf(running)).toBe("running");
     for (const kept of [running, arrived, laterByHand]) {
@@ -447,6 +520,37 @@ describe("the archive page", () => {
     expect(t.deps.sessionsRepo.findById(running)).toBeNull();
   });
 
+  it("leaves alone what is used or unarchived while a group's delete goes on", async () => {
+    const w = await world();
+    const ws = "/tmp/arch-ws-meanwhile";
+    const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+    const [one, two, three] = [
+      await seed(w.p1, { source: "cli", workspace: ws, at: ago(60) }),
+      await seed(w.p1, { source: "cli", workspace: ws, at: ago(50) }),
+      await seed(w.p1, { source: "cli", workspace: ws, at: ago(40) }),
+    ];
+    const snapshot = await groups(w.owner, `?projectId=${w.p1}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const { sessionsRepo } = t.deps;
+    const deleteById = sessionsRepo.deleteById.bind(sessionsRepo);
+    let gone: string | undefined;
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      deleteById(id);
+      if (gone !== undefined) return;
+      gone = id;
+      const [used, restored] = [one, two, three].filter((s) => s !== id);
+      const now = new Date().toISOString();
+      sessionsRepo.touchLastActive(used!, now);
+      sessionsRepo.setListing([restored!], "kept", now);
+    });
+    const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
+    const answer = await batch(w.owner, "delete", { filter });
+    const left = [one, two, three].filter((id) => sessionsRepo.findById(id) !== null);
+    expect(left).toEqual([one, two, three].filter((id) => id !== gone));
+    expect(answer).toMatchObject({ done: 1, missing: [] });
+    expect(answer.kept?.sort()).toEqual(left.sort());
+  });
+
   it("leaves out the rows a group's batch excludes: the ones unticked after Select all", async () => {
     const w = await world();
     const ws = "/tmp/arch-ws-exclude";
@@ -458,6 +562,43 @@ describe("the archive page", () => {
     expect(await batch(w.owner, "unarchive", { filter })).toEqual({ done: 1, missing: [] });
     expect(await archivedFlag(w.owner, chosen)).toBe(false);
     expect(await archivedFlag(w.owner, unticked)).toBe(true);
+  });
+
+  it("deletes a group a few at a time with a limit, and says when none is left", async () => {
+    const w = await world();
+    const ws = "/tmp/arch-ws-limit";
+    const at = new Date(Date.now() - 60_000).toISOString();
+    for (let i = 0; i < 3; i += 1) await seed(w.p1, { source: "cli", workspace: ws, at });
+    const { asOf } = await groups(w.owner, `?projectId=${w.p1}`);
+    const filter = { projectId: w.p1, workspace: ws, until: asOf, limit: 2 };
+    expect(await batch(w.owner, "delete", { filter })).toEqual({
+      done: 2,
+      missing: [],
+      more: true,
+    });
+    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [] });
+  });
+
+  it("does not count towards the limit what the group's delete leaves alone", async () => {
+    const w = await world();
+    const ws = "/tmp/arch-ws-limit-kept";
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const all: string[] = [];
+    for (let i = 0; i < 4; i += 1) all.push(await seed(w.p1, { source: "cli", workspace: ws, at }));
+    const { asOf } = await groups(w.owner, `?projectId=${w.p1}`);
+    const used = all[3]!;
+    t.deps.sessionsRepo.touchLastActive(used, new Date(Date.now() + 1000).toISOString());
+    const filter = { projectId: w.p1, workspace: ws, until: asOf, limit: 2 };
+    const kept = [used];
+    expect(await batch(w.owner, "delete", { filter })).toEqual({
+      done: 2,
+      missing: [],
+      more: true,
+      kept,
+    });
+    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [], kept });
+    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 0, missing: [], kept });
+    expect(t.deps.sessionsRepo.findById(used)).not.toBeNull();
   });
 
   it("aborts a running Session's run before deleting it", async () => {
@@ -482,6 +623,42 @@ describe("the archive page", () => {
     });
     expect(aborted).toBe(true);
     expect(t.deps.sessionsRepo.findById(running)).toBeNull();
+  });
+
+  it("stops and deletes one named as running, but not once it was unarchived", async () => {
+    const w = await world();
+    const [stopped, restored] = [
+      await seed(w.p1, { source: "cli" }),
+      await seed(w.p1, { source: "cli" }),
+    ];
+    for (const id of [stopped, restored]) {
+      t.deps.manager.adopt(
+        t.deps.sessionsRepo.findById(id)!,
+        fakeSession(id, {
+          async *run(_input, { signal }) {
+            yield requestBegin();
+            await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+          },
+        }),
+      );
+      await t.deps.manager.startTask(id, [userText("long job")]);
+      await waitFor(() => t.deps.manager.statusOf(id) === "running");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const until = new Date().toISOString();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await w.owner.patch(`/api/sessions/${restored}`, { archived: false })).status).toBe(
+      200,
+    );
+    const named = { sessionIds: [stopped, restored], until };
+    expect(await batch(w.owner, "delete", { ...named, evenInUse: true })).toEqual({
+      done: 1,
+      missing: [],
+      kept: [restored],
+    });
+    expect(t.deps.sessionsRepo.findById(stopped)).toBeNull();
+    expect(t.deps.manager.statusOf(restored)).toBe("running");
+    t.deps.manager.abortTask(restored);
   });
 
   it("refuses to archive or unarchive a subagent or company Session, changing nothing", async () => {
@@ -570,6 +747,7 @@ describe("the archive page", () => {
     expect(await post({ filter: { until: "yesterday" } })).toBe(400);
     expect(await post({ filter: { exclude: [] } })).toBe(400);
     expect(await post({ filter: { exclude: ["../etc"] } })).toBe(400);
+    expect(await post({ filter: { limit: 0 } })).toBe(400);
     expect(await archivedFlag(w.owner, ids.cliA)).toBe(true);
   });
 });

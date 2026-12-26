@@ -1,5 +1,5 @@
 /**
- * An Agent's own picture, changed in its Overview tab the way a person changes theirs: a field
+ * An Agent's own picture, changed in its profile dialog the way a person changes theirs: a field
  * above the name holding the avatar's preview and the profile row's two controls (the shared
  * AvatarPicker), in its order — Change avatar opens the crop dialog and the crop is saved on
  * confirm; Restore default asks first, since it deletes the picture. A machine's Agent is written
@@ -17,20 +17,14 @@
  */
 import { useState } from "react";
 
-import {
-  AgentAvatar,
-  FieldLegend,
-  USER_AVATAR_SIZE,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { AgentAvatar, FieldLegend, FieldSet, toast } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AvatarPicker, S, toastApiError } from "@prismshadow/penguin-web/internal";
 /**
- * The avatar's edge, in the field and in the page's header: the profile row's preview, for the
- * same reason — the avatar is the subject of what stands beside it, one step above it, not a hero.
+ * The avatar's rung, in the field and in the page's header: the kit's large avatar (40px), the
+ * profile row's preview — the subject of what stands beside it, one step above it, not a hero.
  */
-export const AGENT_AVATAR_PREVIEW_PX = USER_AVATAR_SIZE.preview;
+export const AGENT_AVATAR_PREVIEW_SIZE = "lg" as const;
 
 export function AgentAvatarField({
   projectId,
@@ -66,35 +60,28 @@ export function AgentAvatarField({
       toastApiError(e);
       return;
     }
-    toastSuccess(S.common.saved);
+    toast.success(S.common.saved);
     await onChanged();
   };
 
   return (
     // A fieldset names the group for assistive technology, so the preview and both controls are
-    // read as the avatar's. The row wraps where a phone-width column cannot hold it, and a button
-    // keeps its label whole rather than shrink (the picker's buttons carry `shrink-0`).
-    <fieldset className="min-w-0">
-      <FieldLegend>{S.profile.avatar}</FieldLegend>
-      <div className="flex flex-wrap items-center gap-3">
-        <AgentAvatar
-          id={agentId}
-          size={AGENT_AVATAR_PREVIEW_PX}
-          src={picture}
-          className="shrink-0"
+    // read as the avatar's. The picker's buttons wrap within their own group beside the preview
+    // where a phone-width column cannot hold them on one line, each keeping its label whole.
+    <FieldSet className="min-w-0 gap-2">
+      <FieldLegend variant="label">{S.profile.avatar}</FieldLegend>
+      <div className="flex items-center gap-3">
+        <AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_SIZE} src={picture} />
+        <AvatarPicker
+          hasPicture={picture !== undefined}
+          busy={busy}
+          run={run}
+          save={save}
+          onError={(message) => {
+            if (message !== null) toast.error(message);
+          }}
         />
-        <div className="flex flex-wrap items-center gap-2">
-          <AvatarPicker
-            hasPicture={picture !== undefined}
-            busy={busy}
-            run={run}
-            save={save}
-            onError={(message) => {
-              if (message !== null) toastError(message);
-            }}
-          />
-        </div>
       </div>
-    </fieldset>
+    </FieldSet>
   );
 }

@@ -1,3 +1,16 @@
+/** How many Sessions made for a message were discarded here, by the message's key. */
+const discarded = new Map<string, number>();
+
+/**
+ * The key to ask for a message's Session under. The server answers the same key with the same
+ * Session, which after a refusal is one whose delete can still be on its way: the next try asks
+ * under another.
+ */
+export function sessionKey(messageKey: string): string {
+  const times = discarded.get(messageKey);
+  return times === undefined ? messageKey : `${messageKey}.${times}`;
+}
+
 /**
  * A Session created for a first Task that was then refused or failed — goal mode on an Agent
  * without the goal plugin, a model with no credential, an attachment the server turned down, a
@@ -16,12 +29,15 @@
  */
 export function discardUnstartedSession(
   sessionId: string,
+  /** The key of the message it was made for. */
+  messageKey: string,
   deps: {
     /** The list's own removal: drops the row and marks the id deleted. */
     remove: (sessionId: string) => void;
     deleteSession: (sessionId: string) => Promise<unknown>;
   },
 ): Promise<void> {
+  discarded.set(messageKey, (discarded.get(messageKey) ?? 0) + 1);
   deps.remove(sessionId);
   return deps.deleteSession(sessionId).then(
     () => undefined,

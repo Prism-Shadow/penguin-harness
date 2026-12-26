@@ -2,31 +2,20 @@
  * The session list's row extensions (features/session-list/row-actions.ts).
  *
  * - Contributions are split by what they add, each kind in `order`.
- * - Contributed menu entries go right after rename — before archive, copy and delete — and at
- *   the end of a menu with no rename.
- * - A row's marks: each kind says the first non-null label of its contributions.
+ * - A row's marks: each kind says the first non-null label of its contributions, and the list says
+ *   them with the same function until a contribution has new words.
  */
 import type { Contributed } from "@prismshadow/penguin-core/kernel";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { RowActionItem } from "@prismshadow/penguin-ui";
+import type { RowAction } from "@prismshadow/penguin-web/internal";
 import { describe, expect, it } from "vitest";
 import {
   composeMarks,
   rowExtensionsOf,
-  withEntries,
 } from "@prismshadow/penguin-library-session/web/session-list/row-actions";
-import type { RowAction } from "@prismshadow/penguin-web/internal";
 
 const contributed = (id: string, order: number, code: RowAction): Contributed =>
   ({ id, from: "Test", data: { order }, code }) as unknown as Contributed;
-
-const item = (id: string): RowActionItem => ({
-  id,
-  label: id,
-  glyph: "",
-  danger: false,
-  onSelect: () => undefined,
-});
 
 const Dialog = () => null;
 const entry = (id: string) => ({ id, label: () => id, icon: "", Dialog });
@@ -47,24 +36,6 @@ describe("rowExtensionsOf", () => {
   });
 });
 
-describe("withEntries", () => {
-  it("puts the contributed entries right after rename", () => {
-    const builtIn = ["pin", "rename", "archive", "copy", "delete"].map(item);
-    expect(withEntries(builtIn, [item("messaging")]).map((i) => i.id)).toEqual([
-      "pin",
-      "rename",
-      "messaging",
-      "archive",
-      "copy",
-      "delete",
-    ]);
-  });
-
-  it("appends them to a menu with no rename", () => {
-    expect(withEntries([item("copy")], [item("x")]).map((i) => i.id)).toEqual(["copy", "x"]);
-  });
-});
-
 describe("composeMarks", () => {
   it("each kind says the first non-null label of its contributions", () => {
     const marksOf = composeMarks([
@@ -74,5 +45,15 @@ describe("composeMarks", () => {
     ])();
     expect(marksOf(session("a"))).toEqual({ scheduled: "alarm", relay: "via a" });
     expect(marksOf(session("b"))).toEqual({ relay: "via b" });
+  });
+
+  it("is the same function from one drawing of the list to the next, until the words change", () => {
+    let relay = () => "via one" as string | null;
+    const useRowMarks = composeMarks([{ kind: "relay", useLabel: () => relay }]);
+    const before = useRowMarks();
+    expect(useRowMarks()).toBe(before);
+    relay = () => "via two";
+    expect(useRowMarks()).not.toBe(before);
+    expect(useRowMarks()(session("a"))).toEqual({ relay: "via two" });
   });
 });

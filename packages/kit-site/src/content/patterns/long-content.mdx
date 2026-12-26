@@ -1,0 +1,80 @@
+---
+title: Long content
+titleZh: 长内容
+description: Cut text where it says the least, and keep the whole of it one step away.
+descriptionZh: 在信息最少的地方截断，全文随时可看。
+covers: Paths, names, prose, logs
+coversZh: 路径、名称、长段落、日志
+group: general
+order: 13
+---
+
+<Hero name="long-content" />
+
+<Anatomy>
+
+1. Name, cut at the end, in full on hover and focus
+2. Prose, clamped, with Show more
+3. Path, cut in the middle
+4. Log, scrolling in its frame
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Cut a path or an ID in the middle, so its end stays.
+- Cut a name at the end, and show the full text on hover and focus.
+- Clamp long prose to a few lines with Show more.
+- Scroll a log or a wide table inside its own frame; never widen the page.
+- Never cut an error or a button label; let it wrap.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="long-middle">
+
+The file names stay, so the rows can be told apart.
+
+</Do>
+<Dont art="long-end">
+
+Every row is cut at the end, where the file name is.
+
+</Dont>
+<Do art="long-error-wraps">
+
+The whole error, and the whole fix, can be read.
+
+</Do>
+<Dont art="long-error-cut">
+
+The fix is cut off.
+
+</Dont>
+<Do art="long-log-frame">
+
+The long line scrolls inside the log.
+
+</Do>
+<Dont art="long-log-widens">
+
+The long line breaks out of the log and runs off the page.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Truncate](/docs/components/truncate)
+- [Clamped text](/docs/components/clamped-text)
+- [Log view](/docs/components/log-view)
+- [Tooltip](/docs/components/tooltip)
+- [Table](/docs/components/table)
+
+## Code
+
+<PatternCode example="pattern-long-paths" label="The file list example" />

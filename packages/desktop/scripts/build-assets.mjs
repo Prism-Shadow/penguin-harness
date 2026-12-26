@@ -13,7 +13,7 @@
  *   run, and core's bundled loader resolves them by name from the bundle's own location. The
  *   server's web-dist lookup is likewise satisfied by electron-builder's file mapping when
  *   packaging; a source run falls back to packages/web/dist on its own.)
- * - `dist/icon.png`, `dist/tray/*.png` — the runtime window and tray icons, read
+ * - `dist/icon.png`, `dist/icon-256.png`, `dist/tray/*.png` — the runtime window and tray icons, read
  *   app-path-relative (see src/app-icon.ts). build/ is electron-builder's buildResources
  *   directory and does not ship inside the app.
  * - `bin/penguin`, `bin/penguin.cmd` — the CLI launchers, whose script text lives in
@@ -25,6 +25,9 @@
  *   sibling files, so they are copied in again here — the set scripts/far-side-scripts.mjs
  *   names, the one the server build and the hot push take too. Only the ~4 KB scripts
  *   travel: the far side downloads the release itself.
+ *
+ * - `dist/workbench-compile-worker.mjs` — the thread the server compiles workbenches on, which
+ *   the one-file bundle cannot hold (scripts/workbench-compiler.mjs).
  *
  * Run from anywhere (after tsup); all paths derive from this file's location.
  */
@@ -68,6 +71,11 @@ for (const { name, from } of FAR_SIDE_SCRIPTS) {
   }
   fs.copyFileSync(src, path.join(distDir, name));
 }
+// The thread the server compiles workbenches on: a file of its own beside the server bundle.
+const { buildWorkbenchCompiler } = await import(
+  pathToFileURL(path.join(repoRoot, "scripts", "workbench-compiler.mjs")).href
+);
+await buildWorkbenchCompiler(distDir);
 const { copyDocsBundle } = await import(
   pathToFileURL(path.join(repoRoot, "scripts", "docs-bundle.mjs")).href
 );
@@ -79,6 +87,10 @@ if (!fs.existsSync(iconSrc)) {
   process.exit(1);
 }
 fs.copyFileSync(iconSrc, path.join(distDir, "icon.png"));
+fs.copyFileSync(
+  path.join(pkgDir, "build", "icons", "256x256.png"),
+  path.join(distDir, "icon-256.png"),
+);
 
 // The tray set travels whole: each icon has an @2x sibling the image loader picks up on a
 // high-DPI display, and macOS takes the template variant instead of the colour one.

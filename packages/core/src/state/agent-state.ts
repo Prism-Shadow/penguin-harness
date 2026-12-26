@@ -18,11 +18,14 @@ import type { YAMLSeq } from "yaml";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
 import type { HookManifest, LibraryPlugin } from "../plugin/library-reader.js";
 import type { HookCommand } from "../plugin/library.js";
-import { readInstalledIcon } from "../plugin/icon.js";
+import { readInstalledIconNow } from "../plugin/icon.js";
 import type { IconImage } from "../plugin/icon.js";
 import { iconFileName, isIconFileName } from "../plugin/icon-format.js";
+import { TOP_ONLY, keepLastUsed, keptReadSteps } from "../plugin/kept-read.js";
+import type { KeptRead } from "../plugin/kept-read.js";
 import { parseSkillFrontmatter } from "../plugin/skill-frontmatter.js";
 import type { SkillMetadata } from "../plugin/skill-frontmatter.js";
+import { atOnce } from "../plugin/steps.js";
 import type { MCPServerConfig, ToolConfig, ToolDefinitionConfig } from "../interfaces/index.js";
 import {
   PLUGIN_ROOT_REF,
@@ -41,6 +44,7 @@ import { loadAgentVault } from "./agent-vault.js";
 import { loadProjectConfig } from "./project-config.js";
 import { SEED_THINKING_LEVEL, seedThinkingLevel } from "../llm/entry-thinking-level.js";
 import { assertValidId, isValidId } from "./ids.js";
+import { InstalledReads, readFileNow, readTextNow } from "./installed-reads.js";
 import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
 import {
   AGENT_ID_PLACEHOLDER,
@@ -666,40 +670,26 @@ export async function listInstalledSkills(
 ): Promise<InstalledSkill[]> {
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
-  const dir = skillsDir(root, projectId, agentId);
-  let entries;
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const skills: InstalledSkill[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    // A Skill name never starts with a dot (assertValidId), so a dot-prefixed directory is
-    // this Agent's staging directory, mid-install or left behind by an interrupted one.
-    if (entry.name.startsWith(".")) continue;
-    let raw: string;
-    try {
-      raw = await fs.readFile(path.join(dir, entry.name, "SKILL.md"), "utf8");
-    } catch {
-      continue;
-    }
-    const icon = await readInstalledIcon(path.join(dir, entry.name));
-    // The directory name is the Skill's identity (install / uninstall / Prompt read guidance all
-    // address by directory name): frontmatter only supplies display fields like description; when
-    // its `name` doesn't match the directory name (a hand-written or network-sourced Skill), the
-    // directory name always wins — otherwise the model would read a nonexistent path using the
-    // injected name, and the API couldn't uninstall it either.
-    const parsed = parseSkillFrontmatter(raw);
-    skills.push({
-      ...(parsed ?? { description: "", version: "" }),
-      name: entry.name,
-      ...(icon !== undefined ? { icon } : {}),
-    });
-  }
-  return skills.sort((a, b) => a.name.localeCompare(b.name));
+  const skills = await installedSkills.list(skillsDir(root, projectId, agentId));
+  return skills.map((skill) => ({ ...skill })).sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** The Agents' Skills as last read (./installed-reads.ts). */
+const installedSkills = new InstalledReads<InstalledSkill>((dir) => {
+  const raw = readTextNow(path.join(dir, "SKILL.md"));
+  if (raw === null) return null;
+  const icon = readInstalledIconNow(dir);
+  // The directory name is the Skill's identity (install / uninstall / Prompt read guidance all
+  // address by directory name): frontmatter only supplies display fields like description; when
+  // its `name` doesn't match the directory name (a hand-written or network-sourced Skill), the
+  // directory name always wins — otherwise the model would read a nonexistent path using the
+  // injected name, and the API couldn't uninstall it either.
+  return {
+    ...(parseSkillFrontmatter(raw) ?? { description: "", version: "" }),
+    name: path.basename(dir),
+    ...(icon !== undefined ? { icon } : {}),
+  };
+});
 
 /**
  * Installs one library plugin: every skill it ships through `installSkill`, its hook package
@@ -832,13 +822,28 @@ function withPluginMcpServers(
 }
 
 /** An Agent's `tools.mcpServers` as stored; anything but a list reads as none. */
-async function storedMcpServers(root: string, projectId: string, agentId: string) {
-  const parsed = parseYaml(
-    await fs.readFile(systemConfigPath(root, projectId, agentId), "utf8"),
-  ) as unknown;
-  const list = isRecord(parsed) && isRecord(parsed.tools) ? parsed.tools.mcpServers : undefined;
-  return Array.isArray(list) ? (list as unknown[]) : [];
+async function storedMcpServers(
+  root: string,
+  projectId: string,
+  agentId: string,
+): Promise<unknown[]> {
+  const file = systemConfigPath(root, projectId, agentId);
+  // Every conversation a browser opens asks for this list, and the file it is a line of is some
+  // 30 KB of YAML: it is parsed again only once it changed (../plugin/kept-read.ts).
+  const list = atOnce(
+    keptReadSteps(keptMcpServers, file, file, TOP_ONLY, () => {
+      const parsed = parseYaml(readFileNow(file)) as unknown;
+      const stored = isRecord(parsed) && isRecord(parsed.tools) ? parsed.tools.mcpServers : null;
+      return Array.isArray(stored) ? (stored as unknown[]) : [];
+    }),
+  );
+  const kept = keptMcpServers.get(file);
+  if (kept !== undefined) keepLastUsed(keptMcpServers, file, kept);
+  return structuredClone(list);
 }
+
+/** `tools.mcpServers` of each Agent's settings as last read, by the file's path. */
+const keptMcpServers = new Map<string, KeptRead<unknown[]>>();
 
 /**
  * Checks that installing `plugins`, in order, could write their MCP servers on the Agent — each
@@ -1017,10 +1022,12 @@ function readHookCommands(dir: string, value: unknown): HookCommand[] {
  * not strings read as absent, and unknown keys are left behind — every reader downstream
  * finds the three lists as arrays.
  */
-async function readHookManifest(dir: string): Promise<HookManifest | null> {
+function readHookManifest(dir: string): HookManifest | null {
+  const text = readTextNow(path.join(dir, "hooks.json"));
+  if (text === null) return null;
   let raw: unknown;
   try {
-    raw = JSON.parse(await fs.readFile(path.join(dir, "hooks.json"), "utf8"));
+    raw = JSON.parse(text);
   } catch {
     return null;
   }
@@ -1114,24 +1121,17 @@ export async function listInstalledHooks(
 ): Promise<InstalledHook[]> {
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
-  const base = hooksDir(root, projectId, agentId);
-  let entries;
-  try {
-    entries = await fs.readdir(base, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const hooks: InstalledHook[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    const dir = path.join(base, entry.name);
-    const manifest = await readHookManifest(dir);
-    if (manifest === null) continue;
-    const icon = await readInstalledIcon(dir);
-    hooks.push({ ...manifest, name: entry.name, dir, ...(icon !== undefined ? { icon } : {}) });
-  }
-  return hooks.sort((a, b) => a.name.localeCompare(b.name));
+  const hooks = await installedHooks.list(hooksDir(root, projectId, agentId));
+  return hooks.map((hook) => ({ ...hook })).sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** The Agents' hook packages as last read (./installed-reads.ts). */
+const installedHooks = new InstalledReads<InstalledHook>((dir) => {
+  const manifest = readHookManifest(dir);
+  if (manifest === null) return null;
+  const icon = readInstalledIconNow(dir);
+  return { ...manifest, name: path.basename(dir), dir, ...(icon !== undefined ? { icon } : {}) };
+});
 
 /**
  * Skill metadata section: the replacement value for `{{SKILL_METADATA}}`, one line per Skill in

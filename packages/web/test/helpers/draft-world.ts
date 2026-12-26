@@ -21,7 +21,7 @@
  * draft lands.
  */
 import { vi } from "vitest";
-import { createElement as h } from "react";
+import { createElement as h, useSyncExternalStore } from "react";
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import type {
   ChatDefaultsDto,
@@ -110,23 +110,41 @@ export interface DraftWorld {
   deletes(): FetchRequest[];
   /** Plugin installs on the Agent (POST …/agents/helper/plugins), on any server, so far. */
   installs(): FetchRequest[];
-  /** The next create, task or plugin install answers this error instead. */
-  refuseNext(what: "create" | "task" | "install", refusal: Refusal): void;
+  /** The next create, task, plugin install or delete answers this error instead. */
+  refuseNext(what: "create" | "task" | "install" | "delete", refusal: Refusal): void;
   /** Creates, or tasks, wait until {@link release}. */
   hold(what: "create" | "task"): void;
   /** Lets every held request go on (and holds no more); the caller settles the page. */
   release(): void;
+  /** The model table the page holds from now on (null: not read, or not readable); the caller settles it. */
+  giveModels(models: ModelsResponse | null): void;
+  /** Times the page asked for the model table again. */
+  modelAsks(): number;
   /** The next task answers with a new id, the way a Session with no Trace self-heals. */
   healNext(): void;
+  /**
+   * The Session leaves the list and no event says why: `deleted` (the server has it no more),
+   * `unlisted` (it is there, on no page read so far), or `unanswered` (asked for it, the server
+   * fails).
+   */
+  lose(sessionId: string, how: "deleted" | "unlisted" | "unanswered"): void;
 }
 
 /** The model table the current world's Project answers with, and the draft is handed. */
-let projectModels: ModelsResponse = MODELS;
+let projectModels: ModelsResponse | null = MODELS;
+let modelAsks = 0;
+const modelListeners = new Set<() => void>();
+const giveModels = (models: ModelsResponse | null) => {
+  projectModels = models;
+  for (const listener of modelListeners) listener();
+};
 
 /**
  * `chatDefaults` is the Project's `[default_chat]` block the server answers with (none by
  * default), or what each server answers (null for this one: a block, a refusal, or a promise
- * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
+ * the test settles); `models` its model table ({@link MODELS} by default, null until
+ * {@link DraftWorld.giveModels}); `agents` stands in for this server's answer to its Agent list
+ * while it returns one; `role` the signed-in
  * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
  * Agent starts with; without it the plugin routes are not there. `account` is the signed-in
  * user's preferences as GET /api/me/prefs answers them (none by default). `extra` answers what
@@ -137,7 +155,8 @@ export function draftWorld(
     chatDefaults?:
       | ChatDefaultsDto
       | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
-    models?: ModelsResponse;
+    models?: ModelsResponse | null;
+    agents?: () => Response | Promise<Response> | undefined;
     role?: ProjectRole;
     plugins?: { library: PluginItem[]; hooks: string[] };
     account?: UiPrefs;
@@ -145,14 +164,16 @@ export function draftWorld(
   } = {},
 ): DraftWorld {
   socketWorld.reset();
-  projectModels = options.models ?? MODELS;
+  projectModels = options.models === undefined ? MODELS : options.models;
+  modelAsks = 0;
   /** Every Session by id, with the server that holds it (null = this one). */
   const sessions = new Map<string, { info: SessionInfo; machine: string | null }>();
   let seq = 0;
-  const refusals: Record<"create" | "task" | "install", Refusal | null> = {
+  const refusals: Record<"create" | "task" | "install" | "delete", Refusal | null> = {
     create: null,
     task: null,
     install: null,
+    delete: null,
   };
   /** The hook packages the Agent has (the same on every server). */
   const hooks = [...(options.plugins?.hooks ?? [])];
@@ -165,6 +186,7 @@ export function draftWorld(
   const holding = { create: false, task: false };
   let waiting: Array<() => void> = [];
   let heal = false;
+  const lost = new Map<string, "unlisted" | "unanswered">();
 
   /** A user event, pushed the way the server pushes it: on this server's own stream. */
   const push = (event: ServerEvent) => {
@@ -192,7 +214,7 @@ export function draftWorld(
   const wait = async (what: "create" | "task") => {
     if (holding[what]) await new Promise<void>((resolve) => waiting.push(resolve));
   };
-  const refused = (what: "create" | "task" | "install") => {
+  const refused = (what: "create" | "task" | "install" | "delete") => {
     const refusal = refusals[what];
     refusals[what] = null;
     return refusal === null ? null : apiError(refusal.status, refusal.code);
@@ -225,6 +247,8 @@ export function draftWorld(
     }
     if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
+      const answered = machine === null ? await options.agents?.() : undefined;
+      if (answered !== undefined) return answered;
       return json({
         agents: [
           {
@@ -237,7 +261,6 @@ export function draftWorld(
         ],
       });
     }
-    if (path === `${project}/agents/${AGENT_ID}/skills`) return json({ skills: [] });
     if (options.plugins !== undefined && path === "/api/plugins") {
       return json({ groups: [{ id: "other", title: "Other", plugins: options.plugins.library }] });
     }
@@ -252,7 +275,9 @@ export function draftWorld(
     }
     if (path === `${project}/sessions/batch` && method === "POST") {
       const { requests } = request.body as SessionsBatchRequest;
-      const here = [...sessions.values()].filter((s) => s.machine === machine);
+      const here = [...sessions.values()].filter(
+        (s) => s.machine === machine && !lost.has(s.info.sessionId),
+      );
       return json({
         results: requests.map((r) => ({
           agentId: r.agentId,
@@ -277,6 +302,7 @@ export function draftWorld(
           agentId: AGENT_ID,
           sessionId,
           source: "user",
+          session: info,
         });
       }
       return json({ session: info }, 201);
@@ -299,8 +325,14 @@ export function draftWorld(
       }
       return json({ sessionId }, 202);
     }
-    if (one !== null && held !== undefined && method === "GET") return json({ session: held.info });
+    if (one !== null && held !== undefined && method === "GET") {
+      return lost.get(held.info.sessionId) === "unanswered"
+        ? apiError(503, "unavailable")
+        : json({ session: held.info });
+    }
     if (one !== null && held !== undefined && method === "DELETE") {
+      const refusal = refused("delete");
+      if (refusal !== null) return refusal;
       sessions.delete(held.info.sessionId);
       if (machine === null) {
         push({ type: "session_deleted", sessionId: held.info.sessionId, projectId: PROJECT_ID });
@@ -335,8 +367,14 @@ export function draftWorld(
       waiting = [];
       for (const go of resume) go();
     },
+    giveModels,
+    modelAsks: () => modelAsks,
     healNext: () => {
       heal = true;
+    },
+    lose: (sessionId, how) => {
+      if (how === "deleted") sessions.delete(sessionId);
+      else lost.set(sessionId, how);
     },
   };
 }
@@ -354,8 +392,22 @@ function Rows() {
 /** The draft, once the Project is known (the chat page renders it the same way). */
 function Draft() {
   const { currentProject } = useProject();
+  const models = useSyncExternalStore(
+    (listener) => {
+      modelListeners.add(listener);
+      return () => modelListeners.delete(listener);
+    },
+    () => projectModels,
+  );
   if (currentProject === null) return null;
-  return h(DraftView, { projectId: currentProject.projectId, models: projectModels });
+  return h(DraftView, {
+    projectId: currentProject.projectId,
+    models,
+    onModelsNeeded: () => {
+      modelAsks += 1;
+    },
+    ownsDocks: true,
+  });
 }
 
 /** A media query that never matches, and never changes (jsdom has no `matchMedia`). */
@@ -401,11 +453,12 @@ export async function mountDraft() {
  * Mounts `element` inside the same frame — the Project, machines and Session-list providers, under
  * the sign-in gate — for a surface that reads the Project's connected machines.
  */
-export async function mountInWorld(element: ReturnType<typeof h>) {
+/** Mounts `element` in the signed-in world, at `/`, or at `at` (any path then matches). */
+export async function mountInWorld(element: ReturnType<typeof h>, at?: string) {
   const router = createMemoryRouter(
     [
       {
-        path: "/",
+        path: at === undefined ? "/" : "*",
         element: h(
           SignedIn,
           null,
@@ -413,7 +466,7 @@ export async function mountInWorld(element: ReturnType<typeof h>) {
         ),
       },
     ],
-    { initialEntries: ["/"] },
+    { initialEntries: [at ?? "/"] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));

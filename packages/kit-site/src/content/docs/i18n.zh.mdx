@@ -1,0 +1,56 @@
+---
+title: 多语言
+description: 内置文字默认是英文，设置 locale 后才切换。
+---
+
+{/* en: sha256:9ab9662b2e4a */}
+
+少数组件自带文字，比如对话框的「关闭」、分页的「上一页」「下一页」。这些文字的语言由 `KitProvider` 决定，不设置时默认英文。
+
+## KitProvider \{#kitprovider\}
+
+```tsx
+import { KitProvider, Dialog } from "@prismshadow/penguin-kit"
+
+export function Root({ children }: { children: React.ReactNode }) {
+  return <KitProvider locale="zh">{children}</KitProvider>
+}
+```
+
+| 属性 | 类型 | 默认值 | 说明 |
+|---|---|---|---|
+| `locale` | `"en" \| "zh"` | `"en"` | 内置文字的语言，Calendar 的日期格式也随之变化。 |
+| `strings` | `Partial<KitStrings>` | | 自定义部分条目的文字。 |
+
+只想改个别条目，用 `strings`：
+
+```tsx
+<KitProvider locale="en" strings={{ close: "Dismiss" }}>
+  <Dialog>…</Dialog>
+</KitProvider>
+```
+
+你自己传入的文字始终优先，比如 `<DialogClose>取消</DialogClose>` 或 `aria-label`。
+
+`locale="zh"` 时，Calendar 的星期和月份也显示为中文；直接传给 `Calendar` 的 `locale` 优先。见 [Calendar](/docs/components/calendar#language)。
+
+根组件上的一个 `KitProvider` 同样作用于对话框、菜单和 `<Toaster />`。见[安装](/docs/installation)。
+
+## 读取内置文字 \{#reading-the-strings\}
+
+`useKitStrings()` 返回当前文字，`useKitLocale()` 返回当前语言。在自己的组件里用它们，就能和组件库保持同一种语言：
+
+```tsx
+import { Button, useKitStrings } from "@prismshadow/penguin-kit"
+
+export function CopyLink({ onCopy }: { onCopy: () => void }) {
+  const t = useKitStrings()
+  return <Button onClick={onCopy}>{t.copy}</Button>
+}
+```
+
+要支持其他语言，在 `kitStrings.en` 的基础上改出一整套，传给 `strings`：`<KitProvider strings={{ ...kitStrings.en, close: "Fermer" }}>`。
+
+## 全部内置文字 \{#every-string\}
+
+<KitStringsTable />

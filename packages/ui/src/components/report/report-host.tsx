@@ -4,11 +4,12 @@
  * `ReportHost`, mounted once beside the toasts, shows whichever report was opened from anywhere
  * (`openReport`).
  *
- * The dialog's title and lead are the shared ones unless the report brings its own (a provider's
- * failure says most such failures are the provider's). Copy writes the report as Markdown through
+ * The dialog's title, lead and main button are the shared ones unless the report brings its own (a
+ * provider's failure leads with what helps, and files no issue here). Copy writes the report as Markdown through
  * the app's clipboard writer and says whether it landed. The link opens in a new tab; a desktop
  * shell hands a page outside the app to the system browser.
  */
+import { useRef } from "react";
 import { useStore } from "zustand/react";
 import { Button, buttonClass } from "../actions/button/button";
 import { useClipboardWriter } from "../actions/copy-button/copy-button";
@@ -30,8 +31,13 @@ export function ErrorReportDialog({
   const strings = useUiStrings().report;
   const write = useClipboardWriter();
   const environment = useStore(reportStore, (s) => s.environment);
-  if (report === null) return null;
-  const built = buildReport(report, environment);
+  // The dialog keeps showing the last report while it leaves (Modal's exit).
+  const last = useRef(report);
+  if (report !== null) last.current = report;
+  const shown = report ?? last.current;
+  if (shown === null) return null;
+  const built = buildReport(shown, environment);
+  const action = shown.dialog?.action;
   const copy = () => {
     void write(built.markdown).then((ok) =>
       ok ? toastSuccess(strings.copied) : toastError(strings.copyFailed),
@@ -39,11 +45,11 @@ export function ErrorReportDialog({
   };
   return (
     <ReportDialog
-      open
+      open={report !== null}
       onClose={onClose}
-      title={report.dialog?.title ?? strings.title}
+      title={shown.dialog?.title ?? strings.title}
       description={
-        report.dialog?.lead ?? (
+        shown.dialog?.lead ?? (
           <>
             <p>{strings.lead}</p>
             <p>{strings.check}</p>
@@ -57,15 +63,30 @@ export function ErrorReportDialog({
           <Button size="sm" onClick={copy}>
             {strings.copy}
           </Button>
-          <a
-            href={built.issueUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-file-issue=""
-            className={buttonClass("primary", "sm")}
-          >
-            {strings.fileIssue}
-          </a>
+          {shown.dialog?.issue !== false && (
+            <a
+              href={built.issueUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-file-issue=""
+              className={buttonClass(action === undefined ? "primary" : "secondary", "sm")}
+            >
+              {strings.fileIssue}
+            </a>
+          )}
+          {action !== undefined && (
+            <Button
+              size="sm"
+              variant="primary"
+              data-report-help=""
+              onClick={() => {
+                onClose();
+                action.onClick();
+              }}
+            >
+              {action.label}
+            </Button>
+          )}
         </>
       }
     />

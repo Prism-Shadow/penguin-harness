@@ -20,16 +20,22 @@ const ALLOWED_DIR = "lib/shortcuts";
  * Files that read the modifiers for something other than a chord of their own, and are
  * therefore excused: the Workspace picker's fixed file-browser keys (Finder's ⌘↑ / ⌘[ / ⌘],
  * Explorer's Alt+←) and its type-to-select, the model picker's Alt+digit group jump and its
- * type-to-focus (both "is this a bare key" tests), the App Center's type-to-search (the same
- * bare-key test, so a shortcut typed over the grid is not taken for a search), and the
- * workbench frame's key forwarding, which copies an event to re-raise it on the app's window.
+ * type-to-focus (both "is this a bare key" tests), the App Center's type-to-search and the font
+ * list's (the same bare-key test, so a shortcut typed there is not taken for a search), the conversation's
+ * right-click menu, which knows a Mac's Control-click by the key held in it, and the workbench
+ * frame's key forwarding, which copies an event to re-raise it on the app's window, and the
+ * document reader's own find key, for a caller that names none: every page of the app gives it the
+ * keymap's (lib/reader-find.ts).
  * None is an app command a user would rebind. A new entry here needs a reason of the same kind.
  */
 const EXCUSED_FILES = new Set([
+  "library/session/src/web/chat/stream-selection-menu.tsx",
+  "library/setting/src/web/font-dialog.tsx",
   "library/workspace/src/web/workspace-finder-model.ts",
   "library/model/src/web/model-picker/model-picker-logic.ts",
-  "library/model/src/web/model-picker/model-picker-modal.tsx",
+  "library/model/src/web/model-picker/model-picker-panel.tsx",
   "library/workbench/src/web/app-center/type-to-search.ts",
+  "lib/reading/markdown-reader.ts",
   "lib/workbench-theme.ts",
 ]);
 

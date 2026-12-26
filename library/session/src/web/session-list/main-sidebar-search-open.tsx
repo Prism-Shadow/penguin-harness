@@ -5,10 +5,10 @@ import type { useMainSidebarGroupMode } from "./main-sidebar-group-mode";
 
 /** Consecutive live main statements 49..57, called once in original hook order. */
 export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebarGroupMode>) {
-  const { inCompany, initialSearchOpen } = scope;
+  const { inCompany } = scope;
 
   /** Live title search: the input's visibility and its query (transient — never persisted). */
-  const [searchOpen, setSearchOpen] = useState(initialSearchOpen);
+  const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const searchTitle = useShortcutTitle(S.chat.searchSessions, "sessions.search");
@@ -31,16 +31,11 @@ export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebar
       ),
     [searchOpen, inCompany],
   );
-  const [listFolded, setListFolded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  /** Header list-settings dropdown (grouping + sort radios). */
-  const [listSettingsOpen, setListSettingsOpen] = useState(false);
   return {
     ...scope,
     searchOpen,
     setSearchOpen,
-    listFolded,
-    setListFolded,
     searchInputRef,
     rootRef,
     searchTitle,
@@ -48,7 +43,5 @@ export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebar
     collapseTitle,
     searchQuery,
     setSearchQuery,
-    listSettingsOpen,
-    setListSettingsOpen,
   };
 }

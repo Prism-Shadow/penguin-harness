@@ -19,6 +19,9 @@ holds, so a seeded `penguin.themeId` or `penguin.lang` gives way to what an earl
 same user left there. Keys that stay in the browser, such as `penguin.sidebarGroupMode`, are
 still seeded with `addInitScript`.
 
+A question for approval is answered with `answer(button)` from `approvals.mjs`: a press that comes
+as the question appears decides nothing, for a person either.
+
 PR CI runs `smoke.spec.mjs`, three browser scenarios against the real HTTP server and core:
 sign-in and its cookie across reload; a pending approval that must not write until allowed;
 and completed history plus a working follow-up after reload. The last scenario covers the
@@ -33,14 +36,38 @@ run with the renderer CPU throttled and every API answer delayed from a fixed se
 anything of one Project shown under the other, on any request that pairs a Project with an Agent
 it does not have, and on any `agent_not_found` answer.
 
+PR CI also runs `page-switch.spec.mjs`: a change of page read on every painted frame, never empty,
+never two pages through each other, and the message box in its place from its first frame, while
+the messages are read and when they cannot be.
+
+PR CI also runs `model-picker.spec.mjs`: the `/model` dialog and the message box's picker have the
+same four edges on every painted frame while a search is typed and emptied and another provider is
+chosen; a low window opens on the current model, and a small phone's sheet fits the window.
+
 PR CI also runs `dock.spec.mjs` and `terminal.spec.mjs`, the only browser tests that run a real
 shell through the server: each conversation keeps its own dock tabs (nothing of one shows in
 another), a new shell starts in the conversation's Workspace, a failed shell create surfaces as
 a toast and a later attempt recovers, and a shell keeps its screen across a reload.
 
 ```sh
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
-SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+```
+
+The jobs "What the owner sees" 1 to 3 of Kit Checks share the specs that `owner-sees.mjs` lists,
+dealt out by the minutes each entry names: faults a person notices at once, such as something that
+jumps when another conversation is opened, a menu whose keys do nothing, or a picture that is not
+there. Each entry says in plain words what a red spec means; `owner-sees-reporter.mjs` puts those
+words into the run's summary. An entry's `known` names faults somebody is repairing: the test, how
+its error begins, and the branch. The test runs and is named, and that error does not turn the job
+red. Any other error of the same test does. A push to a topic branch gets the rules and the limits
+alone. Every other job, these two among them, runs only for a commit with `Final: yes` or
+`Check: yes` on a line of its message, or when Kit Checks is started by hand on the branch
+(`scripts/ci-how-much.mjs`). To run the same set here
+(`1/3` behind `owner-sees.mjs` prints the first job's third):
+
+```sh
+pnpm --filter @prismshadow/penguin-web test:e2e $(node packages/web/e2e/owner-sees.mjs) --reporter=list,./e2e/owner-sees-reporter.mjs
 ```
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
@@ -63,3 +90,18 @@ The runner (`run.sh`) is POSIX-only and deliberately stays that way: `pnpm test`
 invokes it (only the separate `test:e2e` script does), so a Windows checkout builds and
 tests fine without it. To run the browser e2e on Windows, use Git-Bash
 (`bash e2e/run.sh` from `packages/web`).
+
+## Calls to the server
+
+Most API calls of a page ride its API socket, not plain HTTP. `page.on("request")` and
+`page.route` see only what stays on HTTP (`/api/me`, `/api/terminals/**`, uploads, downloads,
+file contents, frames of apps). A check that a call was **not** made can't fail with them.
+Use `api-socket.mjs`:
+
+- `watchApi(page)` records every call, whichever way it travels: `api`, `sent(method, path)`.
+- `watchSocket(page)` holds back, answers or silences calls on the socket.
+
+## What a spec looks for
+
+Find controls by role and name first, then by `data-slot` or a test id. A hook that the source no
+longer has makes a check for its absence pass for ever.

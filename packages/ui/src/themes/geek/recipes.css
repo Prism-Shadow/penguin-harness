@@ -74,7 +74,7 @@
 :root[data-theme="geek"] .ui-frame > :where([data-slot="foot"]) {
   border-top: var(--ui-border-w) solid var(--ui-line);
 }
-:root[data-theme="geek"] .ui-frame :where([data-slot="pane"] + [data-slot="pane"]) {
+:root[data-theme="geek"] .ui-frame :where([data-slot="pane"]:not(:first-child)) {
   border-left: var(--ui-border-w) solid var(--ui-line);
 }
 
@@ -186,9 +186,9 @@
    tool card hung off an elbow), gives up the box: no rule on it or on any part (the host's
    own rules between head and body included), so the rows hang off the head, or the card off
    its elbow, by the connector rules alone. A frame standing on its own keeps its box. */
-:root[data-theme="geek"] .ui-frame:has(> .ui-tree, > .ui-activity),
+:root[data-theme="geek"] .ui-frame[data-activity-frame],
 :root[data-theme="geek"] .ui-tree .ui-frame,
-:root[data-theme="geek"] .ui-frame:has(> .ui-tree, > .ui-activity) > *,
+:root[data-theme="geek"] .ui-frame[data-activity-frame] > *,
 :root[data-theme="geek"] .ui-tree .ui-frame > * {
   border: 0;
 }
@@ -240,7 +240,7 @@
 /* In a boxless work group the header and the rows are painted in the page's own colour: they
    stick while their bodies scroll, so they must stay opaque, and on the page that fill is
    invisible in every state. A row inside a frame that keeps its box keeps its own fill. */
-:root[data-theme="geek"] .ui-frame:has(> .ui-tree, > .ui-activity) > [data-slot="head"],
+:root[data-theme="geek"] .ui-frame[data-activity-frame] > [data-slot="head"],
 :root[data-theme="geek"] .ui-tree .ui-activity {
   background-color: var(--ui-canvas);
 }
@@ -248,10 +248,13 @@
    same at rest, hovered, open and stuck; no fill moves. Only a row that does something answers
    the pointer: a harness note or a server with nothing to open stays as it is. */
 :root[data-theme="geek"]
-  .ui-frame:has(> .ui-tree, > .ui-activity)
-  > [data-slot="head"]:is(button, :has(button)):hover
+  .ui-frame[data-activity-frame]
+  > [data-slot="head"]:is(button, [data-interactive]):hover
   [data-slot="label"],
-:root[data-theme="geek"] .ui-tree .ui-activity:is(button, :has(button)):hover [data-slot="label"] {
+:root[data-theme="geek"]
+  .ui-tree
+  .ui-activity:is(button, [data-interactive]):hover
+  [data-slot="label"] {
   color: var(--ui-fg);
 }
 :root[data-theme="geek"] .ui-activity [data-slot="label"] {
@@ -276,13 +279,13 @@
   display: none;
 }
 :root[data-theme="geek"]
-  .ui-activity:has([data-slot="toggle"]):not([data-state="running"], [data-attention])
+  .ui-activity[data-toggleable]:not([data-state="running"], [data-attention])
   [data-slot="mark"]
   > * {
   display: none;
 }
 :root[data-theme="geek"]
-  .ui-activity:has([data-slot="toggle"]):not([data-state="running"])
+  .ui-activity[data-toggleable]:not([data-state="running"])
   [data-slot="mark"]::before {
   content: "▸";
   display: inline-block;
@@ -292,9 +295,9 @@
   color: var(--ui-fg-subtle);
 }
 :root[data-theme="geek"]
-  :is(.ui-activity[aria-expanded="true"], .ui-activity:has(> [aria-expanded="true"])):has(
-    [data-slot="toggle"]
-  ):not([data-state="running"])
+  :is(.ui-activity[aria-expanded="true"], .ui-activity[data-expanded="true"])[data-toggleable]:not(
+    [data-state="running"]
+  )
   [data-slot="mark"]::before {
   content: "▾";
 }
@@ -318,12 +321,16 @@
   display: inline;
 }
 /* After a list the cursor belongs at the end of its last item, not on a line of its own: the
-   item draws the block cell itself, and the host's caret slot steps aside. */
+   item draws the block cell itself, and the host's caret slot steps aside. The list hands it down:
+   looked for through the list, every item of a conversation was styled again for each block that
+   joined, in every theme. */
 :root[data-theme="geek"]
   .ui-stream[data-state="streaming"]
-  > :is(ul, ol):has(+ [data-slot="caret"])
-  > li:last-child::after {
-  content: "";
+  > :is(ul, ol):has(+ [data-slot="caret"]) {
+  --_list-caret: "";
+}
+:root[data-theme="geek"] .ui-stream[data-state="streaming"] > :is(ul, ol) > li:last-child::after {
+  content: var(--_list-caret, none);
   display: inline-block;
   inline-size: 1ch;
   block-size: 1.2em;
@@ -332,7 +339,12 @@
   background-color: var(--ui-fg);
   animation: ui-geek-signal 1s var(--ui-live-timing) infinite;
 }
-:root[data-theme="geek"] .ui-stream[data-state="streaming"] > :is(ul, ol) + [data-slot="caret"] {
+/* `.ui-live` names the caret: with the slot alone, whatever was added anywhere in the app had every
+   slot after it styled again. */
+:root[data-theme="geek"]
+  .ui-stream[data-state="streaming"]
+  > :is(ul, ol)
+  + .ui-live[data-slot="caret"] {
   display: none;
 }
 :root[data-theme="geek"] .ui-stream > [data-slot="caret"] {
@@ -514,7 +526,19 @@
    Under reduced motion every line is simply there, whole, and no cursor shows (theme.css). */
 :root[data-theme="geek"] .ui-waiting [data-skeleton] {
   position: relative;
+  overflow: clip;
   border-radius: 0;
+  background-clip: text;
+  animation: none;
+}
+/* The line's block slides out from the left edge of its own box: a solid block looks the same
+   sliding as uncovered, and nothing is painted while it runs. The host holds the colour (a
+   custom background thins it) and, with no text to clip it to, shows none of it. */
+:root[data-theme="geek"] .ui-waiting [data-skeleton]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: inherit;
   animation: ui-geek-print-1 3.2s infinite;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]::after {
@@ -526,25 +550,25 @@
   opacity: 0;
   animation: ui-geek-cursor-1 3.2s infinite;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(2 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(2 of [data-skeleton])::before {
   animation-name: ui-geek-print-2;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(2 of [data-skeleton])::after {
   animation-name: ui-geek-cursor-2;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(3 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(3 of [data-skeleton])::before {
   animation-name: ui-geek-print-3;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(3 of [data-skeleton])::after {
   animation-name: ui-geek-cursor-3;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(4 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(4 of [data-skeleton])::before {
   animation-name: ui-geek-print-4;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(4 of [data-skeleton])::after {
   animation-name: ui-geek-cursor-4;
 }
-:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(n + 5 of [data-skeleton]) {
+:root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(n + 5 of [data-skeleton])::before {
   animation-name: ui-geek-print-5;
 }
 :root[data-theme="geek"] .ui-waiting [data-skeleton]:nth-child(n + 5 of [data-skeleton])::after {
@@ -556,18 +580,18 @@
    it, and leaves with the line's last step: the next line's cursor takes over. */
 @keyframes ui-geek-print-1 {
   from {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   12% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-1 {
@@ -589,18 +613,18 @@
 @keyframes ui-geek-print-2 {
   from,
   12% {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   24% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-2 {
@@ -627,18 +651,18 @@
 @keyframes ui-geek-print-3 {
   from,
   24% {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   36% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-3 {
@@ -665,18 +689,18 @@
 @keyframes ui-geek-print-4 {
   from,
   36% {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   48% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-4 {
@@ -703,18 +727,18 @@
 @keyframes ui-geek-print-5 {
   from,
   48% {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
     animation-timing-function: steps(12, end);
   }
   60% {
-    clip-path: inset(0);
+    translate: none;
   }
   90% {
-    clip-path: inset(0);
+    translate: none;
     animation-timing-function: step-start;
   }
   to {
-    clip-path: inset(0 100% 0 0);
+    translate: calc(-100% - 1px) 0;
   }
 }
 @keyframes ui-geek-cursor-5 {

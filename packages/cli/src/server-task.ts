@@ -14,23 +14,42 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  OutsidePath,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
+import {
+  isEventMessage,
+  isHookContinue,
+  isHookInput,
+  isModelMessage,
+} from "@prismshadow/penguin-core";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
-import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+import { ApiError, ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
+import { ConnectionLostError } from "./json-failure.js";
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
   type: string;
   state?: "idle" | "running" | "compacting";
   contextWindow?: number | string;
+  /** The question an `approval_request` puts, or an `approval_closed` ends; its answer names it. */
+  id?: string;
   toolCall?: AmspRecord<ToolCallPayload>;
+  /** The call that needs no answer any more (`approval_closed`). */
+  toolCallId?: string;
   origin?: string[];
+  /** A command-policy rule asked (`approval_request`), not the Session's approval mode. */
+  reason?: { kind: "policy"; rule: string };
+  /** On an `approval_request`: the call's paths that lead outside the workspace. */
+  outside?: OutsidePath[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
   /** On an idle `task_state`: whether the Session owes no background report (absent from a server before the field). */
@@ -56,11 +75,18 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   return Number.isInteger(seq) ? { epoch: id.slice(0, sep), seq } : null;
 }
 
+/** Hears of an outage that outlasts the first tries: once when it does, once when it is over. */
+export interface OutageListener {
+  lost(detail: string): void;
+  back(): void;
+}
+
 /**
  * A Session's SSE subscription with Last-Event-ID reconnects. `next()` yields frames
  * across reconnects; `close()` ends it. A subscription that drops MID-TASK reconnects
  * up to `MAX_RECONNECTS` times with a short backoff (the counter resets whenever a
- * frame actually arrives); a still-failing stream throws to the consumer.
+ * frame actually arrives); a still-failing stream throws to the consumer, or, after
+ * `persist()`, goes on trying with growing pauses.
  */
 export class SessionStream {
   private lastEventId: string | undefined;
@@ -68,12 +94,25 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
+  private outage: OutageListener | null = null;
+  /** The outage under way has been told. */
+  private told = false;
+  /** Ends the pause before the next try. */
+  private wake: (() => void) | null = null;
+  /** The subscription was opened anew, and nobody has read its snapshot yet: see SessionView. */
+  reopened = false;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
   private through: { epoch: string; seq: number } | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
   queuedAtReady: ReadonlySet<string> = new Set();
 
   private static readonly MAX_RECONNECTS = 5;
+
+  /** How long to wait before a try, in ms: five quick ones, then ever longer up to 10 s. */
+  static pauseBefore(attempt: number): number {
+    const late = attempt - SessionStream.MAX_RECONNECTS;
+    return late <= 0 ? 300 * attempt : Math.min(2000 * 2 ** (late - 1), 10_000);
+  }
 
   constructor(
     private readonly client: ServerClient,
@@ -84,6 +123,20 @@ export class SessionStream {
   close(): void {
     this.closed = true;
     this.abort.abort();
+    this.wake?.();
+  }
+
+  /**
+   * From here on an outage is no end: the stream asks for the server until it is back, however
+   * long that takes. Only a server that answers and refuses (the Session is gone) ends it.
+   */
+  persist(outage: OutageListener): void {
+    this.outage = outage;
+  }
+
+  /** False from the moment the stream drops until a frame arrives again. */
+  get connected(): boolean {
+    return this.attempts === 0;
   }
 
   /**
@@ -129,7 +182,12 @@ export class SessionStream {
           await this.backoff();
           continue;
         }
+        if (this.attempts > 0) this.reopened = true;
         this.attempts = 0;
+        if (this.told) {
+          this.told = false;
+          this.outage?.back();
+        }
         if (value.id !== undefined) this.lastEventId = value.id;
         if (this.covered(value)) continue;
         return value;
@@ -142,12 +200,28 @@ export class SessionStream {
   }
 
   private async backoff(err?: unknown): Promise<void> {
+    // Answered and refused (no such Session, a token that does not count): asking again gets the
+    // same answer, and nothing was lost.
+    if (err instanceof ApiError && err.status < 500) throw err;
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      throw new Error(this.t.client.streamLost(detail));
+      if (this.outage === null) {
+        throw new ConnectionLostError(this.t.client.streamLost(detail));
+      }
+      if (!this.told) {
+        this.told = true;
+        this.outage.lost(detail);
+      }
     }
-    await new Promise((resolve) => setTimeout(resolve, 300 * this.attempts));
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, SessionStream.pauseBefore(this.attempts));
+      this.wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    this.wake = null;
   }
 
   /**
@@ -158,7 +232,9 @@ export class SessionStream {
   async waitReady(): Promise<"idle" | "running" | "compacting"> {
     for (;;) {
       const frame = await this.next();
-      if (frame === null) throw new Error(this.t.client.streamLost("closed before ready"));
+      if (frame === null) {
+        throw new ConnectionLostError(this.t.client.streamLost("closed before ready"));
+      }
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && ev.state !== undefined) {
@@ -169,6 +245,51 @@ export class SessionStream {
   }
 }
 
+/** What the prompt is told about the question it puts. */
+export interface AskedApproval {
+  /** The command-policy rule that asked, where the Session's approval mode did not. */
+  rule?: string;
+  /** Aborted when the question is open no longer: the prompt goes, and its answer counts for nothing. */
+  signal: AbortSignal;
+  /** It follows a question that was taken back while it stood here: keys meant for that one may still come. */
+  swapped: boolean;
+  /** To be called as the question goes on the screen: draws the call it is about, right above it. */
+  show: () => void;
+}
+
+export type ApprovalPrompt = (
+  tc: AmspRecord<ToolCallPayload>,
+  asked: AskedApproval,
+) => Promise<ApprovalDecision | null>;
+
+/**
+ * Why a question is open no longer: decided elsewhere (`answered`: how, is not known here), gone
+ * with its run, or the watch is over.
+ */
+type Closed = ApprovalDecision | "answered" | "stopped" | "over";
+
+/** One call that waits for a decision, as this terminal knows it. */
+class Question {
+  closed: Closed | null = null;
+  private readonly gone = new AbortController();
+  readonly signal = this.gone.signal;
+
+  /** `id` tells it from another one about the same call. */
+  constructor(readonly id: string) {}
+
+  close(closed: Closed): void {
+    this.closed = closed;
+    this.gone.abort();
+  }
+}
+
+/** A tool call id is unique within one Session only: whose call it is belongs to the key. */
+const callKey = (toolCallId: string, origin?: readonly string[]): string =>
+  [...(origin ?? []), toolCallId].join(" ");
+
+/** What a call wants to do, to tell a question told twice from another one. */
+const requestOf = (call: ToolCallPayload): string => `${call.name} ${call.arguments}`;
+
 export interface WatchTaskOptions {
   client: ServerClient;
   sessionId: string;
@@ -176,11 +297,20 @@ export interface WatchTaskOptions {
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
   renderer?: StreamRenderer;
   /**
+   * Prints each question's call before it is asked, and the decision after it: the renderer, when
+   * omitted. A `--json` run renders nothing and still has to show what it asks about, and output
+   * that goes to a file is seen by nobody. The renderer holds still while this one asks.
+   */
+  asker?: StreamRenderer;
+  /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
-   * `--json` collectors) must never decide another surface's approvals.
+   * `--json` collectors) must never decide another surface's approvals. Answering null does the
+   * same for one call, and ends the watch: nobody here can decide it.
    */
-  approvalPrompt?: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  approvalPrompt?: ApprovalPrompt;
+  /** Told of every `approval_request` a passive watcher leaves pending; the watch goes on. */
+  onApprovalLeft?: () => void;
   /** Goal mode: receives the dim round/summary lines (same rhythm as the core-direct loop had); a minimal sink so --json can swallow them. */
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
@@ -268,7 +398,7 @@ export async function watchTask(
   stream: SessionStream,
   opts: WatchTaskOptions,
 ): Promise<WatchTaskResult> {
-  const { t, renderer } = opts;
+  const { t, renderer, asker = renderer } = opts;
   // The Session this run is of: a switch's handoff names it before any session_meta does.
   renderer?.followSession(opts.sessionId);
   let tally = new TaskOutcome();
@@ -290,37 +420,125 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
+  /** The questions nobody has answered here yet, by the call they are about. */
+  const questions = new Map<string, Question>();
+  /** The run ended with a question open that waits on without it. */
+  let stays = false;
+  /** A question was taken back while it stood here: the next one says so to its prompt. */
+  let swapped = false;
+
+  /** A line about a question. */
+  const say = (line: string): void => {
+    if (asker !== undefined) asker.note(line);
+    else process.stderr.write(`${dim(line)}\n`);
+  };
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
-    if (tc === undefined || opts.approvalPrompt === undefined) return;
+    if (tc === undefined) return;
+    if (opts.approvalPrompt === undefined) return opts.onApprovalLeft?.();
     const prompt = opts.approvalPrompt;
-    const run = async (): Promise<void> => {
-      let decision: ApprovalDecision = "deny";
-      renderer?.beginUserPrompt(tc);
-      try {
-        decision = await prompt(tc);
-      } finally {
-        // The decision line renders before the screen unlocks, keeping
-        // call → prompt → result adjacent (same contract as the core-direct loop).
-        renderer?.noteApprovalDecision(tc, decision);
-        renderer?.endUserPrompt();
-      }
+    const origin = ev.origin ?? [];
+    const key = callKey(tc.payload.tool_call_id, origin);
+    const id = ev.id ?? requestOf(tc.payload);
+    const before = questions.get(key);
+    if (before !== undefined) {
+      // Told again after a reconnect. Another question about the call follows an answer given
+      // elsewhere: the server closes one that nobody answered first (`approval_closed`). A server
+      // that gives its questions no ids does not say.
+      if (before.id === id) return;
+      takeBack(key, ev.id !== undefined ? "answered" : "stopped");
+    }
+    const question = new Question(id);
+    questions.set(key, question);
+    /** Sends the answer; null once the server took it, else what to say instead of the decision. */
+    const refusal = async (decision: ApprovalDecision): Promise<string | null> => {
       try {
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
-          { decision },
+          { decision, ...(ev.id !== undefined ? { id: ev.id } : {}) },
         );
-      } catch {
-        // Already decided (abort converged it) or the run ended: nothing to do.
+        return null;
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        // As for a message (sendMessage): only a refusal below 500 says that nothing was decided.
+        if (!(err instanceof ApiError) || err.status >= 500) return t.approveUnconfirmed(reason);
+        return err.status === 404 ? t.approveLate() : t.approveNotTaken(reason);
+      }
+    };
+    const run = async (): Promise<void> => {
+      if (question.closed !== null) return;
+      let shown = false;
+      const show = (): void => {
+        shown = true;
+        if (asker !== renderer) renderer?.setInputHold(true);
+        asker?.beginUserPrompt(tc, ev.outside);
+      };
+      try {
+        const decision = await prompt(tc, {
+          ...(ev.reason?.rule !== undefined ? { rule: ev.reason.rule } : {}),
+          signal: question.signal,
+          swapped,
+          show,
+        });
+        if (question.closed !== null) {
+          swapped = true;
+          if (!shown) return;
+          asker?.leaveQuestion();
+          if (question.closed === "stopped") say(t.approveStopped());
+          else if (question.closed !== "over") {
+            say(t.approveElsewhere());
+            if (question.closed !== "answered") asker?.noteApprovalDecision(tc, question.closed);
+          }
+          return;
+        }
+        // From here on the answer is this one, and its own echo takes nothing back.
+        if (questions.get(key) === question) questions.delete(key);
+        swapped = false;
+        if (decision === null) {
+          stream.close();
+          return;
+        }
+        // The decision shows once it is one, before the screen unlocks: call → prompt → result.
+        const refused = await refusal(decision);
+        if (refused === null) asker?.noteApprovalDecision(tc, decision);
+        else say(refused);
+      } finally {
+        if (shown) asker?.endUserPrompt();
+        if (shown && asker !== renderer) renderer?.setInputHold(false);
       }
     };
     promptChain = promptChain.then(run, run);
   };
 
+  /** The question about this call is open no longer: it goes, and nothing is answered here. */
+  const takeBack = (key: string, closed: Closed): void => {
+    questions.get(key)?.close(closed);
+    questions.delete(key);
+  };
+  /** Takes back the questions that the server, back after it was away, does not ask any more. */
+  const takeBackLost = async (): Promise<void> => {
+    const asked = await opts.client
+      .request<{ approvals: Array<{ id?: string; tool_call: ToolCallPayload }> }>(
+        "GET",
+        `/api/sessions/${opts.sessionId}/approvals`,
+      )
+      .then((res) => new Set(res.approvals.map((a) => a.id ?? requestOf(a.tool_call))))
+      .catch(() => new Set<string>());
+    for (const [key, { id }] of [...questions]) if (!asked.has(id)) takeBack(key, "stopped");
+  };
+  /** The watch is over, however it ended: no answer given here has a use, and none is waited for. */
+  const settleQuestions = async (): Promise<void> => {
+    for (const key of [...questions.keys()]) takeBack(key, "over");
+    await promptChain.catch(() => undefined);
+  };
+
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch(async (err) => {
+      await settleQuestions(); // else the open input would keep the process alive
+      throw err;
+    });
     if (frame === "timeout") {
       timedOut = true;
       break;
@@ -358,11 +576,17 @@ export async function watchTask(
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
         if (ev.state === "idle") {
+          // What stands open now is a subagent's in the background, unless the server restarted:
+          // then its questions went with it.
+          if (stream.reopened && questions.size > 0) await takeBackLost();
           const owed =
             opts.untilQuiescent !== undefined &&
             ev.quiescent === false &&
             tally.end().status === "completed";
-          if (!owed) break;
+          if (!owed) {
+            stays = questions.size > 0;
+            break;
+          }
           if (!awaitingReports) {
             awaitingReports = true;
             opts.untilQuiescent?.onWaiting?.(true);
@@ -378,18 +602,25 @@ export async function watchTask(
       }
       if (waiting) continue;
       if (ev.type === "approval_request") answerApproval(ev);
+      if (ev.type === "approval_closed" && ev.toolCallId !== undefined) {
+        takeBack(callKey(ev.toolCallId, ev.origin), "stopped");
+      }
       if (ev.type === "goal_finished") {
         const finished = ev as unknown as GoalFinishedEvent;
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
       }
       if (ev.type === "resync_required") {
-        renderer?.printLine(dim(t.client.streamResynced()));
+        renderer?.note(t.client.streamResynced());
       }
       continue;
     }
     if (frame.event !== undefined) continue; // unknown named events: skip
     if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
+    if (isEventMessage(msg) && msg.payload.type === "approval_decision") {
+      const { tool_call_id, decision } = msg.payload;
+      takeBack(callKey(tool_call_id, msg.origin), decision);
+    }
     tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind
@@ -421,8 +652,10 @@ export async function watchTask(
     }
     renderer?.handle(msg);
   }
-  // Settle any prompt still in flight (the run ended while a question was open).
-  await promptChain.catch(() => undefined);
+  // A question still open here has no use for an answer once the run is over, and at the deadline
+  // the command leaves it to others: the input, which may never answer, is not waited for.
+  await settleQuestions();
+  if (stays) say(t.approveStays());
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {
     opts.goal.out.write(

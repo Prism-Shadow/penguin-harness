@@ -19,6 +19,7 @@
  *   reason, so the settings page can mark it; the other rules carry none.
  * - A block the file states in a way that cannot be read is served as it is enforced, never looser,
  *   and `unread` quotes what was not understood; the next PUT clears it.
+ * - A key this version does not know is named in `unknownKeys`, and changes nothing.
  * - The write is read-modify-write: the models table survives.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -117,6 +118,22 @@ describe("project command policy", () => {
 
     expect((await owner.put(url, { enabled: false, rules: on.rules })).status).toBe(200);
     expect((await storedBlock())?.enabled).toBe(false);
+  });
+
+  it("names the keys it does not know, which change nothing", async () => {
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    // Before the seeded rules: a new Project's file has no switch of its own.
+    const at = text.indexOf("[[command_policy.rules]]");
+    expect(at).toBeGreaterThanOrEqual(0);
+    await fs.writeFile(
+      file,
+      `${text.slice(0, at)}[command_policy]\nenabeld = true\n${text.slice(at)}`,
+    );
+    const dto = (await (await member.get(url)).json()) as CommandPolicyDto;
+    expect(dto.enabled).toBe(false);
+    expect(dto.unknownKeys).toEqual(["enabeld"]);
+    expect(dto.unread).toBeUndefined();
   });
 
   it("serves what it cannot read as it is enforced, quoted as written, until a PUT replaces it", async () => {

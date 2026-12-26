@@ -1,0 +1,133 @@
+---
+title: Inset Group
+description: A settings section, its heading over one rounded card of rows divided by inset hairlines.
+descriptionZh: "一个设置分区：标题下是一张圆角卡片，卡片里的行用内缩的细线隔开。"
+base: base
+component: true
+---
+
+{/* en: sha256:b8fed8b7d73a */}
+
+<ComponentPreview name="inset-group-demo" />
+
+每一行是一个列表项 [Item](/docs/components/item)：柔和方块里的图标，名称和紧贴其下的设置含义，以及行尾的控件。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Switch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<InsetGroup>
+  <InsetGroupLabel>Chats</InsetGroupLabel>
+  <InsetGroupContent>
+    <Item>
+      <ItemMedia variant="icon">
+        <BotIcon />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle id="show-model">Show the model on replies</ItemTitle>
+        <ItemDescription>Each reply names the model that wrote it.</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Switch aria-labelledby="show-model" />
+      </ItemActions>
+    </Item>
+  </InsetGroupContent>
+</InsetGroup>
+```
+
+## 组合 \{#composition\}
+
+```text
+InsetGroup
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
+├── InsetGroupContent
+│   ├── Item
+│   ├── Item
+│   └── InsetGroupFooter
+└── InsetGroupFootnote
+```
+
+## 示例 \{#examples\}
+
+### 适用范围 \{#scope\}
+
+标题下的 `InsetGroupDescription` 写明这个分区对谁生效，行里就不必再说。
+
+<ComponentPreview name="inset-group-scope" />
+
+### 可以打开的行 \{#rows-that-open\}
+
+一行可以打开详情，同时带自己的操作：把 `ItemTitle` 渲染成按钮或链接，它就覆盖整行。
+
+<ComponentPreview name="inset-group-links" />
+
+### 操作 \{#actions\}
+
+`InsetGroupHeader` 把分区的控件放在标题旁：文字放在一个 `div` 里，后面是 `InsetGroupAction`。分区没有控件时不用它。
+
+<ComponentPreview name="inset-group-actions" />
+
+### 保存与重置 \{#save-and-reset\}
+
+一组需要输入的字段一起保存。值一改动，`InsetGroupFooter` 就出现「重置」和「保存」；值与已保存的一致时再消失。
+
+<ComponentPreview name="inset-group-form" />
+
+## API 参考 \{#api-reference\}
+
+### InsetGroup
+
+接受 `div` 的 props。
+
+### InsetGroupHeader
+
+标题，行尾是 `InsetGroupAction`；一行放不下时，控件移到文字下方。
+
+### InsetGroupAction
+
+分区的控件：小按钮、菜单或余额。
+
+### InsetGroupLabel
+
+卡片上方的分区标题，渲染为 `h2`（在页面的 `h1` 之下）。分区里还有分区时，设置 `render={<h3 />}`。
+
+### InsetGroupDescription
+
+标题下的一行弱化文字。
+
+### InsetGroupContent
+
+卡片本身。子元素是一行行内容，相邻两行之间有一条细线。当这些行是同一类东西（插件、密钥）而不是设置时，给它 `role="list"` 和 `aria-label`：每个 Item 就是列表项；用来新增的那一行放进 `role="listitem"` 的 `div`。
+
+### InsetGroupFootnote
+
+卡片下方的一段弱化文字，只用于针对整张卡片的说明。
+
+### InsetGroupFooter
+
+| 属性   | 类型      | 默认值 |
+| ------ | --------- | ------- |
+| `open` | `boolean` | `true`  |
+
+`open` 为 false 时，这一行隐藏且不可交互。

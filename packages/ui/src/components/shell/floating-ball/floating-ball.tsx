@@ -331,6 +331,7 @@ export function FloatingBall({
 
   // ---------------------------------------------------------------------------------- render
   const rest = area === null ? null : floatingBallRest(placement, area, metrics);
+  const [focusVisible, setFocusVisible] = useState(false);
   return (
     <div
       ref={areaRef}
@@ -363,6 +364,18 @@ export function FloatingBall({
             armed ? (surface === "accent" ? "opacity-85" : "opacity-50") : ""
           }`}
           style={{ width: size, height: size }}
+          onFocusCapture={(e) => {
+            try {
+              setFocusVisible(e.target.matches(":focus-visible"));
+            } catch {
+              setFocusVisible(false);
+            }
+          }}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              setFocusVisible(false);
+            }
+          }}
         >
           <LauncherBall
             surface={surface}
@@ -386,7 +399,9 @@ export function FloatingBall({
               corner={placement.side === "right" ? "left" : "right"}
               label={tuckLabel}
               onClick={tuck}
-              className="pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100"
+              className={`pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 ${
+                focusVisible ? "pointer-events-auto opacity-100" : ""
+              }`}
             />
           )}
         </div>

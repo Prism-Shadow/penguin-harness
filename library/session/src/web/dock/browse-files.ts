@@ -6,7 +6,7 @@
  * addressed by the directory itself: the dock belongs to the conversation on screen, so a folder
  * another conversation is in has no panel here.
  */
-import { S } from "@prismshadow/penguin-web/internal";
+import { MENU_KEY, S } from "@prismshadow/penguin-web/internal";
 import type { RowAction } from "@prismshadow/penguin-web/internal";
 
 import { docksOnScreen, openPanel } from "./dock-state";
@@ -17,6 +17,7 @@ export const browseFilesAction: RowAction = {
     id: "browse-files",
     label: () => S.chat.browseWorkspaceFiles,
     icon: "folderOpen",
+    hotkey: MENU_KEY.browse,
     run: ({ path, machineId }, host) => {
       const here = dockWorkspace();
       if (docksOnScreen() && here !== null && here.path === path && here.machineId === machineId) {

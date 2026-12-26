@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import type { Contributed } from "@prismshadow/penguin-core/kernel";
+import type { NavNote } from "./nav-note";
 import type { ModeState, NavBadge, SidebarMode, SidebarSection } from "./sidebar-contributions";
 import {
   DEFAULT_MODE,
@@ -91,10 +92,10 @@ export function composeModes(modes: readonly ModeEntry[]): () => readonly ModeSt
 }
 
 /** One hook over every badge's `useNote`: the note on each anchor (the first contribution's, in order). */
-export function composeNotes(badges: readonly BadgeEntry[]): () => ReadonlyMap<string, string> {
+export function composeNotes(badges: readonly BadgeEntry[]): () => ReadonlyMap<string, NavNote> {
   const noting = badges.filter((b) => b.badge.useNote !== undefined);
   return () => {
-    const notes = new Map<string, string>();
+    const notes = new Map<string, NavNote>();
     for (const b of noting) {
       const note = b.badge.useNote!();
       if (note !== null && !notes.has(b.anchor)) notes.set(b.anchor, note);

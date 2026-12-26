@@ -6,7 +6,7 @@
  * that names it and leads back to it later. So opening one from a ticket's dialog adds it to
  * this list, and the sidebar draws the list as a collapsible group below the Desks group:
  *
- * - Opening a session puts it at the top, or moves it there if it is already listed.
+ * - Opening a session puts it at the top. One that is already listed keeps its place.
  * - An entry stays until the reader removes it: its own ✕, or the group's "Close all". Nothing
  *   else does — going elsewhere keeps it, a reload keeps it, and the list has no cap.
  * - A desk session is never listed: its desk row already names it.
@@ -56,8 +56,9 @@ function isDesk(sessionId: string, deskSessionIds: Iterable<string | null>): boo
 const EMPTY: readonly TempSessionEntry[] = [];
 
 /**
- * The list after opening `entry`: at the top and listed once. A desk session leaves the list as
- * it was, the same array.
+ * The list after opening `entry`: at the top, or where it stands when it is listed already, since a
+ * row must not move away from the pointer that pressed it. A desk session, or one listed under the
+ * same title, leaves the list as it was, the same array.
  */
 export function withOpened(
   list: readonly TempSessionEntry[],
@@ -65,7 +66,11 @@ export function withOpened(
   deskSessionIds: Iterable<string | null> = [],
 ): readonly TempSessionEntry[] {
   if (isDesk(entry.sessionId, deskSessionIds)) return list;
-  return [entry, ...list.filter((e) => e.sessionId !== entry.sessionId)];
+  const at = list.findIndex((e) => e.sessionId === entry.sessionId);
+  if (at === -1) return [entry, ...list];
+  const now = list[at]!;
+  if (now.title === entry.title && now.agentId === entry.agentId) return list;
+  return list.map((e, i) => (i === at ? entry : e));
 }
 
 /** The list after removing one session. A session it does not hold leaves it as it was, the same array. */
@@ -233,7 +238,7 @@ export function useTempSessions(
   return useSyncExternalStore(subscribe, read, read);
 }
 
-/** Adds a ticket session to the list, or moves it to the top. Whether a session is a desk is the sidebar's draw-time call (tempSessionRows filters by the live roster), so no desk ids are asked for here. The caller navigates to it. */
+/** Adds a ticket session at the top of the list; one that is listed keeps its place. Whether a session is a desk is the sidebar's draw-time call (tempSessionRows filters by the live roster), so no desk ids are asked for here. The caller navigates to it. */
 export function openTempSession(
   userId: string | null,
   projectId: string,

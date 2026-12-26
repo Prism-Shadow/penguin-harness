@@ -31,12 +31,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import { terminalWorld } from "@prismshadow/penguin-web/test-helpers/terminal-world";
 
+// The list reads only the machine map, the sign-in probe and the answer deadline from the app's
+// face; each test re-imports it for a fresh store, and the whole face per test was what made this
+// suite slow (test-helpers/terminal-internal.ts). The modules behind the slice are the real ones.
+vi.mock(
+  "@prismshadow/penguin-web/internal",
+  () => import("@prismshadow/penguin-web/test-helpers/terminal-internal"),
+);
+
 /** The list and the machine map, fresh and from one module graph. */
 async function modules() {
   vi.resetModules();
   stubLocalStorage();
   return {
-    list: await import("@prismshadow/penguin-library-terminal/web"),
+    list: await import("../terminal-list"),
     machines: await import("@prismshadow/penguin-web/internal"),
   };
 }

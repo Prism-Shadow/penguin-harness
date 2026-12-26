@@ -5,7 +5,10 @@
  *   instant bounds plus the local dates they span; a range counts both ends.
  * - The range picks the precision: one per preset, a custom range scaling day → week → month,
  *   never more buckets than the server returns, timestamp precisions only for trailing presets.
- * - A bucket key reads short on the axis and in full in the bubble.
+ * - A bucket key reads short on the axis and in full in the bubble, in the UI language (no ISO
+ *   fragments).
+ * - A named entity's colour slot is keyed to the entity through the Project-wide order, so a
+ *   filter only removes series.
  * - The requests chart keeps its top entities and folds a tail of two or more into one summed,
  *   counted tail (success counts included); a tail of one keeps its name; by default every named
  *   series fits the palette.
@@ -14,14 +17,17 @@
  * - Empty buckets are dropped (a request with no tokens still counts), shortening the axis and
  *   marking breaks where buckets were skipped; per-entity counts stay with their buckets.
  */
+import { KIND_COLORS, kindColorOf, type KindColor } from "@prismshadow/penguin-kit";
 import { describe, expect, it } from "vitest";
 import type { UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import {
   bucketAxisLabel,
   bucketFullLabel,
+  CHART_SLOTS,
   compactCounts,
   compactSeries,
   defaultGranularity,
+  entitySlots,
   foldEntitySeries,
   hitRateValues,
   isoDate,
@@ -32,8 +38,8 @@ import {
   rateRuns,
   rateSeries,
   sumCounts,
+  MAX_NAMED_SERIES,
 } from "../src/lib/usage-controls";
-import { SERIES_COLORS } from "../src/lib/category-colors";
 
 const point = (over: Partial<UsageSeriesPoint>): UsageSeriesPoint => ({
   bucket: "2026-08-20",
@@ -140,14 +146,102 @@ describe("the range picks the precision (there is no precision control)", () => 
 });
 
 describe("bucket labels", () => {
-  it("axis form is short; bubble form is the full key with a minute/hour key's T opened up", () => {
-    expect(bucketAxisLabel("minute", "2026-08-20T09:05")).toBe("09:05");
-    expect(bucketAxisLabel("hour", "2026-08-20T09:00")).toBe("09:00");
-    expect(bucketAxisLabel("day", "2026-08-20")).toBe("08-20");
-    expect(bucketAxisLabel("week", "2026-08-17")).toBe("08-17");
-    expect(bucketAxisLabel("month", "2026-08")).toBe("2026-08");
-    expect(bucketFullLabel("minute", "2026-08-20T09:05")).toBe("2026-08-20 09:05");
-    expect(bucketFullLabel("week", "2026-08-17")).toBe("2026-08-17");
+  it("axis form is short and in the UI language: hours as HH:mm, days as the app's month-day form", () => {
+    expect(bucketAxisLabel("minute", "2026-08-20T09:05", "en")).toBe("09:05");
+    expect(bucketAxisLabel("hour", "2026-08-20T09:00", "zh")).toBe("09:00");
+    expect(bucketAxisLabel("day", "2026-12-09", "en")).toBe("Dec 9");
+    expect(bucketAxisLabel("day", "2026-12-09", "zh")).toBe("12月9日");
+    expect(bucketAxisLabel("week", "2026-08-17", "en")).toBe("Aug 17");
+    expect(bucketAxisLabel("month", "2026-08", "en")).toBe("Aug 2026");
+    expect(bucketAxisLabel("month", "2026-08", "zh")).toBe("2026年8月");
+  });
+
+  it("tooltip head names the day in locale form, with the time for a minute or hour bucket", () => {
+    expect(bucketFullLabel("day", "2026-12-10", "en")).toBe("Dec 10");
+    expect(bucketFullLabel("day", "2026-12-10", "zh")).toBe("12月10日");
+    expect(bucketFullLabel("hour", "2026-12-10T14:00", "en")).toBe("Dec 10, 14:00");
+    expect(bucketFullLabel("minute", "2026-12-10T14:05", "zh")).toBe("12月10日 14:05");
+    expect(bucketFullLabel("week", "2026-08-17", "zh")).toBe("8月17日");
+    expect(bucketFullLabel("month", "2026-08", "en")).toBe("Aug 2026");
+    // No raw ISO fragment survives in any form.
+    for (const locale of ["en", "zh"] as const) {
+      expect(bucketFullLabel("day", "2026-12-10", locale)).not.toMatch(/\d{4}-\d{2}/);
+      expect(bucketAxisLabel("day", "2026-12-10", locale)).not.toMatch(/\d{2}-\d{2}/);
+    }
+  });
+});
+
+describe("entitySlots", () => {
+  const order = ["claude", "deepseek-flash", "deepseek-search", "gpt-image"];
+  /** Colours by name, so that a case says which two things share one. */
+  const own: Record<string, KindColor> = {
+    claude: "violet",
+    "deepseek-flash": "blue",
+    "deepseek-search": "blue",
+    "gpt-image": "pink",
+  };
+  const colorOf = (key: string) => own[key] ?? kindColorOf(key);
+  const colors = (keys: string[], of = colorOf) =>
+    entitySlots(keys, order, of).map((slot) => KIND_COLORS[slot]);
+
+  it("an entity has the colour it has on a tag or in a list", () => {
+    expect(colors(["gpt-image", "claude", "deepseek-flash"])).toEqual(["pink", "violet", "blue"]);
+    expect(entitySlots(["any-model"], order)).toEqual([
+      KIND_COLORS.indexOf(kindColorOf("any-model")),
+    ]);
+  });
+
+  it("of two with one colour, the later in the Project-wide order takes a free one", () => {
+    expect(colors(["deepseek-search", "deepseek-flash", "claude"])).toEqual([
+      "teal",
+      "blue",
+      "violet",
+    ]);
+  });
+
+  it("a filter leaves the colour of whatever has its own", () => {
+    const drawn = ["gpt-image", "claude", "deepseek-flash", "deepseek-search"];
+    expect(colors(drawn)).toEqual(["pink", "violet", "blue", "teal"]);
+    expect(colors(drawn.slice(1))).toEqual(["violet", "blue", "teal"]);
+  });
+
+  it("an entity missing from the order comes after it", () => {
+    expect(colors(["new", "claude"], () => "violet")).toEqual(["blue", "violet"]);
+  });
+
+  it("as many as are drawn by name never share a colour", () => {
+    const keys = Array.from({ length: MAX_NAMED_SERIES }, (_, i) => `m-${i}`);
+    const slots = entitySlots(keys, keys, () => "teal");
+    expect(new Set(slots).size).toBe(MAX_NAMED_SERIES);
+    expect(slots.every((s) => s >= 0 && s < CHART_SLOTS)).toBe(true);
+  });
+
+  it("foldEntitySeries keeps each named entity's slot", () => {
+    const folded = foldEntitySeries(
+      [{ label: "x", slot: 3, requests: [1], completed: [1], denominator: [1] }],
+      (n) => `other:${n}`,
+    );
+    expect(folded[0]!.slot).toBe(3);
+  });
+
+  it("foldEntitySeries draws named series in slot order, the tail last; no slots keep their order", () => {
+    const c = (label: string, slot?: number) => ({
+      label,
+      ...(slot === undefined ? {} : { slot }),
+      requests: [1],
+      completed: [1],
+      denominator: [1],
+    });
+    const folded = foldEntitySeries(
+      [c("flash", 1), c("claude", 0), c("gpt", 3), c("search", 2), c("t1"), c("t2")],
+      (n) => `other:${n}`,
+      4,
+    );
+    expect(folded.map((s) => s.label)).toEqual(["claude", "flash", "search", "gpt", "other:2"]);
+    expect(folded.map((s) => s.slot)).toEqual([0, 1, 2, 3, undefined]);
+    expect(
+      foldEntitySeries([c("b"), c("a"), c("c")], (n) => `other:${n}`).map((s) => s.label),
+    ).toEqual(["b", "a", "c"]);
   });
 });
 
@@ -224,10 +318,10 @@ describe("foldEntitySeries", () => {
     expect(foldEntitySeries([], (n) => `other:${n}`, 4)).toEqual([]);
   });
 
-  it("by default keeps as many named series as the palette has colours, and folds the rest", () => {
-    const many = Array.from({ length: SERIES_COLORS.length + 3 }, (_, i) => e(`e${i}`, [1]));
+  it("by default keeps a chart's cap of named series, and folds the rest", () => {
+    const many = Array.from({ length: MAX_NAMED_SERIES + 3 }, (_, i) => e(`e${i}`, [1]));
     const folded = foldEntitySeries(many, (n) => `other:${n}`);
-    expect(folded.filter((series) => !series.other)).toHaveLength(SERIES_COLORS.length);
+    expect(folded.filter((series) => !series.other)).toHaveLength(MAX_NAMED_SERIES);
     expect(folded.at(-1)).toMatchObject({ label: "other:3", other: true });
   });
 });

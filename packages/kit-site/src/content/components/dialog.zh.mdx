@@ -1,0 +1,137 @@
+---
+title: Dialog
+description: A window over the page for one short task. The page behind waits until it closes.
+descriptionZh: "覆盖在页面上、用于一项简短任务的窗口。关闭前，后面的页面无法操作。"
+featured: true
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/dialog
+  api: https://base-ui.com/react/components/dialog#api-reference
+---
+
+{/* en: sha256:a69973115899 */}
+
+<ComponentPreview
+  name="dialog-demo"
+  description="编辑个人资料的对话框。"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Dialog>
+  <DialogTrigger>Rename</DialogTrigger>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Rename session</DialogTitle>
+      <DialogDescription>
+        The new name shows in the sidebar and in shared links.
+      </DialogDescription>
+    </DialogHeader>
+  </DialogContent>
+</Dialog>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Dialog`：
+
+```text
+Dialog
+├── DialogTrigger
+└── DialogContent
+    ├── DialogHeader
+    │   ├── DialogTitle
+    │   └── DialogDescription
+    ├── DialogBody
+    └── DialogFooter
+```
+
+`DialogContent` 是纵向的 flex 布局，不像 shadcn/ui 那样用 grid。要按网格排列子元素，就用带 grid 类名的 `div` 包住它们。
+
+字段多于大约四个，或者有会变长的内容（列表、可展开的区域、加载出来的结果）时，用 `DialogBody`：把头部和底部栏之间的内容都放进它里面。这时只有主体滚动，头部和底部栏留在原位。
+
+主体哪一侧还有内容，哪一侧边缘就有一条细线。内容溢出时，它是一个制表键停靠点，也是一个区域，以对话框标题或你传入的 `aria-label` 命名，键盘用户可以滚动它。没有 `DialogBody` 时，整个 `DialogContent` 一起滚动，但头部、底部栏和关闭按钮仍然留在屏幕上：它们贴住顶部和底部，字段在中间滚动。
+
+在一个对话框上面再打开一个对话框时，不会叠加第二层遮罩层。上一层对话框会变暗，只有新打开的那个看起来处于活动状态。
+
+上一层的亮度由 `--dialog-nested-dim` 决定，浅色模式为 0.7，深色模式为 0.55，与遮罩层下页面的明暗一致。无论新对话框渲染在上一层里面，还是在组件树的别处（比如挂在应用根部的“未保存的更改”提示），都是这样。
+
+## 顶部定位 \{#top-placement\}
+
+对话框默认居中，所以高度一变，顶边就移动变化量的一半。如果里面有标签页或分段控件，而各个面板高度不同，标签栏就会从指针下面跑开。`placement="top"` 把顶边固定在视口往下 12% 的位置，只有底边移动。
+
+<ComponentPreview name="dialog-top-placement" />
+
+## 初始焦点 \{#initial-focus\}
+
+对话框打开时，焦点落在底部栏以外的第一个控件上（解释标题的「?」不算），这样立刻按 Enter 不会直接确认。没有这样的控件时，焦点落在对话框本身，而不是角上的关闭按钮。给 `initialFocus` 传一个 ref 可以聚焦别的元素，传 `false` 则让焦点留在触发按钮上。
+
+如果内容在对话框打开后才到，例如要加载的表单，焦点会移到第一个可填写或可选择的控件上。这只发生一次，而且只在用户还没有按过键盘或鼠标时发生。
+
+```tsx
+import * as React from "react"
+
+import { Dialog, DialogContent, DialogTrigger, Input } from "@prismshadow/penguin-kit"
+
+export function Rename() {
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  return (
+    <Dialog>
+      <DialogTrigger>Rename</DialogTrigger>
+      <DialogContent initialFocus={nameRef}>
+        <Input aria-label="Folder" defaultValue="Projects" />
+        <Input ref={nameRef} aria-label="Name" />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+## 自定义关闭按钮 \{#custom-close-button\}
+
+用你自己的按钮替换默认的关闭控件。
+
+<ComponentPreview name="dialog-close-button" />
+
+## 无关闭按钮 \{#no-close-button\}
+
+用 `showCloseButton={false}` 隐藏关闭按钮。
+
+<ComponentPreview name="dialog-no-close-button" />
+
+## 固定底部栏 \{#sticky-footer\}
+
+内容滚动时，操作按钮保持可见。把内容放进 `DialogBody`；它在头部和底部栏之间滚动，键盘用户可以用 Tab 聚焦它再滚动。
+
+底栏和对话框是同一个表面，上方没有色带或分隔线。底栏里的 `outline` 和 `secondary` 按钮是没有描边的柔和填充，所以「取消」照旧用 `variant="outline"`。
+
+三个普通按钮能排在一行。在较宽的屏幕上，放不下的按钮会换到第二行。给 `DialogFooter` 加 `sm:flex-nowrap` 可以让它们留在一行。
+
+<ComponentPreview name="dialog-sticky-footer" />
+
+## 可滚动内容 \{#scrollable-content\}
+
+内容较长时可以滚动，头部保持可见。
+
+<ComponentPreview name="dialog-scrollable-content" />
+
+## API 参考 \{#api-reference\}
+
+详见 [Base UI](https://base-ui.com/react/components/dialog#api-reference) 文档。

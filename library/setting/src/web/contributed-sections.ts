@@ -15,6 +15,7 @@ export interface ContributedSection {
 }
 
 let sections: readonly ContributedSection[] = [];
+let cachedShown: readonly ContributedSection[] = [];
 
 /**
  * The settings module's side, at boot. Two contributors naming one key would make one rail entry
@@ -34,13 +35,25 @@ export function setContributedSections(next: readonly ContributedSection[]): voi
     );
     return false;
   });
+  cachedShown = [];
 }
 
 export function contributedSections(): readonly ContributedSection[] {
   return sections;
 }
 
-/** The contributed pages drawn now: those whose module's server half runs, or needs none. */
+/**
+ * The contributed pages drawn now: those whose module's server half runs, or needs none.
+ * Returns the previous array reference when the visible list is unchanged so callers' memos hit.
+ */
 export function shownSections(): readonly ContributedSection[] {
-  return sections.filter((section) => contributionShown(section.from));
+  const next = sections.filter((section) => contributionShown(section.from));
+  if (
+    next.length === cachedShown.length &&
+    next.every((section, i) => section === cachedShown[i])
+  ) {
+    return cachedShown;
+  }
+  cachedShown = next;
+  return cachedShown;
 }

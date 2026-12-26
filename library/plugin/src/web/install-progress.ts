@@ -9,16 +9,12 @@
  * another machine (which fetches the package itself, later), only start; a plugin with nothing
  * for Agents has no `agents`; a package known to carry no server part has no `start`.
  *
- * The server reports a stage and, for downloads the server can measure, an amount. The bar
+ * The server reports a stage and, for a download it can measure, an amount. The bar
  * shows the amount where there is one and a live mark where there is not; it never invents one.
  * Within one attempt it only moves forward (`furthest`): a report that would put it behind where
  * it stands is not drawn.
  */
-import {
-  progressPercent,
-  type ProgressStage,
-  type StagedProgressStatus,
-} from "@prismshadow/penguin-ui";
+import type { StagedProgressStatus } from "@prismshadow/penguin-kit";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import { formatBytes, S } from "@prismshadow/penguin-web/internal";
 
@@ -58,6 +54,34 @@ export function installPlan(input: {
   return plan;
 }
 
+/** One stage of the bar: its key and its share of the bar's width beside the others (1 when omitted). */
+export interface ProgressStage {
+  key: string;
+  weight?: number;
+}
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+
+/**
+ * How much of the whole bar is filled, from 0 to 1: the finished stages and the current one's
+ * amount, each by its weight (the kit's StagedProgress fills its segments the same way).
+ */
+export function stagedShare(
+  stages: readonly ProgressStage[],
+  current: number,
+  value?: number,
+): number {
+  const total = stages.reduce((sum, stage) => sum + (stage.weight ?? 1), 0);
+  if (total <= 0) return 0;
+  let done = 0;
+  stages.forEach((stage, index) => {
+    const weight = stage.weight ?? 1;
+    if (index < current) done += weight;
+    else if (index === current) done += weight * clamp01(value ?? 0);
+  });
+  return clamp01(done / total);
+}
+
 export const planStages = (plan: readonly InstallStep[]): ProgressStage[] =>
   plan.map((step) => ({ key: step, weight: WEIGHT[step] }));
 
@@ -74,13 +98,9 @@ export function installReading(
 ): InstallReading | null {
   if (progress != null) {
     const { received, total } = progress;
-    return {
-      step: "fetch",
-      value:
-        total !== null && Number.isFinite(total) && total > 0 && Number.isFinite(received)
-          ? Math.min(1, Math.max(0, received / total))
-          : null,
-    };
+    const known =
+      total !== null && Number.isFinite(total) && total > 0 && Number.isFinite(received);
+    return { step: "fetch", value: known ? clamp01(received / total) : null };
   }
   if (stage == null) return null;
   if (stage.stage === "checking") return { step: "check", value: null };
@@ -115,6 +135,9 @@ export function furthest(prev: BarPlace | null, next: BarPlace): BarPlace {
   if (next.value === null) return prev;
   return prev.value === null || next.value > prev.value ? next : prev;
 }
+
+/** The last whole percent reached. 0.29 times 100 is a hair under 29, so the hair is added back. */
+const wholePercent = (share: number): number => Math.floor(share * 100 + 1e-9);
 
 /** What the flow is doing, as the bar draws it. */
 export type InstallPhase = "before" | "running" | "failed" | "agents" | "done";
@@ -169,8 +192,8 @@ export function installStepWords(
   const words = S.plugins.installModel;
   if (progress != null) {
     if (!short) return words.downloadingNow;
-    const value = installReading(stage, progress)?.value;
-    return S.plugins.downloading(value == null ? null : progressPercent(value));
+    const share = installReading(null, progress)?.value ?? null;
+    return S.plugins.downloading(share === null ? null : wholePercent(share));
   }
   const said = short ? words.stepShort : words;
   if (stage?.stage === "checking") return said.checking;
@@ -186,8 +209,8 @@ export function installStepWords(
 /** The amount beside the sentence: the percent of a known total, else the bytes so far. */
 export function installAmount(progress: DownloadProgress | null | undefined): string | null {
   if (progress == null) return null;
-  const value = installReading(null, progress)?.value;
-  if (value != null) return `${progressPercent(value)}%`;
+  const share = installReading(null, progress)?.value ?? null;
+  if (share !== null) return `${wholePercent(share)}%`;
   const { received } = progress;
   return Number.isFinite(received) && received > 0 ? formatBytes(received) : null;
 }

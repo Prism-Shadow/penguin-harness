@@ -6,8 +6,8 @@
  * `webContents.copy()` runs the same editing command) and a touch OS selection menu's Copy all
  * raise the document's `copy` event, which `installSelectionCopy` answers for every surface at
  * once: the conversation and the subagent panel's, the Files panel preview, channel messages,
- * Traces, memory, a plugin's README. The conversation's selection menu writes its Copy row
- * through `writeSelectionCopy`. Left alone, the browser's copy adds a `text/html` flavour with
+ * Traces, memory, a plugin's README. The conversation's menu writes its Copy row through
+ * `copyAndSay`, as every menu does. Left alone, the browser's copy adds a `text/html` flavour with
  * the page's computed style inlined on every element, so the dark theme's light ink and grey
  * surfaces rode into Word, Notes or Feishu while the Copy row pasted clean. Both paths now write
  * exactly the text `Selection.toString()` reads — which is what the browser's own `text/plain`
@@ -23,7 +23,6 @@
  * document, and another document — the built-in browser's `<webview>`, the Files panel's HTML
  * and PDF frames — never reaches this one's listener at all.
  */
-import { writeClipboard } from "./clipboard";
 
 /** What the copy rule needs to know about a selection. */
 export interface SelectionCopyRequest {
@@ -91,13 +90,4 @@ export function installSelectionCopy(doc: Document): () => void {
   };
   doc.addEventListener("copy", onCopy);
   return () => doc.removeEventListener("copy", onCopy);
-}
-
-/**
- * The conversation's Copy row: the text the menu captured at its gesture, through the clipboard
- * entry, which writes it as plain text alone on either of its paths — what the copy event
- * writes for ⌘C.
- */
-export function writeSelectionCopy(text: string): Promise<boolean> {
-  return writeClipboard(text);
 }

@@ -1,0 +1,130 @@
+---
+title: Destination Grid
+description: Large cards for the places a person goes to, an app library’s grid.
+descriptionZh: "用大卡片列出可前往的地方，像应用库的网格。"
+base: base
+component: true
+---
+
+<ComponentPreview name="destination-grid-demo" />
+
+Each card holds the name at the top-left and an [App Icon](/docs/components/app-icon) at the bottom-left, on a surface lighter than the page. Under the pointer and with keyboard focus the icon’s own colour lights up behind it. The grid keeps two columns on a phone and adds one for every 10rem of width.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import {
+  AppIcon,
+  DestinationCard,
+  DestinationCardIcon,
+  DestinationCardTitle,
+  DestinationGrid,
+  DestinationItem,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DestinationGrid aria-label="Apps">
+  <DestinationItem>
+    <DestinationCard render={<a href="/models" />}>
+      <DestinationCardTitle>Models</DestinationCardTitle>
+      <DestinationCardIcon>
+        <AppIcon app="models" size={40} />
+      </DestinationCardIcon>
+    </DestinationCard>
+  </DestinationItem>
+</DestinationGrid>
+```
+
+## Composition
+
+```text
+DestinationGrid
+└── DestinationItem
+    └── DestinationCard
+        ├── DestinationCardTitle
+        ├── DestinationCardIcon
+        ├── DestinationCardNote
+        └── DestinationCardBadge
+```
+
+Use it where every item is a place to open, named in a few words. A list with descriptions, figures or actions on each row is an [Item](/docs/components/item) list or an [Entity Card](/docs/components/entity-card) grid instead.
+
+The grid shows a cut name whole in a tooltip, so do not wrap a card in a `Tooltip` of your own.
+
+## Long names
+
+A name takes two lines and is then cut with an ellipsis, in any language and also when it is one long word. It never leaves its card or runs under the badge. A card whose name is cut shows the whole name in a tooltip, on hover and on keyboard focus.
+
+`hint` adds what the card does not show, such as why it does not open. The tooltip shows it under a cut name, or alone.
+
+## Words and marks
+
+`DestinationCardNote` says in a word or two what waits in the place or that it runs, beside the icon: "3 updates", "Running". Use words: a dot tells nobody what it means.
+
+`DestinationCardBadge` sits in the card’s top-end corner, for a state whose icon explains itself, such as a warning. Render it only when there is something to mark, because it takes room from the name. Say what either means in the card’s accessible name too.
+
+`DestinationCardSkeleton` holds a card’s place while it loads. Give it the size of the icons as `iconSize`.
+
+## Keyboard
+
+The arrow keys, Home and End move the focus from card to card as they are laid out. A page with several grids walks from one to the next with the same function: `moveFocusInGrid(event, cards)` moves the focus among the elements you give it and returns whether it did. A key a grid has already taken is left alone.
+
+## Drag to reorder
+
+`useDrag` drags a card by a picture of it alone, which follows the pointer. The item carries `data-lifted` meanwhile, and the grid draws its place empty.
+
+`DragRoom` moves the other cards aside, and `data-drop="into"` on an item draws a ring round a card that would take the dragged one in. Nothing renders until the drop.
+
+<ComponentPreview name="destination-grid-drag" />
+
+## API Reference
+
+### DestinationCard
+
+A `button`; pass `render={<a href="…" />}` for a link. Takes every button prop.
+
+| Prop        | Type           | Default |
+| ----------- | -------------- | ------- |
+| `hint`      | `string`       | -       |
+| `render`    | `ReactElement` | -       |
+| `className` | `string`       | -       |
+
+### DestinationItem
+
+| Prop           | Type       | Default |
+| -------------- | ---------- | ------- |
+| `data-drop`    | `"into"`   | -       |
+| `data-lifted`  | `""`       | -       |
+
+### useDrag
+
+Returns `props` for the element round everything that can be dragged, `areaRef` for the same element when fingers may drag too, and `cancel()`.
+
+| Option     | Type                                            | Description                                                                                                                                    |
+| ---------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sourceAt` | `(target) => { element, item, picture? } \| null` | What a press on `target` drags. `picture` is the part of `element` to draw, when that is not all of it.                                         |
+| `onStart`  | `(over) => void`                                | The card is in the hand. `over` holds the source, `x`, `y` and `target`, the element under the pointer.                                        |
+| `onMove`   | `(over) => void`                                | The pointer moved, or the page scrolled under it.                                                                                              |
+| `goesInto` | `(over) => element \| null` | What takes it if it is let go now. The picture glides there from the release; without one, to the room made for it. |
+| `onDrop` | `(over) => (() => element \| { into }) \| void` | Change the order here, a frame after the release or before the next press or key. The function it returns says where the thing stands then, if that is another place. |
+| `onEnd`    | `(source, dropped) => void`                     | The drag is over, also after Escape.                                                                                                           |
+| `touch`    | `boolean`                                       | A finger that holds a card still lifts it.                                                                                                     |
+| `axis`     | `"y"`                                           | The picture moves up and down only.                                                                                                            |
+
+### DragRoom
+
+`new DragRoom(list, items, dragged)` measures the items as the drag starts.
+
+| Member         | Description                                                                          |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `at(x, y)`     | The item shown there: `{ element, index, across, down }`, the last two from 0 to 1. |
+| `open(index)`  | Makes the room at that place of the order.                                           |
+| `index`        | Where the room is. `home` is where the item came from.                               |
+| `close(glide)` | Puts the items back. Pass `false` after a drop that changed the order.               |
+
+`DestinationGrid`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardNote` and `DestinationCardBadge` also take their element’s props.

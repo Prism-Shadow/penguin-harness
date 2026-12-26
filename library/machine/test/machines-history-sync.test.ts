@@ -13,6 +13,8 @@
  *   cancelled at once.
  * - Given a machine that is not connected, when a window is asked for, then the reader is told
  *   it waits — the attempt, and when the next one is — and the window arrives once it is back.
+ * - Given a machine that says beside a window which of the files its replies name exist, then the
+ *   reader is told so beside the records.
  * - Given a machine on an older build (its socket answers `history-lines` 421), then the window
  *   is read from its `/messages` over HTTP inside the same stream, the bytes counted as they come;
  *   so is one this server holds no socket to. One that compresses its answer is counted in the
@@ -1074,6 +1076,27 @@ describe("a machine Session's history when the machine's leg misbehaves", () => 
         .map((e) => e.event)
         .slice(-3),
     ).toEqual(["page", "records", "done"]);
+  });
+
+  it("passes on what the machine says of the files its replies name", async () => {
+    const namedFiles = { existing: ["out/a.md"], missing: ["b.md"] };
+    const machine = await scriptedMachine((ws, id) => {
+      const window = windowOf(FILE);
+      start(ws, id);
+      event(ws, id, "window", { ...window, envelope: { ...window.envelope, namedFiles } });
+      event(ws, id, "lines", { k: K, off: 0, ord: 0, text: FILE });
+      event(ws, id, "ready", {});
+      event(ws, id, "done", {});
+      send(ws, { id, end: true, reason: "closed" });
+    });
+    close.push(machine.close);
+    const { get } = hub(machine.port);
+
+    const history = eventReader(await get(`/api/sessions/${SID}/history?tailLimit=20`));
+    close.push(history.stop);
+    await waitFor(() => history.has("done"));
+    const page = JSON.parse(history.events.find((e) => e.event === "page")!.data) as object;
+    expect(page).toMatchObject({ namedFiles });
   });
 
   it("reads an older machine's window from its /messages over HTTP, counting the bytes", async () => {

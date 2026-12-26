@@ -18,6 +18,8 @@
  * only over an item cut short.
  */
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { hasNativeRO } from "../../../lib/native-env";
 import { CRUMB_ELLIPSIS, crumbItemWidth, splitFileName, visibleCrumbSegments } from "./crumb-fit";
 
 export interface BreadcrumbItem {
@@ -43,8 +45,18 @@ export function Breadcrumbs({
     const el = ref.current;
     if (!el) return;
     const measure = () => setWidth(Math.round(el.getBoundingClientRect().width));
-    measure();
-    const observer = new ResizeObserver(measure);
+    if (!hasNativeRO()) measure();
+    if (typeof ResizeObserver === "undefined") return;
+    let first = true;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const w = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width;
+      const apply = () => (w !== undefined ? setWidth(Math.round(w)) : measure());
+      // The first size lands before the first paint, so the strip never paints unfitted.
+      if (first) flushSync(apply);
+      else apply();
+      first = false;
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);

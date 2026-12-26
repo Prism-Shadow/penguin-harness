@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
-import { useWindowShown } from "@prismshadow/penguin-ui";
+import { useWindowShown } from "../app-window";
 import type { ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import {
   api,
@@ -20,8 +20,9 @@ import {
   pickerLevels,
   thinkingOnOffNames,
 } from "@prismshadow/penguin-web/internal";
+import { modelMarkData, type ModelMarkData } from "@prismshadow/penguin-web/internal-hub";
 
-type Choice = ModelRefDto & { label: string };
+type Choice = ModelRefDto & { label: string; mark?: ModelMarkData | null };
 type Request = { id: string; op: "choose" | "get"; current: ModelRefDto | null };
 type ThinkingOptions = {
   defaultLevel: string;
@@ -36,11 +37,18 @@ type Answer =
   | { model: Choice | null }
   | { error: string };
 
-const choiceOf = (row: ModelRefDto & Parameters<typeof modelLabel>[0]): Choice => ({
-  provider: row.provider,
-  modelId: row.modelId,
-  label: modelLabel(row),
-});
+/** The chosen model for the page's button: its name, and its mark in the ink of the text beside it. */
+export function choiceOf(row: ModelRefDto & Parameters<typeof modelLabel>[0]): Choice {
+  const { provider, modelId } = row;
+  const label = modelLabel(row);
+  const mark = modelMarkData(provider, modelId, label);
+  return {
+    provider,
+    modelId,
+    label,
+    ...(mark !== undefined && { mark: mark && { ...mark, color: null } }),
+  };
+}
 
 /** The `{ provider, modelId }` a page named, or null for anything else. */
 function modelRefOf(value: unknown): ModelRefDto | null {
@@ -215,6 +223,8 @@ export function WorkbenchModelPicker({
       value={request.current ?? catalog.defaultModel ?? null}
       models={catalog.models}
       {...(catalog.defaultModel ? { defaultModel: catalog.defaultModel } : {})}
+      // A workbench waits for the answer with its own work open.
+      stay
       onClose={() => finish(null)}
       onPick={(model) => finish(choiceOf(model))}
     />

@@ -1,15 +1,13 @@
 /**
  * Trace file view: one Trace file grouped by **round (Task)**, under the panel's sticky toolbar
- * (trace-toolbar.tsx — the file, the rounds button, the export). Two ruled sections follow: the
- * **global summary** at the top, then the **rounds** as ruled rows. A round's row is one line:
- * its number, its compaction badge, four readings — tool calls, cache hit rate, cost, duration
- * (round-facts.tsx) — and the **context ring** at its end (upper bound = the session's context
- * window, default 128000; the three segments are cacheRead / cacheWrite / output). The ring is a
- * button: its panel lists the exact figures (round-readings.tsx), and no token figure is printed
- * on the row or in the round's body. Opened, the round shows its execution timeline and all of
- * its messages, one pill per record toned by its family; the Session's own fields are the
- * `session_meta` row's, the first row of round 1. A `request_begin` row where the thinking level
- * changes says so in its summary (trace-levels.ts).
+ * (trace-toolbar.tsx — the file, the rounds button, the export). Two kit sections follow: the
+ * **global summary** (trace-readings.tsx; absent for a file of one round, whose own numbers would
+ * be the same), then the **rounds** as a kit `Trace` — the shape an agent's steps take in the chat.
+ * A round is a collapsible trace line: its number, its compaction badge, what was asked, and while
+ * it is closed its cost and duration. Opened, it shows its execution timeline (the kit's lanes),
+ * its numbers in one place, and its steps (trace-steps.ts), a nested `Trace` with one row for a
+ * call, its approval and its output (trace-event-row.tsx). The Session's own fields are in the
+ * first step of round 1. A request's row says where the thinking level changes (trace-levels.ts).
  *
  * The rounds button names the round in view (round-in-view.ts, re-read on the scroll box's
  * scroll) and opens the navigator over every round (trace-round-nav.tsx); a jump draws, opens
@@ -49,6 +47,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -63,33 +62,35 @@ import type {
   TraceToolSpan,
 } from "@prismshadow/penguin-server/api";
 import {
-  Chevron,
-  Fold,
-  ICON_SIZE,
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
   InfoPopover,
-  Pill,
-  RuledSection,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Skeleton,
-  Text,
-} from "@prismshadow/penguin-ui";
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceLine,
+  TraceMeta,
+  TraceTarget,
+  TraceTitle,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   openHistoryStream,
-  CostPartsRows,
-  ElapsedSplitRows,
-  StatHint,
   readHistory,
   S,
-  computeTps,
-  formatAverage,
   formatMoney,
-  formatPercent,
-  formatTps,
   humanizeDuration,
-  humanizeTokens,
   imageRecordSrc,
   resolveContextWindow,
-  toneInk,
   useTheme,
   Currency,
   failureNode,
@@ -110,13 +111,15 @@ import {
 import { TimelineChart, type TraceHighlight } from "./timeline-chart";
 
 import { EventRow } from "./trace-event-row";
-import { RoundFacts, hitRateOf, inputOf, roundFactsOf } from "./round-facts";
+import { roundDurationMs } from "./round-facts";
 import type { Buckets } from "./round-facts";
-import { ContextRingButton } from "./round-readings";
+import { TraceReadings } from "./trace-readings";
+import { beginOf, stepIndexAt, traceSteps, typeOf } from "./trace-steps";
+import type { TraceStep } from "./trace-steps";
 import { roundInView } from "./round-in-view";
 import { ROUND_NAV_MIN_ROUNDS, RoundNavButton } from "./trace-round-nav";
 import { TraceToolbar } from "./trace-toolbar";
-import { levelChangeText, thinkingLevelChanges } from "./trace-levels";
+import { thinkingLevelChanges } from "./trace-levels";
 import type { LevelChanges } from "./trace-levels";
 /**
  * Badge text for a round row, or null when the round is not a compaction turn.
@@ -151,15 +154,16 @@ interface TaskTimeline {
  * One round's events as the view holds them, tagged with the range they were read for — a
  * refresh compares that range with the fresh analysis to find the round that grew. `rows` are
  * the round's own messages: a subagent's messages (`origin` set) are not this file's rounds.
+ * `steps` are those rows as the list draws them.
  */
 export type RoundEntry =
-  | (RoundRange & { status: "loaded"; rows: AmspRecord[] })
+  | (RoundRange & { status: "loaded"; steps: TraceStep[] })
   | (RoundRange & { status: "failed"; error: ReactNode });
 
 /** How long the target message row stays pinned highlighted after a bar-click jump (milliseconds). */
 const PIN_MS = 2500;
 
-/** Unique key for a message row (also the DOM scroll anchor). */
+/** Unique key for a step's row (also the DOM scroll anchor). */
 const rowKeyOf = (taskIndex: number, i: number): string => `${taskIndex}-${i}`;
 
 const isMainSession = (msg: AmspRecord): boolean => !(msg.origin && msg.origin.length > 0);
@@ -192,37 +196,10 @@ function firstRowKeyAt(
   for (const ti of open) {
     const entry = rounds.get(ti);
     if (entry?.status !== "loaded") continue;
-    const i = entry.rows.findIndex((m) => m.timestamp === ts);
+    const i = stepIndexAt(entry.steps, ts);
     if (i >= 0) return rowKeyOf(ti, i);
   }
   return null;
-}
-
-/**
- * One row of the global summary: name on the left, value on the right
- * (tabular-nums right-aligned → values line up column-wise across rows, easy to compare at a glance).
- * Each item takes its own row, with three groups arranged side by side as
- * columns — laid out horizontally it would read as a blur of digits, while
- * giving each group a full row would waste the right half of the space.
- *
- * `hint` is the breakdown of the value (the cost's priced parts, the elapsed time's two
- * components), behind a "?" right of it. Not a hover hint on the row: a hint opens only where
- * the text is cut off or absent, so one on a fully visible value would never show. The slot
- * after the value is on every row, empty where there is no breakdown and as wide as the "?",
- * so the values of a column stay right-aligned with or without one.
- */
-function SummaryRow({ label, value, hint }: { label: string; value: string; hint?: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-0.5">
-      <span className="shrink-0 text-xs text-gray-400">{label}</span>
-      <span className="flex min-w-0 items-center gap-1">
-        <span className="truncate font-mono text-sm font-semibold tabular-nums">{value}</span>
-        <span className="flex shrink-0" style={{ width: ICON_SIZE.inlineGlyph }}>
-          {hint !== undefined && <StatHint label={label}>{hint}</StatHint>}
-        </span>
-      </span>
-    </div>
-  );
 }
 
 /** Where focus lands once the next commit is drawn: a round's head after a jump; `seq` makes a second jump to the same round land again. */
@@ -256,6 +233,28 @@ export function fileAfterAnalysis(prev: FileState, analysis: TraceAnalysisRespon
   };
 }
 
+/** How long after a run's end its last entries may take to be read. */
+const END_READ_MS = 2000;
+
+/** The room above a round's row where it lands, less than the gap to the round before it. */
+const LANDING_ROOM_PX = 8;
+
+/**
+ * The scroll position that puts a round's row right under the panel's sticky toolbar: measured,
+ * since the toolbar is the file's own bar, not the pane header the scroll-margin token names.
+ */
+function rowUnderToolbar(root: HTMLElement, box: HTMLElement, row: HTMLElement): number {
+  // The toolbar sticks at the box's top edge: a row lands under it, with a little room above.
+  const line = root.querySelector('[data-slot="toolbar"]')?.getBoundingClientRect().height ?? 0;
+  return (
+    box.scrollTop +
+    row.getBoundingClientRect().top -
+    box.getBoundingClientRect().top -
+    line -
+    LANDING_ROOM_PX
+  );
+}
+
 /** `rounds` without its failed reads: a refresh retries them. The same map when there are none. */
 function withoutFailures(rounds: ReadonlyMap<number, RoundEntry>): ReadonlyMap<number, RoundEntry> {
   if (![...rounds.values()].some((e) => e.status === "failed")) return rounds;
@@ -268,6 +267,7 @@ export function TraceFileView({
   sessionId,
   index,
   reloadSignal,
+  running,
   highlight,
   onHighlight,
   toolbarStart,
@@ -284,6 +284,8 @@ export function TraceFileView({
    * on `index` alone would never re-run for it.
    */
   reloadSignal: number;
+  /** The conversation runs, and this is the file it writes. */
+  running: boolean;
   highlight: TraceHighlight | null;
   onHighlight: (h: TraceHighlight | null) => void;
   /** The toolbar's start: the panel's file picker or file label. */
@@ -291,7 +293,7 @@ export function TraceFileView({
   /** The toolbar's end: the panel's export control. */
   toolbarEnd?: ReactNode;
 }) {
-  const { currency } = useTheme();
+  const { currency, toolAliases } = useTheme();
   const [file, setFile] = useState<FileState>(EMPTY_FILE);
   const [rounds, setRounds] = useState<ReadonlyMap<number, RoundEntry>>(new Map());
   const [shownRounds, setShownRounds] = useState(TRACE_ROUNDS_PAGE);
@@ -305,6 +307,14 @@ export function TraceFileView({
   const [pinnedRow, setPinnedRow] = useState<string | null>(null);
   /** The round in view under the toolbar; null before the panel has scrolled (the newest round, which the file opens on). */
   const [inView, setInView] = useState<number | null>(null);
+  // A run's end is known a moment before its last entries are read: until then what has no end yet
+  // is still going, not cut off.
+  const [stillGoing, setStillGoing] = useState(running);
+  useEffect(() => {
+    if (running) return setStillGoing(true);
+    const timer = window.setTimeout(() => setStillGoing(false), END_READ_MS);
+    return () => window.clearTimeout(timer);
+  }, [running]);
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
   const focusSeq = useRef(0);
   /** The last focus target landed on: a later commit does not land it again. */
@@ -433,7 +443,9 @@ export function TraceFileView({
           land({
             ...range,
             status: "loaded",
-            rows: events.filter(isMainSession).map((msg) => withImageSrc(msg, sessionId)),
+            steps: traceSteps(
+              events.filter(isMainSession).map((msg) => withImageSrc(msg, sessionId)),
+            ),
           }),
         )
         .catch((err: unknown) =>
@@ -449,15 +461,32 @@ export function TraceFileView({
   // Opening a file brings its open newest round into view: it is the last row, under the
   // global summary and the collapsed rounds drawn before it, so without this the panel opens on
   // everything but the round it just opened. The row's top goes to just under the toolbar (its
-  // scroll margin), so its body — still being read — unfolds below it without moving it.
-  // Instant, not smooth: a smooth scroll would sweep past every row above it. Only the analysis
-  // that opened the file sets `reveal`; a refresh clears it, so a settled turn never moves the
-  // reader's scroll.
+  // scroll margin). Instant, not smooth: a smooth scroll would sweep past every row above it.
+  // Only the analysis that opened the file sets `reveal`; a refresh clears it, so a settled turn
+  // never moves the reader's scroll.
+  //
+  // It waits for the round's body (read or failed): before that the page is only a little
+  // taller than the panel, the browser clamps the scroll to its end, and the panel rests at an
+  // offset that is no row's edge, cutting the summary's first stats under the toolbar. Once the
+  // body is in, the row goes under the toolbar only if the page can scroll that far; otherwise
+  // the panel stays at its top. Once per opening analysis.
   const reveal = file.reveal;
+  const revealLanded = reveal === null ? false : rounds.get(reveal) !== undefined;
+  const revealedFor = useRef<TraceAnalysisResponse | null>(null);
   useLayoutEffect(() => {
-    if (reveal === null) return;
-    rootRef.current?.querySelector(`[data-round="${reveal}"]`)?.scrollIntoView({ block: "start" });
-  }, [reveal]);
+    if (reveal === null || !revealLanded || revealedFor.current === analysis) return;
+    revealedFor.current = analysis;
+    const root = rootRef.current;
+    const row = root?.querySelector<HTMLElement>(`[data-round="${reveal}"]`);
+    if (!root || !row) return;
+    const box = root.closest<HTMLElement>("[data-scroll-box]");
+    if (box === null) {
+      row.scrollIntoView({ block: "start" });
+      return;
+    }
+    const target = rowUnderToolbar(root, box, row);
+    box.scrollTop = target <= box.scrollHeight - box.clientHeight + 1 ? target : 0;
+  }, [reveal, revealLanded, analysis]);
 
   // A jump from the navigator brings the round's row to just under the toolbar and focuses its
   // toggle. Instant, like the reveal: a smooth jump across hundreds of rows would sweep past all
@@ -465,10 +494,12 @@ export function TraceFileView({
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (focusTarget === null || root === null || focusTarget.seq === landedSeq.current) return;
-    const row = root.querySelector(`[data-round="${focusTarget.taskIndex}"]`);
+    const row = root.querySelector<HTMLElement>(`[data-round="${focusTarget.taskIndex}"]`);
     if (row === null) return;
-    row.scrollIntoView({ block: "start" });
-    row.querySelector<HTMLElement>('[data-slot="toggle"]')?.focus({ preventScroll: true });
+    const box = root.closest<HTMLElement>("[data-scroll-box]");
+    if (box === null) row.scrollIntoView({ block: "start" });
+    else box.scrollTop = rowUnderToolbar(root, box, row);
+    row.querySelector<HTMLElement>("[data-round-toggle]")?.focus({ preventScroll: true });
     landedSeq.current = focusTarget.seq;
   }, [focusTarget]);
 
@@ -553,9 +584,10 @@ export function TraceFileView({
     setPinnedRow(rk);
     // The target row may have just re-rendered from the highlight; wait for this frame to commit before scrolling.
     requestAnimationFrame(() => {
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       rootRef.current
         ?.querySelector(`[data-trace-row="${rk}"]`)
-        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+        ?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
     });
     if (pinTimer.current) clearTimeout(pinTimer.current);
     pinTimer.current = setTimeout(() => setPinnedRow(null), PIN_MS);
@@ -566,6 +598,8 @@ export function TraceFileView({
       rootRef={rootRef}
       analysis={analysis}
       currency={currency}
+      toolAliases={toolAliases}
+      running={running || stillGoing}
       expanded={expanded}
       rounds={rounds}
       shownRounds={shownRounds}
@@ -601,6 +635,8 @@ export function TraceFileBody({
   rootRef,
   analysis,
   currency,
+  toolAliases,
+  running,
   expanded,
   rounds,
   shownRounds,
@@ -621,6 +657,10 @@ export function TraceFileBody({
   /** null while the file's analysis is being read. */
   analysis: TraceAnalysisResponse | null;
   currency: Currency;
+  /** Name the built-in tools in words (the Appearance switch). */
+  toolAliases: boolean;
+  /** The conversation runs, and this is the file it writes: its newest round is still going. */
+  running: boolean;
   expanded: ReadonlySet<number>;
   rounds: ReadonlyMap<number, RoundEntry>;
   /** How many of the newest round rows are drawn. */
@@ -732,116 +772,85 @@ export function TraceFileBody({
 
       {/* A read that failed. With an analysis on screen, what follows is the last read that
           succeeded, so it may be a turn or two behind; without one, it is all there is. */}
-      {error !== null && <p className={`mb-3 text-xs ${toneInk.danger}`}>{error}</p>}
+      {error !== null && (
+        <Alert variant="destructive" className="mb-4">
+          <CircleAlertIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       {analysis === null ? (
         error === null && (pending ?? <Skeleton className="h-40" />)
       ) : (
         <div className="space-y-6">
-          {/* Global summary: split into three groups by nature (count / Token usage /
-                duration·cost·TPS), each item within a group taking its own row (name on the
-                left, value on the right) — a dozen metrics in one row would read as a blur of
-                digits. Side by side only where the section itself has the room: it is the
-                container queried, not the viewport, since the Trace tab is a dock panel a few
-                hundred pixels wide on a wide screen. `@2xl` leaves each column about a third
-                wider than its longest label and value need; narrower, the groups stack. */}
-          <RuledSection level={3} title={S.traces.globalSummary} className="@container">
-            <div className="grid grid-cols-1 gap-x-6 gap-y-4 @2xl:grid-cols-3">
-              {/* Counts. Rounds = every round in the file (a compaction round counts as a
-                    round too), drawn or not: the summary and the rows share **the same scope**.
-                    The average is the two rows above it divided, so a reader can check it. */}
-              <div>
-                <SummaryRow label={S.traces.tasksLabel} value={String(analysis.tasks.length)} />
-                <SummaryRow label={S.traces.toolCalls} value={String(global.toolCalls)} />
-                <SummaryRow
-                  label={S.traces.avgToolCalls}
-                  value={formatAverage(global.toolCalls, analysis.tasks.length)}
-                />
-              </div>
-              {/* Token usage: broken down by category (input / of which cache hit + hit rate / output), never given as a lump sum. */}
-              <div>
-                <SummaryRow
-                  label={S.chat.statInput}
-                  value={humanizeTokens(inputOf(global.buckets))}
-                />
-                <SummaryRow
-                  label={S.traces.cacheHit}
-                  value={`${humanizeTokens(global.buckets.cacheRead)} · ${formatPercent(hitRateOf(global.buckets))}`}
-                />
-                <SummaryRow
-                  label={S.chat.statOutput}
-                  value={humanizeTokens(global.buckets.output)}
-                />
-              </div>
-              {/* Cost · duration · TPS (cost above duration, same order as the conversation
-                    page's stats row). Cost and duration carry their breakdowns behind a "?": the
-                    cost's priced parts whenever the file has a cost, the duration's two
-                    components once either of them has any time. Global TPS = every round's
-                    output ÷ the sum of LLM generation time, the same scope as the rest. */}
-              <div>
-                <SummaryRow
-                  label={S.common.cost}
-                  value={formatMoney(analysis.cost ?? null, currency)}
-                  hint={
-                    analysis.costParts !== undefined ? (
-                      <CostPartsRows parts={analysis.costParts} currency={currency} />
-                    ) : undefined
-                  }
-                />
-                <SummaryRow
-                  label={S.chat.statElapsed}
-                  value={humanizeDuration(Math.max(0, analysis.elapsedMs))}
-                  hint={
-                    analysis.apiMs > 0 || analysis.toolMs > 0 ? (
-                      <ElapsedSplitRows
-                        apiMs={analysis.apiMs}
-                        toolMs={analysis.toolMs}
-                        totalMs={Math.max(0, analysis.elapsedMs)}
-                      />
-                    ) : undefined
-                  }
-                />
-                <SummaryRow
-                  label={S.chat.statTps}
-                  value={formatTps(computeTps(global.buckets.output, globalLlmMs))}
-                />
-              </div>
-            </div>
-          </RuledSection>
-
-          <RuledSection level={3} title={S.traces.tasksLabel} count={analysis.tasks.length}>
-            {/* The rounds before the drawn ones: each click draws the next page of them above. */}
-            {earlier > 0 && (
-              <button
-                type="button"
-                data-slot="earlier"
-                onClick={onShowEarlier}
-                className="mb-1 w-full rounded-md py-1 text-center text-xs text-fg-muted transition-colors duration-150 hover:bg-control-hover hover:text-fg"
-              >
-                {S.traces.earlierRounds(earlier)}
-              </button>
-            )}
-            <ol className="divide-y divide-line-muted">
-              {shown.map((st) => (
-                <RoundRow
-                  key={st.taskIndex}
-                  round={st}
-                  open={expanded.has(st.taskIndex)}
-                  timeline={timelines.get(st.taskIndex)}
-                  entry={rounds.get(st.taskIndex)}
-                  contextMax={contextMax}
+          {/* The file's numbers: every figure is the sum over every round in it (a compaction
+              round counts too), the same scope as the rounds below. A file of one round has the
+              same numbers in that round, so they are drawn there only. */}
+          {analysis.tasks.length !== 1 && (
+            <Section>
+              <SectionHeader>
+                <SectionTitle render={<h3 />}>{S.traces.globalSummary}</SectionTitle>
+              </SectionHeader>
+              <SectionContent>
+                <TraceReadings
+                  figures={{
+                    rounds: analysis.tasks.length,
+                    toolCalls: global.toolCalls,
+                    tokens: global.buckets,
+                    llmMs: globalLlmMs,
+                    toolMs: analysis.toolMs,
+                    elapsedMs: Math.max(0, analysis.elapsedMs),
+                    cost: analysis.cost,
+                    costParts: analysis.costParts,
+                  }}
                   currency={currency}
-                  levelChanges={levelChanges}
-                  highlight={highlight}
-                  hoveredRow={hoveredRow}
-                  pinnedRow={pinnedRow}
-                  onHighlight={onHighlight}
-                  onToggle={onToggle}
-                  onJump={onJump}
                 />
-              ))}
-            </ol>
-          </RuledSection>
+              </SectionContent>
+            </Section>
+          )}
+
+          <Section>
+            <SectionHeader>
+              <SectionTitle render={<h3 />}>{S.traces.tasksLabel}</SectionTitle>
+            </SectionHeader>
+            <SectionContent>
+              {/* The rounds before the drawn ones: each click draws the next page of them above. */}
+              {earlier > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-slot="earlier"
+                  onClick={onShowEarlier}
+                  className="mb-3 w-full"
+                >
+                  {S.traces.earlierRounds(earlier)}
+                </Button>
+              )}
+              <Trace>
+                {shown.map((st) => (
+                  <RoundRow
+                    key={st.taskIndex}
+                    round={st}
+                    open={expanded.has(st.taskIndex)}
+                    timeline={timelines.get(st.taskIndex)}
+                    entry={rounds.get(st.taskIndex)}
+                    contextMax={contextMax}
+                    costParts={analysis.tasks.length === 1 ? analysis.costParts : undefined}
+                    currency={currency}
+                    toolAliases={toolAliases}
+                    live={running && st.taskIndex === newest}
+                    levelChanges={levelChanges}
+                    highlight={highlight}
+                    hoveredRow={hoveredRow}
+                    pinnedRow={pinnedRow}
+                    onHighlight={onHighlight}
+                    onToggle={onToggle}
+                    onJump={onJump}
+                  />
+                ))}
+              </Trace>
+            </SectionContent>
+          </Section>
         </div>
       )}
     </div>
@@ -849,9 +858,9 @@ export function TraceFileBody({
 }
 
 /**
- * One round: a ruled row whose head is one line — the toggle (number, compaction badge, the four
- * readings, giving way at their tail) and the context ring after it, since a button holds no
- * other control — and, opened, the round's timeline and messages.
+ * One round: a collapsible trace line (its number, what was asked, its cost and its time), and,
+ * opened, its timeline, its numbers and its steps. Opened, the line leaves cost and time to the
+ * numbers under it.
  */
 function RoundRow({
   round: st,
@@ -859,7 +868,10 @@ function RoundRow({
   timeline,
   entry,
   contextMax,
+  costParts,
   currency,
+  toolAliases,
+  live,
   levelChanges,
   highlight,
   hoveredRow,
@@ -873,7 +885,11 @@ function RoundRow({
   timeline: TaskTimeline | undefined;
   entry: RoundEntry | undefined;
   contextMax: number;
+  /** The cost by its parts, which the analysis gives for the file: a round has them when it is the only one. */
+  costParts: TraceAnalysisResponse["costParts"];
   currency: Currency;
+  toolAliases: boolean;
+  live: boolean;
   levelChanges: LevelChanges;
   highlight: TraceHighlight | null;
   hoveredRow: string | null;
@@ -884,99 +900,101 @@ function RoundRow({
 }) {
   const compactionBadge = compactionBadgeLabel(st);
   return (
-    // `data-round` is what a file's first open and a navigator jump scroll to; the scroll margin
-    // is the sticky toolbar's height, so the head lands under the toolbar rather than behind it.
-    <li data-round={st.taskIndex} className="scroll-mt-10">
-      <div data-slot="head" className="flex items-center gap-1">
-        <button
-          type="button"
-          data-slot="toggle"
-          onClick={() => onToggle(st.taskIndex)}
-          aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1.5 text-left whitespace-nowrap transition-colors duration-150 hover:bg-control-hover"
-        >
-          <Chevron open={open} size={ICON_SIZE.inlineGlyph} className="text-fg-subtle" />
-          <span className="shrink-0 text-sm font-semibold">{S.traces.task(st.taskIndex + 1)}</span>
-          {/* Compaction rounds are explicitly flagged: their Token / cost / duration / TPS count
-              toward the global summary just like user rounds do, and this badge answers "this
-              round isn't answering the user, it's housekeeping" — naming which housekeeping,
-              since a discard round clears the context rather than compacting it. */}
-          {compactionBadge !== null && (
-            <span className="shrink-0">
-              <Pill>{compactionBadge}</Pill>
-            </span>
-          )}
-          {/* The four readings: totals only, no "?" — the breakdowns belong to the global
-              summary's totals. */}
-          <RoundFacts facts={roundFactsOf(st, timeline?.spans.length ?? 0)} currency={currency} />
-        </button>
-        {/* The context ring at the end of the round (the snapshot at its last request, not the
-            accumulated tokens — those recount the history each round carries forward, so a few
-            rounds of tool calls alone could fill the ring). Its figures are a click away. */}
-        <ContextRingButton
-          tokens={st.tokens}
-          llmMs={st.llmMs}
-          ctx={st.context}
-          contextMax={contextMax}
-        />
+    // `data-round` is what a file's first open and a navigator jump scroll to, landing the head
+    // right under the sticky toolbar (rowUnderToolbar); the scroll margin is only the fallback
+    // outside the panel's scroll box.
+    <TraceCollapsible
+      data-round={st.taskIndex}
+      className="scroll-mt-(--pane-header-height)"
+      open={open}
+      onOpenChange={() => onToggle(st.taskIndex)}
+    >
+      <div data-slot="head" className="flex min-w-0">
+        <TraceCollapsibleTrigger data-round-toggle="" className="min-w-0">
+          <TraceLine>
+            <TraceTitle className="font-medium text-foreground tabular-nums">
+              {S.traces.task(st.taskIndex + 1)}
+            </TraceTitle>
+            {/* A compaction round is flagged: its tokens, cost and time count toward the summary
+                like any round's, and the badge says it is housekeeping, not an answer to the
+                user — and which housekeeping, since a discard clears the context instead. */}
+            {compactionBadge !== null && <Badge variant="secondary">{compactionBadge}</Badge>}
+            <TraceTarget>{st.prompt ?? ""}</TraceTarget>
+            {!open && (
+              <TraceMeta>
+                {st.cost !== undefined && <span>{formatMoney(st.cost, currency)}</span>}
+                <span>{humanizeDuration(roundDurationMs(st))}</span>
+              </TraceMeta>
+            )}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
       </div>
 
-      {/* The round's body folds under the theme's layout motion, and is built only while it
-          shows: a round's timeline and its rows are the costly part of this page. */}
-      <Fold open={open} data-slot="body" bodyClassName="space-y-4 pt-1 pb-4 sm:pl-6">
-        {() => (
-          <>
-            {/* This round's timeline: drawn from the analysis, so it is there before the messages are read. */}
-            {timeline !== undefined &&
-              (timeline.segments.length > 0 ||
-                timeline.spans.length > 0 ||
-                timeline.otherSpans.length > 0) && (
-                <div>
-                  <Text
-                    variant="eyebrow"
-                    as="p"
-                    className="mb-1.5 flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    {S.traces.timeline}
-                    <InfoPopover label={S.traces.timeline}>{S.traces.linkHint}</InfoPopover>
-                  </Text>
-                  <TimelineChart
-                    segments={timeline.segments}
-                    toolSpans={timeline.spans}
-                    otherSpans={timeline.otherSpans}
-                    highlight={highlight}
-                    onHighlight={onHighlight}
-                    onJump={onJump}
-                    hideTaskLabel
-                  />
-                </div>
-              )}
-
-            {/* This round's messages */}
-            <RoundMessages
-              round={st}
-              entry={entry}
-              levelChanges={levelChanges}
-              hoveredRow={hoveredRow}
-              pinnedRow={pinnedRow}
+      {/* Built only while open: a round's timeline and its rows are the costly part of the page. */}
+      <TraceCollapsibleContent data-round-body="" className="space-y-6 text-foreground">
+        {/* This round's timeline: drawn from the analysis, so it is there before the messages are read. */}
+        {timeline !== undefined &&
+          (timeline.segments.length > 0 ||
+            timeline.spans.length > 0 ||
+            timeline.otherSpans.length > 0) && (
+            <TimelineChart
+              heading={
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  {S.traces.timeline}
+                  <InfoPopover subject={S.traces.timeline}>{S.traces.linkHint}</InfoPopover>
+                </p>
+              }
+              segments={timeline.segments}
+              toolSpans={timeline.spans}
+              otherSpans={timeline.otherSpans}
+              highlight={highlight}
+              toolAliases={toolAliases}
               onHighlight={onHighlight}
+              onJump={onJump}
+              hideTaskLabel
             />
-          </>
-        )}
-      </Fold>
-    </li>
+          )}
+
+        <TraceReadings
+          figures={{
+            toolCalls: timeline?.spans.length ?? 0,
+            tokens: st.tokens,
+            llmMs: st.llmMs,
+            toolMs: st.toolMs,
+            elapsedMs: roundDurationMs(st),
+            cost: st.cost,
+            costParts,
+            ...(st.context ? { context: { used: st.context, max: contextMax } } : {}),
+          }}
+          currency={currency}
+        />
+
+        <RoundSteps
+          round={st}
+          entry={entry}
+          levelChanges={levelChanges}
+          toolAliases={toolAliases}
+          live={live}
+          hoveredRow={hoveredRow}
+          pinnedRow={pinnedRow}
+          onHighlight={onHighlight}
+        />
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
   );
 }
 
 /**
- * An open round's messages: its rows once read, a placeholder while the first read is out,
- * and the failure in their place when it did not come back. A re-read of a round already read
- * keeps the rows on screen until it lands.
+ * An open round's steps: its rows once read, a placeholder while the first read is out, and the
+ * failure in their place when it did not come back. A re-read of a round already read keeps the
+ * rows on screen until it lands.
  */
-function RoundMessages({
+function RoundSteps({
   round,
   entry,
   levelChanges,
+  toolAliases,
+  live,
   hoveredRow,
   pinnedRow,
   onHighlight,
@@ -985,54 +1003,61 @@ function RoundMessages({
   entry: RoundEntry | undefined;
   /** A `request_begin` row at a change point says so in its summary. */
   levelChanges: LevelChanges;
+  toolAliases: boolean;
+  live: boolean;
   hoveredRow: string | null;
   pinnedRow: string | null;
   onHighlight: (h: TraceHighlight | null) => void;
 }) {
-  // Before the read lands the count is the range's, known from the analysis alone.
-  const count = entry?.status === "loaded" ? entry.rows.length : roundSpan(round);
+  // How many records the round has, known from the analysis alone, before they are read.
+  const count = roundSpan(round);
   return (
-    <div>
-      <Text variant="eyebrow" as="p" className="mb-1.5">
-        {S.traces.messages}（{count}）
-      </Text>
+    <div className="space-y-2">
+      <p className="flex items-center gap-1.5 text-sm font-medium">
+        {S.traces.messages}
+        {entry?.status === "loaded" && (
+          <Badge variant="secondary" className="tabular-nums">
+            {entry.steps.length}
+          </Badge>
+        )}
+      </p>
       {entry === undefined ? (
         count === 0 ? (
-          <p className="text-xs text-fg-subtle">{S.common.none}</p>
+          <p className="text-muted-foreground">{S.common.none}</p>
         ) : (
-          <div role="status" aria-busy="true" className="space-y-1.5">
+          <div role="status" aria-busy="true" className="space-y-2">
             <span className="sr-only">{S.traces.roundLoading}</span>
             {Array.from({ length: Math.min(3, count) }, (_, i) => (
-              <Skeleton key={i} className="h-7 w-full" />
+              <Skeleton key={i} className="h-5 w-full" />
             ))}
           </div>
         )
       ) : entry.status === "failed" ? (
-        <p className={`text-xs ${toneInk.danger}`}>{entry.error}</p>
-      ) : entry.rows.length === 0 ? (
-        <p className="text-xs text-fg-subtle">{S.common.none}</p>
+        <p className="text-destructive">{entry.error}</p>
+      ) : entry.steps.length === 0 ? (
+        <p className="text-muted-foreground">{S.common.none}</p>
       ) : (
-        <ul className="divide-y divide-line-muted border-y border-line-muted">
-          {entry.rows.map((msg, i) => {
+        <Trace>
+          {entry.steps.map((step, i) => {
             const rk = rowKeyOf(round.taskIndex, i);
             const change =
-              (msg.payload as { type?: string }).type === "request_begin"
-                ? levelChanges.byBeginTs.get(msg.timestamp)
+              typeOf(step.records[0]!) === "request_begin"
+                ? levelChanges.byBeginTs.get(beginOf(step))
                 : undefined;
             return (
               <EventRow
                 key={i}
-                msg={msg}
+                step={step}
                 rowKey={rk}
+                toolAliases={toolAliases}
+                live={live}
                 matched={rk === hoveredRow || rk === pinnedRow}
                 onHighlight={(h) => onHighlight(h)}
-                {...(change !== undefined
-                  ? { summary: `thinking_level=${levelChangeText(change)}` }
-                  : {})}
+                {...(change !== undefined ? { levelChange: change } : {})}
               />
             );
           })}
-        </ul>
+        </Trace>
       )}
     </div>
   );

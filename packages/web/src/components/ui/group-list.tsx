@@ -1,43 +1,157 @@
 /**
- * The app's side of the grouped Session list: the grouping modes and their glyphs, the stored
- * grouping preference, what the header's "new" button creates in each mode, the list's line
- * icon, and the group pager in the sidebar's words. The rows themselves — the group header, the
- * lazy folder, the "more" row and the pager — are the shared UI package's.
+ * The app's side of the grouped Session list, on the kit: the grouping modes and their icons,
+ * the stored grouping preference, what the header's "new" button creates in each mode, and the
+ * controls the grouped lists share (an icon button with its tooltip). The rows
+ * themselves are the kit's Sidebar menu parts.
+ *
+ * The sidebar's icons are Kubai line (`LineIcon`), as the kit site's session-list block draws
+ * them. A contribution names its icon (`RegistryIcon`): the names the list's own contributions use
+ * are Kubai too, the others Lucide (lib/named-icons.ts).
  */
-import { GlyphIcon, ICONS, ICON_SIZE, Pager } from "@prismshadow/penguin-ui";
+import type { ComponentProps, ComponentType, ReactNode, SVGProps } from "react";
+import type { KubaiIconComponent, KubaiIconProps } from "kubai-icons-react";
+import {
+  AlarmClockIcon,
+  AppWindowIcon,
+  ArchiveIcon,
+  ArrowUpDownIcon,
+  BotIcon,
+  BrainIcon,
+  CalendarIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ClockIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  EyeIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  GlobeIcon,
+  MinusIcon,
+  PencilIcon,
+  PinIcon,
+  PlusIcon,
+  PuzzleIcon,
+  SearchIcon,
+  SendIcon,
+  SettingsIcon,
+  SquareTerminalIcon,
+  TrashIcon,
+  XIcon,
+} from "kubai-icons-react/line";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
+import { NAMED_ICONS } from "../../lib/named-icons";
+import { KUBAI_STROKE, kubaiSize } from "../../lib/kubai-size";
 import type { SessionSortMode } from "../../lib/session-order";
 
-/** The grouped lists' line icon: GlyphIcon at the nav-row rung, which is what these rows are. */
-export function Icon({ d, size = ICON_SIZE.navRow }: { d: string; size?: number }) {
-  return <GlyphIcon d={d} size={size} />;
+/** A Lucide-shaped icon component. */
+export type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
+
+/**
+ * A Kubai line icon in the sidebar's lists, sized to sit beside Lucide at `box` (kubai-size.ts).
+ * The sidebar is PenguinHarness's own, so its controls are Kubai (DESIGN.md §Iconography; the kit
+ * site's session-list block).
+ */
+export function LineIcon({
+  icon: Kubai,
+  box = 16,
+  style,
+  ...props
+}: { icon: KubaiIconComponent; box?: number } & KubaiIconProps) {
+  const { size, style: sized } = kubaiSize(box);
+  return (
+    <Kubai
+      aria-hidden
+      size={size}
+      strokeWidth={KUBAI_STROKE}
+      style={{ ...sized, ...style }}
+      {...props}
+      // Still: Kubai's hover tween runs far outside the kit's motion tokens (ML6); the icon
+      // takes its control's ink, which fades with the control (lib/kubai-runtime.js).
+      trigger="none"
+    />
+  );
+}
+
+/** The registry names the sidebar's contributions use, in Kubai line. */
+const REGISTRY_LINE: Readonly<Record<string, KubaiIconComponent>> = {
+  paperPlane: SendIcon,
+  folder: FolderIcon,
+  folderOpen: FolderOpenIcon,
+  folderPlus: FolderPlusIcon,
+  pin: PinIcon,
+  pencil: PencilIcon,
+  copy: CopyIcon,
+  archive: ArchiveIcon,
+  trash: TrashIcon,
+  externalLink: ExternalLinkIcon,
+  gear: SettingsIcon,
+  plus: PlusIcon,
+  minus: MinusIcon,
+  search: SearchIcon,
+  robot: BotIcon,
+  calendar: CalendarIcon,
+  clock: ClockIcon,
+  alarmClock: AlarmClockIcon,
+  arrowUpDown: ArrowUpDownIcon,
+  terminalWindow: SquareTerminalIcon,
+  puzzle: PuzzleIcon,
+  eye: EyeIcon,
+  globe: GlobeIcon,
+  brain: BrainIcon,
+  appWindow: AppWindowIcon,
+  cross: XIcon,
+  chevronUp: ChevronUpIcon,
+  chevronDown: ChevronDownIcon,
+};
+
+/** Whether a page or a plugin that asks for this icon gets one. */
+export const isIconName = (name: string | undefined): boolean =>
+  name !== undefined && (Object.hasOwn(REGISTRY_LINE, name) || Object.hasOwn(NAMED_ICONS, name));
+
+/** The icon a page or a plugin asks for by name: the sidebar's own set, else Lucide, else nothing. */
+export function RegistryIcon({
+  name,
+  className,
+}: {
+  name: string | undefined;
+  className?: string;
+}) {
+  if (name === undefined || !isIconName(name)) return null;
+  const look = className !== undefined ? { className } : {};
+  const Line = REGISTRY_LINE[name];
+  if (Line !== undefined) return <LineIcon icon={Line} {...look} />;
+  const Named = NAMED_ICONS[name]!;
+  return <Named aria-hidden {...look} />;
 }
 
 /** Grouping mode of a Session list (persisted; Workspace is the default). */
 export type GroupMode = "workspace" | "agent" | "time";
 
 /**
- * Leading glyph per grouping mode — the one place these are chosen, read by both the
- * two-icon toggle below and the sidebar's list-options menu, so a row and its toggle can
- * never end up wearing different icons for the same mode. Each glyph names the thing the
- * list is grouped *into*: a folder for Workspaces, the agent glyph for Agents. Time uses the
- * calendar, deliberately not the clock: that glyph already names the recency SORT one section
- * below in the same menu, and two rows wearing one mark would read as one setting.
+ * Leading icon per grouping mode — the one place these are chosen, read by the list-options menu
+ * and the groups' headers, so a row and its option can never wear different icons for the same
+ * mode. Each names the thing the list is grouped *into*: a folder for Workspaces, the bot for
+ * Agents. Time uses the calendar, deliberately not the clock: that already names the recency
+ * SORT one section below in the same menu, and two rows wearing one mark would read as one
+ * setting.
  */
-export const GROUP_MODE_ICONS: Record<GroupMode, string> = {
-  workspace: ICONS.folder,
-  agent: ICONS.robot,
-  time: ICONS.calendar,
+export const GROUP_MODE_ICONS: Record<GroupMode, KubaiIconComponent> = {
+  workspace: FolderIcon,
+  agent: BotIcon,
+  time: CalendarIcon,
 };
 
 /**
- * Leading glyph per sort mode, distinguishing what actually decides the order rather than
- * decorating the rows: a clock for recency, and the opposed arrows of the drag that
- * produces a manual order.
+ * Leading icon per sort mode, distinguishing what actually decides the order rather than
+ * decorating the rows: a clock for recency, and the opposed arrows of the drag that produces a
+ * manual order.
  */
-export const SORT_MODE_ICONS: Record<SessionSortMode, string> = {
-  recent: ICONS.clock,
-  manual: ICONS.arrowUpDown,
+export const SORT_MODE_ICONS: Record<SessionSortMode, KubaiIconComponent> = {
+  recent: ClockIcon,
+  manual: ArrowUpDownIcon,
 };
 
 /**
@@ -70,29 +184,42 @@ export function storeGroupMode(mode: GroupMode): void {
   localStorage.setItem(GROUP_MODE_KEY, mode);
 }
 
+// ----------------------------------------------------------------------------- controls
+
 /**
- * The pager under the sidebar's grouped list (it renders at most SIDEBAR_GROUP_PAGE_SIZE groups
- * per page): the package's compact `Pager`, in words that say it steps through groups rather than
- * pages of rows. Rendered only by callers that already know there is more than one page.
+ * An icon-only control on a list's or a group's header: a ghost icon button named by its
+ * tooltip (the words are not on screen). Spread extra props (a menu trigger's) onto it; in the
+ * sidebar's list it takes `touch`, so a finger finds it as easily as the rows.
  */
-export function GroupPager({
-  page,
-  pageCount,
-  onChange,
-}: {
-  page: number;
-  pageCount: number;
-  onChange: (page: number) => void;
+export function ListIconButton({
+  label,
+  tooltip,
+  className,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "aria-label" | "children"> & {
+  /** The accessible name, and the tooltip when `tooltip` is absent. */
+  label: string;
+  /** The tooltip, when it says more than the name (the name with its shortcut). */
+  tooltip?: string;
+  children?: ReactNode;
 }) {
   return (
-    <Pager
-      page={page}
-      pageCount={pageCount}
-      onChange={onChange}
-      previousLabel={S.chat.prevGroupPage}
-      nextLabel={S.chat.nextGroupPage}
-      readoutLabel={S.chat.groupPagePosition(page + 1, pageCount)}
-      className="mt-1"
-    />
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            className={cn("text-muted-foreground hover:text-foreground", className)}
+            {...props}
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{tooltip ?? label}</TooltipContent>
+    </Tooltip>
   );
 }

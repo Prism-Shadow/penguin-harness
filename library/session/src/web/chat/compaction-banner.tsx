@@ -50,16 +50,16 @@
  * compaction turns separately); see the task-stats module comments.
  */
 import {
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  ReportIssueAction,
-  ThinkingBlock,
-  toldReport,
-  type ActivityGroupRow,
-} from "@prismshadow/penguin-ui";
+  Markdown,
+  TraceIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { CircleCheckIcon } from "lucide-react";
 
 import {
+  toldReport,
   S,
   compactionDegraded,
   compactionResultVisible,
@@ -72,6 +72,8 @@ import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, type StepGroupHead } from "./step-group";
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
+import type { ActivityGroupRow } from "./body/activity-card";
+import { ActivityRow, DurationText, ReportAction, RunMark } from "./body/transcript-parts";
 
 /**
  * The compaction's steps as the run group's items: its thinking as one thinking item (keyed by
@@ -124,17 +126,34 @@ function compactionOutcomeRows(item: CompactionItem): ActivityGroupRow[] {
       summary: { kind: "event", label: S.chat.compactionResult, state },
       active: item.running,
       content: (
-        <ThinkingBlock
-          kind="event"
-          state={state}
-          stateLabel={item.running ? S.chat.workRunning : S.chat.workDone}
-          label={S.chat.compactionResult}
-          text={summary}
-          {...(item.summaryStartedAtMs !== undefined
-            ? { startedAtMs: item.summaryStartedAtMs }
-            : {})}
-          {...(item.summaryDurationMs !== undefined ? { durationMs: item.summaryDurationMs } : {})}
-        />
+        <ActivityRow
+          mark={
+            <RunMark state={state} label={item.running ? S.chat.workRunning : S.chat.workDone} />
+          }
+          title={S.chat.compactionResult}
+          {...(item.running ? { status: "running" as const } : {})}
+          // Its time in the shared right-hand column, aligned with every row's.
+          meta={
+            <DurationText
+              duration={
+                item.running
+                  ? {
+                      live: true,
+                      ...(item.summaryStartedAtMs !== undefined
+                        ? { sinceMs: item.summaryStartedAtMs }
+                        : {}),
+                    }
+                  : item.summaryDurationMs !== undefined
+                    ? { live: false, ms: item.summaryDurationMs }
+                    : undefined
+              }
+            />
+          }
+        >
+          <Markdown size="sm" streaming={item.running} className="text-muted-foreground">
+            {summary}
+          </Markdown>
+        </ActivityRow>
       ),
     },
   ];
@@ -153,8 +172,10 @@ function compactionHead(item: CompactionItem): StepGroupHead {
     };
   }
   const ok = item.status === "completed";
-  // A completion without a full summary is still a completion: only the head's mark changes, to
-  // the attention ink, its tooltip and accessible name saying why first — the cause in the retry
+  // A completion without a full summary is still a completion: the head keeps the neutral done
+  // mark every compaction row has (a check in the warning ink would say done and not done at
+  // once; the hand-over row in the body says what stood in for the summary), and the mark's
+  // tooltip and accessible name say why first — the cause in the retry
   // line's words, with the HTTP status, and the error's own words, or that a switch asked the model
   // it left for nothing — then what was done, and, short of room, what to correct.
   const degradedHint = compactionDegraded(item) ? compactionDegradedText(item) : undefined;
@@ -171,22 +192,30 @@ function compactionHead(item: CompactionItem): StepGroupHead {
           // The mark is the only place that says why, so a theme without status marks keeps it.
           attention: true,
           mark: (
-            <span
-              role="img"
-              aria-label={degradedHint}
-              data-tooltip={degradedHint}
-              // Prose: wraps at words, an unbroken token included, and keeps one line per part.
-              data-tooltip-content="text"
-              className="flex shrink-0 text-tone-attention-fg"
-            >
-              <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.rowLead} />
-            </span>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span
+                    role="img"
+                    aria-label={degradedHint}
+                    className="flex shrink-0 items-center"
+                  />
+                }
+              >
+                <TraceIcon>
+                  <CircleCheckIcon />
+                </TraceIcon>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-sm whitespace-pre-line">
+                {degradedHint}
+              </TooltipContent>
+            </Tooltip>
           ),
         }
       : {}),
     ...(item.durationMs !== undefined ? { durationMs: item.durationMs } : {}),
     ...(!ok && item.status !== "aborted"
-      ? { actions: <ReportIssueAction report={compactionFailureReport(item)} /> }
+      ? { actions: <ReportAction report={compactionFailureReport(item)} /> }
       : {}),
   };
 }
@@ -198,6 +227,7 @@ export function CompactionBanner({
   item: CompactionItem;
   ctx: StreamRenderContext;
 }) {
+  const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
   return (
     <SessionStepGroup
       head={compactionHead(item)}
@@ -205,6 +235,7 @@ export function CompactionBanner({
       ctx={ctx}
       renderStep={(step) => compactionStep(step, ctx)}
       after={compactionOutcomeRows(item)}
+      persistKey={`${originPrefix}compaction-${item.id}`}
       // The chevron is stable for the whole life of a summarize compaction: present from the
       // start (before the first token arrives the body is simply empty, as a thinking block's
       // is) rather than appearing mid-stream and shifting the row.

@@ -20,7 +20,7 @@ export interface CodePlace {
 }
 
 /** The numbered lines' chunks under `box`. */
-const CHUNKS = ".code-surface .line-chunk";
+const CHUNKS = '.code-surface .line-chunk, [data-slot="source-code"] .line-chunk';
 
 /**
  * Reads `box`'s place. A chunk's own box is always laid out, so only the lines of the chunk at the
@@ -48,7 +48,8 @@ export function readCodePlace(box: HTMLElement): CodePlace {
  * box has no such line.
  */
 export function restoreCodePlace(box: HTMLElement, place: CodePlace): void {
-  const line = place.line < 0 ? undefined : box.querySelectorAll(`${CHUNKS} > .line`)[place.line];
+  const line =
+    place.line < 0 ? undefined : box.querySelectorAll(`:is(${CHUNKS}) > .line`)[place.line];
   if (line === undefined) {
     box.scrollTop = place.top;
   } else {

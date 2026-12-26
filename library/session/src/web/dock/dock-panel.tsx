@@ -4,8 +4,9 @@
  * dock can open, as launch tiles. The chat page renders one per open dock — right and/or
  * bottom — or a single merged bottom surface below the desktop breakpoint.
  *
- * The drawing is the UI package's (`DockFrame`, `DockTabs`, `DockPicker`); this container
- * binds it to the dock store and the panel registry.
+ * The drawing is the kit's `Dock` parts (dock-frame.tsx adds the fullscreen lift and the
+ * controlled size the kit's dock lacks; dock-start-page.tsx draws the start page); this container
+ * binds them to the dock store and the panel registry.
  *
  * Panel tabs' bodies are the registry's (panel-registry.ts: the page registers one definition
  * per panel, body included, and this surface never names a panel itself), each wrapped in the
@@ -46,36 +47,53 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  CloseIcon,
-  CoveredPane,
-  DockFrame,
-  DockHeaderButton,
-  DockPicker,
-  DockTabs,
-  Dropdown,
-  CrashBoundary,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  LaunchGlyph,
-  Menu,
-  MenuItem,
-  ResizeHandle,
-  usePointerDrag,
-  type DockPickerChoice,
-  type DockTabItem,
-} from "@prismshadow/penguin-ui";
-
+  Maximize2Icon,
+  Minimize2Icon,
+  PanelBottomIcon,
+  PanelRightIcon,
+  PlusIcon,
+  Volume2Icon,
+  VolumeXIcon,
+} from "lucide-react";
 import {
+  ContextMenuTrigger,
+  CoveredPane,
+  DockActions,
+  DockClose,
+  DockContent,
+  DockDropTarget,
+  DockHeader,
+  DockResizeHandle,
+  DockTab as KitDockTab,
+  DockTabAction,
+  DockTabList,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  useDrag,
+} from "@prismshadow/penguin-kit";
+import {
+  AppCrashBoundary,
   DockPanelTitle,
+  ListIconButton,
+  RowContextMenu,
   S,
   ScopedPanelSession,
   SessionAppDockBody,
+  TAB_MENU_MARK,
   confirmClose,
   dockPageId,
   pageSessionId,
-  sessionAppPair,
+  panelHost,
   sessionWorkbenchKindAt,
   setAppMuted,
   shortcutTitle,
@@ -84,24 +102,47 @@ import {
   useKeymap,
   usePageWorkspace,
   useProjectIfAny,
+  WorkMark,
+  sessionWorkLabel,
 } from "@prismshadow/penguin-web/internal";
+import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
-import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
+import { dockLanding, overLanding, type DockLanding } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
 import { useDockCover } from "./dock-cover";
+import { useOwnDocks } from "./dock-owner";
+import { DockFrame } from "./dock-frame";
+import { DockStartPage, type DockStartChoice } from "./dock-start-page";
+import { DockTabIcon } from "./dock-tab-icon";
+import { dockTabMenu } from "./dock-tab-menu";
+import { ToolIcon } from "./tool-icon";
+import { fade, useSwapFade } from "./dock-motion";
 
 import {
   DockPanelArea,
   NativePanelSlot,
+  rightDockWidth,
   useNativePanelSlots,
   useDockAreaWidth,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
-import type { ComponentProps } from "react";
-import { panelGlyph, panelLabel } from "./panel-meta";
-import { dockPanelDefinition, useDockPanels, type PanelId } from "./panel-registry";
-import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
-import { composerHeight, useComposerHeight } from "./composer-height";
+import type { ComponentProps, CSSProperties } from "react";
+import type { RowActionItem } from "@prismshadow/penguin-web/internal";
+import { createPortal, flushSync } from "react-dom";
+import {
+  bottomDockHeight,
+  bottomDockHeightCss,
+  bottomDockMaxHeight,
+  bottomDockMinHeight,
+} from "./bottom-dock-size";
+import {
+  dockPanelDefinition,
+  panelIcon,
+  panelLabel,
+  useDockPanels,
+  type PanelId,
+} from "./panel-registry";
+import { composerChangedByRoom, useComposerHeight } from "./composer-height";
 
 import {
   activateTab,
@@ -111,6 +152,8 @@ import {
   dockVersion,
   fullscreenDock,
   hideView,
+  isDockKeptBack,
+  keptDockPage,
   moveDock,
   moveTab,
   openNativePanel,
@@ -126,9 +169,11 @@ import {
   type DockTab,
   type DockView,
 } from "./dock-state";
-import { useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
+import { ShortcutKeys, useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
-  dockWidthFor,
+  dockWidthCss,
+  maxWidthFor,
+  panelMinWidth,
   persistPanelWidth,
   resetPanelWidth,
   setPanelWidth,
@@ -147,6 +192,23 @@ function closeWhenAllowed(key: string): void {
   });
 }
 
+type Workspace = NonNullable<ReturnType<typeof usePageWorkspace>>;
+
+/** The page a tab shows: the open one, or, after a reload, what the tab kept of it. */
+function pageShown(workspace: Workspace | null, key: string): OpenPage | undefined {
+  const id = dockPageId(key);
+  if (id === null) return undefined;
+  return workspace?.layout.pages.find((page) => page.id === id) ?? keptDockPage(key) ?? undefined;
+}
+
+/** A tab's ×: its page closes with it, once it has been opened. */
+function closeTabOf(workspace: Workspace | null, key: string): void {
+  const id = dockPageId(key);
+  if (workspace && id !== null && workspace.layout.pages.some((page) => page.id === id))
+    workspace.close(id);
+  else closeWhenAllowed(key);
+}
+
 /**
  * A panel tab's body: the registry's component for its id, inside the provider that tells the
  * body about its own tab. An id with no definition registered (a plugin's tab stored before the
@@ -156,8 +218,7 @@ function closeWhenAllowed(key: string): void {
  */
 function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelBodyProps) {
   const workspace = usePageWorkspace();
-  const ownerId = dockPageId(loanKey ?? id);
-  const owner = workspace?.layout.pages.find((item) => item.id === ownerId);
+  const owner = useOwnDocks(pageShown(workspace, loanKey ?? id));
   const page = loanKey ? undefined : owner;
   const handle = useMemo<DockPanelHandle>(
     () => ({
@@ -174,34 +235,38 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
       },
       // The tab's × path: a close guard the body registered (unsaved text) asks first.
       close: () => {
-        if (ownerId && workspace) workspace.close(ownerId);
-        else closeWhenAllowed(id);
+        closeTabOf(workspace, loanKey ?? id);
       },
     }),
-    [id, position, merged, active, fullscreen, ownerId, workspace],
+    [id, position, merged, active, fullscreen, loanKey, workspace],
   );
-  const session = workspace && sessionAppPair(workspace.layout)?.session;
+  const session = useOwnDocks(workspace && panelHost(workspace.layout));
+  // The right dock at full screen lies over the bottom one, whose page would be drawn over it. The
+  // bottom one covers the conversation alone.
+  const covered = useOwnDocks(fullscreenDock()) === "right" && position === "bottom";
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
-          <CrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
-          </CrashBoundary>
+          <AppCrashBoundary resetKey={id}>
+            <SessionAppDockBody page={page} host={session} active={active} covered={covered} />
+          </AppCrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
           // conversation beside it.
-          <CrashBoundary resetKey={id}>
+          <AppCrashBoundary resetKey={id}>
             {/* The panel's name, which a contributed body's draft placeholder wears as its title. */}
             <DockPanelTitle.Provider value={panelLabel(id)}>
               <Body active={active} />
             </DockPanelTitle.Provider>
-          </CrashBoundary>
+          </AppCrashBoundary>
         ) : (
-          <div className="flex h-full min-h-0 items-center justify-center overflow-y-auto p-4">
-            <EmptyState title={S.dock.panelUnavailable} />
-          </div>
+          <Empty className="h-full min-h-0 overflow-y-auto">
+            <EmptyHeader>
+              <EmptyTitle>{S.dock.panelUnavailable}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         )}
       </ScopedPanelSession>
     </DockPanelProvider>
@@ -214,8 +279,8 @@ export function ChatDockArea(props: Omit<ComponentProps<typeof DockPanelArea>, "
 
 export interface DockPanelProps {
   view: DockView;
-  /** Attention dots per panel id (the agents tab's pending-approval amber dot). */
-  panelBadges?: Partial<Record<PanelId, boolean>>;
+  /** What waits for the person in a panel: its tab wears the mark, and a press on it goes there. */
+  panelBadges?: Partial<Record<PanelId, { count: number; onShow: () => void }>> | undefined;
   /** False only while the dock collapses on its way out (use-dock-mount keeps it mounted). */
   open?: boolean;
   /** Whether mounting plays the expand transition (false for instant changes — scope switches, moves). */
@@ -233,20 +298,19 @@ export function DockPanel({
   useKeymap();
   // The panels offered here, in registry order: what the "+" menu and the start page list, and
   // what re-renders the strip when a definition arrives for a tab it already shows.
-  const offered = useDockPanels();
+  const offered = useOwnDocks(useDockPanels());
   const { position, merged, tabs, activeKey } = view;
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
-  const nativeSlots = useNativePanelSlots();
+  const hasSlot = useNativePanelSlots();
   const cover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
-  const [addOpen, setAddOpen] = useState(false);
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
-  const fullscreen = open && fullscreenDock() === position;
+  const fullscreen = useOwnDocks(open && fullscreenDock() === position);
 
   // ---------------------------------------------------------------------------- selection
 
@@ -255,20 +319,25 @@ export function DockPanel({
   // really unmounts a body. Closing the terminal panel's tab leaves its shells running — its
   // own strip's × is what ends one.
   const workspace = usePageWorkspace();
-  const pageOf = (key: string) => workspace?.layout.pages.find((p) => p.id === dockPageId(key));
+  const shown = useOwnDocks(
+    new Map(tabs.map((tab) => [tabKey(tab), pageShown(workspace, tabKey(tab))])),
+  );
+  const kept = useOwnDocks(new Map(tabs.map((tab) => [tabKey(tab), keptDockPage(tabKey(tab))])));
+  const pageOf = (key: string) => shown.get(key);
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
     projectId,
     tabs.some((tab) => pageOf(tab.panel)?.id.startsWith("app:") === true),
   );
-  const closeTab = (tab: DockTab) => {
-    const page = pageOf(tabKey(tab));
-    if (page && workspace) workspace.close(page.id);
-    else closeWhenAllowed(tabKey(tab));
+  const closeTab = (tab: DockTab) => closeTabOf(workspace, tabKey(tab));
+  /** What waits in a tab's panel. A panel opened beside the conversation sits under its page's key. */
+  const badgeOf = (key: string) => {
+    const page = pageOf(key);
+    return panelBadges?.[(page && sessionWorkbenchKindAt(page.path)) ?? key];
   };
   const selectTab = (key: string) => {
     const page = pageOf(key);
-    const session = workspace && sessionAppPair(workspace.layout)?.session;
+    const session = workspace && panelHost(workspace.layout);
     if (page && session && workspace)
       workspace.openBesideSession(
         pageSessionId(session),
@@ -284,158 +353,136 @@ export function DockPanel({
   // tab in view and scrolls sideways under the wheel).
   const stripRef = useRef<HTMLDivElement | null>(null);
 
-  // ------------------------------------------------------------------ header drag: move dock
-  const [headerDrag, setHeaderDrag] = useState<{
-    active: boolean;
-    candidate: DockPosition | null;
-  }>({ active: false, candidate: null });
-  const clearHeaderDrag = () => setHeaderDrag({ active: false, candidate: null });
-
-  const headerDragProps = usePointerDrag<object>({
-    begin: (event) =>
-      // The merged view spans both docks, so "move the dock" has no target of its own; a
-      // fullscreen surface is not moved either — it has grown past its edge, and the move
-      // controls are put away with it.
-      merged ||
-      fullscreen ||
-      (event.target as HTMLElement).closest("button, [data-testid='dock-tab']")
-        ? null
-        : {},
-    onMove: (event) =>
-      setHeaderDrag({
-        active: true,
-        candidate: dockDropCandidate(event.clientX, event.clientY, dockHost()),
-      }),
-    onEnd: (_payload, dragged) => {
-      const candidate = headerDrag.candidate;
-      clearHeaderDrag();
-      if (dragged && candidate && candidate !== position) moveDock(position, candidate);
+  // ------------------------------------------------------------- drag: a tab, or the whole dock
+  /** Out of the strip a drag has one place to go to, the other edge: where, and if it is over it. */
+  const [landing, setLanding] = useState<{ box: DockLanding; over: boolean } | null>(null);
+  const landingRef = useRef(landing);
+  const changeLanding = (next: typeof landing) => {
+    landingRef.current = next;
+    setLanding(next);
+  };
+  const dockDrag = useDrag<string | null>({
+    // The merged view spans both docks: it has no other edge, and a reorder there would move tabs
+    // between docks unseen. A press in the add menu comes through React's tree, not the page's.
+    sourceAt: (target) => {
+      const header = target.closest<HTMLElement>("[data-testid='dock-header']");
+      if (merged || !header || !rootRef.current?.contains(header)) return null;
+      const tab = target.closest<HTMLElement>("[data-slot='dock-tab']");
+      const key = tab?.querySelector<HTMLElement>("[data-tab-id]")?.dataset.tabId;
+      if (tab && key)
+        return target.closest("[data-slot='dock-tab-close'], [data-audio]")
+          ? null
+          : { element: tab, item: key };
+      // By its header the whole dock goes; a fullscreen one has grown past its edge.
+      const strip = stripRef.current;
+      if (fullscreen || tabs.length === 0 || !strip || target.closest("button")) return null;
+      return { element: strip, item: null };
     },
-    onCancel: clearHeaderDrag,
-  });
-
-  // --------------------------------------------------- tab drag: reorder or move to the other edge
-  const [tabDrag, setTabDrag] = useState<{ active: boolean; candidate: DockPosition | null }>({
-    active: false,
-    candidate: null,
-  });
-  const clearTabDrag = () => setTabDrag({ active: false, candidate: null });
-
-  const stripDragProps = usePointerDrag<{ id: string }>({
-    threshold: 6,
-    begin: (event) => {
-      // Merged strips span both docks: a cross-dock reorder would silently move tabs
-      // between docks, so the merged view keeps taps only (the buttons' own clicks).
-      if (merged) return null;
-      const target = event.target as HTMLElement;
-      if (target.closest("[data-testid='dock-tab-close'], [data-audio]")) return null;
-      const id = target.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
-      return id ? { id } : null;
-    },
-    onMove: (event, { id }) => {
-      // The gesture is tracked on the window, so the strip comes from its ref rather than
-      // from the event's target — which is wherever the pointer has travelled to.
-      const stripEl = stripRef.current;
-      if (!stripEl) return;
-      // Out of the strip (with a little slack): the gesture becomes "move to the other
-      // edge" — the same overlay as moving a dock, with the preview showing the landing.
-      // Not while fullscreen, where the move controls are put away: the drag stays a reorder.
-      const strip = stripEl.getBoundingClientRect();
-      if (!fullscreen && (event.clientY < strip.top - 20 || event.clientY > strip.bottom + 20)) {
-        setTabDrag({
-          active: true,
-          candidate: dockDropCandidate(event.clientX, event.clientY, dockHost()),
-        });
+    onMove: ({ x, y, item: key }) => {
+      const strip = stripRef.current;
+      const host = dockHost();
+      if (!strip || !host) return;
+      const { top, bottom } = strip.getBoundingClientRect();
+      // Out of the strip, with a little slack: the place at the right lies over a bottom dock's own
+      // header, and a press that slips there moves nothing. Not while fullscreen: a reorder only.
+      if (!fullscreen && (y < top - 20 || y > bottom + 20)) {
+        const now = landingRef.current;
+        // Measured once: nothing moves until it is let go.
+        const box = now?.box ?? dockLanding(host, other, key === null || tabs.length === 1);
+        const over = overLanding(box, x, y);
+        if (over !== now?.over) changeLanding({ box, over });
         return;
       }
-      setTabDrag({ active: false, candidate: null });
+      if (landingRef.current) changeLanding(null);
+      if (key === null) return;
 
       // Within the strip: live reorder against the other tabs' midpoints.
-      const tabEls = [...stripEl.querySelectorAll<HTMLElement>("[data-tab-id]")];
+      const tabEls = [...strip.querySelectorAll<HTMLElement>("[data-tab-id]")];
       const currentIds = tabEls.map((el) => el.dataset.tabId as string);
-      const others = tabEls.filter((el) => el.dataset.tabId !== id);
+      const others = tabEls.filter((el) => el.dataset.tabId !== key);
       let insertAt = others.length;
       for (let i = 0; i < others.length; i += 1) {
         const rect = others[i]!.getBoundingClientRect();
-        if (event.clientX < rect.left + rect.width / 2) {
+        if (x < rect.left + rect.width / 2) {
           insertAt = i;
           break;
         }
       }
       const nextIds = others.map((el) => el.dataset.tabId as string);
-      nextIds.splice(insertAt, 0, id);
+      nextIds.splice(insertAt, 0, key);
       if (nextIds.some((nextId, index) => nextId !== currentIds[index]))
         reorderDock(position, nextIds);
     },
-    onEnd: ({ id }, dragged) => {
-      const { active, candidate } = tabDrag;
-      clearTabDrag();
-      // A tap resolves to select here: pointer capture retargets the browser click to the
-      // strip, so the tab's own click handler never fires from a mouse press.
-      if (!dragged) {
-        selectTab(id);
-        return;
-      }
-      if (!active || !candidate || candidate === tabHome(id)) return;
-      moveTab(id, candidate);
+    onDrop: ({ item: key }) => {
+      if (!landingRef.current?.over) return;
+      const host = dockHost();
+      const shownKey = key ?? activeKey;
+      if (key === null) moveDock(position, other);
+      else moveTab(key, other);
+      // The picture goes to the tab where it now stands.
+      return () =>
+        shownKey === null
+          ? null
+          : host
+              ?.querySelector(`[data-position='${other}'] [data-tab-id="${CSS.escape(shownKey)}"]`)
+              ?.closest<HTMLElement>("[data-slot='dock-tab']");
     },
-    onCancel: clearTabDrag,
+    onEnd: () => changeLanding(null),
   });
 
   // ------------------------------------------------------------------------ boundary resize
-  const [resizing, setResizing] = useState(false);
   const preferredWidth = usePanelWidthValue();
-  const hostWidth = useDockAreaWidth();
-  const sideWidth = hostWidth === null ? preferredWidth : dockWidthFor(preferredWidth, hostWidth);
+  const sideWidth = useDockAreaWidth(rightDockWidth(preferredWidth));
   const coveredElement = () =>
     rootRef.current?.closest<HTMLElement>(
       horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
     ) ?? null;
 
-  const [column, setColumn] = useState({ host: 0, area: 0 });
+  const [column, setColumn] = useState({ host: 0, area: 0, find: 0 });
+  /** The toolbar's height without a find bar. */
+  const toolbarRest = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!horizontal) return;
     const host = rootRef.current?.closest<HTMLElement>("[data-dock-host]");
     const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
     if (!host || !area) return;
     const measure = () => {
-      const next = { host: host.clientHeight, area: area.clientHeight };
-      setColumn((last) => (next.host === last.host && next.area === last.area ? last : next));
+      // In parts of a pixel: rounded, a find bar's line would move the dock's edge by one.
+      const whole = host.getBoundingClientRect().height;
+      const below = area.getBoundingClientRect().height;
+      const toolbar = whole - below;
+      if (host.querySelector("[data-session-toolbar][data-find-open]") === null)
+        toolbarRest.current = toolbar;
+      const find = Math.max(0, toolbar - (toolbarRest.current ?? toolbar));
+      const next = { host: whole, area: below, find };
+      setColumn((last) =>
+        next.host === last.host && next.area === last.area && next.find === last.find ? last : next,
+      );
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    // In the frame that measured: a plain update would lay the inside out one frame after the box.
+    const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(host);
     observer.observe(area);
     return () => observer.disconnect();
   }, [horizontal]);
 
-  const coarsePointer = useCoarsePointer();
-  const resizeTo = (event: PointerEvent): void => {
-    const pane = rootRef.current?.getBoundingClientRect();
-    if (!pane || fullscreen) return;
-    setResizing(true);
-    if (horizontal) {
-      if (column.host === 0) return;
-      const max = bottomDockMaxHeight({
-        ...column,
-        composer: composerHeight(),
-        touch: coarsePointer,
-      });
-      setBottomRatio(Math.min(pane.bottom - event.clientY, max) / column.host);
-    } else {
-      const asked = pane.right - event.clientX;
-      setPanelWidth(hostWidth === null ? asked : dockWidthFor(asked, hostWidth));
-    }
-  };
-  const resizeEnd = (committed: boolean): void => {
-    setResizing(false);
-    if (committed && !horizontal) persistPanelWidth();
+  // While the edge is dragged the kit's handle draws the dock itself, within the bounds it is given
+  // (DockEdge), and nothing here renders. The store takes the size once, when the gesture ends:
+  // the bottom dock as its share of the column, the right one as the shared side-panel width.
+  const resizeEnd = (size: number): void => {
+    if (!horizontal) {
+      setPanelWidth(size);
+      persistPanelWidth();
+    } else if (column.host > 0) setBottomRatio(size / column.host);
   };
 
   const composer = useComposerHeight();
+  const coarsePointer = useCoarsePointer();
   const bottomSpace = { ...column, composer, touch: coarsePointer };
   const bottomMax = bottomDockMaxHeight(bottomSpace);
   const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
+  const bottomBox = bottomDockHeightCss(bottomRatio(), bottomSpace);
 
   const onResizerDoubleClick = useCallback(() => {
     if (horizontal) resetBottomRatio();
@@ -468,65 +515,52 @@ export function DockPanel({
           key: definition.id,
           label: definition.label(),
           name: definition.label(),
-          glyph: definition.glyph,
+          icon: definition.icon,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
-          choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
+          choose: () => openNativePanel(definition.id, position),
         }));
 
+  // Every bar action in a dock is the kit's ghost icon-sm (DockClose's default) with its 16px glyph.
+  const headerButtonSize = "icon-sm";
   const addMenu = (
-    <Dropdown
-      open={addOpen}
-      setOpen={setAddOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-56"
-      button={
-        <DockHeaderButton
-          label={S.dock.addTab}
-          coarse={coarsePointer}
-          data-testid="dock-add"
-          onClick={() => setAddOpen(!addOpen)}
-        >
-          <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
-        </DockHeaderButton>
-      }
-    >
-      <Menu>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <ListIconButton label={S.dock.addTab} size={headerButtonSize} data-testid="dock-add">
+            <PlusIcon />
+          </ListIconButton>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-56">
         {actions.map((entry) => (
-          <MenuItem
+          <DropdownMenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
-            glyph={<GlyphIcon d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
-            label={entry.label}
-            onSelect={() => {
-              setAddOpen(false);
-              entry.choose();
-            }}
-          />
+            onClick={entry.choose}
+          >
+            <ToolIcon id={entry.key} icon={entry.icon} />
+            {entry.label}
+            {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
+          </DropdownMenuItem>
         ))}
-      </Menu>
-    </Dropdown>
+        {tabs.length > 0 && !merged && !fullscreen && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="dock-move" onClick={() => moveDock(position, other)}>
+              {horizontal ? <PanelRightIcon /> : <PanelBottomIcon />}
+              {horizontal ? S.dock.moveAllToRight : S.dock.moveAllToBottom}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
   // ------------------------------------------------------------------------------- render
 
-  // First paint happens at size 0; `entered` flips a frame later so the expand really
-  // transitions — a node that MOUNTS at its target size has no transition to run. Double
-  // rAF: the first can land in the same frame as the initial paint, and a 0→size set
-  // within one frame is not a transition either. An instant mount (scope switch, a moved
-  // tab's target dock) starts entered instead and paints at full size straight away.
-  const [entered, setEntered] = useState(!animateEntrance);
-  useEffect(() => {
-    if (entered) return;
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setEntered(true));
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Entrance expansion runs via CSS `@starting-style` on `DockFrame` (starting from 0 on initial
+  // mount when `animateEntrance` is true), avoiding a synchronous `getBoundingClientRect()`
+  // forced layout and a double React render on dock open.
 
   // Suppress motion for an instant scope change or cross-dock move, including the first
   // host measurement when the destination mounts. Restore motion after the new size paints.
@@ -536,14 +570,33 @@ export function DockPanel({
     lastOpen.current = open;
     if (!animateEntrance) setSnap(true);
   }
-  // A ceiling that comes down past the bottom dock (the composer grew a line, the window got
-  // shorter) is room the composer needs now: the dock gives it up in the same commit rather than
-  // through the layout motion, under which the composer would sit beneath the dock's edge until
-  // the motion ended. A dock growing back, or resized on purpose, still moves.
-  const [lastBottom, setLastBottom] = useState({ max: bottomMax, height: bottomHeight });
-  if (horizontal && (lastBottom.max !== bottomMax || lastBottom.height !== bottomHeight)) {
-    setLastBottom({ max: bottomMax, height: bottomHeight });
-    if (bottomMax < lastBottom.max && bottomHeight < lastBottom.height) setSnap(true);
+  // A ceiling that comes down past the bottom dock because the composer grew a line is room the
+  // composer needs now: the dock gives it up in the same commit rather than through the layout
+  // motion, under which the composer would sit beneath the dock's edge until the motion ended. A
+  // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
+  // the box's text as it is: the dock follows by layout, and an opening under way goes on. Where the
+  // window changes the composer too (its limit, or how its words wrap), the dock follows that at
+  // once as well. A toolbar that takes a line or gives it back (the find bar's) changes the text and
+  // not the height, so the dock, and the composer over it, stand still.
+  const toolbar = column.host === 0 ? null : column.host - column.area;
+  const [lastBottom, setLastBottom] = useState({
+    toolbar,
+    max: bottomMax,
+    height: bottomHeight,
+    box: bottomBox,
+    composer,
+  });
+  if (
+    horizontal &&
+    (lastBottom.max !== bottomMax ||
+      lastBottom.height !== bottomHeight ||
+      lastBottom.box !== bottomBox)
+  ) {
+    setLastBottom({ toolbar, max: bottomMax, height: bottomHeight, box: bottomBox, composer });
+    const toolbarMoved = lastBottom.toolbar !== null && toolbar !== lastBottom.toolbar;
+    const composerGave = composer !== lastBottom.composer && composerChangedByRoom();
+    const gaveWay = bottomMax < lastBottom.max && bottomHeight < lastBottom.height;
+    if (bottomBox !== lastBottom.box && (toolbarMoved || composerGave || gaveWay)) setSnap(true);
   }
   useEffect(() => {
     if (!snap) return;
@@ -557,13 +610,10 @@ export function DockPanel({
     };
   }, [snap]);
 
-  const overlayActive = headerDrag.active || tabDrag.active;
-  const overlayCandidate = headerDrag.active ? headerDrag.candidate : tabDrag.candidate;
-
-  // The strip's items: panel tabs by their panel's name and mark (the registry's, or the id and
-  // the puzzle piece while no definition is registered). A docked app's tab wears its speaker
+  // The strip's items: panel tabs by their panel's name and icon (DockTabIcon; the id and the
+  // default app icon while no definition is registered). A docked app's tab wears its speaker
   // while the app sounds or is muted, as its sidebar row does (lib/app-audio.ts).
-  const stripTabs: DockTabItem[] = tabs.map((tab) => {
+  const stripTabs = tabs.map((tab) => {
     const page = pageOf(tab.panel);
     const panel = (page && sessionWorkbenchKindAt(page.path)) ?? tab.panel;
     const appKey = page?.id.startsWith("app:") ? page.id.slice(4) : null;
@@ -571,9 +621,14 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      glyph: panelGlyph(panel, ICON_SIZE.inlineGlyph),
-      badge: panelBadges?.[tab.panel] === true,
-      closeLabel: S.dock.closeTab,
+      icon: {
+        tool: panel,
+        glyph: panelIcon(panel),
+        appKey,
+        page: page?.kind,
+        kept: kept.get(tabKey(tab))?.icon,
+      },
+      badge: badgeOf(tabKey(tab)),
       ...(appKey !== null &&
         audio !== null &&
         projectId !== null && {
@@ -585,34 +640,123 @@ export function DockPanel({
         }),
     };
   });
+  // A tab that joins the strip fades in where it lands, and so does its body when it mounts
+  // shown into a pane already on screen (the kit's cross-fade covers only a switch between
+  // mounted panels; the first tab's body comes with the pane, which fades in whole — below). Its
+  // neighbours make room at once. Nothing fades in a dock that is away.
+  const shownKeys = useRef<ReadonlySet<string> | null>(null);
+  useLayoutEffect(() => {
+    const keys = new Set(stripTabs.map((tab) => tab.key));
+    const before = shownKeys.current;
+    shownKeys.current = keys;
+    if (before === null || !open) return;
+    for (const key of keys) {
+      if (before.has(key)) continue;
+      const tab = stripRef.current
+        ?.querySelector(`[data-tab-id="${CSS.escape(key)}"]`)
+        ?.closest<HTMLElement>("[data-slot='dock-tab']");
+      if (tab) fade(tab);
+      if (before.size === 0) continue;
+      const body = rootRef.current?.querySelector<HTMLElement>(
+        `[data-dock-panel="${CSS.escape(key)}"]:not([hidden])`,
+      );
+      if (body) fade(body);
+    }
+  });
   const closeByKey = (key: string): void => {
     const tab = tabs.find((t) => tabKey(t) === key);
     if (tab) closeTab(tab);
   };
+  /** What a right-click on a tab offers: the header's own moves on that tab, and closing. */
+  const tabMenu = (key: string): RowActionItem[] =>
+    dockTabMenu({
+      fullscreen,
+      onFullscreen: () => {
+        if (!fullscreen) selectTab(key);
+        toggleFullscreen();
+      },
+      ...(!merged && !fullscreen ? { moveTo: other, onMove: () => moveTab(key, other) } : {}),
+      onClose: () => closeByKey(key),
+      ...(tabs.length > 1
+        ? {
+            onCloseOthers: () => {
+              for (const tab of tabs) if (tabKey(tab) !== key) closeTab(tab);
+            },
+          }
+        : {}),
+    });
 
-  // An open dock with no tabs shows its start page: the "+" menu's choices as launch tiles, in
-  // its order (the terminal only with a Session to own its shells, the built-in browser only
-  // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph,
-  // bare and in one ink, Session tools included: only the App Center draws an app on its coloured
-  // tile. A tile whose panel names a command says that command's keys in its hint.
-  const startChoices: DockPickerChoice[] = actions.map((action) => ({
+  // An open dock with no tabs shows its start page: the "+" menu's choices as destination cards,
+  // in its order (the terminal only with a Session to own its shells, the built-in browser only
+  // where it can be shown: the desktop app's own window). Each wears its tool's full-colour icon,
+  // as the App Center draws it (dock-start-page.tsx). A card whose panel names a command says
+  // that command's keys in its hint.
+  const startChoices: DockStartChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => <LaunchGlyph d={action.glyph} size={size} />,
+    icon: action.icon,
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));
 
   // The start page that takes the place of the last tab, in a dock already on screen, is content
-  // swapped into a settled surface: it fades in, and it takes the focus the closed tab's × had,
-  // never focus that is somewhere else (the composer).
+  // swapped into a settled surface: it fades in (the frame's `swapKey`), and it takes the focus
+  // the closed tab's × had, never focus that is somewhere else (the composer).
+  //
+  // The other way, a pick on the start page fades through: the page and its header label stay
+  // where they were, lifted out of the flow and out of reach, and are gone within a few frames
+  // while the tabs and the pane fade in there from the same frame.
   const startRef = useRef<HTMLDivElement | null>(null);
+  const startLabelRef = useRef<HTMLSpanElement | null>(null);
   const [hadTabs, setHadTabs] = useState(tabs.length > 0);
   const [swappedIn, setSwappedIn] = useState(false);
+  const [startEntries, setStartEntries] = useState(0);
+  const [tabEntries, setTabEntries] = useState(0);
+  const [startLeaving, setStartLeaving] = useState<CSSProperties | null>(null);
   if (hadTabs !== tabs.length > 0) {
     setHadTabs(tabs.length > 0);
     setSwappedIn(tabs.length === 0 && open);
+    if (tabs.length === 0) {
+      setStartLeaving(null);
+      if (open) setStartEntries((n) => n + 1);
+    } else {
+      if (open) setTabEntries((n) => n + 1);
+      // Read while the page still sits in the flow: this render comes before the commit that
+      // shows the tabs.
+      const page = startRef.current;
+      setStartLeaving(
+        open && page !== null
+          ? { top: page.offsetTop, height: page.offsetHeight, width: page.offsetWidth }
+          : null,
+      );
+    }
   }
+  const coveredPaneRef = useRef<HTMLDivElement | null>(null);
+  const leaving = startLeaving !== null;
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    if (coveredPaneRef.current) fade(coveredPaneRef.current);
+    const outs = [startRef.current, startLabelRef.current]
+      .map((el) => (el ? fade(el, true, true) : undefined))
+      .filter((animation): animation is Animation => animation !== undefined);
+    let done = false;
+    void Promise.all(outs.map((animation) => animation.finished)).then(
+      () => {
+        // Gone in the frame its fade ends, not a render later.
+        if (!done) flushSync(() => setStartLeaving(null));
+      },
+      () => {},
+    );
+    return () => {
+      done = true;
+      for (const animation of outs) animation.cancel();
+    };
+  }, [leaving]);
+
+  // The bar's actions change with fullscreen (the toggle's corners turn round) and with a first tab
+  // (the fullscreen button comes): they fade their new set in. A last tab's going is the whole surface's swap, which the frame fades.
+  const actionsRef = useRef<HTMLDivElement | null>(null);
+  useSwapFade(actionsRef, `${fullscreen}:${tabEntries}`);
   useEffect(() => {
     if (!swappedIn) return;
     const focused = document.activeElement;
@@ -621,131 +765,284 @@ export function DockPanel({
     startRef.current?.querySelector<HTMLElement>("[data-launch-key]")?.focus();
   }, [swappedIn]);
 
-  const bodies =
-    tabs.length === 0 ? (
-      <DockPicker
-        ref={startRef}
-        choices={startChoices}
-        horizontal={horizontal}
-        label={S.dock.startPage}
-        reveal={swappedIn}
-      />
-    ) : (
-      <CoveredPane cover={cover} className="min-h-0 flex-1">
-        {tabs.map((tab) => {
-          const key = tabKey(tab);
-          const native = borrowedDockPanel(key) ?? key;
-          const active = key === activeKey;
-          return (
-            <div key={key} className={active ? "flex h-full min-h-0 flex-col" : "hidden"}>
-              {/* A hidden dock's shown tab is no more on screen than a covered one: the
+  // A tab brought back by a reload holds its page once it has been in front, and from then on.
+  const seen = useRef(new Set<string>()).current;
+  if (open && activeKey !== null) seen.add(activeKey);
+
+  const bodies = (
+    <>
+      {(tabs.length === 0 || leaving) && (
+        <DockStartPage
+          key="start"
+          ref={startRef}
+          choices={startChoices}
+          horizontal={horizontal}
+          label={S.dock.startPage}
+          leaving={leaving}
+          style={startLeaving ?? undefined}
+        />
+      )}
+      {tabs.length > 0 && (
+        <CoveredPane
+          key="tabs"
+          ref={coveredPaneRef}
+          cover={cover}
+          coverClassName="px-(--dock-gutter)"
+          className="min-h-0 flex-1"
+        >
+          {tabs.map((tab) => {
+            const key = tabKey(tab);
+            const native = borrowedDockPanel(key) ?? key;
+            const active = key === activeKey;
+            return (
+              // The kit's panel hides an inactive tab itself (`data-hidden`) once its cross-fade
+              // ends: a `hidden` class here would cut the leaving body before it faded.
+              <DockContent
+                key={key}
+                value={key}
+                data-dock-panel={key}
+                className="flex h-full min-h-0 flex-col overflow-hidden"
+              >
+                {/* A hidden dock's shown tab is no more on screen than a covered one: the
                   bodies gate their polling and their reload-on-return on this, and a
                   collapsed dock should cost nothing while it is away. */}
-              {nativeSlots && !native.startsWith(":") ? (
-                <NativePanelSlot id={native} />
-              ) : (
-                <PanelBody
-                  id={tab.panel}
-                  position={position}
-                  merged={merged}
-                  active={active && open}
-                  fullscreen={fullscreen}
-                />
-              )}
-            </div>
-          );
-        })}
-      </CoveredPane>
-    );
+                {hasSlot(native) ? (
+                  <NativePanelSlot id={native} />
+                ) : kept.get(key) && !seen.has(key) ? null : (
+                  <PanelBody
+                    id={tab.panel}
+                    position={position}
+                    merged={merged}
+                    active={active && open}
+                    fullscreen={fullscreen}
+                  />
+                )}
+              </DockContent>
+            );
+          })}
+        </CoveredPane>
+      )}
+    </>
+  );
 
   const handle = (
-    <ResizeHandle
-      data-testid="dock-resizer"
-      axis={horizontal ? "y" : "x"}
-      edge={horizontal ? "start" : undefined}
-      label={S.dock.resize}
-      onResize={resizeTo}
-      onResizeEnd={resizeEnd}
-      onReset={onResizerDoubleClick}
+    <DockEdge
+      bottom={horizontal ? [bottomDockMinHeight(bottomSpace), bottomMax] : null}
+      onValueCommitted={resizeEnd}
+      onDoubleClick={onResizerDoubleClick}
     />
   );
 
   const settledSize = horizontal ? bottomHeight : sideWidth;
+  const boxSize = horizontal ? bottomBox : dockWidthCss(preferredWidth);
+
+  const strip = (
+    <DockTabList
+      ref={stripRef}
+      data-testid="dock-tab-strip"
+      onWheel={(event) => {
+        const el = event.currentTarget;
+        if (el.scrollWidth > el.clientWidth && event.deltaX === 0) el.scrollLeft += event.deltaY;
+      }}
+    >
+      {stripTabs.map((tab) => (
+        <RowContextMenu key={tab.key} getItems={() => tabMenu(tab.key)}>
+          <ContextMenuTrigger
+            render={
+              <KitDockTab
+                value={tab.key}
+                data-slot="dock-tab-trigger"
+                data-testid="dock-tab"
+                data-tab-id={tab.key}
+                onClose={() => closeByKey(tab.key)}
+                closeLabel={`${S.dock.closeTab}: ${tab.label}`}
+                action={tab.audio && <TabSpeaker {...tab.audio} />}
+                {...(tab.badge
+                  ? {
+                      onClick: tab.badge.onShow,
+                      "aria-description": sessionWorkLabel({
+                        kind: "approvals",
+                        count: tab.badge.count,
+                      }),
+                    }
+                  : {})}
+                className={cn(TAB_MENU_MARK, coarsePointer && "h-8")}
+              />
+            }
+          >
+            {/* The mark of what waits stands over the icon's place, which the icon keeps: no tab
+                moves as it comes and goes. The icon is a hair wider than its place. */}
+            <span
+              aria-hidden
+              className="relative flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <span className={cn("flex shrink-0", tab.badge && "invisible")}>
+                <DockTabIcon {...tab.icon} />
+              </span>
+              {tab.badge && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        data-slot="waiting"
+                        className="absolute inset-0 flex items-center justify-center"
+                      />
+                    }
+                  >
+                    <WorkMark kind="approvals" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {sessionWorkLabel({ kind: "approvals", count: tab.badge.count })}
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            </span>
+            <span className="min-w-0 truncate">{tab.label}</span>
+          </ContextMenuTrigger>
+        </RowContextMenu>
+      ))}
+    </DockTabList>
+  );
 
   return (
     <DockFrame
       position={horizontal ? "bottom" : "right"}
       open={open}
-      // Collapsed to 0 while closing or entering.
-      size={open && entered ? settledSize : 0}
+      size={boxSize}
       contentSize={settledSize}
-      animate={!resizing && !snap}
+      keptBack={!horizontal && isDockKeptBack()}
+      animate={!snap}
+      animateEntrance={animateEntrance}
+      value={tabs.length > 0 ? activeKey : null}
+      onHide={hide}
+      onValueChange={(key) => {
+        // A tab that waits for the person opens what waits instead (its own press).
+        if (key !== activeKey && !badgeOf(key)) selectTab(key);
+      }}
       rootRef={rootRef}
-      headerProps={headerDragProps}
-      movable={!merged && !fullscreen}
       fullscreen={fullscreen}
       fullscreenHost={coveredElement}
       onFullscreenPhase={onFullscreenPhase}
-      tabs={
-        // Drag sideways to reorder, drag out to move onto the other edge.
-        <DockTabs
-          tabs={stripTabs}
-          active={activeKey}
-          onSelect={selectTab}
-          onClose={closeByKey}
-          coarse={coarsePointer}
-          stripRef={stripRef}
-          {...stripDragProps}
-        />
-      }
-      actions={
-        <>
-          {addMenu}
-          {!merged && !fullscreen && tabs.length > 0 && (
-            <DockHeaderButton
-              label={position === "right" ? S.dock.moveToBottom : S.dock.moveToRight}
-              coarse={coarsePointer}
-              data-testid="dock-move"
-              onClick={() => moveDock(position, other)}
+      swapKey={startEntries}
+      header={
+        <DockHeader
+          data-testid="dock-header"
+          {...dockDrag.props}
+          className={cn("relative", !merged && !fullscreen && "cursor-grab active:cursor-grabbing")}
+        >
+          {(tabs.length === 0 || leaving) && (
+            <span
+              ref={startLabelRef}
+              aria-hidden={leaving || undefined}
+              className={cn(
+                "min-w-0 flex-1 truncate px-1.5 text-xs font-medium text-muted-foreground",
+                // Leaving: over the strip's start, out of the flow, while it fades.
+                leaving &&
+                  "pointer-events-none absolute inset-y-0 start-1.5 flex items-center in-data-[side=right]:start-2",
+              )}
             >
-              <GlyphIcon
-                d={position === "right" ? ICONS.panelBottom : ICONS.panelRight}
-                size={ICON_SIZE.rowLead}
-              />
-            </DockHeaderButton>
+              {S.dock.startPage}
+            </span>
           )}
-          {/* Not on an empty dock's start page: with no tab there is nothing to show full screen.
-              While fullscreen it stays where it was, as the one way back — on the start page its
-              last tab left too. */}
-          {(tabs.length > 0 || fullscreen) && (
-            <DockHeaderButton
-              label={fullscreen ? S.dock.exitFullscreen : S.dock.fullscreen}
-              coarse={coarsePointer}
-              data-testid="dock-fullscreen"
-              onClick={toggleFullscreen}
-            >
-              <GlyphIcon
-                d={fullscreen ? ICONS.cornersIn : ICONS.cornersOut}
-                size={ICON_SIZE.rowLead}
-              />
-            </DockHeaderButton>
-          )}
-          <DockHeaderButton
-            label={S.dock.hideDock}
-            coarse={coarsePointer}
-            data-testid="dock-close"
-            onClick={hide}
-          >
-            <CloseIcon size={12} />
-          </DockHeaderButton>
-        </>
+          {strip}
+          <DockActions ref={actionsRef}>
+            {addMenu}
+            {/* Not on an empty dock's start page: with no tab there is nothing to show full
+                screen. While fullscreen it stays where it was, as the one way back — on the start
+                page its last tab left too. */}
+            {(tabs.length > 0 || fullscreen) && (
+              <ListIconButton
+                label={fullscreen ? S.dock.exitFullscreen : S.dock.fullscreen}
+                size={headerButtonSize}
+                data-testid="dock-fullscreen"
+                aria-pressed={fullscreen}
+                onClick={toggleFullscreen}
+              >
+                {fullscreen ? <Minimize2Icon /> : <Maximize2Icon />}
+              </ListIconButton>
+            )}
+            {/* Hides the surface (the kit's DockClose, through the frame's onHide): every body
+                stays mounted at zero size. A right dock has its switch right beside this. */}
+            {horizontal && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <DockClose
+                      size={headerButtonSize}
+                      aria-label={S.dock.hideDock}
+                      data-testid="dock-close"
+                    />
+                  }
+                />
+                <TooltipContent>{S.dock.hideDock}</TooltipContent>
+              </Tooltip>
+            )}
+          </DockActions>
+        </DockHeader>
       }
       handle={handle}
       overlays={
-        overlayActive && <DockDragOverlay candidate={overlayCandidate} element={dockHost()} />
+        landing &&
+        createPortal(
+          <DockDropTarget
+            data-testid="dock-landing"
+            data-pos={other}
+            box={landing.box}
+            over={landing.over}
+          >
+            {other === "right" ? S.dock.moveToRight : S.dock.moveToBottom}
+          </DockDropTarget>,
+          document.body,
+        )
       }
     >
       {bodies}
     </DockFrame>
+  );
+}
+
+/**
+ * The dock's edge to drag, within what the dock may take: its own component, as a right dock's
+ * bound follows the area's width while the sidebar is dragged.
+ */
+function DockEdge({
+  bottom,
+  ...props
+}: {
+  /** The least and the tallest a bottom dock may be; null for a dock at the right. */
+  bottom: [min: number, max: number] | null;
+} & Pick<ComponentProps<typeof DockResizeHandle>, "onValueCommitted" | "onDoubleClick">) {
+  const rightMax = useDockAreaWidth((width) =>
+    rightDockWidth(maxWidthFor(window.innerWidth))(width),
+  );
+  return (
+    <DockResizeHandle
+      data-testid="dock-resizer"
+      aria-label={S.dock.resize}
+      min={bottom?.[0] ?? panelMinWidth()}
+      max={bottom?.[1] ?? rightMax}
+      {...props}
+    />
+  );
+}
+
+/**
+ * A docked app's speaker, just before the tab's ×, as a browser tab wears it: a speaker while the
+ * app sounds, a crossed one while it is muted. A click mutes or unmutes and selects nothing. For
+ * the pointer only: the sidebar's row offers the same toggle as a button.
+ */
+function TabSpeaker({
+  state,
+  label,
+  onToggle,
+}: {
+  state: "playing" | "muted";
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <DockTabAction label={label} data-audio={state} onClick={onToggle}>
+      {state === "muted" ? <VolumeXIcon /> : <Volume2Icon />}
+    </DockTabAction>
   );
 }

@@ -33,7 +33,7 @@ them when the task reaches them:
 | `reference/release.md` | Preparing a release: the branch order, what changes, the announcement, the blog post and its screenshots |
 | `reference/testing.md` | **Writing or changing any test**: scenarios first, behaviour only, one fake per boundary, branch coverage, speed, CI time as a cost |
 | `reference/ai-slop.md` | **Every** change a user sees or reads: UI, styles, UI strings, docs, landing, blog, changelog — the rules, the scanner, the catalogue of tells |
-| `penguin-harness-frontend/reference/ui-review.md` | **Every** UI change, after the PR is pushed and before you report: the real-browser review, its checklist and the failures that made it mandatory |
+| `penguin-harness-frontend/reference/ui-review.md` | **Every** UI change, before you report: the real-browser review, its checklist and the failures that made it mandatory |
 
 ## No AI slop — every time something is rendered or written
 
@@ -53,20 +53,18 @@ the running Web App or a live gallery frame), never an imitation UI or a scripte
 ## Repo shape — read before your first edit
 
 Two repositories sit side by side: the implementation repo (`penguin-harness`) and the design repo
-(`penguin-harness-design`). Three paths inside the implementation repo are symlinks into the design
-repo and are gitignored here:
+(`penguin-harness-design`). `design/` is a symlink into the design repo and is gitignored here, so
+specs are reachable as `design/specs/…`. Editing anything under `design/` edits **the design repo's
+files**. Commit them there, on their own branch, in their own PR. A fresh clone has no such link;
+recreate it by hand. A clone with no design repo beside it — the normal state for a remote or
+throwaway environment — has nothing to link to.
 
-- `design/` → the design repo, so specs are reachable as `design/specs/…`
-- `AGENTS.md` → `design/AGENTS.md`
-- `CLAUDE.md` → `AGENTS.md`
+`AGENTS.md` and `CLAUDE.md` at the root are ordinary tracked files: `AGENTS.md` says what to read
+for which task, and `CLAUDE.md` only imports it. They used to be symlinks into the design repo, so
+a checkout may still carry the old links on another branch. Never commit a link in their place.
+The design repo's own rules, when you have them, are in `design/AGENTS.md`.
 
-Editing `AGENTS.md`, `CLAUDE.md` or anything under `specs/` edits **the design repo's files**.
-Commit them there, on their own branch, in their own PR. They can never appear in an
-implementation-repo PR. A fresh clone has none of the three links; recreate them by hand. A clone
-with no design repo beside it — the normal state for a remote or throwaway environment — has
-nothing to link to, so it carries no `AGENTS.md` at all and these skills are its whole contract.
-
-`.claude` is a committed symlink to `.agents` (not one of the three), so Claude Code and every
+`.claude` is a committed symlink to `.agents`, so Claude Code and every
 other agent read the same `.agents/skills/` without a copy; a checkout that does not materialise
 symlinks gets a plain file instead, so `.agents/skills/` remains the only copy to edit.
 
@@ -159,9 +157,9 @@ something they request in so many words, not an optimisation to take on your own
 `reference/verification.md` for how, and for why a difference between two machines is a finding
 rather than something to paper over.
 
-A UI change is not verified until you have reviewed it in a real browser: push the PR, then follow
-`.agents/skills/penguin-harness-frontend/reference/ui-review.md` and put the before and after
-screenshot paths in the PR.
+A UI change is not verified until you have reviewed it in a real browser: follow
+`.agents/skills/penguin-harness-frontend/reference/ui-review.md`, and name the before and after
+screenshots by path when you report, in the PR if there is one.
 
 Once the evidence you chose passes, commit and push to the current branch without asking.
 Force-pushes and reverting someone else's commits still need confirmation.

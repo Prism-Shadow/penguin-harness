@@ -62,14 +62,16 @@ describe("resolution", () => {
       setPlatformForTests(platform);
       setHostForTests("desktop");
       expect(bindingOf("sidebar.toggle")).toEqual(parseChord("Mod+KeyB"));
-      expect(bindingOf("sessions.search")).toEqual(parseChord("Mod+KeyK"));
+      expect(bindingOf("search.open")).toEqual(parseChord("Mod+KeyK"));
+      expect(bindingOf("sessions.search")).toEqual(parseChord("Mod+Alt+KeyS"));
       expect(bindingOf("chat.new")).toEqual(parseChord("Mod+KeyN"));
       expect(bindingOf("dock.toggleRight")).toEqual(parseChord("Mod+Alt+KeyB"));
       expect(bindingOf("dock.toggleBottom")).toEqual(parseChord("Mod+KeyJ"));
       setBinding("sidebar.toggle", parseChord("Mod+Alt+Digit1"));
       setBinding("chat.new", null);
       setHostForTests("browser");
-      expect(bindingOf("sessions.search")).toEqual(parseChord("Mod+Alt+KeyS"));
+      expect(bindingOf("chat.new")).toBeNull();
+      expect(bindingOf("dock.toggleBottom")).toEqual(parseChord("Mod+Alt+Digit3"));
       expect(bindingOf("sidebar.toggle")).toEqual(parseChord("Mod+Alt+Digit1"));
       expect(bindingOf("chat.new")).toBeNull();
       resetBinding("sidebar.toggle");

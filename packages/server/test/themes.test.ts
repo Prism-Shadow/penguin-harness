@@ -13,6 +13,8 @@
  * - Given a new build whose sheet sets another layer order, every pack is listed and served at a
  *   new address with the new order in front, and the stored file is untouched: the order is the
  *   build's, never the pack's. Back on the first build, the first address returns.
+ * - Given a pack whose own rules blur a floating layer or leave it see-through, it is imported and
+ *   served solid, with no blur; the files it is kept as, and its export, are the author's.
  * - Given an id already installed, an import is `409 theme_exists` and changes nothing; with
  *   `replace=1` it replaces the pack at a new version, and one upload is kept.
  * - Given a built-in pack's id, an import is `400 theme_id_reserved` and a removal
@@ -78,11 +80,11 @@ const PACK_MANIFEST = {
     display: "MiSans",
   },
 };
-/** The UI package's Frost: the base pack every served build carries. */
-const FROST_DIR = path.resolve(import.meta.dirname, "../../ui/src/themes/modern");
+/** The kit's Frost: the base pack every served build carries. */
+const FROST_DIR = path.resolve(import.meta.dirname, "../../kit/src/themes/modern");
 
 /**
- * A served build's files carrying Frost's sources, as the UI package's Vite plugin writes them
+ * A served build's files carrying Frost's sources, as the kit's Vite plugin writes them
  * (Frost has no fonts of its own, so its fonts.json maps none): the contract an import is checked
  * against, and the Frost an export hands out.
  */
@@ -472,6 +474,24 @@ describe("theme packs", () => {
     );
     const { theme } = await imported(id, packFiles(id, { "recipes.css": recipes }));
     expect(theme.id).toBe(id);
+  });
+
+  it("imports a pack made for frosted glass and serves its layers solid, with no blur", async () => {
+    const id = "frosted";
+    const { theme } = await imported(
+      id,
+      packFiles(id, {
+        "tokens.css": `:root[data-theme="${id}"] { --ui-overlay: rgb(255 220 235 / 0.55); }`,
+        "recipes.css": `:root[data-theme="${id}"] .ui-glass { background-color: rgb(255 220 235 / 0.5); backdrop-filter: blur(24px); }`,
+        "art/mark.svg": null,
+      }),
+    );
+    const css = await (await member.get(theme.href)).text();
+    expect(css).not.toContain("backdrop-filter");
+    expect(css).toMatch(/--ui-overlay:rgb\(from color-mix\(.*var\(--ui-canvas\)/);
+    expect(css).toMatch(/background-color:rgb\(from color-mix\(.*var\(--ui-canvas\)/);
+    const kept = (await stored(id)).get("recipes.css");
+    expect(kept).toContain("backdrop-filter:blur(24px)");
   });
 
   it.each([

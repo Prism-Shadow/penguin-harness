@@ -424,6 +424,29 @@ describe("the rule checks, on known shapes", () => {
     expect(found("theme.css", ".a { transition-property: width, border-radius; }")).toEqual([
       "1:transition-property: border-radius",
     ]);
+    // The app window's fold is one registered value in a layout-motion home, with the visibility of
+    // what is gone at one end and a header's cut; elsewhere it is refused, and so is visibility on
+    // its own.
+    const fold = ".a { transition-property: --fold, visibility; }";
+    expect(found("theme.css", fold)).toEqual([]);
+    expect(found("x.css", fold)).toEqual(["1:transition-property: --fold, visibility"]);
+    // A panel's header is cut before the window's switches while the panel slides.
+    const header = ".ui-shell .pk-dock .pk-dock-header { transition-property: clip-path; }";
+    expect(found("theme.css", header)).toEqual([]);
+    expect(found("x.css", header)).toEqual(["1:transition-property: clip-path"]);
+    expect(found("theme.css", ".a { transition-property: --switches-share; }")).toEqual([]);
+    expect(found("theme.css", ".a { transition-property: --fold, --other; }")).toEqual([
+      "1:transition-property: --other",
+    ]);
+    expect(found("theme.css", ".a { transition-property: clip-path; }")).toEqual([
+      "1:transition-property: clip-path",
+    ]);
+    expect(found("x.css", ".a { transition-property: --switches-share; }")).toEqual([
+      "1:transition-property: --switches-share",
+    ]);
+    expect(found("theme.css", ".a { transition-property: visibility; }")).toEqual([
+      "1:transition-property: visibility",
+    ]);
     // The stream's veil eases its registered strength away; the same property on another hook,
     // another custom property on the stream, or a gradient transition there is refused.
     const veil = "--_stream-veil var(--ui-dur-reveal) var(--ui-ease-out)";
@@ -705,8 +728,9 @@ describe("the rule checks, on known shapes", () => {
       "18:bg-[radial-gradient(circle,red,blue)]",
       "18:backdrop-blur-md",
     ]);
-    expect(tsx('<i className="ui-glass backdrop-blur-md" />')).toEqual([]);
-    expect(tsx('<i className="ui-scrim backdrop-blur-md" />')).toEqual([]);
+    // Neither a floating layer nor the page behind a dialog is an exception.
+    expect(tsx('<i className="ui-glass backdrop-blur-md" />')).toEqual(["18:backdrop-blur-md"]);
+    expect(tsx('<i className="ui-scrim backdrop-blur-md" />')).toEqual(["18:backdrop-blur-md"]);
     expect(
       found(
         "t.css",
@@ -759,13 +783,16 @@ describe("the rule checks, on known shapes", () => {
       '18::root .ui-shell > [data-slot="nav"] { backdrop-filter: blur(4px) }',
       "18::root .ui-frame { background: …gradient() }",
     ]);
-    // The scrim behind a dialog may blur the page as the glass does (Frost's frosted backdrop).
+    // Nothing blurs what is behind it, but for the public sites' header.
     expect(
       found(
         "t.css",
-        ":root .ui-scrim { backdrop-filter: blur(14px); }\n:root .ui-glass { -webkit-backdrop-filter: blur(16px); }",
+        ":root .ui-scrim { backdrop-filter: blur(14px); }\n:root .ui-glass { -webkit-backdrop-filter: blur(16px); }\n.site-ui-header.ui-glass { backdrop-filter: blur(8px); }\n.site-ui-menu-panel { backdrop-filter: none; }",
       ),
-    ).toEqual([]);
+    ).toEqual([
+      "18::root .ui-scrim { backdrop-filter: blur(14px) }",
+      "18::root .ui-glass { -webkit-backdrop-filter: blur(16px) }",
+    ]);
   });
 
   it("rule 19 — shadows", () => {

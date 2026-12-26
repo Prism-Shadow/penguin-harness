@@ -11,10 +11,10 @@
     "test": "vitest run --passWithNoTests",
     "start": "node scripts/preflight.mjs && electron .",
     "image": "node ../../scripts/deploy.mjs --out dist/install-image.gz --skip-web-build",
-    "pack": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules && node scripts/preflight.mjs --desktop-pack && pnpm run image && electron-builder",
-    "pack:linux": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform linux && node scripts/preflight.mjs --targets linux-x64 && pnpm run image && electron-builder --linux",
-    "pack:mac": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform mac && node scripts/preflight.mjs --targets darwin-arm64,darwin-x64 && pnpm run image && electron-builder --mac",
-    "pack:win": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform win && node scripts/preflight.mjs --targets win32-x64 && pnpm run image && electron-builder --win"
+    "pack": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules && node scripts/preflight.mjs --desktop-pack && pnpm run image && node ../../scripts/prebuild-workbenches.mjs dist/server.js ../web/dist && electron-builder",
+    "pack:linux": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform linux && node scripts/preflight.mjs --targets linux-x64 && pnpm run image && node ../../scripts/prebuild-workbenches.mjs dist/server.js ../web/dist && electron-builder --linux",
+    "pack:mac": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform mac && node scripts/preflight.mjs --targets darwin-arm64,darwin-x64 && pnpm run image && node ../../scripts/prebuild-workbenches.mjs dist/server.js ../web/dist && electron-builder --mac",
+    "pack:win": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform win && node scripts/preflight.mjs --targets win32-x64 && pnpm run image && node ../../scripts/prebuild-workbenches.mjs dist/server.js ../web/dist && electron-builder --win"
   },
   "dependencies": {
     "@penguinharness/agent-company": "workspace:*",
@@ -29,6 +29,7 @@
     "@penguinharness/multimodal-tools": "workspace:*",
     "@penguinharness/model-development": "workspace:*",
     "@penguinharness/penguin-support": "workspace:*",
+    "@penguinharness/penguin-testing-electron": "workspace:*",
     "@penguinharness/software-development": "workspace:*",
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",
@@ -41,6 +42,10 @@
     "@penguinharness/continual-learning": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.26/continual-learning-0.2.20.tgz",
     "@penguinharness/default-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz",
     "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz",
+    "@penguinharness/sandbox-bwrap": "workspace:*",
+    "@penguinharness/sandbox-dsh": "workspace:*",
+    "@penguinharness/sandbox-seatbelt": "workspace:*",
+    "@penguinharness/sandbox-wsl": "workspace:*",
     "@penguinharness/skill-porting": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz",
     "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
     "@prismshadow/penguin-cli": "workspace:*",

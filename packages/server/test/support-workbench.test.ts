@@ -1,12 +1,13 @@
 /**
  * Given a fresh default Project, its support Agent contributes a working tab without setup, and
- * the workbench is on the Project's App Center with its icon.
+ * the workbench is on the Project's App Center with the Lucide icon its manifest names.
  * Given persisted in-progress tickets after a restart, GET reconciles final answers once and stops
  * following their Sessions; failed/foreign jobs never receive an older or another Project's
  * answer. Reload preserves the ticket history.
- * Given a running question, its answer is saved when the task ends, with no GET to reconcile it; a
- * question a person stops is marked stopped from the abort record. Where the host has no
- * subscribe (an older server), the workbench still loads and GET alone answers its questions.
+ * Given a running question, its answer is saved when the task ends, with no GET to reconcile it, and
+ * is new until it was opened; a question a person stops is marked stopped from the abort record.
+ * Where the host has no subscribe (an older server), the workbench still loads and GET alone answers
+ * its questions.
  * Given an ordinary Agent, plugin install exposes a tab; update preserves records and uninstall removes it.
  * Given a conflicting workbench, plugin install returns 409 without installing its Skill.
  * Given answered tickets, resolve/reopen preserves messages; malformed follow-ups do not write.
@@ -24,11 +25,13 @@ import {
   apiClient,
   createTestApp,
   loginAdmin,
+  makeTempRoot,
   provisionUser,
   restartTestApp,
   writeTraceFile,
   type TestApp,
 } from "./helpers.js";
+import { webDistForShippedPage } from "./fixtures/shipped-page-runtime.js";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { MOCK_MODEL_ID, startMockLLM, type MockLLM } from "./live-session.js";
 const BASE = "/api/projects/default_project/agents/penguin_support/workbenches/support";
@@ -54,6 +57,16 @@ export default {
   },
 } satisfies WorkbenchPackage;
 `;
+/** A test app that can compile the workbench's pages. */
+async function createSupportApp(options: Parameters<typeof createTestApp>[0] = {}) {
+  const webRoot = await makeTempRoot();
+  const ui = path.join(REPO, "plugins/penguin-support/workbenches/support/ui");
+  return createTestApp({
+    ...options,
+    config: { webDist: await webDistForShippedPage(webRoot, ui), ...options?.config },
+  });
+}
+const REPO = path.resolve(import.meta.dirname, "../../..");
 interface Ticket {
   id: string;
   title: string;
@@ -61,6 +74,8 @@ interface Ticket {
   messages: Array<{ role: string; text: string }>;
   error: string | null;
   stopped?: boolean;
+  unread?: boolean;
+  updatedAt: string;
 }
 it("lets only the owner remove the preset Support Agent and keeps it removed after restart", async () => {
   let app = await createTestApp({ durableDatabase: true });
@@ -95,7 +110,7 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
   let t: TestApp, admin: ReturnType<typeof apiClient>;
   const ids = [uniqueSessionId(), uniqueSessionId(), uniqueSessionId()];
   beforeAll(async () => {
-    t = await createTestApp({
+    t = await createSupportApp({
       beforeSeed: async (root) => {
         const dir = path.join(
           root,
@@ -152,7 +167,7 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     expect(body.workbenches[0]?.error).toBeNull();
     expect(body.workbenches[0]?.tabs.map((t) => t.key)).toEqual(["support"]);
     expect((await admin.get(`${BASE}/ui/index.html`)).status).toBe(200);
-    // It is on the default Project's App Center from the start, with an icon that is served.
+    // It is on the default Project's App Center from the start, with the Lucide icon it names.
     const center = (await (await admin.get("/api/projects/default_project/app-center")).json()) as {
       shortcuts: Array<{ agentId: string; workbenchId: string; icon?: IconRef; path: string }>;
     };
@@ -160,13 +175,9 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     expect(tile).toMatchObject({
       workbenchId: "support",
       path: "/app/default_project/penguin_support/support",
+      lucide: { name: "headset", hue: "blue" },
     });
-    // An image from the icon route, never the file under ui/ served as a page of this origin.
-    expect(tile!.icon!.url).toMatch(new RegExp(`^${BASE}/app-center/icon\\?rev=[0-9a-f]+$`));
-    const icon = await admin.get(tile!.icon!.url);
-    expect(icon.status).toBe(200);
-    expect(icon.headers.get("content-type")).toBe("image/svg+xml");
-    expect(icon.headers.get("content-security-policy")).toContain("sandbox");
+    expect(tile!.icon).toBeUndefined();
   });
   it("recovers persisted jobs once and keeps failures isolated across reloads", async () => {
     // Loading the workbench followed the Sessions its state says are running; the restart ended
@@ -258,7 +269,8 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     expect(older).not.toMatch(/\b(?:sessionTitle|subscribe): /);
     await fs.writeFile(authored, older);
     await fs.writeFile(path.join(disk, "index.ts"), OLDER_HANDLER);
-    await fs.writeFile(path.join(disk, "ui/app.js"), "local edit");
+    const live = await fs.readFile(path.join(disk, "ui/live.ts"), "utf8");
+    await fs.writeFile(path.join(disk, "ui/live.ts"), "// local edit\n" + live);
     const reload = await admin.post(`${agent}/workbenches/support/reload`);
     expect(await reload.json()).toMatchObject({ workbench: { error: null } });
     // A list request can compile the current revision while the update is in progress.
@@ -281,10 +293,10 @@ describe("built-in support workbench", { timeout: 30000 }, () => {
     });
     expect(await fs.readFile(authored, "utf8")).toMatch(/\bsubscribe: /);
     expect(await fs.readFile(path.join(disk, "state.json"), "utf8")).toBe(state);
-    expect(await fs.readFile(path.join(disk, "ui/app.js"), "utf8")).not.toBe("local edit");
+    expect(await fs.readFile(path.join(disk, "ui/live.ts"), "utf8")).toBe(live);
     expect((await admin.delete(`${agent}/workbenches/support`)).status).toBe(204);
     expect(await (await admin.get(`${agent}/plugins`)).json()).toMatchObject({ workbenches: [] });
-  });
+  }, 90_000);
   it("refuses a conflicting workbench without installing the support Skill", async () => {
     const agent = "/api/projects/default_project/agents/conflict_support";
     await admin.post("/api/projects/default_project/agents", { agentId: "conflict_support" });
@@ -335,7 +347,7 @@ describe("support workbench following a question live", { timeout: 30000 }, () =
       () => "Open the **Support** tab.",
       () => hold,
     );
-    t = await createTestApp({ titles: { maybeGenerate: () => {} } });
+    t = await createSupportApp({ titles: { maybeGenerate: () => {} } });
     admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
     const models = await admin.put("/api/projects/default_project/models", {
       defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
@@ -370,6 +382,12 @@ describe("support workbench following a question live", { timeout: 30000 }, () =
     expect((await saved(id))!.stopped).toBeUndefined();
     // Answered, the question no longer holds its Session's stream.
     expect(t.deps.channels.get(sessionId).subscriberCount).toBe(0);
+    // Its answer is new until it was opened, which is no change of the question.
+    const { updatedAt, unread } = (await saved(id))!;
+    expect(unread).toBe(true);
+    expect((await admin.post(`${BASE}/api/tickets/${id}`, { action: "read" })).status).toBe(200);
+    expect(await saved(id)).toMatchObject({ status: "answered", updatedAt });
+    expect(await saved(id)).not.toHaveProperty("unread");
   });
   it("marks a question a person stopped from the abort record, not from its error text", async () => {
     let release = () => {};

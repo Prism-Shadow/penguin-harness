@@ -1,4 +1,5 @@
-import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
+import { AlarmClockIcon } from "lucide-react";
 import { S, machineForSession, useChatSession } from "@prismshadow/penguin-web/internal";
 
 import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index";
@@ -6,11 +7,15 @@ import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index
 import { SchedulePanel } from "./schedule-panel";
 function draftPlaceholder(id: PanelId) {
   return (
-    <EmptyState
-      title={panelLabel(id)}
-      // The schedules tab says what the first message unlocks; the other tabs share one line.
-      description={id === "schedules" ? S.schedule.panelDraftEmpty : S.dock.draftEmpty}
-    />
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>{panelLabel(id)}</EmptyTitle>
+        {/* The schedules tab says what the first message unlocks; the other tabs share one line. */}
+        <EmptyDescription>
+          {id === "schedules" ? S.schedule.panelDraftEmpty : S.dock.draftEmpty}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }
 function SchedulesPanelBody({ active }: DockPanelBodyProps) {
@@ -29,7 +34,7 @@ function SchedulesPanelBody({ active }: DockPanelBodyProps) {
 export const mainPanelDefinition = {
   id: "schedules",
   label: () => S.schedule.panelTitle,
-  glyph: ICONS.alarmClock,
+  icon: AlarmClockIcon,
   order: 60,
   Body: SchedulesPanelBody,
 };

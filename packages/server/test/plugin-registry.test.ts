@@ -48,7 +48,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { libraryContributions, readPluginTable } from "@prismshadow/penguin-core";
-import type { LibraryContributions } from "@prismshadow/penguin-core";
+import type { LibraryContributions, LibraryPlugin } from "@prismshadow/penguin-core";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginIndexResponse } from "../src/api/types.js";
 import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
@@ -77,12 +77,14 @@ import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable } from "./plugin-fixtures.js";
 
-/** A listing's rows as the index wrote them, but for the icon, which the listing names by URL. */
-/** Rows without their icons, and without the source the listing says listed each (`listedBy`). */
-const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown }>(
+/** Rows as the index wrote them: without their icons, and without what only the listing says (`listedBy`, `onlyOn`). */
+const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown; onlyOn?: unknown }>(
   entries: readonly T[],
-): Omit<T, "icon" | "listedBy">[] =>
-  entries.map(({ icon: _icon, listedBy: _by, ...row }) => row as Omit<T, "icon" | "listedBy">);
+): Omit<T, "icon" | "listedBy" | "onlyOn">[] =>
+  entries.map(
+    ({ icon: _icon, listedBy: _by, onlyOn: _here, ...row }) =>
+      row as Omit<T, "icon" | "listedBy" | "onlyOn">,
+  );
 
 /** The first bytes of a PNG: as much of one as its format is told by. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -104,6 +106,7 @@ describe("parsePluginIndex", () => {
           {
             ...VALID_ENTRY,
             localInstall: { version: "9.9.9", libraryOnly: true, updateAvailable: false },
+            onlyOn: ["win32"],
           },
         ],
         "published",
@@ -694,6 +697,49 @@ describe("the registry routes", () => {
     expect(res.status).toBe(404);
   });
 
+  it("lists a plugin that only earlier builds shipped while it is here, and not to install", async () => {
+    const former = "@penguinharness/agent-state-git";
+    const dir = await mkdtemp(path.join(tmpdir(), "penguin-former-"));
+    const install = async (place: string) => {
+      const dest = path.join(place, "node_modules", ...former.split("/"));
+      await mkdir(dest, { recursive: true });
+      await writeFile(
+        path.join(dest, "package.json"),
+        JSON.stringify({ name: former, version: "0.2.23", type: "module", main: "index.js" }),
+      );
+      await writeFile(path.join(dest, "index.js"), "export default {};");
+    };
+    const [own, older] = [path.join(dir, "own"), path.join(dir, "older")];
+    let bases = [{ file: path.join(own, "package.json"), builtin: false }];
+    const { registry } = stubRegistry("https://index.test/index.json", [
+      VALID_ENTRY,
+      { ...VALID_ENTRY, name: former, version: "0.2.23" },
+    ]);
+    const app = pluginRegistryRoutes({
+      registries: [registry],
+      bases: () => bases,
+    });
+    const names = async (query: string) =>
+      ((await (await app.request(`/${query}`)).json()) as PluginIndexResponse).plugins.map(
+        (entry) => entry.name,
+      );
+    const readme = () => app.request(`/readme?name=${encodeURIComponent(former)}`);
+    expect(await names("?browse=1")).toEqual([VALID_ENTRY.name]);
+    expect(await names("")).toEqual([VALID_ENTRY.name]);
+    expect((await readme()).status).toBe(404);
+
+    // Installed by a person: it is there to see, and to uninstall.
+    await install(own);
+    expect(await names("?browse=1")).toEqual([VALID_ENTRY.name, former]);
+    expect((await readme()).status).toBe(200);
+
+    // Brought by an older installation that a pushed build runs from: it runs there, under its name.
+    await install(older);
+    bases = [{ file: path.join(older, "package.json"), builtin: true }];
+    expect(await names("")).toEqual([VALID_ENTRY.name, former]);
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it("requires the name", async () => {
     const admin = await loginAdmin(t.app);
     expect((await apiClient(t.app, admin.cookie).get("/api/plugins/registry/readme")).status).toBe(
@@ -789,6 +835,17 @@ describe("cachedRegistry", () => {
     await expect(cached.index()).rejects.toThrow(/network down/);
     expect(state.calls).toBe(1);
     clock += 1;
+    expect(await cached.index()).toEqual([VALID_ENTRY]);
+    expect(state.calls).toBe(2);
+  });
+
+  it("fetches again at once after a person asked to", async () => {
+    const { registry, state } = stubRegistry("remote", [VALID_ENTRY]);
+    state.fail = "network down";
+    const cached = cachedRegistry(registry, { retryMs: 60_000, now: () => 0 });
+    await expect(cached.index()).rejects.toThrow(/network down/);
+    state.fail = null;
+    cached.askAgain?.();
     expect(await cached.index()).toEqual([VALID_ENTRY]);
     expect(state.calls).toBe(2);
   });
@@ -1125,6 +1182,16 @@ describe("the route's own merge", () => {
     expect(body.failures).toEqual([{ source: "dead", error: "published index answered HTTP 404" }]);
   });
 
+  it("names the systems of a package this machine cannot run, and of no other", async () => {
+    const here = { ...published, os: [process.platform] };
+    const away = { ...published, name: "@example/penguin-plugin-away", os: ["sunos"] };
+    const routes = pluginRegistryRoutes({
+      registries: [stubRegistry("published", [here, away]).registry],
+    });
+    const body = (await (await routes.request("/")).json()) as PluginIndexResponse;
+    expect(body.plugins.map((entry) => entry.onlyOn)).toEqual([undefined, ["sunos"]]);
+  });
+
   it("drops the icons of a published document a previous App fetched and parked", async () => {
     const offline = fakeFetch(() => {
       throw new TypeError("fetch failed");
@@ -1391,6 +1458,19 @@ describe("the route's own merge", () => {
       await read(routes);
       expect(remote.calls.length).toBeGreaterThan(fetched);
     });
+
+    it("fetches again at once when the reader asks for it", async () => {
+      const remote = fakeFetch(() => {
+        throw fetchFailed("ETIMEDOUT");
+      });
+      const routes = pluginRegistryRoutes({ indexUrl: () => [url], fetchImpl: remote.fetch });
+      await read(routes);
+      await vi.runAllTimersAsync();
+      const fetched = remote.calls.length;
+      await routes.request("/?retry=1");
+      await vi.runAllTimersAsync();
+      expect(remote.calls.length).toBeGreaterThan(fetched);
+    });
   });
 
   it("with no published source configured, lists the builtin entries alone, each icon served as an image", async () => {
@@ -1642,8 +1722,15 @@ describe("the build's own server modules in the listing", () => {
     await rm(shipped, { recursive: true, force: true });
   });
 
-  const listing = async (registries: PluginRegistry[] = []) => {
-    const routes = pluginRegistryRoutes({ registries, bases: () => bases });
+  /** `inLibrary`: the packages the plugin library lists, or null for one that will not read. */
+  const listing = async (registries: PluginRegistry[] = [], inLibrary: string[] | null = []) => {
+    const library = {
+      current: async () => {
+        if (inLibrary === null) throw new Error("a package of the library is missing");
+        return inLibrary.map((packageName) => ({ packageName }) as LibraryPlugin);
+      },
+    };
+    const routes = pluginRegistryRoutes({ registries, bases: () => bases, library });
     return { routes, body: (await (await routes.request("/")).json()) as PluginIndexResponse };
   };
 
@@ -1684,6 +1771,42 @@ describe("the build's own server modules in the listing", () => {
     expect(await icon.text()).toBe(ICON);
   });
 
+  it("names a shipped package with a Skill by its own card where the library does not list it", async () => {
+    const name = "@penguinharness/penguin-testing-electron";
+    await ship(
+      name,
+      contentTable(name, {
+        card: { title: "Electron Testing", titleZh: "Electron 测试" },
+        skills: ["penguin-testing-electron"],
+      }),
+      // No server entry: a driver for test code alone.
+      { exports: { "./driver": "./dist/driver.mjs" }, description: "Test in a real shell." },
+    );
+    const { body } = await listing();
+    expect(body.plugins).toHaveLength(1);
+    expect(body.plugins[0]).toMatchObject({
+      name,
+      title: "Electron Testing",
+      titleZh: "Electron 测试",
+      description: "Test in a real shell.",
+    });
+    expect((await listing([], [name])).body.plugins).toEqual([]);
+  });
+
+  it("lists on when the library will not read: the index's rows, and packages of server modules alone", async () => {
+    await ship(
+      "@penguinharness/storage",
+      contentTable("@penguinharness/storage", { card: { title: "Storage" }, skills: ["storage"] }),
+    );
+    await ship(
+      "@penguinharness/backup",
+      contentTable("@penguinharness/backup", { card: { title: "Backup" } }),
+    );
+    const { registry } = stubRegistry("https://index.test/index.json", [VALID_ENTRY]);
+    const { body } = await listing([registry], null);
+    expect(body.plugins.map((e) => e.name)).toEqual([VALID_ENTRY.name, "@penguinharness/backup"]);
+  });
+
   it("leaves a shipped package the plugin library lists to the library, and a shipped module an index lists to its row", async () => {
     await ship(
       "@penguinharness/storage",
@@ -1698,7 +1821,10 @@ describe("the build's own server modules in the listing", () => {
       name: "@penguinharness/sandbox-bwrap",
       title: "Linux Sandbox",
     };
-    const { body } = await listing([stubRegistry("builtin", [indexed]).registry]);
+    const { body } = await listing(
+      [stubRegistry("builtin", [indexed]).registry],
+      ["@penguinharness/storage"],
+    );
     expect(body.plugins.map((e) => e.name)).toEqual(["@penguinharness/sandbox-bwrap"]);
     expect(body.plugins[0]).toMatchObject({ version: VALID_ENTRY.version });
   });

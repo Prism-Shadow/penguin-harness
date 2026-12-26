@@ -1,27 +1,49 @@
 /**
- * Login page: brand penguin logo above the form + centered large
- * title + full-width primary button. Background is only the circuit-trace animation (the logo belongs to
- * the form area, not the background graphics); top-right corner has language and theme settings (reuses
- * global preferences, defaults to following the device). No open registration: accounts are created by
- * admins in the user backend; first use logs in with the built-in admin account (hinted in the footer).
+ * Login page, the kit's login block: on the muted page, the product's mark and name, then one
+ * `Card` (`CardHeader` > the "Sign in" title; `CardContent` > a `FieldGroup` of the username and
+ * `PasswordInput` fields, the refusal as an `Alert`, the submit `Button`), then the first-run and
+ * forgotten-password notes as `FieldDescription`s, and the page's language and colour mode as two
+ * small `Select`s (the global preferences, following the device by default). No open
+ * registration: accounts are created by admins in the user backend; first use claims the built-in
+ * admin account through the link the server prints (the first note says so).
  *
  * It is also where a rejected sign-in link lands: the server redirects a spent or invalid claim here
  * with `?claimFailed=`, and the page raises a dialog over the form saying how to get a working link.
  */
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
+  Alert,
+  AlertDescription,
   Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
   CopyButton,
-  HelpFold,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Modal,
-  Notice,
+  Link,
   PasswordInput,
-  PenguinLogo,
-  Segmented,
-} from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, LanguagesIcon, SunMoonIcon } from "lucide-react";
+import { PenguinLogo } from "../lib/brand-logo-image";
 import { isElectronRenderer } from "../lib/desktop-renderer";
 import { S } from "../lib/strings";
 import { useDocumentTitle } from "../lib/use-document-title";
@@ -30,11 +52,35 @@ import { useLocale, type LangPref } from "../state/locale";
 
 import { useTheme, type ThemeMode } from "../state/theme";
 
-import { LoginCircuit } from "./login-circuit";
 import { failureNode } from "../lib/failure";
+import { usePresence } from "../lib/swap-fade";
 
+/** The docs' first sign-in steps: where the server prints the first-login link, and what it does. */
+const FIRST_LOGIN_DOCS_URL = "https://penguin.ooo/docs/web-app";
 /** The offline rescue for a forgotten admin password; a command, so it is the same in every language. */
 const RESET_ADMIN_COMMAND = "penguin server reset-admin-password";
+
+/**
+ * "Forgot the admin password? Stop the server, then run:" over the command in code type. The
+ * command and its copy button share one line of their own, so neither the button nor a mark of
+ * punctuation is ever left on a line alone; on a screen too narrow for it the command itself wraps.
+ */
+function ForgotAdminNote() {
+  return (
+    <>
+      {S.auth.forgotAdminNote}
+      <span className="-mx-6 flex items-center justify-center gap-1">
+        <code className="min-w-0 font-mono text-xs text-foreground">{RESET_ADMIN_COMMAND}</code>
+        <CopyButton
+          value={RESET_ADMIN_COMMAND}
+          aria-label={S.auth.copyCommand}
+          size="icon-xs"
+          className="shrink-0"
+        />
+      </span>
+    </>
+  );
+}
 
 /** What a failed claim reports; the server writes `server` for every refused link. */
 type ClaimFailure = "server";
@@ -61,6 +107,15 @@ export function LoginPage() {
     {},
   );
   const [busy, setBusy] = useState(false);
+  // The form's failure opens and closes on its height as it fades (lib/swap-fade.ts), still
+  // saying what failed while it leaves; the fields' own errors do the same in the kit's
+  // FieldError, which stays mounted for it.
+  const formErrorRef = useRef<HTMLDivElement>(null);
+  const formErrorMounted = usePresence(formErrorRef, errors.form !== undefined);
+  const lastFormError = useRef<ReactNode>(null);
+  if (errors.form !== undefined) lastFormError.current = errors.form;
+  const userField = useId();
+  const passwordField = useId();
   const clearErrors = () => setErrors((p) => (p.userId || p.password || p.form ? {} : p));
 
   // Read once from the landing address, which the effect below then strips: the dialog answers
@@ -77,10 +132,14 @@ export function LoginPage() {
 
   const submit = async () => {
     const next: { userId?: string; password?: string } = {};
-    if (!userId.trim()) next.userId = S.common.requiredField;
-    if (!password) next.password = S.common.requiredField;
+    if (!userId.trim()) next.userId = S.auth.signInUsernameRequired;
+    if (!password) next.password = S.auth.signInPasswordRequired;
     if (next.userId || next.password) {
       setErrors(next);
+      // The fields mark themselves invalid on this render; put the caret in the first.
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>('form [aria-invalid="true"]')?.focus(),
+      );
       return;
     }
     setBusy(true);
@@ -107,131 +166,150 @@ export function LoginPage() {
   ];
 
   return (
-    // relative + overflow-hidden: the circuit-trace background fills this page and clips lines that go out
-    // of bounds; the form area uses relative positioning to sit above the background (otherwise the
-    // absolutely positioned SVG would render in front of the static content).
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden p-4 pt-[calc(var(--window-band-height,0px)+1rem)]">
-      <LoginCircuit />
-      {/* Language / theme settings: compact segmented control in the top-right corner (stacks vertically on narrow screens to avoid competing with the form for width). */}
-      <div className="absolute right-4 top-[calc(var(--window-band-height,0px)+1rem)] flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-        <div aria-label={S.settings.language}>
-          <Segmented options={langOptions} value={lang} onChange={setLang} />
+    // The page is the canvas and the card the surface raised on it, in both modes: the card is the
+    // lighter of the two, with its ring. The column is anchored from the top, at the offset that
+    // centres it while the form is at rest (about 110 spacing units tall): an error under a field
+    // then grows the card downward, and no field above it moves.
+    // ui-allow page-background: before sign-in there is no shell and no wallpaper to cover
+    <main className="flex min-h-full flex-col items-center gap-6 bg-background p-6 pt-[max(calc(var(--window-band-height,0px)_+_1.5rem),calc(50svh_-_var(--spacing)_*_55))] md:px-10 md:pb-10">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <div className="flex items-center gap-2 self-center font-medium">
+          <PenguinLogo className="size-6 rounded-md" />
+          {S.appName}
         </div>
-        <div aria-label={S.settings.colorMode}>
-          <Segmented options={themeOptions} value={mode} onChange={setMode} />
-        </div>
-      </div>
-      <div className="anim-rise relative w-full max-w-sm">
-        {/* Brand penguin logo (part of the form area, not background graphics, so it doesn't clash with the trace animation) */}
-        <PenguinLogo src={PENGUIN_LOGO_URL} className="mx-auto mb-3 h-16 w-16 rounded-2xl" />
-        <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight">{S.appName}</h1>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
+        <Card>
+          <CardHeader className="text-center">
+            <CardTitle className="text-xl font-semibold">
+              <h1>{S.auth.login}</h1>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
+              }}
+            >
+              <FieldGroup>
+                <Field data-invalid={errors.userId !== undefined || undefined}>
+                  <FieldLabel htmlFor={userField}>{S.common.username}</FieldLabel>
+                  <Input
+                    id={userField}
+                    required
+                    value={userId}
+                    onChange={(e) => {
+                      setUserId(e.target.value);
+                      clearErrors();
+                    }}
+                    aria-invalid={errors.userId !== undefined || undefined}
+                    autoComplete="username"
+                    autoFocus
+                  />
+                  <FieldError>{errors.userId}</FieldError>
+                </Field>
+                <Field data-invalid={errors.password !== undefined || undefined}>
+                  <FieldLabel htmlFor={passwordField}>{S.auth.password}</FieldLabel>
+                  <PasswordInput
+                    id={passwordField}
+                    required
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      clearErrors();
+                    }}
+                    aria-invalid={errors.password !== undefined || undefined}
+                    autoComplete="current-password"
+                  />
+                  <FieldError>{errors.password}</FieldError>
+                </Field>
+                {formErrorMounted && (
+                  <Alert ref={formErrorRef} variant="destructive" inert={errors.form === undefined}>
+                    <CircleAlertIcon />
+                    <AlertDescription>{errors.form ?? lastFormError.current}</AlertDescription>
+                  </Alert>
+                )}
+                <Field>
+                  <Button type="submit" disabled={busy}>
+                    {busy && <Spinner />}
+                    {S.auth.login}
+                  </Button>
+                </Field>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
+        {/* The one rescue the page can name; the first sign-in steps live in the
+            docs, a link away. */}
+        <FieldDescription className="flex flex-col items-center gap-1 px-6 text-center">
+          <span>
+            <ForgotAdminNote />
+          </span>
+          {/* The desktop shell prints no first-login link and signs its window in on every
+              launch, so its window says that instead of pointing at the docs' first steps. */}
+          {desktopWindow ? (
+            <span>{S.auth.firstLoginDesktop}</span>
+          ) : (
+            <Link href={FIRST_LOGIN_DOCS_URL} external>
+              {S.auth.firstLoginHelp}
+            </Link>
+          )}
+        </FieldDescription>
+        {/* The page's own preferences: the same ones Settings changes once signed in. */}
+        <div className="flex flex-wrap justify-center gap-2">
+          <Select
+            items={langOptions}
+            value={lang}
+            onValueChange={(value) => {
+              if (value !== null) setLang(value as LangPref);
             }}
           >
-            {/* The two fields ask for the base tier by name, the only place in the app that
-                does. This is a standalone page holding two controls and nothing else, so it is
-                deliberately roomier than the dense forms inside the app, where sm is the rung. */}
-            <Input
-              size="base"
-              label={S.common.username}
-              required
-              value={userId}
-              onChange={(e) => {
-                setUserId(e.target.value);
-                clearErrors();
-              }}
-              error={errors.userId}
-              autoComplete="username"
-              autoFocus
-            />
-            <PasswordInput
-              size="base"
-              label={S.auth.password}
-              required
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                clearErrors();
-              }}
-              error={errors.password}
-              autoComplete="current-password"
-            />
-            {errors.form && <Notice tone="danger">{errors.form}</Notice>}
-            <Button
-              type="submit"
-              variant="primary"
-              className="w-full justify-center py-2.5 font-semibold"
-              disabled={busy}
-            >
-              {S.auth.login}
-            </Button>
-          </form>
-
-          {desktopWindow ? (
-            <p className="mt-4 text-center text-xs text-fg-muted">{S.auth.firstLoginDesktop}</p>
-          ) : (
-            <>
-              <p className="mt-4 text-center text-xs text-fg-muted">
-                {S.auth.firstLoginNote.before}
-                <strong className="font-semibold text-fg">{S.auth.firstLoginNote.emphasis}</strong>
-                {S.auth.firstLoginNote.after}
-              </p>
-              {/* Collapsed by default: a reader who is locked out comes looking for it, and
-                  everyone else signs in without reading it. */}
-              <HelpFold
-                title={S.auth.forgotPassword}
-                flush
-                className="mt-2 flex flex-col items-center"
-              >
-                <div className="space-y-1 text-center">
-                  <p>{S.auth.forgotAdminSteps.before}</p>
-                  {/* The command on a line of its own, so it never splits a sentence. At phone
-                      width it wraps only between its words: a hyphen is a break opportunity too,
-                      and "reset-admin-" over "password" reads as two commands. */}
-                  <p>
-                    <code className="font-mono text-fg">
-                      {RESET_ADMIN_COMMAND.split(" ").map((word, i) => (
-                        <Fragment key={word}>
-                          {i > 0 && " "}
-                          <span className="whitespace-nowrap">{word}</span>
-                        </Fragment>
-                      ))}
-                    </code>{" "}
-                    <CopyButton
-                      text={RESET_ADMIN_COMMAND}
-                      label={S.auth.copyCommand}
-                      size="sm"
-                      className="align-middle"
-                    />
-                  </p>
-                  <p>{S.auth.forgotAdminSteps.after}</p>
-                  <p>{S.auth.forgotOtherAccounts}</p>
-                </div>
-              </HelpFold>
-            </>
-          )}
+            <SelectTrigger size="sm" aria-label={S.settings.language}>
+              <LanguagesIcon />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {langOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            items={themeOptions}
+            value={mode}
+            onValueChange={(value) => {
+              if (value !== null) setMode(value as ThemeMode);
+            }}
+          >
+            <SelectTrigger size="sm" aria-label={S.settings.colorMode}>
+              <SunMoonIcon />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {themeOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
       {/* Over the form, never instead of it: the link is one way in and the password form is the
           other, so the dialog explains and steps aside. */}
-      <Modal
-        open={noticeOpen}
-        title={S.auth.claimFailedTitle}
-        onClose={() => setNoticeOpen(false)}
-        footer={
-          <Button size="sm" variant="primary" onClick={() => setNoticeOpen(false)}>
-            {S.common.gotIt}
-          </Button>
-        }
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.auth.claimFailedServer}</p>
-      </Modal>
-    </div>
+      <Dialog open={noticeOpen} onOpenChange={setNoticeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{S.auth.claimFailedTitle}</DialogTitle>
+            <DialogDescription>{S.auth.claimFailedServer}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => setNoticeOpen(false)}>{S.common.gotIt}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </main>
   );
 }

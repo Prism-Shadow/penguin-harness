@@ -1,20 +1,43 @@
-import type { ReactNode } from "react";
-import { Button, ChevronDown, GlyphIcon, IconButton, ICON_SIZE } from "@prismshadow/penguin-ui";
+/**
+ * The start page's prompt pills: the example tasks, the account's saved shortcuts and the button
+ * that manages them, as one quiet row under the composer. Each pill is a ghost chip (full radius,
+ * muted ink, no edge until hovered: the composer is the one lifted object on the page); a pill
+ * whose prompt the composer holds is marked current (a check and the accent wash), and a pill
+ * that opens a list of apps opens a popover whose content the caller supplies.
+ */
+import type { ReactElement, ReactNode } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import {
+  Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Suggestions,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export interface PromptAction {
   id: string;
   label: string;
+  /** What the pill shows when the label is too long for it (`shortPromptTitle`). */
   preview?: string;
+  /** A tooltip, shown when it says more than the pill's own text. */
   hint?: string;
-  glyph?: string;
+  /** A Lucide icon element ahead of the label. */
+  glyph?: ReactNode;
   slot?: string;
   current?: boolean;
   disabled?: boolean;
-  menu?: boolean;
-  expanded?: boolean;
+  /** A pill that opens a list: its open state and what the popover holds. */
+  menu?: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    content: ReactNode;
+  };
   run: () => void;
-  wrap?: (button: ReactNode) => ReactNode;
 }
 
 export function shortPromptTitle(value: string, locale: string): string {
@@ -26,40 +49,58 @@ export function shortPromptTitle(value: string, locale: string): string {
   return units.length > limit ? units.slice(0, limit - 1).join("") + "…" : value;
 }
 
+/**
+ * A tooltip around a trigger, only when the tooltip adds words the trigger does not show.
+ * `quiet` silences it (while the trigger's own popover is open) without dropping the wrapper:
+ * removing it would remount the trigger, and the popover would lose its anchor and the node it
+ * hands focus back to.
+ */
+function withHint(
+  trigger: ReactElement,
+  hint: string | undefined,
+  shown: string,
+  quiet = false,
+): ReactNode {
+  if (hint === undefined || hint === shown) return trigger;
+  return (
+    <Tooltip disabled={quiet}>
+      <TooltipTrigger render={trigger} />
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export function PromptButton({ action }: { action: PromptAction }) {
+  const shown = action.preview ?? action.label;
   const button = (
     <Button
+      type="button"
+      variant="ghost"
       size="sm"
-      variant="secondary"
+      shape="pill"
       data-slot={action.slot}
       aria-current={action.current || undefined}
-      aria-expanded={action.menu ? Boolean(action.expanded) : undefined}
       disabled={action.disabled === true}
       aria-label={action.label}
-      title={action.hint ?? action.label}
-      onClick={action.run}
-      className="h-9 min-w-0 max-w-full gap-2 rounded-[var(--ui-radius-pill)] !px-3.5 aria-current:border-accent aria-current:bg-accent-muted aria-current:text-accent aria-expanded:bg-control-hover"
-      leading={
-        action.glyph ? (
-          <GlyphIcon
-            d={action.glyph}
-            size={ICON_SIZE.rowLead}
-            className={
-              action.current || action.slot === "saved-prompt"
-                ? "shrink-0 text-accent"
-                : "shrink-0 text-fg-muted"
-            }
-          />
-        ) : undefined
-      }
+      onClick={action.menu ? undefined : action.run}
+      // A quiet pill: hovered, open and current it has the fill of every ghost button, and full ink.
+      className="min-w-0 max-w-full font-normal text-muted-foreground aria-current:text-foreground aria-expanded:text-foreground"
     >
-      <span className="min-w-0 truncate">{action.preview ?? action.label}</span>
-      {action.menu && (
-        <ChevronDown size={ICON_SIZE.caretDense} className="shrink-0 text-fg-subtle" />
-      )}
+      {action.glyph}
+      <span className="min-w-0 truncate">{shown}</span>
+      {action.menu && <ChevronDownIcon />}
     </Button>
   );
-  return action.wrap ? <>{action.wrap(button)}</> : button;
+  if (!action.menu) return withHint(button, action.hint, shown);
+  const { open, onOpenChange, content } = action.menu;
+  return (
+    <Popover open={open} onOpenChange={(next) => onOpenChange(next)}>
+      {withHint(<PopoverTrigger render={button} />, action.hint, shown, open)}
+      <PopoverContent align="start" className="w-92 p-0">
+        {content}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 export function PromptActionRow({
@@ -70,25 +111,45 @@ export function PromptActionRow({
   manage?: PromptAction;
 }) {
   return (
-    <div
+    <Suggestions
       role="group"
       aria-label={S.chat.start.examplesTitle}
       data-slot="examples"
-      className="mt-4 flex w-full min-w-0 flex-wrap items-center justify-center gap-2"
+      // Wraps and centres instead of scrolling sideways. A list open in the message box (the "/"
+      // commands, the Agents) offers what to start with itself, and in a low window it needs the
+      // room: these step aside for it.
+      // Its height is a whole number of rows, each one button and the gap after it; what doesn't fit
+      // scrolls, a row at a time. With no room for one, it isn't there.
+      className="max-h-[calc(round(down,100cqh_-_2*var(--air)_+_--spacing(1),--spacing(8))_+_--spacing(1))] snap-y snap-mandatory scroll-py-1 flex-wrap justify-center gap-1 overflow-x-hidden overflow-y-auto [@container_start_(height<2.475rem)]:invisible [@container_start_(height<2.475rem)]:transition-none transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) [visibility:var(--beside-list,inherit)] opacity-[var(--beside-list-opacity,1)]"
     >
       {prompts.map((action) => (
         <PromptButton key={action.id} action={action} />
       ))}
-      {manage && (
-        <IconButton
-          label={manage.label}
-          variant="secondary"
-          onClick={manage.run}
-          className="size-9 shrink-0 rounded-[var(--ui-radius-pill)] text-fg-muted hover:text-fg"
-        >
-          <GlyphIcon d={manage.glyph!} size={ICON_SIZE.rowLead} />
-        </IconButton>
-      )}
-    </div>
+      {manage && <ManageButton action={manage} />}
+    </Suggestions>
+  );
+}
+
+/** The icon-only pill after the prompts: manage the shortcuts, add the first, or retry the read. */
+export function ManageButton({ action }: { action: PromptAction }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            shape="pill"
+            aria-label={action.label}
+            onClick={action.run}
+            className="text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        {action.glyph}
+      </TooltipTrigger>
+      <TooltipContent>{action.label}</TooltipContent>
+    </Tooltip>
   );
 }

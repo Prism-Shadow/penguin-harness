@@ -19,7 +19,7 @@ import { OrgContext } from "@prismshadow/penguin-library-organization/web/compan
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { mount, settle, unmountAll, waitFor } from "./helpers/dom";
+import { entryWords, mount, settle, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import type { FakeFetch } from "./helpers/fetch";
 
@@ -93,9 +93,7 @@ async function rowMenu(path: string): Promise<string[]> {
     );
   });
   await settle();
-  const labels = [...document.querySelectorAll('[role="menuitem"]')].map(
-    (item) => item.textContent?.trim() ?? "",
-  );
+  const labels = [...document.querySelectorAll('[role="menuitem"]')].map(entryWords);
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });

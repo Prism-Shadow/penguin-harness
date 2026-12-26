@@ -37,6 +37,8 @@ export interface SkillsRouteDeps {
   config: PluginProcessConfig;
   access: Access;
   docsSync?: { sync(): Promise<unknown> };
+  /** Tells the open tabs that what the Agent has installed changed; absent in standalone route tests. */
+  installsChanged?: (projectId: string, agentId: string) => void;
 }
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -250,6 +252,7 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     // staged and swapped in, so no stale file survives and an interrupted import leaves no
     // half-written Skill behind (subdirectories kept).
     await replaceSkillDirectory(dir, skill.files);
+    deps.installsChanged?.(projectId, agentId);
     return c.json(await listResponse(projectId, agentId), 201);
   });
 
@@ -309,6 +312,7 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
     }
     await removeSkill(deps.config.root, projectId, agentId, name);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.body(null, 204);
   });
 

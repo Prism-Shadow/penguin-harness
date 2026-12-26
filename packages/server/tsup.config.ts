@@ -4,15 +4,15 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "esbuild";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
+import { JS_ONLY, declarations } from "../../scripts/declarations.mjs";
 import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
+import { buildWorkbenchCompiler } from "../../scripts/workbench-compiler.mjs";
 import {
   APP_PLUGINS_DIR,
   buildLibraryPlugin,
   libraryPluginPackages,
   stageAppPlugins,
 } from "../../scripts/lib/app-plugins.mjs";
-
-const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
 /** Guards the built pre-bind static graph of `dist/index.js` and `dist/lock.js`. */
 const FORBIDDEN_STARTUP_IMPORTS = [
@@ -116,21 +116,13 @@ export default defineConfig({
   },
   format: ["esm"],
   target: "node24",
-  // PENGUIN_BUILD_JS_ONLY=1 skips the declarations: scripts/dev-prebuild.mjs builds this
-  // package only so that the dev CLI's runtime imports of it resolve, and nothing at
-  // runtime reads a .d.ts. The declaration pass is most of a full build's time. The
-  // declarations an earlier full build left are kept rather than cleaned, so the CLI's and
-  // the desktop's typecheck still find this package's types after a dev start.
-  dts: !jsOnly,
-  clean: jsOnly ? ["!**/*.d.ts"] : true,
+  ...declarations(),
   sourcemap: true,
   esbuildPlugins: [checkStartupBoundary],
   // The hot-update mechanism is a package for the boundary, not for npm (it is `private`):
   // inlined here so this package's published dist stays self-contained. So is the theme-pack
   // validator, a private source package; its own dependencies (css-tree, fflate) stay imports and
-  // are this package's dependencies. And so is the UI package's clean-baseline rule table, the
-  // one subpath of it the server imports (`@prismshadow/penguin-ui/pack-rules`, which reaches
-  // nothing but two small modules): the published UI package does not export it.
+  // are this package's dependencies. And so is the UI package, for the chat's Markdown rules that messages go out by.
   noExternal: [
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.
@@ -155,6 +147,7 @@ export default defineConfig({
     "@prismshadow/penguin-library-model",
     "@prismshadow/penguin-library-sandbox",
     "@prismshadow/penguin-library-terminal",
+    "@prismshadow/penguin-library-ui-rules",
     "@prismshadow/penguin-library-workbench",
     // The CLI face: the `cli` subpath re-exports it, and the `lock` entry its lock reader.
     "@prismshadow/penguin-library-cli",
@@ -181,6 +174,8 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
+    // The thread workbenches are compiled on, beside the bundle that starts it.
+    await buildWorkbenchCompiler(path.join(here, "dist"));
     // Ship the generated interface table beside the published declarations (`./ifaces.json`)
     // so external plugins resolve `@prismshadow/penguin-server/plugin` contracts without checkout source.
     fs.copyFileSync(path.join(here, "src", "ifaces.json"), path.join(here, "dist", "ifaces.json"));
@@ -191,6 +186,6 @@ export default defineConfig({
       buildLibraryPlugin(plugin.dir, repo);
     }
     await stageAppPlugins(path.join(here, "dist", APP_PLUGINS_DIR), appPlugins);
-    if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
+    if (!JS_ONLY) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

@@ -1,6 +1,8 @@
 /* The entrances and exits the components name by class: menus and popovers pop in, overlays fade
    in, drawers slide in, toasts slide in and out, a message rises in, and the dock launcher's fan
-   springs out of its ball and back. 120-280ms, a short ease and a slight offset or scale.
+   springs out of its ball and back. Each runs on one of the kit's motion springs (its
+   `--duration-spring-*` / `--ease-spring-*` tokens, DESIGN.md §Motion): what travels or scales on
+   a spatial spring, what only fades on an effects spring, and every exit on a fast one.
 
    Unlayered, so the class beats the utilities on the same element; `theme.css` imports it, so
    every page that renders the components carries it, the Web App included. */
@@ -22,6 +24,19 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
   }
 }
 
@@ -56,7 +71,14 @@
 
 /* Dropdown menu / popover entrance. */
 .anim-pop {
-  animation: pop-in 120ms ease-out both;
+  animation: pop-in var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast) both;
+}
+/* Its exit, and the overlay's: a leaving layer goes on the fast effects spring. */
+.anim-pop-out {
+  animation: pop-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both;
+}
+.anim-fade-out {
+  animation: fade-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both;
 }
 /* Top toast overlay: slides in from above / slides up while fading out. */
 @keyframes toast-in {
@@ -80,15 +102,15 @@
   }
 }
 .anim-toast-in {
-  animation: toast-in 180ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: toast-in var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast) both;
 }
 .anim-toast-out {
-  animation: toast-out 160ms ease-in both;
+  animation: toast-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both;
 }
 
 /* Overlay fade-in. */
 .anim-fade {
-  animation: fade-in 120ms ease-out both;
+  animation: fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both;
 }
 
 /* The dock launcher's fan (components/shell/launcher): entries spring out of the ball onto their
@@ -118,55 +140,67 @@
   }
 }
 .launcher-fan-in {
-  animation: launcher-fan-in 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: launcher-fan-in var(--duration-spring-spatial-default)
+    var(--ease-spring-spatial-default) both;
 }
 .launcher-fan-out {
-  animation: launcher-fan-out 140ms ease-in both;
+  animation: launcher-fan-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
+    both;
 }
 /* Message item entrance. It fills backwards only, as the theme's own entrances do: an entrance
    held at its end would keep a transform on every message, and a transformed box turns the fixed
    backgrounds inside it into scrolling ones (a stuck work-group row's copy of the wallpaper). */
 .anim-msg {
-  animation: msg-in 180ms ease-out backwards;
+  animation: msg-in var(--duration-spring-spatial-default) var(--ease-spring-spatial-default)
+    backwards;
 }
 
 /* Drawer slide-in. */
 .anim-drawer-left {
-  animation: drawer-in-left 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: drawer-in-left var(--duration-spring-spatial-default)
+    var(--ease-spring-spatial-default) both;
 }
 .anim-drawer-right {
-  animation: drawer-in-right 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: drawer-in-right var(--duration-spring-spatial-default)
+    var(--ease-spring-spatial-default) both;
 }
 
-/* No motion, under the gallery's switch on the root or the user's system preference, as for the
-   attributes in `theme.css`: each element shows its end state at once. (The Web App stops every
-   animation under the preference anyway.) */
-:root[data-motion="reduced"]
-  :is(
-    .anim-pop,
-    .anim-fade,
-    .anim-msg,
-    .anim-toast-in,
-    .anim-toast-out,
-    .anim-drawer-left,
-    .anim-drawer-right,
-    .launcher-fan-in,
-    .launcher-fan-out
-  ) {
-  animation: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  :is(
-    .anim-pop,
-    .anim-fade,
-    .anim-msg,
-    .anim-toast-in,
-    .anim-toast-out,
-    .anim-drawer-left,
-    .anim-drawer-right,
-    .launcher-fan-in,
-    .launcher-fan-out
-  ) {
-    animation: none;
+/* Reduced motion, under the gallery's switch on the root or the user's system preference, as for
+   the attributes in `theme.css`: nothing travels or scales, and every entrance and exit is a plain
+   fade on the fast effects spring (lead decision ML7 of the motion audit: fades stay, overlays
+   included). In a layer and `!important`, so it wins over the kit's unlayered reduced-motion jump
+   (packages/kit tokens.css), which cuts every other animation short. */
+@layer base {
+  :root[data-motion="reduced"]
+    :is(
+      .anim-pop,
+      .anim-fade,
+      .anim-msg,
+      .anim-toast-in,
+      .anim-drawer-left,
+      .anim-drawer-right,
+      .launcher-fan-in
+    ) {
+    animation: fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both !important;
+  }
+  :root[data-motion="reduced"]
+    :is(.anim-pop-out, .anim-fade-out, .anim-toast-out, .launcher-fan-out) {
+    animation: fade-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(
+      .anim-pop,
+      .anim-fade,
+      .anim-msg,
+      .anim-toast-in,
+      .anim-drawer-left,
+      .anim-drawer-right,
+      .launcher-fan-in
+    ) {
+      animation: fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both !important;
+    }
+    :is(.anim-pop-out, .anim-fade-out, .anim-toast-out, .launcher-fan-out) {
+      animation: fade-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast) both !important;
+    }
   }
 }

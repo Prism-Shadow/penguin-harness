@@ -1,23 +1,23 @@
 /**
- * The live update flow: the store behind the App info dialog (whether it is open, and its
- * update section), the update button beside the account and the update dialog it opens, and the
- * actions they call. `update-flow.ts` holds the pure state machine; this file feeds it from the shared
- * caches (`use-version-info.ts` for the server release, `use-desktop-update.ts` for the
- * shell's snapshot) and runs the requests. Opening the dialog runs no check of its own: the
- * update section shows what is already known — the check the app layout runs on load, or the
- * last manual one — and its "check for updates" button forces a fresh one.
+ * The live update flow: the store behind Settings › General's update card (whether the page is on
+ * screen), the update button beside the account, and the actions they call. `update-flow.ts`
+ * holds the pure state machine; this file feeds it from the shared caches (`use-version-info.ts`
+ * for the server release, `use-desktop-update.ts` for the shell's snapshot) and runs the
+ * requests. Opening the page runs no check of its own: the update card shows what is already
+ * known — the check the app layout runs on load, or the last manual one — and its "check for
+ * updates" button forces a fresh one.
  *
- * Everything the flow adds of its own is module level (a zustand vanilla store): the dialog
- * may be closed mid-download and reopened from another surface, and the outcome of a
- * request has to reach the user wherever they are — in the dialog when it is open, as a
- * toast otherwise. One owner drives the polling and the toasts: `useUpdateFlowOwner`,
- * mounted once by the dialog in the app layout. Every other consumer is passive
- * (`useUpdateFlow`), reading the same stores through subscriptions.
+ * Everything the flow adds of its own is module level (a zustand vanilla store): the page may be
+ * left mid-download and opened again from another surface, and the outcome of a request has to
+ * reach the user wherever they are — on the About page when it is on screen, as a toast
+ * otherwise. One owner drives the polling and the toasts: `UpdateFlowOwner`, mounted once by the
+ * app layout. Every other consumer is passive (`useUpdateFlow`), reading the same stores through
+ * subscriptions.
  */
 import { useEffect, useRef } from "react";
 import { createStore, useStore } from "zustand";
 import type { UpdateJobStatus } from "@prismshadow/penguin-server/api";
-import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import * as api from "../api/endpoints";
 import { S } from "./strings";
 import { apiErrorText } from "./api-error";
@@ -50,6 +50,7 @@ import {
 import { useAuth } from "../state/auth";
 import { toldFailure } from "./failure";
 import { toastApiError, toastFailure } from "./toast-api-error";
+import { requestSettings } from "./settings-request";
 
 /** How often the running self-update job is asked where it is. */
 const JOB_POLL_MS = 1_000;
@@ -66,15 +67,8 @@ interface FlowState extends FlowLocal {
   /** Set by the owner from the session; actions read it to pick the backend. */
   mode: UpdateMode;
   isAdmin: boolean;
-  /** The App info dialog is open: outcomes render in its update section instead of toasting. */
-  modalOpen: boolean;
-  /** Where the App info dialog scrolls to as it opens: the release notes, or its top. */
-  appInfoSection: AppInfoSection;
-  /**
-   * The small update dialog behind the update button is open. It shows only the states the
-   * button does, so an outcome outside them (a failure) still toasts and closes it.
-   */
-  updateDialogOpen: boolean;
+  /** Settings › General is on screen: outcomes render in its update card instead of toasting. */
+  aboutOpen: boolean;
   /** The server's self-update job as last polled (release mode). */
   job: UpdateJobStatus | null;
   /** Snapshot at a client install click; identity also fences late HTTP failures. */
@@ -84,9 +78,7 @@ interface FlowState extends FlowLocal {
 const store = createStore<FlowState>(() => ({
   mode: "release",
   isAdmin: false,
-  modalOpen: false,
-  appInfoSection: "top",
-  updateDialogOpen: false,
+  aboutOpen: false,
   checking: false,
   downloadRequested: false,
   restart: "none",
@@ -110,33 +102,38 @@ function currentFlow(): UpdateFlow {
   return releaseFlow({ version, update, job: s.job, isAdmin: s.isAdmin }, s);
 }
 
-/** Outcomes that land while the dialog is closed are toasted; open, the dialog shows them. */
+/** Outcomes that land while About is not on screen are toasted; on screen, its card shows them. */
 function quiet(): boolean {
-  return store.getState().modalOpen;
+  return store.getState().aboutOpen;
 }
 
-/** Where the App info dialog opens: its top, or scrolled to the release notes. */
+/** Where Settings › General opens: its top, or scrolled to the release notes. */
 export type AppInfoSection = "top" | "notes";
 
 /**
- * Opens the App info dialog — at its top, or at the release notes (the post-update notice's
- * "See what's new"). No check starts: the update section shows what is already known.
+ * Opens Settings › General, which holds what the App info dialog did — at its top, or at the
+ * release notes (the post-update notice's "See what's new"). No check starts: the update card
+ * shows what is already known.
  */
 export function openAppInfo(section: AppInfoSection = "top"): void {
-  store.setState({ modalOpen: true, appInfoSection: section });
+  requestSettings(
+    section === "notes" ? { section: "about", anchor: "release-notes" } : { section: "about" },
+  );
 }
 
-/** Opens the update dialog behind the update button. */
+/** The update button: Settings › General, at the update card (it absorbed the update dialog). */
 export function openUpdateDialog(): void {
-  store.setState({ updateDialogOpen: true });
+  requestSettings({ section: "general", anchor: "updates" });
 }
 
-/** Closing never cancels anything, as with the App info dialog. */
-export function closeUpdateDialog(): void {
-  store.setState({ updateDialogOpen: false });
+/** While Settings › General is mounted: its update card shows outcomes, and the shell is polled. */
+export function useAboutOpen(): void {
+  useEffect(() => {
+    store.setState({ aboutOpen: true });
+    return () => store.setState({ aboutOpen: false });
+  }, []);
 }
 
-/** Closing never cancels anything: a download in flight keeps going and reports through the update button. */
 /** The not-connected line's Retry: asks the server again whether a desktop app has linked. */
 export function retryDesktopLink(): void {
   refreshDesktopUpdate();
@@ -145,10 +142,6 @@ export function retryDesktopLink(): void {
 /** Whether that ask is on the wire. */
 export function desktopLinkRetrying(): boolean {
   return isDesktopUpdatePolling();
-}
-
-export function closeAppInfo(): void {
-  store.setState({ modalOpen: false });
 }
 
 export async function checkForUpdates(): Promise<void> {
@@ -163,11 +156,11 @@ export async function checkForUpdates(): Promise<void> {
     const res = await forceUpdateCheck();
     const outcome = updateCheckOutcome(res);
     if (quiet()) return;
-    if (outcome.kind === "disabled") toastInfo(S.update.checkDisabled);
+    if (outcome.kind === "disabled") toast.info(S.update.checkDisabled);
     else if (outcome.kind === "failed")
       updateFailed(S.update.checkFailed, "check", null, res.error);
-    else if (outcome.kind === "found") toastSuccess(S.update.foundNew(outcome.latestVersion));
-    else toastSuccess(S.update.upToDate);
+    else if (outcome.kind === "found") toast.success(S.update.foundNew(outcome.latestVersion));
+    else toast.success(S.update.upToDate);
   } catch (e) {
     if (!quiet()) toastApiError(e);
   } finally {
@@ -244,16 +237,13 @@ export async function installUpdate(): Promise<void> {
   }
 }
 
-/** Passive read of the flow, for the update button, the dialogs and the App info row. */
+/** Passive read of the flow, for the update button, the About page and the App info row. */
 export function useUpdateFlow(): {
   mode: UpdateMode;
   flow: UpdateFlow;
-  modalOpen: boolean;
-  appInfoSection: AppInfoSection;
-  updateDialogOpen: boolean;
   isAdmin: boolean;
   /**
-   * The running version, for the dialog's identity block and the row's chip: the shell's own in
+   * The running version, for About's identity row and the menu row's chip: the shell's own in
    * its window, the server's otherwise.
    */
   currentVersion: string | null;
@@ -264,9 +254,6 @@ export function useUpdateFlow(): {
   return {
     mode: state.mode,
     flow: currentFlow(),
-    modalOpen: state.modalOpen,
-    appInfoSection: state.appInfoSection,
-    updateDialogOpen: state.updateDialogOpen,
     isAdmin: state.isAdmin,
     currentVersion:
       state.mode === "client"
@@ -276,9 +263,10 @@ export function useUpdateFlow(): {
 }
 
 /**
- * The one owner: sets the mode from the session, drives the shell polling while the dialog is
- * open or something moves, polls the running job, waits out a restart, and toasts the
- * outcomes that land while the dialog is closed. Mounted once, by the App info dialog.
+ * The one owner: sets the mode from the session, drives the shell polling while About is on
+ * screen or something moves, polls the running job, waits out a restart, and toasts the
+ * outcomes that land while About is not on screen. Mounted once, by the app layout
+ * (`UpdateFlowOwner`).
  */
 export function useUpdateFlowOwner(): void {
   const { user, sessionVia } = useAuth();
@@ -305,13 +293,13 @@ export function useUpdateFlowOwner(): void {
       .catch(() => undefined);
   }, [mode, isAdmin]);
 
-  // The shell's snapshot: polled while either dialog is open, and on its own while a check or
-  // download moves (use-desktop-update's own rule), so a download that outlives the dialog
+  // The shell's snapshot: polled while About is on screen, and on its own while a check or
+  // download moves (use-desktop-update's own rule), so a download that outlives the page
   // still reports through the update button. One passive refresh on load shows the button for
   // a release offered or downloaded before this page opened.
   const { status } = useDesktopUpdate(
     mode === "client",
-    state.modalOpen || state.updateDialogOpen || state.clientInstallRequest !== null,
+    state.aboutOpen || state.clientInstallRequest !== null,
   );
   useEffect(() => {
     if (mode === "client") refreshDesktopUpdate();
@@ -334,24 +322,24 @@ export function useUpdateFlowOwner(): void {
     }
   }, [mode, state.clientInstallRequest, status]);
 
-  // A settled client check reports in the dialog when it is open, as a toast otherwise.
+  // A settled client check reports on the About page when it is on screen, as a toast otherwise.
   useEffect(() => {
     onClientCheckSettle((settle) => {
       if (quiet()) return;
       switch (settle.kind) {
         case "up-to-date":
-          toastSuccess(S.update.upToDate);
+          toast.success(S.update.upToDate);
           break;
         case "found":
-          toastSuccess(
+          toast.success(
             settle.version !== null ? S.update.foundNew(settle.version) : S.update.foundNewUnnamed,
           );
           break;
         case "ready":
-          toastSuccess(S.update.readyToast(settle.version));
+          toast.success(S.update.readyToast(settle.version));
           break;
         case "unsupported":
-          toastInfo(
+          toast.info(
             settle.reason === "linux-not-appimage"
               ? S.update.unsupportedNonAppImage
               : S.update.unsupportedDev,
@@ -390,7 +378,7 @@ export function useUpdateFlowOwner(): void {
 
   // The running self-update job (release mode): polled until it ends. A finished install is not
   // toasted — the update button turns to its restart step — but a failure or a refusal is, when
-  // the dialog is closed.
+  // About is not on screen.
   const running = mode === "release" && state.job?.state === "running";
   useEffect(() => {
     if (!running) return;
@@ -405,7 +393,7 @@ export function useUpdateFlowOwner(): void {
           if (!wasRunning || job.state !== "done" || job.result === undefined || quiet()) return;
           if (job.result.status === "failed")
             updateFailed(S.update.failedToast, "server update", job.result.output);
-          else if (job.result.status === "unsupported") toastInfo(S.update.unsupportedToast);
+          else if (job.result.status === "unsupported") toast.info(S.update.unsupportedToast);
         })
         .catch(() => {
           // Transient: the next tick asks again (the job keeps running on the server).
@@ -462,4 +450,10 @@ export function useUpdateFlowOwner(): void {
     }, RESTART_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [clientRestarting]);
+}
+
+/** The flow's one owner as a component, mounted once by the app layout. */
+export function UpdateFlowOwner(): null {
+  useUpdateFlowOwner();
+  return null;
 }

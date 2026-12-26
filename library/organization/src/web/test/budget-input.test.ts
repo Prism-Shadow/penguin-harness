@@ -12,12 +12,13 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  formatOrgMoney,
   fromStoredUsd,
   isBudgetText,
   toStoredUsd,
   unitLabel,
 } from "@prismshadow/penguin-library-organization/web/company/budget-input";
-import { zh, en } from "@prismshadow/penguin-web/internal";
+import { USD_TO_CNY, zh, en } from "@prismshadow/penguin-web/internal";
 
 describe("toStoredUsd", () => {
   it("keeps a USD box as it was typed", () => {
@@ -91,5 +92,22 @@ describe("unitLabel", () => {
     expect(unitLabel("USD", en)).toMatch(/^\$/);
     expect(unitLabel("CNY", en)).toMatch(/^¥/);
     expect(unitLabel("USD", zh)).not.toBe(unitLabel("USD", en));
+  });
+});
+
+describe("formatOrgMoney", () => {
+  it("groups digits and keeps two decimals in the reader's currency", () => {
+    expect(formatOrgMoney(123457, "USD")).toBe("$123,457.00");
+    expect(formatOrgMoney(0.94, "USD")).toBe("$0.94");
+    expect(formatOrgMoney(1.1, "USD")).toBe("$1.10");
+    expect(formatOrgMoney(0, "USD")).toBe("$0.00");
+    expect(formatOrgMoney(2, "CNY")).toBe(`¥${(2 * USD_TO_CNY).toFixed(2)}`);
+  });
+
+  it("says under a cent rather than zero, and writes a million short on request", () => {
+    expect(formatOrgMoney(0.0032, "USD")).toBe("<$0.01");
+    expect(formatOrgMoney(9_999_999, "USD", { compact: true })).toBe("$10M");
+    expect(formatOrgMoney(9_999_999, "USD")).toBe("$9,999,999.00");
+    expect(formatOrgMoney(null, "USD")).toBe("—");
   });
 });

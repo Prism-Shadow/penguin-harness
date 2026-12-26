@@ -115,7 +115,7 @@ describe("what a page says", () => {
       "find.open": "Command+",
       "find.all": "Hyper+F",
       "sidebar.toggle": "Command+ü",
-      "sessions.search": 7 as unknown as string,
+      "search.open": 7 as unknown as string,
       "made.up": "Command+Y",
     });
     expect(Object.fromEntries(commands.keys())).toEqual({
@@ -125,7 +125,7 @@ describe("what a page says", () => {
       "find.open": null,
       "find.all": null,
       "sidebar.toggle": null,
-      "sessions.search": null,
+      "search.open": null,
     });
   });
 

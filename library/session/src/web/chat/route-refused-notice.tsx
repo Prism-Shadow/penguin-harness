@@ -4,8 +4,10 @@
  * gone nor out of reach — the machine is named, from the machines list when it knows it, else as
  * the answer named it.
  */
-import { EmptyState } from "@prismshadow/penguin-ui";
+import { ShieldXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
+
+import { PaneState } from "./body/transcript-parts";
 
 export function RouteRefusedNotice({
   machineId,
@@ -20,7 +22,8 @@ export function RouteRefusedNotice({
 }) {
   const name = (machineId !== null ? labels.get(machineId) : undefined) ?? alias ?? machineId;
   return (
-    <EmptyState
+    <PaneState
+      icon={<ShieldXIcon />}
       title={S.chat.sessionRefused(name ?? null)}
       description={S.chat.sessionRefusedHint}
     />

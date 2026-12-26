@@ -57,6 +57,7 @@ import {
   selectionBlock,
   lineSuffix,
   sortEntries,
+  treeWidthCss,
   upsertEntry,
   utf8Complete,
   withExpanded,
@@ -179,6 +180,13 @@ describe("layout", () => {
     expect(isNarrowLayout(TREE_LAYOUT_MIN_WIDTH)).toBe(false);
   });
 
+  it("asks for a wider panel at a larger text size, and never for a narrower one", () => {
+    expect(isNarrowLayout(599, 1.25)).toBe(true);
+    expect(isNarrowLayout(600, 1.25)).toBe(false);
+    expect(isNarrowLayout(TREE_LAYOUT_MIN_WIDTH, 0.875)).toBe(false);
+    expect(isNarrowLayout(TREE_LAYOUT_MIN_WIDTH - 1, 0.875)).toBe(true);
+  });
+
   it("gives an undragged tree about a third of the panel within readable bounds", () => {
     expect(defaultTreeWidth(480)).toBe(173);
     expect(defaultTreeWidth(320)).toBe(168);
@@ -195,6 +203,25 @@ describe("layout", () => {
     // Unmeasured (0, before the first ResizeObserver callback): no ceiling to apply yet.
     expect(clampTreeWidth(400, 0)).toBe(400);
     expect(clampTreeWidth(Number.NaN, 1000)).toBe(TREE_MIN_WIDTH);
+  });
+
+  it("writes the same width as CSS, less the divider's pixel where the preview has its least", () => {
+    /** The CSS worked out for a panel this wide. */
+    const inPanel = (css: string, panel: number): number => {
+      const js = css
+        .replaceAll("100%", String(panel))
+        .replace(/round\((\d+)%, 1px\)/g, (_, share) => `Math.round(${(panel * share) / 100})`)
+        .replace(/\b(max|min)\(/g, "Math.$1(")
+        .replaceAll("px", "");
+      return Number(new Function(`return ${js}`)());
+    };
+    for (const panel of [480, 520, 576, 700, 1200]) {
+      for (const width of [null, 40, 200, 230, 300, 900]) {
+        const settled = clampTreeWidth(width ?? defaultTreeWidth(panel), panel);
+        const atCeiling = settled === panel - PREVIEW_MIN_WIDTH;
+        expect(inPanel(treeWidthCss(width), panel)).toBe(settled - (atCeiling ? 1 : 0));
+      }
+    }
   });
 });
 
@@ -309,6 +336,18 @@ describe("tree width preference", () => {
     expect(readTreeWidth(storage)).toBe(233);
     expect(readTreeWidth(blockedStorage())).toBeNull();
     expect(() => writeTreeWidth(200, blockedStorage())).not.toThrow();
+  });
+
+  it("takes a width from an earlier version only where no default is that wide", () => {
+    const old = (px: string) => memoryStorage({ "penguin.files.treeWidth": px });
+    expect(readTreeWidth(old("320"))).toBe(320);
+    expect(readTreeWidth(old("257"))).toBe(257);
+    // What a layout stored: the default at some width of the panel.
+    expect(readTreeWidth(old("256"))).toBeNull();
+    expect(readTreeWidth(old("173"))).toBeNull();
+    const storage = old("320");
+    writeTreeWidth(200, storage);
+    expect(readTreeWidth(storage)).toBe(200);
   });
 });
 

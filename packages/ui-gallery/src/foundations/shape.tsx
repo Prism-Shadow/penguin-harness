@@ -1,10 +1,10 @@
 /**
  * Foundations › Shape & depth: the things radius, border and shadow are for, in one stack — a page
- * card with its controls and a box nested at the inner radius, a menu dropped from the card's head
- * (glass in Frost), a dialog over the dimmed page and a toast above everything — each naming the
- * layer of the scale it takes (`z-popover`, `z-modal`, `z-toast`). Then the app window through
- * `.ui-shell`, where a theme decides how its two columns relate (Frost's frosted column on a flat
- * field, Console's ruled columns, Primer's plain window). Below it, the radius steps, the border
+ * card with its controls and a box nested at the inner radius, a menu dropped from the card's head,
+ * a dialog over the dimmed page and a toast above everything — each naming the layer of the scale
+ * it takes (`z-popover`, `z-modal`, `z-toast`). Then the app window through `.ui-shell`, where a
+ * theme decides how its two columns relate (Frost's light column on a flat field, Console's ruled
+ * columns, Primer's plain window). Below it, the radius steps, the border
  * widths and the five shadow levels on plain boxes.
  */
 import { useGallery } from "../state";
@@ -12,7 +12,7 @@ import { BoardGroup, ShellSpecimen } from "./shared";
 
 const RADII = ["xs", "sm", "md", "lg", "xl", "pill", "control"] as const;
 const SHADOWS = ["flat", "raised", "overlay", "modal", "drawer"] as const;
-/** The page under the dialog, drawn as text lines: enough for the blur and the dim to act on. */
+/** The page under the dialog, drawn as text lines: enough for the dim to act on. */
 const LINES = [92, 78, 85, 64, 88, 70, 81, 58] as const;
 
 function Tier({ children }: { children: string }) {

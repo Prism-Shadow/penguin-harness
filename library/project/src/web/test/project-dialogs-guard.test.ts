@@ -12,12 +12,14 @@
  *   the save has answered, it switches at once.
  * - The display name's Save waits for a name other than the stored one; typing the stored name
  *   back is no change.
- * - The create dialog waits for an id that keeps the rule, says a broken one under the field as
- *   it is typed, and asks before Cancel drops what was typed.
+ * - A display name typed on while its save runs stays, unsaved, once the server has answered.
+ * - The create dialog's Create is always pressable: pressed empty it says under the id what to
+ *   type and creates nothing; a broken id is named on Create; Cancel asks before it drops what
+ *   was typed.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { hasUnsaved } from "@prismshadow/penguin-ui";
+import { hasUnsaved } from "@prismshadow/penguin-kit";
 import {
   setActiveStrings,
   zh,
@@ -57,9 +59,13 @@ async function openSettings() {
       h(ProjectProvider, null, h(ProjectSettingsDialog, { open: true, onClose }), h(UnsavedPrompt)),
     ),
   );
-  await waitFor(
-    () => document.querySelector(`input[aria-label="${en.project.displayName}"]`) !== null,
-  );
+  await waitFor(() => {
+    try {
+      return nameField() !== undefined;
+    } catch {
+      return false;
+    }
+  });
   return { server, onClose };
 }
 
@@ -71,10 +77,17 @@ const idField = () => {
   );
   return document.getElementById(label!.htmlFor) as HTMLInputElement;
 };
-const heading = () => document.querySelector('[role="dialog"] h2')?.textContent ?? "";
+/** The pane's heading: the dialog's own title is a hidden h2 ahead of it. */
+const heading = () =>
+  document.querySelector('[data-slot="paged-dialog"] header h2')?.textContent ?? "";
 const nameField = () => field(en.project.displayName);
-/** The security page's delete button for the one stored rule. */
-const deleteRule = en.project.commandPolicyDeleteRuleNamed(FACTORY_RULE.name);
+/** Takes the one stored rule off the security page's list, from its editor. */
+const deleteRule = async () => {
+  const edit = en.project.commandPolicyEditRuleNamed(FACTORY_RULE.name);
+  await waitFor(() => hasButton(edit));
+  await click(button(edit));
+  await click(button(en.project.commandPolicyDeleteRule));
+};
 
 describe("the Project settings dialog", () => {
   beforeAll(() => setActiveStrings(en));
@@ -127,8 +140,7 @@ describe("the Project settings dialog", () => {
   it("holds every close while a page's Save is in flight, and closes once it has answered", async () => {
     const { server, onClose } = await openSettings();
     await click(button(en.project.settingsTabSecurity));
-    await waitFor(() => hasButton(deleteRule));
-    await click(button(deleteRule));
+    await deleteRule();
     server.hold();
     await click(button(en.common.save));
     // One close at a time: a prompt opened by one would be answered by a later press on its scrim.
@@ -150,8 +162,7 @@ describe("the Project settings dialog", () => {
   it("keeps the tab while a page's Save is in flight, and the tab rail switches once it has answered", async () => {
     const { server } = await openSettings();
     await click(button(en.project.settingsTabSecurity));
-    await waitFor(() => hasButton(deleteRule));
-    await click(button(deleteRule));
+    await deleteRule();
     server.hold();
     await click(button(en.common.save));
     await click(button(en.project.settingsTabGeneral));
@@ -163,6 +174,18 @@ describe("the Project settings dialog", () => {
     await click(button(en.project.settingsTabGeneral));
     expect(promptOpen()).toBe(false);
     expect(heading()).toContain(en.project.settingsTabGeneral);
+  });
+
+  it("keeps a name typed on while its save runs, unsaved", async () => {
+    const { server } = await openSettings();
+    await type(nameField(), "Research lab");
+    server.hold();
+    await click(button(en.common.save));
+    await type(nameField(), "Research lab 2");
+    await run(server.release);
+    await waitFor(() => !button(en.common.save).disabled);
+    expect(nameField().value).toBe("Research lab 2");
+    expect(hasUnsaved()).toBe(true);
   });
 
   it("offers Save for the name only once it differs from the stored one", async () => {
@@ -182,8 +205,8 @@ describe("the create Project dialog", () => {
     await unmountAll();
   });
 
-  it("waits for an id that keeps the rule, naming a broken one, and asks before Cancel drops the typing", async () => {
-    projectSettingsServer();
+  it("checks the id on Create, naming an empty or broken one, and asks before Cancel drops the typing", async () => {
+    const server = projectSettingsServer();
     const onClose = vi.fn();
     await mount(
       h(
@@ -198,12 +221,19 @@ describe("the create Project dialog", () => {
       ),
     );
     await waitFor(() => dialogs().length === 1);
-    expect(button(en.common.create).disabled).toBe(true);
+    expect(button(en.common.create).disabled).toBe(false);
+    await click(button(en.common.create));
+    expect(dialogs()[0]!.textContent).toContain(en.project.nameRequired);
+    // The id is folded away, under Details.
+    expect(dialogs()[0]!.textContent).not.toContain(en.project.id);
+    await click(button(en.semanticId.details));
     await type(idField(), "Bad Id");
-    expect(button(en.common.create).disabled).toBe(true);
+    expect(dialogs()[0]!.textContent).not.toContain(en.project.nameRequired);
     expect(idField().getAttribute("aria-invalid")).toBe("true");
     await type(idField(), "lab_notes");
-    expect(button(en.common.create).disabled).toBe(false);
+    expect(idField().getAttribute("aria-invalid")).toBeNull();
+    // Nothing was sent to create a Project while the id was wrong.
+    expect(server.fetch.requests.filter((r) => r.method !== "GET")).toEqual([]);
 
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(true);

@@ -1,0 +1,65 @@
+---
+title: Toggle
+description: A button that stays pressed, such as Bold.
+descriptionZh: "保持按下状态的按钮，比如加粗。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/toggle
+  api: https://base-ui.com/react/components/toggle#api-reference
+---
+
+{/* en: sha256:73a240470371 */}
+
+
+<ComponentPreview name="toggle-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Toggle } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Toggle>Bookmark</Toggle>
+```
+
+## 描边 \{#outline\}
+
+用 `variant="outline"` 得到描边样式。
+
+<ComponentPreview name="toggle-outline" />
+
+## 带文字 \{#with-text\}
+
+<ComponentPreview name="toggle-text" />
+
+## 尺寸 \{#size\}
+
+用 `size` prop 改变切换按钮的尺寸。只有图标时用 `size="icon"` 或 `size="icon-sm"`，它们是正方形，并加上 `aria-label`。
+
+<ComponentPreview name="toggle-sizes" />
+
+## 一行文字 \{#row-of-words\}
+
+可以固定或选中的一行用 `align="start"`：与所在的位置同宽，过长时换行。
+
+`size="xs"` 是紧凑面板里的 12px 文字。`touch` 让它在手指操作时至少有 40px。这一点和 shadcn/ui 不同。
+
+<ComponentPreview name="toggle-align" />
+
+## 禁用 \{#disabled\}
+
+<ComponentPreview name="toggle-disabled" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Toggle](https://base-ui.com/react/components/toggle#api-reference) 文档。
+
+设置 `data-highlighted` 可以从外部显示悬停底色，例如指针停在图表里与这个开关对应的那一块上。
+
+图标要在按下后填满时设置 `filled`，比如图钉或星标。

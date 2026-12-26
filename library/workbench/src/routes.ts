@@ -43,6 +43,7 @@
  *   GET    /                       every shown workbench of the Project's Agents on this server
  *                                  (manifests and load status only: nothing is compiled), and the
  *                                  viewer's own arrangement of them
+ *          ?opening                the viewer has the page before them: the compiler gets ready
  *   GET    /hidden                 workbenches explicitly hidden from this grid
  *   PUT    /layout {layout}        replace the viewer's arrangement; null restores the server's
  *                                  order (see app-center-layout.ts)
@@ -699,7 +700,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   });
 
   // This server's page runtime, under a workbench that exists — what a compiled page's import
-  // map names relative to it — revalidated like the page SDK below.
+  // map names relative to it — revalidated like the page SDK below. The kit's chunks are the bulk
+  // of it and carry a hash of their bytes in their names, so a browser keeps them.
   app.get("/:id/sdk/ui/*", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
@@ -713,7 +715,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       throw new HttpError(404, "not_found", "No such workbench, or no such file in its sdk/ui/.");
     const headers = {
       "content-type": MIME[path.extname(rel).toLowerCase()] ?? "application/octet-stream",
-      "cache-control": "no-cache",
+      "cache-control": rel.startsWith("kit-chunks/")
+        ? "private, max-age=31536000, immutable"
+        : "no-cache",
       etag: file.etag,
     };
     if (etagMatches(c.req.header("if-none-match"), file.etag)) return c.body(null, 304, headers);
@@ -787,8 +791,12 @@ export function appCenterRoutes(deps: AppCenterRouteDeps) {
     const { userId } = c.var.user;
     deps.access.requireProjectAccess(userId, projectId);
     const unavailable: AppCenterUnavailable = { agents: [], apps: [] };
+    const shortcuts = await deps.workbenches.appCenter(projectId, hidden, unavailable);
+    if (c.req.query("opening") !== undefined) {
+      deps.workbenches.expectOpening(projectId, shortcuts);
+    }
     return c.json({
-      shortcuts: await deps.workbenches.appCenter(projectId, hidden, unavailable),
+      shortcuts,
       unavailable,
       layout: readAppCenterLayout(deps.prefs, userId, projectId),
     } satisfies AppCenterResponse);

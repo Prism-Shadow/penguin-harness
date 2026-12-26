@@ -1,0 +1,84 @@
+---
+title: Section
+description: A titled part of a page, with a rule under its title instead of a box around it.
+descriptionZh: "页面中带标题的一部分，标题下用分隔线隔开，不加边框。"
+base: base
+component: true
+---
+
+<ComponentPreview name="section-demo" />
+
+Use a `Section` for a part of a page, and a [Card](/docs/components/card) for a thing of its own.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Section>
+  <SectionHeader>
+    <SectionTitle>Machines</SectionTitle>
+  </SectionHeader>
+  <SectionContent>…</SectionContent>
+</Section>
+```
+
+## Composition
+
+```text
+Section
+├── SectionHeader
+│   ├── SectionTitle
+│   ├── SectionDescription
+│   └── SectionAction
+└── SectionContent
+```
+
+## Examples
+
+### Description, Count and Action
+
+Write the title in sentence case, with any count after it. `SectionDescription` adds a muted line under the title. `SectionAction` sits at the end of the title row, like [CardAction](/docs/components/card).
+
+<ComponentPreview name="section-action" />
+
+## API Reference
+
+### Section
+
+Takes the props of a `section`.
+
+### SectionHeader
+
+The title row and the rule under it.
+
+### SectionTitle
+
+| Prop     | Type                 | Default  |
+| -------- | -------------------- | -------- |
+| `render` | `React.ReactElement` | `<h2 />` |
+
+Use `render={<h3 />}` for a section inside a dialog or a card.
+
+### SectionDescription
+
+A muted line under the title.
+
+### SectionAction
+
+Controls at the end of the title row, such as a "View all" link or an add button.
+
+### SectionContent
+
+The section's content.

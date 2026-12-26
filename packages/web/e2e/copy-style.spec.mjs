@@ -60,6 +60,9 @@ const selectBetween = (page, from, to) =>
 test("copying selected text writes plain text alone, from the keyboard and the menu alike", async ({
   page,
 }) => {
+  // Select across the whole turn without auto-scrolling on secondary click.
+  // A scroll of the transcript deliberately dismisses its selection menu.
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await provisionAndLogin(page.request, U, P);
   await setAccountPrefs(page.request, { themeMode: "dark", themeId: "github" });
   const projectId = (await (await page.request.get(`${BASE}/api/projects`)).json()).projects[0]
@@ -100,14 +103,20 @@ test("copying selected text writes plain text alone, from the keyboard and the m
   await page.getByRole("button", { name: "发送", exact: true }).click();
   const reply = page.getByText(SENTENCE, { exact: true });
   await expect(reply).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator(".md-body table").last()).toBeVisible();
+  await expect(page.locator("[data-slot=markdown] table").last()).toBeVisible();
+
+  await expect(page.getByRole("button", { name: "复制回复" })).toBeVisible();
+  // A completed work group folds its tool row away. Wait for that text to
+  // leave the DOM so the range stays the same between selection and copy.
+  await expect(page.locator('[data-slot="tool-call"]')).toHaveCount(0);
+  await expect(reply).toBeInViewport({ ratio: 1 });
 
   // ⌘C on the conversation: the selection's text, and no HTML.
   const conversation = () =>
     selectBetween(
       page,
-      { selector: "p", text: "then report back" },
-      { selector: ".md-body", text: "completed" },
+      { selector: "[data-slot=bubble-content]", text: "then report back" },
+      { selector: "[data-slot=markdown]", text: "completed" },
     );
   const selected = await conversation();
   expect(selected).toContain("then report back");
@@ -119,8 +128,10 @@ test("copying selected text writes plain text alone, from the keyboard and the m
   // The menu's Copy row writes the same.
   expect(await conversation()).toBe(selected);
   await clear(page);
-  await reply.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "复制", exact: true }).click();
+  // Target text inside the range. A paragraph's center can land in the empty
+  // space after the sentence and collapse the selection on secondary click.
+  await reply.click({ button: "right", position: { x: 8, y: 8 } });
+  await page.getByRole("menuitem", { name: "复制", exact: true }).click({ timeout: 5000 });
   await expect(page.getByText("已复制")).toBeVisible();
   await expect.poll(() => clipboard(page)).toEqual({ "text/plain": selected });
 

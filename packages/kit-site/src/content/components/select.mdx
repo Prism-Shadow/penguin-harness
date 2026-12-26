@@ -1,0 +1,140 @@
+---
+title: Select
+description: Pick one value from a list behind a button, when there are too many to show.
+descriptionZh: "从按钮展开的列表里选一个值，适合选项多到放不下的时候。"
+base: base
+component: true
+featured: true
+links:
+  doc: https://base-ui.com/react/components/select
+  api: https://base-ui.com/react/components/select#api-reference
+---
+
+<ComponentPreview name="select-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Field,
+  FieldLabel,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+const items = [
+  { label: "This machine", value: "local" },
+  { label: "build-box-02", value: "build-box-02" },
+  { label: "gpu-runner", value: "gpu-runner" },
+]
+
+<Select items={items}>
+  <SelectTrigger className="w-44">
+    <SelectValue placeholder="Choose a machine" />
+  </SelectTrigger>
+  <SelectContent>
+    <SelectGroup>
+      {items.map((item) => (
+        <SelectItem key={item.value} value={item.value}>
+          {item.label}
+        </SelectItem>
+      ))}
+    </SelectGroup>
+  </SelectContent>
+</Select>
+```
+
+As it closes, the focus goes to its own trigger. For a picker beside a message box use a [Popover](/docs/components/popover), which gives it back to the box.
+
+## Composition
+
+Use the following composition to build a `Select`:
+
+```text
+Select
+├── SelectTrigger
+│   └── SelectValue
+└── SelectContent
+    ├── SelectGroup
+    │   ├── SelectLabel
+    │   ├── SelectItem
+    │   └── SelectItem
+    ├── SelectSeparator
+    └── SelectGroup
+        ├── SelectLabel
+        ├── SelectItem
+        └── SelectItem
+```
+
+## Align Item With Trigger
+
+Use `alignItemWithTrigger` on `SelectContent` to control whether the selected item aligns with the trigger. When `true` (default), the popup positions so the selected item appears over the trigger. When `false`, the popup aligns to the trigger edge.
+
+<ComponentPreview name="select-align-item" />
+
+## Groups
+
+Use `SelectGroup`, `SelectLabel`, and `SelectSeparator` to organize items.
+
+<ComponentPreview name="select-groups" />
+
+## Scrollable
+
+Past about ten options the list scrolls, with arrows at its edges.
+
+<ComponentPreview name="select-scrollable" />
+
+## Plain
+
+In a settings row, `variant="plain"` drops the edge and puts the value and its up-and-down chevrons at the end of the row, in line with the switches and buttons of the other rows.
+
+<ComponentPreview name="select-plain" />
+
+## Focus After Closing
+
+Focus goes back to the trigger as the list starts to close, also when somebody was writing in a field before: a form goes on from its control, as with a browser's own select. A [Combobox](/docs/components/combobox) with its search field in the list does the same.
+
+To send it somewhere else, pass `finalFocus` on `SelectContent` a ref.
+
+## Disabled
+
+<ComponentPreview name="select-disabled" />
+
+## Invalid
+
+Add the `data-invalid` attribute to the `Field` component and the `aria-invalid` attribute to the `SelectTrigger` component to show an error state.
+
+```tsx showLineNumbers /data-invalid/ /aria-invalid/
+<Field data-invalid>
+  <FieldLabel>Machine</FieldLabel>
+  <SelectTrigger aria-invalid>
+    <SelectValue />
+  </SelectTrigger>
+</Field>
+```
+
+<ComponentPreview name="select-invalid" />
+
+## API Reference
+
+See the [Base UI Select](https://base-ui.com/react/components/select#api-reference) documentation.
+
+### SelectTrigger
+
+| Prop      | Type                   | Default     |
+| --------- | ---------------------- | ----------- |
+| `size`    | `"sm" \| "default"`    | `"default"` |
+| `variant` | `"default" \| "plain"` | `"default"` |
+| `wrap`    | `boolean`              | `false`     |
+
+`plain` is the trigger of a settings row in an [Inset Group](/docs/components/inset-group). With `wrap`, a value too long for its room takes more lines instead of an ellipsis; use it where values differ only at their end.

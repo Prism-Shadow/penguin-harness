@@ -11,7 +11,8 @@ import type { PluginConfigEntry, PluginConfigField } from "@prismshadow/penguin-
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { drawnFields } from "@prismshadow/penguin-library-setting/web/plugin-config-draft";
 import { rowHelp } from "@prismshadow/penguin-library-setting/web/plugin-config-field-cell";
-import { ConfigHeading } from "@prismshadow/penguin-library-setting/web/plugin-config-heading";
+import { ConfigField } from "@prismshadow/penguin-library-setting/web/plugin-config-field";
+import { ConfigNotices } from "@prismshadow/penguin-library-setting/web/plugin-config-heading";
 import { rowActions } from "@prismshadow/penguin-library-setting/web/plugin-config-row-menu";
 import { ConfigTable } from "@prismshadow/penguin-library-setting/web/plugin-config-table";
 import { PinToggle } from "@prismshadow/penguin-library-setting/web/plugin-config-table-cells";
@@ -36,52 +37,64 @@ const ENTRY: PluginConfigEntry = {
   actions: [{ id: "setup", title: "Set up" }],
 };
 
-const heading = (draft: Record<string, unknown>, entry = ENTRY, locale: "en" | "zh" = "en") =>
-  renderToStaticMarkup(
-    createElement(ConfigHeading, {
-      entry,
-      draft,
-      nested: false,
-      disabled: false,
-      onAction: () => {},
-      locale,
-    }),
-  );
+const notices = (entry: PluginConfigEntry, locale: "en" | "zh" = "en") =>
+  renderToStaticMarkup(createElement(ConfigNotices, { entry, title: "Sandbox", locale }));
 
 describe("the settings card", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
+
+  it("marks only fields whose entry the user can leave blank", () => {
+    const marked = (spec: Omit<PluginConfigField, "title">) =>
+      renderToStaticMarkup(
+        createElement(ConfigField, {
+          entry: ENTRY,
+          name: "sample",
+          field: { ...spec, title: "Sample" },
+          value: undefined,
+          error: undefined,
+          tableErrors: [],
+          clearing: false,
+          disabled: false,
+          onChange: () => {},
+          onClearingChange: () => {},
+          locale: "en",
+        }),
+      ).includes('data-slot="field-optional"');
+
+    for (const type of ["string", "secret", "number", "list"] as const) {
+      expect(marked({ type })).toBe(true);
+      expect(marked({ type, required: true })).toBe(false);
+    }
+    // A required setting with a default is valid even when the user clears the input.
+    expect(marked({ type: "number", required: true, default: 0 })).toBe(true);
+    expect(marked({ type: "boolean" })).toBe(false);
+    expect(marked({ type: "enum", options: [{ value: "a", title: "A" }] })).toBe(false);
+  });
 
   it("draws the switch alone while it is off, and everything else once it is on", () => {
     const names = (draft: Record<string, unknown>) => drawnFields(ENTRY, draft).map(([n]) => n);
     expect(names({})).toEqual(["enabled"]);
     // The row choice's field is drawn only as the table's marker.
     expect(names({ enabled: true })).toEqual(["enabled", "presets", "masks"]);
-    for (const text of ["No usable backend", "Backends: none", "Set up"]) {
-      expect(heading({ enabled: false })).not.toContain(text);
-      expect(heading({ enabled: true })).toContain(text);
-    }
-    expect(heading({ enabled: false })).toContain("Sandbox");
   });
 
   it("folds a notice's details under it, collapsed, in the page's language", () => {
     const notice = { tone: "muted" as const, text: "Enforced here: file writes." };
     const withDetails = (locale: "en" | "zh") =>
-      heading(
-        { enabled: true },
+      notices(
         { ...ENTRY, notices: [{ ...notice, details: "bwrap refused", detailsZh: "bwrap 已拒绝" }] },
         locale,
       );
     const html = withDetails("en");
-    // A collapsed button controlling the hidden panel that holds the details.
-    const control = /aria-expanded="false" aria-controls="([^"]+)"/.exec(html)?.[1];
-    expect(html.slice(html.indexOf(`id="${control}"`))).toMatch(
-      /^id="[^"]+" hidden=""[^]*bwrap refused/,
+    // A collapsed fold whose hidden panel holds the details (the kit's Fold names the panel in
+    // aria-controls once it opens).
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-slot="fold-trigger"/);
+    expect(html.slice(html.indexOf('data-slot="fold-content"') - 200)).toMatch(
+      /hidden=""[^>]*data-slot="fold-content"[^]*bwrap refused/,
     );
     expect(withDetails("zh")).toContain("bwrap 已拒绝");
-    expect(heading({ enabled: true }, { ...ENTRY, notices: [notice] })).not.toContain(
-      "aria-expanded",
-    );
+    expect(notices({ ...ENTRY, notices: [notice] })).not.toContain("aria-expanded");
   });
 
   it("holds the effective name in the name box, the declared one when not renamed", () => {
@@ -97,12 +110,11 @@ describe("the settings card", () => {
   });
 
   it('puts every description behind a "?" beside its title, never on screen', () => {
-    const configuration = { ...ENTRY.configuration, description: "Card meaning" };
-    const html = heading({}, { ...ENTRY, configuration }) + renderTable(PRESETS);
-    for (const title of ["Sandbox", "Presets", "Name", "Files", "Pin"]) {
+    const html = renderTable(PRESETS);
+    for (const title of ["Presets", "Name", "Files", "Pin"]) {
       expect(html).toContain(`aria-label="More info: ${title}"`);
     }
-    expect(html).not.toMatch(/(Card|Table|Name|Files|Pin) meaning/);
+    expect(html).not.toMatch(/(Table|Name|Files|Pin) meaning/);
   });
 
   it('marks the chosen row "(Default)" after its name, with no Default column or star', () => {
@@ -144,7 +156,8 @@ describe("the settings card", () => {
     const button = /<button[^>]*aria-label="More actions: Read Only"[^>]*>/.exec(html)?.[0];
     expect(button).toContain('aria-haspopup="menu"');
     expect(button).toContain('type="button"');
-    expect(button).not.toContain("tabindex");
+    // A real button in the tab order: never taken out of it.
+    expect(button).not.toContain('tabindex="-1"');
   });
 
   it("offers Set as default on every row and Delete on an added row, both run", () => {
@@ -193,7 +206,7 @@ describe("the settings card", () => {
 
   it("draws a locked cell as its value alone, with no control and no mark", () => {
     const html = renderTable(PRESETS);
-    const at = html.indexOf(`data-tooltip="${en.settings.pluginCellLocked}"`);
+    const at = html.indexOf("data-locked-cell");
     const cell = html.slice(at, html.indexOf("</td>", at));
     // Announced as it reads, "locked" in visually hidden text after it.
     expect(cell).toContain(`>Off<span class="sr-only"> (${en.settings.pluginCellLocked})</span>`);

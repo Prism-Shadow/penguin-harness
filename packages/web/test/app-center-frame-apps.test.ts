@@ -17,8 +17,8 @@
  * - `penguin:navigate` takes the viewer to a path of this app, leaving the window out of sight and
  *   running; another origin's path, the API, another frame's message and a hidden window's page
  *   are ignored.
- * - Full screen draws the same document with no window around it, at the page's place; its exit
- *   comes back to the window there.
+ * - Full screen keeps the running frame, at the page's place, under the address of the app's own
+ *   full page; its exit comes back to the window there.
  * - The frame's root carries the interface language and the current Project, and follows a
  *   language switch; so does a contributed iframe page that is no system app, at its own path.
  * - Its page's sound shows as a speaker on its sidebar row, and a click there tells its page the
@@ -28,7 +28,7 @@ import { act, createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ContributionsResponse } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
-import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { WorkspaceWindows, leaveFullScreen, pageAction } from "./helpers/workspace-windows";
 import { SystemAppPage } from "@prismshadow/penguin-library-workbench/web/app-center/system-app-page";
 import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -37,10 +37,17 @@ import { useLocale } from "../src/state/locale";
 import { ThemeProvider } from "../src/state/theme";
 import { pageTableFor } from "../src/web-app/contributions";
 import { ShellRoutes } from "../src/web-app/router";
-import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, whereIs } from "./helpers/agent-app";
+import {
+  PROJECT_ID,
+  agentServer,
+  buttonIn,
+  mountAgentApp,
+  shownAddress,
+  whereIs,
+} from "./helpers/agent-app";
 import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
-import { hoverHint } from "./helpers/hover-hint";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { hint } from "./helpers/kit-dom";
 
 const KEY = "system_agent/reports";
 const SRC = "/api/reports-app/ui/index.html";
@@ -128,7 +135,7 @@ const grid = () =>
   document.querySelector<HTMLUListElement>(`ul[aria-label="${en.appCenter.title}"]`);
 const windowOf = () => document.querySelector<HTMLElement>('section[aria-label="Reports"]');
 const frame = () => windowOf()?.querySelector("iframe") ?? null;
-/** The frame drawn outside any window: the full page's, or a plain contributed page's. */
+/** The frame drawn outside any window: a plain contributed page's. */
 const bareFrame = () =>
   [...document.querySelectorAll("iframe")].find((f) => f.closest("[data-window]") === null) ?? null;
 const reachable = (el: Element) => el.closest("[data-window]")?.hasAttribute("inert") === false;
@@ -170,6 +177,8 @@ it("opens the app's window from its tile, and leaving it keeps the same frame ru
   const app = await openWindow();
   expect(whereIs(router)).toBe(windowAt());
   expect(app.getAttribute("src")).toBe(SRC);
+  // The window in front names the browser tab after itself and the App Center (p4-r1-a11y-015).
+  expect(document.title).toBe(`Reports · ${en.appCenter.title} · ${en.appName}`);
   expect(reachable(app)).toBe(true);
   expect(reachable(grid()!)).toBe(false);
 
@@ -180,7 +189,8 @@ it("opens the app's window from its tile, and leaving it keeps the same frame ru
   expect(tile()!.getAttribute("aria-label")).toBe(
     en.appCenter.systemTileName("Reports", en.appCenter.running),
   );
-  expect(await hoverHint(tile()!)).toBeNull();
+  // A running tile's hint would only repeat its visible name: it has none (its name says running).
+  expect(await hint(tile()!)).toBeNull();
 
   await click(tile()!);
   expect(frame()).toBe(app);
@@ -302,24 +312,27 @@ it("takes the viewer where the page asks, within this app, and leaves the window
   expect(reachable(app)).toBe(true);
 });
 
-it("opens full screen as the same document with no window, at the page's place, and comes back there", async () => {
+it("goes full screen in the same frame, under the full page's address at the page's place, and comes back there", async () => {
   const router = await open();
   const app = await openWindow();
   await post(app, { type: "penguin:location", at: "/r1?tab=a" });
 
   await pageAction("Reports", en.sidebarApps.fullScreen);
   const fullPage = `/app/${PROJECT_ID}/system_agent/reports?${new URLSearchParams({ at: "/r1?tab=a" })}`;
-  expect(whereIs(router)).toBe(fullPage);
-  await until(() => bareFrame() !== null);
-  expect(bareFrame()!.getAttribute("src")).toBe(`${SRC}#/r1?tab=a`);
+  expect(shownAddress(router)).toBe(fullPage);
+  expect(frame()).toBe(app);
+  expect(reachable(app)).toBe(true);
+  // The app's heading is its name; its page's own are inside the frame.
+  expect(windowOf()?.querySelector("h1")?.textContent).toBe("Reports");
 
   // The page moves on, full screen, and the exit returns to the window at that place.
-  await post(bareFrame(), { type: "penguin:location", at: "/r2" });
-  expect(whereIs(router)).toBe(
+  await post(app, { type: "penguin:location", at: "/r2" });
+  expect(shownAddress(router)).toBe(
     `/app/${PROJECT_ID}/system_agent/reports?${new URLSearchParams({ at: "/r2" })}`,
   );
-  await click(button(en.workbenches.exitFullPageButton));
-  expect(whereIs(router)).toBe(windowAt("/r2"));
+  await leaveFullScreen();
+  expect(shownAddress(router)).toBe(windowAt("/r2"));
+  expect(frame()).toBe(app);
 });
 
 it("writes the interface language and the Project on the frame's root, and follows a language switch", async () => {

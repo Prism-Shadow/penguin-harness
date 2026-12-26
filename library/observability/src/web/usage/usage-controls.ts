@@ -1,5 +1,6 @@
 /** The cost center's global controls and the series shaping the charts draw (lib/usage-controls.ts), narrowed to that one host leaf. */
 export {
+  CHART_SLOTS,
   MAX_NAMED_SERIES,
   type CompactSeries,
   type EntityCounts,
@@ -10,6 +11,7 @@ export {
   compactCounts,
   compactSeries,
   defaultGranularity,
+  entitySlots,
   foldEntitySeries,
   hitRateValues,
   isoDate,

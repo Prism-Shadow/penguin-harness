@@ -26,6 +26,7 @@
  */
 import { createElement } from "react";
 import type { ReactNode } from "react";
+import { isNativeFn } from "../../../lib/native-env";
 
 /** A stretch of text the reveal put on screen: where it starts in the text and when (ms). */
 export interface RevealArrival {
@@ -97,8 +98,388 @@ export function decodeArrivals(value: unknown): RevealArrival[] {
  * after a commit, before the frame paints. Nothing happens where the browser has no Web
  * Animations, or where the theme animates no run.
  */
+interface PinRecord {
+  stamp: string;
+  initialStartConsumed: boolean;
+}
+
+interface HostTracker {
+  observer: MutationObserver;
+  externalObserver: MutationObserver | null;
+  onAnimationStart: (event: Event) => void;
+  sheetListeners: Map<Element, () => void>;
+  pinState: WeakMap<Element, PinRecord>;
+  lastReveal: string | null;
+  needsRepin: boolean;
+}
+
+const hostTrackers = new WeakMap<Element, HostTracker>();
+
+const STYLE_RESTART_RE =
+  /(?:^|;)\s*(?:display|content-visibility|visibility|animation[^:]*|--[\w-]+)\s*:[^;]*/gi;
+
+function styleRestartSig(cssText: string | null): string {
+  if (!cssText) return "";
+  const matches = cssText.match(STYLE_RESTART_RE);
+  return matches ? matches.join(";") : "";
+}
+
+function styleMayRestartAnimation(el: Element, oldValue: string | null): boolean {
+  const cur = el.getAttribute("style");
+  if (cur === oldValue) return false;
+  return styleRestartSig(cur) !== styleRestartSig(oldValue);
+}
+
+function disconnectTracker(host: Element): void {
+  const tracker = hostTrackers.get(host);
+  if (tracker === undefined) return;
+  hostTrackers.delete(host);
+  tracker.observer.disconnect();
+  tracker.externalObserver?.disconnect();
+  if (typeof host.removeEventListener === "function") {
+    host.removeEventListener("animationstart", tracker.onAnimationStart);
+  }
+  for (const [link, listener] of tracker.sheetListeners) {
+    link.removeEventListener("load", listener);
+  }
+  tracker.sheetListeners.clear();
+}
+
+/** Whether the stylesheet started it. A host that can't tell has no other. */
+const isThemes = (animation: Animation): boolean =>
+  typeof CSSAnimation !== "function" || animation instanceof CSSAnimation;
+
+function pinElement(el: Element, pinState?: WeakMap<Element, PinRecord>): boolean {
+  const value = el.getAttribute(ARRIVE);
+  if (value === null) return false;
+  const at = Number(value);
+  if (!Number.isFinite(at)) return false;
+  if (typeof el.getAnimations !== "function") return false;
+  // The theme's fade, not what a script plays on the element beside it: a page that slides carries
+  // its paragraphs so, and on this clock one that just came would be at its place at once.
+  const animations = el.getAnimations().filter(isThemes);
+  for (let i = 0; i < animations.length; i++) {
+    const animation = animations[i]!;
+    if (animation.startTime !== at) animation.startTime = at;
+  }
+  if (pinState !== undefined) {
+    if (animations.length > 0) {
+      pinState.set(el, { stamp: value, initialStartConsumed: false });
+    } else {
+      pinState.delete(el);
+    }
+  }
+  return animations.length > 0;
+}
+
+function collectArriveTargets(node: Node, out: Set<Element>): void {
+  if (node.nodeType !== 1) return;
+  const el = node as Element;
+  if (el.hasAttribute(ARRIVE)) out.add(el);
+  if (el.firstElementChild !== null && typeof el.querySelectorAll === "function") {
+    const nested = el.querySelectorAll(`[${ARRIVE}]`);
+    for (let i = 0; i < nested.length; i++) out.add(nested[i]!);
+  }
+}
+
+function repinAll(host: Element, tracker: HostTracker): void {
+  if (!host.isConnected) {
+    disconnectTracker(host);
+    return;
+  }
+  const nodes = host.querySelectorAll(`[${ARRIVE}]`);
+  if (nodes.length === 0) {
+    if (host.getAttribute("data-state") !== "streaming") disconnectTracker(host);
+    return;
+  }
+  tracker.pinState = new WeakMap();
+  let missingAnimation = false;
+  for (let i = 0; i < nodes.length; i++) {
+    if (!pinElement(nodes[i]!, tracker.pinState)) missingAnimation = true;
+  }
+  // If any live `[data-arrive]` currently has 0 animations (e.g. ancestor is `display: none`),
+  // keep `needsRepin` armed so the reveal commit / microtask re-pins before paint.
+  tracker.needsRepin = missingAnimation;
+}
+
+function isStylesheetNode(node: Node): boolean {
+  if (node.nodeType !== 1) return false;
+  const tag = (node as Element).tagName.toUpperCase();
+  return tag === "STYLE" || tag === "LINK";
+}
+
+function isInHead(node: Node, head: Element | null): boolean {
+  return head !== null && (node === head || head.contains(node));
+}
+
+function watchStylesheetLoad(host: Element, tracker: HostTracker, node: Node): void {
+  if (node.nodeType !== 1) return;
+  const el = node as Element;
+  if (el.tagName.toUpperCase() !== "LINK") return;
+  const rel = (el.getAttribute("rel") ?? "").toLowerCase();
+  if (!rel.split(/\s+/).includes("stylesheet")) return;
+  if ((el as HTMLLinkElement).sheet != null) return;
+  if (tracker.sheetListeners.has(el)) return;
+  const hostRef = typeof WeakRef === "function" ? new WeakRef(host) : null;
+  const onLoad = () => {
+    tracker.sheetListeners.delete(el);
+    el.removeEventListener("load", onLoad);
+    const live = hostRef ? hostRef.deref() : host;
+    if (live !== undefined && hostTrackers.get(live) === tracker) {
+      repinAll(live, tracker);
+    }
+  };
+  tracker.sheetListeners.set(el, onLoad);
+  el.addEventListener("load", onLoad, { once: true });
+}
+
+function handleExternalRecords(
+  host: Element,
+  tracker: HostTracker,
+  records: readonly MutationRecord[],
+): boolean {
+  if (records.length === 0) return false;
+  const head = host.ownerDocument?.head ?? null;
+  let shouldRepin = false;
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i]!;
+    if (isInHead(record.target, head)) {
+      if (record.type === "childList") {
+        for (let j = 0; j < record.addedNodes.length; j++) {
+          const added = record.addedNodes[j]!;
+          if (isStylesheetNode(added) || isStylesheetNode(record.target)) {
+            shouldRepin = true;
+            watchStylesheetLoad(host, tracker, added);
+          }
+        }
+        if (!shouldRepin) {
+          for (let j = 0; j < record.removedNodes.length; j++) {
+            if (isStylesheetNode(record.removedNodes[j]!) || isStylesheetNode(record.target)) {
+              shouldRepin = true;
+              break;
+            }
+          }
+        }
+      } else if (record.type === "characterData") {
+        if (record.target.parentNode && isStylesheetNode(record.target.parentNode)) {
+          shouldRepin = true;
+        }
+      } else if (record.type === "attributes" && isStylesheetNode(record.target)) {
+        shouldRepin = true;
+      }
+      continue;
+    }
+    if (record.type === "attributes" && record.target.nodeType === 1) {
+      const el = record.target as Element;
+      if (record.attributeName === "style") {
+        if (styleMayRestartAnimation(el, record.oldValue)) shouldRepin = true;
+      } else {
+        shouldRepin = true;
+      }
+    }
+  }
+  if (shouldRepin) repinAll(host, tracker);
+  return shouldRepin;
+}
+
+function handleHostRecords(
+  host: Element,
+  tracker: HostTracker,
+  records: readonly MutationRecord[],
+): void {
+  if (records.length === 0) return;
+  const dirty = new Set<Element>();
+  let sawRemoval = false;
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i]!;
+    if (record.type === "childList") {
+      if (record.removedNodes.length > 0) sawRemoval = true;
+      const added = record.addedNodes;
+      for (let j = 0; j < added.length; j++) collectArriveTargets(added[j]!, dirty);
+    } else if (record.type === "attributes" && record.target.nodeType === 1) {
+      const el = record.target as Element;
+      if (record.attributeName === ARRIVE) {
+        if (el.hasAttribute(ARRIVE)) {
+          tracker.pinState.delete(el);
+          dirty.add(el);
+        } else {
+          tracker.pinState.delete(el);
+          sawRemoval = true;
+        }
+      }
+    }
+  }
+  for (const el of dirty) {
+    if (el.isConnected && !pinElement(el, tracker.pinState)) {
+      tracker.needsRepin = true;
+    }
+  }
+  if (
+    !host.isConnected ||
+    (sawRemoval &&
+      host.getAttribute("data-state") !== "streaming" &&
+      host.querySelector(`[${ARRIVE}]`) === null)
+  ) {
+    disconnectTracker(host);
+  }
+}
+
+function pinAllUnder(host: Element): void {
+  const nodes = host.querySelectorAll(`[${ARRIVE}]`);
+  for (let i = 0; i < nodes.length; i++) pinElement(nodes[i]!);
+}
+
 export function pinArrivals(host: Element): void {
   if (typeof host.getAnimations !== "function") return;
+  if (typeof host.querySelectorAll === "function" && isNativeFn(host.getAnimations)) {
+    if (
+      typeof MutationObserver === "function" &&
+      typeof Node === "function" &&
+      host instanceof Node
+    ) {
+      if (!host.isConnected) {
+        disconnectTracker(host);
+        return;
+      }
+      const reveal =
+        typeof host.getAttribute === "function" ? host.getAttribute("data-reveal") : null;
+      const existing = hostTrackers.get(host);
+      if (existing !== undefined) {
+        const extRecords = existing.externalObserver?.takeRecords() ?? [];
+        const hostRecords = existing.observer.takeRecords();
+        if (reveal !== existing.lastReveal) {
+          existing.lastReveal = reveal;
+          repinAll(host, existing);
+          return;
+        }
+        const repinnedByExt = handleExternalRecords(host, existing, extRecords);
+        if (repinnedByExt) return;
+        if (existing.needsRepin) {
+          repinAll(host, existing);
+          return;
+        }
+        if (hostRecords.length > 0) {
+          handleHostRecords(host, existing, hostRecords);
+          return;
+        }
+        if (
+          host.getAttribute("data-state") !== "streaming" &&
+          host.querySelector(`[${ARRIVE}]`) === null
+        ) {
+          disconnectTracker(host);
+        }
+        return;
+      }
+      const initialNodes = host.querySelectorAll(`[${ARRIVE}]`);
+      if (initialNodes.length === 0) return;
+
+      const pinState = new WeakMap<Element, PinRecord>();
+      const hostRef = typeof WeakRef === "function" ? new WeakRef(host) : null;
+      const getHost = () => (hostRef ? hostRef.deref() : host);
+
+      const observer = new MutationObserver((records) => {
+        const live = getHost();
+        if (live === undefined) {
+          observer.disconnect();
+          return;
+        }
+        const t = hostTrackers.get(live);
+        if (t !== undefined) handleHostRecords(live, t, records);
+      });
+      // Watch only `childList` and `data-arrive` across `host`'s subtree (ignoring `style`/`class`
+      // on descendants such as syntax-highlighted code spans to avoid MutationRecord churn).
+      observer.observe(host, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: [ARRIVE],
+      });
+
+      // Observe `host` itself and each ancestor up to `<html>` (`subtree: false`) plus `<head>`
+      // stylesheets so external restarts — `<Activity>` reveal, parent panel hide/show, host
+      // `display`/`data-reveal` toggles, theme or stylesheet swaps — re-pin before paint.
+      const ext = new MutationObserver((records) => {
+        const live = getHost();
+        if (live === undefined || !live.isConnected) {
+          ext.disconnect();
+          if (live !== undefined) disconnectTracker(live);
+          return;
+        }
+        const t = hostTrackers.get(live);
+        if (t !== undefined) handleExternalRecords(live, t, records);
+      });
+      const ancestorOpts: MutationObserverInit = {
+        attributes: true,
+        attributeFilter: ["style", "class", "hidden", "data-reveal"],
+        attributeOldValue: true,
+      };
+      // The root says how the whole app looks (its mode, motion, accent and more), and any of that
+      // may restart a fade. It changes seldom, so every attribute of it counts, none by name.
+      const rootOpts: MutationObserverInit = { attributes: true, attributeOldValue: true };
+      const root = host.ownerDocument?.documentElement ?? null;
+      for (let p: Element | null = host; p !== null; p = p.parentElement) {
+        ext.observe(p, p === root ? rootOpts : ancestorOpts);
+      }
+      const head = host.ownerDocument?.head ?? null;
+      if (head !== null) {
+        ext.observe(head, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ["disabled", "media", "href", "rel"],
+        });
+      }
+      const externalObserver: MutationObserver | null = ext;
+
+      // Fallback for CSS animation restarts triggered by rules outside the observed attributes
+      // (e.g. media/container queries). Skip the expected initial `animationstart` of an element
+      // already pinned before paint so normal streaming incurs zero redundant `getAnimations()`.
+      const onAnimationStart = (event: Event) => {
+        const target = event.target;
+        if (!target || (target as Node).nodeType !== 1) return;
+        const el = target as Element;
+        const value = el.getAttribute(ARRIVE);
+        if (value === null) return;
+        const live = getHost();
+        const t = live !== undefined ? hostTrackers.get(live) : undefined;
+        if (t !== undefined) {
+          const rec = t.pinState.get(el);
+          if (rec !== undefined && rec.stamp === value && !rec.initialStartConsumed) {
+            rec.initialStartConsumed = true;
+            return;
+          }
+          pinElement(el, t.pinState);
+          const next = t.pinState.get(el);
+          if (next !== undefined) next.initialStartConsumed = true;
+        } else {
+          pinElement(el);
+        }
+      };
+      if (typeof host.addEventListener === "function") {
+        host.addEventListener("animationstart", onAnimationStart);
+      }
+
+      const tracker: HostTracker = {
+        observer,
+        externalObserver,
+        onAnimationStart,
+        sheetListeners: new Map(),
+        pinState,
+        lastReveal: reveal,
+        needsRepin: false,
+      };
+      hostTrackers.set(host, tracker);
+      let missingAnimation = false;
+      for (let i = 0; i < initialNodes.length; i++) {
+        if (!pinElement(initialNodes[i]!, pinState)) missingAnimation = true;
+      }
+      tracker.needsRepin = missingAnimation;
+      return;
+    }
+    pinAllUnder(host);
+    return;
+  }
   for (const animation of host.getAnimations({ subtree: true })) {
     const target = (animation.effect as { target?: Element | null } | null)?.target;
     const value = typeof target?.getAttribute === "function" ? target.getAttribute(ARRIVE) : null;

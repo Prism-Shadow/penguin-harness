@@ -62,14 +62,55 @@ describe("advanceCostStat (chat header cost chip)", () => {
     expect(shown.costUncosted).toBe(true);
   });
 
+  it("says whether a row that is read again brought anything to draw", () => {
+    const hold = createCostStatHold();
+    advanceCostStat(hold, obs());
+    const row = { cost: 0.5, hasUncosted: false };
+    expect(applyUsageFetch(hold, "s1", row)).toBe(true);
+    advanceCostStat(hold, obs());
+    expect(applyUsageFetch(hold, "s1", { ...row })).toBe(false);
+    expect(applyUsageFetch(hold, "s1", null)).toBe(false);
+    expect(applyUsageFetch(hold, "s1", { cost: 0.6, hasUncosted: false })).toBe(true);
+    advanceCostStat(hold, obs());
+    expect(applyUsageFetch(hold, "s1", { cost: 0.6, hasUncosted: true })).toBe(true);
+    advanceCostStat(hold, obs());
+    // Something was counted since: the row takes it in, also with the same figure.
+    advanceCostStat(hold, obs({ taskCount: 2, taskOpen: true, liveUsd: 0.1 }));
+    expect(applyUsageFetch(hold, "s1", { cost: 0.6, hasUncosted: true })).toBe(true);
+  });
+
+  it("starts from the row last read for the session, before its history and the next read", () => {
+    const known = { cost: 0.5, hasUncosted: true };
+    const hold = createCostStatHold();
+    const first = advanceCostStat(hold, obs({ loading: true, known }));
+    expect(first).toEqual({ costText: "$0.500", costUsd: 0.5, costUncosted: true });
+    // A Task that ran on meanwhile is in neither figure yet: the next read brings it, not a sum
+    // that counts the recorded part of it twice.
+    const run = { taskOpen: true, liveUsd: 0.2, known };
+    expect(advanceCostStat(hold, obs(run)).costText).toBe("$0.500");
+    applyUsageFetch(hold, "s1", { cost: 0.7, hasUncosted: false });
+    expect(advanceCostStat(hold, obs(run))).toEqual({
+      costText: "$0.700",
+      costUsd: 0.7,
+      costUncosted: false,
+    });
+    // Another session on the same page starts from its own row, or from nothing.
+    expect(advanceCostStat(hold, obs({ sessionId: "s2" })).costText).toBeNull();
+  });
+
   it("preserves the * uncosted marker across boundaries and sticky fallbacks", () => {
     const hold = createCostStatHold();
     advanceCostStat(hold, obs());
     applyUsageFetch(hold, "s1", { cost: 0.5, hasUncosted: true });
-    expect(advanceCostStat(hold, obs())).toEqual({ costText: "$0.500", costUncosted: true });
+    expect(advanceCostStat(hold, obs())).toEqual({
+      costText: "$0.500",
+      costUsd: 0.5,
+      costUncosted: true,
+    });
     // A new Task with pricing missing (liveUsd null): the figure persists with its flag.
     expect(advanceCostStat(hold, obs({ taskCount: 2, taskOpen: true }))).toEqual({
       costText: "$0.500",
+      costUsd: 0.5,
       costUncosted: true,
     });
   });

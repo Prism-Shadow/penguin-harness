@@ -1,0 +1,71 @@
+---
+title: Empty states
+titleZh: 空状态
+description: Say in one line what’s missing, and offer the action that fills it.
+descriptionZh: 用一句话说明缺什么，并给出填补它的操作。
+covers: First use, no results, all done
+coversZh: 首次使用、无结果、全部完成
+group: general
+order: 4
+---
+
+<Hero name="empty-states" />
+
+## Guidelines
+
+<Guidelines>
+
+- Show one line and the action that fills the space; the concept goes in the docs.
+- After a search or a filter, name what was searched and offer to clear it.
+- When everything is done, say so, and offer nothing to add.
+- Keep the page’s header and controls around the empty state.
+- Use an icon, not an illustration, in a view people work in.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="empty-one-line">
+
+One line and the action that fills it.
+
+</Do>
+<Dont art="empty-essay">
+
+A paragraph explains the concept, and there is nothing to press.
+
+</Dont>
+<Do art="empty-no-results-named">
+
+It names the search and offers a way back.
+
+</Do>
+<Dont art="empty-no-data">
+
+“No data” reads like an error and doesn’t say what was searched.
+
+</Dont>
+<Do art="empty-keeps-controls">
+
+The filter stays, so the person can change it.
+
+</Do>
+<Dont art="empty-replaces-page">
+
+The header and filter are gone, so the filter can’t be changed.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Empty](/docs/components/empty)
+- [Search input](/docs/components/search-input)
+- [Search and filter](/patterns/search-and-filter)
+- [Onboarding](/patterns/onboarding)
+- [Degraded service](/patterns/degraded-service)
+
+## Code
+
+<PatternCode example="pattern-empty-search" label="The no-results example" />

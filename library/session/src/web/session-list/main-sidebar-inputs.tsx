@@ -1,11 +1,12 @@
 import {
   currentModeIndex,
-  sectionsIn,
   useAgentAvatarSrc,
   useAuth,
+  useConversationId,
   useLocale,
   useProject,
-  useSessions,
+  useSessionList,
+  useSessionRowNow,
   useUpdateBadges,
 } from "@prismshadow/penguin-web/internal";
 import { parseOrgKey, useCompany } from "@prismshadow/penguin-web/internal-hub";
@@ -15,7 +16,7 @@ import type {
   SidebarNavSelector,
   SidebarPagesReader,
 } from "@prismshadow/penguin-web/internal";
-import { useLocation, useMatch, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 /** Consecutive live main statements 0..18, called once in original hook order. */
 export function useMainSidebarInputs(
@@ -24,7 +25,7 @@ export function useMainSidebarInputs(
   useWebAppPages: SidebarPagesReader,
   useSidebarBindings: SidebarBindingReader,
 ) {
-  const { onNavigate, onCollapse, initialSearchOpen = false } = props;
+  const { onNavigate } = props;
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -36,6 +37,7 @@ export function useMainSidebarInputs(
   const {
     sessions: allSessions,
     byAgent: allByAgent,
+    isDeleted,
     countsByAgent,
     workspaceCountsByAgent,
     workspaceLatestActiveByAgent,
@@ -44,14 +46,20 @@ export function useMainSidebarInputs(
     isLoadedFor,
     hasMoreFor,
     activityWatermarkFor,
-    loadMoreFor,
+    loadGroups,
+    loadRestFor,
+    releaseRest,
+    searchFor,
+    endSearch,
     loading,
+    listFailure,
+    add,
     remove,
     archiveGroup,
     replace,
-  } = useSessions();
-  const chatMatch = useMatch("/chat/:sessionId");
-  const activeSessionId = chatMatch?.params.sessionId ?? null;
+  } = useSessionList();
+  const rowNow = useSessionRowNow();
+  const activeSessionId = useConversationId();
 
   /** The badges over the update and to-do trails (use-update-badges.ts). */
   const badges = useUpdateBadges();
@@ -61,10 +69,6 @@ export function useMainSidebarInputs(
   const modeKey = currentMode < 0 ? "dev" : modes[currentMode]!.key;
   const notes = useNotes();
   const offeredModes = modes.filter((_, i) => modeStates[i]!.available);
-  const renderSections = (place: "header" | "body") =>
-    sectionsIn(sections, modeKey, place).map(({ id, section: { Full } }) => (
-      <Full key={id} {...(onNavigate ? { onNavigate } : {})} />
-    ));
   const company = useCompany();
   /** Company mode swaps the Project switcher, the page nav and the session list for their organization forms. */
   const inCompany = currentMode >= 0;
@@ -74,8 +78,6 @@ export function useMainSidebarInputs(
   const navPages = navPagesOf(useWebAppPages());
   return {
     onNavigate,
-    onCollapse,
-    initialSearchOpen,
     navPagesOf,
     useWebAppPages,
     useSidebarBindings,
@@ -90,6 +92,7 @@ export function useMainSidebarInputs(
     setCurrentAgentId,
     allSessions,
     allByAgent,
+    isDeleted,
     countsByAgent,
     workspaceCountsByAgent,
     workspaceLatestActiveByAgent,
@@ -98,12 +101,18 @@ export function useMainSidebarInputs(
     isLoadedFor,
     hasMoreFor,
     activityWatermarkFor,
-    loadMoreFor,
+    loadGroups,
+    loadRestFor,
+    releaseRest,
+    searchFor,
+    endSearch,
     loading,
+    listFailure,
+    add,
     remove,
     archiveGroup,
     replace,
-    chatMatch,
+    rowNow,
     activeSessionId,
     badges,
     sections,
@@ -116,7 +125,6 @@ export function useMainSidebarInputs(
     modeKey,
     notes,
     offeredModes,
-    renderSections,
     company,
     inCompany,
     navOrg,

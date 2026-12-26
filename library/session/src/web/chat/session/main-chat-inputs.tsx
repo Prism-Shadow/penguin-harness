@@ -1,14 +1,19 @@
 import {
   Scoped,
+  scoped,
   scopedValue,
   useAuth,
   useProject,
-  useSessions,
+  useSessionDeleted,
+  useSessionRows,
+  useSessionsBase,
+  useSessionsStore,
   useTheme,
+  type PermissionPick,
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
-import { useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import type {
   CostParts,
@@ -17,8 +22,12 @@ import type {
   SessionProcessInfo,
 } from "@prismshadow/penguin-server/api";
 
+import { createFlag } from "../flag-store";
 import { createCostStatHold } from "../header-stats";
 import type { SwitchContextShape } from "../model-switch";
+import { DRAFT_SESSION_ID } from "../draft-sessions";
+import type { ListRead } from "../chat-input";
+import { lastModels, lastUsage } from "./last-read";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
 export function useMainChatInputs() {
@@ -28,12 +37,25 @@ export function useMainChatInputs() {
   const { user } = useAuth();
   const company = useCompany();
   const { currency } = useTheme();
-  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents } = useProject();
+  const { currentProject, currentAgent, setCurrentAgentId, reloadAgents, agents, agentsLoading } =
+    useProject();
   const projectId = currentProject?.projectId ?? null;
   const agentId = currentAgent?.agentId ?? null;
+  const routeSessionId = params.sessionId ?? null;
+  // The list's row of the conversation this page shows, if it holds one: the page is not drawn
+  // again for the others.
+  const listRows = useSessionRows((rows) => rows.filter((s) => s.sessionId === routeSessionId));
+  // Its deletion is followed by itself: the row can have left the list before that is known.
+  const routeSessionDeleted = useSessionDeleted(routeSessionId);
+  const sessionsStore = useSessionsStore();
+  /** The whole list as it is by now, for a step that goes on to another conversation. */
+  const allConversations = useCallback(
+    () => sessionsStore?.getState().sessions ?? [],
+    [sessionsStore],
+  );
   const {
-    sessions,
     loading: sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
@@ -45,7 +67,7 @@ export function useMainChatInputs() {
     replace,
     setStatus,
     setTitle,
-  } = useSessions();
+  } = useSessionsBase();
 
   // Cost chip state lives in a mutable per-session hold (header-stats.ts, pure/unit-tested):
   // the fetched session cost + a client-settled live base + the last shown value, advanced once
@@ -53,14 +75,41 @@ export function useMainChatInputs() {
   // marks the session whose usage fetch has applied ("initial fetch done"); usageStamp only
   // forces a repaint when a fetch resolves outside the stream's own version bumps.
   const costHoldRef = useRef(createCostStatHold());
+  /** The Session whose history this page has read: from then on its header shows its figures. */
+  const historyReadRef = useRef<string | null>(null);
   const usageAppliedRef = useRef<string | null>(null);
   const [, bumpUsageStamp] = useState(0);
   const [credentialGuide, setCredentialGuide] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [modeSaving, setModeSaving] = useState(false);
+  /** Whether the details popover is open. A flag: held as state, opening it renders the page. */
+  const [infoOpen] = useState(() => createFlag());
+  /** The permission picked and still being saved, and the conversation it was picked in. */
+  const [permissionPick, setPermissionPick] = useState<{
+    sessionId: string;
+    pick: PermissionPick;
+  } | null>(null);
+  const modeSaving = permissionPick !== null;
   /** This server's model configuration for the Project (the page's own while it acts here). */
-  const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(null);
+  // A conversation starts from what the last page read. A draft waits for its own read: it takes
+  // its first model from the Project's default, which may have changed since.
+  const [localModelsRead, setLocalModels] = useState<Scoped<ModelsResponse> | null>(() => {
+    const opensSession = params.sessionId !== undefined && params.sessionId !== DRAFT_SESSION_ID;
+    const held = opensSession ? lastModels.get(user?.userId, projectId) : null;
+    return held !== null && projectId !== null ? scoped(projectId, held) : null;
+  });
   const localModels = scopedValue(localModelsRead, projectId);
+  /** The last read of the models failed: none are on their way. */
+  const [modelsFailed, setModelsFailed] = useState(false);
+  /** While there are no Agents to list: they are being read, or that failed (a Project has some). */
+  const agentsRead = useMemo<ListRead | undefined>(
+    () =>
+      agents.length > 0
+        ? undefined
+        : {
+            state: agentsLoading ? "loading" : "failed",
+            again: () => void reloadAgents().catch(() => undefined),
+          },
+    [agents.length, agentsLoading, reloadAgents],
+  );
   // Background processes the conversation started (the details popover list), refreshed by
   // the polling effect below; procBusy marks the rows whose Stop / Remove requests are in
   // flight (every exited row at once while "clear exited" runs).
@@ -69,16 +118,20 @@ export function useMainChatInputs() {
   /** A running process whose Stop awaits confirmation: it ends the process and drops its output. */
   const [procToKill, setProcToKill] = useState<SessionProcessInfo | null>(null);
   // Session Token buckets from the last usage fetch (the popover's tokens-line breakdown):
-  // server-recorded values — they can trail the live chip mid-run and reconcile on idle.
+  // server-recorded values — they can trail the live chip mid-run and reconcile on idle. Like the
+  // cost, they start from what the last page read.
+  const [readBefore] = useState(() => lastUsage.get(user?.userId, params.sessionId ?? null));
   const [usageBuckets, setUsageBuckets] = useState<{
     cacheRead: number;
     cacheWrite: number;
     output: number;
-  } | null>(null);
+  } | null>(readBefore);
   // The recorded cost's priced parts from the same fetch (the details card's cost "?"). They
   // sum to the recorded cost, not to the live estimate the chip adds on top mid-run, so they
   // can trail it until the idle refresh reconciles the two.
-  const [usageCostParts, setUsageCostParts] = useState<CostParts | null>(null);
+  const [usageCostParts, setUsageCostParts] = useState<CostParts | null>(
+    readBefore?.costParts ?? null,
+  );
   // A mid-chat thinking-level pick staged behind the confirm dialog (issue #310): some
   // providers key their prompt PREFIX on the thinking level, so switching with history in
   // place invalidates the provider's prefix cache and the next request re-bills the whole
@@ -94,6 +147,8 @@ export function useMainChatInputs() {
   const [modelSwitchAsk, setModelSwitchAsk] = useState<{
     to: ModelRefDto;
     shape: SwitchContextShape;
+    /** Chosen on the card of a failed request: its message goes to the model at once. */
+    resend?: boolean;
   } | null>(null);
   // The dialog stays open (its buttons busy) until the switch request answers, so a double
   // click cannot post the switch twice.
@@ -110,10 +165,14 @@ export function useMainChatInputs() {
     setCurrentAgentId,
     reloadAgents,
     agents,
+    agentsRead,
     projectId,
     agentId,
-    sessions,
+    routeSessionId,
+    listRows,
+    allConversations,
     sessionsLoading,
+    listFailure,
     machineLabels,
     machinesUnreachable,
     offlineMachineIds,
@@ -122,20 +181,24 @@ export function useMainChatInputs() {
     addSession,
     removeSession,
     isSessionDeleted,
+    routeSessionDeleted,
     replace,
     setStatus,
     setTitle,
     costHoldRef,
+    historyReadRef,
     usageAppliedRef,
     bumpUsageStamp,
     credentialGuide,
     setCredentialGuide,
     infoOpen,
-    setInfoOpen,
     modeSaving,
-    setModeSaving,
+    permissionPick,
+    setPermissionPick,
     models: localModels,
     setModels: setLocalModels,
+    modelsFailed,
+    setModelsFailed,
     processes,
     setProcesses,
     procBusy,

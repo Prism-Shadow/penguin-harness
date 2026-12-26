@@ -1,0 +1,506 @@
+---
+title: Trace
+description: The building block for reasoning, tool calls, sources and more.
+descriptionZh: "用于推理、工具调用、来源等的基础构件。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="trace-demo"
+  previewClassName="h-auto"
+/>
+
+`Trace` is a list of lines. Each line has an icon, a title, and an optional target, trailing figures and status. A line can expand to show more detail, link to a page, or open a dialog or sheet.
+
+Every line has the same shape, so reasoning, tool calls, sources and plans built from `Trace` look and behave the same.
+
+Use `Trace` for the steps an agent takes, like calling a tool, running a subagent or editing a file. Use [Message](/docs/components/message) for its reply, and [Marker](/docs/components/marker) for notes and dividers between turns.
+
+## Built with Trace
+
+[Plan](/docs/components/plan), [Reasoning](/docs/components/reasoning), [Tool](/docs/components/tool) and [Subagent Chip](/docs/components/subagent-chip) are built from `Trace` parts, and so are the patterns below.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+Use a `TraceLine` for a single step:
+
+```tsx showLineNumbers
+import {
+  Trace,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+  Dialog,
+  DialogContent,
+  DialogTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Trace>
+  <TraceLine>
+    <TraceIcon>
+      <SearchIcon />
+    </TraceIcon>
+    <TraceTitle>Searched for minimumReleaseAge</TraceTitle>
+  </TraceLine>
+</Trace>
+```
+
+Wrap the line in a `TraceCollapsible` to show more detail when it expands:
+
+```tsx showLineNumbers
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Trace>
+  <TraceCollapsible>
+    <TraceCollapsibleTrigger>
+      <TraceLine>
+        <TraceIcon>
+          <TerminalIcon />
+        </TraceIcon>
+        <TraceTitle>Ran node --version</TraceTitle>
+      </TraceLine>
+    </TraceCollapsibleTrigger>
+    <TraceCollapsibleContent>v24.18.0</TraceCollapsibleContent>
+  </TraceCollapsible>
+</Trace>
+```
+
+## Composition
+
+Use the following composition to build a trace line:
+
+```text
+Trace
+└── TraceLine
+    ├── TraceIcon
+    ├── TraceTitle
+    ├── TraceTarget
+    ├── TraceMeta
+    └── TraceIcon
+```
+
+With a collapsible line:
+
+```text
+Trace
+└── TraceCollapsible
+    ├── TraceCollapsibleTrigger
+    │   └── TraceLine
+    └── TraceCollapsibleContent
+```
+
+`TraceLine` is always the line. To make a line do something, wrap it in that thing's trigger.
+
+## Features
+
+- One row for reasoning, tool calls, sources, plans and tasks, from the parts of the agent's reply
+- Rows that expand, link out, or open a dialog, sheet, drawer or popover
+- `running`, `error` and `pending` states, with a shimmer while running
+- Nested rows, so a summary expands into steps and a step into its output
+- Keyboard and screen reader support from the trigger that wraps each row
+
+## Trace Line
+
+Use a `TraceLine` on its own for a step with no detail to show. It reads as plain text.
+
+<ComponentPreview
+  name="trace-static"
+  previewClassName="h-auto"
+/>
+
+## Status
+
+Set `status` on `TraceLine` when a step is running, has failed or hasn't started yet.
+
+<ComponentPreview
+  name="trace-status"
+  previewClassName="h-auto"
+/>
+
+| Status      | Use for                                                                       |
+| ----------- | ----------------------------------------------------------------------------- |
+| none        | Work that is done: "Ran pnpm install".                                        |
+| `"error"`   | Work that failed. Say so in the title: "Failed to run pnpm lint".             |
+| `"running"` | Work in progress. Write the title in the present tense: "Running pnpm build". |
+| `"pending"` | Work that has not started, such as a plan step: "Run pnpm test".              |
+
+## Description
+
+Keep the `TraceTitle` to a word or two that says what was done. Put what it was done to, such as a path, a command or a query, in a `TraceTarget` after the title. The target takes the row’s free space and is the part that truncates.
+
+With `code` the target is set in the code face and a path is cut in the middle, so the file name at its end stays visible: it shows whole or as `…/name` (see [Truncate](/docs/components/truncate)). An identifier, a pattern or a command is cut at the end, so it reads in order (`cache_con…`).
+
+Put figures such as a diff stat, a duration or a count in a `TraceMeta`. It sits at the row’s end in tabular figures and is never cut, so the figures of a list form one column. `TraceDescription` is for a short fact that should follow the title directly.
+
+A row stays on one line while the target can give way: an end-cut target (a command, a preview, prose) down to nothing, a path down to its file name cut inside the stem with its start and extension kept. The meta moves to a second line under the target only when a path's file name does not fit beside it, or on a row narrower than about 240px, where a command keeps its first two words (`pnpm test…`); a trailing chevron stays at the end of the first line. A group's head has no target, so its meta moves under the title before the title is cut.
+
+<ComponentPreview
+  name="trace-description"
+  previewClassName="h-auto"
+/>
+
+## Collapsible
+
+Put the `TraceLine` inside `TraceCollapsibleTrigger` and the detail in `TraceCollapsibleContent`. The row is the full width of the list, with the chevron at its end. A `TraceCollapsible` with no `TraceCollapsibleContent` inside has nothing to open, so its trigger renders as plain text with no chevron.
+
+<ComponentPreview
+  name="trace-collapsible"
+  previewClassName="h-auto"
+/>
+
+## Open State
+
+Rows start closed. Use `defaultOpen` on `TraceCollapsible` to start open, or `open` with `onOpenChange` to control a row.
+
+<ComponentPreview
+  name="trace-open"
+  previewClassName="h-auto"
+/>
+
+To open a row while it streams and let the reader's click win, pass `open ?? running`.
+
+```tsx showLineNumbers
+export function StreamingStep({ running, text }: { running: boolean; text: string }) {
+  const [open, setOpen] = React.useState<boolean>()
+
+  return (
+    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+      <TraceCollapsibleTrigger>
+        <TraceLine status={running ? "running" : undefined}>
+          <TraceTitle>Reading the logs</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>{text}</TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+```
+
+## Link
+
+Wrap the `TraceLine` in an anchor. For a new tab, use an arrow-up-right icon and sr-only "(opens in a new tab)".
+
+<ComponentPreview
+  name="trace-link"
+  previewClassName="h-auto"
+/>
+
+## Dialog
+
+Wrap the `TraceLine` in the dialog's trigger. The dialog owns its open state, Escape and focus return.
+
+<ComponentPreview
+  name="trace-dialog"
+  previewClassName="h-auto"
+/>
+
+## Sheet
+
+The same shape as the dialog. Drawer and Popover work the same way.
+
+<ComponentPreview
+  name="trace-sheet"
+  previewClassName="h-auto"
+/>
+
+## Group
+
+Put rows that sit next to each other in a `Trace`. It also styles any trigger or link that wraps a `TraceLine`.
+
+<ComponentPreview
+  name="trace-group"
+  previewClassName="h-auto"
+/>
+
+## Kinds
+
+Where a chart or a legend beside the rows names their kinds by color, give each row's `TraceIcon` the same one with `kind`, a number from 1 to 7. The words name the kind; the color only links the row to its bar. A row that failed keeps its red mark.
+
+<ComponentPreview
+  name="trace-kinds"
+  previewClassName="h-auto"
+/>
+
+## Sources
+
+A collapsible row whose detail is a `Trace` of link rows.
+
+<ComponentPreview
+  name="trace-sources"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="sources-basic"
+  previewClassName="h-auto"
+/>
+
+## Chain of Thought
+
+A chain of thought is a collapsible row with step rows inside. Set the parent's status and title from its children.
+
+<ComponentPreview
+  name="trace-steps"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="chain-of-thought-basic"
+  previewClassName="h-auto"
+/>
+
+## Commit
+
+A commit is a collapsible row with a line for each changed file. Say what changed in the title, Added, Edited or Deleted, and put the line counts in a `TraceMeta`. Each file opens its diff in a [Sheet](#sheet).
+
+<ComponentPreview
+  name="trace-commit"
+  previewClassName="h-auto"
+/>
+
+## Whole Turn
+
+Three levels: the turn, a summary, and the rows. Text between steps sits between two `Trace` lists.
+
+<ComponentPreview
+  name="trace-turn"
+  previewClassName="h-auto"
+/>
+
+## Reasoning
+
+Render the reasoning part of the agent's reply. The row is a `TraceLine` until the first text arrives. See [Open State](#open-state).
+
+<ComponentPreview
+  name="trace-thinking"
+  previewClassName="h-auto"
+/>
+
+## Tool
+
+Render each tool call in the agent's reply as a row. See [Tool](/docs/components/tool) for the states.
+
+<ComponentPreview
+  name="trace-tool-calls"
+  previewClassName="h-auto"
+/>
+
+## Activity Group
+
+Fold the steps between two parts of a reply under one line. While they run, the line names the current step; when done, it says what happened and how long it took. The steps are [Reasoning](/docs/components/reasoning) and [Tool](/docs/components/tool) lines.
+
+Set `variant="group"` on the `TraceCollapsible` that holds the steps. Its title is medium, and inside a [Message Scroller](/docs/components/message-scroller) its head stays at the top while the steps scroll, with the head of an open step directly under it.
+
+<ComponentPreview
+  name="trace-activity-group"
+  previewClassName="h-auto"
+/>
+
+## More Patterns
+
+The AI Elements patterns, each built from `Trace` parts.
+
+### Inline Citation
+
+A source cited inside the reply's text.
+
+<ComponentPreview
+  name="inline-citation-demo"
+  previewClassName="h-auto"
+/>
+
+### Task
+
+The steps the agent takes, as it takes them.
+
+<ComponentPreview
+  name="task-basic"
+  previewClassName="h-auto"
+/>
+
+### Queue
+
+The agent's todo list, split into what is left and what is done.
+
+<ComponentPreview
+  name="queue-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="queue-descriptions"
+  previewClassName="h-auto"
+/>
+
+### Terminal
+
+A command the agent runs, with its output as it streams.
+
+<ComponentPreview
+  name="terminal-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="terminal-error"
+  previewClassName="h-auto"
+/>
+
+### Test Results
+
+A test run, with its suites and failures.
+
+<ComponentPreview
+  name="test-results-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="test-results-suites"
+  previewClassName="h-auto"
+/>
+
+### Stack Trace
+
+A failed call and its stack frames.
+
+<ComponentPreview
+  name="stack-trace-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="stack-trace-frames"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+`Trace` adds no roles of its own. A `TraceLine` on its own is plain text; wrapped in a `TraceCollapsibleTrigger`, a link or a dialog trigger, it takes that element's keyboard and focus behavior.
+
+- `TraceIcon` is hidden, so write `TraceTitle` as a sentence that says what happened: "Edited trace.tsx", not "trace.tsx".
+- Put the status in the title too: "Running pnpm build", then "Failed to run pnpm build". The shimmer stops under reduced motion.
+- When a link opens a new tab, add "(opens in a new tab)" to the title with `sr-only`.
+- Inside a [Message Scroller](/docs/components/message-scroller), each line is announced once when it is added.
+- `TraceCollapsibleContent` mutes its text. Give a block with a muted background inside it `text-foreground`; `CodeBlock` sets its own.
+
+## API Reference
+
+### Trace
+
+A list of rows. It also styles any trigger or link that wraps a `TraceLine`.
+
+| Prop        | Type     | Default | Description                              |
+| ----------- | -------- | ------- | ---------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the list. |
+
+### TraceLine
+
+One line, the full width of its list: an icon, a title, then an optional target and trailing figures. It is a span, so it is not a button or a tab stop. Wrap it in a trigger or a link to make it do something.
+
+| Prop        | Type                                | Default | Description                              |
+| ----------- | ----------------------------------- | ------- | ---------------------------------------- |
+| `status`    | `"running" \| "error" \| "pending"` | -       | The state of the work the line reports.  |
+| `className` | `string`                            | -       | Additional classes to apply to the line. |
+
+### TraceIcon
+
+A decorative icon slot, hidden from assistive tech. Before the title it names the action; after it, it is the indicator.
+
+| Prop        | Type     | Default | Description                                   |
+| ----------- | -------- | ------- | --------------------------------------------- |
+| `kind` | `1` to `7` | - | The color for kinds the icon wears, matching a chart or legend beside the rows. |
+| `className` | `string` | -       | Additional classes to apply to the icon slot. |
+
+### TraceTitle
+
+What was done, on one line. It shimmers while the line is running. On its own it truncates; next to a `TraceTarget` it stays whole and the target is cut.
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the title. |
+
+### TraceTarget
+
+What the row acts on, after the title: a path, a command or a query. It takes the row’s free space and truncates. A string child is cut where `position` says and shows the full text as its tooltip while cut; other children are cut at the end.
+
+| Prop        | Type                  | Default                             | Description                                                                                   |
+| ----------- | --------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------- |
+| `code`      | `boolean`             | `false`                             | Set the target in the code face. A path is cut in the middle; an identifier, a pattern or a command at the end. |
+| `position`  | `"end" \| "middle"`   | `"middle"` for a `code` path, else `"end"` | Where a string child is cut. A middle cut keeps the last path segment; pass `"middle"` for an ID that is told apart by its tail. |
+| `title`     | `string`              | -                                   | The tooltip, instead of the full text.                                                        |
+| `className` | `string`              | -                                   | Additional classes to apply to the target.                                                    |
+
+### TraceMeta
+
+The row’s trailing figures, such as a duration, a count or `+12 −3`. It sits at the row’s end in tabular figures and does not shrink.
+
+| Prop        | Type     | Default | Description                                 |
+| ----------- | -------- | ------- | ------------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the figures. |
+
+### TraceDescription
+
+A short muted fact right after the title. It does not truncate. Figures that should line up down a list go in `TraceMeta`.
+
+| Prop        | Type     | Default | Description                                     |
+| ----------- | -------- | ------- | ----------------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the description. |
+
+### TraceCollapsible
+
+A row that expands. It accepts the props of [`Collapsible`](/docs/components/collapsible).
+
+| Prop           | Type                      | Default | Description                                             |
+| -------------- | ------------------------- | ------- | ------------------------------------------------------- |
+| `open`         | `boolean`                 | -       | The controlled open state. Pass it with `onOpenChange`. |
+| `defaultOpen`  | `boolean`                 | `false` | Whether the row starts open.                            |
+| `onOpenChange` | `(open: boolean) => void` | -       | Called when the open state changes.                     |
+| `variant`      | `"default" \| "group"`    | `"default"` | `"group"` marks the head of a group of rows: its title is medium, and open rows inside it stick under its head. |
+| `sticky`       | `boolean`                 | `true`  | Whether the head sticks to the top of a `MessageScroller` while the row is open. |
+| `className`    | `string`                  | -       | Additional classes to apply to the row.                 |
+
+Inside a [Message Scroller](/docs/components/message-scroller), the head of an open row stays at the top of the scroller while its detail scrolls under it, and lets go when the detail ends. Two CSS variables adjust it.
+
+Set `--message-scroller-sticky-top` to the height of anything laid over the top of the scroller, such as a title bar; it defaults to `0`. A pinned head is filled with `--trace-sticky-background`, which defaults to `var(--background)`; set it when the transcript sits on another surface, such as a card. The fill and the hairline under it span the scroller's width, whatever the row's indent.
+
+### TraceCollapsibleTrigger
+
+The button that opens and closes the row. Put a `TraceLine` inside it, and it adds a chevron at the row’s end. When the `TraceCollapsible` has no `TraceCollapsibleContent`, it renders a `div` with `data-static` instead: no chevron and no `aria-expanded`.
+
+It keeps the chevron's column empty, so its `TraceMeta` lines up with the rows that open.
+
+| Prop        | Type      | Default | Description                                                                               |
+| ----------- | --------- | ------- | ----------------------------------------------------------------------------------------- |
+| `matched`   | `boolean` | `false` | Lights the row from elsewhere, such as while the pointer is on its bar in a timeline. |
+| `className` | `string`  | -       | Additional classes to apply to the trigger.                                               |
+
+### TraceCollapsibleContent
+
+The detail of a row that expands.
+
+| Prop          | Type      | Default | Description                                                                 |
+| ------------- | --------- | ------- | --------------------------------------------------------------------------- |
+| `keepMounted` | `boolean` | `false` | Keep the detail mounted while closed, so nested rows keep their open state. |
+| `className`   | `string`  | -       | Additional classes to apply to the content.                                 |
+
+### useTraceStickyHead
+
+For a header of your own that wraps the trigger in a row with other controls. Spread the props it returns on that row and wrap the row in `<TraceHeadRowContext.Provider value={true}>`, so the row sticks instead of the trigger. The row must be a direct child of the `TraceCollapsible`.

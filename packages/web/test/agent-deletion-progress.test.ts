@@ -1,7 +1,7 @@
 /**
  * Following a delete's background removal on a progress card
- * (src/lib/agent-deletion-progress.ts), against the real endpoints and the UI
- * package's real card store, with the package's one fetch fake.
+ * (src/lib/agent-deletion-progress.ts), against the real endpoints and the kit's
+ * progress toast, with the package's one fetch fake.
  *
  * - Given a removal that takes a while, the card follows the server's readings — a count with no
  *   bar yet, then removed out of total — and finishes when the server says done; the reads go to
@@ -12,7 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentDeletionInfo } from "@prismshadow/penguin-server/api";
-import { closeProgress, PROGRESS_REVEAL_MS, progressStore } from "@prismshadow/penguin-ui";
+import { PROGRESS_REVEAL_MS, toast } from "@prismshadow/penguin-kit";
 import { DELETION_POLL_MS, followAgentDeletion } from "../src/lib/agent-deletion-progress";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
@@ -24,7 +24,9 @@ const START: AgentDeletionInfo = {
   removed: 0,
 };
 
-const card = () => progressStore.getState().items[0];
+// Observe the real kit's public toast calls without depending on the Base UI store.
+const card = () => vi.mocked(toast.progress).mock.calls.at(-1)?.[1];
+const lastUpdate = () => vi.mocked(toast.update).mock.calls.at(-1)?.[1];
 
 /** Answers each read with the next reading, then keeps answering the last one. */
 function readings(...list: AgentDeletionInfo[]) {
@@ -34,12 +36,14 @@ function readings(...list: AgentDeletionInfo[]) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  progressStore.setState({ items: [] });
+  vi.spyOn(toast, "progress");
+  vi.spyOn(toast, "update");
+  vi.spyOn(toast, "add");
 });
 afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
-  progressStore.setState({ items: [] });
+  vi.restoreAllMocks();
 });
 
 describe("following an agent's removal", () => {
@@ -57,14 +61,16 @@ describe("following an agent's removal", () => {
     });
 
     await vi.advanceTimersByTimeAsync(PROGRESS_REVEAL_MS);
-    expect(card()).toMatchObject({ shown: true, state: "running" });
+    expect(card()).toMatchObject({ timeout: 0 });
     // Still counting: no amount yet, so the bar has no value.
-    expect(card()?.value).toBeUndefined();
+    expect(card()?.progress).toBeNull();
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS);
-    expect(card()).toMatchObject({ state: "running", value: 1200, max: 9000 });
+    expect(lastUpdate()).toMatchObject({
+      data: { [Symbol.for("penguin-kit.toast.progress")]: (1200 / 9000) * 100 },
+    });
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS);
     await done;
-    expect(card()?.state).toBe("done");
+    expect(lastUpdate()).toMatchObject({ type: "success" });
     expect(fetch.requests.map((r) => [r.machine, r.path])).toEqual(
       fetch.requests.map(() => ["m1", "/api/projects/p/agent-deletions/writer-1761465600000"]),
     );
@@ -84,10 +90,10 @@ describe("following an agent's removal", () => {
       deletion: START,
     });
     await vi.advanceTimersByTimeAsync(PROGRESS_REVEAL_MS);
-    expect(card()).toMatchObject({ shown: true, state: "running" });
+    expect(card()).toMatchObject({ timeout: 0 });
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS);
     await done;
-    expect(card()?.state).toBe("done");
+    expect(lastUpdate()).toMatchObject({ type: "success" });
   });
 
   it("stays, failed, when the removal stops short", async () => {
@@ -101,7 +107,11 @@ describe("following an agent's removal", () => {
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS);
     await done;
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(card()).toMatchObject({ state: "failed", value: 8999, max: 9000, shown: true });
+    expect(vi.mocked(toast.add).mock.calls.at(-1)?.[0]).toMatchObject({
+      type: "error",
+      timeout: 0,
+      data: { [Symbol.for("penguin-kit.toast.progress")]: (8999 / 9000) * 100 },
+    });
   });
 
   it("stops reading once the user closes the card", async () => {
@@ -115,7 +125,7 @@ describe("following an agent's removal", () => {
     await vi.advanceTimersByTimeAsync(PROGRESS_REVEAL_MS);
     const reads = fetch.requests.length;
     expect(reads).toBeGreaterThan(0);
-    closeProgress(card()!.id);
+    card()!.onClose!();
     await vi.advanceTimersByTimeAsync(DELETION_POLL_MS * 4);
     await done;
     expect(fetch.requests.length).toBeLessThanOrEqual(reads + 1);

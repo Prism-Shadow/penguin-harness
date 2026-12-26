@@ -1,166 +1,255 @@
 /**
- * The account menu, shared by both avatars that open one: the pinned sidebar's user row and
- * the collapsed rail's avatar. One component rather than a copy per anchor — the rows
- * (Settings, App info, sign out) and the dialog behind the first of them must
- * stay the same menu from either side, and a second copy is how two menus drift apart.
+ * The account menu, which the sidebar's footer row opens. The trigger is the caller's: an element the kit's
+ * `DropdownMenuTrigger` renders as (`render`), handed the menu's open state so it can mark itself
+ * expanded and stand its tooltip down while the menu is up.
  *
- * Only the trigger differs, so the trigger is the caller's: it is handed the menu's own open
- * state, which is what keeps "what opening means" here rather than in two places.
- *
- * The settings row asks for the Settings dialog (lib/settings-request.ts) rather than mounting
- * it: the dialog is the settings module's layer, mounted once beside every page, so it outlives
- * the menu that closes as it opens it, and the collapsed rail it may swap with. While the
- * download list has rows, a Downloads row brings back the download window after it was closed.
- *
- * The panel heads itself with the account it belongs to — avatar, nickname, and the id under
- * it once a nickname stands in for it. Both anchors are avatars, and the rail's is nothing but
- * an avatar, so without the header the menu never says whose account its rows act on.
+ * Whose account it is (picture, nickname, and the id under it once a nickname stands in for it), a
+ * row that opens the account's own settings; Downloads while the download list has rows; and Sign
+ * out. Settings, the archived chats and help are the three icons beside the row, so they are not
+ * said again here, except where the icons have no room (a company's folded column in a low window):
+ * then the menu holds all that they do. With the account alone to offer, a press on the row opens
+ * its settings at once. The menu opens over its row, and off the rail's outer edge while the
+ * sidebar is folded.
  */
-import { useState, type ReactNode } from "react";
-
+import { useState, type ReactElement, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
-  ConfirmModal,
-  Dropdown,
-  ICON_GAP,
-  Menu,
-  MenuItem,
-  UserAvatar,
-  type DropdownPortal,
-} from "@prismshadow/penguin-ui";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+  StatusIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import {
+  ArchiveIcon,
+  CircleHelpIcon,
+  DownloadIcon,
+  InfoIcon,
+  KeyboardIcon,
+  LogOutIcon,
+  NewspaperIcon,
+  SettingsIcon,
+} from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
-import { useAuth } from "../../state/auth";
-import { isDesktopShellWindow } from "../../lib/account-menu";
-import { AppInfoRow } from "../../components/account/app-info-row";
-import { openAppInfo } from "../../lib/use-update-flow";
+import { holdsUnsaved } from "../../lib/frame-unsaved";
 import { requestSettings } from "../../lib/settings-request";
+import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
+import { useAuth } from "../../state/auth";
+import { useArchivedWaiting } from "../../state/sessions";
+import { isDesktopShellWindow } from "../../lib/account-menu";
+import { AccountAvatar } from "./account-avatar";
+import { useSidebarFolded } from "./fold-row";
+import { ControlIcon } from "./nav-icon";
+import { useShortcutLabel } from "../../lib/shortcuts/use-keymap";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
+/** The product's documentation, opened in a new tab (in the desktop window, the browser). */
+export const DOCS_URL = "https://penguin.ooo/docs";
+
+/**
+ * Whether the menu would hold the account alone: the desktop app's own window (no signing out),
+ * nothing in the download list, and the icons beside the row there for the rest. A menu of one
+ * entry is none, so the row then is a plain button to the account's settings.
+ */
+export function useAccountAlone(iconsShown: boolean): boolean {
+  const { sessionVia } = useAuth();
+  const downloadsListed = useDownloadsListed();
+  return iconsShown && !downloadsListed && isDesktopShellWindow({ sessionVia });
+}
+
+/** The trigger without the menu: it says of itself what a plain button does. */
+const PLAIN = {
+  "aria-haspopup": undefined,
+  "aria-expanded": undefined,
+  "aria-controls": undefined,
+  onClick: () => requestSettings({ section: "account" }),
+};
+
 export function UserMenu({
+  alone,
+  iconsShown,
   trigger,
-  menuClass,
-  portal,
-  anchorRect,
-  anchorOwner,
-  className,
+  children,
+  tooltip,
 }: {
-  /** The anchor's own look, wired to this menu's state: the sidebar's full-width row, the rail's avatar. */
-  trigger: (state: { open: boolean; toggle: () => void }) => ReactNode;
-  /** Panel size and, for an in-flow panel, its docking direction (see Dropdown). */
-  menuClass?: string;
-  /** Escape the anchor's clipping box by rendering the panel through a body portal. */
-  portal?: DropdownPortal;
-  /** Place the panel against this viewport box instead of the anchor's own — the rail hangs its menu off the rail's outer edge rather than over the rail. */
-  anchorRect?: { top: number; bottom: number; left: number; right: number } | null;
-  /** The element `anchorRect` was measured from, so only a scroll that moved it dismisses the panel. */
-  anchorOwner?: () => HTMLElement | null;
-  /** Extra classes for the anchor container (e.g. `mt-auto` in a flex column). */
-  className?: string;
+  /** `useAccountAlone`: a press opens the account's settings, with no menu between. */
+  alone: boolean;
+  /** Whether the three icons beside the row are on screen: without them the menu does their part. */
+  iconsShown: boolean;
+  /**
+   * The anchor's own element, which the menu's trigger renders as. Handed the open state, so it can draw itself pressed.
+   */
+  trigger: (state: { open: boolean }) => ReactElement;
+  /** What the anchor shows. */
+  children: ReactNode;
+  /** The anchor's hint; it stands down while the menu is open, so it never covers the menu. */
+  tooltip?: string;
 }) {
   const navigate = useNavigate();
+  const folded = useSidebarFolded();
   const { user, logout, sessionVia } = useAuth();
   const [open, setOpen] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const downloadsListed = useDownloadsListed();
-
+  const settingsKeys = useShortcutLabel("settings.open");
+  const { currentVersion } = useUpdateFlow();
+  const waiting = useArchivedWaiting();
+  const signOut = !isDesktopShellWindow({ sessionVia });
+  // The last download leaves while the menu is open: it closes, and stays closed when one comes.
+  if (alone && open) setOpen(false);
   return (
     <>
-      <Dropdown
-        open={open}
-        setOpen={setOpen}
-        button={trigger({ open, toggle: () => setOpen(!open) })}
-        {...(className !== undefined ? { className } : {})}
-        {...(menuClass !== undefined ? { menuClass } : {})}
-        {...(portal !== undefined ? { portal } : {})}
-        {...(anchorRect !== undefined ? { anchorRect } : {})}
-        {...(anchorOwner !== undefined ? { anchorOwner } : {})}
-      >
-        <div className="py-1">
-          {/* Whose account this is. Not a row: nothing here is actionable, and the avatar plus
-              the name is what makes the rows below unambiguous on the collapsed rail, where the
-              anchor carries no text at all. The id shows under the nickname only when one is
-              set — otherwise the two lines would repeat each other. */}
+      <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !alone)}>
+        {/* The same elements with and without a hint: the row keeps its focus as the sidebar folds. */}
+        <Tooltip>
+          <TooltipTrigger
+            render={<DropdownMenuTrigger render={trigger({ open })} {...(alone ? PLAIN : {})} />}
+          >
+            {children}
+          </TooltipTrigger>
+          {/* Beside the open sidebar's row stand the three icons: there the hint goes above, as theirs do. */}
+          <TooltipContent side={folded ? "right" : "top"} hidden={open || tooltip === undefined}>
+            {tooltip}
+          </TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent
+          {...(folded
+            ? { side: "right" as const, align: "end" as const }
+            : { side: "top" as const, align: "start" as const })}
+          sideOffset={4}
+          // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
+          collisionPadding={4}
+          className="w-(--anchor-width) min-w-64"
+        >
+          {/* Whose account this is, and the way to its settings. The id shows under the nickname
+              only when one is set, or the two lines would repeat. */}
           {user && (
-            <div
-              className={`mb-1 flex items-center ${ICON_GAP.menu} border-b border-gray-100 px-3.5 pb-2.5 dark:border-gray-800`}
-            >
-              <UserAvatar {...(user.avatar !== undefined ? { avatar: user.avatar } : {})} />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{user.displayName ?? user.userId}</p>
-                {user.displayName !== undefined && (
-                  <p className="truncate text-xs text-gray-500 dark:text-gray-400">{user.userId}</p>
-                )}
-              </div>
-            </div>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onClick={() => requestSettings({ section: "account" })}>
+                <AccountAvatar user={user} size="default" />
+                <span className="grid min-w-0 flex-1 leading-tight">
+                  <span className="truncate font-medium">{user.displayName ?? user.userId}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {user.displayName === undefined ? S.nav.account : user.userId}
+                  </span>
+                </span>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           )}
-          {/* Settings dialog: everyone gets the row — the dialog always has the
-              personal pages, and the server-global ones inside it stay gated by the
-              section registry rather than by this row. The preference rows that used to
-              stack here live on its pages now. */}
-          <Menu>
-            <MenuItem
-              label={S.settings.title}
-              onSelect={() => {
-                setOpen(false);
-                // No page named: the dialog opens on the viewer's first.
-                requestSettings();
+          {!iconsShown && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => requestSettings()}>
+                  <ControlIcon icon={SettingsIcon} />
+                  <span className="min-w-0 flex-1">{S.settings.title}</span>
+                  {settingsKeys !== null && (
+                    <DropdownMenuShortcut>{settingsKeys}</DropdownMenuShortcut>
+                  )}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => requestSettings({ section: "archived" })}>
+                  <ControlIcon icon={ArchiveIcon} />
+                  <span className="min-w-0 flex-1">{S.nav.archivedChats}</span>
+                  {waiting > 0 && (
+                    <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                      <StatusIcon status="pending" className="size-3" />
+                      {S.chat.start.waitingCount(waiting)}
+                    </span>
+                  )}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem render={<a href={DOCS_URL} target="_blank" rel="noreferrer" />}>
+                  <ControlIcon icon={CircleHelpIcon} />
+                  {S.nav.help}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => requestSettings({ section: "shortcuts" })}>
+                  <ControlIcon icon={KeyboardIcon} />
+                  {S.nav.shortcuts}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => openAppInfo("notes")}>
+                  <ControlIcon icon={NewspaperIcon} />
+                  {S.nav.releaseNotes}
+                </DropdownMenuItem>
+                {/* About: the version, the update flow and the credits (Settings › General). */}
+                <DropdownMenuItem onClick={() => openAppInfo()}>
+                  <ControlIcon icon={InfoIcon} />
+                  <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>
+                  {currentVersion !== null && (
+                    <DropdownMenuShortcut>{`v${currentVersion}`}</DropdownMenuShortcut>
+                  )}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </>
+          )}
+          {/* The way back to the download window after its close cross, there only while the list
+              has rows (the next download opens the window on its own). */}
+          {downloadsListed && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={showDownloads}>
+                  <ControlIcon icon={DownloadIcon} />
+                  {S.downloads.menuEntry}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </>
+          )}
+          {/* Hidden in the desktop shell's own window: the window IS the session — signing out
+              would strand the user on a login page whose password was never shown. */}
+          {signOut && (
+            <>
+              {(!iconsShown || !downloadsListed) && <DropdownMenuSeparator />}
+              <DropdownMenuGroup>
+                <DropdownMenuItem variant="destructive" onClick={() => setConfirmingLogout(true)}>
+                  <ControlIcon icon={LogOutIcon} />
+                  {S.auth.logout}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {/* Signing out is confirmed first: a slip would end the session and land on the login
+          page. Mounted outside the menu, so it outlives the menu that opened it. */}
+      <AlertDialog open={confirmingLogout} onOpenChange={setConfirmingLogout}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{S.auth.logoutConfirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {S.auth.logoutConfirmBody(holdsUnsaved())}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmingLogout(false);
+                void logout().then(() => navigate("/login"));
               }}
-            />
-            {/* App info entry: version, links, release notes, licences, and the update flow —
-                directly under the settings entry rather than on a page inside it. It says
-                nothing about a pending update: the update button beside the account is the one
-                prompt. It opens the App info dialog, where the flow is explained and a check
-                can be asked for; the dialog is mounted by the app layout, so it outlives this
-                menu. Shown to every session. */}
-            <AppInfoRow
-              onOpen={() => {
-                setOpen(false);
-                openAppInfo();
-              }}
-            />
-            {/* The way back to the download window after its close cross, there only while the
-                list has rows (the next download opens the window on its own). */}
-            {downloadsListed && (
-              <MenuItem
-                label={S.downloads.menuEntry}
-                onSelect={() => {
-                  setOpen(false);
-                  showDownloads();
-                }}
-              />
-            )}
-            {/* Hidden in the desktop shell's own window: the window IS the session — logging
-                out would strand the user on a login page whose password was never shown. */}
-            {!isDesktopShellWindow({ sessionVia }) && (
-              <MenuItem
-                danger
-                onSelect={() => {
-                  setOpen(false);
-                  setConfirmingLogout(true);
-                }}
-                label={S.auth.logout}
-              />
-            )}
-          </Menu>
-        </div>
-      </Dropdown>
-      {/* Signing out is confirmed first: the row sits in a menu of harmless entries, and a
-          slip would end the session and land on the login page. Mounted outside the dropdown,
-          so it outlives the menu that opened it. */}
-      <ConfirmModal
-        open={confirmingLogout}
-        title={S.auth.logoutConfirmTitle}
-        confirmLabel={S.auth.logout}
-        cancelLabel={S.common.cancel}
-        onClose={() => setConfirmingLogout(false)}
-        onConfirm={() => {
-          setConfirmingLogout(false);
-          void logout().then(() => navigate("/login"));
-        }}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.auth.logoutConfirmBody}</p>
-      </ConfirmModal>
+            >
+              {S.auth.logout}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

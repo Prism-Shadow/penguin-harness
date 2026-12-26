@@ -1,10 +1,10 @@
 /**
- * App root component: ClipboardWriter -> CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
+ * App root component: CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
  * the shell's root (the router, from the booted module tree — see web-root.ts) provider
  * composition, with the app-wide overlays (toasts, tooltips, the unsaved-changes prompt)
- * beside the router. The shared UI package's copy controls get the app's clipboard
- * writer, and every code surface of the package gets the app's worker-backed code highlighter
- * (lib/highlight/code-highlight.ts).
+ * beside the router. Every code surface gets the app's worker-backed highlighter
+ * (lib/highlight/code-highlight.ts). What plugins built against the library before the kit need
+ * stands around and beside it (older-plugins/).
  * LocaleScope (a remount boundary) sits inside AuthProvider: switching language rebuilds the UI tree without
  * re-fetching auth, avoiding a full-screen white flash from RequireAuth briefly seeing user=undefined.
  * Also installs the app-wide file-drop guard: a file dropped outside the chat area — the only
@@ -15,16 +15,12 @@
  * In the desktop shell's window the window's own buttons sit beside the router too
  * (`WindowChrome`), so every page has them and no crashed route can take them away.
  */
-import { useEffect, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, type ComponentType } from "react";
 
-import {
-  ClipboardWriterProvider,
-  CodeHighlighterProvider,
-  CrashBoundary,
-  ReportHost,
-  Toaster,
-  TooltipLayer,
-} from "@prismshadow/penguin-ui";
+import { Toaster as KitToaster, TooltipHints, TooltipProvider } from "@prismshadow/penguin-kit";
+
+import { ReportHost } from "./lib/report";
+import { OlderPluginBridges, OlderPluginProviders } from "./older-plugins";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";
@@ -35,12 +31,14 @@ import { RescuePalette } from "./rescue/palette";
 import { SafeModeMarker } from "./rescue/safe-mode-marker";
 import { ErrorBoundary } from "./rescue/error-boundary";
 import { RescuePanel } from "./rescue/rescue-panel";
-import { writeClipboard } from "./lib/clipboard";
 import { DeletionLeftoversHost } from "./lib/deletion-leftovers";
 import { ReportEnvironmentSync } from "./lib/report-environment";
 import { guardWindowDragOver, guardWindowDrop } from "./lib/file-drop";
 import { highlightCode } from "./lib/highlight/code-highlight";
+import { CodeHighlighterProvider } from "./lib/highlight/use-code-layout";
 import { WindowChrome } from "./web-app/window-chrome";
+import { contentHint } from "./lib/content-hint";
+import { AppCrashBoundary } from "./lib/app-crash-boundary";
 import { CornerStack } from "./web-app/corner-stack";
 
 /**
@@ -67,57 +65,64 @@ export function App({
       window.removeEventListener("drop", guardWindowDrop);
     };
   }, []);
+  // The component kit styles what sits under `.style-penguin`, its portaled layers included, so
+  // the class goes on <body>; before the first paint, so nothing ever shows unstyled.
+  useLayoutEffect(() => {
+    document.body.classList.add("style-penguin");
+  }, []);
   return (
-    <ClipboardWriterProvider write={writeClipboard}>
+    <OlderPluginProviders>
       <CodeHighlighterProvider highlight={highlightCode}>
         <LocaleProvider>
           <ThemeProvider>
             <BackgroundProvider>
               <AuthProvider>
                 <LocaleScope>
-                  {/* What every problem report knows of where it ran. */}
-                  <ReportEnvironmentSync />
-                  {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
-                      CrashBoundary is the last line against a blank window if even the rescue
+                  {/* The kit's tooltips share one delay: the first waits, its neighbours open at once. */}
+                  <TooltipProvider>
+                    {/* What every problem report knows of where it ran. */}
+                    <ReportEnvironmentSync />
+                    {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
+                      AppCrashBoundary is the last line against a blank window if even the rescue
                       panel crashes. */}
-                  <CrashBoundary className="h-dvh">
-                    <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-                      <Root {...(initialPath === undefined ? {} : { initialPath })} />
+                    <AppCrashBoundary className="h-dvh">
+                      <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+                        <Root {...(initialPath === undefined ? {} : { initialPath })} />
+                      </ErrorBoundary>
+                    </AppCrashBoundary>
+                    <ErrorBoundary fallback={() => null}>
+                      <SafeModeMarker />
                     </ErrorBoundary>
-                  </CrashBoundary>
-                  <ErrorBoundary fallback={() => null}>
-                    <SafeModeMarker />
-                  </ErrorBoundary>
-                  {/* The workbench palette's full-page exit (open the rescue panel over
+                    {/* The workbench palette's full-page exit (open the rescue panel over
                       everything): mounted at the root, outside the page tree, so it works on
                       every route and survives the page that opened the workbench going away. */}
-                  <ErrorBoundary fallback={() => null}>
-                    <RescuePalette />
-                  </ErrorBoundary>
-                  {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
-                  <Toaster />
-                  {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
-                  <ReportHost />
-                  {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
-                  <DeletionLeftoversHost />
-                  {/* Long operations' progress cards, bottom right (an Agent's files being removed),
-                      with the download window under them in the same column, kept off the
-                      composer (web-app/corner-stack.tsx). */}
-                  <CornerStack />
-                  {/* The one "discard unsaved changes?" prompt every leave asks through, and the
+                    <ErrorBoundary fallback={() => null}>
+                      <RescuePalette />
+                    </ErrorBoundary>
+                    {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
+                    <ReportHost />
+                    {/* What a deletion that went through left on disk (lib/deletion-leftovers). */}
+                    <DeletionLeftoversHost />
+                    {/* The download window, bottom right, kept off the composer
+                      (web-app/corner-stack.tsx). */}
+                    <CornerStack />
+                    {/* The one "discard unsaved changes?" prompt every leave asks through, and the
                     unload guard while a form is dirty. Inside LocaleScope, so it reads the
                     dictionary of the language on screen. */}
-                  <UnsavedPrompt />
-                  {/* The hover hints of every `data-tooltip` element: one listener set, one panel. */}
-                  <TooltipLayer />
-                  {/* The desktop window's buttons and its band's height; nothing in a browser. */}
-                  <WindowChrome />
+                    <UnsavedPrompt />
+                    <TooltipHints resolve={contentHint} />
+                    {/* The desktop window's buttons and its band's height; nothing in a browser. */}
+                    <WindowChrome />
+                    {/* The one toast stack: the kit's. */}
+                    <KitToaster />
+                    <OlderPluginBridges />
+                  </TooltipProvider>
                 </LocaleScope>
               </AuthProvider>
             </BackgroundProvider>
           </ThemeProvider>
         </LocaleProvider>
       </CodeHighlighterProvider>
-    </ClipboardWriterProvider>
+    </OlderPluginProviders>
   );
 }

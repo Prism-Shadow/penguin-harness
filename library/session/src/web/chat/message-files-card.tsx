@@ -3,94 +3,128 @@
  * completed Task's aggregated assistant text, while nested conversations — which don't produce
  * task_stats — pass one settled assistant message to preserve their existing behavior. Extracts
  * inline-code paths heuristically via isFilePathLike, normalizes them to Workspace-relative
- * paths, confirms they actually exist via files/stat, and renders them as the UI package's
+ * paths, confirms they actually exist (named-files.ts), and renders them as the UI package's
  * ChangesCard — an "N files" card whose rows open the Files panel, folded past 3 rows.
  *
- * The card waits for stat results and doesn't render when no candidate exists. It intentionally
- * does not claim these files were changed: opaque exec_command shells provide no reliable
- * structured edit signal, so this is only an aggregated view of text references that are
- * currently openable.
+ * Nothing renders while the answer is out or when no candidate exists. What is known when the
+ * messages are shown stands in their first frame, and is asked again behind it on a later visit;
+ * what comes after that takes its place once the card is off the screen, so the text around it
+ * never moves under the reader. A Task that ends on the screen shows its card at once. The
+ * card intentionally does not claim these files were changed: opaque exec_command shells provide
+ * no reliable structured edit signal, so this is only an aggregated view of text references that
+ * are currently openable.
  */
-import { useEffect, useMemo, useState } from "react";
-import { ChangesCard, ICONS } from "@prismshadow/penguin-ui";
-import { S, isFilePathLike, toWorkspaceRelative } from "@prismshadow/penguin-web/internal";
-
-/** Extracts file paths from inline code in raw Markdown (deduplicated, preserving order of appearance). */
-export function extractFilePaths(markdown: string): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const m of markdown.matchAll(/`([^`\n]+)`/g)) {
-    const text = m[1]!.trim();
-    if (!isFilePathLike(text) || seen.has(text)) continue;
-    seen.add(text);
-    out.push(text);
-  }
-  return out;
-}
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Changes,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemHint,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesTitle,
+} from "@prismshadow/penguin-kit";
+import { FileIcon, FilesIcon } from "lucide-react";
+import { S } from "@prismshadow/penguin-web/internal";
+import { filesNamedIn, type NamedFiles } from "./named-files";
+import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
+import { whenOffScreen } from "./when-off-screen";
 
 export function MessageFilesCard({
   text,
   workspace,
-  statFiles,
+  files,
   onOpenFile,
+  persistKey,
 }: {
   /** Raw Markdown from the assistant scope being summarized (a root Task or one nested message). */
   text: string;
   /** Absolute Workspace path of the current Session (used to normalize absolute paths found in the text). */
   workspace: string | null;
-  /** Batched existence check (provided by chat-page, with a session-level cache): returns the set of relative paths confirmed to exist. */
-  statFiles: (paths: string[]) => Promise<ReadonlySet<string>>;
+  /** Which of the conversation's files exist, kept with the Session. */
+  files: NamedFiles;
   onOpenFile: (path: string) => void;
+  persistKey?: string;
 }) {
-  // Candidates: lexical extraction -> normalize to Workspace-relative paths (discard ones that
-  // can't be normalized) -> deduplicate keyed by the normalized result (used for both display and onOpenFile).
-  const candidates = useMemo(() => {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    for (const raw of extractFilePaths(text)) {
-      const rel = toWorkspaceRelative(raw, workspace);
-      if (rel === null || seen.has(rel)) continue;
-      seen.add(rel);
-      out.push(rel);
+  const uiCtx = useSessionUiContext();
+  const [initialExpanded] = useState(() => readRowDisclosure(uiCtx, persistKey) ?? false);
+  const [expanded, setExpanded] = useState(initialExpanded);
+  const named = useMemo(() => filesNamedIn(text, workspace), [text, workspace]);
+  /** The rows. */
+  const [shown, setShown] = useState(() => ({ named, existing: files.existing(named) }));
+  if (shown.named !== named) setShown({ named, existing: files.existing(named) });
+  const shownRef = useRef(shown.existing);
+  shownRef.current = shown.existing;
+  /** The card came with the conversation, and not with a Task that ended while it was shown. */
+  const [opening] = useState(() => !files.shown);
+  const placeRef = useRef<HTMLDivElement>(null);
+  // Rows are rendered ahead of the page's reveal: what became known since is in its first frame.
+  // Asked for only then, or every card would have the page render again before that frame.
+  useLayoutEffect(() => {
+    const existing = files.existing(named);
+    if (named.some((p) => shownRef.current.has(p) !== existing.has(p))) {
+      setShown({ named, existing });
     }
-    return out;
-  }, [text, workspace]);
-
-  // null = stat hasn't returned yet (don't render, to avoid a flash-then-disappear); once returned, only list paths confirmed to exist.
-  const [paths, setPaths] = useState<string[] | null>(null);
+  }, [files, named]);
   useEffect(() => {
-    setPaths(null);
-    if (candidates.length === 0) return;
-    let cancelled = false;
-    statFiles(candidates)
-      .then((existing) => {
-        if (!cancelled) setPaths(candidates.filter((p) => existing.has(p)));
-      })
-      // Query failure keeps it unrendered: the error has already been cleared by the cache layer, so the next mount will re-query.
-      .catch(() => undefined);
+    if (named.length === 0) return;
+    let left = false;
+    let giveUp = () => {};
+    const stands = opening || files.unknown(named).length === 0;
+    void files.ask(named).then(() => {
+      const existing = files.existing(named);
+      if (left || named.every((p) => shownRef.current.has(p) === existing.has(p))) return;
+      const show = () => setShown({ named, existing });
+      if (stands && files.shown) giveUp = whenOffScreen(placeRef.current, show);
+      else show();
+    });
     return () => {
-      cancelled = true;
+      left = true;
+      giveUp();
     };
-  }, [candidates, statFiles]);
+  }, [named, files, opening]);
 
-  if (paths === null || paths.length === 0) return null;
+  const paths = named.filter((p) => shown.existing.has(p));
+  if (named.length === 0) return null;
 
   // Each row shows its full path as its tooltip (the row itself may truncate it), and says in
   // words that a click previews it — no card-level action: every row already has its own.
   return (
-    <ChangesCard
-      glyph={ICONS.file}
-      title={S.chat.filesInMessage(paths.length)}
-      rows={paths.map((path) => ({
-        id: path,
-        path,
-        glyph: ICONS.file,
-        tooltip: path,
-        onOpen: () => onOpenFile(path),
-      }))}
-      openHint={S.chat.openPreview}
-      showMore={S.chat.showMoreFiles}
-      showLess={S.chat.showLess}
-    />
+    <div ref={placeRef}>
+      {paths.length > 0 && (
+        <Changes className="my-3">
+          <ChangesHeader>
+            <FilesIcon />
+            <ChangesTitle>{S.chat.filesInMessage(paths.length)}</ChangesTitle>
+          </ChangesHeader>
+          <ChangesList
+            foldAt={3}
+            defaultOpen={initialExpanded}
+            onClickCapture={(e) => {
+              if ((e.target as Element | null)?.closest('[data-slot="changes-toggle"]')) {
+                const next = !expanded;
+                setExpanded(next);
+                writeRowDisclosure(uiCtx, persistKey, next);
+              }
+            }}
+          >
+            {paths.map((path) => (
+              <ChangesItem
+                key={path}
+                data-file-path={path}
+                render={<button type="button" onClick={() => onOpenFile(path)} />}
+              >
+                <ChangesItemIcon>
+                  <FileIcon />
+                </ChangesItemIcon>
+                <ChangesPath path={path} />
+                <ChangesItemHint>{S.chat.openPreview}</ChangesItemHint>
+              </ChangesItem>
+            ))}
+          </ChangesList>
+        </Changes>
+      )}
+    </div>
   );
 }

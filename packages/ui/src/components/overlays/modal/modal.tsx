@@ -14,8 +14,12 @@
  * announce the page behind as out of scope, but neither moves focus — without the trap, Tab walks
  * straight out of the overlay into content the dialog sits on top of. The keyboard wiring is
  * {@link useDialogLayer}, shared with the overlays that own their layout.
+ *
+ * **It leaves as it came**: on close it stays mounted, inert, while the scrim fades out and the
+ * panel shrinks back on the kit's fast effects spring (`anim-fade-out` / `anim-pop-out`), and
+ * unmounts when that ends. Reopening mid-exit brings it straight back.
  */
-import { useId, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
@@ -64,14 +68,31 @@ export function Modal({
 }: ModalProps) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const { onKeyDown: onPanelKeyDown } = useDialogLayer(open, panelRef, onClose);
+  // Mounted while open and while its exit runs.
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  const leaving = shown && !open;
+  // An exit with nothing to play (no animation running: a hidden document) unmounts at once.
+  useLayoutEffect(() => {
+    if (!leaving) return;
+    const scrim = scrimRef.current;
+    const running = scrim?.getAnimations?.() ?? [];
+    if (running.length === 0) setShown(false);
+  }, [leaving]);
 
-  if (!open) return null;
+  if (!shown) return null;
   return createPortal(
     <div
-      // ui-scrim: the dimmed layer between the page and the dialog; a theme may blur the page
-      // through it. The overlay is the scrim itself, with the dialog inside it.
-      className="ui-scrim anim-fade fixed inset-0 z-modal flex items-end justify-center bg-[var(--ui-overlay-backdrop)] p-0 pt-[var(--window-band-height,0px)] sm:items-center sm:p-4 sm:pt-[calc(var(--window-band-height,0px)+1rem)]"
+      ref={scrimRef}
+      inert={leaving}
+      onAnimationEnd={(e) => {
+        if (leaving && e.target === e.currentTarget) setShown(false);
+      }}
+      // ui-scrim: the dimmed layer between the page and the dialog. The overlay is the scrim
+      // itself, with the dialog inside it.
+      className={`ui-scrim ${leaving ? "anim-fade-out pointer-events-none" : "anim-fade"} fixed inset-0 z-modal flex items-end justify-center bg-[var(--ui-overlay-backdrop)] p-0 pt-[var(--window-band-height,0px)] sm:items-center sm:p-4 sm:pt-[calc(var(--window-band-height,0px)+1rem)]`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -85,7 +106,7 @@ export function Modal({
         {...(headerless ? { "aria-label": title } : { "aria-labelledby": titleId })}
         tabIndex={-1}
         onKeyDown={onPanelKeyDown}
-        className={`ui-glass anim-pop w-full ${widthClass ?? "sm:max-w-md"} ${
+        className={`ui-glass ${leaving ? "anim-pop-out" : "anim-pop"} w-full ${widthClass ?? "sm:max-w-md"} ${
           fullScreenOnPhone
             ? "flex h-[calc(100dvh-var(--window-band-height,0px))] flex-col pt-[env(safe-area-inset-top)] sm:pt-0"
             : "rounded-t-lg"
@@ -113,7 +134,11 @@ export function Modal({
         {bare ? (
           children
         ) : (
-          <div data-slot="body" className="max-h-[70vh] overflow-y-auto px-4 py-4">
+          <div
+            data-slot="body"
+            data-dialog-body=""
+            className="max-h-[70vh] overflow-y-auto px-4 py-4"
+          >
             {children}
           </div>
         )}

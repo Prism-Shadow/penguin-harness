@@ -43,16 +43,16 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
+  Alert,
+  AlertDescription,
   Button,
-  HelpFold,
-  NoticeStrip,
+  InsetGroupFootnote,
   SearchInput,
-  SettingsList,
-  SubPageBar,
-  ToggleRow,
-  toastSuccess,
-  useMarkedRow,
-} from "@prismshadow/penguin-ui";
+  Segmented,
+  SegmentedItem,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { AnvilIcon, BookOpenIcon, FishingHookIcon, LockIcon, UploadIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentLocation,
@@ -69,7 +69,7 @@ import {
   useMachines,
   agentDisplayName,
   useProject,
-  failureNode,
+  ReadFailed,
   toldFailure,
   toastFailure,
 } from "@prismshadow/penguin-web/internal";
@@ -95,7 +95,14 @@ import {
   type PartSource,
   type PluginsSubPage,
 } from "./plugins-subpages";
+import {
+  SettingsCard,
+  SettingsSwitchRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { usePromptInjection } from "./prompt-injection-controls";
+import { PartAction } from "./part-action";
+import { ListEmpty, PartList, useMarkedRow } from "./part-row";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** Everything the sub-pages list, as the Agent's server last answered. */
 interface Lists {
@@ -173,7 +180,7 @@ export function PluginsTab({
 
   const [lists, setLists] = useState<Lists | null>(null);
   // Only a read that failed with nothing to show renders inline; actions report in toasts.
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [importing, setImporting] = useState<ImportKind | null>(null);
   /** The Plugins sub-page's search: what is on screen, narrowed; not remembered. */
   const [query, setQuery] = useState("");
@@ -201,11 +208,9 @@ export function PluginsTab({
       // The Plugins page reads this server's library alone.
       if (machineId === null) pluginLibrary.accept(LIBRARY_KEY, library);
       setLists({ installed, workbenches, library: library.groups, stateDir: config.stateDir });
-      setError(null);
+      setFailed(null);
     } catch (e) {
-      if (asked.current === mine) {
-        setError(failureNode(e, { what: "an Agent's plugins could not be loaded" }));
-      }
+      if (asked.current === mine) setFailed({ cause: e });
     }
   }, [projectId, agentId, machineId, applySkills, applyHooks]);
 
@@ -264,6 +269,8 @@ export function PluginsTab({
    * machine's from that machine.
    */
   const changed = useCallback(async () => {
+    // A plugin brings MCP servers and takes them away: the Tools part starts from the page's config.
+    onConfigChanged?.();
     await load();
     if (!projectId) return;
     if (machineId === null) {
@@ -272,7 +279,7 @@ export function PluginsTab({
       publishMachineAgentsChanged(machineId);
       void readMachineAgents(projectId, machineId).catch(() => undefined);
     }
-  }, [load, projectId, machineId, reloadAgents]);
+  }, [load, onConfigChanged, projectId, machineId, reloadAgents]);
 
   useEffect(
     () =>
@@ -303,8 +310,7 @@ export function PluginsTab({
       const source: PartSource = {
         name: group.name,
         title: agentPluginTitle(group, locale),
-        ...(group.plugin?.icon !== undefined ? { icon: group.plugin.icon } : {}),
-        ...(group.plugin?.colorIcon !== undefined ? { colorIcon: group.plugin.colorIcon } : {}),
+        plugin: group.plugin ?? { package: group.name },
       };
       for (const skill of group.parts.skills) skills.set(skill.name, source);
       for (const hook of group.parts.hooks) hooks.set(hook.name, source);
@@ -410,41 +416,36 @@ export function PluginsTab({
 
   if (!projectId) return null;
 
-  const loading = lists === null && error === null;
+  const loading = lists === null && failed === null;
+  const openMarket = () => {
+    // The market's current Agent is one of this server's; a machine's never is.
+    if (machineId === null && !system) setCurrentAgentId(agentId);
+    void navigate("/plugins");
+  };
   /** A sub-page's Import: the dialog of its kind, once the lists are in. */
   const importButton = (kind: ImportKind, label: string) => (
-    <Button
-      size="sm"
-      variant="primary"
-      disabled={lists === null}
-      onClick={() => setImporting(kind)}
-    >
-      {label}
-    </Button>
+    <PartAction>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={lists === null}
+        onClick={() => setImporting(kind)}
+      >
+        <UploadIcon aria-hidden />
+        {label}
+      </Button>
+    </PartAction>
   );
   const barActions: Record<PluginsSubPage, ReactNode> = {
     plugins: (
-      <>
-        <div className="w-full sm:w-48">
-          <SearchInput
-            size="sm"
-            value={query}
-            placeholder={S.plugins.searchPlaceholder}
-            aria-label={S.plugins.searchPlaceholder}
-            onChange={setQuery}
-          />
-        </div>
-        <Button
-          size="sm"
-          onClick={() => {
-            // The Plugins page's current Agent is one of this server's; a machine's never is.
-            if (machineId === null && !system) setCurrentAgentId(agentId);
-            void navigate("/plugins");
-          }}
-        >
-          {S.agentPlugins.openMarket}
-        </Button>
-      </>
+      // A line of its own on a phone, so the placeholder is never cut (p4-r1-edge-A016).
+      <SearchInput
+        className="min-w-0 basis-full sm:w-56 sm:basis-auto"
+        value={query}
+        placeholder={S.plugins.searchPlaceholder}
+        aria-label={S.plugins.searchPlaceholder}
+        onValueChange={setQuery}
+      />
     ),
     skills: importButton("skill", S.skills.importSkill),
     hooks: importButton("hook", S.hooks.importHook),
@@ -472,6 +473,7 @@ export function PluginsTab({
         onOpen={openPlugin}
         onClose={closePlugin}
         onManage={onSubPage}
+        onMarket={openMarket}
         onChanged={changed}
         onReload={() => void load()}
       />
@@ -480,26 +482,25 @@ export function PluginsTab({
       <>
         {!system && skillsSwitch.toggleCard}
         {!system && skillsSwitch.alertStrip}
-        <SettingsList
+        <PartList
           label={S.agentPlugins.subPages.skills}
           loading={loading}
-          empty={S.agentPlugins.skillsEmpty}
+          empty={<ListEmpty icon={BookOpenIcon}>{S.agentPlugins.skillsEmpty}</ListEmpty>}
         >
           {lists?.installed.skills.map(skillRows.row)}
-        </SettingsList>
-        {!system && skillsSwitch.promptSection}
+        </PartList>
       </>
     ),
     hooks: () => (
       <>
         {hooksSwitch.toggleCard}
-        <SettingsList
+        <PartList
           label={S.agentPlugins.subPages.hooks}
           loading={loading}
-          empty={S.agentPlugins.hooksEmpty}
+          empty={<ListEmpty icon={FishingHookIcon}>{S.agentPlugins.hooksEmpty}</ListEmpty>}
         >
           {lists?.installed.hooks.map(hookRows.row)}
-        </SettingsList>
+        </PartList>
       </>
     ),
     workbenches: () =>
@@ -509,22 +510,23 @@ export function PluginsTab({
         <>
           {/* A server older than the switches says nothing about them, and gets none. */}
           {allEnabled !== undefined && (
-            <ToggleRow
-              variant="card"
-              label={S.workbenches.enableAll}
-              info={S.workbenches.enableAllHint}
-              checked={workbenchesSwitch.value}
-              disabled={workbenchesSwitch.busy || !isOwner}
-              onChange={(next) => void workbenchesSwitch.set(next)}
-            />
+            <SettingsCard>
+              <SettingsSwitchRow
+                label={S.workbenches.enableAll}
+                description={S.workbenches.enableAllHint}
+                checked={workbenchesSwitch.value}
+                disabled={workbenchesSwitch.busy || !isOwner}
+                onChange={(next) => void workbenchesSwitch.set(next)}
+              />
+            </SettingsCard>
           )}
-          <SettingsList
+          <PartList
             label={S.agentPlugins.subPages.workbenches}
             loading={loading}
-            empty={S.agentPlugins.workbenchesEmpty}
+            empty={<ListEmpty icon={AnvilIcon}>{S.agentPlugins.workbenchesEmpty}</ListEmpty>}
           >
             {lists?.workbenches.workbenches.map(workbenchRows.row)}
-          </SettingsList>
+          </PartList>
         </>
       ),
   };
@@ -534,110 +536,149 @@ export function PluginsTab({
       ? lists?.workbenches.workbenches.find((workbench) => workbench.id === openPart.name)
       : undefined;
   return (
-    <div className="space-y-4">
-      <SubPageBar
-        label={S.agentPlugins.subNav}
-        items={PLUGINS_SUBPAGES.filter((key) => !system || key !== "hooks").map((key) => ({
-          key,
-          label: S.agentPlugins.subPages[key],
-        }))}
-        active={subPage}
-        onChange={(next) => {
-          if (next !== subPage) onSubPage(next);
-        }}
-        actions={!system || subPage === "plugins" ? barActions[subPage] : undefined}
-      />
-      {/* The sub-page's description: no title in the panel to anchor a "?" to (see help-fold.tsx). */}
-      <HelpFold label={S.agentPlugins.subPages[subPage]}>
-        {system
-          ? subPage === "workbenches"
-            ? S.agent.systemAppsDesc
-            : S.agent.systemInventoryHint
-          : S.agentPlugins.desc[subPage]}
-        {!isOwner && !system && (
-          <span className="mt-1.5 block">{S.agentPlugins.readOnly[subPage]}</span>
+    <div className="flex flex-col gap-4">
+      {/* The bar (the kit's sub-page-bar block): the switch spans the row on a phone and holds a
+          fixed width from sm up, so its labels never move; the sub-page's own controls wrap under
+          it on a narrow screen. Wide enough that the longest label ('Workbenches') fits its quarter,
+          so the four segments are equal. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented
+          aria-label={S.agentPlugins.subNav}
+          value={subPage}
+          onValueChange={(next) => {
+            if (next !== subPage) onSubPage(next as PluginsSubPage);
+          }}
+          className={system ? "w-full sm:w-72" : "w-full sm:w-108"}
+        >
+          {PLUGINS_SUBPAGES.filter((key) => !system || key !== "hooks").map((key) => (
+            <SegmentedItem key={key} value={key}>
+              {S.agentPlugins.subPages[key]}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+        {(!system || subPage === "plugins") && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+            {barActions[subPage]}
+          </div>
         )}
-      </HelpFold>
-
-      {lists === null && error !== null && (
-        <NoticeStrip tone="danger">
-          {error}
-          <Button variant="secondary" size="sm" onClick={() => void load()}>
-            {S.common.retry}
-          </Button>
-        </NoticeStrip>
+      </div>
+      {/* A member sees the owner's switches greyed: why, once, above them. */}
+      {!isOwner && !system && (
+        <Alert>
+          <LockIcon aria-hidden />
+          <AlertDescription>{S.agentPlugins.readOnly[subPage]}</AlertDescription>
+        </Alert>
       )}
 
-      {!(lists === null && error !== null) && body[subPage]()}
+      {lists === null && failed !== null && (
+        <ReadFailed
+          title={S.readFailed.agentPlugins}
+          cause={failed.cause}
+          context={{ what: "an Agent's plugins could not be loaded" }}
+          onRetry={load}
+        />
+      )}
+
+      {!(lists === null && failed !== null) && (
+        <>
+          <div className="flex flex-col gap-6">{body[subPage]()}</div>
+          <InsetGroupFootnote>
+            {system
+              ? subPage === "workbenches"
+                ? S.agent.systemAppsDesc
+                : S.agent.systemInventoryHint
+              : S.agentPlugins.desc[subPage]}
+          </InsetGroupFootnote>
+          {subPage === "skills" && !system && skillsSwitch.promptSection}
+        </>
+      )}
 
       {skillRows.modals}
       {hookRows.modals}
 
-      {openPart !== null && lists !== null && (openPart.kind !== "workbench" || openWorkbench) && (
-        <PartFilesDialog
-          projectId={projectId}
-          machineId={machineId}
-          stateDir={lists.stateDir}
-          part={openPart}
-          actions={
-            openWorkbench ? workbenchRows.detailActions(openWorkbench, openPart.title) : undefined
-          }
-          onClose={() => setOpenPart(null)}
-        />
-      )}
+      <DialogPresence
+        when={
+          openPart !== null && lists !== null && (openPart.kind !== "workbench" || openWorkbench)
+            ? { openPart, lists, openWorkbench }
+            : null
+        }
+      >
+        {({ openPart, lists, openWorkbench }, presence) => (
+          <PartFilesDialog
+            {...presence}
+            projectId={projectId}
+            machineId={machineId}
+            stateDir={lists.stateDir}
+            part={openPart}
+            actions={
+              openWorkbench ? workbenchRows.detailActions(openWorkbench, openPart.title) : undefined
+            }
+            onClose={() => setOpenPart(null)}
+          />
+        )}
+      </DialogPresence>
 
       {workbenchRows.modals}
 
-      {importing === "skill" && (
-        <SkillImportDialog
-          projectId={projectId}
-          agentId={agentId}
-          onClose={() => setImporting(null)}
-          onImported={() => {
-            setImporting(null);
-            toastSuccess(`${S.skills.importDoneToast}${S.agent.takesEffectSuffix}`);
-            void changed();
-          }}
-        />
-      )}
-      {importing === "hook" && (
-        <HookImportDialog
-          projectId={projectId}
-          agentId={agentId}
-          onClose={() => setImporting(null)}
-          onImported={() => {
-            setImporting(null);
-            toastSuccess(S.hooks.importDoneToast);
-            void changed();
-          }}
-        />
-      )}
-      {importing === "workbench" && (
-        <WorkbenchImportDialog
-          projectId={projectId}
-          agentId={agentId}
-          machineId={machineId}
-          onClose={() => setImporting(null)}
-          onImported={(workbench) => {
-            setImporting(null);
-            // Its files are written either way; a load that failed says so instead of a success,
-            // and offers its report.
-            if (workbench.error === null) toastSuccess(S.workbenches.importDoneToast);
-            else
-              toastFailure(
-                toldFailure(
-                  S.workbenches.importLoadFailedToast(workbench.error),
-                  workbenchLoadFailure({
-                    workbenchId: workbench.id,
-                    machineId,
-                    error: workbench.error,
-                  }),
-                ),
-              );
-            void changed();
-          }}
-        />
-      )}
+      <DialogPresence when={importing === "skill"}>
+        {(_, presence) => (
+          <SkillImportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            onClose={() => setImporting(null)}
+            onImported={() => {
+              setImporting(null);
+              toast.success(`${S.skills.importDoneToast}${S.agent.takesEffectSuffix}`);
+              void changed();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={importing === "hook"}>
+        {(_, presence) => (
+          <HookImportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            onClose={() => setImporting(null)}
+            onImported={() => {
+              setImporting(null);
+              toast.success(S.hooks.importDoneToast);
+              void changed();
+            }}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={importing === "workbench"}>
+        {(_, presence) => (
+          <WorkbenchImportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            machineId={machineId}
+            onClose={() => setImporting(null)}
+            onImported={(workbench) => {
+              setImporting(null);
+              // Its files are written either way; a load that failed says so instead of a success,
+              // and offers its report.
+              if (workbench.error === null) toast.success(S.workbenches.importDoneToast);
+              else
+                toastFailure(
+                  toldFailure(
+                    S.workbenches.importLoadFailedToast(workbench.error),
+                    workbenchLoadFailure({
+                      workbenchId: workbench.id,
+                      machineId,
+                      error: workbench.error,
+                    }),
+                  ),
+                );
+              void changed();
+            }}
+          />
+        )}
+      </DialogPresence>
     </div>
   );
 }

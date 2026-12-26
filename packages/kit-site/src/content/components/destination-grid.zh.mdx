@@ -1,0 +1,132 @@
+---
+title: Destination Grid
+description: Large cards for the places a person goes to, an app library’s grid.
+descriptionZh: "用大卡片列出可前往的地方，像应用库的网格。"
+base: base
+component: true
+---
+
+{/* en: sha256:ec6301b6cf1f */}
+
+<ComponentPreview name="destination-grid-demo" />
+
+每张卡片左上角是名称，左下角是一个[应用图标](/docs/components/app-icon) App Icon，底色比页面更亮。指针经过或键盘聚焦时，图标自己的颜色会在它身后亮起。网格在手机上保持两列，宽度每多 10rem 就多一列。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import {
+  AppIcon,
+  DestinationCard,
+  DestinationCardIcon,
+  DestinationCardTitle,
+  DestinationGrid,
+  DestinationItem,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DestinationGrid aria-label="应用">
+  <DestinationItem>
+    <DestinationCard render={<a href="/models" />}>
+      <DestinationCardTitle>模型库</DestinationCardTitle>
+      <DestinationCardIcon>
+        <AppIcon app="models" size={40} />
+      </DestinationCardIcon>
+    </DestinationCard>
+  </DestinationItem>
+</DestinationGrid>
+```
+
+## 结构 \{#composition\}
+
+```text
+DestinationGrid
+└── DestinationItem
+    └── DestinationCard
+        ├── DestinationCardTitle
+        ├── DestinationCardIcon
+        ├── DestinationCardNote
+        └── DestinationCardBadge
+```
+
+每一项都是一个可以打开的地方、名字只有几个字时用它。每行带说明、数字或操作的列表，改用[列表项](/docs/components/item) Item 或[实体卡片](/docs/components/entity-card) Entity Card 网格。
+
+网格会用提示显示被截断的全名，不要再给卡片套一层 `Tooltip`。
+
+## 长名称 \{#long-names\}
+
+名称最多占两行，再长就用省略号截断。中文、英文、一个很长的单词都是这样，名称不会超出卡片，也不会压到角标。名称被截断时，悬停或用键盘聚焦卡片会用提示显示全名。
+
+`hint` 用来补充卡片上看不到的内容，比如为什么打不开。它显示在被截断的全名下方，名称没被截断时单独显示。
+
+## 文字与角标 \{#words-and-marks\}
+
+`DestinationCardNote` 在图标旁用几个字说明有什么在等待，或者它正在运行，比如“3 个更新”“运行中”。请用文字，圆点没法让人知道是什么意思。
+
+`DestinationCardBadge` 位于卡片右上角，放图标本身就能看懂的状态，比如警告。没有内容时不要渲染它，因为它会占用名称的宽度。这两处的含义也要写进卡片的无障碍名称。
+
+`DestinationCardSkeleton` 在加载时占住一张卡片的位置，用 `iconSize` 传入图标的大小。
+
+## 键盘 \{#keyboard\}
+
+方向键、Home 和 End 会按卡片的实际排列移动焦点。一页有多个网格时，用同一个函数从一个网格走到下一个：`moveFocusInGrid(event, cards)` 在你给出的元素之间移动焦点，并返回是否移动了。网格已经处理过的按键不会再处理。
+
+## 拖动排序 \{#drag-to-reorder\}
+
+`useDrag` 拖动的是卡片自己的画面，它会跟着指针走。这时该项带有 `data-lifted`，网格会把它原来的位置画成空的。
+
+`DragRoom` 让其他卡片让出位置；在某一项上设置 `data-drop="into"`，会在能收下它的卡片外画一圈。放下之前不会重新渲染。
+
+<ComponentPreview name="destination-grid-drag" />
+
+## API 参考 \{#api-reference\}
+
+### DestinationCard \{#destinationcard\}
+
+默认是 `button`；传 `render={<a href="…" />}` 就是链接。接受 button 的全部属性。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------------- | ------- |
+| `hint` | `string` | - |
+| `render` | `ReactElement` | - |
+| `className` | `string` | - |
+
+### DestinationItem \{#destinationitem\}
+
+| 属性 | 类型 | 默认值 |
+| -------------- | ---------- | ------- |
+| `data-drop` | `"into"` | - |
+| `data-lifted` | `""` | - |
+
+### useDrag \{#usedrag\}
+
+返回三样东西：`props` 放在所有可拖动内容外面的元素上；要让手指也能拖动时，`areaRef` 放在同一个元素上；`cancel()` 取消拖动。
+
+| 选项 | 类型 | 说明 |
+| ---------- | ----------------------------------------------- | ------------------------------ |
+| `sourceAt` | `(target) => { element, item, picture? } \| null` | 在 `target` 上按下会拖动什么。只画 `element` 的一部分时，用 `picture` 指定。 |
+| `onStart` | `(over) => void` | 卡片已拿起。`over` 里有来源、`x`、`y`，以及指针下的元素 `target`。 |
+| `onMove` | `(over) => void` | 指针移动了，或页面在指针下滚动了。 |
+| `goesInto` | `(over) => element \| null` | 现在松手会收下它的元素。松手时画面就滑向它；没有时滑向让出的位置。 |
+| `onDrop` | `(over) => (() => element \| { into }) \| void` | 在这里改变顺序。松手后的下一帧调用，下一次按下或按键之前一定会调用。它返回的函数说明之后这一项在哪里，位置不同时才需要。 |
+| `onEnd` | `(source, dropped) => void` | 拖动结束，按 Escape 取消时也会调用。 |
+| `touch` | `boolean` | 手指按住卡片不动即可拿起。 |
+| `axis` | `"y"` | 画面只上下移动。 |
+
+### DragRoom \{#dragroom\}
+
+`new DragRoom(list, items, dragged)` 在拖动开始时测量各项的位置。
+
+| 成员 | 说明 |
+| -------------- | ------------------------------ |
+| `at(x, y)` | 该处显示的项：`{ element, index, across, down }`，后两个值在 0 到 1 之间。 |
+| `open(index)` | 在顺序中的这个位置让出空位。 |
+| `index` | 空位现在在哪里。`home` 是该项原来的位置。 |
+| `close(glide)` | 各项回到原位。放下后顺序已改变时传 `false`。 |
+
+`DestinationGrid`、`DestinationCardTitle`、`DestinationCardIcon`、`DestinationCardNote` 和 `DestinationCardBadge` 也接受各自元素的属性。

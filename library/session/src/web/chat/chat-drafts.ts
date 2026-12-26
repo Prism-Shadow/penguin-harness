@@ -3,6 +3,7 @@
  * session list and the shell reach them through the module tree instead of importing them.
  */
 import { useMemo } from "react";
+import { forgetKeptFiles, sessionFilesDraft } from "@prismshadow/penguin-web/internal";
 import { clearDraft, sessionDraftKey } from "./draft-cache";
 import {
   DRAFT_SESSION_ID,
@@ -26,7 +27,10 @@ export const chatDrafts: ChatDrafts = {
     );
   },
   removeParked: (userId, projectId, id) => removeDraftSession(userId, projectId, id),
-  forgetSession: (userId, sessionId) => clearDraft(sessionDraftKey(userId, sessionId)),
+  forgetSession: (userId, sessionId) => {
+    clearDraft(sessionDraftKey(userId, sessionId));
+    forgetKeptFiles(sessionFilesDraft(userId, sessionId));
+  },
   prepareNewChat: (userId, projectId) => {
     prepareNewChatDraft(userId, projectId);
   },

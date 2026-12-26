@@ -15,6 +15,9 @@
  * - Given an abort while the run waits, it ends with an abort cutoff and starts no Task.
  * - Given steering sent while the run waits, the message opens the next Task, and the run
  *   still waits for the work afterwards.
+ * - Given a message sent to a subagent that another Session drives, the run ends without that
+ *   round — the subagent may be waiting for this Session in turn — while the Session, asked by its
+ *   host, still says that a report is to come, until it has come.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -27,6 +30,7 @@ import { Session } from "../src/index.js";
 import type {
   ApproveFn,
   GenerativeModelParameters,
+  HostedRoundEnd,
   LLMInterface,
   LLMOutcome,
   RunCutoff,
@@ -303,5 +307,39 @@ describe("A one-shot run waits for the background work it started", () => {
     expect(tasksIn(records)).toBe(3);
     expect(sent(llm.inputs[2]!)).toContain("Also, what time is it?");
     expect(answers(records).at(-1)).toBe("Built.");
+  });
+
+  it("does not wait for a round another Session drives, whose report the host still expects", async () => {
+    const llm = new ScriptedLLM([
+      () => [
+        toolCall({
+          name: "input_subagent",
+          arguments: JSON.stringify({ description: "ask", subagent_id: "sub-9", prompt: "Look" }),
+          toolCallId: "call_ask",
+        }),
+      ],
+      () => [assistantText("I have asked it.")],
+    ]);
+    const session = await sessionWith(llm, ["input_subagent"], {} as SubagentRunner);
+    let end!: (end: HostedRoundEnd | null) => void;
+    const ended = new Promise<HostedRoundEnd | null>((resolve) => (end = resolve));
+    session.setSubagentResolver(async () => ({
+      sessionId: "session-driven-elsewhere",
+      agentId: null,
+      alias: "sub-9",
+      hosted: { access: async () => ({ running: true, ended }) },
+    }));
+
+    const { records, cutoff } = await drain(
+      session.runUntilQuiescent([userText("ask it")], { approve: allow }),
+    );
+
+    expect(cutoff).toBeNull();
+    expect(tasksIn(records)).toBe(1);
+    expect(answers(records).at(-1)).toBe("I have asked it.");
+    expect(session.hasOutstandingBackgroundWork()).toBe(true);
+    end({ status: "completed", detail: "completed", text: "Found it." });
+    await expect.poll(() => session.takeBackgroundNotices().map(textOf).join()).toContain("Found");
+    expect(session.hasOutstandingBackgroundWork()).toBe(false);
   });
 });

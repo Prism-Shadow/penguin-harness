@@ -10,7 +10,13 @@
  * each. Only the newest read's answer is applied, and a read that fails keeps what is shown.
  *
  * An arrangement the viewer makes is shown at once and then written; a write that fails is said
- * in a toast and the list is read back, so the grid returns to what is stored.
+ * in a toast and the list is read back, so the grid returns to what is stored. An app the viewer
+ * hides leaves the same way, and comes back to its place when that is undone.
+ *
+ * The newest answer is kept for the tab, per Project and account, and shown at once the next time
+ * a page asks, while the server is asked again; the shell asks once ahead of the first visit
+ * (`useWarmAppCenter`). An app that a new answer leaves as it was stays the same object, so its
+ * tile does not draw again.
  *
  * For an administrator the Project's machines list their apps too: each machine's own App Center
  * read through this server's proxy (lib/machine-catalogs.ts), labelled with the machine and keyed
@@ -26,7 +32,7 @@
  * is until its machine leaves the Project's list (`awaitedApp`): moving the tiles on screen never
  * drops it (arrangement.ts, `keepUnseenApps`).
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   AppCenterLayout,
   AppCenterShortcut,
@@ -37,6 +43,8 @@ import {
   SYSTEM_AGENT_ID,
   createCatalogStore,
   createReadStore,
+  readKey,
+  useAuth,
   useMachineCatalogs,
   useMachines,
   toastApiError,
@@ -48,7 +56,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-import { appAwaited, isRemoteAppKey, type LocatedShortcut } from "./arrangement";
+import { appAwaited, appKeyOf, isRemoteAppKey, type LocatedShortcut } from "./arrangement";
 
 /** Each machine's shortcuts, kept for the tab: display data only, no icon and no path. */
 const remoteApps = createCatalogStore<AppCenterShortcut[]>(
@@ -93,6 +101,64 @@ export interface MachineApps {
   retry: () => void;
 }
 
+/** What the server answered about a Project, with the viewer's arrangement as it stands now. */
+interface Answer {
+  projectId: string;
+  shortcuts: AppCenterShortcut[];
+  unavailable?: AppCenterUnavailable | undefined;
+  layout: AppCenterLayout | null;
+}
+
+const answers = createReadStore<Answer>();
+const answerKey = (projectId: string, userId: string) => readKey(projectId, null, userId);
+
+/** `next` with each shortcut that reads as it did in `last` as the same object. */
+function withSame(next: AppCenterShortcut[], last: AppCenterShortcut[] = []): AppCenterShortcut[] {
+  const known = new Map(last.map((shortcut) => [appKeyOf(shortcut), shortcut] as const));
+  return next.map((shortcut) => {
+    const was = known.get(appKeyOf(shortcut));
+    return was !== undefined && JSON.stringify(was) === JSON.stringify(shortcut) ? was : shortcut;
+  });
+}
+
+async function askServer(projectId: string, hidden: boolean, opening = false): Promise<Answer> {
+  const { shortcuts, layout, unavailable } = await api.getAppCenter(
+    projectId,
+    null,
+    hidden,
+    opening,
+  );
+  return { projectId, shortcuts, layout, unavailable };
+}
+
+/** Reads the current Project's App Center once, when idle, so its first visit has the cards at once. */
+export function useWarmAppCenter(projectId: string | null): void {
+  const userId = useAuth().user?.userId ?? null;
+  useEffect(() => {
+    if (projectId === null || userId === null) return;
+    const key = answerKey(projectId, userId);
+    if (typeof requestIdleCallback !== "function" || answers.get(key).value !== null) return;
+    const idle = requestIdleCallback(() => {
+      // The page says what fails when it reads for itself.
+      void answers.read(key, () => askServer(projectId, false)).catch(() => undefined);
+    });
+    return () => cancelIdleCallback(idle);
+  }, [projectId, userId]);
+}
+
+/** `make()`'s last answer until one of `inputs` changes, however many there are. */
+function useKept<T>(inputs: readonly unknown[], make: () => T): T {
+  const kept = useRef<{ inputs: readonly unknown[]; value: T } | null>(null);
+  const last = kept.current;
+  if (
+    last === null ||
+    last.inputs.length !== inputs.length ||
+    inputs.some((input, i) => !Object.is(input, last.inputs[i]))
+  )
+    kept.current = { inputs, value: make() };
+  return kept.current!.value;
+}
+
 export interface AppCenterData {
   /**
    * This server's shortcuts in its order, then each machine's; null until this server first
@@ -118,6 +184,11 @@ export interface AppCenterData {
   reload: () => void;
   /** Shows and stores an arrangement; null restores the server's order. */
   saveLayout: (layout: AppCenterLayout | null) => void;
+  /**
+   * Hides an app, this server's at once and a machine's when it has answered. `stored` rejects when
+   * that is refused, with the app back in its place; `undo` shows it there again.
+   */
+  hide: (shortcut: LocatedShortcut) => { stored: Promise<void>; undo: () => Promise<void> };
 }
 
 export function useAppCenter(
@@ -126,18 +197,46 @@ export function useAppCenter(
   hidden = false,
   /** False: no machine is asked anything yet (the App Center before its remote folder opens). */
   remote = true,
+  /** The page itself, where an app is likely to be opened next: the server gets ready for it. */
+  opening = false,
 ): AppCenterData {
+  const userId = useAuth().user?.userId ?? null;
+  /** Where the answer is kept; the restore dialog's, with the hidden apps, is not. */
+  const key = hidden || projectId === null || userId === null ? null : answerKey(projectId, userId);
   /** The newest answer, with the Project it is about: another Project's tiles are never shown. */
-  const [loaded, setLoaded] = useState<{
-    projectId: string;
-    shortcuts: AppCenterShortcut[];
-    unavailable?: AppCenterUnavailable;
-    layout: AppCenterLayout | null;
-  } | null>(null);
+  const [loaded, setLoaded] = useState<Answer | null>(null);
+  const current =
+    loaded !== null && loaded.projectId === projectId
+      ? loaded
+      : key === null
+        ? null
+        : answers.get(key).value;
+  const shown = useRef(current);
+  shown.current = current;
+  /** Shows an answer and keeps it for the next visit. */
+  const take = useCallback(
+    (next: Answer) => {
+      const last = shown.current;
+      const answer = { ...next, shortcuts: withSame(next.shortcuts, last?.shortcuts) };
+      if (last !== null && JSON.stringify(last) === JSON.stringify(answer)) return setLoaded(last);
+      shown.current = answer;
+      if (key !== null) answers.accept(key, answer);
+      setLoaded(answer);
+    },
+    [key],
+  );
   const [error, setError] = useState<ReactNode>(null);
   /** Reads and writes so far: a read's answer applies only while nothing newer was asked. */
   const asked = useRef(0);
-  const writes = useRef(Promise.resolve());
+  /**
+   * The writes still without an answer: a read waits for them. A write itself waits for nothing
+   * (the server takes them in the order they come), so a page left right after an Undo has sent it.
+   */
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const sent = useCallback(<T>(write: Promise<T>): Promise<T> => {
+    writes.current = Promise.allSettled([writes.current, write]);
+    return write;
+  }, []);
 
   const load = useCallback(async () => {
     if (projectId === null) return;
@@ -145,16 +244,16 @@ export function useAppCenter(
     try {
       await writes.current;
       if (ask !== asked.current) return;
-      const { shortcuts, layout, unavailable } = await api.getAppCenter(projectId, null, hidden);
+      const answer = await askServer(projectId, hidden, opening);
       if (ask !== asked.current) return;
-      setLoaded({ projectId, shortcuts, layout, unavailable });
+      take(answer);
       setError(null);
     } catch (err) {
       if (ask === asked.current) {
         setError(failureNode(err, { what: "the App Center could not be read" }));
       }
     }
-  }, [projectId, hidden]);
+  }, [projectId, hidden, opening, take]);
 
   // An Agent added or removed adds or removes its tiles.
   useEffect(() => {
@@ -198,79 +297,73 @@ export function useAppCenter(
     };
   }, [load, projectId]);
 
-  const current = loaded !== null && loaded.projectId === projectId ? loaded : null;
-
-  const located = remotes.flatMap(({ machine, live, value }) =>
-    (value ?? []).map((shortcut) => ({
-      ...shortcut,
-      machineId: machine.machineId,
-      machineLabel: machine.label,
-      unavailable: !live,
-      path: workbenchAppPath(
-        projectId!,
-        shortcut.agentId,
-        shortcut.workbenchId,
-        shortcut.tab,
+  // The machines and their apps stay the same objects until an answer or a link changes, so a
+  // render for anything else draws no tile again.
+  const machines = useKept(
+    [
+      projectId,
+      ...remotes.flatMap(({ machine, live, value, error: failed }) => [
         machine.machineId,
-      ),
-    })),
+        machine.label,
+        machine.link,
+        live,
+        value,
+        failed,
+      ]),
+    ],
+    () =>
+      remotes.map(({ machine, live, value, error: failed }): MachineApps => {
+        const { machineId, label } = machine;
+        const state =
+          machine.link !== "connected"
+            ? "offline"
+            : failed !== null
+              ? "failed"
+              : live || value !== null
+                ? "ready"
+                : "loading";
+        const apps = (value ?? []).map((shortcut) => ({
+          ...shortcut,
+          machineId,
+          machineLabel: label,
+          unavailable: !live,
+          path: workbenchAppPath(
+            projectId!,
+            shortcut.agentId,
+            shortcut.workbenchId,
+            shortcut.tab,
+            machineId,
+          ),
+        }));
+        const retry = () =>
+          catalogs.current.find((r) => r.machine.machineId === machineId)?.refresh();
+        return { machineId, label, state, apps, retry };
+      }),
   );
   const saveLayout = useCallback(
     (layout: AppCenterLayout | null) => {
-      if (!current || projectId === null) return;
+      if (shown.current === null || projectId === null) return;
       // A read already under way answers with the arrangement from before this one.
       const revision = ++asked.current;
-      setLoaded((prev) =>
-        prev !== null && prev.projectId === projectId ? { ...prev, layout } : prev,
-      );
-      writes.current = writes.current.then(async () => {
-        try {
-          await api.putAppCenterLayout(projectId, layout);
-        } catch (err) {
-          toastApiError(err);
-          if (revision === asked.current) void load();
-        }
+      take({ ...shown.current, layout });
+      sent(api.putAppCenterLayout(projectId, layout)).catch((err: unknown) => {
+        toastApiError(err);
+        if (revision === asked.current) void load();
       });
     },
-    [projectId, load, current],
+    [projectId, load, take, sent],
   );
-
-  return {
-    shortcuts: current
-      ? [...current.shortcuts, ...located]
-      : error && located.length
-        ? located
-        : null,
-    local: current?.shortcuts ?? null,
-    machines: remotes.map(({ machine, live, value, error: failed, refresh }) => {
-      const apps = located.filter((app) => app.machineId === machine.machineId);
-      const state =
-        machine.link !== "connected"
-          ? "offline"
-          : failed !== null
-            ? "failed"
-            : live || value !== null
-              ? "ready"
-              : "loading";
-      return { machineId: machine.machineId, label: machine.label, state, apps, retry: refresh };
-    }),
-    retryFailures: remotes.some((r) => r.error && r.machine.link === "connected")
-      ? () =>
-          remotes
-            .filter((r) => r.error && r.machine.link === "connected")
-            .forEach((r) => r.refresh())
-      : null,
-    unavailableMachines: remotes
-      .filter((r) => r.machine.link !== "connected" || r.error)
-      .map((r) => r.machine.label),
-    awaitedApp: (key) => {
+  const machineIds = useMemo(
+    () => (machinesSettled && machineList !== null ? machines.map((m) => m.machineId) : null),
+    [machinesSettled, machineList, machines],
+  );
+  const awaitedApp = useCallback(
+    (key: string) => {
       // The grid never shows a machine's app: its stored place stays while its machine is listed.
       if (isRemoteAppKey(key))
         return appAwaited(
           key,
-          machinesSettled && machineList !== null
-            ? remotes.map((r) => ({ machineId: r.machine.machineId, answered: false }))
-            : null,
+          machineIds?.map((machineId) => ({ machineId, answered: false })) ?? null,
         );
       if (key.startsWith(SYSTEM_AGENT_ID + "/")) return appAwaited(key, null);
       const unavailable = current?.unavailable;
@@ -281,11 +374,71 @@ export function useAppCenter(
         (unavailable.agents.includes(key.split("/")[0]!) || unavailable.apps.includes(key))
       );
     },
-    refreshMachine: (machineId) =>
-      machineId ? remotes.find((r) => r.machine.machineId === machineId)?.refresh() : void load(),
+    [machineIds, current],
+  );
+  const refreshMachine = useCallback(
+    (machineId?: string) =>
+      machineId
+        ? catalogs.current.find((r) => r.machine.machineId === machineId)?.refresh()
+        : void load(),
+    [load],
+  );
+
+  const hide = useCallback(
+    (shortcut: LocatedShortcut) => {
+      const { agentId, workbenchId, machineId } = shortcut;
+      const isIt = (other: AppCenterShortcut) =>
+        other.agentId === agentId && other.workbenchId === workbenchId;
+      const place = shown.current?.shortcuts.findIndex(isIt) ?? -1;
+      const put = (on: boolean) => {
+        if (machineId !== undefined || shown.current === null) return;
+        const shortcuts = shown.current.shortcuts.filter((other) => !isIt(other));
+        if (on) shortcuts.splice(place, 0, shortcut);
+        // As for an arrangement: a read already under way answers with the list from before.
+        asked.current++;
+        take({ ...shown.current, shortcuts });
+      };
+      const show = async (on: boolean) => {
+        if (projectId === null) return;
+        put(on);
+        try {
+          await sent(
+            api.setWorkbenchAppCenter(projectId, agentId, workbenchId, on, machineId ?? null),
+          );
+        } catch (err) {
+          // At once, not with the next read: a move made before it would store the page's
+          // arrangement, in which the app's group is gone.
+          if (!on) put(true);
+          throw err;
+        } finally {
+          refreshMachine(machineId);
+        }
+      };
+      return { stored: show(false), undo: () => show(true) };
+    },
+    [projectId, take, sent, refreshMachine],
+  );
+
+  const located = machines.flatMap((machine) => machine.apps);
+  const failures = remotes.filter((r) => r.error && r.machine.link === "connected");
+  return {
+    shortcuts: current
+      ? [...current.shortcuts, ...located]
+      : error && located.length
+        ? located
+        : null,
+    local: current?.shortcuts ?? null,
+    machines,
+    retryFailures: failures.length > 0 ? () => failures.forEach((r) => r.refresh()) : null,
+    unavailableMachines: remotes
+      .filter((r) => r.machine.link !== "connected" || r.error)
+      .map((r) => r.machine.label),
+    awaitedApp,
+    refreshMachine,
     layout: current?.layout ?? null,
     error,
     reload: () => void load(),
     saveLayout,
+    hide,
   };
 }

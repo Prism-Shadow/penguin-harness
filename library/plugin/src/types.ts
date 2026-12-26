@@ -1,4 +1,5 @@
 import type { PenguinCompatibility } from "@prismshadow/penguin-core/plugin-index";
+import type { ShownPermission } from "@prismshadow/penguin-library-session";
 
 /**
  * The plugin domain's DTO contract — the shapes the plugin library, its market and registry
@@ -236,6 +237,10 @@ export interface PluginIndexEntry {
    * field is the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** The only platforms (`process.platform` names) it runs on, as npm's `os`; absent, all of them. */
+  os?: string[];
+  /** `os` again, only while the machine serving this listing is none of them: it cannot run here. */
+  onlyOn?: string[];
   /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
   compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
@@ -314,6 +319,9 @@ export interface PluginConfigEntry {
    */
   pluginTitle?: string;
   pluginTitleZh?: string;
+  /** What that plugin is, in one line, from its card (its short description, else the whole one). */
+  pluginDescription?: string;
+  pluginDescriptionZh?: string;
   /**
    * That plugin's version and icon as its package on this server says them, for the same page:
    * the npm version, and the icon (served at `GET /api/admin/plugin-config/icon?plugin=…`); each
@@ -398,6 +406,12 @@ export interface PluginConfigField {
   pattern?: string;
   /** What a save refused by `pattern` says, after the field's name (e.g. "must be an absolute path"). */
   patternErrorMessage?: string;
+  /**
+   * The error code of a save refused by `pattern`, one the Web App has words for in both languages
+   * (`errors.byCode` and its neighbours); without it the code is `plugin_config_invalid` and the
+   * page shows the English message.
+   */
+  patternErrorCode?: string;
   /**
    * `table` only: its columns, in display order, and its rows, in display order. The table
    * has no `default`: the rows' declared cells are its defaults, and what is stored is only
@@ -526,6 +540,11 @@ export interface PluginConfigNotice {
    * step it is on.
    */
   tone: "attention" | "muted" | "progress";
+  /**
+   * What it says, by name: a page that says the same in words of its own leaves it out. The
+   * sandbox's are `refused` (nothing enforces what is saved) and `no-backend`.
+   */
+  about?: string;
   text: string;
   textZh?: string;
   /** More about the notice, disclosed under it on request; lines separated by `\n`. */
@@ -784,6 +803,18 @@ export interface QuickStartItem {
 
 export interface TaskCreateRequest {
   input: TaskInputPart[];
+  /**
+   * What the sender's page showed of the Session's permission. The Session is made as strict as
+   * that before the input starts anything, and stays so: a pick on that page can still be on its
+   * way, and another window can have loosened the Session since.
+   */
+  noLooserThan?: ShownPermission;
+  /**
+   * Names the message, by its sender's choice (up to 128 letters, digits, `.`, `_`, `-`). Sent
+   * again under the same key, to this Session or another and as a Task or as steering, it is not
+   * taken a second time: the answer is the first one's. A refused message frees its key.
+   */
+  messageKey?: string;
   /**
    * Queue instead of 409 when a Task/compaction is already in progress: the input is held
    * server-side and auto-starts as an ordinary next task once the session returns to idle

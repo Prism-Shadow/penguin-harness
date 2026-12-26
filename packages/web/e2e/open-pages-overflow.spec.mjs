@@ -84,7 +84,6 @@ test("many visited conversations and repeated launches use only their own sideba
   await slot(page, first.key).locator(composer).fill("A draft from the first page");
   const moreChats = page.getByRole("button", { name: /^Show \d+ more chats?$/ });
   await moreChats.first().click();
-  await moreChats.first().click();
   await expect(page.locator("button[data-session-id]")).toHaveCount(sessions.length);
   for (const session of sessions.slice(1)) {
     await page.locator(`button[data-session-id="${session.id}"]`).click();
@@ -110,7 +109,7 @@ test("many visited conversations and repeated launches use only their own sideba
   await workspace(first.id).click();
   const chat = slot(page, first.key);
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await chat.getByRole("button", { name: "Open App Center", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   await page
     .locator('[data-workspace-page="catalog"] li[data-app="system_agent/models"] > button')
     .first()
@@ -129,7 +128,7 @@ test("many visited conversations and repeated launches use only their own sideba
   await slot(page, first.key).locator(composer).click();
   await expect(slot(page, first.key).locator(composer)).toHaveValue("A draft from the first page");
   await page.setViewportSize({ width: 390, height: 844 });
-  const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+  const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
   await expect(slot(page, first.key)).toBeVisible();
   await expect(
     slot(page, first.key).locator('[data-testid="dock"][data-position="bottom"]'),
@@ -155,7 +154,7 @@ test("a hidden workbench's sidebar row restores the same frame and close ends it
   const chat = slot(page, notes.key);
   await chat.locator(composer).fill("Keep this triage note");
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await chat.getByRole("button", { name: "Open App Center", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   await page
     .getByRole("list", { name: "App Center", exact: true })
     .locator('li[data-app="penguin_support/support"] > button')
@@ -241,7 +240,7 @@ test.describe("touch app controls", () => {
     await page.goto("/apps");
     const models = "system_agent/models";
     await page.locator(`[data-app="${models}"] > button`).first().tap();
-    const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+    const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
     await drawer.tap();
     const row = apps(page)
       .getByRole("listitem")

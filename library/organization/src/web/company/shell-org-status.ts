@@ -18,11 +18,11 @@ export function orgStatusKind(org: {
   return org.status === "paused" ? "paused" : "active";
 }
 
-/** The tone of that state: danger for a configuration that needs fixing, attention while paused, success while running. */
+/** The tone of that state: danger for a configuration that needs fixing, attention while paused, quiet while running. */
 export const ORG_STATUS_TONE: Record<OrgStatusKind, Tone> = {
   invalid: "danger",
   paused: "attention",
-  active: "success",
+  active: "muted",
 };
 
 /**

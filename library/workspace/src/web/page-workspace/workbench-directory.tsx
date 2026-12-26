@@ -1,13 +1,22 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { AppGlyphIcon, EmptyState, ICON_SIZE, MenuItem, Spinner } from "@prismshadow/penguin-ui";
+import { useContext, useEffect, useState, type ReactNode } from "react";
 import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import {
+  PageIdentity,
   pageSessionId,
-  appGlyphOf,
-  appIdOf,
   getWorkbenches,
   locatedAppKey,
   appWindowPath,
-  sessionAppPair,
+  panelHost,
   usePageWorkspace,
   localizedText,
   S,
@@ -22,6 +31,7 @@ import {
   useSafeMode,
   type RunningShortcut,
 } from "@prismshadow/penguin-web/internal";
+import { TileIcon } from "@prismshadow/penguin-library-workbench/web";
 
 export function WorkbenchDirectory({ path }: { path: string }) {
   const { currentProject } = useProject();
@@ -34,6 +44,7 @@ export function WorkbenchDirectory({ path }: { path: string }) {
   const safe = useSafeMode();
   const restore = useRestoreApp();
   const workspace = usePageWorkspace();
+  const self = useContext(PageIdentity);
   const { locale } = useLocale();
   useEffect(() => {
     if (!projectId || safe) return;
@@ -68,48 +79,59 @@ export function WorkbenchDirectory({ path }: { path: string }) {
   return (
     <section
       aria-label={S.pageWorkspace.workbenches}
-      className="h-full overflow-auto bg-canvas p-4"
+      data-wallpaper-surface="canvas"
+      data-pane-scroller
+      className="h-full overflow-auto bg-background p-4"
     >
       <h2 className="mb-3 text-sm font-semibold">{S.pageWorkspace.workbenches}</h2>
       {failure ??
         (safe || rows?.length === 0 ? (
-          <EmptyState title={S.pageWorkspace.empty} />
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{S.pageWorkspace.empty}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : rows === null ? (
-          <Spinner label={S.common.loading} />
+          <div className="flex justify-center py-6 text-muted-foreground">
+            <Spinner />
+          </div>
         ) : (
-          rows.map((shortcut) => {
-            const key = locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
-            const title = localizedText(locale, shortcut.title, shortcut.titleZh);
-            return (
-              <MenuItem
-                key={key}
-                label={title}
-                // A menu row of apps draws each app's glyph bare: only the App Center tiles it.
-                glyph={
-                  <AppGlyphIcon
-                    appId={appIdOf(shortcut)}
-                    glyph={appGlyphOf(shortcut)}
-                    image={shortcut.icon}
-                    size={ICON_SIZE.inlineGlyph}
-                  />
-                }
-                onSelect={() => {
-                  const pair = workspace && sessionAppPair(workspace.layout);
-                  if (!workspace || !pair || !projectId) {
-                    restore(key, shortcut);
-                    return;
-                  }
-                  launchApp({ key, projectId, shortcut });
-                  workspace.openBesideSession(pageSessionId(pair.session), {
-                    id: "app:" + key,
-                    kind: "window",
-                    title,
-                    path: appWindowPath(key),
-                  });
-                }}
-              />
-            );
-          })
+          <ItemGroup>
+            {rows.map((shortcut) => {
+              const key = locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
+              const title = localizedText(locale, shortcut.title, shortcut.titleZh);
+              return (
+                // A link row, as the kit's linked Item: the app's window is where it goes.
+                <Item
+                  key={key}
+                  size="sm"
+                  render={<a href={appWindowPath(key)} />}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    const host = workspace && panelHost(workspace.layout);
+                    if (!workspace || !host || !projectId) {
+                      restore(key, shortcut);
+                      return;
+                    }
+                    launchApp({ key, projectId, shortcut });
+                    workspace.openBesideSession(
+                      pageSessionId(host),
+                      { id: "app:" + key, kind: "window", title, path: appWindowPath(key) },
+                      undefined,
+                      { from: self?.id },
+                    );
+                  }}
+                >
+                  <ItemMedia>
+                    <TileIcon shortcut={shortcut} title={title} size={24} />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{title}</ItemTitle>
+                  </ItemContent>
+                </Item>
+              );
+            })}
+          </ItemGroup>
         ))}
     </section>
   );

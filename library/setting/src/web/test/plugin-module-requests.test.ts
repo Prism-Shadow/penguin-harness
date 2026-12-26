@@ -17,7 +17,7 @@
  *   names no Project and offers no action.
  * - Given a module of a plugin the library does not list (a package of server modules alone, as
  *   the backup plugin is), the row names it as the plugin index does, in the language on screen,
- *   and draws the index's icon; with neither listing it, by its package's name.
+ *   and draws the plugin's own drawing, not a picture; with neither listing it, by its package's name.
  * - Given no request at all, the section says nothing waits.
  */
 import { createElement as h } from "react";
@@ -26,7 +26,6 @@ import type {
   PluginModuleRequest,
   PluginModuleRequestsResponse,
 } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { PluginModuleRequests } from "@prismshadow/penguin-library-setting/web/plugin-module-requests";
 import { setActiveStrings, zh, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import {
@@ -35,7 +34,7 @@ import {
   dialogs,
   hasButton,
   mount,
-  pressScrim,
+  pressEscape,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -45,6 +44,7 @@ import {
   stubFetch,
   type FakeFetch,
 } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const words = en.settings.moduleRequests;
 
@@ -128,15 +128,16 @@ function server(initial: PluginModuleRequest[], stillListed?: string[]): FakeFet
 const decisions = (fake: FakeFetch) =>
   fake.requests.filter((r) => r.path === "/api/admin/plugin-modules/decide").map((r) => r.body);
 
-const rowText = () => document.querySelector(`ul[aria-label="${words.title}"]`)?.textContent ?? "";
-const toasts = () => toastStore.getState().items.map((t) => t.text);
+const rowText = () =>
+  document.querySelector(`[role="list"][aria-label="${words.title}"]`)?.textContent ?? "";
+let toasts: ReturnType<typeof hearToasts>;
 
 const open = () => mount(h(LocaleProvider, null, h(PluginModuleRequests, { machine: null })));
 
 describe("the administrator's server module requests", () => {
   beforeEach(() => {
     setActiveStrings(en);
-    toastStore.setState({ items: [] });
+    toasts = hearToasts();
   });
   afterEach(async () => {
     await unmountAll();
@@ -158,7 +159,7 @@ describe("the administrator's server module requests", () => {
     expect(decisions(fake)).toEqual([{ package: "@acme/charts", decision: "enable" }]);
     expect(hasButton(`${words.stop} Charts`)).toBe(true);
     expect(hasButton(`${words.decline} Charts`)).toBe(false);
-    expect(toasts()).toEqual([words.enabledToast("Charts")]);
+    expect(toasts).toEqual([["success", words.enabledToast("Charts")]]);
   });
 
   it("offers only Decline for a request whose Project is gone", async () => {
@@ -178,7 +179,8 @@ describe("the administrator's server module requests", () => {
 
     await click(button(`${words.stop} Charts`));
     expect(dialogs().at(-1)?.textContent).toContain(words.stopBody("Charts"));
-    await pressScrim();
+    // The kit's confirmation is an alert dialog: a press outside leaves it, Esc cancels it.
+    await pressEscape();
     await waitFor(() => dialogs().length === 0);
     expect(decisions(fake)).toEqual([]);
 
@@ -190,7 +192,7 @@ describe("the administrator's server module requests", () => {
     await waitFor(() => rowText().includes(words.declined));
     expect(decisions(fake)).toEqual([{ package: "@acme/charts", decision: "decline" }]);
     expect(hasButton(`${words.enable} Charts`)).toBe(true);
-    expect(toasts()).toEqual([words.stoppedToast("Charts")]);
+    expect(toasts).toEqual([["success", words.stoppedToast("Charts")]]);
   });
 
   it("names the Projects whose shared table keeps a stopped module running", async () => {
@@ -202,8 +204,8 @@ describe("the administrator's server module requests", () => {
       (b) => b.textContent === words.stop,
     );
     await click(confirm!);
-    await waitFor(() => toasts().length === 1);
-    expect(toasts()).toEqual([words.stillListed("Charts", `Lab${words.sep}Ops`)]);
+    await waitFor(() => toasts.length === 1);
+    expect(toasts).toEqual([["warning", words.stillListed("Charts", `Lab${words.sep}Ops`)]]);
   });
 
   it("offers nothing on a system app's module, and names no Project for it", async () => {
@@ -246,8 +248,8 @@ describe("the administrator's server module requests", () => {
     await open();
     await waitFor(() => rowText().includes("Backup"));
     expect(hasButton(`${words.stop} Backup`)).toBe(true);
-    const tile = document.querySelector(`ul[aria-label="${words.title}"] li`);
-    expect(tile?.innerHTML).toContain("/api/plugins/registry/icon?name=%40penguinharness%2Fbackup");
+    const tile = document.querySelector(`[aria-label="${words.title}"] [data-slot="item"]`);
+    expect(tile?.innerHTML).toMatch(/@penguinharness--backup\.svg/);
     await unmountAll();
 
     // In Chinese: the language on screen is the dictionary's (outside the provider, which would
@@ -258,8 +260,9 @@ describe("the administrator's server module requests", () => {
     const zhTitle = zh.settings.moduleRequests.title;
     await waitFor(
       () =>
-        document.querySelector(`ul[aria-label="${zhTitle}"]`)?.textContent?.includes("备份") ===
-        true,
+        document
+          .querySelector(`[role="list"][aria-label="${zhTitle}"]`)
+          ?.textContent?.includes("备份") === true,
     );
   });
 

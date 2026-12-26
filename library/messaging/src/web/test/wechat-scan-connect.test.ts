@@ -33,20 +33,18 @@ describe("WeChatScanConnect", () => {
       }),
     );
 
-  it("offers the scan as a control alone, with its explanation disclosed elsewhere", () => {
+  it("offers the scan and starts nothing by itself", () => {
     const html = render();
     expect(html).toContain(S.wechat.scanStart);
-    // What scanning is, and that it is the ONLY way to bind this channel, is semantics: the
-    // setup fold says it. A neighbouring button is not a title for a standing sentence.
-    expect(html).not.toContain(S.wechat.scanOnly);
     // Nothing is requested until the user asks: no code exists on first render.
     expect(html).not.toContain(S.wechat.scanWaiting);
   });
 
   it("offers to replace a credential rather than to connect once one is stored", () => {
     // The same control, two meanings: with a token saved, scanning rebinds.
-    expect(render({ bound: true })).toContain(S.wechat.scanRescan);
-    expect(render({ bound: true })).not.toContain(S.wechat.scanStart);
+    expect(render({ bound: true })).toContain(`>${S.wechat.scanRescan}</button>`);
+    expect(render({ bound: true })).not.toContain(`>${S.wechat.scanStart}</button>`);
+    expect(render()).toContain(`>${S.wechat.scanStart}</button>`);
   });
 
   it("gates the scan while the connection is enabled, and says why", () => {
@@ -54,8 +52,11 @@ describe("WeChatScanConnect", () => {
     expect(html).toContain("disabled=");
     // A rebind would swap the credential under a live connector, so it is refused with a
     // reason rather than silently done.
-    expect(html).toContain(`data-tooltip="${S.wechat.scanDisableFirst}"`);
-    expect(render()).not.toContain(`data-tooltip="${S.wechat.scanDisableFirst}"`);
+    // The line under it says what makes it available, and is the button's description.
+    const described = /aria-describedby="([^"]+)"/.exec(html)?.[1];
+    expect(described).toBeDefined();
+    expect(html).toMatch(new RegExp(`id="${described}"[^>]*>${S.wechat.scanDisableFirst}<`));
+    expect(render()).not.toContain(S.wechat.scanDisableFirst);
   });
 });
 

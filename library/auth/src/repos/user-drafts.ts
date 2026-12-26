@@ -6,14 +6,23 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { DraftWrite, StoredDraft, UserDraftsStore } from "../account-data.js";
 
+/**
+ * What another version of this table kept in the row of an emptied draft: JSON's own null. No draft
+ * is written as that, so such a row is none, and goes with the account's next write.
+ */
+const EMPTIED = "null";
+
 @Component()
 export class UserDraftsRepo implements UserDraftsStore {
   @Use() private readonly db!: Db;
 
   list(userId: string): StoredDraft[] {
     const rows = this.db
-      .prepare("SELECT draft_key, value_json FROM user_drafts WHERE user_id = ? ORDER BY draft_key")
-      .all(userId) as { draft_key: string; value_json: string }[];
+      .prepare(
+        `SELECT draft_key, value_json FROM user_drafts
+         WHERE user_id = ? AND value_json <> ? ORDER BY draft_key`,
+      )
+      .all(userId, EMPTIED) as { draft_key: string; value_json: string }[];
     return rows.map((r) => ({ key: r.draft_key, valueJson: r.value_json }));
   }
 
@@ -25,6 +34,10 @@ export class UserDraftsRepo implements UserDraftsStore {
     const now = new Date().toISOString();
     this.db.exec("BEGIN IMMEDIATE");
     try {
+      // First, so that they never cost a draft its place in evict.
+      this.db
+        .prepare("DELETE FROM user_drafts WHERE user_id = ? AND value_json = ?")
+        .run(userId, EMPTIED);
       const upsert = this.db.prepare(
         `INSERT INTO user_drafts (user_id, draft_key, session_id, project_id, value_json, updated_at)
          VALUES (?, ?, ?, ?, ?, ?)

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * An Agent's author on the Agents page and in Agent settings (the agents feature's agents-page.tsx,
- * agent-groups.ts, the Overview tab of agent-settings-page.tsx).
+ * agent-groups.ts, agent-home.tsx).
  *
  * - Given Agents made by people, by agents and by company mode, the page groups them by author
  *   by default: people's first, then agents', then company mode's, whatever order the list came
@@ -11,8 +11,7 @@
  * - A folded group stays folded on the next visit, and a search opens it.
  * - Given "No grouping", the page is one list with the employees in a section of their own,
  *   and the next visit opens it the same way.
- * - Given an author picked on the Overview tab, nothing is written until Save; Save writes the
- *   author, and the tab shows it saved.
+ * - Given an author picked on an Agent's own page, it is written at once and shown.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -29,10 +28,12 @@ import {
 import {
   button,
   click,
+  hasButton,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { pressOption } from "@prismshadow/penguin-web/test-helpers/agent-card";
 
 const ACME: Employment = { orgId: "acme", orgName: "Acme", title: "Writer", status: "active" };
 
@@ -48,11 +49,11 @@ function groups(): Array<{ title: string; open: boolean; cards: string[] }> {
   return [...document.querySelectorAll<HTMLElement>("section")]
     .map((section) => ({
       section,
-      head: section.querySelector(":scope > [data-slot=head] > button[aria-expanded]"),
+      head: section.querySelector(":scope > button[aria-expanded]"),
     }))
     .filter(({ head }) => head !== null)
     .map(({ section, head }) => ({
-      title: head!.querySelector(".font-semibold")?.textContent ?? "",
+      title: head!.querySelector("span")?.textContent ?? "",
       open: head!.getAttribute("aria-expanded") === "true",
       cards: cardNames(section),
     }));
@@ -60,7 +61,7 @@ function groups(): Array<{ title: string; open: boolean; cards: string[] }> {
 
 function cardNames(root: ParentNode = document): string[] {
   return [...root.querySelectorAll<HTMLElement>("[data-agent-card]")].map(
-    (card) => card.querySelector("a, span.font-bold")?.textContent ?? "",
+    (card) => card.querySelector("[data-agent-name]")?.textContent ?? "",
   );
 }
 
@@ -73,7 +74,7 @@ async function pickOption(trigger: HTMLElement, label: string): Promise<void> {
     (o) => o.textContent?.trim() === label,
   );
   if (option === undefined) throw new Error(`no option ${label}`);
-  await click(option);
+  await pressOption(option);
 }
 
 async function openList() {
@@ -109,7 +110,7 @@ describe("the Agents page's grouping by author", () => {
 
   it("keeps a folded group folded on the next visit, and opens it for a search", async () => {
     await openList();
-    await click(document.querySelector("section > [data-slot=head] > button[aria-expanded]")!);
+    await click(document.querySelector("section > button[aria-expanded]")!);
     expect(groups()[0]).toMatchObject({ title: en.agent.authorGroups.user, open: false });
     await unmountAll();
 
@@ -137,34 +138,26 @@ describe("the Agents page's grouping by author", () => {
   });
 });
 
-describe("the Overview tab's author", () => {
+describe("the author on an Agent's page", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
     await unmountAll();
   });
 
-  /** The Author select's trigger, which its label names. */
-  const authorSelect = (): HTMLButtonElement => {
-    const label = [...document.querySelectorAll("label")].find(
-      (l) => l.textContent?.trim() === en.agent.authorLabel,
-    );
-    return document.getElementById(label!.htmlFor) as HTMLButtonElement;
-  };
+  const shown = () =>
+    button(en.agent.authorLabel).querySelector('[data-slot="select-value"]')?.textContent;
 
-  it("writes a picked author on Save, and not before", async () => {
+  it("writes the author as it is picked", async () => {
     const server = agentServer();
     await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=overview` });
-    await waitFor(() => document.querySelector("label") !== null);
+    await waitFor(() => hasButton(en.agent.home.edit));
     const configPath = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/config`;
-    expect(authorSelect().textContent).toBe(en.agent.authors.user);
+    expect(shown()).toBe(en.agent.authors.user);
 
-    await pickOption(authorSelect(), en.agent.authors.agent);
-    expect(server.writes(configPath)).toEqual([]);
-
-    await click(button(en.common.save));
+    await pickOption(button(en.agent.authorLabel), en.agent.authors.agent);
     await waitFor(() => server.writes(configPath).length === 1);
     expect(server.writes(configPath)[0]!.body).toEqual({ config: { author: "agent" } });
-    expect(authorSelect().textContent).toBe(en.agent.authors.agent);
+    expect(shown()).toBe(en.agent.authors.agent);
   });
 });

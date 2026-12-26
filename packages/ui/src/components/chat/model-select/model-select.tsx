@@ -1,7 +1,8 @@
 /**
  * The model picker's trigger: the control a model is chosen from, showing the chosen model's
- * provider logo and name. What it opens is the caller's — a dialog (the app's model picker, with
- * its search and provider rail) — and the trigger only reports whether that is open. Two shapes:
+ * mark (its provider's logo where the caller has none) and name. What it opens is the caller's — a
+ * dialog (the app's model picker, with its search and provider rail) — and the trigger only
+ * reports whether that is open. Two shapes:
  *
  * - `pill`: the composer's toolbar pill (`ToolbarTrigger`: logo, name, caret; the name hides on a
  *   narrow card, leaving the logo, and the tooltip still names the model);
@@ -13,11 +14,19 @@ import { FormPickerTrigger } from "../../forms/select/form-picker";
 import { ProviderLogo } from "../../icons/logos/provider-logo";
 import { ToolbarTrigger } from "../composer/toolbar-trigger";
 
+/** A model's own mark: a 24 by 24 path, in its brand's colour or, when null, the text's. */
+export interface ModelSelectMark {
+  path: string;
+  color: string | null;
+}
+
 export interface ModelSelectProps {
   /** The trigger's words: the chosen model's name, or what stands in for none. */
   label: string;
   /** The trigger's logo; null draws none (no provider is being named). */
   provider: string | null;
+  /** The model's own mark, in place of the provider's logo; null draws the box of a model without one. */
+  mark?: ModelSelectMark | null;
   /** The form field's words read as a placeholder. */
   muted?: boolean;
   /** The trigger's accessible name. */
@@ -35,6 +44,7 @@ export interface ModelSelectProps {
 export function ModelSelect({
   label,
   provider,
+  mark,
   muted = false,
   ariaLabel,
   tooltip,
@@ -44,7 +54,18 @@ export function ModelSelect({
   onClick,
 }: ModelSelectProps) {
   const logo =
-    provider === null ? null : <ProviderLogo provider={provider} className="h-4 w-4 shrink-0" />;
+    provider === null ? null : mark ? (
+      <svg
+        viewBox="0 0 24 24"
+        className="h-4 w-4 shrink-0"
+        style={{ fill: mark.color ?? "currentColor" }}
+        aria-hidden
+      >
+        <path d={mark.path} />
+      </svg>
+    ) : (
+      <ProviderLogo provider={mark === null ? "custom" : provider} className="h-4 w-4 shrink-0" />
+    );
   if (variant === "form") {
     return (
       <FormPickerTrigger

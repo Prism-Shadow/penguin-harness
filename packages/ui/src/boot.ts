@@ -39,6 +39,13 @@ export const THEME_STORAGE_KEYS = {
   textSize: "penguin.textSize",
   fontLatin: "penguin.fontLatin",
   fontCjk: "penguin.fontCjk",
+  fontMono: "penguin.fontMono",
+  ownFonts: "penguin.ownFonts",
+  /** The account's own themes, a JSON array, and the id of the one that shows. */
+  ownThemes: "penguin.ownThemes",
+  ownTheme: "penguin.ownTheme",
+  /** What that one sets, worked out by the app ({@link ThemePaint}); this browser's alone. */
+  ownThemePaint: "penguin.ownThemePaint",
   fontScale: "penguin.fontScale",
   themePacks: "penguin.themePacks",
 } as const;
@@ -106,10 +113,121 @@ export interface FontOption {
   readonly label: string;
 }
 
+/** The choice of a font of the reader's own, which {@link OwnFonts} names. */
+export const OWN_FONT = "own";
+
+/**
+ * A font the reader brought for one kind of text: a file their account keeps (`file`, its id), or
+ * one installed on the device, found by its name. Only names, ids and numbers are stored, never a
+ * piece of a style sheet; {@link ownFontFaces} writes the sheet from them.
+ */
+export interface OwnFont {
+  name: string;
+  file?: string;
+  /** The bold cut: another file's id, or the installed cut's full name. */
+  bold?: string;
+  /** One file holds every weight. */
+  variable?: boolean;
+  /** 88–114: per cent of its drawn size, so its letters stand as high as the theme's. */
+  scale: number;
+}
+export const OWN_FONT_KINDS = ["latin", "cjk", "mono"] as const;
+export type OwnFontKind = (typeof OWN_FONT_KINDS)[number];
+export type OwnFonts = Partial<Record<OwnFontKind, OwnFont>>;
+
+/** The family each kind is declared under, and the characters it is asked for (`theme.css` names it). */
+export const OWN_FONT_FACES: Readonly<Record<OwnFontKind, { family: string; range: string }>> = {
+  latin: { family: "Penguin Own Latin", range: "U+0-2E7F,U+A640-A7FF,U+AB30-AB6F,U+FB00-FB4F" },
+  cjk: {
+    family: "Penguin Own CJK",
+    range: "U+2E80-A4CF,U+AC00-D7AF,U+F900-FAFF,U+FE30-FE4F,U+FF00-FFEF,U+20000-3FFFF",
+  },
+  mono: { family: "Penguin Own Mono", range: "U+0-10FFFF" },
+};
+
+/** A name that can stand in a style sheet's string as it is. */
+const FONT_NAME_PATTERN = /^[^"\\<>\x00-\x1f\x7f\u2028\u2029]{1,80}$/;
+const FONT_FILE_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+
+/** One stored font as it may be used, or null. */
+export function parseOwnFont(raw: unknown): OwnFont | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { name, file, bold, variable, scale } = raw as Record<string, unknown>;
+  if (typeof name !== "string" || !FONT_NAME_PATTERN.test(name)) return null;
+  if (typeof scale !== "number" || !(scale >= 88 && scale <= 114)) return null;
+  if (file !== undefined && !(typeof file === "string" && FONT_FILE_PATTERN.test(file)))
+    return null;
+  const pattern = file === undefined ? FONT_NAME_PATTERN : FONT_FILE_PATTERN;
+  if (bold !== undefined && !(typeof bold === "string" && pattern.test(bold))) return null;
+  return {
+    name,
+    ...(file !== undefined ? { file } : {}),
+    ...(bold !== undefined ? { bold } : {}),
+    ...(variable === true ? { variable } : {}),
+    scale,
+  };
+}
+
+/** The reader's own fonts; whatever is not one is left out, and its kind shows the theme's. */
+export function readOwnFonts(storage: Pick<Storage, "getItem">): OwnFonts {
+  try {
+    const raw: unknown = JSON.parse(storage.getItem(THEME_STORAGE_KEYS.ownFonts) ?? "null");
+    const fonts: OwnFonts = {};
+    for (const kind of OWN_FONT_KINDS) {
+      const font = parseOwnFont((raw as Partial<Record<OwnFontKind, unknown>> | null)?.[kind]);
+      if (font !== null) fonts[kind] = font;
+    }
+    return fonts;
+  } catch {
+    return {};
+  }
+}
+
+/** The `@font-face` rules of one own font. The pre-paint script writes the same ones. */
+export function ownFontFace(kind: OwnFontKind, font: OwnFont): string {
+  const face = (weight: string, src: string) =>
+    `@font-face{font-family:"${OWN_FONT_FACES[kind].family}";font-weight:${weight};font-display:swap;` +
+    `size-adjust:${font.scale}%;unicode-range:${OWN_FONT_FACES[kind].range};src:${src}}`;
+  const file = (id: string) => `url("/api/me/fonts/${id}")`;
+  const regular =
+    font.file !== undefined
+      ? file(font.file)
+      : `local("${font.name}"),local("${font.name} Regular")`;
+  return (
+    face(font.variable === true ? "1 1000" : "400", regular) +
+    (font.bold === undefined
+      ? ""
+      : face("600 1000", font.file !== undefined ? file(font.bold) : `local("${font.bold}")`))
+  );
+}
+
+/** What a theme of the reader's own sets on the root, by mode, and the fonts it brings. */
+export interface ThemePaint {
+  light: Readonly<Record<string, string>>;
+  dark: Readonly<Record<string, string>>;
+  fonts: OwnFonts;
+}
+const PAINT_NAME = /^--ui-[a-z0-9-]{1,40}$/;
+/** A colour, see-through or not, or a length and nothing else: no function, no address. */
+const PAINT_VALUE = /^(?:#[0-9a-f]{6}(?:[0-9a-f]{2})?|\d{1,3}(?:\.\d{1,4})?rem)$/;
+
+/** Sets one mode's values on the root, and takes away those of the mode or the theme before. */
+export function applyThemePaint(root: HTMLElement, values: Readonly<Record<string, string>>): void {
+  for (const name of Array.from(root.style)) {
+    if (name.startsWith("--ui-") && !(name in values)) root.style.removeProperty(name);
+  }
+  for (const [name, value] of Object.entries(values)) {
+    if (PAINT_NAME.test(name) && PAINT_VALUE.test(value)) root.style.setProperty(name, value);
+  }
+}
+
+/** Marks the `<style>` that holds them. */
+export const OWN_FONTS_ATTR = "data-own-fonts";
+
 /**
  * The Latin faces, only those the app already bundles (`fonts/*.css`). They replace the reading
  * and chrome sans (`--ui-font-sans`, which every theme's `--ui-font-ui` follows); a theme's mono
- * face is never replaced — code and the marks a theme sets in mono keep it.
+ * face is replaced only by a code font of the reader's own ({@link FontMono}).
  */
 export const FONT_LATIN_OPTIONS = [
   { id: "theme", label: "Theme default" },
@@ -118,7 +236,7 @@ export const FONT_LATIN_OPTIONS = [
   { id: "ibm-plex-sans", label: "IBM Plex Sans" },
   { id: "misans", label: "MiSans" },
 ] as const satisfies readonly FontOption[];
-export type FontLatin = (typeof FONT_LATIN_OPTIONS)[number]["id"];
+export type FontLatin = (typeof FONT_LATIN_OPTIONS)[number]["id"] | typeof OWN_FONT;
 
 /** The CJK faces, likewise; they replace `--ui-font-cjk`, which every theme's stacks read. */
 export const FONT_CJK_OPTIONS = [
@@ -127,16 +245,20 @@ export const FONT_CJK_OPTIONS = [
   { id: "noto-sans-sc", label: "Noto Sans SC" },
   { id: "misans", label: "MiSans" },
 ] as const satisfies readonly FontOption[];
-export type FontCjk = (typeof FONT_CJK_OPTIONS)[number]["id"];
+export type FontCjk = (typeof FONT_CJK_OPTIONS)[number]["id"] | typeof OWN_FONT;
+/** The code face: the theme's, or the reader's own. */
+export type FontMono = "theme" | typeof OWN_FONT;
 
 const optionIds = (options: readonly FontOption[]) => options.map((option) => option.id);
 
 export function isFontLatin(value: unknown): value is FontLatin {
-  return (optionIds(FONT_LATIN_OPTIONS) as readonly unknown[]).includes(value);
+  return (
+    value === OWN_FONT || (optionIds(FONT_LATIN_OPTIONS) as readonly unknown[]).includes(value)
+  );
 }
 
 export function isFontCjk(value: unknown): value is FontCjk {
-  return (optionIds(FONT_CJK_OPTIONS) as readonly unknown[]).includes(value);
+  return value === OWN_FONT || (optionIds(FONT_CJK_OPTIONS) as readonly unknown[]).includes(value);
 }
 
 // ---------------------------------------------------------------------------
@@ -192,6 +314,30 @@ export const THEME_FONTS: Readonly<Record<ThemeId, ThemeFonts>> = /* @__PURE__ *
   ) as Record<ThemeId, ThemeFonts>)();
 
 // ---------------------------------------------------------------------------
+// The sidebar's transparency
+// ---------------------------------------------------------------------------
+
+/**
+ * How much of the macOS material shows through the sidebar, 0 (none) to 100 (most). It belongs to
+ * this device's screen and desktop, so it does not follow the account. The value goes on the root
+ * as {@link SIDEBAR_CLARITY_PROPERTY}, -1 to 1 with 0 the theme's own tint; the kit's
+ * theme-pack.css says what the two ends are. The default is stored and set as nothing at all.
+ */
+export const SIDEBAR_CLARITY_KEY = "penguin.sidebarClarity";
+export const SIDEBAR_CLARITY_PROPERTY = "--sidebar-clarity";
+export const DEFAULT_SIDEBAR_CLARITY = 50;
+const CLARITY = /^(\d|[1-9]\d|100)$/;
+
+/** The stored value; anything but a whole number from 0 to 100 is the default. */
+export function readSidebarClarity(storage: Pick<Storage, "getItem">): number {
+  const stored = storage.getItem(SIDEBAR_CLARITY_KEY);
+  return stored !== null && CLARITY.test(stored) ? Number(stored) : DEFAULT_SIDEBAR_CLARITY;
+}
+
+/** The root property's value for one of 0 to 100. */
+export const sidebarClarityValue = (clarity: number): string => String(clarity / 50 - 1);
+
+// ---------------------------------------------------------------------------
 // The custom background
 // ---------------------------------------------------------------------------
 
@@ -218,6 +364,17 @@ export const BACKGROUND_POSITIONS = [
   "right bottom",
 ] as const;
 export type BackgroundMode = (typeof BACKGROUND_MODES)[number];
+
+/** The app's own pictures: files the web server serves (web, scripts/paint-backgrounds.mjs). */
+export const BUILTIN_BACKGROUNDS = ["ice", "sail", "dunes", "forest"] as const;
+export type BuiltinBackground = (typeof BUILTIN_BACKGROUNDS)[number];
+/** Which picture shows: none, one of the app's, or the reader's own, which is kept meanwhile. */
+export type BackgroundPicture = "own" | "none" | BuiltinBackground;
+const BACKGROUND_PICTURES: readonly BackgroundPicture[] = ["own", "none", ...BUILTIN_BACKGROUNDS];
+
+export function builtinBackgroundUrl(name: BuiltinBackground, size: "whole" | "small"): string {
+  return `/backgrounds/${name}${size === "small" ? "-small" : ""}.webp`;
+}
 export type BackgroundPosition = (typeof BACKGROUND_POSITIONS)[number];
 
 export interface BackgroundSettings {
@@ -225,13 +382,21 @@ export interface BackgroundSettings {
   transparency: number;
   mode: BackgroundMode;
   position: BackgroundPosition;
+  picture: BackgroundPicture;
 }
 
 export const DEFAULT_BACKGROUND_SETTINGS: BackgroundSettings = {
   transparency: 80,
   mode: "cover",
   position: "center center",
+  picture: "own",
 };
+
+/** The picture that shows, as a CSS image's address: the reader's own only while it is chosen. */
+export function shownBackground(own: string | null, picture: BackgroundPicture): string | null {
+  if (picture === "own") return own;
+  return picture === "none" ? null : builtinBackgroundUrl(picture, "whole");
+}
 
 /** Only locally encoded raster data is allowed into a CSS image value. */
 const BACKGROUND_IMAGE_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
@@ -241,7 +406,7 @@ export function isBackgroundImage(value: unknown): value is string {
 }
 
 /**
- * The stored background: the image when it is a valid one, and the settings with every field the
+ * The stored background: the reader's own image when it is a valid one, and the settings with every field the
  * store lacks or garbles taken from the defaults. Storage that throws, or settings that do not
  * parse, never keep the app from opening.
  */
@@ -267,6 +432,9 @@ export function readBackground(storage: Pick<Storage, "getItem">): {
         position:
           BACKGROUND_POSITIONS.find((position) => position === value.position) ??
           DEFAULT_BACKGROUND_SETTINGS.position,
+        picture:
+          BACKGROUND_PICTURES.find((picture) => picture === value.picture) ??
+          DEFAULT_BACKGROUND_SETTINGS.picture,
       };
     }
   } catch {
@@ -353,6 +521,7 @@ export interface ThemeAttributes {
   /** `theme` is the theme's own face and writes no attribute, like `neutral` for the accent. */
   fontLatin: FontLatin;
   fontCjk: FontCjk;
+  fontMono: FontMono;
 }
 
 /**
@@ -385,6 +554,7 @@ export function applyThemeAttributes(root: HTMLElement, attrs: Partial<ThemeAttr
   if (attrs.accent !== undefined) setOrDrop(root, "accent", attrs.accent, "neutral");
   if (attrs.fontLatin !== undefined) setOrDrop(root, "fontLatin", attrs.fontLatin, "theme");
   if (attrs.fontCjk !== undefined) setOrDrop(root, "fontCjk", attrs.fontCjk, "theme");
+  if (attrs.fontMono !== undefined) setOrDrop(root, "fontMono", attrs.fontMono, "theme");
   if (attrs.textSize !== undefined) root.style.fontSize = TEXT_SIZE_PX[attrs.textSize];
 }
 
@@ -520,6 +690,28 @@ function staticTheme(): string {
   );
 }
 
+/** The reader's own fonts, as `readOwnFonts` checks them and `ownFontFace` declares them. */
+function ownFonts(): string {
+  const kinds = OWN_FONT_KINDS.map((kind) => {
+    const attribute = `font${kind[0]!.toUpperCase()}${kind.slice(1)}` as "fontLatin";
+    return [kind, K[attribute], attribute, OWN_FONT_FACES[kind].family, OWN_FONT_FACES[kind].range];
+  });
+  return (
+    `var O=null,N=${FONT_NAME_PATTERN.toString()},I=${FONT_FILE_PATTERN.toString()},h="",L=${j(kinds)};` +
+    `try{O=JSON.parse(s.getItem(${j(K.ownFonts)}))}catch(e){}` +
+    `function T(p,v){return typeof v==="string"&&p.test(v)}` +
+    `function U(v){return 'url("/api/me/fonts/'+v+'")'}` +
+    `function A(q,f,w,v){return '@font-face{font-family:"'+q[3]+'";font-weight:'+w+';font-display:swap;size-adjust:'+f.scale+'%;unicode-range:'+q[4]+';src:'+v+'}'}` +
+    `if(!O||typeof O!=="object")O={};L.forEach(function(q){var c=s.getItem(q[1]),t=(!c||c==="theme")&&V[q[0]],f=t||O[q[0]];if(!f||typeof f!=="object")return;` +
+    `var x=f.file!==undefined,B=f.bold!==undefined;` +
+    `if(!T(N,f.name)||typeof f.scale!=="number"||!(f.scale>=88&&f.scale<=114)||x&&!T(I,f.file)||B&&!T(x?I:N,f.bold))return;` +
+    `if(t||c==="own")d.dataset[q[2]]="own";` +
+    `h+=A(q,f,f.variable===true?"1 1000":"400",x?U(f.file):'local("'+f.name+'"),local("'+f.name+' Regular")');` +
+    `if(B)h+=A(q,f,"600 1000",x?U(f.bold):'local("'+f.bold+'")')});` +
+    `if(h){var E=document.createElement("style");E.setAttribute(${j(OWN_FONTS_ATTR)},"");E.textContent=h;document.head.appendChild(E)}`
+  );
+}
+
 /** The whole script around one theme part: the mode first, then the theme, the faces, the size, the background. */
 function prePaint(theme: string): string {
   return (
@@ -527,17 +719,26 @@ function prePaint(theme: string): string {
     `var d=document.documentElement,s=localStorage,m=s.getItem(${j(K.mode)});` +
     'if(m==="dark"||(m!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");' +
     theme +
+    // The values of a theme of one's own in the mode just settled (applyThemePaint); an accent
+    // chosen for every theme goes before its accent.
+    `var V={};if(s.getItem(${j(K.ownTheme)}))try{var Y=JSON.parse(s.getItem(${j(K.ownThemePaint)})),X=Y[d.classList.contains("dark")?"dark":"light"];V=Y.fonts||V;` +
+    `for(var n in X)if(${PAINT_NAME.toString()}.test(n)&&${PAINT_VALUE.toString()}.test(X[n])&&!(d.dataset.accent&&n.indexOf("--ui-accent")===0))d.style.setProperty(n,X[n])}catch(e){}` +
     `var l=s.getItem(${j(K.fontLatin)});if(${j(chosenFaces(FONT_LATIN_OPTIONS))}.indexOf(l)>=0)d.dataset.fontLatin=l;` +
     `var c=s.getItem(${j(K.fontCjk)});if(${j(chosenFaces(FONT_CJK_OPTIONS))}.indexOf(c)>=0)d.dataset.fontCjk=c;` +
+    ownFonts() +
     `var z=s.getItem(${j(K.textSize)}),g=null,o=-1;` +
     `if(${j(TEXT_SIZES)}.indexOf(z)<0){g=s.getItem(${j(K.fontScale)});o=${j(LEGACY_FONT_SCALES)}.indexOf(g);z=o<0?${j(DEFAULT_TEXT_SIZE)}:${j(LEGACY_FONT_SCALE_SIZES)}[o]}` +
     `d.style.fontSize=${j(TEXT_SIZE_PX)}[z];` +
     `if(g!==null){try{if(o>=0)s.setItem(${j(K.textSize)},z);s.removeItem(${j(K.fontScale)})}catch(e){}}` +
+    // The sidebar's transparency, as `readSidebarClarity` reads it.
+    `var C=s.getItem(${j(SIDEBAR_CLARITY_KEY)});if(C!==null&&${CLARITY.toString()}.test(C))d.style.setProperty(${j(SIDEBAR_CLARITY_PROPERTY)},String(C/50-1));` +
     // The stored background, as `readBackground` and `backgroundLayerStyle` read it, on the boot
     // layer's properties. Settings that do not parse fall back as a whole, as the reader's do.
-    `var w=s.getItem(${j(B.image)});` +
-    `if(typeof w==="string"&&${BACKGROUND_IMAGE_PATTERN.toString()}.test(w)){` +
     `var b=null;try{b=JSON.parse(s.getItem(${j(B.settings)}))}catch(e){}if(!b||typeof b!=="object")b={};` +
+    `var w=null,k=b.picture;` +
+    `if(${j(BUILTIN_BACKGROUNDS)}.indexOf(k)>=0)w="/backgrounds/"+k+".webp";` +
+    `else if(k!=="none"){w=s.getItem(${j(B.image)});if(typeof w!=="string"||!${BACKGROUND_IMAGE_PATTERN.toString()}.test(w))w=null}` +
+    `if(w!==null){` +
     `var r=b.transparency;r=typeof r==="number"&&isFinite(r)?Math.min(100,Math.max(0,r)):${j(DEFAULT_BACKGROUND_SETTINGS.transparency)};` +
     `var u=${j(BACKGROUND_MODES)}.indexOf(b.mode)<0?${j(DEFAULT_BACKGROUND_SETTINGS.mode)}:b.mode;` +
     `var p=${j(BACKGROUND_POSITIONS)}.indexOf(b.position)<0?${j(DEFAULT_BACKGROUND_SETTINGS.position)}:b.position;` +

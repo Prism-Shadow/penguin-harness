@@ -14,7 +14,8 @@
  * one tick can leave a file with the same size and times — the race git's index calls "racily
  * clean". A stamp therefore says whether the directory is `settled`: nothing under it was
  * modified in the last {@link SETTLE_MS}. Only a read of a settled directory may be kept; any
- * write after it lands in a later tick, and so changes the stamp.
+ * write after it lands in a later tick, and so changes the stamp. A directory that may be entered
+ * but not listed never is: an edit of a file in it changes nothing the stamp can see.
  *
  * A caller that takes only some of the package's top-level directories names them (`entered`, by
  * their {@link dirKey}): the others are stamped by their own entry and not entered. A package's
@@ -37,7 +38,7 @@ export const SETTLE_MS = 2000;
 
 export interface DirStamp {
   stamp: string;
-  /** Nothing under the directory was modified in the last {@link SETTLE_MS}. */
+  /** Nothing under the directory was modified in the last {@link SETTLE_MS}, and all of it was seen. */
   settled: boolean;
 }
 
@@ -59,6 +60,7 @@ export function* stampSteps(
   const hash = createHash("sha1");
   const seen = new Set<string>();
   let newest = 0n;
+  let allListed = true;
   // Depth first in name order, so the same tree always hashes the same.
   const left: Array<{ abs: string; rel: string; depth: number }> = [
     { abs: dir, rel: "", depth: 0 },
@@ -87,6 +89,7 @@ export function* stampSteps(
     try {
       names = fs.readdirSync(abs);
     } catch {
+      allListed = false;
       hash.update(`${rel}\0unlisted\n`);
       continue;
     }
@@ -99,7 +102,7 @@ export function* stampSteps(
       });
     }
   }
-  const settled = newest < BigInt(Date.now() - SETTLE_MS) * 1_000_000n;
+  const settled = allListed && newest < BigInt(Date.now() - SETTLE_MS) * 1_000_000n;
   return { stamp: hash.digest("hex"), settled };
 }
 

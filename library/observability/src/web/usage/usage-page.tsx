@@ -1,50 +1,55 @@
 /**
- * Cost and usage center:
- * top filters for Agent / Model + a date-range preset (trailing last hour /
- * last 24 hours, calendar 7/30/90 days, or a custom range, whose two dates are picked in the
- * range picker that shows beside it only then);
- * the range alone decides the time-series precision, so there is no second
- * control for it (controls have no external title — the explanation is
- * written into the dropdown options themselves);
- * three summary cards (today / last 7 days / cumulative, each stat on its own row);
- * the Token figures count chat turns only: a tool request a plugin made (an image, a
- * transcription, a search) is a request and a cost like any other, but its Tokens are MMSP's
- * units, so a "Tool requests" section below the charts (tool-requests.tsx) opens with their count
- * and cost in all and lists them by what they were for — only while the range has any; the
- * cards' Requests and Cost still include them, without breaking them out;
- * a 2x2 grid of time-series charts over the shared range and precision —
- * requests + success rate broken down by Agent and, beside it, the same by
- * Model (requests stacked on the left axis, one rate line per entity on a
- * right 0–100% axis), then Token buckets (stacked bars + a dashed
- * cache-hit-rate curve in front) and cost (line + points + area). Charts
- * always fit their card — nothing scrolls; below them is a full-width
- * "errors" panel (stats + a paged errors table). Currency follows the user's
- * settings.
+ * The Cost Center: what the Agents' work cost in a range of time, and what it went to.
  *
- * Every chart draws the same buckets: compactSeries runs **once**, here, and
- * all four are fed its result, so the grid keeps one shared x axis. It drops
- * only the buckets where nothing at all was recorded — emptiness is a
- * property of the interval, not of one entity in it, so a bucket any entity
- * ran in stays and the idle entities show their zeros and dashes there. The
- * per-entity counts arrive index-aligned with `series`, so they are
- * re-indexed through the same `kept` list (compactCounts); one list for all
- * of them is what keeps an entity's history from sliding onto the wrong
- * intervals. Each chart marks the skipped intervals on its own axis.
+ * - The toolbar: the range (a trailing hour or day, 7/30/90 days, or two dates of one's own, whose
+ *   picker shows beside it only then), the Agent and the model it is narrowed to, and at its end
+ *   the currency. The range alone decides the precision of the chart.
+ * - One card: the answer (cost-answer.tsx) over one chart of every bucket in the range. Two
+ *   switches say what its bars count (cost, Tokens, requests) and what they are split by (Agent,
+ *   model; Tokens also by kind). It opens on the cost, or on the Tokens while nothing has a price.
+ * - What it went to, most first (cost-ranking.tsx), by the same two switches and in the same hues.
+ * - The tool requests, while there were any, and the errors, while there were any.
+ *
+ * The Token figures count chat turns only: a tool request a plugin made (an image, a
+ * transcription, a search) is a request and a cost like any other, but its Tokens are MMSP's units.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import type { ModelRefDto, UsageBucket, UsageResponse } from "@prismshadow/penguin-server/api";
+import type { ModelRefDto, UsageResponse } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertTitle,
+  Button,
+  AgentAvatar,
+  agentColorOf,
+  kindColorOf,
   Card,
-  CardHeader,
-  DateRangeField,
-  PageFrame,
+  CardContent,
+  DatePicker,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   PageHeader,
+  PageHeaderContent,
+  PageHeaderTitle,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Segmented,
+  SegmentedItem,
   Skeleton,
-  TodoNotice,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { ChartColumnIcon, CircleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useUpdateBadges,
@@ -59,9 +64,14 @@ import {
   type Scoped,
   useOpenedInProject,
   useProject,
+  agentDisplayName,
   useTheme,
-  compactCounts,
-  compactSeries,
+  cacheHitRate,
+  formatPercent,
+  rateSeries,
+  useAgentAvatarSrc,
+  entitySlots,
+  MAX_NAMED_SERIES,
   isoDate,
   presetDefaultGranularity,
   presetRange,
@@ -69,96 +79,41 @@ import {
   rangeDays,
   type EntityCounts,
   type RangePreset,
-  failureNode,
+  ReadFailed,
 } from "@prismshadow/penguin-web/internal";
+import { ModelMark, ModelName } from "@prismshadow/penguin-web/internal-hub";
 import {
   catalogEntryFor,
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
-import { TrendChart } from "./trend-chart";
-import { RequestsChart, TokenBarChart, TokenLegend, type TokenLegendKey } from "./usage-charts";
+import {
+  RequestsChart,
+  TOKEN_COLOR,
+  TOKEN_KEYS,
+  TokenBarChart,
+  bucketLabel,
+  entityColor,
+  type UsageMeasure,
+} from "./usage-charts";
+import { CostAnswer } from "./cost-answer";
+import { CostRanking, type RankedRow } from "./cost-ranking";
 import { ErrorsPanel } from "./errors-panel";
+import { SettledHeight, formatRate } from "./chart-parts";
 import { ToolRequests } from "./tool-requests";
-
-/** A summary card's stat row: name on the left, value on the right — each item on its own row, so a narrow card no longer crams them into one wrapping line. */
-function SummaryRow({
-  label,
-  value,
-  muted,
-  sup,
-}: {
-  label: string;
-  value: string;
-  muted?: boolean;
-  /** Show a superscript marker (the cost row's "includes unpriced records" asterisk sits next to the **name**, not stuck after the number). */
-  sup?: boolean;
-}) {
-  const tone = muted ? "text-gray-500 dark:text-gray-400" : "text-gray-900 dark:text-gray-100";
-  return (
-    <div data-slot="row" className="flex items-baseline justify-between gap-2">
-      <span data-slot="label" className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
-        {label}
-        {sup && <sup className="ml-px">*</sup>}
-      </span>
-      <span
-        data-slot="figure"
-        className={`min-w-0 truncate font-mono text-sm font-semibold tabular-nums ${tone}`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
+import { CurrencySelect } from "./currency-select";
 
 /**
- * Usage summary card: a title + Token / request count / cost each on their own row. It carries
- * the `ui-ledger` hook, its rows the `row` slot, each a `label` beside its `figure`, so a theme
- * may set the three cards apart as a ledger of their own. Requests and Cost include the tool
- * requests; their own count and cost are in the "Tool requests" section below the charts.
+ * The value of a filter's "all" item. Base UI's Select reads an empty value as no selection and
+ * marks its trigger as a placeholder (muted ink), but "All agents" is a choice like any other, so
+ * it takes a value of its own; the filter state keeps "" for it. A NUL cannot be in an Agent id.
  */
-function SummaryCard({
-  title,
-  bucket,
-  currency,
-}: {
-  title: string;
-  bucket: UsageBucket;
-  currency: "USD" | "CNY";
-}) {
-  return (
-    <Card className="ui-ledger">
-      <CardHeader title={title} />
-      <div className="space-y-1">
-        <SummaryRow label={S.usage.tokens} value={humanizeTokens(bucket.total)} />
-        <SummaryRow label={S.usage.requests} value={String(bucket.requests)} muted />
-        {/* The unpriced-records asterisk sits on the word "cost" (superscript), keeping the number clean and readable; see the footer for the explanation */}
-        <SummaryRow
-          label={S.common.cost}
-          value={formatMoney(bucket.cost, currency)}
-          sup={bucket.hasUncosted}
-        />
-      </div>
-    </Card>
-  );
-}
+const ALL = "\u0000all";
 
-/** Chart card container: title + content (bounded height, avoiding stretching the whole page and triggering extra scroll). */
-function ChartCard({
-  title,
-  extra,
-  children,
-}: {
-  title: string;
-  extra?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <Card>
-      <CardHeader title={title} actions={extra} />
-      {children}
-    </Card>
-  );
-}
+/** What the chart's bars are split by; Tokens also by their kind. */
+type Split = "agent" | "model" | "kind";
+
+const total = (values: readonly (number | null)[]) =>
+  values.reduce<number | null>((sum, v) => (v === null ? sum : (sum ?? 0) + v), null);
 
 /**
  * The range the dashboard last read: the preset and the bounds it resolved to at load time —
@@ -182,10 +137,24 @@ function linkedAgentFilter(
     : scoped(projectId, agentId);
 }
 
-export function UsagePage() {
-  useDocumentTitle(S.usage.title);
+/** All of the page under its title. */
+function UsageOverview() {
+  const rangeNameId = useId();
+  const rangeFieldId = useId();
   const { currency } = useTheme();
-  const { currentProject } = useProject();
+  const avatarSrc = useAgentAvatarSrc();
+  /** The measure the person pressed; until then it follows whether there is a cost to show. */
+  const [pickedMeasure, setMeasure] = useState<UsageMeasure | null>(null);
+  const [pickedSplit, setSplit] = useState<Split>("agent");
+  const { currentProject, agents } = useProject();
+  /**
+   * An Agent as the page names it: its display name, as the Agents page and Tasks write it, in
+   * the UI face; its id only for an Agent the Project no longer lists.
+   */
+  const agentName = (agentId: string): string => {
+    const agent = agents.find((a) => a.agentId === agentId);
+    return agent === undefined ? agentId : agentDisplayName(agent);
+  };
   /** The Cost Center trail's raised badge, or undefined — the errors panel's notice clears it. */
   const todo = useUpdateBadges().todos.errors;
   const projectId = currentProject?.projectId ?? null;
@@ -224,9 +193,11 @@ export function UsagePage() {
   // preset (7/30/90 days), or a custom from/to pair — plus the time-series
   // precision. A range change keeps the precision when the new preset still
   // offers it, otherwise snaps to the preset's default.
-  const [preset, setPreset] = useState<RangePreset>("7d");
-  const [from, setFrom] = useState(() => presetRange("7d", new Date()).from);
-  const [to, setTo] = useState(() => presetRange("7d", new Date()).to);
+  // A link says how far back its own figure counts (`?range=30d`), and the page opens there.
+  const opened = searchParams.get("range") === "30d" ? "30d" : "7d";
+  const [preset, setPreset] = useState<RangePreset>(opened);
+  const [from, setFrom] = useState(() => presetRange(opened, new Date()).from);
+  const [to, setTo] = useState(() => presetRange(opened, new Date()).to);
   const applyRange = (nextPreset: RangePreset, nextFrom: string, nextTo: string) => {
     setPreset(nextPreset);
     setFrom(nextFrom);
@@ -235,6 +206,13 @@ export function UsagePage() {
   /** The dashboard's answer, tagged with the Project it was read for. */
   const [dataRead, setData] = useState<Scoped<UsageResponse> | null>(null);
   const data = scopedValue(dataRead, projectId);
+  /**
+   * The Project's models as the last answer listed them (Project-wide, never filtered). The
+   * model filter's options are indices into this list, and it must outlive the reload a pick
+   * starts: read from `data`, which is cleared while the next answer is on its way, the list
+   * emptied under the pick, the select fell back to "all models" and the filter never applied.
+   */
+  const [modelsRead, setModels] = useState<Scoped<ModelRefDto[]> | null>(null);
   /**
    * The range the dashboard actually READ, which is not always the one the picker holds. A
    * trailing preset computes its window at load time and deliberately leaves `from`/`to` on
@@ -245,10 +223,8 @@ export function UsagePage() {
    * changes nothing (the panel's fetch effect depends on that identity).
    */
   const [loaded, setLoaded] = useState<LoadedRange>(() => ({ preset, from, to }));
-  const [error, setError] = useState<ReactNode>(null);
-  // The legend / control state that lives in the card headers (ChartCard's
-  // extra) while the marks live inside the cards, lifted to this level.
-  const [tokenBucket, setTokenBucket] = useState<TokenLegendKey | null>(null);
+  /** Why the newest read failed; it stands until one succeeds. */
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
 
   /** Dashboard reads so far: only the newest one's answer is applied. */
   const asked = useRef(0);
@@ -258,7 +234,6 @@ export function UsagePage() {
     // The notice must acknowledge the errors fetched for this visit, not the timestamp
     // cached when the app started; otherwise those errors return as unread after a reload.
     refreshProjectTodos(projectId);
-    setError(null);
     try {
       // The trailing presets recompute their window at load time, so a reload
       // keeps trailing "now"; the calendar presets use the stored date pair.
@@ -277,16 +252,17 @@ export function UsagePage() {
       // A late answer — for the Project just left, or for filters changed since — is dropped.
       if (ask !== asked.current) return;
       setData(scoped(projectId, res));
+      setModels(scoped(projectId, res.models));
       setLoaded({ preset, ...range });
+      setFailed(null);
     } catch (e) {
-      if (ask === asked.current) {
-        setError(failureNode(e, { what: "the Cost Center could not be loaded" }));
-      }
+      if (ask === asked.current) setFailed({ cause: e });
     }
   }, [projectId, preset, from, to, agentFilter, modelFilter?.provider, modelFilter?.modelId]);
 
   useEffect(() => {
     setData(null);
+    setFailed(null);
     void load();
   }, [load]);
 
@@ -311,7 +287,7 @@ export function UsagePage() {
   if (!projectId) return null;
 
   // Model filter candidates and the currently selected item's index (the option value uses the index, avoiding concatenating an id as the key).
-  const modelOptions = data?.models ?? [];
+  const modelOptions = data?.models ?? scopedValue(modelsRead, projectId) ?? [];
   // A model is named by its catalog name; where two providers sell one name, the provider joins
   // it, so the filter and the requests chart never show two identical labels.
   const modelName = (ref: ModelRefDto) =>
@@ -336,231 +312,463 @@ export function UsagePage() {
         (m) => m.provider === modelFilter.provider && m.modelId === modelFilter.modelId,
       )
     : -1;
-  const modelFilterIndex = selectedModelIndex >= 0 ? String(selectedModelIndex) : "";
+  const modelFilterIndex = selectedModelIndex >= 0 ? String(selectedModelIndex) : ALL;
 
-  const summary = data?.summary;
-  const hasUncostedRows =
-    (summary?.today.hasUncosted ?? false) ||
-    (summary?.last7d.hasUncosted ?? false) ||
-    (summary?.total.hasUncosted ?? false) ||
-    (data?.tools ?? []).some((t) => t.hasUncosted);
+  const measure: UsageMeasure =
+    pickedMeasure ?? (data !== null && data.summary.total.cost === null ? "tokens" : "cost");
+  // Only Tokens have kinds: another measure falls back to the Agents.
+  const split: Split = pickedSplit === "kind" && measure !== "tokens" ? "agent" : pickedSplit;
+  const refKey = (ref: ModelRefDto) => `${ref.provider}\u0000${ref.modelId}`;
+  const isFiltered = (ref: ModelRefDto) =>
+    modelFilter === null || refKey(ref) === refKey(modelFilter);
+  // The two series ignore their own dimension's filter; the page shows what the filter leaves.
+  const agentSeries = (data?.byAgentSeries ?? []).filter(
+    (s) => agentFilter === "" || s.agentId === agentFilter,
+  );
+  const modelSeries = (data?.byModelSeries ?? []).filter(isFiltered);
+  const unpriced = modelSeries
+    .filter((s) => s.hasUncosted)
+    .map(({ provider, modelId }) => ({
+      provider,
+      modelId,
+      name: modelLabel({ provider, modelId }),
+    }));
 
-  // One compaction for the whole page (see the file header): every chart draws
-  // these buckets, and every per-entity series is re-indexed through the same
-  // kept list, so nothing can drift out of alignment with the axis.
-  const plotted = compactSeries(data?.series ?? []);
-  // The two requests charts each get one dimension's entity list, already
-  // sorted by total requests descending and arriving index-aligned with the
-  // full `series` (the server's contract) — compactCounts moves it onto the
-  // drawn buckets; the charts fold their own tails.
-  const agentEntities: EntityCounts[] = (data?.byAgentSeries ?? []).map((s) => ({
-    label: s.agentId,
-    ...compactCounts(s, plotted.kept),
+  // One list for the chart and for the ranking, most first by what is counted. An Agent has the colour
+  // of its penguin and a model the one of its name, unless two of them would then look the same.
+  const entries = (
+    split === "model"
+      ? modelSeries.map((s) => ({
+          key: refKey(s),
+          label: modelLabel(s),
+          mark: <ModelMark provider={s.provider} modelId={s.modelId} name={modelName(s)} />,
+          series: s,
+        }))
+      : agentSeries.map((s) => ({
+          key: s.agentId,
+          label: agentName(s.agentId),
+          mark: <AgentAvatar id={s.agentId} src={avatarSrc(s.agentId)} size={16} />,
+          series: s,
+        }))
+  )
+    .map((e) => ({ ...e, amount: total(e.series[measure]) }))
+    .sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1));
+  const slots = entitySlots(
+    entries.slice(0, MAX_NAMED_SERIES).map((e) => e.key),
+    split === "model" ? (data?.models ?? []).map(refKey) : (data?.agentIds ?? []),
+    split === "model" ? kindColorOf : agentColorOf,
+  );
+  const entities: EntityCounts[] = entries.map((e, i) => ({
+    label: e.label,
+    ...(i < slots.length ? { slot: slots[i] } : {}),
+    requests: e.series.requests,
+    completed: e.series.completed,
+    denominator: e.series.denominator,
+    ...(measure === "requests" ? {} : { values: e.series[measure] }),
   }));
-  const modelEntities: EntityCounts[] = (data?.byModelSeries ?? []).map((s) => ({
-    label: modelLabel(s),
-    ...compactCounts(s, plotted.kept),
-  }));
-  return (
-    <PageFrame contentClassName="space-y-4">
-      {/* The filters are the header's actions: they carry no external title (the explanation is
-          written into the "all …" option), so they sit centred on the title row. */}
-      <PageHeader
-        title={S.usage.title}
-        actions={
-          <>
-            <div className="w-32">
-              <Select
-                size="sm"
-                value={agentFilter}
-                onChange={(e) => setAgentFilter(e.target.value)}
-              >
-                <option value="">{S.usage.filterAllAgents}</option>
-                {/* The deep-linked agent must still show as the selected option even if it has no usage records yet (not in agentIds) */}
-                {agentFilter && !(data?.agentIds ?? []).includes(agentFilter) && (
-                  <option value={agentFilter}>{agentFilter}</option>
-                )}
-                {(data?.agentIds ?? []).map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="w-32">
-              <Select
-                size="sm"
-                value={modelFilterIndex}
-                onChange={(e) => {
-                  const i = e.target.value;
-                  setModelFilter(i === "" ? null : (modelOptions[Number(i)] ?? null));
-                }}
-              >
-                <option value="">{S.usage.filterAllModels}</option>
-                {modelOptions.map((m, i) => (
-                  <option key={`${m.provider}:${m.modelId}`} value={String(i)}>
-                    {modelLabel(m)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            {/* Date range: the trailing windows, the calendar presets, and "custom", which reveals
-                the range field */}
-            <div className="w-28">
-              <Select
-                size="sm"
-                value={preset}
-                aria-label={S.usage.rangeLabel}
-                onChange={(e) => {
-                  const next = e.target.value as RangePreset;
-                  if (next === "7d" || next === "30d" || next === "90d") {
-                    const r = presetRange(next, new Date());
-                    applyRange(next, r.from, r.to);
-                  } else {
-                    // Trailing windows compute their bounds at load time; custom keeps the dates already picked.
-                    applyRange(next, from, to);
-                  }
-                }}
-              >
-                <option value="1h">{S.usage.rangeHour}</option>
-                <option value="1d">{S.usage.rangeDay}</option>
-                <option value="7d">{S.usage.range7d}</option>
-                <option value="30d">{S.usage.range30d}</option>
-                <option value="90d">{S.usage.range90d}</option>
-                <option value="custom">{S.usage.rangeCustom}</option>
-              </Select>
-            </div>
-            {preset === "custom" && (
-              /* The custom range's two dates, shown only while the range is the custom one: a
-                 preset names its own span in the Select, so it has nothing to pick here. As wide
-                 as its two full dates in the theme's face, which differs from theme to theme,
-                 and narrower only when the row has no room. */
-              <div className="max-w-full">
-                <DateRangeField
-                  size="sm"
-                  aria-label={S.usage.rangeDates}
-                  required
-                  from={from}
-                  to={to}
-                  max={isoDate(new Date())}
-                  onChange={(range) => applyRange("custom", range.from, range.to)}
-                />
-              </div>
-            )}
-          </>
+
+  const measureName = { cost: S.common.cost, tokens: S.usage.tokens, requests: S.usage.requests };
+  const splitName = { agent: S.usage.byAgent, model: S.usage.byModel, kind: S.usage.byKind };
+  // The ranked figure stands last, over the bars' scale; the others lead up to it.
+  const order = (["requests", "tokens", "cost"] as const).filter((m) => m !== measure);
+  const rankedColumns = [
+    S.usage.successRate,
+    ...order.map((m) => measureName[m]),
+    measureName[measure],
+  ];
+  const ranked: RankedRow[] = entries.map((e, i) => {
+    const figure = {
+      requests: String(total(e.series.requests) ?? 0),
+      tokens: humanizeTokens(total(e.series.tokens) ?? 0),
+      cost: (() => {
+        const cost = total(e.series.cost);
+        return cost === null ? S.usage.noPrice : formatMoney(cost, currency);
+      })(),
+    };
+    const rate = rateSeries({
+      completed: [total(e.series.completed) ?? 0],
+      denominator: [total(e.series.denominator) ?? 0],
+    })[0];
+    return {
+      key: e.key,
+      name: e.label,
+      mark: e.mark,
+      color: entityColor({ slot: slots[i], other: i >= slots.length }, i),
+      // One alone keeps its own name in the chart, so nothing needs marking here either.
+      rest: i >= slots.length && entries.length - slots.length > 1,
+      value: e.amount ?? 0,
+      figures: [formatRate(rate), ...order.map((m) => figure[m]), figure[measure]],
+    };
+  });
+  const series = data?.series ?? [];
+  const kindTotal = (kind: (typeof TOKEN_KEYS)[number]) => total(series.map((p) => p[kind])) ?? 0;
+  const kinds = {
+    columns: [S.usage.legendHitRate, S.usage.tokens],
+    rows: TOKEN_KEYS.map((kind) => ({
+      key: kind,
+      name: bucketLabel(kind),
+      color: TOKEN_COLOR[kind],
+      value: kindTotal(kind),
+      // The one rate of the range belongs to what was read from the cache.
+      figures: [
+        kind === "cacheRead"
+          ? formatPercent(cacheHitRate(kindTotal("cacheRead"), kindTotal("cacheWrite")))
+          : "",
+        humanizeTokens(kindTotal(kind)),
+      ],
+    })).sort((a, b) => b.value - a.value),
+  };
+  const chartName = S.usage.chartName(measureName[measure], splitName[split]);
+  const rangeItems: { value: RangePreset; label: string }[] = [
+    { value: "1h", label: S.usage.rangeHour },
+    { value: "1d", label: S.usage.rangeDay },
+    { value: "7d", label: S.usage.range7d },
+    { value: "30d", label: S.usage.range30d },
+    { value: "90d", label: S.usage.range90d },
+    { value: "custom", label: S.usage.rangeCustom },
+  ];
+  const agentIds = data?.agentIds ?? [];
+  const agentItems = [
+    { value: ALL, label: S.usage.filterAllAgents },
+    // The deep-linked agent must still show as the selected option even if it has no usage records yet (not in agentIds)
+    ...(agentFilter && !agentIds.includes(agentFilter)
+      ? [{ value: agentFilter, label: agentName(agentFilter) }]
+      : []),
+    ...agentIds.map((a) => ({ value: a, label: agentName(a) })),
+  ];
+  const modelItems = [
+    { value: ALL, label: S.usage.filterAllModels, model: null },
+    ...modelOptions.map((m, i) => ({ value: String(i), label: modelLabel(m), model: m })),
+  ];
+
+  const rangeSelect = (
+    <Select
+      items={rangeItems}
+      value={preset}
+      onValueChange={(v) => {
+        const next = (v ?? "7d") as RangePreset;
+        if (next === "7d" || next === "30d" || next === "90d") {
+          const r = presetRange(next, new Date());
+          applyRange(next, r.from, r.to);
+        } else {
+          // Trailing windows compute their bounds at load time; custom keeps the dates picked.
+          applyRange(next, from, to);
         }
-      />
+      }}
+    >
+      <SelectTrigger size="sm" className="w-28 max-sm:flex-1" aria-label={S.usage.rangeLabel}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {rangeItems.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
 
-      {/* Last stop on the Cost Center trail, in the one shape all four dismissible trails
-          use: directly under the title, not down against the errors table. It counts the
-          probe's own trailing window (use-project-todos.ts), which is not the filters above
-          it, so it states what the badge is about rather than what any one panel is showing.
-          "Read", not "done" — nothing is being updated here, the user has simply looked, and
-          this is the one of the four that offers no bulk action: a past error cannot be
-          updated, so the block renders the dismiss control alone. */}
+  return (
+    <>
+      {/* The toolbar: the range (and, for a custom one, its two dates), then the two filters.
+          The filters carry no outside label: the "all …" item names what each one picks.
+          The currency is at the other end. The two filters give way before the row breaks, so
+          that it is one row beside the open sidebar too. */}
+      <div className="flex flex-wrap items-center gap-2">
+        {rangeSelect}
+        {preset === "custom" && (
+          /* Named "Range dates" and then the span it shows: an aria-label would put the name
+             in place of the dates, so the field is labelled by the word and by itself. */
+          <>
+            <span id={rangeNameId} hidden>
+              {S.usage.rangeDates}
+            </span>
+            <DatePicker
+              mode="range"
+              size="sm"
+              id={rangeFieldId}
+              aria-labelledby={`${rangeNameId} ${rangeFieldId}`}
+              required
+              className="w-auto max-w-full"
+              value={{ from, to }}
+              max={isoDate(new Date())}
+              onValueChange={(range) => applyRange("custom", range.from, range.to)}
+            />
+          </>
+        )}
+        <Select
+          items={agentItems}
+          value={agentFilter || ALL}
+          onValueChange={(v) => setAgentFilter(v == null || v === ALL ? "" : v)}
+        >
+          <SelectTrigger
+            size="sm"
+            className="flex-1 sm:max-w-36 sm:min-w-24"
+            aria-label={S.usage.filterAllAgents}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {agentItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          items={modelItems}
+          value={modelFilterIndex}
+          onValueChange={(i) =>
+            setModelFilter(i == null || i === ALL ? null : (modelOptions[Number(i)] ?? null))
+          }
+        >
+          <SelectTrigger
+            size="sm"
+            className="flex-1 sm:max-w-36 sm:min-w-24"
+            aria-label={S.usage.filterAllModels}
+          >
+            <SelectValue>
+              {selectedModelIndex >= 0 && modelFilter ? (
+                <ModelName {...modelFilter} name={modelName(modelFilter)}>
+                  {modelLabel(modelFilter)}
+                </ModelName>
+              ) : (
+                S.usage.filterAllModels
+              )}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {modelItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.model && (
+                  <ModelMark {...item.model} name={modelName(item.model)} className="self-center" />
+                )}
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {/* Not a filter: it stands at the row's end, over the totals it is read in. */}
+        <div className="ms-auto flex max-sm:flex-1">
+          <CurrencySelect />
+        </div>
+      </div>
+
+      {/* Last stop on the Cost Center trail, in the shape all four dismissible trails use:
+          under the title. It counts the probe's own trailing window (use-project-todos.ts), not
+          the filters above, so it says what the badge is about, and while a filter is set it says
+          so ("across the Project"). "Read", not "done": a past error cannot be updated, so the
+          notice offers the dismissal alone. */}
       {todo && (
-        <TodoNotice
-          text={S.todo.unexpectedErrors(todo.count)}
-          dismissLabel={S.todo.markRead}
-          onDismiss={() => dismissTodo(projectId, "errors", todo.signature)}
+        <Alert>
+          <CircleAlertIcon />
+          <AlertTitle>
+            {agentFilter || modelFilter
+              ? S.usage.unexpectedErrorsProject(todo.count)
+              : S.todo.unexpectedErrors(todo.count)}
+          </AlertTitle>
+          <AlertAction>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => dismissTodo(projectId, "errors", todo.signature)}
+            >
+              {S.todo.markRead}
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
+
+      {failed !== null && (
+        <ReadFailed
+          title={S.readFailed.usage}
+          cause={failed.cause}
+          context={{ what: "the Cost Center could not be loaded" }}
+          onRetry={load}
         />
       )}
 
-      {/* Summary cards (today / last 7 days / cumulative) */}
-      {data ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <SummaryCard title={S.usage.today} bucket={data.summary.today} currency={currency} />
-          <SummaryCard title={S.usage.last7d} bucket={data.summary.last7d} currency={currency} />
-          <SummaryCard title={S.usage.total} bucket={data.summary.total} currency={currency} />
-        </div>
-      ) : (
-        <Waiting className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-        </Waiting>
-      )}
-
-      {/* Time-series charts, all over the shared range + precision: requests +
-          success rate by Agent and by Model on the first row, Token buckets +
-          cache hit rate and cost on the second. Charts always fit their card — nothing scrolls. */}
-      {data ? (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <ChartCard title={S.usage.chartRequestsByAgent}>
-            <RequestsChart
-              label={S.usage.chartRequestsByAgent}
-              series={plotted.points}
-              entities={agentEntities}
-              granularity={data.granularity}
-              breaks={plotted.breaks}
-            />
-          </ChartCard>
-          <ChartCard title={S.usage.chartRequestsByModel}>
-            <RequestsChart
-              label={S.usage.chartRequestsByModel}
-              series={plotted.points}
-              entities={modelEntities}
-              granularity={data.granularity}
-              breaks={plotted.breaks}
-            />
-          </ChartCard>
-          {/* The Token legend lives in its card header while its marks live inside the card, so that state is lifted to this level */}
-          <ChartCard
-            title={S.usage.chartTokenTrend}
-            extra={<TokenLegend active={tokenBucket} onHover={setTokenBucket} />}
-          >
-            <TokenBarChart
-              label={S.usage.chartTokenTrend}
-              series={plotted.points}
-              granularity={data.granularity}
-              legend={tokenBucket}
-              breaks={plotted.breaks}
-            />
-          </ChartCard>
-          <ChartCard title={S.usage.chartCostTrend}>
-            <TrendChart
-              label={S.usage.chartCostTrend}
-              series={plotted.points}
-              granularity={data.granularity}
-              currency={currency}
-              breaks={plotted.breaks}
-            />
-          </ChartCard>
-        </div>
-      ) : (
-        <Waiting>
-          <Skeleton className="h-64" />
-        </Waiting>
-      )}
-
-      {/* Tool requests over the selected range, by what they were for (only while there are any) */}
-      {data && data.tools.length > 0 && (
-        <ChartCard title={S.usage.toolRequests}>
-          <ToolRequests tools={data.tools} currency={currency} />
-        </ChartCard>
-      )}
-
-      {/* Errors (a single full-width panel: stats + a recent-errors table) */}
-      {data && (
-        <ChartCard title={S.usage.errors}>
-          <ErrorsPanel
-            errors={data.errors}
-            projectId={projectId}
-            filters={errorFilters}
-            preset={loaded.preset === "custom" ? undefined : loaded.preset}
-            // Clearing the log is a Project-level management operation, gated on the owner
-            // by the route; a member reads the panel without the action.
-            canClear={currentProject?.role === "owner"}
-            // Reload both the table and its notice after clearing the log.
-            onCleared={() => {
-              void load();
-            }}
+      {data !== null && data.summary.total.requests === 0 ? (
+        <NoUsage
+          ever={data.models.length > 0}
+          onClearFilters={
+            agentFilter || modelFilter
+              ? () => {
+                  setAgentFilter("");
+                  setModelFilter(null);
+                }
+              : undefined
+          }
+        />
+      ) : data !== null ? (
+        <>
+          <Card className="min-w-0">
+            <CardContent className="flex min-w-0 flex-col gap-4">
+              {/* Its figures rewrap as a narrow page widens or narrows (a sidebar fold): the block
+                  follows its height, so the chart under it glides. */}
+              <SettledHeight swapKey="answer">
+                <CostAnswer
+                  range={
+                    loaded.preset === "1h"
+                      ? S.usage.spanHour
+                      : loaded.preset === "1d"
+                        ? S.usage.spanDay
+                        : (loaded.preset === "custom" ? S.usage.spanChosen : S.usage.spanDays)(
+                            rangeDays(loaded.from, loaded.to),
+                          )
+                  }
+                  total={data.summary.total}
+                  before={
+                    data.summary.before === undefined
+                      ? null
+                      : {
+                          bucket: data.summary.before,
+                          name:
+                            loaded.preset === "1h"
+                              ? S.usage.hourBefore
+                              : S.usage.daysBefore(
+                                  loaded.preset === "1d" ? 1 : rangeDays(loaded.from, loaded.to),
+                                ),
+                        }
+                  }
+                  today={data.summary.today}
+                  series={series}
+                  unpriced={unpriced}
+                  currency={currency}
+                >
+                  <Segmented
+                    size="sm"
+                    aria-label={S.usage.measureLabel}
+                    value={measure}
+                    onValueChange={(v) => setMeasure(v as UsageMeasure)}
+                  >
+                    {(["cost", "tokens", "requests"] as const).map((m) => (
+                      <SegmentedItem key={m} value={m}>
+                        {measureName[m]}
+                      </SegmentedItem>
+                    ))}
+                  </Segmented>
+                  <Segmented
+                    size="sm"
+                    aria-label={S.usage.splitLabel}
+                    value={split}
+                    onValueChange={(v) => setSplit(v as Split)}
+                  >
+                    {(measure === "tokens"
+                      ? (["agent", "model", "kind"] as const)
+                      : (["agent", "model"] as const)
+                    ).map((by) => (
+                      <SegmentedItem key={by} value={by}>
+                        {splitName[by]}
+                      </SegmentedItem>
+                    ))}
+                  </Segmented>
+                </CostAnswer>
+              </SettledHeight>
+              {split === "kind" ? (
+                <TokenBarChart label={chartName} series={series} granularity={data.granularity} />
+              ) : (
+                <RequestsChart
+                  label={chartName}
+                  series={series}
+                  entities={entities}
+                  granularity={data.granularity}
+                  measure={measure}
+                  currency={currency}
+                />
+              )}
+            </CardContent>
+          </Card>
+          <CostRanking
+            title={S.usage.rankTitle(splitName[split])}
+            head={splitName[split]}
+            columns={split === "kind" ? kinds.columns : rankedColumns}
+            rows={split === "kind" ? kinds.rows : ranked}
+            restLabel={S.usage.legendOther(ranked.length - slots.length)}
           />
-        </ChartCard>
+        </>
+      ) : failed === null ? (
+        <Skeleton aria-busy className="h-96" />
+      ) : null}
+
+      {/* Tool requests over the range, by what they were for (only while there are any). */}
+      {data && data.tools.length > 0 && (
+        <Section>
+          <SectionHeader>
+            <SectionTitle>{S.usage.toolRequests}</SectionTitle>
+          </SectionHeader>
+          <SectionContent>
+            <ToolRequests tools={data.tools} currency={currency} />
+          </SectionContent>
+        </Section>
       )}
 
-      {hasUncostedRows && <p className="text-xs text-gray-400">{S.usage.uncostedNote}</p>}
-      {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-    </PageFrame>
+      {data && data.errors.total > 0 && (
+        <ErrorsPanel
+          errors={data.errors}
+          projectId={projectId}
+          filters={errorFilters}
+          preset={loaded.preset === "custom" ? undefined : loaded.preset}
+          modelUnfiltered={modelFilter !== null}
+          // Clearing the log is a Project-level management operation, gated on the owner by
+          // the route; a member reads the panel without the action.
+          canClear={currentProject?.role === "owner"}
+          // Reload both the table and its notice after clearing the log.
+          onCleared={() => {
+            void load();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * No request to show. A filter may be what hides them, so the way out is to clear it; without one it
+ * is the range, or nothing was ever used.
+ */
+function NoUsage({ ever, onClearFilters }: { ever: boolean; onClearFilters?: () => void }) {
+  const [title, body] = onClearFilters
+    ? [S.usage.emptyFilteredTitle, undefined]
+    : ever
+      ? [S.usage.emptyRangeTitle, S.usage.emptyRangeBody]
+      : [S.usage.emptyEverTitle, S.usage.emptyEverBody];
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <ChartColumnIcon />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        {body !== undefined && <EmptyDescription>{body}</EmptyDescription>}
+      </EmptyHeader>
+      {onClearFilters && (
+        <EmptyContent>
+          <Button variant="outline" size="sm" onClick={onClearFilters}>
+            {S.usage.clearFilters}
+          </Button>
+        </EmptyContent>
+      )}
+    </Empty>
+  );
+}
+
+export function UsagePage() {
+  useDocumentTitle(S.usage.title);
+  return (
+    // The dashboard block's frame: the page scrolls (its rows keep their height), and they
+    // answer the width they are given.
+    <div data-pane-scroller className="@container/main h-full overflow-y-auto">
+      <div className="flex flex-col gap-4 p-4 md:gap-6 lg:p-6">
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{S.usage.title}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+        <UsageOverview />
+      </div>
+    </div>
   );
 }

@@ -30,7 +30,6 @@
  */
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -40,13 +39,21 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
+import {
+  REACT_IMPORTS,
+  copyDeclarations,
+  declarationClosure,
+  reactFromImportMap,
+} from "../../../scripts/page-runtime.mjs";
+import { minifySurely } from "../../../scripts/tailwind-optimize.mjs";
 import { build as esbuild } from "esbuild";
 import { rollup } from "rollup";
 import { dts } from "rollup-plugin-dts";
 import { build as viteBuild } from "vite";
+import { JS_ONLY } from "../../../scripts/declarations.mjs";
 import { dropNonWoff2FontSources } from "../src/vite-plugin.ts";
 
 // React's index modules pick their production or development build by this variable, both in the
@@ -70,14 +77,9 @@ const ENTRIES = {
 /** What a page's import map resolves, by specifier, to the runtime file that answers it. */
 const RUNTIME_IMPORTS = {
   "@prismshadow/penguin-ui": "penguin-ui.js",
-  react: "react.js",
-  "react/jsx-runtime": "react-jsx-runtime.js",
-  "react-dom": "react-dom.js",
-  "react-dom/client": "react-dom-client.js",
+  ...REACT_IMPORTS,
 };
-const REACT_SPECIFIERS = Object.keys(RUNTIME_IMPORTS).filter(
-  (s) => s !== "@prismshadow/penguin-ui",
-);
+const REACT_SPECIFIERS = Object.keys(REACT_IMPORTS);
 
 /**
  * The type packages a page is checked against whole, beside the package's own declarations: React
@@ -101,29 +103,6 @@ const externalDependencies = {
         ? { path: args.path, external: true }
         : undefined,
     );
-  },
-};
-
-/**
- * Leaves React to the page's import map. An ES import of React stays a bare import. A CommonJS
- * `require` of it (React DOM's own, or a dependency's) cannot: esbuild would turn it into a
- * `require` call a browser does not have, so it is answered by a module that re-exports the bare
- * import instead. React's other entry points are not in the runtime and fail the build by name.
- */
-const reactFromImportMap = {
-  name: "react-from-import-map",
-  setup(build) {
-    build.onResolve({ filter: /^react(?:-dom)?(?:\/.*)?$/ }, (args) => {
-      if (!REACT_SPECIFIERS.includes(args.path)) {
-        return { errors: [{ text: `${args.path} is not one of the runtime's React modules` }] };
-      }
-      if (args.kind === "require-call") return { path: args.path, namespace: "react-require" };
-      return { path: args.path, external: true };
-    });
-    build.onLoad({ filter: /.*/, namespace: "react-require" }, (args) => ({
-      contents: `export * from ${JSON.stringify(args.path)};`,
-      loader: "js",
-    }));
   },
 };
 
@@ -178,8 +157,13 @@ async function buildModules() {
   });
 }
 
-/** One declaration file per entry: rolled up so a2ui's types are inlined, never imported. */
+/**
+ * One declaration file per entry: rolled up so a2ui's types are inlined, never imported. They come
+ * from a2ui's built declarations, or, when it was built as JavaScript alone, from its sources. This
+ * package's own are made in every build: the Workbench runtime ships them.
+ */
 async function buildDeclarations() {
+  const a2ui = JS_ONLY && { paths: { "@prismshadow/a2ui": [join(PKG, "../a2ui/src/index.ts")] } };
   for (const [name, input] of Object.entries(ENTRIES)) {
     const bundle = await rollup({
       input: join(PKG, input),
@@ -195,7 +179,7 @@ async function buildDeclarations() {
           tsconfig: join(PKG, "tsconfig.json"),
           respectExternal: true,
           // pnpm links every package; through its real path, each declaration has one identity.
-          compilerOptions: { preserveSymlinks: false },
+          compilerOptions: { preserveSymlinks: false, ...a2ui },
         }),
       ],
       onwarn(warning, warn) {
@@ -282,7 +266,7 @@ async function buildStyles() {
     imports: [join(PKG, "scripts/styles.entry.css"), join(PKG, ENTRIES.index)],
     assetsDir: "assets",
     plugins: [
-      tailwindcss(),
+      minifySurely(tailwindcss({ optimize: false }), import.meta.url),
       {
         name: "katex-woff2-only",
         enforce: "pre",
@@ -341,49 +325,6 @@ async function buildRuntimeModules() {
 const packageDir = (name, from) =>
   dirname(createRequire(join(from, "package.json")).resolve(`${name}/package.json`));
 
-/** The nearest directory holding `file` whose package.json names a package. */
-function packageRoot(file) {
-  for (let dir = dirname(file); dir !== dirname(dir); dir = dirname(dir)) {
-    const manifest = join(dir, "package.json");
-    if (existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).name) return dir;
-  }
-  throw new Error(`${file} belongs to no package`);
-}
-
-/**
- * The packages the declarations of `entry` reach, resolved as a page's compile resolves them
- * (NodeNext, no ambient types), each with the declaration files TypeScript loads from it. A
- * component's props name react-markdown's and zustand's types, and those the unified packages',
- * so a page needs them too or those props check as `any`. The tree they are copied into is flat,
- * so a name reached in two versions fails the build rather than picking one. `seed` maps the
- * packages copied whole to their directories, which the closure must agree with.
- */
-function declarationClosure(entry, seed) {
-  const program = ts.createProgram([entry], {
-    noEmit: true,
-    types: [],
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    jsx: ts.JsxEmit.ReactJSX,
-    lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
-  });
-  const packages = new Map(Object.entries(seed).map(([name, dir]) => [name, { dir, files: null }]));
-  for (const source of program.getSourceFiles()) {
-    if (resolve(source.fileName) === resolve(entry)) continue;
-    if (program.isSourceFileDefaultLibrary(source)) continue;
-    const dir = packageRoot(source.fileName);
-    const { name } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
-    const known = packages.get(name);
-    if (known !== undefined && resolve(known.dir) !== resolve(dir)) {
-      throw new Error(`the package's types reach ${name} twice: ${known.dir} and ${dir}`);
-    }
-    if (known === undefined) packages.set(name, { dir, files: new Set() });
-    packages.get(name).files?.add(relative(dir, source.fileName));
-  }
-  return [...packages].filter(([, { files }]) => files !== null);
-}
-
 /** The stylesheet, the types tree and the manifest, once the published files exist. */
 function assembleRuntime() {
   cpSync(join(DIST, "styles.css"), join(RUNTIME, "penguin-ui.css"));
@@ -425,13 +366,7 @@ function assembleRuntime() {
   }
   // The rest of what the package's declarations reach: the files TypeScript loads, the manifest
   // that resolves them, and the licence beside them.
-  for (const [name, { dir, files }] of declarationClosure(join(DIST, "index.d.ts"), whole)) {
-    const licences = readdirSync(dir).filter((file) => /^licen[cs]e/i.test(file));
-    for (const file of ["package.json", ...licences, ...files]) {
-      mkdirSync(dirname(join(modules, name, file)), { recursive: true });
-      cpSync(join(dir, file), join(modules, name, file));
-    }
-  }
+  copyDeclarations(declarationClosure(ts, join(DIST, "index.d.ts"), whole), modules);
 
   const manifest = {
     version,

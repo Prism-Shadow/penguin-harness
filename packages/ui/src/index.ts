@@ -166,6 +166,8 @@ export * from "./components/content/prose/site-markdown-plugins";
 export * from "./components/content/code-block/code-block";
 export * from "./components/content/code-block/code-languages";
 export * from "./components/content/code-block/code-place";
+export * from "./components/content/code-block/far-blocks";
+export * from "./components/content/code-block/reading-place";
 export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
 export * from "./components/content/linked-text/linked-text";
@@ -267,6 +269,7 @@ export * from "./components/chat/stream-text/stream-text";
 export * from "./components/chat/assistant-text/assistant-text";
 export * from "./components/chat/assistant-text/streaming-caret";
 export * from "./components/chat/assistant-text/use-stream-reveal";
+export { rehypeStreamArrivals, pinArrivals } from "./components/content/prose/stream-arrivals";
 export * from "./components/chat/assistant-text/stream-style";
 export * from "./components/chat/changes-card/changes-card";
 
@@ -314,6 +317,7 @@ export * from "./components/files/preview-pane/preview-pane";
 export * from "./components/files/drop-overlay/drop-overlay";
 export * from "./components/files/workspace-file-menu/workspace-file-menu";
 export * from "./components/content/workspace-file-editor/workspace-file-editor";
+export { caretAfterReplace, lineStartOffset } from "./components/content/workspace-file-editor/caret";
 export * from "./components/navigation/breadcrumbs/crumb-fit";
 export * from "./components/navigation/breadcrumbs/breadcrumbs";
 export * from "./components/content/prose/frontmatter";
@@ -374,6 +378,7 @@ export * from "./components/content/find/find-dom";
 export * from "./components/content/find/find-field";
 export * from "./components/content/markdown-reader/outline";
 export * from "./components/content/markdown-reader/markdown-reader";
+export * from "./components/layout/measure/live-size";
 export * from "./components/layout/measure/use-measured-width";
 
 // The files browser's frame: its layout at the measured width, the toolbar row and the two panes,

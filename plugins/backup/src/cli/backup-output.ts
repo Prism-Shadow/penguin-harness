@@ -11,11 +11,11 @@ import type { BackupMessages } from "./backup.messages.js";
 
 export function formatSize(bytes: number): string {
   const n = Number.isFinite(bytes) ? Math.max(0, Math.round(bytes)) : 0;
-  if (n < 1024) return `${n} B`;
+  if (n < 1000) return `${n} B`;
   const units = ["KB", "MB", "GB", "TB"];
   let value = n / 1024;
   let unit = 0;
-  while (unit < units.length - 1 && Number(value.toFixed(1)) >= 1024) {
+  while (unit < units.length - 1 && Number(value.toFixed(1)) >= 1000) {
     value /= 1024;
     unit += 1;
   }

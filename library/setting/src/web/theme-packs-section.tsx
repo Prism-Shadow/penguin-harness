@@ -1,7 +1,8 @@
 /**
- * Settings → Appearance, the theme-pack group: every theme pack this server offers, the built-in
- * ones first, one row each — its colours in the current mode, its name, its version and what it
- * builds on — with Export on every row, Remove on an imported pack's, and the import row last.
+ * Settings → Appearance → More → Theme packs: every theme pack this server offers, the
+ * built-in ones first, one kit Item each (its colours in the current mode, its name, its version
+ * and what it builds on), with Export on every row and Remove on an imported pack's. An admin has
+ * Import in a card of its own under them, and both cards take a dropped pack.
  *
  * An admin imports per server, and every account picks from what is installed. So importing and
  * removing are an admin's: a member sees the rows, exports any of them, and reads a line saying
@@ -13,25 +14,26 @@
  * The rows come from this browser's copy of the server's list while the page reads it again
  * (lib/account-sync/theme-packs.ts), so they never blank out, reorder or flicker while it loads.
  */
-import { useState, type ChangeEvent } from "react";
+import { useId, useLayoutEffect, useState, type ReactNode } from "react";
 import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-library-setting/types";
 import {
-  ConfirmModal,
-  DownloadIcon,
-  GlyphIcon,
-  HiddenFileInput,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  IconButton,
-  Pill,
-  SettingRow,
-  SettingsGroup,
-  UploadIcon,
-  buttonClass,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  Badge,
+  Button,
+  FileUpload,
+  FileUploadTrigger,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { DownloadIcon, Trash2Icon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -47,12 +49,29 @@ import {
   themeName,
   type ThemeEntry,
 } from "@prismshadow/penguin-web/internal";
+import { ConfirmDialog, IconAction, SettingsCard, SettingsRow } from "./settings-kit";
+import { UploadIcon } from "kubai-icons-react/line";
 
 /** The server's own cap on an uploaded pack (PRFC-0026): a bigger file is refused before it goes. */
 const MAX_PACK_BYTES = 16 * 1024 * 1024;
 
-/** The file picker on a `<label>`, in the Button's look at the row's rung. */
-const PICK_CLASS = buttonClass("secondary", "sm");
+/** A badge whose meaning is behind a hover hint: what the short word stands for. */
+function HintBadge({
+  hint,
+  variant = "outline",
+  children,
+}: {
+  hint: string;
+  variant?: "outline" | "warning";
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Badge variant={variant} tabIndex={0} />}>{children}</TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** The installed list with `pack` in it: in place of the copy it replaces, else last. */
 function withPack(list: readonly ThemePackDto[], pack: ThemePackDto): ThemePackDto[] {
@@ -68,25 +87,33 @@ function refusalPlace(details: Partial<ThemeInvalidDetails>): string {
     .join(":");
 }
 
-/** A pack's three colours in the mode on screen: page, ink and accent. Decoration beside its name. */
-function PackSwatches({ entry, dark }: { entry: ThemeEntry; dark: boolean }) {
-  const swatch = dark ? entry.swatches.dark : entry.swatches.light;
+/**
+ * A pack's colours in the mode on screen, as the row's tile: two lines of its ink and a mark of
+ * its accent on its page. Decoration beside its name.
+ */
+function PackTile({ entry, inDark }: { entry: ThemeEntry; inDark: boolean }) {
+  const { canvas, ink, accent } = inDark ? entry.swatches.dark : entry.swatches.light;
   return (
-    <span aria-hidden className="flex shrink-0 items-center gap-1">
-      {[swatch.canvas, swatch.ink, swatch.accent].map((color, i) => (
-        <span
-          key={i}
-          className="h-3 w-3 rounded-full border border-line"
-          style={{ backgroundColor: color }}
-        />
-      ))}
-    </span>
+    // ui-allow hand-frame: the pack's own page colour, which may be that of the card
+    <ItemMedia
+      aria-hidden
+      variant="icon"
+      className="flex-col items-start gap-1 border px-1.5"
+      style={{ backgroundColor: canvas }}
+    >
+      {/* ui-allow hand-box: a line in the pack's own ink */}
+      <span className="h-0.5 w-full rounded-full" style={{ backgroundColor: ink }} />
+      {/* ui-allow hand-box: a line in the pack's own ink */}
+      <span className="h-0.5 w-3/5 rounded-full" style={{ backgroundColor: ink }} />
+      {/* ui-allow hand-box: a mark in the pack's own accent */}
+      <span className="h-1.5 w-1/2 rounded-full" style={{ backgroundColor: accent }} />
+    </ItemMedia>
   );
 }
 
 /** What a pack builds on, as the row's label says it and its hint explains it. */
 function baseOf(entry: ThemeEntry): keyof typeof S.settings.themePacks.base {
-  if (entry.builtin && entry.base === "modern") return "root";
+  if (entry.id === entry.base) return "root";
   return entry.base;
 }
 
@@ -104,6 +131,27 @@ export function ThemePacksSection() {
   const { dark } = useTheme();
   const installed = useThemePacks().value ?? [];
   const [importing, setImporting] = useState(false);
+  /**
+   * Why the last file was refused: said in the import row, where the next one is chosen. An object
+   * of its own each time, so a second file refused for the same reason moves the page again.
+   */
+  const [refused, setRefused] = useState<{ why: string } | null>(null);
+  const importRow = useId();
+  // The row is the page's last, and a file dropped on the packs above it may find it out of sight.
+  // The reason opens from no height, so the page moves once, when it has its own.
+  useLayoutEffect(() => {
+    if (refused === null) return;
+    const reason = document.getElementById(`${importRow}-error`);
+    if (!reason) return;
+    let left = false;
+    const opening = reason.getAnimations?.() ?? [];
+    void Promise.allSettled(opening.map((motion) => motion.finished)).then(() => {
+      if (!left) reason.scrollIntoView({ block: "nearest" });
+    });
+    return () => {
+      left = true;
+    };
+  }, [refused, importRow]);
   const [replacing, setReplacing] = useState<PendingReplace | null>(null);
   const [removing, setRemoving] = useState<ThemeEntry | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -121,10 +169,11 @@ export function ThemePacksSection() {
 
   const upload = async (file: Blob, replace: boolean) => {
     setImporting(true);
+    setRefused(null);
     try {
       const { theme } = await api.importThemePack(file, replace);
       acceptThemePacks(withPack(installed, theme));
-      toastSuccess(
+      toast.success(
         (replace ? S.settings.themePacks.replaced : S.settings.themePacks.imported)(nameOf(theme)),
       );
     } catch (err) {
@@ -135,12 +184,12 @@ export function ThemePacksSection() {
         return;
       }
       if (err instanceof ApiError && err.code === "theme_invalid" && err.details !== undefined) {
-        toastError(
-          S.settings.themePacks.invalid(
+        setRefused({
+          why: S.settings.themePacks.invalid(
             refusalPlace(err.details),
             err.details.reason ?? err.message,
           ),
-        );
+        });
         return;
       }
       toastApiError(err);
@@ -149,15 +198,9 @@ export function ThemePacksSection() {
     }
   };
 
-  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    // Cleared before anything else, so picking the same file again fires a change again.
-    e.target.value = "";
+  const onPick = (files: File[]) => {
+    const file = files[0];
     if (file === undefined) return;
-    if (file.size > MAX_PACK_BYTES) {
-      toastError(S.settings.themePacks.tooLarge);
-      return;
-    }
     void upload(file, false);
   };
 
@@ -174,7 +217,7 @@ export function ThemePacksSection() {
     try {
       await api.deleteThemePack(removing.id);
       acceptThemePacks(installed.filter((p) => p.id !== removing.id));
-      toastSuccess(S.settings.themePacks.removed(nameOf(removing)));
+      toast.success(S.settings.themePacks.removed(nameOf(removing)));
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -184,86 +227,101 @@ export function ThemePacksSection() {
   };
 
   const T = S.settings.themePacks;
+  const rows = themeEntries(installed).map((entry) => {
+    const name = nameOf(entry);
+    const base = baseOf(entry);
+    return (
+      <Item key={entry.id} size="sm">
+        <PackTile entry={entry} inDark={dark} />
+        <ItemContent>
+          <ItemTitle className="flex-wrap font-normal">
+            <span
+              data-pack-id={entry.id}
+              className={cn("min-w-0 wrap-anywhere", !entry.loadable && "text-muted-foreground")}
+            >
+              {name}
+            </span>
+            <Badge variant="secondary">{T.versionLabel(entry.version)}</Badge>
+            <HintBadge hint={T.baseHint[base]}>{T.base[base]}</HintBadge>
+            {!entry.loadable && (
+              <HintBadge hint={T.newerApiHint} variant="warning">
+                {T.newerApi}
+              </HintBadge>
+            )}
+          </ItemTitle>
+        </ItemContent>
+        <ItemActions>
+          <IconAction label={T.exportLabel(name)} onClick={() => void exportPack(entry)}>
+            <DownloadIcon />
+          </IconAction>
+          {admin && !entry.builtin && (
+            <IconAction label={T.removeLabel(name)} onClick={() => setRemoving(entry)}>
+              <Trash2Icon />
+            </IconAction>
+          )}
+        </ItemActions>
+      </Item>
+    );
+  });
+  // Every account picks from these; only an admin imports or removes one, for the whole server.
+  const card = (
+    <SettingsCard
+      anchor="theme-packs"
+      title={T.title}
+      description={S.settingsPage.scopeServer}
+      footnote={admin ? undefined : T.adminOnly}
+    >
+      {rows}
+    </SettingsCard>
+  );
   return (
     <>
-      <SettingsGroup title={T.title}>
-        {themeEntries(installed).map((entry) => {
-          const name = nameOf(entry);
-          const base = baseOf(entry);
-          return (
-            <SettingRow
-              key={entry.id}
-              title={
-                <span className={`flex min-w-0 items-center ${ICON_GAP.menu}`}>
-                  <PackSwatches entry={entry} dark={dark} />
-                  <span
-                    className={`min-w-0 truncate ${entry.loadable ? "" : "text-fg-muted"}`}
-                    data-tooltip={T.idHint(entry.id)}
-                    data-tooltip-extra
-                  >
-                    {name}
-                  </span>
-                  <span className={`flex shrink-0 items-center ${ICON_GAP.row}`}>
-                    <Pill>{T.versionLabel(entry.version)}</Pill>
-                    <Pill tooltip={T.baseHint[base]}>{T.base[base]}</Pill>
-                    {!entry.loadable && (
-                      <Pill tone="attention" tooltip={T.newerApiHint}>
-                        {T.newerApi}
-                      </Pill>
-                    )}
-                  </span>
-                </span>
-              }
+      {admin ? (
+        // Both cards are the drop target; the Import row browses. It has its own card: its icon is a
+        // line drawing, and the packs above wear their pictures.
+        <FileUpload
+          value={[]}
+          accept=".zip"
+          maxSize={MAX_PACK_BYTES}
+          disabled={importing}
+          aria-label={T.importTitle}
+          onValueChange={onPick}
+          onFileReject={(_file, reason) =>
+            setRefused({ why: reason === "size" ? T.tooLarge : T.importHint })
+          }
+          className="flex flex-col gap-3"
+        >
+          {card}
+          <SettingsCard>
+            <SettingsRow
+              rowId={importRow}
+              icon={UploadIcon}
+              label={T.importTitle}
+              description={T.importHint}
+              error={refused?.why}
             >
-              <IconButton
-                size="sm"
-                variant="ghost"
-                label={T.exportLabel(name)}
-                title={T.export}
-                onClick={() => void exportPack(entry)}
-              >
-                <DownloadIcon size={ICON_SIZE.iconButton} />
-              </IconButton>
-              {admin && !entry.builtin && (
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  label={T.removeLabel(name)}
-                  title={T.remove}
-                  onClick={() => setRemoving(entry)}
-                >
-                  <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-                </IconButton>
-              )}
-            </SettingRow>
-          );
-        })}
-        {admin ? (
-          <SettingRow title={T.importTitle} description={T.importHint}>
-            <label className={`${PICK_CLASS} ${importing ? "pointer-events-none opacity-60" : ""}`}>
-              <HiddenFileInput accept=".zip" disabled={importing} onChange={onPick} />
-              <UploadIcon size={ICON_SIZE.inlineGlyph} />
-              {importing ? T.importing : T.importPick}
-            </label>
-          </SettingRow>
-        ) : (
-          <SettingRow title={T.importTitle} description={T.adminOnly} />
-        )}
-      </SettingsGroup>
-      <ConfirmModal
+              <FileUploadTrigger render={<Button size="sm" variant="outline" />}>
+                {importing && <Spinner />}
+                {importing ? T.importing : T.importPick}
+              </FileUploadTrigger>
+            </SettingsRow>
+          </SettingsCard>
+        </FileUpload>
+      ) : (
+        card
+      )}
+      <ConfirmDialog
         open={replacing !== null}
         title={replacing !== null ? T.replaceTitle(replacing.name) : ""}
-        tone="primary"
+        tone="default"
         onClose={() => setReplacing(null)}
         onConfirm={confirmReplace}
         confirmLabel={T.replace}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-fg-muted">
-          {replacing !== null ? T.replaceBody(replacing.name) : ""}
-        </p>
-      </ConfirmModal>
-      <ConfirmModal
+        {replacing !== null ? T.replaceBody(replacing.name) : ""}
+      </ConfirmDialog>
+      <ConfirmDialog
         open={removing !== null}
         title={removing !== null ? T.removeTitle(nameOf(removing)) : ""}
         busy={removeBusy}
@@ -272,10 +330,8 @@ export function ThemePacksSection() {
         confirmLabel={T.remove}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-fg-muted">
-          {removing !== null ? T.removeBody(nameOf(removing)) : ""}
-        </p>
-      </ConfirmModal>
+        {removing !== null ? T.removeBody(nameOf(removing)) : ""}
+      </ConfirmDialog>
     </>
   );
 }

@@ -36,6 +36,7 @@ The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by d
         │   │                         # each with its own MEMORY.md index
         │   └── workbenches/          # one folder per workbench: source, ui/, state.json
         ├── agent_state.git/          # bare git repository the server writes: workbench versions
+        ├── workbench-builds/         # what each workbench's compiled output was made from, written by the server
         ├── app/                      # workbench folders beside the Agent State: data/<workbench>/
         │                             # (exported with the workbench's data) and cache/<workbench>/;
         │                             # data/benchmark/ holds the Self-Evolution Workbench's
@@ -82,6 +83,7 @@ A Trace is an append-only JSON Lines file. Each line is one AMSP record; see [AM
 - Appends are serialized inside the writer. Records from concurrent producers (the model stream, parallel tool executions) land strictly one after another, each as a single uninterrupted line. A multi-megabyte record, such as a base64 image Data URL, can never be torn apart by a concurrent append. File rotation never splits a record.
 - Each record is appended with a single `write(2)`, not `fs.appendFile`, which splits payloads larger than 512 KiB into several underlying writes. An abnormal process exit can therefore at most truncate the last record; it can never tear one apart in the middle.
 - Before Session resumption continues an existing file, the writer probes the file tail. If a previous crash left a torn line (no trailing newline), the next record is preceded by a newline, so the torn line never swallows the records appended after it.
+- A record the disk refuses (disk full, no permission) is not dropped. The writer keeps it in memory, without a limit on how much, with its place in the file, and goes on: every later record is tried in its turn, so what fits is on disk at once. An `event_msg` with the payload type `record_unsaved`, about 100 bytes, goes ahead of it in the place of each missing one, so that the position of a record never changes. With less than 64 KB free it is left out, and the later records move up when the missing one comes in. Every three seconds the writer tries to bring the missing records in. Nothing written after them: they are appended. Otherwise the file is copied with the records in their places, instead of the `record_unsaved` events, and the copy replaces it, so a reader never sees a wrong order. A copy that failed is made again after five times as long as it took, 15 seconds at the most. Both leave 4 MB free on the disk for the records that follow. Until everything is written, the Session stays loaded, the conversation says that part of it isn't saved and why, and closing the page asks first. What the server still holds when it ends is lost; its last attempt runs as it shuts down. The `record_unsaved` event then stays, as it does in a fork made before the record was written, and the conversation shows a line there saying that a part is missing. Deleting the Session or its Agent drops what is still held.
 
 See `packages/core/src/trace/writer.ts` for the implementation.
 
@@ -117,7 +119,7 @@ The path exposes the host's data-root layout. It stays valid across Tasks and Se
 
 The Trace is the single source of truth for recovery. There is no separate session database to keep in sync. `resumeSession` works as follows:
 
-1. Locate the highest-index Trace file of the Session.
+1. Locate the highest-index Trace file of the Session. A file without a record of its own is passed over: the process that created it ended before the first one was written. So is a file whose `session_meta` the disk refused and the process never got in: what stands behind it is still shown, and the conversation goes on from before it.
 2. Read the runtime configuration from its `session_meta`:
    - the Workspace, which is immutable for the lifetime of the Session, and the model that context runs on (or, when the file ends with a model switch's `session_update` that no request followed, the model that record names: the switch completed and its file has not opened yet);
    - the system prompt that the context opened with.
@@ -210,6 +212,6 @@ The approval mechanism itself is covered in [Tools & Approval](/tools).
 ### Moving Trace files across deployments
 
 - **Export:** in a conversation's Trace panel, **Export** downloads the selected file verbatim as JSONL.
-- **Import:** in [Settings](/settings#import-a-trace) → **General**, **Import Trace** adds a file to the Project and agent you choose, as a new conversation. Files can be up to 14 MB.
+- **Import:** in [Settings › Storage & backup](/settings#import-a-trace), **Import a conversation** adds a file to the Project and agent you choose, as a new conversation. Files can be up to 14 MB.
 
 An import whose session id already exists anywhere in this installation is rejected, so an imported file always becomes index 001 of a new Session.

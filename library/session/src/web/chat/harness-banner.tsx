@@ -7,26 +7,31 @@
  * full text shows in the tool cards' output styling, its web addresses as links; the Trace page
  * shows the raw message as-is.
  */
-import {
-  ActivityGroup,
-  DISCLOSURE_OUTPUT_PRE_CLASS,
-  GlyphIcon,
-  ICONS,
-  LinkedText,
-} from "@prismshadow/penguin-ui";
+import { CodeBlock, CodeBlockContent, TraceIcon } from "@prismshadow/penguin-kit";
+import { FishingHookIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
-export function HarnessInjectedBanner({ text }: { text: string }) {
+import { ActivityGroup } from "./body/activity-card";
+import { LinkedText } from "./linked-text";
+
+export function HarnessInjectedBanner({ text, persistKey }: { text: string; persistKey?: string }) {
   return (
     <ActivityGroup
       kind="event"
       state="done"
-      mark={<GlyphIcon d={ICONS.fishHook} size={14} className="text-fg-subtle" />}
+      {...(persistKey !== undefined ? { persistKey } : {})}
+      mark={
+        <TraceIcon>
+          <FishingHookIcon />
+        </TraceIcon>
+      }
       title={S.chat.harnessInjected}
     >
-      <pre className={DISCLOSURE_OUTPUT_PRE_CLASS}>
-        <LinkedText text={text} />
-      </pre>
+      <CodeBlock size="sm">
+        <CodeBlockContent wrap className="max-h-72">
+          <LinkedText text={text} />
+        </CodeBlockContent>
+      </CodeBlock>
     </ActivityGroup>
   );
 }

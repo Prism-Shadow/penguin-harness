@@ -1,34 +1,47 @@
 /**
  * The multi-select skill panel body, shared by every surface that picks several skills at once:
  * the composer's skills dropdown and the Agent create dialog's two seed pickers. It owns the
- * search box, the scroll cap, the row chrome and the toggle semantics — clicking a row toggles it
- * and the panel stays open — so the hosts differ only in their trigger and in whether they offer
- * the bulk controls.
+ * search box, the scroll cap and the checklist — an `ItemGroup` of rows, each a label around a
+ * kit `Checkbox`, so clicking a row toggles it and the panel stays open — so the hosts differ only
+ * in their trigger and in whether they offer the bulk controls.
  *
  * A row is a Skill's metadata. The create dialog's library picker lists plugins, whose manifest
- * carries the same fields (name, descriptions, icon, version), so a plugin is a row too. A row's
- * icon is its plugin's — an installed skill carries the icon of the plugin it came from — and a
- * row without one draws its kind's glyph: the book, unless the host names another
- * (`fallbackIcon`, the puzzle piece for plugin rows).
+ * carries the same fields (name, descriptions, icon, version), so a plugin is a row too: it has a
+ * `package`, and wears the plugin's icon (`PluginIcon`). A Skill's row wears the line glyph its
+ * plugin gave it, else the book.
  *
  * `onSelectAll` / `onSelectNone` render the bulk row, and both receive the names **currently
  * matching the search box**. With an empty query that is the whole list, which is the common
  * case; with a query typed, acting on the filtered set is the only reading that matches what the
  * user can see.
+ *
+ * The keyboard walks it: Down and Up go from the search box through the rows and back, Enter and
+ * Space flip the row they are on, and Enter in the search box flips the one match that is left.
  */
-import { useState } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
-import { ICON_SIZE, MenuItem, SearchInput } from "@prismshadow/penguin-ui";
-import { S, filterSkills, localizedShortText, useLocale } from "@prismshadow/penguin-web/internal";
+import { useState, type KeyboardEvent } from "react";
+import type { PluginItem, SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
+import {
+  Button,
+  Checkbox,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  SearchInput,
+} from "@prismshadow/penguin-kit";
+import {
+  PluginIcon,
+  S,
+  filterSkills,
+  localizedShortText,
+  useLocale,
+} from "@prismshadow/penguin-web/internal";
 import { SkillIcon } from "./skill-icon-view";
 
-/** A bulk-row action: a plain text button, sized to sit inside the panel's chrome without competing with the rows. */
-const bulkActionClass =
-  "whitespace-nowrap rounded px-1 py-0.5 text-xs text-gray-500 transition-colors duration-150 " +
-  "hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200";
-
-/** One pickable row: a Skill's metadata, plus the glyph to draw when it carries no icon (the book when absent). */
-export type PickableItem = SkillMetadataItem & { fallbackIcon?: string };
+/** One pickable row: a Skill's metadata, or a plugin's, which also names its package. */
+export type PickableItem = SkillMetadataItem & Partial<Pick<PluginItem, "package" | "colorIcon">>;
 
 export function SkillPickList({
   skills,
@@ -59,81 +72,90 @@ export function SkillPickList({
   const filtered = filterSkills(skills, locale, query);
   const bulk = onSelectAll !== undefined && onSelectNone !== undefined;
   const searchLabel = searchPlaceholder ?? S.chat.skillsSearchPlaceholder;
+  const walk = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    const from = event.target as HTMLElement;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="checkbox"]')];
+    const at = rows.indexOf(from);
+    const search = event.currentTarget.querySelector("input");
+    if (at < 0 && from !== search) return;
+    if (event.key === "ArrowDown") rows[at + 1]?.focus();
+    else if (event.key === "ArrowUp" && at >= 0) (at === 0 ? search : rows[at - 1])?.focus();
+    else if (event.key === "Enter")
+      (at < 0 && rows.length > 1 ? undefined : rows[Math.max(at, 0)])?.click();
+    else return;
+    event.preventDefault();
+  };
   return (
-    <>
+    <div className="flex min-w-0 flex-col" onKeyDown={walk}>
       {/* Quick search: filters by skill name and localized description */}
-      <div className="border-b border-gray-100 px-2 pb-1.5 pt-0.5 dark:border-gray-800">
+      <div className="p-1">
         <SearchInput
-          variant="menu"
           autoFocus
           value={query}
-          onChange={setQuery}
+          onValueChange={setQuery}
           placeholder={searchLabel}
           aria-label={searchLabel}
         />
       </div>
       {bulk && skills.length > 0 && (
-        <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-1 dark:border-gray-800">
-          <span className="min-w-0 truncate text-xs text-gray-400 dark:text-gray-500">
+        <div className="flex items-center justify-between gap-2 border-b px-2 pb-1">
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
             {S.skills.selectedCount(selected.length)}
           </span>
           <span className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              className={bulkActionClass}
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={() => onSelectAll(filtered.map((s) => s.name))}
             >
               {S.skills.selectAll}
-            </button>
-            <button
-              type="button"
-              className={bulkActionClass}
+            </Button>
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={() => onSelectNone(filtered.map((s) => s.name))}
             >
               {S.skills.selectNone}
-            </button>
+            </Button>
           </span>
         </div>
       )}
-      <div className="max-h-56 overflow-y-auto">
+      <div className="max-h-56 overflow-y-auto py-1">
         {skills.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-gray-400">{emptyHint}</p>
+          <p className="px-2 py-1.5 text-sm text-muted-foreground">{emptyHint}</p>
         ) : filtered.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-gray-400">{noMatchHint ?? S.chat.skillsNoMatch}</p>
+          <p className="px-2 py-1.5 text-sm text-muted-foreground">
+            {noMatchHint ?? S.chat.skillsNoMatch}
+          </p>
         ) : (
-          filtered.map((s) => {
-            const on = selected.includes(s.name);
-            return (
-              <MenuItem
-                key={s.name}
-                density="sm"
-                aria-pressed={on}
-                checked={on}
-                onSelect={() => onToggle(s.name)}
-                // Each row's icon (an image the server serves), else the kind's glyph.
-                glyph={
-                  <SkillIcon
-                    icon={s.icon}
-                    fallback={s.fallbackIcon}
-                    size={ICON_SIZE.inlineGlyph}
-                    className="shrink-0 text-gray-400 dark:text-gray-500"
-                  />
-                }
-                // The name, then the short description (falls back to the full description if
-                // missing, per the UI language), muted, which gives way when the row runs out.
-                label={
-                  <>
-                    <span className="font-mono">{s.name}</span>{" "}
-                    <span className="text-gray-400 dark:text-gray-500">
-                      {localizedShortText(locale, s)}
-                    </span>
-                  </>
-                }
-              />
-            );
-          })
+          // A checklist: each row is a label around its checkbox, so a press anywhere on the row
+          // flips the pick, and the panel stays open.
+          <ItemGroup>
+            {filtered.map((s) => (
+              <Item key={s.name} size="xs" render={<label />} className="rounded-md px-2">
+                <ItemMedia>
+                  {s.package !== undefined ? (
+                    <PluginIcon plugin={{ ...s, package: s.package }} size={24} />
+                  ) : (
+                    <SkillIcon icon={s.icon} size={16} className="text-muted-foreground" />
+                  )}
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle className="font-mono">{s.name}</ItemTitle>
+                  <ItemDescription className="line-clamp-1">
+                    {localizedShortText(locale, s)}
+                  </ItemDescription>
+                </ItemContent>
+                <Checkbox
+                  checked={selected.includes(s.name)}
+                  onCheckedChange={() => onToggle(s.name)}
+                />
+              </Item>
+            ))}
+          </ItemGroup>
         )}
       </div>
-    </>
+    </div>
   );
 }

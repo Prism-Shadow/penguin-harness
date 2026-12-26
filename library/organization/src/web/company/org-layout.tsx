@@ -18,26 +18,38 @@
  * overview's inbox, a channel's reference — so the window belongs to the shell around the
  * pages rather than to any one of them.
  *
- * The page primitives live here too — `OrgPage` (the UI package's page frame and header at the
+ * The page primitives live here too — `OrgPage` (the page's scroller, the kit's PageHeader at the
  * organization pages' width), `OrgEmptyLine` and the skeleton — so every organization page
  * shares one frame and one header row instead of each drawing its own; a page's sections are
- * the package's `RuledSection`.
+ * the kit's `Section`.
  */
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Navigate, Outlet, useNavigate, useParams } from "react-router";
 import type { OrganizationSummary } from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
-  EmptyState,
-  GlyphIcon,
-  Heading,
-  ICONS,
-  ICON_SIZE,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EntityCard,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardTitle,
+  InfoPopover,
   PageFrame,
   PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
   Skeleton,
-} from "@prismshadow/penguin-ui";
+  cn,
+} from "@prismshadow/penguin-kit";
+import { Building2Icon } from "lucide-react";
 import {
   S,
   useProject,
@@ -45,6 +57,7 @@ import {
   orgPagePath,
   resolveOrgLanding,
 } from "@prismshadow/penguin-web/internal";
+import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { useCompany } from "./company-state";
 
 import { CreateOrganizationDialog, useOrganizationCreated } from "./org-dialogs";
@@ -92,7 +105,7 @@ export function OrgIndexRedirect() {
   // first load never reads as a broken route.
   if (!company.orgsLoaded) {
     return (
-      <PageFrame width="xl">
+      <PageFrame>
         <OrgPageSkeleton />
       </PageFrame>
     );
@@ -143,49 +156,54 @@ function OrgEmptyLanding() {
   }, [available, setWorkMode]);
   return (
     <OrgCenteredFrame>
-      <div className="mx-auto max-w-2xl py-8 text-center md:py-14">
-        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300">
-          <GlyphIcon d={ICONS.building} size={ICON_SIZE.sectionMark + 6} />
-        </span>
-        <Heading level={1} display className="mt-4">
-          {S.company.landingTitle}
-        </Heading>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-gray-600 dark:text-gray-300">
-          {S.company.landingBody}
-        </p>
-        <div className="mt-6">
-          <Button variant="primary" onClick={() => openCreate(null)}>
-            {S.company.createOrg}
-          </Button>
-        </div>
-        <ul className="mx-auto mt-10 grid max-w-2xl grid-cols-1 gap-3 text-left sm:grid-cols-2">
-          {ORG_EXAMPLES.map((example) => {
-            const copy = S.company.missionExamples[example.id];
-            return (
-              <li key={example.id} className="min-w-0">
-                <button
-                  type="button"
-                  onClick={() => openCreate({ name: copy.name, mission: copy.mission })}
-                  className="flex h-full w-full flex-col rounded-md border border-gray-200 p-3 text-left transition-colors duration-150 hover:border-gray-300 hover:bg-gray-50 dark:border-gray-800 dark:hover:border-gray-700 dark:hover:bg-gray-800/60"
-                >
-                  <span className="block text-sm font-medium">{copy.name}</span>
-                  <span className="mt-1 block text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                    {copy.summary}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      <Empty className="mx-auto max-w-2xl">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Building2Icon />
+          </EmptyMedia>
+          <EmptyTitle role="heading" aria-level={1}>
+            {S.company.landingTitle}
+          </EmptyTitle>
+          <EmptyDescription>{S.company.landingBody}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="max-w-2xl">
+          <Button onClick={() => openCreate(null)}>{S.company.createOrg}</Button>
+          <ul className="mt-6 grid w-full grid-cols-1 gap-3 text-start sm:grid-cols-2">
+            {ORG_EXAMPLES.map((example) => {
+              const copy = S.company.missionExamples[example.id];
+              return (
+                <li key={example.id} className="flex min-w-0">
+                  <EntityCard className="w-full">
+                    <EntityCardContent>
+                      <EntityCardTitle
+                        render={
+                          <button
+                            type="button"
+                            onClick={() => openCreate({ name: copy.name, mission: copy.mission })}
+                          />
+                        }
+                      >
+                        {copy.name}
+                      </EntityCardTitle>
+                      <EntityCardDescription>{copy.summary}</EntityCardDescription>
+                    </EntityCardContent>
+                  </EntityCard>
+                </li>
+              );
+            })}
+          </ul>
+        </EmptyContent>
+      </Empty>
       <CreateOrganizationDialog
         open={createOpen}
         {...(picked !== null ? { initial: picked } : {})}
         onClose={() => setCreateOpen(false)}
-        onCreated={(detail) => {
-          setCreateOpen(false);
-          company.setWorkMode("company");
-          void onOrgCreated(detail);
+        onCreated={(detail, away) => {
+          if (!away) {
+            setCreateOpen(false);
+            company.setWorkMode("company");
+          }
+          void onOrgCreated(detail, away);
         }}
       />
     </OrgCenteredFrame>
@@ -204,26 +222,27 @@ function OrgGone() {
   const [createOpen, setCreateOpen] = useState(false);
   return (
     <OrgCenteredFrame>
-      <EmptyState
-        title={S.company.orgGoneTitle}
-        description={S.company.orgGoneBody}
-        action={
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button variant="primary" onClick={() => setCreateOpen(true)}>
-              {S.company.createOrg}
-            </Button>
-            <Button onClick={() => navigate("/org", { replace: true })}>
-              {S.company.backToOrgs}
-            </Button>
-          </div>
-        }
-      />
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Building2Icon />
+          </EmptyMedia>
+          <EmptyTitle>{S.company.orgGoneTitle}</EmptyTitle>
+          <EmptyDescription>{S.company.orgGoneBody}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="flex-row flex-wrap justify-center">
+          <Button onClick={() => setCreateOpen(true)}>{S.company.createOrg}</Button>
+          <Button variant="outline" onClick={() => navigate("/org", { replace: true })}>
+            {S.company.backToOrgs}
+          </Button>
+        </EmptyContent>
+      </Empty>
       <CreateOrganizationDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={(detail) => {
-          setCreateOpen(false);
-          void onOrgCreated(detail);
+        onCreated={(detail, away) => {
+          if (!away) setCreateOpen(false);
+          void onOrgCreated(detail, away);
         }}
       />
     </OrgCenteredFrame>
@@ -278,30 +297,106 @@ export function OrgLayout() {
 }
 
 /**
- * The page every organization page is: the package's page frame at the organization pages'
- * width, with its header — the page title, its "?" (the page's semantics, disclosed on
- * request) and the header actions on one row — and the content below. The organization's
- * name is not repeated in the title — the switcher above the sidebar already names it; the
- * overview's own hero is the one place it is.
+ * The page every organization page is: the kit's PageFrame (one scroller, one gutter, one top
+ * padding, so the title is at one place on every company page) with the kit's PageHeader — the
+ * page title, its "?" (the page's semantics, disclosed on request) and the header actions on
+ * the title's row, all at the control height — and the content below. The organization's name
+ * is not repeated in the title — the switcher above the sidebar already names it; the
+ * overview's own header is the one place it is, with its `mark` (its state) and `description`.
+ *
+ * A page returns one OrgPage for all its states: a header that was made anew as the data came would
+ * close its open menu and lose the focus.
+ *
+ * `fill` is for a page whose body is its own scroller (the calendar's grid): the frame stops
+ * scrolling and the body takes the height that is left, so the title and the toolbar stay put.
  */
 export function OrgPage({
   title,
+  mark,
   info,
+  description,
   actions,
   wide = false,
+  fill = false,
+  state,
+  unknown = false,
   children,
 }: {
   title: string;
+  /** What stands beside the title: the organization's state. */
+  mark?: ReactNode;
   info?: string;
+  /** The line under the title. */
+  description?: ReactNode;
   actions?: ReactNode;
   /** Board-shaped pages take the whole width; the rest read better in a column. */
   wide?: boolean;
+  fill?: boolean;
+  /**
+   * What the body shows (`loading`, `error`, `ready`): when it changes, the body fades its new
+   * contents in under the header that stays, so a skeleton gives way to the page without a cut.
+   */
+  state?: string;
+  /**
+   * Whose page it is isn't known. While it is read (`loading`) the title and the line under it are grey
+   * places without a word; after a failure (`failed`) the title stands, and the line's place is empty.
+   */
+  unknown?: "loading" | "failed" | false;
   children: ReactNode;
 }) {
+  const body = useRef<HTMLDivElement>(null);
+  useSwapFade(body, state);
+  // The header's actions arrive with the data they act on (the chart's zoom): they fade in, and
+  // fade out with the last ones they had.
+  const actionsBox = useRef<HTMLDivElement>(null);
+  const lastActions = useRef(actions);
+  if (actions !== undefined) lastActions.current = actions;
+  // A kept place goes at once: fading, it would hold its row a moment longer and then drop the page.
+  const shown = usePresence(actionsBox, actions !== undefined && !unknown);
+  const showActions = unknown ? actions !== undefined : shown;
   return (
-    <PageFrame width={wide ? "full" : "xl"}>
-      <PageHeader title={title} info={info} actions={actions} />
-      {children}
+    <PageFrame
+      width={wide ? "full" : "default"}
+      {...(fill ? { className: "overflow-hidden", contentClassName: "h-full pb-4" } : {})}
+    >
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle className={mark === undefined ? "gap-1.5" : "gap-2"}>
+            {unknown === "loading" ? (
+              <>
+                <span className="sr-only">{S.common.loading}</span>
+                <Skeleton aria-hidden className="w-32">
+                  A
+                </Skeleton>
+              </>
+            ) : (
+              title
+            )}
+            {mark}
+            {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
+          </PageHeaderTitle>
+          {unknown ? (
+            <PageHeaderDescription render={<div />}>
+              {unknown === "loading" ? (
+                <Skeleton className="w-24">A</Skeleton>
+              ) : (
+                <span className="invisible">A</span>
+              )}
+            </PageHeaderDescription>
+          ) : (
+            description !== undefined && (
+              <PageHeaderDescription>{description}</PageHeaderDescription>
+            )
+          )}
+        </PageHeaderContent>
+        {showActions && (
+          <PageHeaderActions ref={actionsBox}>{actions ?? lastActions.current}</PageHeaderActions>
+        )}
+      </PageHeader>
+      {/* One child of the frame's column: a page's own blocks keep their own spacing. */}
+      <div ref={body} className={fill ? "flex min-h-0 min-w-0 flex-1 flex-col" : "min-w-0"}>
+        {children}
+      </div>
     </PageFrame>
   );
 }
@@ -322,5 +417,5 @@ export function OrgPageSkeleton() {
 
 /** A section with nothing to list: one quiet line where the rows would be. */
 export function OrgEmptyLine({ children }: { children: ReactNode }) {
-  return <p className="py-1 text-xs text-gray-400 dark:text-gray-500">{children}</p>;
+  return <p className="py-1 text-xs text-muted-foreground">{children}</p>;
 }

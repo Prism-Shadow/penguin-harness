@@ -34,3 +34,43 @@ import copy from "copy-to-clipboard";
 export function writeClipboard(text: string): Promise<boolean> {
   return copy(text, { format: "text/plain" });
 }
+
+/** Whether this page can put a picture on the clipboard: the copy command has no way to. */
+export const canCopyImage = (): boolean =>
+  typeof ClipboardItem !== "undefined" && navigator.clipboard?.write !== undefined;
+
+/**
+ * Copies the picture at `src`, resolving to whether it reached the clipboard. It goes as a PNG,
+ * the one picture every clipboard takes, and is read inside the item, so the write itself starts
+ * in the click's own task.
+ */
+export function writeClipboardImage(src: string): Promise<boolean> {
+  if (!canCopyImage()) return Promise.resolve(false);
+  return navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(src) })]).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function pngOf(src: string): Promise<Blob> {
+  const blob = await (await fetch(src)).blob();
+  if (blob.type === "image/png") return blob;
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    canvas.getContext("2d")!.drawImage(image, 0, 0);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob(
+        (png) => (png ? resolve(png) : reject(new Error("not a picture"))),
+        "image/png",
+      ),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

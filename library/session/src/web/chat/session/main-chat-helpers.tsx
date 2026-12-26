@@ -1,9 +1,7 @@
 import { SessionElapsed, sessionElapsedSplit } from "../session-stats";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { CopyButton } from "@prismshadow/penguin-ui";
 import {
-  S,
   humanizeDuration,
   humanizeDurationLive,
   humanizeTokens,
@@ -16,27 +14,25 @@ import type { CostStatDisplay } from "../header-stats";
 
 export const PROCESS_POLL_MS = 15_000;
 
-export function SessionIdRow({ sessionId }: { sessionId: string }) {
-  return (
-    <div>
-      <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
-        {S.chat.sessionIdLabel}
-      </p>
-      <div className="flex items-start gap-1.5">
-        <span className="min-w-0 flex-1 break-all font-mono text-xs leading-5">{sessionId}</span>
-        <CopyButton text={sessionId} label={S.chat.copySessionId} size="sm" className="shrink-0" />
-      </div>
-    </div>
-  );
-}
-
 export interface HeaderStats {
   tokensText: string;
+  /** The token total `tokensText` formats. */
+  tokens: number;
+  /** The cost `costText` formats, in USD; null with it. */
+  costUsd: number | null;
+  /**
+   * Whether a change of these figures now is one the reader watches (LiveNumber counts it): the
+   * history has loaded. `scope` is the conversation they belong to.
+   */
+  counting: boolean;
+  scope: string | null;
   /** Formatted session cost; null = nothing to show yet for this session (see header-stats.ts). */
   costText: string | null;
   /** Server-reported "some usage had no pricing" flag riding the shown figure (the chip's `*`). */
   costUncosted: boolean;
   elapsedNode: ReactNode;
+  /** The same time for the bar, where it keeps its place while it ticks. */
+  elapsedInBar: ReactNode;
   /**
    * The elapsed time's API / tool breakdown, already parenthesised, or null when neither
    * component has anything to report yet (a conversation that has not run shows the bare
@@ -46,25 +42,28 @@ export interface HeaderStats {
   elapsedSplit: ReactNode | null;
 }
 
-export function headerStats(model: StreamModel, cost: CostStatDisplay): HeaderStats {
+export function headerStats(
+  model: StreamModel,
+  cost: CostStatDisplay,
+  live: { counting: boolean; scope: string | null } = { counting: false, scope: null },
+): HeaderStats {
   const stats = model.stats;
+  const tokens = stats.sessionTotal + stats.subagentTotal;
+  const elapsed = {
+    stats,
+    taskOpen: model.taskOpen,
+    taskStartLocalMs: model.taskStartLocalMs,
+  };
   return {
-    tokensText: humanizeTokens(stats.sessionTotal + stats.subagentTotal),
+    tokensText: humanizeTokens(tokens),
+    tokens,
     costText: cost.costText,
+    costUsd: cost.costUsd,
     costUncosted: cost.costUncosted,
-    elapsedNode: (
-      <SessionElapsed
-        stats={stats}
-        taskOpen={model.taskOpen}
-        taskStartLocalMs={model.taskStartLocalMs}
-      />
-    ),
-    elapsedSplit: sessionElapsedSplit({
-      stats,
-      taskOpen: model.taskOpen,
-      taskStartLocalMs: model.taskStartLocalMs,
-    }),
+    counting: live.counting,
+    scope: live.scope,
+    elapsedNode: <SessionElapsed {...elapsed} />,
+    elapsedInBar: <SessionElapsed {...elapsed} room />,
+    elapsedSplit: sessionElapsedSplit(elapsed),
   };
 }
-
-export const STAT_PATHS_PER_REQUEST = 100;

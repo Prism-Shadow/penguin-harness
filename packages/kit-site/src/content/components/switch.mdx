@@ -1,0 +1,60 @@
+---
+title: Switch
+description: Turns a setting on or off, and the change takes effect at once.
+descriptionZh: "开启或关闭一项设置，改动立即生效。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/switch
+  api: https://base-ui.com/react/components/switch#api-reference
+---
+
+<ComponentPreview name="switch-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Switch } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Switch />
+```
+
+On is the stronger of the two at a glance: a solid track far from the surface it sits on, dark in light mode and light in dark mode, with the knob in the opposite tone. Off is quiet: the input fill inside the control edge, and in dark mode only an outline and a knob at half strength. Three CSS variables on the switch adjust it: `--switch-thumb` is the knob’s size, which the track follows, `--switch-on` is the fill of the on track, and `--switch-off` is the edge of the off track.
+
+## Description
+
+<ComponentPreview name="switch-description" />
+
+## Choice Card
+
+Wrap the whole `Field` in `FieldLabel` to make the card clickable.
+
+<ComponentPreview name="switch-choice-card" />
+
+## Disabled
+
+Add the `disabled` prop to the `Switch` component to disable the switch. Add the `data-disabled` prop to the `Field` component for styling.
+
+<ComponentPreview name="switch-disabled" />
+
+## Invalid
+
+Add the `aria-invalid` prop to the `Switch` component to indicate an invalid state. Add the `data-invalid` prop to the `Field` component for styling.
+
+<ComponentPreview name="switch-invalid" />
+
+## Size
+
+Use the `size` prop to change the size of the switch.
+
+<ComponentPreview name="switch-sizes" />
+
+## API Reference
+
+See the [Base UI Switch](https://base-ui.com/react/components/switch#api-reference) documentation.

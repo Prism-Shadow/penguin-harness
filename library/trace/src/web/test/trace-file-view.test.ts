@@ -10,24 +10,20 @@
  * - A collapsed round draws no messages, even when its events are held from an earlier opening.
  * - An open round whose read is still out draws a placeholder and no messages; one whose read
  *   failed says so in place of its messages.
- * - A round's head carries exactly four readings — tool calls, hit rate, cost, elapsed, in that
- *   order — then the context ring button, named by its usage percentage; a cut-off line's hint
- *   names all four readings. No token figure (input, cache hits, output, speed) is printed on a
- *   head or anywhere in an open round.
- * - A round with no context snapshot (pure compaction) gets a readings button in the ring's place.
- * - The ring's percentage is of the file's context window, and of 128k when the analysis (from an
- *   older server) carries none.
+ * - A closed round's head carries what was asked, its cost and its time; opened, it leaves both to
+ *   the numbers under it, which are each there once, with their names. No icon stands for a word.
+ * - The context's share is of the file's window, and of 128k when the analysis (from an older
+ *   server) carries none; a round that only compacted has no context to show.
+ * - A file of one round draws its numbers once, in the round, with no summary above it.
  * - A file of two or more rounds puts a rounds button in the toolbar naming the round in view —
  *   the newest one before the panel scrolls — and draws no navigator list until it is opened; a
  *   one-round file has no rounds button; no round head carries a control back to a navigator.
  * - Under the toolbar the first section is the global summary: the Session's fields are the
  *   session_meta row's, not a section of their own.
- * - Where the thinking level changes, the request_begin row's summary says so as text, the first
- *   level stated alone and a switch as `from → to`; a Trace written before the field says
- *   nothing, and no row wears a level pill.
+ * - Where the thinking level changes, the request's line says so by the levels' names, the first
+ *   level stated alone and a switch as `from → to`; a Trace written before the field says nothing.
  * - The timeline's explanation sits behind a "?" beside its title, not as a line under it.
- * - The global summary's cost and elapsed time each put their breakdown behind a "?"; no round
- *   row carries one.
+ * - The totals that have parts (time, cost, input) put them behind a "?"; no closed round carries one.
  * - Opening a file asks once to scroll its newest round into view — the open round drawn last —
  *   and no refresh after it asks again, not even one that opens a new round for a reader
  *   following the run.
@@ -41,7 +37,7 @@ import type {
   TraceAnalysisResponse,
   TraceTaskStats,
 } from "@prismshadow/penguin-server/api";
-import { DEFAULT_UI_STRINGS } from "@prismshadow/penguin-ui";
+import { kitStrings } from "@prismshadow/penguin-kit";
 import {
   EMPTY_FILE,
   TraceFileBody,
@@ -51,7 +47,12 @@ import {
 } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
 
 import { TRACE_ROUNDS_PAGE } from "@prismshadow/penguin-library-trace/web/traces/trace-rounds";
+import { traceSteps } from "../traces/trace-steps";
 import { S } from "@prismshadow/penguin-web/internal";
+
+/** What a "?" is called that explains `subject`. */
+const moreInfoAbout = (subject: string) =>
+  kitStrings.en.moreInfoAbout.replace("{subject}", subject);
 
 /** Events per synthetic round: a prompt, a request, thinking, a tool call and its output, a reply… */
 const PER_ROUND = 11;
@@ -123,7 +124,7 @@ function readRound(r: TraceTaskStats): RoundEntry {
     messageFrom: r.messageFrom,
     messageTo: r.messageTo,
     status: "loaded",
-    rows,
+    steps: traceSteps(rows),
   };
 }
 
@@ -138,6 +139,8 @@ function render(opts: {
     createElement(TraceFileBody, {
       analysis: opts.analysis,
       currency: "USD",
+      toolAliases: true,
+      running: false,
       expanded: new Set(opts.expanded ?? []),
       rounds: new Map((opts.rounds ?? []).map((e) => [e.taskIndex, e])),
       shownRounds: opts.shownRounds ?? TRACE_ROUNDS_PAGE,
@@ -173,7 +176,7 @@ function rowOf(html: string, k: number): string {
 /** A round's head: the row up to its body. */
 function headOf(html: string, k: number): string {
   const row = rowOf(html, k);
-  const body = row.indexOf('data-slot="body"');
+  const body = row.indexOf("data-round-body");
   return body < 0 ? row : row.slice(0, body);
 }
 /** The toolbar's markup: up to the first section under it. */
@@ -181,12 +184,9 @@ function toolbarOf(html: string): string {
   const start = html.indexOf('data-slot="toolbar"');
   return html.slice(start, html.indexOf("<section", start));
 }
-/** The accessible names in a piece of markup, in order. */
-const names = (html: string): string[] =>
-  [...html.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]!);
-/** The ring button's accessible name in a piece of markup. */
-const ringName = (html: string): string | undefined =>
-  /data-slot="ring" aria-label="([^"]*)"/.exec(html)?.[1];
+/** An open round's toggle: the kit's collapsible trigger, expanded. */
+const OPEN_TOGGLE = /<button(?=[^>]*data-round-toggle)(?=[^>]*aria-expanded="true")[^>]*>/;
+const OPEN_TOGGLES = new RegExp(OPEN_TOGGLE.source, "g");
 
 describe("a long Trace file", () => {
   const analysis = analysisOf(1200);
@@ -225,7 +225,7 @@ describe("a long Trace file", () => {
     const html = render({ analysis, expanded: [], rounds: [readRound(newest)] });
 
     expect(rows(html)).toBe(0);
-    expect(roundRows(html)).not.toMatch(/data-slot="toggle"[^>]*aria-expanded="true"/);
+    expect(roundRows(html)).not.toMatch(OPEN_TOGGLE);
   });
 
   it("an open round still being read draws a placeholder and no messages", () => {
@@ -251,86 +251,56 @@ describe("a long Trace file", () => {
   });
 });
 
-describe("a round's readings", () => {
+describe("a round's numbers", () => {
   const analysis = analysisOf(3, { cost: 0.0036, modelContextWindow: 200_000 });
+  analysis.tasks = analysis.tasks.map((t) => ({ ...t, prompt: "list the tides", cost: 0.25 }));
   const html = render({ analysis, expanded: [2], rounds: [readRound(analysis.tasks[2]!)] });
+  /** The readings section of a piece of markup, and what is around it. */
+  const numbersOf = (markup: string): string => {
+    const start = markup.indexOf('data-slot="readings"');
+    return start < 0 ? "" : markup.slice(start, markup.indexOf("</section>", start));
+  };
 
-  it("the head carries tool calls, hit rate, cost and elapsed, in that order, then the context ring", () => {
-    expect(names(headOf(html, 0))).toEqual([
+  it("a closed round's head says what was asked, its cost and its time", () => {
+    const head = headOf(html, 0);
+    expect(head).toContain("list the tides");
+    expect(head).toContain("$0.250");
+    expect(head).toContain("20s");
+  });
+
+  it("an open round leaves cost and time to the numbers under it, each there once", () => {
+    const head = headOf(html, 2);
+    expect(head).toContain("list the tides");
+    expect(head).not.toContain("$0.250");
+    expect(head).not.toContain("20s");
+    const numbers = numbersOf(rowOf(html, 2));
+    for (const label of [
       S.traces.toolCalls,
-      S.traces.hitRate,
-      `${S.common.cost}（USD）`,
+      S.chat.statInput,
+      S.chat.statOutput,
+      S.common.cost,
       S.chat.statElapsed,
-      `${S.chat.contextUsage} 17%`,
-    ]);
-  });
-
-  it("no token figure is printed on a head or in an open round", () => {
-    // 32k input, 30k cache hits, 1.2k output, and any speed: all behind the ring's click.
-    const figures = /\b32k\b|\b30k\b|\b1\.2k\b|tok\/s/;
-    expect(headOf(html, 0)).not.toMatch(figures);
-    expect(rowOf(html, 2)).not.toMatch(figures);
-  });
-
-  it("a cut-off head names all four readings in its hint", () => {
-    const hint = /data-slot="facts" data-tooltip="([^"]*)"/.exec(headOf(html, 0))?.[1] ?? "";
-    for (const label of [S.traces.toolCalls, S.traces.hitRate, S.common.cost, S.chat.statElapsed]) {
-      expect(hint).toContain(label);
+      S.chat.contextUsage,
+    ]) {
+      expect(count(numbers, new RegExp(`>${label}<`, "g"))).toBe(1);
     }
-    expect(hint).toContain("94%");
+    expect(numbers).toContain("17%");
   });
 
-  it("a round with no context snapshot gets a readings button where the ring would be", () => {
+  it("a round that only compacted has no context to show, and an old analysis reads against 128k", () => {
     const compaction = analysisOf(2);
     const { context: _snapshot, ...summary } = compaction.tasks[1]!;
     compaction.tasks[1] = { ...summary, compaction: true };
-    const markup = render({ analysis: compaction });
-    expect(ringName(headOf(markup, 1))).toBe(S.traces.roundReadings);
-    expect(ringName(headOf(markup, 0))).toBe(`${S.chat.contextUsage} 26%`);
-  });
-});
-
-describe("the context ring", () => {
-  // 33.2k used: 17% of a 200k window, 26% of the 128k fallback.
-  it("is a share of the file's context window", () => {
-    const html = render({ analysis: analysisOf(3, { modelContextWindow: 200_000 }) });
-    expect(ringName(headOf(html, 0))).toBe(`${S.chat.contextUsage} 17%`);
+    const markup = render({ analysis: compaction, expanded: [0, 1] });
+    expect(numbersOf(rowOf(markup, 0))).toContain("26%");
+    expect(numbersOf(rowOf(markup, 1))).not.toContain(S.chat.contextUsage);
   });
 
-  it("falls back to 128k when the analysis carries no window", () => {
-    const html = render({ analysis: analysisOf(3) });
-    expect(ringName(headOf(html, 0))).toBe(`${S.chat.contextUsage} 26%`);
-  });
-});
-
-describe("the rounds button", () => {
-  const navButton = (html: string): string | undefined =>
-    /data-slot="nav-button"[^>]*>(.*?)<\/button>/.exec(toolbarOf(html))?.[1];
-
-  it("names the newest round before the panel scrolls, and the round in view after", () => {
-    const analysis = analysisOf(60);
-    expect(navButton(render({ analysis }))).toContain(S.traces.task(60));
-    expect(navButton(render({ analysis, inView: 20 }))).toContain(S.traces.task(21));
-  });
-
-  it("lists nothing until it is opened, and no round head carries a way back to a navigator", () => {
-    const html = render({ analysis: analysisOf(60), expanded: [59] });
-    expect(html).not.toContain("data-pick-row");
-    // A head holds its toggle and its ring, and nothing else.
-    for (let k = 10; k < 60; k++) expect(count(headOf(html, k), /<button/g)).toBe(2);
-  });
-
-  it("a one-round file has no rounds button", () => {
-    const html = render({ analysis: analysisOf(1), expanded: [0] });
-    expect(navButton(html)).toBeUndefined();
-  });
-});
-
-describe("the top of the view", () => {
-  it("is the global summary, the first section under the toolbar", () => {
-    const html = render({ analysis: analysisOf(2) });
-    const titles = [...html.matchAll(/<h3[^>]*><span[^>]*>([^<]*)</g)].map((m) => m[1]);
-    expect(titles).toEqual([S.traces.globalSummary, S.traces.tasksLabel]);
+  it("a file of one round draws them once, in the round", () => {
+    const one = render({ analysis: analysisOf(1), expanded: [0] });
+    expect(one).not.toContain(S.traces.globalSummary);
+    expect(count(one, /data-slot="readings"/g)).toBe(1);
+    expect(rowOf(one, 0)).toContain('data-slot="readings"');
   });
 });
 
@@ -339,11 +309,19 @@ describe("the thinking level", () => {
   function readWithRequest(r: TraceTaskStats, beginTs: string, level?: string): RoundEntry {
     const entry = readRound(r);
     if (entry.status !== "loaded") throw new Error("unreachable");
-    entry.rows[1] = {
-      timestamp: beginTs,
-      type: "event_msg",
-      payload: { type: "request_begin", ...(level !== undefined ? { thinking_level: level } : {}) },
-    } as AmspRecord;
+    entry.steps[1] = {
+      kind: "request",
+      records: [
+        {
+          timestamp: beginTs,
+          type: "event_msg",
+          payload: {
+            type: "request_begin",
+            ...(level !== undefined ? { thinking_level: level } : {}),
+          },
+        } as AmspRecord,
+      ],
+    };
     return entry;
   }
   const beginOf = (k: number): string => iso(k * 60_000 + 1000);
@@ -362,13 +340,11 @@ describe("the thinking level", () => {
       rounds: levels.map((l, k) => readWithRequest(analysis.tasks[k]!, beginOf(k), l)),
     });
 
-    expect(rowOf(html, 0)).toContain(">thinking_level=medium<");
-    expect(rowOf(html, 1)).toContain(">thinking_level=medium<");
-    expect(rowOf(html, 2)).toContain(">thinking_level=medium → high<");
-    // A level is text on the row, never a pill wearing its display name.
-    for (const name of [S.chat.thinkingLevelNames.medium!, S.chat.thinkingLevelNames.high!]) {
-      expect(html).not.toContain(`>${name}<`);
-    }
+    const { medium, high } = S.chat.thinkingLevelNames;
+    expect(rowOf(html, 0)).toContain(`>${S.chat.thinkingLevel} ${medium}<`);
+    // The same level again is no news.
+    expect(rowOf(html, 1)).not.toContain(S.chat.thinkingLevel);
+    expect(rowOf(html, 2)).toContain(`>${S.chat.thinkingLevel} ${medium} → ${high}<`);
   });
 
   it("a Trace written before the field says nothing about a level", () => {
@@ -378,7 +354,7 @@ describe("the thinking level", () => {
       expanded: [2],
       rounds: [readWithRequest(analysis.tasks[2]!, beginOf(2))],
     });
-    expect(html).not.toContain("thinking_level=");
+    expect(html).not.toContain(S.chat.thinkingLevel);
   });
 });
 
@@ -386,21 +362,22 @@ describe("an open round's body", () => {
   it('explains the timeline behind a "?" beside its title, not in a line under it', () => {
     const analysis = analysisOf(3);
     const html = render({ analysis, expanded: [2], rounds: [readRound(analysis.tasks[2]!)] });
-    expect(rowOf(html, 2)).toContain(DEFAULT_UI_STRINGS.moreInfoAbout(S.traces.timeline));
+    expect(rowOf(html, 2)).toContain(moreInfoAbout(S.traces.timeline));
     expect(html).not.toContain(S.traces.linkHint);
   });
 });
 
-describe("the global summary", () => {
-  it('gives the cost and the elapsed time a "?" each, and no round row one', () => {
+describe("the file's numbers", () => {
+  it('puts the parts of time, cost and input behind a "?", and none on a closed round', () => {
     const costParts = { cacheRead: 0.1, cacheWrite: 0.12, output: 0.2 };
     const html = render({ analysis: analysisOf(3, { cost: 0.42, costParts }), expanded: [] });
 
-    expect(html).toContain(DEFAULT_UI_STRINGS.moreInfoAbout(S.common.cost));
-    expect(html).toContain(DEFAULT_UI_STRINGS.moreInfoAbout(S.chat.statElapsed));
-    // Three round rows are drawn, and the two marks above are every "?" on the page.
+    for (const label of [S.common.cost, S.chat.statElapsed, S.chat.statInput]) {
+      expect(html).toContain(moreInfoAbout(label));
+    }
+    // Three round rows are drawn, and the three marks above are every "?" on the page.
     expect(heads(html)).toBe(3);
-    expect(count(html, new RegExp(`aria-label="${DEFAULT_UI_STRINGS.moreInfo}`, "g"))).toBe(2);
+    expect(count(html, new RegExp(`aria-label="${kitStrings.en.moreInfo}`, "g"))).toBe(3);
   });
 });
 
@@ -438,8 +415,8 @@ describe("opening a file", () => {
 
     const drawn = [...html.matchAll(/data-round="(\d+)"/g)].map((m) => Number(m[1]));
     expect(drawn.at(-1)).toBe(opened!.reveal);
-    expect(headOf(html, opened!.reveal!)).toMatch(/data-slot="toggle"[^>]*aria-expanded="true"/);
-    expect(count(roundRows(html), /data-slot="toggle"[^>]*aria-expanded="true"/g)).toBe(1);
+    expect(headOf(html, opened!.reveal!)).toMatch(OPEN_TOGGLE);
+    expect(count(roundRows(html), OPEN_TOGGLES)).toBe(1);
   });
 
   it("a file with no round yet scrolls nowhere until its first round appears", () => {

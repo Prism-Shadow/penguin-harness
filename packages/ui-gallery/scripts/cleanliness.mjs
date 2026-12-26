@@ -122,7 +122,7 @@ export function measureCleanliness() {
   ]);
   const TEXT_FIELD =
     'textarea, input:not([type]), input[type="text"], input[type="search"], [contenteditable="true"], [contenteditable=""], [role="textbox"]';
-  const FLOATING = '.ui-glass:not([data-glass="tile"], [data-glass="navigation"])';
+  const FLOATING = '.ui-glass:not([data-glass="tile"])';
   const TEXTURE_HOME = '.ui-activity[data-state="running"]';
   const alpha = (c) => {
     if (!c || c === "transparent") return 0;
@@ -273,7 +273,7 @@ export async function readSurface(page, baseUrl, surfaceId, packId, options) {
   const surface = surfaceById(surfaceId);
   await page.goto(new URL(surfaceUrl(surfaceId, packId, options), baseUrl).href);
   await page.waitForSelector("html[data-gallery-ready]", { timeout: 45_000 });
-  if (surface.open) await page.waitForSelector('[role="dialog"]', { timeout: 30_000 });
+  if (surface.open) await page.waitForSelector("[data-settings-page]", { timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
   await page.mouse.move(0, 0);
   let last = null;

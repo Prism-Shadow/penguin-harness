@@ -5,13 +5,26 @@ import {
 } from "@prismshadow/penguin-library-setting/resource-limits";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
-  Input,
-  SettingsSection,
+  NumberInput,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputInput,
+  toast,
   useFormDraft,
   useSaving,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { AppWindowIcon, SquareTerminalIcon } from "kubai-icons-react/line";
+import {
+  SettingsCard,
+  SettingsFormFooter,
+  SettingsRow,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   S,
   SETTINGS_SCOPE,
@@ -21,6 +34,9 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 const fields = ["terminalMaxOpen", "browserMaxOpen"] as const;
+const FIELD_ICONS = { terminalMaxOpen: SquareTerminalIcon, browserMaxOpen: AppWindowIcon };
+/** Where each row's search result lands. */
+const ANCHORS = { terminalMaxOpen: "limit-terminals", browserMaxOpen: "limit-browsers" };
 type Limits = Pick<ServerSettings, (typeof fields)[number]>;
 const defaults: Limits = {
   terminalMaxOpen: DEFAULT_TERMINAL_LIMIT,
@@ -32,6 +48,13 @@ function asText(settings: Limits | null) {
     terminalMaxOpen: settings ? String(settings.terminalMaxOpen) : "",
     browserMaxOpen: settings ? String(settings.browserMaxOpen) : "",
   };
+}
+
+/** The box's number for a draft: null while empty or not a number at all. */
+function draftNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function positiveInteger(value: string) {
@@ -74,8 +97,18 @@ export function ResourceLimitsSection() {
     };
   }, [retry]);
   const valid = fields.every((field) => positiveInteger(form.draft[field]) !== null);
+  // Both boxes are checked once Save is pressed, and from then on as they change. Not as one is left:
+  // the error's line would push Reset and Save from under the press that leaves it (the kit's Forms
+  // pattern).
+  const [submitted, setSubmitted] = useState(false);
   async function save() {
-    if (!stored || !valid || busy || !form.dirty) return;
+    if (!stored || busy || !form.dirty) return;
+    setSubmitted(true);
+    if (!valid) {
+      const first = fields.find((field) => positiveInteger(form.draft[field]) === null);
+      if (first !== undefined) document.getElementById(`resource-limit-${first}`)?.focus();
+      return;
+    }
     const changes: Partial<Limits> = {};
     for (const field of fields) {
       const value = positiveInteger(form.draft[field]);
@@ -85,7 +118,8 @@ export function ResourceLimitsSection() {
     try {
       const { settings } = await adminPutSettings(changes);
       adopt(settings);
-      toastSuccess(S.common.saved);
+      setSubmitted(false);
+      toast.success(S.common.saved);
     } catch (err) {
       toastApiError(err);
     } finally {
@@ -93,55 +127,100 @@ export function ResourceLimitsSection() {
     }
   }
   const words = S.settings.resourceLimits;
+  // A settings form like its neighbours: the number fields, each with the range it takes under
+  // it, and the actions in the dialog's fixed row: Restore defaults (the factory values, still
+  // to be saved) at the start, then Reset (the stored values back) and Save. A failed read is an
+  // Alert with its retry, not a stray button among the actions.
+  const atDefaults = fields.every(
+    (field) => positiveInteger(form.draft[field]) === defaults[field],
+  );
   return (
-    <SettingsSection
-      actions={
-        <>
-          {failed && (
-            <Button size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
+    <>
+      {failed && (
+        <Alert variant="destructive">
+          <TriangleAlertIcon />
+          <AlertDescription>{S.common.unknownError}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
               {S.common.retry}
             </Button>
-          )}
-          <Button
-            size="sm"
-            disabled={
-              !stored ||
-              busy ||
-              fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
+          </AlertAction>
+        </Alert>
+      )}
+      <SettingsCard
+        anchor="limits"
+        title={words.title}
+        description={words.info}
+        footer={
+          <SettingsFormFooter
+            dirty={form.dirty}
+            busy={busy}
+            open={stored !== null && !atDefaults}
+            extra={
+              <Button
+                size="sm"
+                variant="ghost"
+                className="me-auto"
+                disabled={!stored || busy || atDefaults}
+                onClick={() => form.patch(asText(defaults))}
+              >
+                {words.restore}
+              </Button>
             }
-            onClick={() => form.patch(asText(defaults))}
-          >
-            {words.restore}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!stored || !valid || !form.dirty || busy}
-            onClick={() => void save()}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
-    >
-      {fields.map((field) => (
-        <Input
-          key={field}
-          label={words[field]}
-          size="sm"
-          type="number"
-          inputMode="numeric"
-          required
-          min={1}
-          step={1}
-          disabled={!stored || busy}
-          value={form.draft[field]}
-          {...(stored && positiveInteger(form.draft[field]) === null
-            ? { error: words.invalid }
-            : {})}
-          onChange={(event) => form.patch({ [field]: event.target.value })}
-        />
-      ))}
-    </SettingsSection>
+            onReset={() => {
+              form.reset();
+              setSubmitted(false);
+            }}
+            onSave={() => void save()}
+            saveLabel={S.common.save}
+            resetLabel={S.common.reset}
+          />
+        }
+      >
+        {fields.map((field) => {
+          const id = `resource-limit-${field}`;
+          const invalid =
+            submitted && stored !== null && positiveInteger(form.draft[field]) === null;
+          return (
+            // The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
+            // integers) is said under the name rather than silently clamped.
+            <SettingsRow
+              key={field}
+              anchor={ANCHORS[field]}
+              icon={FIELD_ICONS[field]}
+              label={words[field]}
+              labelFor={id}
+              description={words.range}
+              error={invalid ? words.invalid : undefined}
+            >
+              {(describedBy) => (
+                <NumberInput
+                  className="w-40"
+                  value={draftNumber(form.draft[field])}
+                  onValueChange={(value) =>
+                    form.patch({ [field]: value === null ? "" : String(value) })
+                  }
+                  step={1}
+                  min={1}
+                  allowOutOfRange
+                  disabled={!stored || busy}
+                  required
+                >
+                  <NumberInputGroup>
+                    <NumberInputDecrement />
+                    <NumberInputInput
+                      id={id}
+                      aria-invalid={invalid || undefined}
+                      {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+                    />
+                    <NumberInputIncrement />
+                  </NumberInputGroup>
+                </NumberInput>
+              )}
+            </SettingsRow>
+          );
+        })}
+      </SettingsCard>
+    </>
   );
 }

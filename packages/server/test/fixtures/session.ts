@@ -5,7 +5,8 @@
  * often `run`, the scripted stream of messages one Task yields.
  *
  * `adoptSession` indexes a Session row and adopts the fake as its runtime, the state a Session
- * is in right after it was opened, so the routes, the bridge and the manager can drive it.
+ * is in right after it was opened, so the routes, the bridge and the manager can drive it;
+ * `allowWaiting` answers the call it waits on.
  */
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
@@ -64,4 +65,13 @@ export function adoptSession(
   deps.sessionsRepo.insert(row);
   deps.manager.adopt(row, session);
   return row;
+}
+
+/**
+ * Allows the call that waits on `sessionId`. It names the question: a fake may ask under one
+ * `tool_call_id` run after run, where core numbers the repeats.
+ */
+export function allowWaiting(manager: TestDeps["manager"], sessionId: string): void {
+  const { id, toolCall } = manager.pendingApprovals(sessionId)[0]!;
+  manager.decideApproval(sessionId, toolCall.payload.tool_call_id, "allow", id);
 }

@@ -287,7 +287,11 @@ export abstract class Log {
 
 export type StreamControlEvent =
   /** Last-Event-ID has been evicted from the buffer: the frontend should re-fetch the history endpoint before continuing to consume this connection. */
-  | { type: "resync_required" }
+  | {
+      type: "resync_required";
+      /** Records the disk had refused are in the Trace now, maybe far back: no part of a history read before is whole, and all of it is to be read again. */
+      filled?: true;
+    }
   /** Placeholder handshake on the user channel (reserved for automated task notifications). */
   | { type: "hello" }
   /**

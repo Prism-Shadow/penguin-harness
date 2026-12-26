@@ -1,0 +1,61 @@
+---
+title: App Icon
+description: An app’s or a plugin’s full-colour icon, the same in every theme.
+descriptionZh: "应用或插件的全彩图标，在每个主题下都一样。"
+base: base
+component: true
+---
+
+{/* en: sha256:6cc3026e74db */}
+
+<ComponentPreview name="app-icon-demo" />
+
+PenguinHarness 自带的每个应用和插件都有自己的扁平图形，就像手机主屏幕。图形后面没有底块，颜色在浅色、深色和每个主题包下都一样。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { AppIcon } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<AppIcon app="models" />
+```
+
+## 我们没有绘制的应用 \{#an-app-we-dont-draw\}
+
+第三方应用有自己的全彩 `image` 时用它。单色的 `mark`（清单里的 Lucide 图标，或 SVG 的地址）以白色画在 `hue` 底块上。
+
+两样都没有时用默认应用图标，一块拼图，从不用名字的首字。
+
+图片要从网络上取。图片到达之前，位置上先显示没有图片时该显示的图标，大小相同，所以位置不会空着，也没有东西移动。请求失败时，两秒后再请求一次；每次网络恢复时也会再请求。
+
+<ComponentPreview name="app-icon-fallbacks" />
+
+## 尺寸 \{#sizes\}
+
+`size` 是默认字号下的像素值，图标随文字一起放大。所有尺寸用同一个图形。28px 以下的底块去掉阴影，只留边线。
+
+<ComponentPreview name="app-icon-sizes" />
+
+图形是首次绘制时才加载的 SVG 文件，不占 kit 脚本的体积。要在列表里显示许多图形的应用，可以在列表绘制之前把 `data:` 地址写进 `APP_ICON_FILES`，这样图形和文字在同一帧出现。哪些应用和插件 id 有图形：[应用图标](/design/app-icons)。
+
+## API 参考 \{#api-reference\}
+
+### AppIcon \{#appicon\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | ---------------------------------------------------------------------------------- | -------- |
+| `app` | `string` | - |
+| `plugin` | `string` | - |
+| `image` | `string` | - |
+| `mark` | `ComponentType<SVGProps> \| string` | - |
+| `hue` | `"blue" \| "sky" \| "green" \| "teal" \| "orange" \| "red" \| "purple" \| "graphite"` | `"blue"` |
+| `size` | `number` | `48` |
+| `className` | `string` | - |
+
+`app` 是应用 id：系统页面的 key（`models`）、会话工具（`terminal`）或 `<plugin>/<workbench>`。`plugin` 是我们插件带 scope 的包名（`@penguinharness/goal`）；其他 scope 的插件不会借用我们的图形。

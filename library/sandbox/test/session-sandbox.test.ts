@@ -27,25 +27,26 @@ const NO_BACKEND = {
   noNetworkSupported: false,
   localNetworkSupported: false,
   maskPathsSupported: false,
+  closedTempSupported: false,
   unavailableBackends: [],
 };
 
 /** The Sandbox card's presets table as a Session's view carries it with nothing saved. */
 const DEFAULT_PRESETS = (
   [
-    ["full-access", "Full Access", "完全访问", true, "danger-full-access", "allow-all"],
-    ["always-ask", "Always Ask", "每次询问", true, "danger-full-access", "always-ask"],
-    ["workspace-write", "Workspace Write", "仅工作区可写", true, "workspace-write", "allow-all"],
-    ["read-only", "Read Only", "只读", true, "read-only", "allow-all"],
+    ["full-access", "Full access", "完全访问", true, "danger-full-access", "allow-all"],
+    ["always-ask", "Always ask", "每次询问", true, "danger-full-access", "always-ask"],
+    ["workspace-write", "Workspace write", "仅工作区可写", true, "workspace-write", "allow-all"],
+    ["read-only", "Read only", "只读", true, "read-only", "allow-all"],
     [
       "workspace-write-ask",
-      "Workspace Write with Ask",
+      "Write with ask",
       "仅工作区可写并询问",
       false,
       "workspace-write",
       "always-ask",
     ],
-    ["denied-all", "Denied All", "全部拒绝", false, "danger-full-access", "deny-all"],
+    ["denied-all", "Denied all", "全部拒绝", false, "danger-full-access", "deny-all"],
   ] as const
 ).map(([id, name, nameZh, enabled, mode, approvalMode]) => ({
   id,
@@ -116,6 +117,7 @@ describe("picking a Session's sandbox from the composer", () => {
       noNetworkSupported: false,
       localNetworkSupported: false,
       maskPathsSupported: false,
+      closedTempSupported: false,
       unavailableBackends: [],
     });
   });

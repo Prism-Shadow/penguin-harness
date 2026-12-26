@@ -28,10 +28,16 @@
  * (every `*.d.ts` among them) apply to the plugin prefix it packs, and a workbench missing a file
  * it reads at run time — a data archive, a bundled library, a declaration it compiles against —
  * fails to load or loads without it, with nothing in the build failing.
+ *
+ * An app that was packed with its workbenches compiled (scripts/prebuild-workbenches.mjs) opens each
+ * of them from that output. It has to be asked here: electron-builder changes files on their way into
+ * the app, every package.json under a node_modules among them, and an output that no longer fits is
+ * no error to a server, which then compiles while somebody waits.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { libraryParts } from "@prismshadow/penguin-core";
 
@@ -39,6 +45,7 @@ const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "far-side-scripts.mjs")).href
 );
+const { unlikeWorkbenchFiles } = createRequire(import.meta.url)("../build/workbench-files.cjs");
 const outDir = path.join(pkgDir, "out");
 const ownPkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
 const version = ownPkg.version;
@@ -186,12 +193,15 @@ for (const app of dirs) {
     // it the app builds no plugin package, and nothing else fails.
     "dist/penguin-kit.js",
     "dist/server.js",
+    // The thread the server compiles workbenches on: without it every compile holds the server up.
+    "dist/workbench-compile-worker.mjs",
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
-    "dist/second-window-preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
     "dist/install-image.gz",
+    // Its version: without it every new version of the app unpacks the image to read it.
+    "dist/install-image.json",
     "web-dist/index.html",
     ...pluginFiles,
     ...compilerFiles,
@@ -315,6 +325,14 @@ for (const app of dirs) {
     );
   }
 
+  // The same for the packages the server resolves by name, whose workbenches people open.
+  const unlike = unlikeWorkbenchFiles(app);
+  if (unlike.length > 0) {
+    problems.push(
+      `${app}: ${unlike.length} workbench file(s) are missing or changed in the packed app, e.g. ${unlike.slice(0, 3).join(", ")}.`,
+    );
+  }
+
   let packedVersion = null;
   try {
     packedVersion = JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8")).version;
@@ -394,6 +412,21 @@ for (const app of dirs) {
   }
   ran += 1;
   console.log(`[verify-packed-cli] ${app}: penguin --version -> ${printed}`);
+  if (fs.existsSync(path.join(app, "dist", "workbench-builds"))) {
+    const opened = spawnSync(
+      process.execPath,
+      [
+        path.resolve(pkgDir, "../../scripts/prebuild-workbenches.mjs"),
+        path.join(app, "dist", "server.js"),
+        path.join(app, "web-dist"),
+        "--check",
+      ],
+      { stdio: "inherit" },
+    );
+    if (opened.status !== 0) {
+      problems.push(`${app}: a workbench does not open from the output it was packed with.`);
+    }
+  }
   if (!gixRunnable) continue;
   const gixSmoke = spawnSync(
     process.execPath,

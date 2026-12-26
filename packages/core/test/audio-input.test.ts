@@ -98,6 +98,17 @@ describe("folding user audio into the scratchpad", () => {
     expect(out[1]!.payload).toMatchObject({ data: "penguin-file:upload-0000000b.wav" });
   });
 
+  it("names a clip once when the text already carries its line", async () => {
+    const saved = await audioToScratchpadPaths(
+      [userText("again"), inlineData("user", WAV.toString("base64"), "audio/wav")],
+      scratchpad,
+      true,
+    );
+    expect(await audioToScratchpadPaths(saved, scratchpad, true)).toEqual(saved);
+    expect(await audioToScratchpadPaths(saved, scratchpad, false)).toEqual([saved[0]]);
+    expect(await readdir(scratchpad)).toHaveLength(1);
+  });
+
   it("drops a clip whose data is not base64, with a line saying so", async () => {
     const out = await audioToScratchpadPaths(
       [userText("hm"), inlineData("user", "not base64!", "audio/wav")],

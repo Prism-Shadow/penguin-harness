@@ -53,6 +53,8 @@
  * - The Trace's Task records (task_begin / task_end) render nothing and move no Task: history
  *   with them rebuilds the items a history without them does, a Task stopped before any
  *   request included.
+ * - Marks in the place of records the disk refused render one line where they stand, several in a
+ *   row included, and move no Task.
  * - A Session's first message streams its session_meta ahead of task_begin: it renders nothing
  *   and marks no model change.
  * - The text a context opens with in a summary's place is the hand-over of the compaction row it
@@ -108,6 +110,7 @@ import {
   MARKER_TAGS,
 } from "@prismshadow/amsp/markers";
 import type { AmspRecord, SessionMetaPayload, TokenCounts } from "@prismshadow/amsp";
+import { RECORD_UNSAVED } from "@prismshadow/penguin-core/interfaces";
 import {
   approvalKey,
   buildDedupIndex,
@@ -278,6 +281,30 @@ describe("the final work step of a Task", () => {
       expect(prior?.workOutcome).toEqual({ state });
     },
   );
+  // What ended the run stands below the group at once, the idle comes later (to a subagent's
+  // conversation never): the end itself settles it.
+  it.each([
+    [requestEnd("fatal"), "failed"],
+    [requestEnd("retryable", { attempt: 3 }), "failed"],
+    [abortEvent("user_abort"), "stopped"],
+  ] as const)("settles the last group as soon as its run is cut short", (end, state) => {
+    const model = createStreamModel();
+    const child = [
+      at(userText("subtask"), first),
+      at(requestBegin(), first),
+      at(thinkingMessage("observe"), first),
+      at(end, last),
+    ];
+    pushMessages(
+      model,
+      child.map((record) => withOrigin(record, "child1")),
+    );
+    const card = model.items.find((item) => item.kind === "subagent");
+    expect(card && steps(card.model).map((item) => item.workOutcome)).toEqual([{ state }]);
+    const main = createStreamModel();
+    pushMessages(main, child);
+    expect(steps(main).map((item) => item.workOutcome)).toEqual([{ state }]);
+  });
   it("leaves an unfinished request without a fabricated completion", () => {
     const model = createStreamModel();
     pushMessages(model, [userText("question"), thinkingMessage("inspecting")]);
@@ -641,6 +668,29 @@ describe("approvals and events", () => {
     expect(items(m).map((i) => i.kind)).not.toContain("model_change");
     expect(items(m)).toHaveLength(1);
     expect(m.contextModel).toMatchObject({ sessionId: "s1" });
+  });
+
+  it("marks of missing records are one line in their place, and no part of a Task", () => {
+    const mark = (timestamp: string) =>
+      ({
+        timestamp,
+        type: "event_msg",
+        payload: { type: RECORD_UNSAVED },
+      }) as unknown as AmspRecord;
+    const m = createStreamModel();
+    pushMessage(m, at(userText("first question"), "2026-09-17T08:00:00.000Z"));
+    pushMessage(m, at(assistantText("first answer"), "2026-09-17T08:00:02.000Z"));
+    pushMessage(m, at(requestEnd("completed"), "2026-09-17T08:00:02.000Z"));
+    pushMessage(m, mark("2026-09-17T09:00:00.000Z"));
+    pushMessage(m, mark("2026-09-17T09:00:01.000Z"));
+    pushMessage(m, at(userText("third question"), "2026-09-17T10:00:00.000Z"));
+    expect(items(m).map((i) => i.kind)).toEqual([
+      "user_text",
+      "assistant_text",
+      "task_stats",
+      "missing_part",
+      "user_text",
+    ]);
   });
 
   it("a main-session session_meta on another model pushes a model_change item after the compaction row; the window's first meta, a same-pair rewrite and a nested child's meta push none", () => {
@@ -2297,6 +2347,27 @@ describe("approvals and events", () => {
     expect(gaveUp.gaveUp).toBe(true); // not waiting -> no countdown, no controls
   });
 
+  it("a page opened in the middle of a wait for the next attempt counts what is left of it", () => {
+    const failedAt = Date.parse("2026-07-05T00:00:10.000Z");
+    const wait = requestEnd("retryable", { errorMessage: "quota", retryInMs: 90_000 });
+    const opened = (after: number) => {
+      const m = createStreamModel();
+      // The page's clock is an hour behind the server's.
+      const here = failedAt + after - 3_600_000;
+      pushMessages(
+        m,
+        [userText("go"), at(wait, "2026-07-05T00:00:10.000Z")],
+        here,
+        failedAt + after,
+      );
+      const item = items(m).find((i) => i.kind === "reconnect") as ReconnectItem;
+      return item.arrivedAtMs! + item.plannedDelayMs! - here;
+    };
+    expect(opened(74_000)).toBe(16_000);
+    expect(opened(0)).toBe(90_000);
+    expect(opened(200_000)).toBe(0);
+  });
+
   it("a new Task closes the previous Task's dangling retry notice (server died in the backoff window, no abort in the Trace)", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
@@ -2723,6 +2794,7 @@ describe("Task segmentation and stats triggering", () => {
           "assistant_text",
           "task_stats",
         ]);
+        expect(items(m)[1]).toMatchObject({ sentAgainAtMs: Date.parse(retry[0]!.timestamp) });
         const [first, second] = items(m).filter((i) => i.kind === "task_stats") as TaskStatsItem[];
         expect(first!.stats!.tokensDelta).toBe(300);
         expect(first!.stats!.elapsedDeltaMs).toBe(4_000);

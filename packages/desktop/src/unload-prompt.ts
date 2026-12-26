@@ -1,11 +1,12 @@
 /**
  * The native question the shell asks when the window is about to close or reload while the Web
- * App holds unsaved edits — pure, no Electron runtime (unit-tested); main.ts shows it.
+ * App holds unsaved edits, or a conversation the disk has not taken in full — pure, no Electron
+ * runtime (unit-tested); main.ts shows it.
  *
  * The page cannot ask itself: an Electron window whose page refuses to unload (its
- * `beforeunload` listener, which the Web App keeps for exactly as long as a form is dirty)
+ * `beforeunload` listener, which the Web App keeps for exactly as long as one of the two holds)
  * draws nothing — it cancels the close silently unless the main process answers
- * `will-prevent-unload`. The shell answers with this box, in the same words as the Web App's
+ * `will-prevent-unload`. The shell answers with this box, in nearly the words of the Web App's
  * own prompt, and only the answer "discard" lets the page go.
  *
  * The words are written here rather than read from the Web App's catalogs for the reason the
@@ -27,7 +28,7 @@ interface UnloadWords {
 const WORDS: Record<TrayLocale, UnloadWords> = {
   en: {
     question: "Discard unsaved changes?",
-    consequence: "What you typed will be lost.",
+    consequence: "What isn't saved will be lost.",
     discard: "Discard changes",
     keep: "Keep editing",
   },

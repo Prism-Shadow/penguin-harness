@@ -198,7 +198,7 @@ export const MESSAGING_UNSUPPORTED_NOTICE =
  */
 export function messagingImageTooLargeNotice(): string {
   const mb = Math.floor(INLINE_IMAGE_MAX_BYTES / (1024 * 1024));
-  return `That image is larger than the ${mb}MB limit, so it was not sent to the Agent. Try a smaller one. 该图片超过 ${mb}MB 上限，未发送给智能体，请改用更小的图片。`;
+  return `That image is larger than the ${mb}MB limit, so it was not sent to the Agent. Try a smaller one. 该图片超过 ${mb}MB 上限，未发送给 Agent，请改用更小的图片。`;
 }
 
 /** How much of a channel's own failure reason rides into the chat before it is cut. */
@@ -247,7 +247,7 @@ export function messagingImagePermissionNotice(
  * credential (see telegram-api's fetchErrorText — its file endpoint embeds the bot token).
  */
 export function messagingImageFailedNotice(reason: string): string {
-  return `That image could not be downloaded from the chat, so nothing was sent to the Agent. 无法从会话中下载该图片，未发送给智能体。(${noticeReason(reason)})`;
+  return `That image could not be downloaded from the chat, so nothing was sent to the Agent. 无法从会话中下载该图片，未发送给 Agent。(${noticeReason(reason)})`;
 }
 
 /**
@@ -257,7 +257,7 @@ export function messagingImageFailedNotice(reason: string): string {
  * rather than to send a smaller one.
  */
 export function messagingImageBudgetNotice(): string {
-  return "Too many images from this chat just now, so this one was not sent to the Agent. Try again in a few minutes. 该会话短时间内发来的图片过多，本张未发送给智能体，请过几分钟再试。";
+  return "Too many images from this chat just now, so this one was not sent to the Agent. Try again in a few minutes. 该会话短时间内发来的图片过多，本张未发送给 Agent，请过几分钟再试。";
 }
 
 /**
@@ -273,7 +273,7 @@ export function messagingImageBudgetNotice(): string {
  */
 export function messagingInboundFileTooLargeNotice(fileName: string, maxBytes: number): string {
   const mb = Math.floor(maxBytes / (1024 * 1024));
-  return `"${fileName}" is larger than the ${mb}MB limit, so it was not sent to the Agent. 文件“${fileName}”超过 ${mb}MB 上限，未发送给智能体。`;
+  return `"${fileName}" is larger than the ${mb}MB limit, so it was not sent to the Agent. 文件“${fileName}”超过 ${mb}MB 上限，未发送给 Agent。`;
 }
 
 /**
@@ -283,7 +283,7 @@ export function messagingInboundFileTooLargeNotice(fileName: string, maxBytes: n
  */
 export function messagingInboundFilesTooLargeNotice(totalBytes: number): string {
   const mb = Math.floor(totalBytes / (1024 * 1024));
-  return `The files in that message add up to more than the ${mb}MB one message may carry, so none of them was sent to the Agent. 该消息中的文件总大小超过单条消息 ${mb}MB 的上限，均未发送给智能体。`;
+  return `The files in that message add up to more than the ${mb}MB one message may carry, so none of them was sent to the Agent. 该消息中的文件总大小超过单条消息 ${mb}MB 的上限，均未发送给 Agent。`;
 }
 
 /**
@@ -301,7 +301,7 @@ export function messagingInboundFilePermissionNotice(
 
 /** A file the channel would not hand over, carrying the channel's OWN reason (see the image version). */
 export function messagingInboundFileFailedNotice(fileName: string, reason: string): string {
-  return `"${fileName}" could not be downloaded from the chat, so nothing was sent to the Agent. 无法从会话中下载文件“${fileName}”，未发送给智能体。(${noticeReason(reason)})`;
+  return `"${fileName}" could not be downloaded from the chat, so nothing was sent to the Agent. 无法从会话中下载文件“${fileName}”，未发送给 Agent。(${noticeReason(reason)})`;
 }
 
 /** What part of a message did not reach the Agent: one of its images (1-based, of how many), or a file by name. */
@@ -404,7 +404,7 @@ export function messagingPartsLeftOutNotice(
     ...new Set(lost.flatMap((p) => (p.cause.kind === "failed" ? [p.cause.reason] : []))),
   ];
   const permission = lost.find((p) => p.cause.kind === "permission")?.cause;
-  const line = `Not sent to the Agent from that message: ${en.join(", ")}. The rest was sent. 该消息中以下内容未发送给智能体：${zh.join("、")}。其余内容已发送。`;
+  const line = `Not sent to the Agent from that message: ${en.join(", ")}. The rest was sent. 该消息中以下内容未发送给 Agent：${zh.join("、")}。其余内容已发送。`;
   return [
     reasons.length > 0 ? `${line}(${noticeReason(reasons.join("; "))})` : line,
     ...(permission?.kind === "permission"
@@ -1688,9 +1688,9 @@ export class MessagingBridge {
         }
       }
       // The durable watermark goes LAST, and its own UPDATE is the price of that. What it
-      // marks is a message this process finished with: the follow-up a busy Session queues
-      // lives in memory only, so a watermark written first would — for a process that died
-      // in between — outlive the work it claims, and `connect`'s seeding would then make
+      // marks is a message this process finished with: until `startTask` has returned, nothing
+      // but this call holds the message, so a watermark written first would — for a process that
+      // died in between — outlive the work it claims, and `connect`'s seeding would then make
       // the channel's replay of that message a complete no-op. Written here, a throw above
       // skips it and the replay runs the message instead: at-least-once rather than a
       // silent swallow. A message delivered in several parts marks its newest one.

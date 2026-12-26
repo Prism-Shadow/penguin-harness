@@ -9,19 +9,26 @@
  * With both initial notices, opening Files from Shortcuts exposes a whole row before any scroll, and more files can be reached below it.
  * Slash rows remain tappable, and the focused text and Close stay visible when a keyboard reduces
  * the layout viewport or only the visual viewport.
+ * In a low window the words of an empty conversation are not drawn over the panel.
  * Upload uses a nested path (notes/demo.md): also covers the server's sandbox
  * auto-creating a missing parent directory.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { openTwice } from "./revisit.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
-async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
+/** `open` shows the conversation: `openTwice` where the notice about the threshold has to stand. */
+async function openSessionWithNotes(
+  page,
+  user,
+  { paths = ["notes/demo.md"], open = (page, url) => page.goto(url) } = {},
+) {
   await provisionAndLogin(page.request, user, "password123");
   await setAccountPrefs(page.request, { lang: "en" });
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
@@ -42,6 +49,12 @@ async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
+  // A threshold the model's window can't hold: the composer carries a notice.
+  const limit = await page.request.put(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/config`,
+    { data: { config: { compaction: { maxContextLength: 300000 } } } },
+  );
+  expect(limit.ok(), "put threshold").toBeTruthy();
 
   const sess = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
@@ -59,7 +72,7 @@ async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
     expect(up.ok(), "upload " + path).toBeTruthy();
   }
 
-  await page.goto(`${BASE}/chat/${sessionId}`);
+  await open(page, `${BASE}/chat/${sessionId}`);
   return sessionId;
 }
 
@@ -67,9 +80,12 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
   page,
 }) => {
   const sessionId = await openSessionWithNotes(page, "sheetuser");
-  // Pull open the right dock: at this width it renders as the merged bottom surface, whose
-  // start page then opens the Workspace tool (its tab still records its right-dock home).
-  await page.getByTestId("dock-toggle-right").click();
+  // The conversation's record is here once its folder is named over the message box. Until then a
+  // picked tool opens as a plain panel, without an address of its own.
+  await expect(page.getByRole("button", { name: /^Temporary workspace,/ })).toBeVisible();
+  // Below 1024 px both docks are one surface at the bottom, with one button in the toolbar. Its
+  // start page opens the Files tool.
+  await page.getByTestId("dock-toggle-bottom").click();
 
   // One merged bottom surface, never a right dock at this width.
   const dock = page.locator('[data-testid="dock"][data-position="bottom"]');
@@ -81,7 +97,7 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
   const files = dock.locator(
     '[data-testid="dock-tab"][data-tab-id^=":app:session-tool/workspace/"]',
   );
-  await expect(files).toHaveAttribute("data-active", "true");
+  await expect(files).toHaveAttribute("aria-selected", "true");
   // The tool has an address of its own beside the conversation; resizing never leaves it.
   const address = page.url();
   expect(address).toContain(`beside=${sessionId}`);
@@ -121,11 +137,11 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
 
   // Closing the tool's tab leaves the surface open on its start page; the dock's × puts the
   // surface away, and the toolbar toggle reads closed again.
-  await files.getByTestId("dock-tab-close").click();
+  await files.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(dock.getByTestId("dock-picker")).toBeVisible();
   await dock.getByTestId("dock-close").click();
   await expect(dock).toBeHidden();
-  await expect(page.getByTestId("dock-toggle-right")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("dock-toggle-bottom")).toHaveAttribute("aria-pressed", "false");
 });
 
 test.describe("short touch viewport", () => {
@@ -134,14 +150,14 @@ test.describe("short touch viewport", () => {
   test("tapping either toolbar button opens a usable panel while a notice shares the composer", async ({
     page,
   }) => {
-    await openSessionWithNotes(page, "shortdockuser");
+    await openSessionWithNotes(page, "shortdockuser", { open: openTwice });
     const composer = page.locator('[data-slot="composer"] textarea').first();
     const draft = "Keep my notes while inspecting the workspace.";
     await composer.fill(draft);
-    const notice = page.getByRole("button", { name: "Open agent settings", exact: true });
+    const notice = page.getByRole("button", { name: "Change to 175k", exact: true });
     await expect(notice).toBeVisible();
     const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
-    await page.getByTestId("dock-toggle-right").tap();
+    await page.getByTestId("dock-toggle-bottom").tap();
     const choices = dock.getByTestId("dock-picker").getByRole("button");
     await expect(choices.first()).toBeInViewport({ ratio: 0.8 });
     await choices.last().scrollIntoViewIfNeeded();
@@ -161,6 +177,31 @@ test.describe("short touch viewport", () => {
     await expect(composer).toHaveValue(draft);
     await expect(notice).toBeVisible();
   });
+});
+
+test("an empty conversation keeps to its own room in a low window", async ({ page }) => {
+  await openSessionWithNotes(page, "phonelow");
+  const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
+  await page.getByTestId("dock-toggle-bottom").tap();
+  await expect(dock).toBeVisible();
+  const words = page.getByText("Create your first self-evolving Harness OS.", { exact: true });
+  await expect(words).toBeVisible();
+  for (const height of [667, 420, 360, 320]) {
+    await page.setViewportSize({ width: 375, height });
+    // The words may not reach out of the place they were given, over the box and the panel.
+    await expect
+      .poll(
+        () =>
+          words.evaluate((el) => {
+            const { bottom, height } = el.getBoundingClientRect();
+            const boxes = [...document.querySelectorAll('[data-slot="composer"]')];
+            const box = boxes.find((other) => other.checkVisibility());
+            return height === 0 ? 0 : bottom - box.getBoundingClientRect().top;
+          }),
+        `px it hangs out of its room, ${height} px high`,
+      )
+      .toBeLessThanOrEqual(0.5);
+  }
 });
 
 async function setKeyboardHeight(page, browserName, height) {
@@ -189,13 +230,18 @@ for (const browserName of ["webkit", "chromium"]) {
     browserName + ": Files opens with a whole tappable row while both composer notices are present",
     async ({ page }) => {
       await page.setViewportSize({ width: 320, height: 568 });
-      await openSessionWithNotes(page, "phonedirectory" + browserName, ["a.md", "b.md", "c.md"]);
+      await openSessionWithNotes(page, "phonedirectory" + browserName, {
+        paths: ["a.md", "b.md", "c.md"],
+        open: openTwice,
+      });
       await expect(page.getByText(/using its initial password/)).toBeVisible();
-      await expect(page.getByText(/compaction threshold/).first()).toBeVisible();
+      await expect(page.getByText(/Compaction starts earlier/).first()).toBeVisible();
 
-      await page.getByRole("button", { name: "Shortcuts", exact: true }).tap();
-      await page.getByTestId("dock-launcher-open-workspace").tap();
+      // The floating launcher needs 3rem over the notices, and they leave less where a font breaks
+      // them into one line more: the toolbar's button is always there.
+      await page.getByTestId("dock-toggle-bottom").tap();
       const dock = page.locator('[data-testid="dock"][data-position="bottom"][data-open="true"]');
+      await dock.getByTestId("dock-pick-workspace").tap();
       // Check before the tap: Playwright can otherwise scroll a clipped target into position.
       const first = dock.getByRole("treeitem", { name: /a\.md/ });
       await expect(first).toBeInViewport({ ratio: 1 });
@@ -224,13 +270,16 @@ for (const browserName of ["webkit", "chromium"]) {
       await field.fill("/agent");
       await field.press("Enter");
       const agentSearch = page.getByPlaceholder(/Search agents/);
-      await expect(agentSearch).toBeFocused();
+      await expect(
+        agentSearch,
+        "/agent typed before the agents are loaded opens their list and is not sent",
+      ).toBeFocused();
       await agentSearch.dispatchEvent("keydown", { key: "Escape", isComposing: true });
       await expect(agentSearch).toBeFocused();
       await agentSearch.press("Escape");
       await expect(field).toBeFocused();
       await field.fill("/");
-      await page.getByRole("button", { name: /^\/goal\b/ }).tap();
+      await page.getByRole("option", { name: /^\/goal/ }).tap();
       await expect(field).toHaveValue("");
       await field.fill("Keep editing");
       await field.tap();
@@ -260,7 +309,7 @@ for (const browserName of ["webkit", "chromium"]) {
         .poll(() =>
           field.evaluate((el) => {
             const field = el.getBoundingClientRect();
-            const composer = el.closest(".dock-composer-scroll").getBoundingClientRect();
+            const composer = el.closest('[data-slot="prompt-input-dock"]').getBoundingClientRect();
             // Chromium leaves the bottom padding and some line leading below the caret.
             const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
             return (
@@ -297,7 +346,8 @@ for (const browserName of ["webkit", "chromium"]) {
         let line = 17;
         if (position === "middle") {
           line = 9;
-          await field.press("Control+Home");
+          // The key for it differs between systems.
+          await field.evaluate((el) => el.setSelectionRange(0, 0));
           for (let i = 0; i < line; i++) await field.press("ArrowDown");
         } else {
           await field.press("Control+End");
@@ -338,3 +388,40 @@ for (const browserName of ["webkit", "chromium"]) {
     },
   );
 }
+
+test("an empty conversation's words stand whole over the message box, or not at all", async ({
+  browser,
+}) => {
+  const page = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 320, height: 568 },
+  });
+  await openSessionWithNotes(page, `emptywords${Date.now()}`);
+  const words = page.getByText("Create your first self-evolving Harness OS.");
+  await expect(words).toBeVisible();
+  await page.getByTestId("dock-toggle-bottom").tap();
+  await page.getByTestId("dock-pick-workspace").tap();
+  await expect(page.getByRole("treeitem").first()).toBeVisible();
+  const seen = new Set();
+  for (let height = 440; height <= 760; height += 20) {
+    await page.setViewportSize({ width: 320, height });
+    await expect
+      .poll(
+        () =>
+          words.evaluate((el) => {
+            const { left, right, top, bottom, height } = el.getBoundingClientRect();
+            if (height === 0) return "gone";
+            const met = [top + 1, bottom - 1].map((y) =>
+              document.elementFromPoint((left + right) / 2, y),
+            );
+            return met.every((other) => el.contains(other)) ? "whole" : "cut";
+          }),
+        { message: `at ${height} px`, timeout: 5000 },
+      )
+      .not.toBe("cut");
+    seen.add(await words.isVisible());
+  }
+  expect([...seen].sort(), "gone in the lowest, there in the highest").toEqual([false, true]);
+  await page.close();
+});

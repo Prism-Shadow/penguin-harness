@@ -1,0 +1,77 @@
+---
+title: Settings Hero
+description: The top of a settings page, its large icon beside the page title.
+descriptionZh: "设置页的顶部：页面标题旁放一个大图标。"
+base: base
+component: true
+---
+
+<ComponentPreview name="settings-hero-demo" />
+
+Give the hero a description when it carries state, such as what is muted or who is signed in, or when a page has to say what it does before you use it, such as a cleanup. The settings follow in [Inset Groups](/docs/components/inset-group).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { BellIcon } from "lucide-react"
+import {
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<SettingsHero>
+  <SettingsHeroMedia>
+    <BellIcon className="size-10" />
+  </SettingsHeroMedia>
+  <SettingsHeroTitle>Notifications</SettingsHeroTitle>
+  <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>
+</SettingsHero>
+```
+
+## Composition
+
+```text
+SettingsHero
+├── SettingsHeroMedia
+├── SettingsHeroTitle
+├── SettingsHeroDescription
+└── SettingsHeroActions
+```
+
+## Examples
+
+### Actions
+
+A page about one thing, such as an agent, offers what is done with it most.
+
+<ComponentPreview name="settings-hero-actions" />
+
+## API Reference
+
+### SettingsHero
+
+Takes the props of a `div`.
+
+### SettingsHeroMedia
+
+The icon beside the title, centred on the title's first line, so it stands at the same height on every page. Size it yourself: Settings draws it at 40px.
+
+### SettingsHeroTitle
+
+The page title, an `h1`.
+
+### SettingsHeroDescription
+
+A muted line under the title.
+
+### SettingsHeroActions
+
+Small buttons under the line, for a page about one thing (an agent, a project): what is done with it most, one of them primary. A settings category has none.

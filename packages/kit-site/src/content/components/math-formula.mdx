@@ -1,0 +1,73 @@
+---
+title: Math Formula
+description: Typesets a TeX formula with KaTeX, inline or on its own line.
+descriptionZh: "用 KaTeX 排版 TeX 公式，行内或独占一行。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="math-formula-demo"
+  previewClassName="h-auto"
+/>
+
+Built on [KaTeX](https://katex.org), which loads only when a page shows a formula; until then the TeX source shows. [Markdown](/docs/components/markdown) uses it for `$$` math.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { MathFormula } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
+```
+
+`\href`, `\url` and `\includegraphics` are disabled and sizes are capped, so a formula from a model can't add links or images or blow up the layout.
+
+## Examples
+
+### Inline
+
+By default the formula sits in the line at the text's size.
+
+<ComponentPreview
+  name="math-formula-inline"
+  previewClassName="h-auto"
+/>
+
+### Block
+
+`variant="block"` centers the formula on its own line. A wide formula scrolls sideways.
+
+<ComponentPreview
+  name="math-formula-block"
+  previewClassName="h-auto"
+/>
+
+### Invalid Source
+
+A formula that doesn't parse shows its source with a wavy underline. Hover it for the error.
+
+<ComponentPreview
+  name="math-formula-invalid"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- Screen readers read the formula as MathML.
+
+## API Reference
+
+### MathFormula
+
+| Prop        | Type                  | Default    | Description                                            |
+| ----------- | --------------------- | ---------- | ------------------------------------------------------ |
+| `children`  | `string`              | -          | The TeX source.                                        |
+| `variant`   | `"inline" \| "block"` | `"inline"` | In the line, or centered on its own line.              |
+| `className` | `string`              | -          | Additional classes.                                    |

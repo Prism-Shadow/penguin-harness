@@ -6,19 +6,14 @@
  * gone" but a server older than the terminal API (the desktop shell can attach to an already
  * running server rather than start its own).
  */
-import { ApiError } from "../api/client";
 import { apiErrorText } from "./api-error";
 import { S } from "./strings";
 import { HttpStatusError } from "./terminal-http";
 
 export function terminalFailureText(err: unknown): string {
   if (err instanceof HttpStatusError) {
-    if (err.code !== undefined) {
-      const words = apiErrorText(new ApiError(err.status, err.code, err.serverMessage ?? ""));
-      return words === "" ? S.common.unknownError : words;
-    }
-    if (err.status === 404) return S.terminal.noTerminalApi;
-    return err.serverMessage ?? S.common.unknownError;
+    if (err.code === undefined && err.status === 404) return S.terminal.noTerminalApi;
+    return apiErrorText(err);
   }
   return err instanceof Error && err.message !== "" ? err.message : S.common.unknownError;
 }

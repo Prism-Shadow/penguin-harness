@@ -1,0 +1,145 @@
+---
+title: Table
+description: Rows and columns of data, with an optional caption and footer.
+descriptionZh: "按行列展示数据，可加标题和表尾。"
+base: base
+component: true
+---
+
+{/* en: sha256:5efbde7887b7 */}
+
+
+<ComponentPreview
+  name="table-demo"
+  previewClassName="h-120"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Table>
+  <TableCaption>Recent chats</TableCaption>
+  <TableHeader>
+    <TableRow>
+      <TableHead>Session</TableHead>
+      <TableHead>Model</TableHead>
+      <TableHead>Status</TableHead>
+      <TableHead className="text-right">Cost</TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableCell className="font-medium">Migrate settings forms to Field</TableCell>
+      <TableCell>Claude Opus 5.5</TableCell>
+      <TableCell>Running</TableCell>
+      <TableCell className="text-right">$3.71</TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Table`：
+
+```text
+Table
+├── TableCaption
+├── TableHeader
+│   └── TableRow
+│       ├── TableHead
+│       ├── TableHead
+│       ├── TableHead
+│       └── TableHead
+├── TableBody
+│   ├── TableRow
+│   │   ├── TableCell
+│   │   ├── TableCell
+│   │   ├── TableCell
+│   │   └── TableCell
+│   └── TableRow
+│       ├── TableCell
+│       ├── TableCell
+│       ├── TableCell
+│       └── TableCell
+└── TableFooter
+```
+
+行的分隔线画在单元格里，所以悬停或选中的底色不会把线打断。给 `TableRow` 加 `border-*` class 不会改变分隔线。下一行属于这一行时（例如关于它的一条警告），给这一行设置 `joined`，两行之间就没有分隔线。
+
+`TableHead` 里的 `Button`（比如排序按钮）沿用表头的字号和字重。
+
+## 表尾 \{#footer\}
+
+用 `<TableFooter />` 组件给表格加表尾。
+
+<ComponentPreview name="table-footer" />
+
+## 长名称 \{#long-names\}
+
+单元格默认不换行，表格比容器宽时可以横向滚动。但在由用户填写的列（例如产品或标题）中，一个很长的词就会把金额挤出视野。给这些单元格加上 `wrap`：名称会换行，比列更宽的词会断开，旁边的数字始终可见。
+
+```tsx showLineNumbers fragment
+<TableRow>
+  <TableCell wrap>{product.name}</TableCell>
+  <TableCell className="text-right tabular-nums">{money(product.amount)}</TableCell>
+</TableRow>
+```
+
+## 操作 \{#actions\}
+
+把每行的操作放进最后一列的 `DropdownMenu`。
+
+<ComponentPreview name="table-actions" />
+
+## 可打开的行 \{#rows-that-open\}
+
+把这一行的名称放进 `TableRowButton`。它盖住整行，按哪里都能打开，焦点环也围着整行。
+
+链接用 `render={<a href="…" />}`。行内其他能按或能悬停的东西加上 `relative`，让它在按钮上面。
+
+放在 [InsetGroup](/docs/components/inset-group) 里时，首列和末列会保持分组的内边距。
+
+<ComponentPreview name="table-open" />
+
+## 分组 \{#parts\}
+
+要按类别把表格分成几组，给每组一个 `TableBody`，用 `TableGroupHead` 写组名。第一组的组名放在表头行，占第一列列名的位置，这样列名只出现一次。后面每组的第一行只放一个 `TableGroupHead`，`colSpan` 等于整张表的列数。
+
+表格就是页面的主体列表、外面没有卡片时，给 `Table` 设置 `size="lg"`：行更高，两端也给行的底色留出空间。
+
+<ComponentPreview name="table-groups" />
+
+## 数据表格 \{#data-table\}
+
+可以用 `<Table />` 组件搭建更复杂的数据表格。配合 [@tanstack/react-table](https://tanstack.com/table/latest)，就能做出带排序、筛选和分页的表格。
+
+更多内容见 [Data Table](/docs/components/data-table) 文档。
+
+### 拖动行 \{#row-dragging\}
+
+拖动一行时，在它将落到其旁边的 `TableRow` 上设置 `drop="before"` 或 `drop="after"`。提示线画在两行之间的分隔线上，各行不会移动。给正在拖动的那一行设置 `dragBy`，值是它跟随指针移动的像素距离，它会浮在其他行上方。
+
+### 选中的列 \{#chosen-column\}
+
+在某一列的 `TableHead` 和各个 `TableCell` 上设置 `data-state="selected"`，给选中的列加上底色。
+
+### 滚动区域名称 \{#scroll-labels\}
+
+表格溢出时，`Table` 会调用 `getScrollLabel(container)`。返回标题或列名，便于区分多张宽表格。当表格能完整显示时，区域名称和制表键停靠点会一起移除。

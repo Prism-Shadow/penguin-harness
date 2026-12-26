@@ -1,31 +1,33 @@
 /**
- * The desktop window's main column, measured where only a browser can: the framed app
+ * The desktop window's content pane, looked at where only a browser can: the framed app
  * (`app.html`) as the desktop shell's main window (`window=win32`, a stand-in for the shell's
- * window bridge), on the plugins page, whose scroller fills the main column, with the scrollbar
- * drawn (headless Chromium hides it unless told otherwise).
+ * window bridge), with scrollbars drawn (headless Chromium hides them unless told otherwise).
  *
- * - Given the desktop window, in each theme, the page's scrollbar lies whole inside what the main
- *   column shows: no corner the column draws cuts into it, top or bottom, so its ends and its
- *   thumb at either end can be seen and pressed. And the main column starts below the title
- *   band, ruled off from it by the line that rules it off from the navigation column.
- *
- * One page load per theme carries both, since each load compiles and boots the whole app.
+ * - Given the plugins page, whose scroller fills the pane, in each theme, at its top and at its
+ *   end, the scrollbar's thumb is painted whole: squaring the pane's corners adds no pixel to it.
+ * - Given a dock beside a conversation, whose panel ends in the pane's lower corner, the same.
+ * - Given such a panel in dark that scrolls sideways too, the sideways thumb is as thick as the
+ *   upright one, and the square where the two bars meet has the panel's own colour.
  */
 import { test, expect } from "@playwright/test";
 
 const THEMES = ["modern", "github", "geek", "doodle"];
+/** The content pane, beside the sidebar. */
+const PANE = '.pk-app-shell-body > [data-slot="sidebar-inset"]';
+/** A colour nothing on the page has, for the thumb alone. */
+const THUMB = "rgb(255, 0, 255)";
 
 test.use({
   viewport: { width: 1280, height: 800 },
   launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
 });
 
-/** Opens the plugins page in the desktop window, waiting until its list scrolls. */
-async function openWindow(page, theme) {
+/** Opens a route in the desktop window. */
+async function openWindow(page, theme, route, mode = "light") {
   const params = new URLSearchParams({
-    route: "/plugins",
+    route,
     theme,
-    mode: "light",
+    mode,
     accent: "neutral",
     size: "m",
     latin: "theme",
@@ -36,92 +38,128 @@ async function openWindow(page, theme) {
   await page.goto(`/app.html?${params}`);
   // The dev server compiles the whole app on the first visit, and may reload it once while it
   // optimizes the app's dependencies; the frame's state is all in its URL, so a reload is harmless.
-  await expect(page.locator('.ui-shell[data-window-band] > [data-slot="band"]')).toBeVisible({
-    timeout: 45_000,
-  });
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const main = document.querySelector('.ui-shell > [data-slot="main"]');
-        return [...main.querySelectorAll("*")].some(
-          (e) =>
-            e.scrollHeight > e.clientHeight + 4 &&
-            /(auto|scroll)/.test(getComputedStyle(e).overflowY),
-        );
-      }),
-    )
-    .toBe(true);
+  await expect(page.locator('[data-slot="window-nav"]')).toBeVisible({ timeout: 45_000 });
 }
 
-/**
- * The main column's box and its corner radii, and the strip the tallest scroller inside it gives
- * its vertical scrollbar, all in client px.
- */
-function geometry() {
-  const main = document.querySelector('.ui-shell > [data-slot="main"]');
-  const nav = document.querySelector('.ui-shell > [data-slot="nav"]');
-  const band = document.querySelector('.ui-shell > [data-slot="band"]');
-  const scrollers = [...main.querySelectorAll("*")].filter(
-    (e) =>
-      e.scrollHeight > e.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(e).overflowY),
-  );
-  scrollers.sort((a, b) => b.clientHeight - a.clientHeight);
-  const scroller = scrollers[0];
-  const box = scroller.getBoundingClientRect();
-  const css = getComputedStyle(scroller);
-  const width =
-    scroller.offsetWidth -
-    scroller.clientWidth -
-    parseFloat(css.borderLeftWidth) -
-    parseFloat(css.borderRightWidth);
-  const right = box.right - parseFloat(css.borderRightWidth);
-  const m = main.getBoundingClientRect();
-  const mcss = getComputedStyle(main);
-  const ncss = getComputedStyle(nav);
-  return {
-    main: { left: m.left, top: m.top, right: m.right, bottom: m.bottom },
-    radius: {
-      tl: parseFloat(mcss.borderTopLeftRadius),
-      tr: parseFloat(mcss.borderTopRightRadius),
-      br: parseFloat(mcss.borderBottomRightRadius),
-      bl: parseFloat(mcss.borderBottomLeftRadius),
+/** How many pixels of each row the thumb paints, from its first row to its last. */
+async function thumbRows(page) {
+  const png = await page.screenshot({ animations: "disabled", scale: "css" });
+  return page.evaluate(
+    async (data) => {
+      const image = await createImageBitmap(await (await fetch(data)).blob());
+      const { width, height } = image;
+      const canvas = new OffscreenCanvas(width, height).getContext("2d");
+      canvas.drawImage(image, 0, 0);
+      const pixels = canvas.getImageData(0, 0, width, height).data;
+      const rows = [];
+      for (let y = 0; y < height; y++) {
+        let painted = 0;
+        for (let x = 0; x < width; x++) {
+          const at = 4 * (y * width + x);
+          if (pixels[at] > 200 && pixels[at + 1] < 80 && pixels[at + 2] > 200) painted++;
+        }
+        if (painted > 0) rows.push(painted);
+      }
+      return rows;
     },
-    strip: { left: right - width, right, top: box.top, bottom: box.bottom, width },
-    bandBottom: band.getBoundingClientRect().bottom,
-    mainRule: { width: mcss.borderTopWidth, color: mcss.borderTopColor },
-    navRule: { width: ncss.borderRightWidth, color: ncss.borderRightColor },
-  };
+    "data:image/png;base64," + png.toString("base64"),
+  );
 }
 
-/** Whether a point lies inside a box with these corner radii (the shape `overflow: clip` keeps). */
-function inside({ main: b, radius: r }, x, y) {
-  if (x < b.left || x > b.right || y < b.top || y > b.bottom) return false;
-  const corners = [
-    [r.tl, b.left + r.tl, b.top + r.tl, x < b.left + r.tl && y < b.top + r.tl],
-    [r.tr, b.right - r.tr, b.top + r.tr, x > b.right - r.tr && y < b.top + r.tr],
-    [r.br, b.right - r.br, b.bottom - r.br, x > b.right - r.br && y > b.bottom - r.br],
-    [r.bl, b.left + r.bl, b.bottom - r.bl, x < b.left + r.bl && y > b.bottom - r.bl],
-  ];
-  return corners.every(([rad, cx, cy, within]) => !within || Math.hypot(x - cx, y - cy) <= rad);
+/** Checks the thumb of `scroller` at both ends of what it scrolls. */
+async function expectWholeThumb(page, scroller) {
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(4);
+  await page.evaluate(
+    (colour) => document.documentElement.style.setProperty("--ui-scrollbar-thumb", colour),
+    THUMB,
+  );
+  const pane = page.locator(PANE);
+  for (const end of [false, true]) {
+    await scroller.evaluate((el, down) => el.scrollTo(0, down ? el.scrollHeight : 0), end);
+    const rows = await thumbRows(page);
+    await pane.evaluate((el) => el.style.setProperty("border-radius", "0", "important"));
+    const uncut = await thumbRows(page);
+    await pane.evaluate((el) => el.style.removeProperty("border-radius"));
+    expect(uncut.length, "the thumb is drawn").toBeGreaterThan(20);
+    expect(rows, `at the ${end ? "end" : "top"}`).toEqual(uncut);
+  }
 }
 
 for (const theme of THEMES) {
-  test(`${theme}: the desktop window's main column cuts no corner off a page's scrollbar, and is ruled off from the band as from the sidebar`, async ({
+  test(`${theme}: the desktop window's pane cuts no corner off a page's scrollbar`, async ({
     page,
   }) => {
-    await openWindow(page, theme);
-    const g = await page.evaluate(geometry);
-    expect(g.strip.width, "the scrollbar is drawn").toBeGreaterThan(0);
-    const { left, right, top, bottom } = g.strip;
-    for (const [x, y] of [
-      [left, top],
-      [right, top],
-      [left, bottom],
-      [right, bottom],
-    ]) {
-      expect(inside(g, x, y), `scrollbar corner (${x}, ${y}) in ${JSON.stringify(g)}`).toBe(true);
-    }
-    expect(g.main.top).toBeGreaterThanOrEqual(g.bandBottom);
-    expect(g.mainRule).toEqual(g.navRule);
+    await openWindow(page, theme, "/plugins");
+    await expectWholeThumb(page, page.locator(`${PANE} .pk-page-frame`));
   });
 }
+
+/** Opens a conversation's Trace in the dock, in a low window; returns the panel's scroller. */
+async function openPanel(page, mode) {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await openWindow(page, "modern", "/chat/s-hooks-index", mode);
+  await page.getByTestId("dock-launcher-ball").click();
+  await page.getByTestId("dock-launcher-open-trace").click();
+  return page.locator('[data-dock-panel*="/trace/"] [data-scroll-box]');
+}
+
+test("the pane cuts no corner off the scrollbar of a dock's panel", async ({ page }) => {
+  await expectWholeThumb(page, await openPanel(page, "light"));
+});
+
+test("a dock's panel that scrolls both ways has two like bars and a clear corner", async ({
+  page,
+}) => {
+  const scroller = await openPanel(page, "dark");
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(4);
+  await scroller.evaluate((el, colour) => {
+    const wide = document.createElement("div");
+    wide.style.cssText = `width: ${2 * el.clientWidth}px; height: 1px`;
+    el.append(wide);
+    document.documentElement.style.setProperty("--ui-scrollbar-thumb", colour);
+  }, THUMB);
+  const box = await scroller.boundingBox();
+  const png = await page.screenshot({ animations: "disabled", scale: "css" });
+  const seen = await page.evaluate(
+    async ({ data, right, bottom, left, top }) => {
+      const image = await createImageBitmap(await (await fetch(data)).blob());
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      canvas.drawImage(image, 0, 0);
+      const pixel = (x, y) => [...canvas.getImageData(x, y, 1, 1).data.slice(0, 3)];
+      const isThumb = (x, y) => {
+        const [r, g, b] = pixel(x, y);
+        return r > 200 && g < 80 && b > 200;
+      };
+      /** The most of the thumb on one line across a bar. */
+      const thickness = (from, to, at) => {
+        let most = 0;
+        for (let along = from; along < to; along++) {
+          let painted = 0;
+          for (let across = 1; across <= 11; across++) if (isThumb(...at(along, across))) painted++;
+          most = Math.max(most, painted);
+        }
+        return most;
+      };
+      return {
+        upright: thickness(top, bottom - 12, (y, across) => [right - across, y]),
+        sideways: thickness(left, right - 12, (x, across) => [x, bottom - across]),
+        corner: pixel(right - 9, bottom - 9),
+        beside: pixel(right - 14, bottom - 14),
+      };
+    },
+    {
+      data: "data:image/png;base64," + png.toString("base64"),
+      left: Math.ceil(box.x),
+      top: Math.ceil(box.y),
+      right: Math.round(box.x + box.width),
+      bottom: Math.round(box.y + box.height),
+    },
+  );
+  expect(seen.upright, "the upright thumb is drawn").toBeGreaterThan(3);
+  expect(seen.sideways, "as thick as the upright one").toBe(seen.upright);
+  expect(seen.corner, "the square where they meet").toEqual(seen.beside);
+});

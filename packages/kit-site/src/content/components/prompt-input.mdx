@@ -1,0 +1,300 @@
+---
+title: Prompt Input
+description: A message field with attachments and a toolbar, whose send button turns into stop.
+descriptionZh: "给 Agent 发消息的输入框，带附件和工具栏；生成时发送按钮变为停止按钮。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="prompt-input-demo"
+  previewClassName="h-auto"
+/>
+
+`PromptInput` is a form built on [Input Group](/docs/components/input-group). It handles attached files (from the file dialog, paste or drop) and sending. The model, the context and the conversation state stay in your app.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  PromptInput,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PromptInput onSubmit={({ text, files }) => console.log(text, files)}>
+  <PromptInputTextarea placeholder="Ask the agent to change your code…" />
+  <PromptInputFooter>
+    <PromptInputTools />
+    <PromptInputSubmit status="streaming" onStop={() => console.log("stop")} />
+  </PromptInputFooter>
+</PromptInput>
+```
+
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared, or kept if the result is `false`. If you control the text with `value`, clear it yourself.
+
+## Composition
+
+```text
+PromptInput
+├── PromptInputHeader
+│   └── PromptInputAttachments
+│       └── PromptInputAttachment
+├── PromptInputBody
+│   └── PromptInputTextarea
+└── PromptInputFooter
+    ├── PromptInputTools
+    │   ├── PromptInputButton
+    │   ├── PromptInputActionMenu
+    │   │   ├── PromptInputActionMenuTrigger
+    │   │   └── PromptInputActionMenuContent
+    │   │       ├── PromptInputActionAddAttachments
+    │   │       └── PromptInputActionMenuItem
+    │   ├── PromptInputSelect
+    │   │   ├── PromptInputSelectTrigger
+    │   │   │   └── PromptInputSelectValue
+    │   │   └── PromptInputSelectContent
+    │   │       └── PromptInputSelectItem
+    │   ├── PromptInputMicrophoneMeter
+    │   └── ModelSelector
+    ├── Context
+    ├── PromptInputSpeechButton
+    └── PromptInputSubmit
+```
+
+For a conversation's composer, use the raised card with `inline`, and a row of details under it:
+
+```text
+PromptInputDock
+├── PromptInput variant="raised" inline
+│   ├── PromptInputHeader
+│   │   └── PromptInputAttachments
+│   ├── PromptInputTextarea
+│   ├── PromptInputFooter
+│   │   ├── PromptInputTools
+│   │   │   └── PromptInputActionMenu
+│   │   └── PromptInputSubmit
+│   └── PromptInputExpand
+└── PromptInputDetails
+    ├── Button
+    │   └── PromptInputDetailsHint (in its Tooltip)
+    ├── span (only read)
+    └── Context
+```
+
+## Coming From AI SDK Elements
+
+The parts keep AI SDK Elements' names and props. The differences:
+
+- `PromptInputSpeechButton` only shows the dictation `status`. Your app records and transcribes.
+- There is no `PromptInputProvider`, and no tabs, hover card or command parts: use [Tabs](/docs/components/tabs), [Hover Card](/docs/components/hover-card) and [Command](/docs/components/command).
+
+## Examples
+
+### Attachments
+
+Put `PromptInputAttachments` in `PromptInputHeader`. `accept` and `maxFiles` filter the files, and `onFilesRejected` gets the rest.
+
+<ComponentPreview
+  name="prompt-input-attachments"
+  previewClassName="h-auto"
+/>
+
+To draw a file your own way, pass a function: `<PromptInputAttachments>{(file) => …}</PromptInputAttachments>`. `usePromptInput()` gives your own parts the files, `addFiles`, `removeFile` and `openFileDialog`.
+
+### Status
+
+Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submitted` or `streaming`, with an `onStop`, it becomes a stop button.
+
+<ComponentPreview
+  name="prompt-input-status"
+  previewClassName="h-auto"
+/>
+
+### Select
+
+`PromptInputSelect` is a [Select](/docs/components/select) for the toolbar, such as for the agent's mode. This demo also sets `globalDrop`, so a file dropped anywhere on the page is attached.
+
+<ComponentPreview
+  name="prompt-input-select"
+  previewClassName="h-auto"
+/>
+
+### Conversation
+
+The composer for a conversation. With `inline`, the box follows its content:
+
+- One short line: the "+", the text, expand and send share one low bar.
+- A staged file, or text that no longer fits: the text takes the full width and the controls go to a row of their own.
+- More lines: the box grows with the text up to its cap, then scrolls.
+
+`PromptInputDetails` is the quiet row under the box: where the message goes and what answers it. Keep it to what the next message depends on, and write a state as a word, never as a colored dot. Resize the preview to see the words give way.
+
+<ComponentPreview
+  name="prompt-input-conversation"
+  previewClassName="h-auto"
+/>
+
+The box keeps its bottom edge. Its top edge and the text move by transforms, so a frame lays nothing out. With reduced motion it changes at once.
+
+### Expanded
+
+`PromptInputExpand` opens the box for long writing and folds it back. So does Escape, once any open menu is closed, and so does sending. The text, the caret and the undo history stay.
+
+Put the composer in a `PromptInputDock` at the foot of a page that scrolls, and set `data-prompt-input-room` on the column that holds both. The expanded box then fills that column. Elsewhere it grows to most of the window's height.
+
+In that column the end of the transcript goes with the box's top edge, in the same frames, however the box changes its height. A reader who scrolled up keeps their place. Mark a page that is no `MessageScroller`, such as the greeting of an empty chat, `data-prompt-input-page` so it goes along too.
+
+### Dictation
+
+`PromptInputSpeechButton` shows a microphone when `idle`, a check while `recording` (press it to finish), and a spinner while `waiting` for the microphone or the transcript. While recording, show `PromptInputMicrophoneMeter` in place of the tools.
+
+<ComponentPreview
+  name="prompt-input-dictation"
+  previewClassName="h-auto"
+/>
+
+### Built From Input Group
+
+A composer written with [Input Group](/docs/components/input-group), [Attachment](/docs/components/attachment) and [Dropdown Menu](/docs/components/dropdown-menu). Start here for a layout the parts above don't give you.
+
+<ComponentPreview
+  name="prompt-input-input-group"
+  previewClassName="h-auto"
+/>
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| `Enter` | Sends, unless the submit button is disabled or is the stop button. |
+| `Shift+Enter` | Adds a line. |
+| `Enter` during IME composition | Confirms the composition; never sends. |
+| `Escape` | Folds an expanded box. An open menu or list closes first. |
+
+A menu or list opened with the mouse, in the box or in its row, gives the keyboard back to the text when it closes. One opened with the keyboard gives it back to its button.
+
+## API Reference
+
+### PromptInput
+
+The form. Accepts every `<form>` prop except `onSubmit`, which takes the message instead.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `onSubmit` | `(message: { text: string; files: File[] }, event) => void \| boolean \| Promise<void \| boolean>` | - | Called on Enter or the submit button. Not called when there is no text and no file. Return or resolve `false` to keep the text and the files, such as when the message was not sent. |
+| `accept` | `string` | - | File types the dialog, paste and drop accept, as in `<input accept>`. |
+| `multiple` | `boolean` | `true` | Whether more than one file can be staged. |
+| `maxFiles` | `number` | - | The most files that can be staged. |
+| `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
+| `defaultHasText` | `boolean` | `false` | The composer mounts with text in it, such as a restored draft, so Send works from the first frame. |
+| `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
+| `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card for a conversation, with ghost toolbar controls. It has no shadow until you type, so give the page a ground a step darker. |
+| `inline` | `boolean` | `false` | Be one line while the text fits it and nothing is staged. For `variant="raised"`. |
+| `expanded` / `defaultExpanded` | `boolean` | `false` | Whether the box is open for long writing. |
+| `onExpandedChange` | `(expanded: boolean) => void` | - | Called when the button, Escape or sending changes it. |
+
+### PromptInputDock
+
+The foot of a page that scrolls, with the composer and whatever stands over it. The page's text is read right down to the box. Takes the props of a `div`.
+
+It keeps 12px under the box, and more on a phone with a home indicator.
+
+In a low pane, set `--prompt-input-details-display: none` on the room to drop the row under the box, and `--prompt-input-idle-display: none` to hide the whole dock until somebody types in it.
+
+### PromptInputCover
+
+Stands around the `PromptInput` and lays `cover` over it while there is one: a question to answer, or why nothing can be sent. What was typed stays. Takes the props of [Covered Pane](/docs/components/covered-pane).
+
+### PromptInputDetails
+
+The row under the box. Takes the props of a `div`.
+
+Every child is plain text with a mark: a `Button` or a link that can be pressed, a plain `span` that is only read, and the `Context` trigger. `ms-auto` on one starts the row's far end.
+
+As the row narrows it gives way in steps, one at a time. Mark the parts:
+
+| Attribute | On | Description |
+| --- | --- | --- |
+| `data-leave="n"` | a part's words | They leave at step `n`; the mark stays. A screen reader still reads them. |
+| `data-shorten="n"` | a child of the row | It may be cut with an ellipsis from step `n` on, down to about eight letters. |
+| `data-come="n"` | a mark | It shows from step `n` on, in the place of words that left. Render it `hidden`. |
+
+Give each child whose words can leave a tooltip with its whole name.
+
+### PromptInputDetailsHint
+
+The `TooltipContent` for a child of the row, under it. With no room there, as for a long path in a narrow window, it opens above the box, so the row and the text stay readable. Leave about 12px under the row for one line.
+
+### PromptInputExpand
+
+An `InputGroupButton` that expands the box and folds it back. It stands at the end of the line, or in the box's top corner. Its accessible name is "Expand message box" or "Shrink message box".
+
+### PromptInputTextarea
+
+An `InputGroupTextarea` named `message`. It grows to about six lines, then scrolls. Its accessible name is "Message"; pass `aria-label` to change it.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `hints` | `string[]` | - | The hint in its lengths, longest first. The longest that fits whole is shown, so none is cut in a word. Use it instead of `placeholder`. |
+| `sends` | `(event) => boolean` | - | Whether this Enter sends, where people choose the key (Settings, "Send with"). Any other Enter adds a line. Without it, Enter sends and Shift+Enter adds a line. |
+
+### PromptInputBody
+
+A wrapper for the text body, kept from AI SDK Elements. In a `raised` box it also keeps the text inside the box while the box grows.
+
+### PromptInputSubmit
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"ready" \| "submitted" \| "streaming" \| "error"` | `"ready"` | The conversation's status. |
+| `onStop` | `() => void` | - | With `status` `submitted` or `streaming`, the button stops instead of sending. |
+| `variant` / `size` | Button variant / InputGroupButton size | `"default"` / `"icon-sm"` | A labelled button takes `size="sm"`. |
+
+### PromptInputButton
+
+An `InputGroupButton`, `variant="ghost"`. Its size is `icon-sm` when its only child is an icon and `sm` otherwise.
+
+### PromptInputSpeechButton
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"idle" \| "recording" \| "waiting"` | `"idle"` | Where the dictation is. Only `idle` can be `disabled`. |
+| `variant` / `size` | Button variant / InputGroupButton size | `"ghost"` (`"secondary"` while recording) / `"icon-sm"` | A `variant` you pass is used while recording too. |
+
+### PromptInputSelect, PromptInputSelectTrigger, PromptInputSelectContent, PromptInputSelectItem, PromptInputSelectValue
+
+The [Select](/docs/components/select) parts, with a small trigger that matches the toolbar.
+
+### PromptInputMicrophoneMeter
+
+With reduced motion it says "Sound detected" or "Quiet" in place of bars.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `levels` | `number[]` | - | Recent input levels, 0–100, one bar each. |
+| `seconds` | `number` | - | The elapsed time, shown before the bars. |
+| `available` | `boolean` | `true` | `false` when no level can be read: it says "Recording" instead. |
+
+### PromptInputAttachments
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `children` | `(file: PromptInputFile) => ReactNode` | - | Renders one file. Defaults to `PromptInputAttachment`. |
+
+### PromptInputHeader, PromptInputFooter
+
+`InputGroupAddon`s aligned `block-start` and `block-end`.
+
+### PromptInputActionMenu, PromptInputActionMenuTrigger, PromptInputActionMenuContent, PromptInputActionMenuItem
+
+A [Dropdown Menu](/docs/components/dropdown-menu) on the toolbar, opened by a plus button. `PromptInputActionAddAttachments` is the item that opens the file dialog.

@@ -1,0 +1,131 @@
+---
+title: Inset Group
+description: A settings section, its heading over one rounded card of rows divided by inset hairlines.
+descriptionZh: "一个设置分区：标题下是一张圆角卡片，卡片里的行用内缩的细线隔开。"
+base: base
+component: true
+---
+
+<ComponentPreview name="inset-group-demo" />
+
+Each row is an [Item](/docs/components/item): an icon in a soft tile, the name with what the setting means under it, and its control at the end.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Switch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<InsetGroup>
+  <InsetGroupLabel>Chats</InsetGroupLabel>
+  <InsetGroupContent>
+    <Item>
+      <ItemMedia variant="icon">
+        <BotIcon />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle id="show-model">Show the model on replies</ItemTitle>
+        <ItemDescription>Each reply names the model that wrote it.</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        <Switch aria-labelledby="show-model" />
+      </ItemActions>
+    </Item>
+  </InsetGroupContent>
+</InsetGroup>
+```
+
+## Composition
+
+```text
+InsetGroup
+├── InsetGroupHeader
+│   ├── InsetGroupLabel
+│   ├── InsetGroupDescription
+│   └── InsetGroupAction
+├── InsetGroupContent
+│   ├── Item
+│   ├── Item
+│   └── InsetGroupFooter
+└── InsetGroupFootnote
+```
+
+## Examples
+
+### Scope
+
+`InsetGroupDescription` under the heading says who a section applies to, so the rows need not say it.
+
+<ComponentPreview name="inset-group-scope" />
+
+### Rows that open
+
+A row can open its details and have a control of its own: render its `ItemTitle` as a button or a link, and it covers the row.
+
+<ComponentPreview name="inset-group-links" />
+
+### Actions
+
+`InsetGroupHeader` puts a section's controls beside its heading: the words in a `div`, then an `InsetGroupAction`. Leave it out where the section has no controls.
+
+<ComponentPreview name="inset-group-actions" />
+
+### Save and Reset
+
+A group of typed fields saves together. `InsetGroupFooter` shows Reset and Save once a value changes, and is gone again when they match what is saved.
+
+<ComponentPreview name="inset-group-form" />
+
+## API Reference
+
+### InsetGroup
+
+Takes the props of a `div`.
+
+### InsetGroupHeader
+
+The heading with an `InsetGroupAction` at its end, which moves under the words where both don't fit on one line.
+
+### InsetGroupAction
+
+The section's controls: small buttons, a menu, a balance.
+
+### InsetGroupLabel
+
+The section's heading over the card, an `h2` (under the page's `h1`). For a section inside another one, set `render={<h3 />}`.
+
+### InsetGroupDescription
+
+One muted line under the heading.
+
+### InsetGroupContent
+
+The card. Its children are rows, with a hairline between each two. For rows that are things of one kind (plugins, keys) rather than settings, give it `role="list"` and an `aria-label`: each Item is a list item then, and a row that adds one goes in a `div` with `role="listitem"`.
+
+### InsetGroupFootnote
+
+A muted paragraph under the card, for a note on the card as a whole.
+
+### InsetGroupFooter
+
+| Prop   | Type      | Default |
+| ------ | --------- | ------- |
+| `open` | `boolean` | `true`  |
+
+While `open` is false the footer is hidden and inert.

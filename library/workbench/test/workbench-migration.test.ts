@@ -3,12 +3,20 @@
  * preserves originals and state, and keeps every recorded version as a converted copy.
  * Given an interrupted publication, retry resumes; a completed migration keeps later edits.
  * Given a conflicting destination or corrupt history, refusal leaves the originals intact.
+ * Given an Agent with nothing left to move, a reader passes while a write to its workbenches is
+ * still under way; given an old folder, it waits for that write and then moves the folder.
+ * Given two writes, they run in the order they were asked for, however long each one's look at
+ * the disk takes.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { convertWorkflows } from "@prismshadow/penguin-library-workbench/migrate";
+import {
+  convertWorkflows,
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 
 let dir: string;
@@ -127,5 +135,69 @@ describe("one-time Workbench migration", () => {
     await expect(convertWorkflows(dir)).rejects.toThrow("Invalid workbench history");
     expect(await fs.stat(old)).toBeTruthy();
     await expect(fs.stat(path.join(dir, "workbenches"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});
+
+describe("two writes to the Agent's workbenches, one asked for right after the other", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("run in that order when the first one's look at the disk comes back last", async () => {
+    const realpath = fs.realpath;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    vi.spyOn(fs, "realpath").mockImplementation((async (asked: string) => {
+      const nth = ++reads;
+      if (nth === 1) await held;
+      const found = await realpath(asked);
+      if (nth === 2) setTimeout(release, 50);
+      return found;
+    }) as typeof fs.realpath);
+    const order: string[] = [];
+    await Promise.all(
+      ["first", "second"].map((name) =>
+        serializeAgentWorkbenches(dir, async () => {
+          order.push(name);
+        }),
+      ),
+    );
+    expect(order).toEqual(["first", "second"]);
+  });
+});
+
+describe("a reader beside a write to the Agent's workbenches", () => {
+  const moved = path.join("agent_state", "workbenches");
+  let finish: () => void;
+  let write: Promise<unknown>;
+  beforeEach(() => {
+    write = serializeAgentWorkbenches(dir, () => new Promise<void>((done) => (finish = done)));
+  });
+  afterEach(async () => {
+    finish();
+    await write;
+  });
+
+  it("passes when nothing is left to move", async () => {
+    expect(await migrateWorkbenches(dir)).toEqual([]);
+    await fs.mkdir(path.join(dir, moved), { recursive: true });
+    await fs.symlink(moved, path.join(dir, "workbenches"), "junction");
+    expect(await migrateWorkbenches(dir)).toEqual([]);
+  });
+
+  it("waits with an old folder to move, and moves it after the write", async () => {
+    const old = path.join(dir, "workbenches", "desk");
+    await fs.mkdir(old, { recursive: true });
+    await fs.writeFile(path.join(old, "package.json"), '{"name":"desk"}');
+    const long = new Date(Date.now() - 600_000);
+    await fs.utimes(path.join(old, "package.json"), long, long);
+    let over = false;
+    const reader = migrateWorkbenches(dir).then(() => (over = true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(over).toBe(false);
+    finish();
+    await reader;
+    expect(await fs.readdir(path.join(dir, moved))).toEqual(["desk"]);
   });
 });

@@ -1,0 +1,26 @@
+---
+title: llms.txt
+titleZh: llms.txt
+description: Give an agent one URL instead of pasting the docs.
+order: 5
+---
+
+The files follow [llmstxt.org](https://llmstxt.org).
+
+| URL | Holds |
+|---|---|
+| [/llms.txt](/llms.txt) | The index: every page with its description, grouped like the sidebar |
+| [/llms-full.txt](/llms-full.txt) | Every page in one file |
+| `<route>.md` | One page, with each example's source, such as `/docs/components/button.md` |
+| [/charts.md](/charts.md), [/blocks.md](/blocks.md), [/design/color.md](/design/color.md) | Every chart and block with its source, and every color token |
+| [/skills.md](/skills.md) | The [agent skill](/docs/skills), with its reference files under `/skills/references/` |
+
+A page with a Chinese version also has `<route>.zh.md`. **Copy page**, next to each page's title, copies the same Markdown or opens it in ChatGPT or Claude.
+
+## Use it
+
+Point an agent at the index and let it fetch what it needs:
+
+```text
+Read {{origin}}/llms.txt. Before using a component, fetch its .md page and follow its usage exactly.
+```

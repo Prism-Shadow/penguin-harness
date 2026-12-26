@@ -1,0 +1,65 @@
+---
+title: Skeleton
+description: Shapes that hold the layout while content loads, so nothing jumps when it arrives.
+descriptionZh: "内容加载时先占住版面的形状，内容到达时页面不会跳动。"
+base: base
+component: true
+---
+
+{/* en: sha256:ee2d5b3bc7be */}
+
+
+<ComponentPreview name="skeleton-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Skeleton } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Skeleton className="h-5 w-24" />
+```
+
+## 头像 \{#avatar\}
+
+<ComponentPreview name="skeleton-avatar" />
+
+## 卡片 \{#card\}
+
+<ComponentPreview
+  name="skeleton-card"
+  previewClassName="h-80"
+/>
+
+## 文字 \{#text\}
+
+<ComponentPreview name="skeleton-text" />
+
+## 表单 \{#form\}
+
+<ComponentPreview name="skeleton-form" />
+
+## 表格 \{#table\}
+
+<ComponentPreview name="skeleton-table" />
+
+## 按内容决定大小 \{#sized-by-its-content\}
+
+把之后要出现的部分放进骨架屏，填上示例内容：无论宽度和字号如何，骨架屏都与它一样大，但不显示它。屏幕阅读器和 Tab 键会跳过这些内容。
+
+<ComponentPreview name="skeleton-content" />
+
+## 延迟显示 \{#delayed\}
+
+稍等片刻再淡入骨架屏，这样加载很快时什么都不显示，不会闪一下。用带有这些 class 的元素把它们包起来：
+
+```text
+animate-in fade-in [animation-delay:400ms] [animation-fill-mode:backwards]
+```
+
+<ComponentPreview name="skeleton-delay" />

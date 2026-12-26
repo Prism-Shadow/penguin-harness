@@ -1,33 +1,27 @@
 /**
- * The ticket board: five columns in lifecycle order (shaping in ticket-board.ts), each with
- * its colour bar and count, a card per ticket — title, priority, due date (danger once
- * passed), the blocked badge, a muted line naming its parent, and its owner — a search box
- * and a blocked-only switch, moving a card between columns by dragging it, which
- * confirms the move (a move into rejected asks for a one-line reason) before posting it, the
- * create form, and the tickets and files the server could not accept.
- * The whole card is one button — the board's one exception to the company pages' rule against
- * whole-area click targets, and it holds no control of its own. A click anywhere on it (Enter
- * and Space too) opens the detail dialog in place (the shell's one host renders it, so the
- * board stays where it is). Dragging it moves it: a mouse or pen press that travels a few pixels
- * lifts the card, which follows the pointer and, released over another column, asks to move
- * there. A finger has to hold the card still for a moment before it lifts, so a finger that moves
- * scrolls the page as usual (ticket-press.ts, ticket-drag.ts). The dialog's move control is the
- * way to move a ticket without dragging. The create form's Create is live once a title is typed
- * and the slug, if any, keeps its rule; closing it with anything typed asks first.
- * The priority rides on the title's line, one size under it. What a card deliberately does
- * not carry is the session count, the cost and any live session status — those are the
- * dialog's, and a ticket is not the place to watch a session run.
- * The board is always on screen: a skeleton of it until the first fetch, the empty columns
- * as drop zones — with a one-line note above them while the organization has no tickets at
- * all, dismissible and repeated in the page's "?" — the board plus an error strip when a
- * refetch fails.
- * `?column=` / `?blocked=1` deep links arrive from the overview, and `?ticket=` is this
- * page's own: it opens the dialog on arrival and follows it while it is open, so a ticket
- * being read can be linked to and survives a reload. No other page writes it — the dialog is
- * shell state, not a route.
+ * The ticket board (`/org/:projectId/:orgId/tickets`): the kit's Board, one column for each stage.
+ *
+ * - A card is one button that opens the ticket's sheet, which the shell's one host renders. It says
+ *   its title, what holds it up, the ticket it hangs from, whose it is and by when. What needs a hand
+ *   stands first in its column.
+ * - The row above picks out the blocked, the overdue and those that wait for the reader. All four
+ *   are always there, also while the tickets load; one that holds nothing can't be chosen.
+ * - A card moves by dragging (the kit's useDrag), from its right-click menu, or by the column in the
+ *   sheet's head. The move is drawn at once and can be undone (ticket-move.ts); only a refusal asks
+ *   for its reason first.
+ * - An organization with no tickets has one sentence and the button, and no columns.
+ *
+ * `?blocked=1` (the overview's link) and `?show=` name the choice. `?ticket=` is this page's own: it
+ * opens the sheet on arrival and follows it while it is open, so a ticket being read can be linked
+ * to and survives a reload.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  DialogPresence,
+  type DialogPresenceProps,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
+
 import { useLocation, useSearchParams } from "react-router";
 import type {
   OrgChartResponse,
@@ -37,86 +31,109 @@ import type {
   OrgTicketsResponse,
 } from "@prismshadow/penguin-library-organization/types";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Board,
+  BoardCard,
+  BoardCardAsk,
+  BoardCardDescription,
+  BoardCardFact,
+  BoardCardFooter,
+  BoardCardMeta,
+  BoardCardNotice,
+  BoardCardTitle,
+  BoardColumn,
+  BoardColumnContent,
+  BoardColumnCount,
+  BoardColumnHeader,
+  BoardColumnTitle,
   Button,
-  Count,
-  DateField,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Input,
-  Modal,
-  Notice,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  FieldGroup,
+  PageFrameBleed,
   SearchInput,
   Segmented,
-  Select,
+  SegmentedItem,
   Skeleton,
-  Switch,
-  Textarea,
+  Spinner,
+  cn,
+  toast,
+  useDrag,
+  type DragOver,
   discardUnsaved,
-  toastSuccess,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, OctagonPauseIcon, PlusIcon } from "lucide-react";
 import {
   api,
   S,
   orgKey,
-  apiErrorText,
   useDocumentTitle,
-  toneDot,
-  toneInk,
   useAuth,
   toastApiError,
-  failureNode,
+  ReadFailed,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
+import {
+  DetailsFold,
+  sayNotCreated,
+  useCreateRun,
+} from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
-import {
-  BlockedBadge,
-  INVALID_ICON,
-  PrincipalChip,
-  PriorityBadge,
-  TitleButton,
-  principalLabel,
-  titledHint,
-} from "./shared";
+import { PrincipalChip, TitleButton, principalLabel } from "./shared";
 import {
   TICKET_COLUMNS,
+  TICKET_SHOWS,
   allTickets,
   boardColumns,
   canMove,
+  daysLate,
+  firstOf,
   invalidTickets,
   isBlocked,
-  isOverdue,
+  isOpen,
   isTicketSlug,
   isTicketStatus,
   moveNeedsReason,
+  shortDay,
+  showCounts,
+  showOf,
+  waitsForMe,
+  type TicketShow,
 } from "./ticket-board";
-import { MoveTicketConfirm } from "./ticket-dialog";
-import { dismissHint, hintKey, isHintDismissed } from "./page-hints";
+import {
+  DueField,
+  RejectTicketDialog,
+  NotifyField,
+  PriorityField,
+  TicketSelectField,
+  TicketTextField,
+  useProjectMemberIds,
+} from "./ticket-dialog";
 import { agentPrincipal, splitPrincipalList } from "./principals";
 import { dayKey } from "./calendar-geom";
-import { TICKET_COLUMN_ATTR, useTicketBoardDrag } from "./ticket-drag";
-
-const PRIORITIES: readonly OrgTicketPriority[] = ["P0", "P1", "P2"];
-
-/**
- * The colour bar atop each column. Proposed is neutral, in-progress takes the accent (it is
- * the column being worked, not a judgement), review waits on a person (attention), done is
- * finished well (success), rejected is danger.
- */
-const COLUMN_BAR: Record<OrgTicketStatus, string> = {
-  proposed: "bg-gray-300 dark:bg-gray-600",
-  in_progress: "bg-accent",
-  review: toneDot.attention,
-  done: toneDot.success,
-  rejected: toneDot.danger,
-};
-
-const columnClass =
-  "flex min-h-[26rem] flex-col rounded-md border border-gray-200 bg-gray-50/60 transition-colors duration-150 dark:border-gray-800 dark:bg-gray-900/40";
+import { drawnMoves, moveTicket, withMoved } from "./ticket-move";
 
 export function TicketsPage() {
   const { projectId, orgId, org } = useOrg();
@@ -127,40 +144,30 @@ export function TicketsPage() {
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.tickets}` : S.nav.org.tickets);
   const [board, setBoard] = useState<OrgTicketsResponse | null>(null);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
-  const [blockedOnly, setBlockedOnly] = useState(params.get("blocked") === "1");
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
+  const [show, setShow] = useState<TicketShow>(() => showOf(params));
   const [query, setQuery] = useState("");
   const [move, setMove] = useState<{ ticket: OrgTicketItem; to: OrgTicketStatus } | null>(null);
+  const [menuOf, setMenuOf] = useState<OrgTicketItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const highlightColumn = params.get("column");
-  // The empty-board note goes away for good once read; the page's "?" carries the same
-  // sentence. The key holds the organization, so switching to another one — which does not
-  // unmount this page — re-reads the dismissal instead of carrying the last answer over.
-  const emptyHintKey = hintKey(user?.userId ?? null, projectId, orgId, "tickets");
-  const [hintDismissed, setHintDismissed] = useState(() => isHintDismissed(emptyHintKey));
-  useEffect(() => {
-    setHintDismissed(isHintDismissed(emptyHintKey));
-  }, [emptyHintKey]);
+  const me = user ? `user:${user.userId}` : null;
 
+  const [moves] = useState(drawnMoves);
   const load = useCallback(async () => {
-    try {
-      const [b, c] = await Promise.all([
-        api.listOrgTickets(projectId, orgId),
-        api.getOrgChart(projectId, orgId),
-      ]);
-      setBoard(b);
-      setChart(c);
-      setError(null);
-    } catch (e) {
-      setError(
-        failureNode(e, {
-          text: S.company.tickets.loadFailed(apiErrorText(e)),
-          what: "an organization's tickets could not be loaded",
-        }),
-      );
+    const arrived = moves.read();
+    // Each half stands without the other: the board with ids for names, the names for a new ticket.
+    const [b, c] = await Promise.allSettled([
+      api.listOrgTickets(projectId, orgId),
+      api.getOrgChart(projectId, orgId),
+    ]);
+    if (b.status === "fulfilled") {
+      const next = arrived(b.value);
+      if (next !== null) setBoard(next);
     }
-  }, [projectId, orgId]);
+    if (c.status === "fulfilled") setChart(c.value);
+    const refused = [b, c].find((half) => half.status === "rejected");
+    setFailed(refused === undefined ? null : { cause: refused.reason });
+  }, [projectId, orgId, moves]);
   const { tickets: ticketsVersion, runs } = company.versions;
   useEffect(() => {
     void load();
@@ -181,13 +188,16 @@ export function TicketsPage() {
     }
     setParams(next, { replace: true });
   };
+  // The closed columns the reader asked to see whole.
+  const [whole, setWhole] = useState<readonly OrgTicketStatus[]>([]);
+  const choose = (next: TicketShow) => {
+    setShow(next);
+    setQueryParams({
+      blocked: next === "blocked" ? "1" : null,
+      show: next === "overdue" || next === "mine" ? next : null,
+    });
+  };
   const openTicket = (ticketId: string) => company.openTicket(projectId, orgId, ticketId);
-  const drag = useTicketBoardDrag({
-    onOpen: (ticket) => openTicket(ticket.ticketId),
-    onDrop: (ticket, to) => setMove({ ticket, to }),
-  });
-  const { lifted, dropOver } = drag;
-
   // `?ticket=` and the open dialog, kept in step in both directions: the query opens the
   // dialog on arrival (a deep link, a reload), and the dialog writes itself back into the
   // query as it moves and clears it when it closes. One effect rather than two, and one ref
@@ -244,306 +254,404 @@ export function TicketsPage() {
     currentOrg,
   ]);
 
-  const confirmMove = async (reason: string) => {
-    if (move === null) return;
-    setBusy(true);
+  /** Puts the card into its new column at once; a write that fails puts it back and says why. */
+  const moveNow = async (ticket: OrgTicketItem, to: OrgTicketStatus, reason?: string) => {
+    let written = () => {};
     try {
-      await api.moveOrgTicket(projectId, orgId, move.ticket.ticketId, {
-        status: move.to,
-        ...(moveNeedsReason(move.to) ? { reason: reason.trim() } : {}),
+      await moveTicket({
+        projectId,
+        orgId,
+        ticket,
+        to,
+        ...(reason !== undefined ? { reason } : {}),
+        nameOf: (id) => names.get(id) ?? id,
+        draw: (status) => {
+          const at = new Date().toISOString();
+          written = moves.draw(ticket.ticketId, status, at);
+          setBoard((was) => (was === null ? was : withMoved(was, ticket.ticketId, status, at)));
+        },
+        // One signal for a ticket written here: this board, the open dialog and the
+        // organization summaries all refetch off it.
+        changed: () => {
+          written();
+          company.ticketsChanged();
+        },
       });
-      toastSuccess(S.company.tickets.moved);
-      setMove(null);
-      // One signal for a ticket written here: this board, the open dialog and the
-      // organization summaries all refetch off it.
-      company.ticketsChanged();
     } catch (e) {
+      written();
       toastApiError(e);
-    } finally {
-      setBusy(false);
+      void load();
     }
   };
+  /** The ticket a card on the page stands for. */
+  const ticketOf = (card: Element | null | undefined): OrgTicketItem | undefined => {
+    const id = card?.getAttribute("data-ticket-card");
+    return board === null ? undefined : allTickets(board).find((t) => t.ticketId === id);
+  };
+  /** A refusal asks for its reason first; every other move happens and can be undone. */
+  const askMove = (ticket: OrgTicketItem, to: OrgTicketStatus) =>
+    moveNeedsReason(to) ? setMove({ ticket, to }) : void moveNow(ticket, to);
+  const [lifted, setLifted] = useState<OrgTicketItem | null>(null);
+  const [dropOver, setDropOver] = useState<OrgTicketStatus | null>(null);
+  /** The column under the pointer, when the ticket may go there. */
+  const columnFor = ({ item, target }: DragOver<OrgTicketItem>): OrgTicketStatus | null => {
+    const status = target?.closest("[data-ticket-column]")?.getAttribute("data-ticket-column");
+    return isTicketStatus(status) && canMove(item.status, status) ? status : null;
+  };
+  const drag = useDrag<OrgTicketItem>({
+    touch: true,
+    sourceAt: (target) => {
+      const element = target.closest<HTMLElement>("[data-ticket-card]");
+      const item = ticketOf(element);
+      return element === null || item === undefined ? null : { element, item };
+    },
+    onStart: ({ item }) => setLifted(item),
+    onMove: (over) => setDropOver(columnFor(over)),
+    onDrop: (over) => {
+      const to = columnFor(over);
+      if (to === null) return;
+      askMove(over.item, to);
+      return () =>
+        document.querySelector<HTMLElement>(
+          `[data-ticket-card="${CSS.escape(over.item.ticketId)}"]`,
+        );
+    },
+    onEnd: () => {
+      setLifted(null);
+      setDropOver(null);
+    },
+  });
 
-  /** A card's face: the title with its priority first, then what decides its urgency, then where it hangs and who holds it. */
-  const cardBody = (t: OrgTicketItem) => {
-    const overdue = isOverdue(t.due, todayKey) && t.status !== "done" && t.status !== "rejected";
+  /** A ticket's face: its title, what holds it up, where it hangs, then whose it is and by when. */
+  const ticketFace = (t: OrgTicketItem) => {
+    const open = isOpen(t.status);
+    const late = open && t.due !== undefined ? daysLate(t.due, todayKey) : 0;
+    const asksMe = waitsForMe(t, me);
     return (
       <>
-        <span className="flex items-start gap-1.5">
-          <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-snug text-gray-900 dark:text-gray-100">
-            {t.title}
-          </span>
-          {/* The priority reads with the title and shares its line, a size under it; the line
-              below carries what is time-bound — the due date and the blocked mark. */}
-          <span className="mt-px shrink-0">
-            <PriorityBadge priority={t.priority} />
-          </span>
-          {t.invalid !== undefined && (
-            <span className={`mt-0.5 shrink-0 ${toneInk.danger}`} data-tooltip={t.invalid}>
-              <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-              <span className="sr-only">{S.company.tickets.invalid}</span>
+        <BoardCardTitle className="line-clamp-3">{t.title}</BoardCardTitle>
+        {open && isBlocked(t) && (
+          <BoardCardNotice>
+            <OctagonPauseIcon aria-hidden />
+            <span className="line-clamp-3">
+              <span className="sr-only">{`${S.company.tickets.blocked}: `}</span>
+              {t.blocked}
+              {t.blockedBy !== undefined && t.blockedBy !== me && (
+                <span className="ms-1.5 text-muted-foreground">
+                  {S.company.tickets.waitsOn(
+                    titles.get(t.blockedBy) ?? principalLabel(t.blockedBy, names),
+                  )}
+                </span>
+              )}
             </span>
-          )}
-        </span>
-        {/* The time-bound line, drawn only when there is something on it: the priority has
-            moved up to the title and an empty row would leave a gap under it. */}
-        {(t.due !== undefined || isBlocked(t)) && (
-          <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            {t.due !== undefined && (
-              <span
-                className={`inline-flex items-center gap-1 font-mono tabular-nums ${overdue ? toneInk.danger : ""}`}
-                data-tooltip={
-                  overdue ? `${S.company.tickets.overdue} · ${t.due}` : S.company.tickets.due
-                }
-                data-tooltip-extra={overdue}
-              >
-                <GlyphIcon d={ICONS.clockCompact} size={ICON_SIZE.inlineGlyph} />
-                {t.due}
-                {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
-              </span>
-            )}
-            {isBlocked(t) && (
-              <span className="ml-auto">
-                <BlockedBadge
-                  reason={t.blocked ?? ""}
-                  {...(t.blockedBy !== undefined ? { by: t.blockedBy } : {})}
-                />
-              </span>
-            )}
-          </span>
+          </BoardCardNotice>
+        )}
+        {t.invalid !== undefined && (
+          <BoardCardNotice>
+            <CircleAlertIcon aria-hidden />
+            <span>{S.company.tickets.invalid}</span>
+          </BoardCardNotice>
         )}
         {t.parent !== undefined && (
-          <span
-            className="mt-2 block truncate text-xs text-gray-400 dark:text-gray-500"
-            data-tooltip={titledHint(titles.get(t.parent), t.parent)}
-            data-tooltip-content="text"
-          >
+          <BoardCardDescription className="truncate">
             {S.company.tickets.parentLine(titles.get(t.parent) ?? t.parent)}
-          </span>
+          </BoardCardDescription>
         )}
-        <span className="mt-2 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-          <span
-            className="flex min-w-0 text-gray-700 dark:text-gray-200"
-            data-tooltip={`${S.company.tickets.owner} ${principalLabel(t.owner, names)}`}
-          >
-            <PrincipalChip principal={t.owner} names={names} size={ICON_SIZE.rowLead} />
-          </span>
-        </span>
+        <BoardCardFooter>
+          {asksMe ? (
+            <BoardCardAsk>{S.company.tickets.waitsForYou}</BoardCardAsk>
+          ) : (
+            <PrincipalChip principal={t.owner} names={names} size={16} />
+          )}
+          <BoardCardMeta>
+            {t.due !== undefined &&
+              (late > 0 ? (
+                <BoardCardFact urgent>{S.company.tickets.daysLate(late)}</BoardCardFact>
+              ) : (
+                <BoardCardFact>{shortDay(t.due, todayKey)}</BoardCardFact>
+              ))}
+            <BoardCardFact urgent={open && t.priority === "P0"}>{t.priority}</BoardCardFact>
+          </BoardCardMeta>
+        </BoardCardFooter>
       </>
     );
   };
 
-  /** The card's frame: a hairline box, danger-edged when the server flagged the ticket. */
-  const cardFrame = (t: OrgTicketItem) =>
-    `block w-full rounded-md border bg-white p-3 text-left text-xs dark:bg-gray-900 ${
-      t.invalid !== undefined
-        ? "border-red-300 dark:border-red-800"
-        : "border-gray-200 dark:border-gray-800"
-    }`;
-
-  /**
-   * A card: one button over the whole face. Unselectable and without the platform's long-press
-   * callout, so dragging it never selects its words and holding it on a touch screen never raises
-   * a menu; dimmed in place while its ghost is being carried.
-   */
-  const card = (t: OrgTicketItem) => (
-    <button
+  /** A ticket: the button that opens it and that a drag lifts; its place is dim meanwhile. */
+  const ticketCard = (t: OrgTicketItem) => (
+    <BoardCard
       key={t.ticketId}
-      type="button"
       data-ticket-card={t.ticketId}
-      data-tooltip={`${t.title} · ${t.ticketId} · ${S.company.tickets.dragHint}`}
-      {...drag.cardProps(t)}
-      className={`${cardFrame(t)} select-none transition-[border-color,opacity] duration-150 [-webkit-touch-callout:none] hover:border-gray-300 dark:hover:border-gray-600 ${
-        lifted?.ticket.ticketId === t.ticketId ? "opacity-40" : ""
-      }`}
+      onClick={() => openTicket(t.ticketId)}
     >
-      {cardBody(t)}
-    </button>
+      {ticketFace(t)}
+    </BoardCard>
   );
 
-  const columns = board === null ? null : boardColumns(board, { blockedOnly, query, names });
-  const narrowed = blockedOnly || query.trim() !== "";
+  const columns = board === null ? null : boardColumns(board, { show, me, todayKey, query, names });
+  const narrowed = show !== "all" || query.trim() !== "";
+  const totals = board === null ? null : showCounts(board, { me, todayKey });
+  // Nobody has filed anything yet: one sentence and the button, instead of five titles over nothing.
+  // The organization's summary knows it before the tickets are here, so that no columns are drawn
+  // first and taken away again; until one of the two is here, neither is drawn.
+  const none = totals !== null ? totals.all === 0 : org?.ticketCount === 0;
+  const known = board !== null || org !== null || failed !== null;
+  const noneMatch =
+    !none &&
+    narrowed &&
+    columns !== null &&
+    lifted === null &&
+    columns.every((c) => c.tickets.length === 0);
   const invalids = board === null ? [] : invalidTickets(board);
+  // Another choice of what to show swaps every column's cards (or the one Empty) at once: the box
+  // under the choices stays and fades the new board in, as it does when the skeleton gives way. The
+  // search filters as it is typed, so it is not a swap and does not fade.
+  const boardBox = useRef<HTMLDivElement>(null);
+  useSwapFade(boardBox, none ? "none" : `${show}:${board === null ? "loading" : "ready"}`);
 
   return (
     <OrgPage
       title={S.nav.org.tickets}
-      info={S.company.tickets.info}
       wide
+      fill
       actions={
-        <>
-          <SearchInput
-            size="sm"
-            className="w-44"
-            aria-label={S.company.tickets.searchPlaceholder}
-            placeholder={S.company.tickets.searchPlaceholder}
-            value={query}
-            onChange={setQuery}
-          />
-          <label className="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-            {S.company.tickets.blockedOnly}
-            <Switch
-              checked={blockedOnly}
-              onChange={(v) => {
-                setBlockedOnly(v);
-                setQueryParams({ blocked: v ? "1" : null });
-              }}
+        none || !known ? undefined : (
+          <>
+            <SearchInput
+              size="sm"
+              aria-label={S.company.tickets.searchPlaceholder}
+              placeholder={S.company.tickets.searchPlaceholder}
+              value={query}
+              onValueChange={setQuery}
             />
-          </label>
-          <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
-            {S.company.tickets.create}
-          </Button>
-        </>
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <PlusIcon />
+              {S.company.tickets.create}
+            </Button>
+          </>
+        )
       }
     >
-      {error !== null && (
-        <Notice
-          tone="danger"
-          role="alert"
-          className="mb-3"
-          retry={{ label: S.common.retry, onClick: () => void load() }}
-        >
-          {error}
-        </Notice>
-      )}
-
-      {board !== null &&
-        allTickets(board).length === 0 &&
-        board.invalidFiles.length === 0 &&
-        !hintDismissed && (
-          <Notice
-            tone="neutral"
-            className="mb-3"
-            dismiss={{
-              ariaLabel: S.company.tickets.dismissHint,
-              onClick: () => {
-                dismissHint(emptyHintKey);
-                setHintDismissed(true);
-              },
-            }}
-          >
-            {S.company.tickets.emptyHint}
-          </Notice>
+      <div className="flex h-full flex-col gap-4">
+        {failed !== null && (
+          <ReadFailed
+            title={
+              board === null
+                ? S.readFailed.orgBoard
+                : chart === null
+                  ? S.readFailed.orgEmployees
+                  : S.readFailed.stale
+            }
+            cause={failed.cause}
+            context={{ what: "an organization's tickets could not be loaded" }}
+            onRetry={load}
+          />
         )}
 
-      <div ref={drag.boardRef} className="overflow-x-auto pb-2">
-        <div className="grid min-w-[50rem] grid-cols-5 gap-3">
-          {columns === null
-            ? TICKET_COLUMNS.map((status) => <ColumnSkeleton key={status} status={status} />)
-            : columns.map((col) => (
-                <div
-                  key={col.status}
-                  role="group"
-                  aria-label={`${S.company.tickets.columns[col.status] ?? col.status} · ${col.tickets.length}`}
-                  {...{ [TICKET_COLUMN_ATTR]: col.status }}
-                  className={`${columnClass} ${
-                    dropOver === col.status
-                      ? "border-accent ring-1 ring-accent"
-                      : highlightColumn === col.status && isTicketStatus(highlightColumn)
-                        ? "border-gray-400 dark:border-gray-600"
-                        : ""
-                  }`}
+        {/* In place before the tickets are, each number's room kept, and the summary's count for all of
+            them: nothing here or under it moves when they come.
+            A choice that holds nothing says no number and can't be chosen. */}
+        {known && !none && (
+          <Segmented
+            size="sm"
+            aria-label={S.company.tickets.show}
+            value={show}
+            onValueChange={(next) => choose(next as TicketShow)}
+            className="shrink-0 self-start"
+          >
+            {TICKET_SHOWS.map((s) => (
+              <SegmentedItem key={s} value={s} disabled={totals?.[s] === 0 && s !== show}>
+                {S.company.tickets.shows[s]}
+                <span className="min-w-4 text-start text-muted-foreground tabular-nums">
+                  {(totals?.[s] ?? (s === "all" ? org?.ticketCount : undefined)) || ""}
+                </span>
+              </SegmentedItem>
+            ))}
+          </Segmented>
+        )}
+
+        <div ref={boardBox} className="flex min-h-0 flex-1 flex-col gap-4">
+          {none && (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{S.company.tickets.empty}</EmptyTitle>
+                <EmptyDescription>{S.company.tickets.emptyHint}</EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  <PlusIcon />
+                  {S.company.tickets.create}
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )}
+
+          {noneMatch && (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>
+                  {query.trim() !== ""
+                    ? S.company.tickets.noMatchFor(query.trim())
+                    : S.company.tickets.noneShown[show]}
+                </EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setQuery("");
+                    if (show !== "all") choose("all");
+                  }}
                 >
-                  <div className={`h-1 rounded-t-md ${COLUMN_BAR[col.status]}`} />
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-                    <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
-                      {S.company.tickets.columns[col.status] ?? col.status}
-                    </span>
-                    <Count n={col.tickets.length} />
-                  </div>
-                  <div className="flex flex-1 flex-col gap-2 px-2 pb-2">
-                    {col.tickets.map(card)}
-                    {col.tickets.length === 0 && (
-                      <div
-                        className={`flex min-h-20 flex-1 items-center justify-center rounded-md border border-dashed px-2 text-center text-xs ${
-                          dropOver === col.status
-                            ? "border-accent text-gray-600 dark:text-gray-300"
-                            : "border-gray-300 text-gray-400 dark:border-gray-700 dark:text-gray-500"
-                        }`}
-                      >
-                        {lifted !== null && canMove(lifted.ticket.status, col.status)
-                          ? S.company.tickets.dropHere
-                          : narrowed
-                            ? S.company.tickets.searchNoMatch
-                            : S.company.tickets.columnEmpty}
-                      </div>
+                  {query.trim() !== "" ? S.company.tickets.clearSearch : S.company.tickets.showAll}
+                </Button>
+              </EmptyContent>
+            </Empty>
+          )}
+
+          {/* The board scrolls sideways out to the page's edges, and each column by itself. */}
+          <PageFrameBleed
+            ref={drag.areaRef}
+            {...drag.props}
+            aria-label={S.company.tickets.boardLabel}
+            className={cn("min-h-0 flex-1", (noneMatch || none || !known) && "hidden")}
+          >
+            <ContextMenu>
+              <ContextMenuTrigger
+                render={<Board />}
+                // One menu for the board, about the card it was asked on; none off a card. A finger's
+                // long press lifts the card, so the menu does not listen for it.
+                onContextMenuCapture={(e) => {
+                  const at = ticketOf((e.target as Element).closest("[data-ticket-card]"));
+                  if (at === undefined || lifted !== null) e.stopPropagation();
+                  else setMenuOf(at);
+                }}
+                onTouchStartCapture={(e) => e.stopPropagation()}
+              >
+                {TICKET_COLUMNS.map((status) => {
+                  const column = columns?.find((c) => c.status === status);
+                  const tickets = column?.tickets;
+                  const shown =
+                    column === undefined
+                      ? []
+                      : narrowed || whole.includes(status)
+                        ? column.tickets
+                        : firstOf(column);
+                  const label = S.company.tickets.columns[status] ?? status;
+                  const can = lifted !== null && canMove(lifted.status, status);
+                  return (
+                    <BoardColumn
+                      key={status}
+                      aria-label={tickets === undefined ? label : `${label}, ${tickets.length}`}
+                      aria-busy={tickets === undefined}
+                      empty={tickets?.length === 0}
+                      {...(can ? { drop: dropOver === status ? "over" : "can" } : {})}
+                      data-ticket-column={status}
+                    >
+                      <BoardColumnHeader>
+                        <BoardColumnTitle>{label}</BoardColumnTitle>
+                        <BoardColumnCount>{tickets?.length}</BoardColumnCount>
+                      </BoardColumnHeader>
+                      {tickets === undefined
+                        ? failed === null && (
+                            <BoardColumnContent>
+                              <Skeleton className="h-20" />
+                              <Skeleton className="h-20" />
+                            </BoardColumnContent>
+                          )
+                        : tickets.length > 0 && (
+                            <BoardColumnContent>
+                              {shown.map(ticketCard)}
+                              {shown.length < tickets.length && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setWhole((was) => [...was, status])}
+                                >
+                                  {S.company.tickets.allClosed(tickets.length)}
+                                </Button>
+                              )}
+                            </BoardColumnContent>
+                          )}
+                    </BoardColumn>
+                  );
+                })}
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                {menuOf !== null && (
+                  <>
+                    <ContextMenuItem onClick={() => openTicket(menuOf.ticketId)}>
+                      {S.company.tickets.open}
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
+                    <ContextMenuGroup>
+                      <ContextMenuLabel>{S.company.tickets.moveTo}</ContextMenuLabel>
+                      {TICKET_COLUMNS.filter((to) => canMove(menuOf.status, to)).map((to) => (
+                        <ContextMenuItem key={to} onClick={() => askMove(menuOf, to)}>
+                          {S.company.tickets.columns[to] ?? to}
+                        </ContextMenuItem>
+                      ))}
+                    </ContextMenuGroup>
+                  </>
+                )}
+              </ContextMenuContent>
+            </ContextMenu>
+          </PageFrameBleed>
+
+          {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertTitle>
+                {invalids.length > 0
+                  ? S.company.tickets.invalidTickets
+                  : S.company.tickets.invalidFiles}
+              </AlertTitle>
+              <AlertDescription>
+                {invalids.length > 0 && (
+                  <ul className="flex flex-col gap-1">
+                    {invalids.map((t) => (
+                      <li key={t.ticketId} className="flex items-baseline">
+                        <TitleButton
+                          className="shrink-0 font-mono"
+                          onClick={() => openTicket(t.ticketId)}
+                        >
+                          {t.ticketId}
+                        </TitleButton>
+                        <span className="min-w-0">: {t.invalid}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {board !== null && board.invalidFiles.length > 0 && (
+                  <>
+                    {invalids.length > 0 && (
+                      <p className="mt-2 font-medium">{S.company.tickets.invalidFiles}</p>
                     )}
-                  </div>
-                </div>
-              ))}
+                    <ul className="flex flex-col gap-1 font-mono">
+                      {board.invalidFiles.map((f) => (
+                        <li key={f.path}>
+                          {f.path}: {f.error}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
         </div>
       </div>
 
-      {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
-        <Notice tone="danger" className="mt-2">
-          {invalids.length > 0 && (
-            <>
-              <p className="mb-1 flex items-center gap-1.5 font-medium">
-                <span data-slot="icon" className="shrink-0">
-                  <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                {S.company.tickets.invalidTickets}
-              </p>
-              <ul className="mb-2 space-y-1">
-                {invalids.map((t) => (
-                  <li key={t.ticketId} className="flex items-baseline">
-                    <TitleButton
-                      className="shrink-0 font-mono"
-                      onClick={() => openTicket(t.ticketId)}
-                    >
-                      {t.ticketId}
-                    </TitleButton>
-                    <span className="min-w-0">: {t.invalid}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {board !== null && board.invalidFiles.length > 0 && (
-            <>
-              <p className="mb-1 flex items-center gap-1.5 font-medium">
-                <span data-slot="icon" className="shrink-0">
-                  <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                {S.company.tickets.invalidFiles}
-              </p>
-              <ul className="space-y-1 font-mono">
-                {board.invalidFiles.map((f) => (
-                  <li key={f.path}>
-                    {f.path}: {f.error}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Notice>
-      )}
-
-      {/* The lifted card's ghost: the card's own face at its own width, following the
-          pointer above everything else and never under it — the column hit test reads through
-          it. The pointer's moves write its position straight to the element. */}
-      {lifted !== null &&
-        createPortal(
-          <div
-            ref={drag.ghostRef}
-            aria-hidden
-            style={{ width: lifted.width, transform: drag.ghostTransform() }}
-            className="pointer-events-none fixed left-0 top-0 z-drag-preview"
-          >
-            <div className={`${cardFrame(lifted.ticket)} rotate-1 shadow-lg ring-1 ring-accent`}>
-              {cardBody(lifted.ticket)}
-            </div>
-          </div>,
-          document.body,
-        )}
-
-      {/* Move confirmation: the target column, and a reason when the target is rejected —
-          the same dialog the detail's own move goes through. */}
-      <MoveTicketConfirm
-        move={move === null ? null : { title: move.ticket.title, to: move.to }}
-        busy={busy}
-        onClose={() => (busy ? undefined : setMove(null))}
-        onConfirm={(reason) => void confirmMove(reason)}
+      {/* The one move that asks something: a refusal carries its reason. */}
+      <RejectTicketDialog
+        title={move?.ticket.title ?? null}
+        onClose={() => setMove(null)}
+        onConfirm={(reason) => {
+          if (move === null) return;
+          setMove(null);
+          void moveNow(move.ticket, move.to, reason);
+        }}
       />
 
       <CreateTicketDialog
@@ -553,43 +661,14 @@ export function TicketsPage() {
         employees={employees.map((e) => ({ agentId: e.agentId, name: e.name }))}
         tickets={board === null ? [] : allTickets(board)}
         onClose={() => setCreateOpen(false)}
-        onCreated={(ticketId) => {
-          setCreateOpen(false);
+        onCreated={(ticketId, away) => {
           company.ticketsChanged();
+          if (away) return;
+          setCreateOpen(false);
           openTicket(ticketId);
         }}
       />
     </OrgPage>
-  );
-}
-
-/** A column while the first fetch is out: the bar and header in place, two card-shaped placeholders. */
-function ColumnSkeleton({ status }: { status: OrgTicketStatus }) {
-  return (
-    <div className={columnClass}>
-      <div className={`h-1 rounded-t-md ${COLUMN_BAR[status]}`} />
-      <div className="flex items-center justify-between gap-2 px-2.5 py-2">
-        <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
-          {S.company.tickets.columns[status] ?? status}
-        </span>
-        <Skeleton className="h-4 w-6 rounded-full" />
-      </div>
-      <div className="flex flex-col gap-2 px-2 pb-2">
-        {Array.from(
-          { length: status === "proposed" || status === "in_progress" ? 2 : 1 },
-          (_, i) => (
-            <div
-              key={i}
-              className="space-y-2 rounded-md border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900"
-            >
-              <Skeleton className="h-3.5 w-4/5" />
-              <Skeleton className="h-3 w-2/5" />
-              <Skeleton className="h-3 w-3/5" />
-            </div>
-          ),
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -600,13 +679,18 @@ interface CreateTicketDialogProps {
   employees: ReadonlyArray<{ agentId: string; name: string }>;
   tickets: readonly OrgTicketItem[];
   onClose: () => void;
-  onCreated: (ticketId: string) => void;
+  /** `away`: the person closed the dialog before the answer came, so the ticket is not opened. */
+  onCreated: (ticketId: string, away: boolean) => void;
 }
 
 /** The create form, mounted per opening. Exported for test/company-dialogs-guard.test.ts. */
 export function CreateTicketDialog({ open, ...props }: CreateTicketDialogProps) {
-  // Mounted only while open, so every opening starts blank.
-  return open ? <CreateTicketForm {...props} /> : null;
+  // Mounted only while open (and through its exit, DialogPresence), so every opening starts blank.
+  return (
+    <DialogPresence when={open}>
+      {(_, presence) => <CreateTicketForm {...props} {...presence} />}
+    </DialogPresence>
+  );
 }
 
 function CreateTicketForm({
@@ -616,7 +700,9 @@ function CreateTicketForm({
   tickets,
   onClose,
   onCreated,
-}: Omit<CreateTicketDialogProps, "open">) {
+  open,
+  onOpenChangeComplete,
+}: Omit<CreateTicketDialogProps, "open"> & Required<DialogPresenceProps>) {
   const form = useFormDraft(
     {
       title: "",
@@ -641,15 +727,31 @@ function CreateTicketForm({
     },
   );
   const { title, slug, goal, acceptance, owner, parent, notify, priority, due } = form.draft;
-  const [busy, setBusy] = useState(false);
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  // The rule sits behind the "?", so a slug that breaks it says so as it is typed.
-  const slugBroken = slug.trim() !== "" && !isTicketSlug(slug.trim());
-  const valid = title.trim() !== "" && !slugBroken;
+  const run = useCreateRun(() => discardUnsaved(form.scope));
+  const { busy } = run;
+  const memberIds = useProjectMemberIds(projectId);
+  const askClose = useGuardedClose(onClose, form.scope);
+  const requestClose = () => run.leave(askClose, onClose);
+  // Checked on Create (the kit's Forms pattern); after the first press, as each field changes.
+  const [submitted, setSubmitted] = useState(false);
+  const ids = useId();
+  const check = () => ({
+    title: title.trim() === "" ? S.company.tickets.errTitle : undefined,
+    slug:
+      slug.trim() !== "" && !isTicketSlug(slug.trim()) ? S.company.tickets.slugInvalid : undefined,
+  });
+  const errors = submitted ? check() : { title: undefined, slug: undefined };
 
   const submit = async () => {
-    if (!valid || busy) return;
-    setBusy(true);
+    if (busy) return;
+    setSubmitted(true);
+    const found = check();
+    if (found.title !== undefined || found.slug !== undefined) {
+      // The field marks itself invalid on this render, unfolded if it was not; put the caret in it.
+      focusFirstInvalid();
+      return;
+    }
+    const current = run.start();
     try {
       const detail = await api.createOrgTicket(projectId, orgId, {
         title: title.trim(),
@@ -662,127 +764,125 @@ function CreateTicketForm({
         priority,
         ...(due ? { due } : {}),
       });
-      toastSuccess(S.company.tickets.created);
+      toast.success(S.company.tickets.created);
       // Saved: forget the form now, not at unmount. The board opens the new ticket next, and the
       // leave guard would hold that over a form with nothing left unsaved.
-      discardUnsaved(form.scope);
-      onCreated(detail.ticketId);
+      if (!current.left) discardUnsaved(form.scope);
+      onCreated(detail.ticketId, current.left);
     } catch (e) {
-      toastApiError(e);
+      if (current.left) sayNotCreated(title.trim(), e, "a ticket could not be created");
+      else toastApiError(e);
     } finally {
-      setBusy(false);
+      run.end(current);
     }
   };
 
   return (
-    <Modal
-      open
-      title={S.company.tickets.createTitle}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={busy || !valid}
-            onClick={() => void submit()}
-          >
-            {S.common.create}
-          </Button>
-        </>
-      }
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) run.leave(askClose, onClose);
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
     >
-      <div className="space-y-3">
-        <Input
-          size="sm"
-          label={S.company.tickets.ticketTitle}
-          required
-          value={title}
-          autoFocus
-          onChange={(e) => form.patch({ title: e.target.value })}
-        />
-        <Input
-          size="sm"
-          label={S.company.tickets.slug}
-          value={slug}
-          info={S.company.tickets.slugHint}
-          {...(slugBroken ? { error: S.company.tickets.slugInvalid } : {})}
-          className="font-mono"
-          onChange={(e) => form.patch({ slug: e.target.value })}
-        />
-        <Textarea
-          size="sm"
-          label={S.company.tickets.goal}
-          rows={3}
-          value={goal}
-          info={S.company.tickets.goalHint}
-          onChange={(e) => form.patch({ goal: e.target.value })}
-        />
-        <Textarea
-          size="sm"
-          label={S.company.tickets.acceptance}
-          rows={3}
-          value={acceptance}
-          info={S.company.tickets.acceptanceHint}
-          onChange={(e) => form.patch({ acceptance: e.target.value })}
-        />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Select
-            size="sm"
-            label={S.company.tickets.owner}
-            value={owner}
-            onChange={(e) => form.patch({ owner: e.target.value })}
-          >
-            <option value="">{S.company.tickets.ownerSelf}</option>
-            {employees.map((e) => (
-              <option key={e.agentId} value={agentPrincipal(e.agentId)}>
-                {e.name}
-              </option>
-            ))}
-          </Select>
-          <Select
-            size="sm"
-            label={S.company.tickets.parent}
-            value={parent}
-            onChange={(e) => form.patch({ parent: e.target.value })}
-          >
-            <option value="">{S.company.tickets.noParent}</option>
-            {tickets.map((t) => (
-              <option key={t.ticketId} value={t.ticketId}>
-                {t.title}
-              </option>
-            ))}
-          </Select>
-          <div>
-            <FieldLabel>{S.company.tickets.priority}</FieldLabel>
-            <Segmented
-              options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-              value={priority}
-              onChange={(next) => form.patch({ priority: next })}
-              cols={3}
-            />
-          </div>
-          <DateField
-            size="sm"
-            label={S.company.tickets.due}
-            value={due}
-            onChange={(next) => form.patch({ due: next })}
-          />
-        </div>
-        <Input
-          size="sm"
-          label={S.company.tickets.notify}
-          value={notify}
-          hint={S.company.tickets.notifyHint}
-          info={S.company.tickets.notifyInfo}
-          className="font-mono"
-          onChange={(e) => form.patch({ notify: e.target.value })}
-        />
-      </div>
-    </Modal>
+      {/* The kit's scrolling-body dialog: the header and the footer stay, the fields scroll
+          between them (DialogBody), so Create is always whole however tall the textareas grow. */}
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.company.tickets.createTitle}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <DialogBody>
+            <FieldGroup className="gap-4">
+              <TicketTextField
+                id={`${ids}-title`}
+                label={S.company.tickets.ticketTitle}
+                required
+                value={title}
+                autoFocus
+                {...(errors.title !== undefined ? { error: errors.title } : {})}
+                onChange={(v) => form.patch({ title: v })}
+              />
+              <TicketTextField
+                label={S.company.tickets.goal}
+                optional
+                rows={3}
+                value={goal}
+                info={S.company.tickets.goalHint}
+                onChange={(v) => form.patch({ goal: v })}
+              />
+              <TicketTextField
+                label={S.company.tickets.acceptance}
+                optional
+                rows={3}
+                value={acceptance}
+                info={S.company.tickets.acceptanceHint}
+                onChange={(v) => form.patch({ acceptance: v })}
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <TicketSelectField
+                  label={S.company.tickets.owner}
+                  value={owner}
+                  items={[
+                    { value: "", label: S.company.tickets.ownerSelf },
+                    ...employees.map((e) => ({ value: agentPrincipal(e.agentId), label: e.name })),
+                  ]}
+                  onChange={(v) => form.patch({ owner: v })}
+                />
+                <TicketSelectField
+                  label={S.company.tickets.parent}
+                  value={parent}
+                  items={[
+                    { value: "", label: S.company.tickets.noParent },
+                    ...tickets.map((t) => ({ value: t.ticketId, label: t.title })),
+                  ]}
+                  onChange={(v) => form.patch({ parent: v })}
+                />
+                <PriorityField
+                  value={priority}
+                  onChange={(next) => form.patch({ priority: next })}
+                />
+                <DueField value={due} onChange={(next) => form.patch({ due: next })} />
+              </div>
+              <NotifyField
+                value={notify}
+                employees={employees}
+                members={memberIds}
+                onChange={(v) => form.patch({ notify: v })}
+              />
+              {/* Made from the title when left empty; folded away for who wants a certain one. */}
+              <DetailsFold needed={errors.slug !== undefined}>
+                <TicketTextField
+                  id={`${ids}-slug`}
+                  label={S.company.tickets.slug}
+                  optional
+                  value={slug}
+                  info={S.company.tickets.slugHint}
+                  {...(errors.slug !== undefined ? { error: errors.slug } : {})}
+                  mono
+                  onChange={(v) => form.patch({ slug: v })}
+                />
+              </DetailsFold>
+            </FieldGroup>
+          </DialogBody>
+          {/* A submit button inside the form: Enter in a one-line field creates, as Create does. */}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy && <Spinner />}
+              {S.common.create}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

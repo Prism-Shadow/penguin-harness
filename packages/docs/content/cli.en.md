@@ -32,8 +32,9 @@ A few writes take a person's sign-in instead, such as those that change an agent
 - Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` and `session subagents` take the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
 - JSON output: `--json` prints raw JSON instead of rendered or tabular output.
 - Target server: `--server <url>` targets a specific server. See [Server connection](#server-connection).
-- Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback. Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
-- Timeouts: `--timeout <duration>` on `run`, `session input` and `session log -f` bounds the wait with soft-yield semantics, the `exec_command` yield-window model applied to the CLI. At expiry the command detaches cleanly and exits 0. The Task keeps running on the server, and a later `penguin session input` or `penguin session log` can pick it up. Accepted values are `30s`, `5m`, `2h`, or a bare integer meaning seconds; anything else is rejected. `--timeout 0` returns immediately after delivery (`{sessionId, status: "running"}` under `--json`), so the same option also covers "don't wait". Without the option, the command waits indefinitely. For new Tasks, `run --background` remains the usual fire-and-forget: it prints the bare session id for scripts and detaches as soon as the Task is created.
+- Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback, except for the approval mode: unless the server does not know the calling Session, the new one asks before every tool call (`always-ask`). Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
+- Timeouts: `--timeout <duration>` on `run`, `session input` and `session log -f` bounds the wait with soft-yield semantics, the `exec_command` yield-window model applied to the CLI. At expiry the command detaches cleanly and exits 0; `run` and `session input` exit 3 if the Task waits for an approval. The Task keeps running on the server, and a later `penguin session input` or `penguin session log` can pick it up. Accepted values are `30s`, `5m`, `2h`, or a bare integer meaning seconds; anything else is rejected. `--timeout 0` returns immediately after delivery (`{sessionId, status: "running"}` under `--json`), so the same option also covers "don't wait". Without the option, the command waits indefinitely. For new Tasks, `run --background` remains the usual fire-and-forget: it prints the bare session id for scripts and detaches as soon as the Task is created.
+- Exit codes: 0 means the command did what it was asked, and 1 that it failed. If `run --json` or `session input --json` fails itself, for example because the Session is busy or PenguinHarness is gone, stdout still holds one object: `status` is `failed`, and `error` has `code` and `message`. An option or a value refused before the command starts prints to stderr only. Once the message is on its way, only a refusal of the message itself is `failed`. After anything else, such as a lost connection (`connection_lost`), `status` is `unknown`: the run may be going on, so look with `penguin session input <session_id>` before you send the message again. `run` and `session input` exit 3 when they waited for a Task and leave it waiting for an approval: it is neither finished nor failed, and goes on once someone answers. A line on stderr names the command that shows the question and takes the answer, `penguin chat --resume <session_id>`. It works in any terminal of this machine: it sets `PENGUIN_HOME` if your data root is not the default one, and has `--server` if you named the server. If the token is only in `PENGUIN_API_TOKEN`, as for a server on another machine, set it there too: the line says so, and never prints the token. `--json` adds `pendingApprovals`, the number of calls that wait, and `error` with the code `approval_waiting`. `--background` and `--timeout 0` do not wait, so they exit 0 even then, with the same line and `pendingApprovals`. If the Session asks before tool calls but nothing waits yet, the exit code is 0, the line appears as well, and `--json` adds `mayWaitForApproval: true`.
 - Argument errors: a missing argument, a missing required option, an unknown option or a mistyped command prints one line in the interface language, the command's own usage and a pointer to its `--help`, then exits non-zero.
 - Data root: `--root <dir>` sets the data root for the commands that read it directly: `config`, `auth`, `version`, `server status` and `server stop`. A relative path resolves against the working directory. Priority: `--root`, then the `PENGUIN_HOME` environment variable (which a server's own `penguin` sets to that server's data root when you have not, see [Server connection](#server-connection)), then `~/.penguin/data`.
 
@@ -53,23 +54,33 @@ penguin run -m <message> [options]
 | `--workspace <path>` | Workspace directory. A relative path resolves against the CLI's working directory. The directory must exist on the server's machine, which in the default local setup is this machine. | The working directory |
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | The Project's default, else `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
-| `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
+| `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. Not started if the new Session would ask, see below. | — |
 | `--timeout <duration>` | Soft-yield wait budget; see [Global conventions](#global-conventions). Cannot be combined with `--background`. | Wait indefinitely |
 | `--goal [budget]` | Goal mode: the message is the objective, and the server loops until the goal reaches a terminal state. The optional value is a token budget, such as `500k`. | — |
 | `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded; when the run went on to a background report's Task, `text` is that last Task's. | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
-Every Session `run` creates is a CLI Session (`source: "cli"`), which is archived by rule: the Web App lists it under [Settings › Archived chats](/settings#archived-chats) rather than among the agent's conversations, and unarchiving it there keeps it in the sidebar. `penguin session ls` likewise shows it only with `-a` until it is unarchived. `penguin chat` creates ordinary conversations. The `--source benchmark` that older evaluation skills pass is accepted and ignored, with a note.
+Every Session `run` creates is a CLI Session (`source: "cli"`), which is archived by rule: the Web App lists it under [Settings › Storage & backup › Archived chats](/settings#archived-chats) rather than among the agent's conversations, and unarchiving it there keeps it in the sidebar. `penguin session ls` likewise shows it only with `-a` until it is unarchived. `penguin chat` creates ordinary conversations. The `--source benchmark` that older evaluation skills pass is accepted and ignored, with a note.
 
-When `--timeout` expires, `run` prints what has rendered so far and a dim still-running line with the session id, then exits 0 without aborting the Task. Under `--json` it prints `{sessionId, status: "running", text}`. `--timeout 0` returns right after the POST, and under `--json` prints `{sessionId, status: "running"}` with no `text`. For a goal run, the `status` in the final JSON object is the goal outcome.
+When `--timeout` expires, `run` prints what has rendered so far and a dim still-running line with the session id, then exits 0 without aborting the Task, or 3 if the Task waits for an approval (see the exit codes above). Under `--json` it prints `{sessionId, status: "running", text}`. `--timeout 0` returns right after the POST, and under `--json` prints `{sessionId, status: "running"}` with no `text`. For a goal run, the `status` in the final JSON object is the goal outcome.
 
 `run` returns the agent's final answer. When the Task completes while a command or subagent the agent started with `run_in_background` still owes its report, `run` keeps waiting. The report starts the Session's next Task, which `run` renders too, and `run` exits once the Session owes nothing more. Its exit code and `--json` status are the last Task's. Work that never reports, such as a dev server left running past its yield window, does not hold `run`. A server older than this behaviour does not say whether reports are owed; `run` then exits when the first Task ends, as before.
 
 Ctrl-C at an approval prompt denies that tool call. While `run` waits for owed background reports, no Task is running: Ctrl-C ends the wait at once with the answer so far, the last Task's, and exits as that Task did. The background work keeps running, and its report later arrives in the Session as a new Task. At any other time Ctrl-C aborts the Task on the server.
+
+Approvals are asked on the terminal. When the input is not one (a script, a CI job) and `--approve` was not given, `run` stops the Task at the first call that needs approval, prints an error naming `--approve` and exits 1. Under `--json` the final object then has `status: "aborted"` and `error: {code: "approval_no_terminal", message}`. With `--approve always-ask` or `--approve read-only`, the answers are read from the input. Only `y` or `yes` approves there; any other line, and an input that has ended, denies the call.
+
+When the call needs approval because of a [command policy](/configuration#command-policy) rule, the approval mode makes no difference: without a terminal, `run` stops with the same code and names the rule, also with `--approve allow-all`.
+
+Nobody follows a Task left on the server, so with `--background` or `--timeout 0` a new Session whose mode asks (`always-ask` or `read-only`) is not started: `run` prints an error naming `--approve` and exits 1. This holds whether the mode comes from the Project or from the calling Session. Under `--json` the error is printed as `{status: "aborted", text, error: {code: "approval_no_terminal", message}}`. A mode named with `--approve` is used as given, and an existing Session named with `--session` takes the Task whatever its mode; `run` then says how to answer what the Session asks.
+
+When `run` asks on its own input, for example with `--approve always-ask`, and nobody answers there, the command still ends at `--timeout`, with exit 3 and the call undecided, or with the run once someone has answered elsewhere. Under `--json` the question is printed on stderr.
+
+A [command policy](/configuration#command-policy) rule can ask in any mode, also in a Task that is already running unattended. `penguin session ls -a` then shows the Session as `needs approval`, and `penguin session input` without `-m` says how to answer.
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
@@ -94,7 +105,7 @@ When a new chat opens, it reads the Project's models and checks the model the Se
 | `--project-id <id>` / `--agent-id <id>` | Project and agent to use, as on `run`. | See [Global conventions](#global-conventions) |
 | `--workspace <path>` | Workspace directory, as on `run`. | The working directory |
 | `--model-id <id>` / `--provider <group>` | Model pair, as on `run`. | The Project's default model |
-| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | `allow-all` |
+| `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). | The Project's default, else `allow-all` |
 | `--thinking <level>` | Pins the Session's thinking level, as on `run`. | The Session's pinned level, else the agent config |
 | `--resume [sessionId]` | Resumes a Session (full id or unique fragment). Without an id, resumes the agent's latest Session. | — |
 | `--verbose` | Shows full tool output instead of collapsing long outputs; see [Tool output collapsing](#tool-output-collapsing). | Long outputs collapsed |
@@ -137,8 +148,11 @@ What Ctrl-C does depends on the REPL's state:
 | --- | --- |
 | Awaiting tool approval | Denies that tool call. |
 | Task running | Aborts the current Task and returns to input. |
+| Task running, server away | Leaves the chat. |
 | Input buffer not empty | Clears the current input. |
 | Idle with an empty buffer | Shows an exit confirmation (y/N). |
+
+If the server goes away while a run is shown, the chat says so once and keeps trying to reach it, at most 10 seconds apart. When the server is back, the chat says that too and goes on with the run where it stopped. If the run ended in the meantime, you get the prompt back. A server that goes away while the chat waits at its prompt is noticed with the next message.
 
 ## penguin session
 
@@ -154,7 +168,7 @@ penguin session subagents [session_id] [options]
 
 ### penguin session ls
 
-Lists the Project's Sessions, most recently active first, for all agents or for one with `--agent-id`. Subagent and company Sessions are not listed; their parent's Agent panel and company mode open them. Columns: short id (the 8-hex tail other commands accept as a fragment), agent, title, running/idle, last active and the end of the Workspace path. Archived Sessions appear only with `-a`: the ones you archived, and, until you unarchive them in the Web App, the ones a program opened, such as those `run` creates, Agent API conversations and the new Sessions of scheduled tasks.
+Lists the Project's Sessions, most recently active first, for all agents or for one with `--agent-id`. Subagent and company Sessions are not listed; their parent's Agent panel and company mode open them. Columns: short id (the 8-hex tail other commands accept as a fragment), agent, title, state (running, idle or needs approval), last active and the end of the Workspace path. Archived Sessions appear only with `-a`: the ones you archived, and, until you unarchive them in the Web App, the ones a program opened, such as those `run` creates, Agent API conversations and the new Sessions of scheduled tasks.
 
 ```bash
 penguin session ls [options]
@@ -214,12 +228,15 @@ penguin session input [session_id] [options]
 
 With `-m`, the message goes in one request whatever the Session is doing: an idle Session starts a new Task, a running one receives the text as steering, delivered between turns, and one that is compacting or between runs queues it behind the run under way. By default the command waits and renders until the turn completes; for a queued message that is the run it starts, and Ctrl+C while it is still queued withdraws it instead of stopping the run ahead. A message withdrawn from the queue, by Ctrl+C or from another client, reports `aborted`. A turn that is aborted or fails exits 1. Like `run`, the command waits out background reports the turn still owes, renders the Tasks they start and reports the last one; Ctrl+C during that wait ends it with the answer so far and stops nothing.
 
-Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately), including any background reports the turn still owes when it ends. If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
+When the input is not a terminal, the first call that needs approval ends the command with an error. A run the message started is stopped, as on `run`, and the exit code is 1; to answer or set the mode from a script, use `penguin run --session <id> --approve <mode>`, which the Session then keeps. A run the message only steered goes on, and the call keeps waiting: the exit code is 3, and the error names the command that answers it (see the exit codes above).
+
+Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately), including any background reports the turn still owes when it ends. If the Session waits for an approval, a line on stderr says so at once and how to answer. If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0, or 3 if an approval is still waiting. With `--timeout 0` it has not waited, so it exits 0 either way. If the Session is idle because its last run failed or was stopped, the command prints the last answer all the same, names the reason on stderr and exits 1. That includes a run that a crash of PenguinHarness cut off. While part of the Session is not saved, because the disk is full or cannot be written, the end of the last run may be missing: the command then says so and exits 1, and `--json` has the error `session_unsaved` and no `lastRun`. Ask again once it is saved.
 
 Under `--json`:
 
-- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. The `--timeout 0` shape has no `text`.
-- The poll form prints `{sessionId, status, text}`, where `status` is `idle` or `running`, and `text` is `""` when there is no reply yet.
+- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. An approval nobody could be asked for adds it too: to `aborted`, with the code `approval_no_terminal`, when the run was stopped, and to `running`, with `approval_waiting`, when it goes on. The `--timeout 0` shape has no `text`.
+- The poll form prints `{sessionId, status, text}`, where `status` is `idle` or `running`, and `text` is `""` when there is no reply yet. An idle Session adds `lastRun`: `completed`, `failed` or `aborted`; the last two add `error: {code, message}` and exit 1.
+- If the command itself fails, it prints `{sessionId, status, text, error}` and exits 1, as `run` does (see the exit codes above).
 
 ```bash
 penguin session input 402a2e24 -m "also check the tests"
@@ -769,7 +786,7 @@ The CLI adds `invalid_argument` for a command typed wrong, `io_error` for a file
 
 ## penguin storage
 
-What the data root holds, and its cleanup: [Settings › Storage](/settings#storage) in the shell, a thin client over the server's `/api/me/storage` routes. The caller sees what the page shows them: a member the Projects they can open, an admin the whole data root. The preinstalled `storage` plugin carries the command with the page.
+What the data root holds, and its cleanup: [Settings › Storage & backup](/settings#storage) in the shell, a thin client over the server's `/api/me/storage` routes. The caller sees what the page shows them: a member the Projects they can open, an admin the whole data root. The preinstalled `storage` plugin carries the command with the page.
 
 ```bash
 penguin storage [--refresh]                                  # the space used, by category, Project, agent and (admin) server entry
@@ -783,7 +800,7 @@ penguin storage clean [--older-than <days>] [--all] [--yes]  # review what can b
 
 ## penguin backup
 
-[Settings › Backup & move](/settings) in the shell, a thin client over the server's `/api/admin/backup` routes: an admin's, and a person's. The preinstalled `backup` plugin carries the command with the page.
+[Settings › Storage & backup](/settings#backup) in the shell, a thin client over the server's `/api/admin/backup` routes: an admin's, and a person's. The preinstalled `backup` plugin carries the command with the page.
 
 ```bash
 penguin backup projects|plugins|agent-state|traces|all [--out <folder or file>]  # download one part's backup, or all four in one file
@@ -791,7 +808,7 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 ```
 
 - A backup is saved under the server's name for it (`PenguinHarness-<part>-<date>-<time>.tar.gz`) in the current folder, or in `--out`'s folder, or as `--out`'s file, readable by you alone. The command reads it back once saved: it prints the counts, and the Agents left out because their package exceeds the caps or cannot be read. A file that does not read back whole is removed, with `backup_incomplete`.
-- No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds conversations: keep it as private as they are.
+- No backup holds accounts and sign-ins, API keys and vault values, messaging bots, files attached to conversations, Workspace folders or usage history. A backup file holds conversations: keep it as private as they are.
 - `restore` reads the whole file first, and refuses one that is not a backup, is damaged or cut short, was made by a newer format, or lacks the part. It prints who made the backup and when, one line per part, and the skipped items by name with why, then stops: it is a dry run unless `--yes`. `restore all` restores every part the file holds; a part's name restores that part of any file that holds it.
 - What is already here is kept unless `--replace`: a Project's models and settings are then replaced, keeping the API keys entered here, and an Agent's State is replaced after a snapshot. Restored conversations go to Archived chats, scheduled tasks arrive switched off, and the last lines say what is left to do: keys to enter, vault values, tasks to turn on. Ctrl-C stops after the item under way; what was restored stays, and running the restore again skips it. A failure or a stop exits 1.
 - Both take a person's sign-in: the local API token is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first. `--server` works as everywhere; a server that runs no backup module fails with `backup_unavailable`.
@@ -800,12 +817,16 @@ penguin backup restore <part>|all <file> [--replace] [--yes]                    
 
 | Mode | Behavior |
 | --- | --- |
-| `allow-all` | Approves every tool call automatically (the default) |
+| `allow-all` | Approves every tool call automatically (the default, unless the Project's [new chat defaults](/configuration#new-chat-defaults) set another) |
 | `deny-all` | Rejects every tool call automatically |
 | `read-only` | Approves read-only tools automatically and asks about the rest |
 | `always-ask` | Asks about every tool call |
 
-At an approval prompt, `n` or `no` denies the call. `y`, `yes` or any other answer, including a bare Enter, approves it.
+Before an approval prompt, the terminal prints the whole call: every argument under its name, a text of several lines with line numbers, and a mark such as `<ESC>` or `<U+202E>` for each character you would not see. Next to the prompt it says when a path leads outside the Workspace, and when the call gives an argument more than once: only the last value counts. When the call is longer than the window, the last line before the prompt says how many lines it has.
+
+At an approval prompt, `y` or `yes` approves the call and `n` or `no` denies it; `是`, `批准`, `否`, `不`, `拒绝` and `不批准` work too, in either language. A bare Enter approves. In the first 0.7 seconds, before you can have read the prompt, nothing approves: a yes then runs nothing and the prompt asks again, while a no counts. Any other answer, a paste of several lines included, runs nothing: the prompt says so and asks again, and from then on a bare Enter is no answer. What you typed before the prompt appeared is not its answer. In `penguin chat`, a message you were typing comes back once you have answered. Until then a bare Enter answers nothing, and what you type on without a pause goes to the message. When the input is a pipe or a file, each line answers one prompt and only a clear yes approves; when the input ends, the call is denied.
+
+A question goes away when it is answered on another surface or its run is stopped, and the terminal says which. The next question then shows as `[y/n]` after a short pause: keys typed for the old one count for nothing, and only `y` or `yes` approves. When a Task ends while a subagent it left in the background waits for an answer, the terminal says that the question stays open; answer it in the Web App.
 
 ## penguin config
 
@@ -862,7 +883,7 @@ penguin config model remove --model-id <id> --provider <group>
 penguin config model remove --provider <group>
 ```
 
-- `model default` sets the Project's default model, and `model vision` sets the vision proxy model. Both require `--model-id` and `--provider`, and the pair must already be in the model list.
+- `model default` sets the Project's default model, and `model vision` sets the vision model. Both require `--model-id` and `--provider`, and the pair must already be in the model list.
 - `model list` prints the groups' connections first: each `[providers.<group>]` with its `base_url`, `client_type` and key (masked), `-` where the group stores none. The configured models follow, the default marked with `*`. Their `client_type`, `api_key` (masked) and `base_url` columns show what each model is used with, read from the file alone: a value taken from the group is marked `(provider)`, a key read from an environment variable `(env)`, and an unmarked value is the model's own.
 - `model remove` deletes a model entry together with the credential stored inline on it. It matches the `--model-id` and `--provider` pair exactly, so the same upstream id under another group is left alone, and exits non-zero when the pair is not in the config. If the removed entry was the default model or the vision model, that setting is cleared, because a setting that names a model no longer configured would make the next session fail outright. Removing the last model of a user-defined group also removes that group's connection.
 - `model remove` without `--model-id` removes the group's connection, the whole `[providers.<group>]` table, key included, and keeps the group's models: those without a value of their own then use the client's defaults. It exits non-zero when the group stores no connection.
@@ -961,7 +982,7 @@ An offline rescue for a forgotten Web admin password. Run it with the server sto
 penguin server reset-admin-password
 ```
 
-The built-in `admin` returns to the unclaimed state: its password becomes a random one nobody has seen, and all of its sessions are revoked. Start the server again and open the first-login link it prints to set a new password; nothing needs to be written down in between. The admin resets other accounts on the **Users** page, and this command only touches `admin`. The data root comes from `PENGUIN_HOME` as usual.
+The built-in `admin` returns to the unclaimed state: its password becomes a random one nobody has seen, and all of its sessions are revoked. Start the server again and open the first-login link it prints to set a new password; nothing needs to be written down in between. The admin resets other accounts under **Users** in **Settings › Account & users**, and this command only touches `admin`. The data root comes from `PENGUIN_HOME` as usual.
 
 ### penguin server stop
 

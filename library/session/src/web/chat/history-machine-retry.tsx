@@ -1,8 +1,7 @@
-import { RetryStatus } from "@prismshadow/penguin-ui";
-import type { RetryAction } from "@prismshadow/penguin-ui";
 import { api, toastApiError, useMachines } from "@prismshadow/penguin-web/internal";
 import { retryStatus } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineAway } from "./machine-away";
+import { RetryRow, type RetryPress } from "./body/transcript-parts";
 
 /**
  * The machine's own retry row, for a conversation on it: the server's attempt and the countdown
@@ -15,13 +14,11 @@ export function HistoryMachineRetry({
   away,
   rest = null,
   reason = true,
-  className = "justify-center text-left",
 }: {
   projectId: string | null;
   away: MachineAway;
-  rest?: RetryAction | null;
+  rest?: RetryPress | null;
   reason?: boolean;
-  className?: string;
 }) {
   const machines = useMachines();
   if (!away.retry || !away.machine || !projectId) return null;
@@ -42,10 +39,10 @@ export function HistoryMachineRetry({
     ...(reason ? {} : { reason: null }),
   });
   return (
-    <RetryStatus
+    <RetryRow
       {...row}
       secondary={row.secondary ?? (away.retry.offers.stop ? null : rest)}
-      className={className}
+      centered
     />
   );
 }

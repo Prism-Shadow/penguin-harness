@@ -87,6 +87,7 @@ import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
+import { UserFontsRepo } from "@prismshadow/penguin-library-auth/repos/user-fonts";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { ModelPromotionsRepo } from "@prismshadow/penguin-library-model/repos/model-promotions";
@@ -95,6 +96,7 @@ import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
+import { QueuedMessagesRepo } from "@prismshadow/penguin-library-session/repos/queued-messages";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
@@ -251,6 +253,7 @@ import {
   AuthSessions,
   Users,
   BackgroundImageStore,
+  UserFontsStore,
   UserDraftsStore,
 } from "@prismshadow/penguin-library-auth";
 import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
@@ -462,6 +465,7 @@ export class ProjectsModule {}
     SessionDriverRegistry,
     AgentStateStore,
     SchedulesRepo,
+    QueuedMessagesRepo,
     Scheduler,
     CoreSessionLoaders,
     DefaultTitleGenerators,
@@ -494,13 +498,13 @@ export class ProjectsModule {}
 export class SessionRuntimeModule {}
 
 /**
- * What an account keeps on the server beside its preferences: unsent drafts and the custom
- * background image. A group of its own rather than part of the settings group, so a stand-in
+ * What an account keeps on the server beside its preferences: unsent drafts, the custom
+ * background image and the fonts it brought. A group of its own rather than part of the settings group, so a stand-in
  * for the settings store does not have to stand in for these too.
  */
 @Module({
-  children: [UserDraftsRepo, BackgroundImagesRepo],
-  exports: [UserDraftsStore, BackgroundImageStore],
+  children: [UserDraftsRepo, BackgroundImagesRepo, UserFontsRepo],
+  exports: [UserDraftsStore, BackgroundImageStore, UserFontsStore],
 })
 export class AccountDataModule {}
 

@@ -19,11 +19,12 @@ import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/a
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
-import { ApiError } from "../api/client";
 import { apiSocket } from "../api/socket";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
+import { keepEqual } from "../lib/keep-equal";
 import { rereadWhileEmpty } from "../lib/empty-project-reread";
+import { readUntilListed } from "../lib/read-until-listed";
 import { S } from "../lib/strings";
 import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
 
@@ -53,15 +54,29 @@ interface ProjectContextValue {
    * empty state, while the list is read again in the background (lib/empty-project-reread.ts).
    */
   noProjects: boolean;
+  /**
+   * The list could not be read, and this page has none: nothing is known about the Projects, which
+   * is not the same as having none. It is read again by itself (lib/read-until-listed.ts);
+   * `reloadProjects` reads it now. Null while it is read for the first time, and once it is there.
+   */
+  projectsFailure: ListFailure | null;
   currentProject: ProjectSummary | null;
   setCurrentProjectId: (projectId: string) => void;
   reloadProjects: () => Promise<void>;
 
   agents: AgentSummary[];
+  /** No list of the current Project yet, and no failure to say either. */
   agentsLoading: boolean;
+  /** The current Project's Agents could not be read: as `projectsFailure`. */
+  agentsFailure: ListFailure | null;
   currentAgent: AgentSummary | null;
   setCurrentAgentId: (agentId: string) => void;
   reloadAgents: () => Promise<void>;
+}
+
+/** Why a list is not there: what its last read threw. */
+export interface ListFailure {
+  cause: unknown;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -86,18 +101,23 @@ interface ProjectStoreState {
   projects: ProjectSummary[] | null;
   /** No list has been applied yet, and one is being read. */
   projectsLoading: boolean;
+  projectsFailure: ListFailure | null;
   currentProjectId: string | null;
 
   /** The last Agent list applied, tagged with the Project it was listed for; null before any. */
   agents: Scoped<AgentSummary[]> | null;
   /** No list of the current Project has been applied yet, and one is being read. */
   agentsLoading: boolean;
+  agentsFailure: ListFailure | null;
   currentAgentId: string | null;
 
   setCurrentProjectId: (projectId: string) => void;
   reloadProjects: () => Promise<void>;
   setCurrentAgentId: (agentId: string) => void;
   reloadAgents: () => Promise<void>;
+  /** Whether a read of the list is under way, whoever asked for it. */
+  readingProjects: () => boolean;
+  readingAgents: () => boolean;
 }
 
 /**
@@ -111,6 +131,7 @@ function enteredProject(projectId: string | null): Partial<ProjectStoreState> {
     currentAgentId: null,
     agents: null,
     agentsLoading: projectId !== null,
+    agentsFailure: null,
   };
 }
 
@@ -118,22 +139,29 @@ function createProjectStore(initialProjectId?: string) {
   // Only the latest request for each list can publish its answer or clear its loading flag.
   let projectsAsked = 0;
   let agentsAsked = 0;
+  // The latest ask that has settled: a read is under way while the two differ.
+  let projectsSettled = 0;
+  let agentsSettled = 0;
   return createStore<ProjectStoreState>((set, get) => ({
     projects: null,
     projectsLoading: true,
+    projectsFailure: null,
     currentProjectId: initialProjectId ?? null,
 
     agents: null,
     agentsLoading: true,
+    agentsFailure: null,
     currentAgentId: null,
+    readingProjects: () => projectsSettled !== projectsAsked,
+    readingAgents: () => agentsSettled !== agentsAsked,
 
     reloadProjects: async () => {
       const ask = ++projectsAsked;
       const gen = apiSocket.generation;
       // Loading means no list yet, as for the Agents below. A re-read — after a create, or of an
       // empty list (lib/empty-project-reread.ts) — keeps what is shown until its answer lands:
-      // raising the flag would swap the empty state for the skeleton and back on every read.
-      if (get().projects === null) set({ projectsLoading: true });
+      // raising the flag would swap the empty state for the skeleton and back on every read. A
+      // failure that is said stands in the same way until the list is there.
       try {
         const res = await api.listProjects();
         if (ask !== projectsAsked || apiSocket.generation !== gen) return;
@@ -144,13 +172,15 @@ function createProjectStore(initialProjectId?: string) {
         // one: a switch like any other, so it resets what a switch resets, in the same update.
         set({
           projects: res.projects,
+          projectsLoading: false,
+          projectsFailure: null,
           ...(next === get().currentProjectId ? {} : enteredProject(next)),
           // No Project to enter, already none current: the first read of an empty list lands
           // here, and the Agent list that starts out loading has nothing to wait for.
           ...(next === null ? { agentsLoading: false } : {}),
         });
       } finally {
-        if (ask === projectsAsked) set({ projectsLoading: false });
+        if (ask === projectsAsked) projectsSettled = ask;
       }
     },
 
@@ -189,18 +219,28 @@ function createProjectStore(initialProjectId?: string) {
         ask === agentsAsked && isCurrentProject(projectId, get().currentProjectId);
       // Loading means no list of this Project yet. A reload (after a delete, a create, a kernel
       // update, a finished turn) keeps the list it has on screen until the new one lands: raising
-      // the flag would swap every page that waits on it for its skeleton and back.
-      if (scopedValue(get().agents, projectId) === null) set({ agentsLoading: true });
+      // the flag would swap every page that waits on it for its skeleton and back. A read that
+      // failed leaves it raised: the list is still missing, and an empty one is not what it is.
       try {
         const res = await api.listAgents(projectId, null);
         if (!isLatest() || apiSocket.generation !== gen) return;
         const wanted = get().currentAgentId ?? localStorage.getItem(agentKey(projectId));
-        set({
-          agents: scoped(projectId, res.agents),
-          currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
-        });
+        const held = get();
+        const agents = keepEqual<ProjectStoreState["agents"]>(
+          held.agents,
+          scoped(projectId, res.agents),
+        );
+        const currentAgentId = agentOf(res.agents, wanted)?.agentId ?? null;
+        // Read again after every turn, and mostly the same: any write draws the page again.
+        if (
+          agents !== held.agents ||
+          currentAgentId !== held.currentAgentId ||
+          held.agentsLoading ||
+          held.agentsFailure !== null
+        )
+          set({ agents, currentAgentId, agentsLoading: false, agentsFailure: null });
       } finally {
-        if (isLatest()) set({ agentsLoading: false });
+        if (ask === agentsAsked) agentsSettled = ask;
       }
     },
 
@@ -210,7 +250,8 @@ function createProjectStore(initialProjectId?: string) {
       const named = scopedValue(get().agents, currentProjectId)?.find((a) => a.agentId === agentId);
       if (named !== undefined && !isConversationAgent(named)) return;
       if (currentProjectId) localStorage.setItem(agentKey(currentProjectId), agentId);
-      set({ currentAgentId: agentId });
+      // Every conversation names its Agent as it opens: the same one renders nothing again.
+      if (get().currentAgentId !== agentId) set({ currentAgentId: agentId });
     },
   }));
 }
@@ -259,49 +300,6 @@ function projectView(
   return { currentProject, agents, currentAgent: agentOf(agents, state.currentAgentId) };
 }
 
-const MAX_BOOT_RETRIES = 3;
-
-/** Retry initial boot reads up to MAX_BOOT_RETRIES times on transient failures. */
-function retryBootRead(
-  reload: () => Promise<void>,
-  needsList: () => boolean,
-  isLoading: () => boolean,
-): () => void {
-  let cancelled = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let retries = 0;
-  const startGeneration = apiSocket.generation;
-  const stale = () => cancelled || apiSocket.generation !== startGeneration;
-  const load = async (initial = false) => {
-    if (stale() || !needsList()) return;
-    if (!initial && isLoading()) {
-      timer = setTimeout(() => void load(), 1_000);
-      return;
-    }
-    try {
-      await reload();
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        (err.code === "identity_changed" ||
-          err.code === "session_revoked" ||
-          err.code === "host_upgrade_required" ||
-          err.status === 401 ||
-          err.status === 403)
-      ) {
-        return;
-      }
-    }
-    if (stale() || !needsList() || retries >= MAX_BOOT_RETRIES) return;
-    timer = setTimeout(() => void load(), 1_000 * 2 ** retries++);
-  };
-  void load(true);
-  return () => {
-    cancelled = true;
-    clearTimeout(timer);
-  };
-}
-
 export function ProjectProvider({
   initialProjectId,
   children,
@@ -314,15 +312,16 @@ export function ProjectProvider({
 
   useEffect(
     () =>
-      retryBootRead(
-        store.getState().reloadProjects,
-        () => store.getState().projects === null,
-        () => store.getState().projectsLoading,
-      ),
+      readUntilListed({
+        read: store.getState().reloadProjects,
+        missing: () => store.getState().projects === null,
+        reading: store.getState().readingProjects,
+        failed: (cause) => store.setState({ projectsLoading: false, projectsFailure: { cause } }),
+      }),
     [store],
   );
 
-  // An empty list is an answer, not a failure, so the boot retries above stop at it. It is read
+  // An empty list is an answer, not a failure, so the reads above stop at it. It is read
   // again while it stays empty: the Project that appears later — the first start's
   // default_project, one created in another window, a grant — opens without a reload.
   const noProjects = state.projects !== null && state.projects.length === 0;
@@ -334,14 +333,15 @@ export function ProjectProvider({
   const { currentProjectId } = state;
   useEffect(() => {
     if (!currentProjectId) return;
-    return retryBootRead(
-      store.getState().reloadAgents,
-      () => {
+    return readUntilListed({
+      read: store.getState().reloadAgents,
+      missing: () => {
         const { currentProjectId: current, agents } = store.getState();
         return current === currentProjectId && scopedValue(agents, currentProjectId) === null;
       },
-      () => store.getState().agentsLoading,
-    );
+      reading: store.getState().readingAgents,
+      failed: (cause) => store.setState({ agentsLoading: false, agentsFailure: { cause } }),
+    });
   }, [store, currentProjectId]);
 
   useEffect(() => {
@@ -382,11 +382,13 @@ export function ProjectProvider({
       projects: state.projects ?? NO_PROJECTS,
       projectsLoading: state.projectsLoading,
       noProjects: state.projects !== null && state.projects.length === 0,
+      projectsFailure: state.projectsFailure,
       currentProject,
       setCurrentProjectId: state.setCurrentProjectId,
       reloadProjects: state.reloadProjects,
       agents,
       agentsLoading: state.agentsLoading,
+      agentsFailure: state.agentsFailure,
       currentAgent,
       setCurrentAgentId: state.setCurrentAgentId,
       reloadAgents: state.reloadAgents,

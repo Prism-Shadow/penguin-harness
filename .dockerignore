@@ -26,8 +26,8 @@ packages/desktop/stage
 packages/landing/.blog-assets
 **/*.log
 
-# Local configuration, and the symlinks a development checkout carries to reach the design
-# repository — absent from a CI checkout, and dangling anywhere else.
+# Local configuration, the symlink a development checkout carries to reach the design repository
+# (dangling anywhere else), and the instructions for coding agents, which no image needs.
 .env
 .env.*
 !.env.example

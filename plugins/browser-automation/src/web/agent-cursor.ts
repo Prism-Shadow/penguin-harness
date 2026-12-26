@@ -10,7 +10,6 @@
  * stays until the next one starts, so it does not blink off between two commands. Both are this
  * window's display only; nothing here is sent anywhere.
  */
-import { AGENT_CURSOR_PRESS_MS } from "@prismshadow/penguin-ui";
 import type {
   BuiltinBrowserAction,
   BuiltinBrowserPointerKind,
@@ -31,8 +30,11 @@ export interface CursorTrack {
   receivedAt: number;
 }
 
-/** How long a click's press mark shows after the click arrives. */
-export const PRESS_MARK_MS = AGENT_CURSOR_PRESS_MS;
+/**
+ * How long a click's press mark shows after the click arrives, ms: the length of the ring's
+ * animation in browser.css (`browser-agent-cursor-press`), which must say the same.
+ */
+export const PRESS_MARK_MS = 560;
 
 /**
  * Where the cursor is `elapsed` ms into a gesture: between the two points around that time,

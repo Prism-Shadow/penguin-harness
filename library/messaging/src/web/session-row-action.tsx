@@ -4,7 +4,7 @@
  * plane a relayed conversation's row wears, named by its channel.
  */
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { S, useSessions, type RowAction } from "@prismshadow/penguin-web/internal";
+import { MENU_KEY, S, useSessions, type RowAction } from "@prismshadow/penguin-web/internal";
 import { MessagingBindingModal } from "./messaging-binding-modal";
 
 /** The binding dialog: the row's mark updates in place from the dialog's own save/unbind outcome. */
@@ -36,6 +36,7 @@ export const messagingRowAction: RowAction = {
     id: "messaging",
     label: () => S.messaging.bindAction,
     icon: "paperPlane",
+    hotkey: MENU_KEY.remote,
     Dialog: BindingDialog,
   },
   sessionMark: { kind: "relay", useLabel: () => relayLabel },

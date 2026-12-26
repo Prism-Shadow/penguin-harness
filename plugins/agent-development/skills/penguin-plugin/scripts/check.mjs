@@ -31,6 +31,9 @@ if (!base || !token || missing) {
 }
 /** How long --follow waits for the main conversation's task_end. */
 const FOLLOW_LIMIT_MS = 60_000;
+/** How long one answer may take, and how often the wait says so: a busy machine compiles slowly. */
+const ANSWER_LIMIT_MS = 300_000;
+const STILL_LOADING_MS = 15_000;
 /** One JSON request to the injected server; a refusal rejects with the server's own message. */
 async function request(method, route, body) {
   const url = new URL(route, base);
@@ -45,7 +48,6 @@ async function request(method, route, body) {
           authorization: `Bearer ${token}`,
           ...(payload === undefined ? {} : { "content-type": "application/json" }),
         },
-        timeout: 30000,
       },
       (res) => {
         let text = "";
@@ -72,7 +74,19 @@ async function request(method, route, body) {
         });
       },
     );
-    req.on("timeout", () => req.destroy(new Error("Workbench check timed out after 30 seconds")));
+    let waited = 0;
+    const wait = setInterval(() => {
+      waited += STILL_LOADING_MS;
+      if (waited < ANSWER_LIMIT_MS)
+        console.error(`Still loading after ${waited / 1000} seconds. Waiting for the server.`);
+      else
+        req.destroy(
+          new Error(
+            `No answer in ${waited / 60_000} minutes. The server goes on loading by itself: run this command again before you change any file.`,
+          ),
+        );
+    }, STILL_LOADING_MS);
+    req.on("close", () => clearInterval(wait));
     req.on("error", reject);
     req.end(payload);
   });
@@ -187,11 +201,34 @@ async function requireAgent() {
 /** A workbench passes when it loaded, contributes a tab and its manifest needs no fix. */
 const loaded = (workbench) =>
   !workbench.error && workbench.tabs?.length && !workbench.hints?.length;
+/** How long the hints about an app's pages may take: they are looked for once it has loaded. */
+const HINTS_LIMIT_MS = 20_000;
+/**
+ * What `read` returns, once the hints about its pages are in: `pageHints` is null until then. They
+ * say what to mend and fail nothing. Where they don't come in time, a line in their place says so:
+ * without it the page would pass for one that has nothing to mend.
+ */
+async function withHints(read) {
+  let workbench = await read();
+  // From here: on a busy machine the first answer alone, which loads the app, may take as long.
+  const until = Date.now() + HINTS_LIMIT_MS;
+  while (workbench && !workbench.error && workbench.pageHints === null && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    workbench = await read();
+  }
+  if (workbench && !workbench.error && workbench.pageHints === null)
+    workbench.pageHints = [
+      `Not ready yet: which parts of this page the kit has is still being worked out, so the page may have some to mend. Ask again in a minute: check.mjs ${agentId} ${workbench.id}`,
+    ];
+  return workbench;
+}
 /** Lists the target's workbenches, which loads them, and prints this one's load result. */
 async function check() {
   await requireAgent();
-  const body = await readJson(`${agentsRoute()}/${encodeURIComponent(agentId)}/workbenches`);
-  const workbench = body.workbenches?.find((item) => item.id === workbenchId);
+  const workbench = await withHints(async () => {
+    const body = await readJson(`${agentsRoute()}/${encodeURIComponent(agentId)}/workbenches`);
+    return body.workbenches?.find((item) => item.id === workbenchId);
+  });
   if (!workbench)
     throw new Error(
       `No workbench ${workbenchId} under Agent ${agentId}. Check the target folder and package.json.`,
@@ -275,8 +312,10 @@ async function sync() {
   const report = { plugin: pluginName, agentId, workbenches: [] };
   let ok = true;
   for (const id of ids) {
-    const body = await readJson(`${agentRoute}/workbenches?id=${encodeURIComponent(id)}`);
-    const workbench = body.workbenches?.find((item) => item.id === id);
+    const workbench = await withHints(async () => {
+      const body = await readJson(`${agentRoute}/workbenches?id=${encodeURIComponent(id)}`);
+      return body.workbenches?.find((item) => item.id === id);
+    });
     const tile = appCenter.shortcuts?.find((s) => s.agentId === agentId && s.workbenchId === id);
     const shown = workbench?.appCenter?.show !== false;
     report.workbenches.push({
@@ -285,13 +324,14 @@ async function sync() {
       revision: workbench?.revision,
       tabs: workbench?.tabs?.map((tab) => ({ key: tab.key, title: tab.title })),
       hints: workbench?.hints ?? [],
+      pageHints: workbench?.pageHints ?? undefined,
       appCenter: tile ? { title: tile.title, path: tile.path, build: tile.build } : null,
     });
     if (!workbench || !loaded(workbench) || (shown && !tile)) ok = false;
   }
   if (ids.length === 0) {
     report.note =
-      "The install wrote no workbench: check that src/index.ts declares it and that penguin plugin build printed no warning about it.";
+      "The install wrote no workbench: check that src/index.ts declares it, that penguin plugin build printed no warning about it, and that the name isn't the name of a plugin that is there already.";
     ok = false;
   }
   console.log(JSON.stringify(report, null, 2));

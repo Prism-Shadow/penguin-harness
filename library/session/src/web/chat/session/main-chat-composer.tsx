@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { SessionInfo, SessionPatchRequest } from "@prismshadow/penguin-server/api";
 import {
   ApiError,
@@ -10,8 +10,9 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ComposerReference, PermissionPick } from "@prismshadow/penguin-web/internal";
 
-import type { A2uiActions } from "../message-stream";
+import type { A2uiActions } from "@prismshadow/penguin-web/internal";
 import type { ComposerControl } from "../chat-input";
+import { sentFromStored } from "../sent-draft";
 
 import type { useMainChatSends } from "./main-chat-sends";
 
@@ -20,11 +21,15 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const {
     replace,
     modeSaving,
-    setModeSaving,
+    setPermissionPick,
     setFetchedSession,
     selected,
     stream,
     selectedSessionId,
+    sessionDraft,
+    unanswered,
+    handedOn,
+    goOnTo,
   } = scope;
 
   /**
@@ -34,6 +39,14 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
    * task otherwise), so this path needs no delivery rules of its own.
    */
   const composerRef = useRef<ComposerControl | null>(null);
+  // A message handed on whose answer this page never heard: the person goes on to where it is, as
+  // when the answer comes. The composer may not be on screen yet; its draft then holds everything.
+  useEffect(() => {
+    if (unanswered === null || handedOn === null) return;
+    const composer = composerRef.current;
+    const sent = composer?.sentBefore(unanswered) ?? sentFromStored(sessionDraft, unanswered);
+    void goOnTo(handedOn.sessionId, sent).then(() => composer?.clearSent(sent));
+  }, [unanswered, handedOn, sessionDraft, goOnTo]);
   const prefillComposer = useCallback((text: string) => {
     // An empty pin list: a schedule prompt names no Skills, so the composer's own selection stands.
     composerRef.current?.fillPrompt(text, []);
@@ -109,11 +122,13 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   // retires on its own via the re-broadcast task_state. A recalled steer's row leaves the
   // queued tray at once, as its text lands in the composer.
   const { forgetSteering } = stream;
+  const { noteRecalled } = scope;
   const onRecallSteering = useCallback(
     async (steerId: string) => {
       if (!selected) return null;
       try {
         const recalled = await api.recallSteer(selected.sessionId, steerId);
+        noteRecalled(steerId);
         forgetSteering(steerId);
         return recalled;
       } catch (e) {
@@ -121,7 +136,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
         return null;
       }
     },
-    [selected, forgetSteering],
+    [selected, noteRecalled, forgetSteering],
   );
 
   // Interrupt on a queued steer's row: the server moves it to the head of the follow-up queue
@@ -144,29 +159,40 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
         // A queued follow-up carries no thinking level of its own: the level lives on the
         // Session and applies per model context, so a resend goes out at whatever the Session
         // is pinned to.
-        return await api.recallFollowUp(selected.sessionId, followUpId);
+        const recalled = await api.recallFollowUp(selected.sessionId, followUpId);
+        noteRecalled(followUpId);
+        return recalled;
       } catch (e) {
         toastApiError(e);
         return null;
       }
     },
-    [selected],
+    [selected, noteRecalled],
   );
 
+  // By the functions and not by `stream`, which is a new object on every render: the messages take
+  // this with their context, and a new one draws them all again.
+  const { markLocalDecision, resolveApproval, forgetLocalDecision } = stream;
   const onApprove = useCallback(
-    async (toolCallId: string, decision: "allow" | "deny", origin: string[]) => {
+    async (toolCallId: string, decision: "allow" | "deny", origin: string[], id?: string) => {
       if (!selected) return;
-      // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
-      stream.markLocalDecision(toolCallId);
       const key = approvalKey(origin, toolCallId);
+      // A decision clicked locally is marked "manual"; removed from the pending table keyed by the origin composite key.
+      markLocalDecision(toolCallId);
       try {
-        await api.postApproval(selected.sessionId, toolCallId, { decision });
-        stream.resolveApproval(key);
+        await api.postApproval(selected.sessionId, toolCallId, {
+          decision,
+          ...(id !== undefined ? { id } : {}),
+        });
+        resolveApproval(key, id);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key);
+        // Somebody else answered first, or the answer never arrived: it is not this person's.
+        forgetLocalDecision(origin, toolCallId);
+        if (e instanceof ApiError && e.status === 404) resolveApproval(key, id);
+        else toastApiError(e);
       }
     },
-    [selected, stream],
+    [selected, markLocalDecision, resolveApproval, forgetLocalDecision],
   );
 
   // "Move to background" on an executing tool call: the call returns a background handle and
@@ -193,7 +219,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
   const onChangePermission = useCallback(
     (pick: PermissionPick) => {
       if (!selected || modeSaving) return;
-      setModeSaving(true);
+      setPermissionPick({ sessionId: selected.sessionId, pick });
       // Returned so the permission button keeps the pick on screen until the save settles.
       return api
         .patchSession(selected.sessionId, {
@@ -202,8 +228,13 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
           ...(pick.sandbox !== undefined ? { sandbox: pick.sandbox } : {}),
         })
         .then((res) => replace(res.session))
-        .catch((e: unknown) => toastApiError(e))
-        .finally(() => setModeSaving(false));
+        .catch(async (e: unknown) => {
+          toastApiError(e);
+          // A message sent meanwhile has made the Session as strict as the button showed it.
+          const now = await api.getSession(selected.sessionId).catch(() => null);
+          if (now !== null) replace(now.session);
+        })
+        .finally(() => setPermissionPick(null));
     },
     [selected, modeSaving, replace],
   );

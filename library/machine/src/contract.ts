@@ -643,6 +643,7 @@ export type {
   HistoryHave,
   HistoryLinesFrame,
   HistoryLinesWindow,
+  HistoryNamedFiles,
   HistoryPartFrame,
   HistoryProgress,
   HistoryWindowPart,

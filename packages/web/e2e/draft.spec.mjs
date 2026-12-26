@@ -5,13 +5,13 @@
  * - the draft auto-caches (body persisted via debounce): after a page reload, both the body and
  *   the selections are restored, and the cache clears once sending succeeds;
  * - the sidebar defaults to grouping by Workspace: temporary workspaces merge into one
- *   "临时工作区" group, a named directory groups under its basename, and that group header's
- *   "+" pre-fills the draft's Workspace (via router state, applied once per navigation — a
- *   manual change made afterwards survives a reload instead of being re-overridden);
- * - the group header's hover pin toggle lifts a group above the unpinned ones in its mode and
- *   persists per Project (order re-checked after a reload);
- * - after switching the sidebar to agent mode (toggle persisted in localStorage), the agent
- *   group header's "+" creates a draft scoped to that group's Agent (explicitly set via router
+ *   "临时工作区" group, a named directory groups under its basename, and "New chat" in that
+ *   group's menu pre-fills the draft's Workspace (via router state, applied once per navigation —
+ *   a manual change made afterwards survives a reload instead of being re-overridden);
+ * - "Pin" in the group's menu lifts a group above the unpinned ones in its mode and persists per
+ *   Project (order re-checked after a reload);
+ * - after switching the sidebar to agent mode (persisted in localStorage), "New chat" in the
+ *   agent group's menu creates a draft scoped to that group's Agent (explicitly set via router
  *   state, overriding the cache);
  * - both switch commands are **staged**: `/model` and `/agent` pin a chip and send nothing, the
  *   chip is cached with the body text (it survives a reload), and pressing Enter afterwards is
@@ -22,7 +22,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin, userFor } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -34,7 +34,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   page,
 }) => {
   // Draft keys are isolated by user x Project/Session (#68); building the key needs userId (i.e. the username).
-  const userId = (await provisionAndLogin(page.request, U, P)).userId;
+  const userId = (await provisionAndLogin(page.request, userFor(U), P)).userId;
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -69,12 +69,12 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   });
   expect(created.ok(), "create helper agent").toBeTruthy();
 
-  // No Session exists yet: entering the site lands on the draft page (the brand heading marks the draft page).
+  // No Session exists yet: entering the site lands on the draft page (its title marks the draft page).
   const frames = await watchSocket(page);
   await page.goto(`${BASE}/chat`);
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
 
-  const ta = page.getByPlaceholder(/输入消息/);
+  const ta = page.locator('[data-pane] [data-slot="composer"] textarea');
 
   // `/agent` is a SESSION command: a draft has no conversation to hand over, and its Agent is
   // chosen by the draft page's own selector — so the slash menu must not offer it here (the
@@ -82,45 +82,26 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // the same prefix, matching the installed `/agent-*` skills — which is what makes the absent
   // command row a real assertion rather than a menu that simply never appeared.
   await ta.fill("/agent");
-  await expect(page.getByRole("button", { name: /^\/agent-initialization/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^\/agent-initialization/ })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "/agent 交给其他 Agent，发送时开启新会话" }),
+    page.getByRole("option", { name: "/agent 交给其他 Agent，发送时开启新会话" }),
   ).toHaveCount(0);
   await ta.fill("Draft body must not be lost");
 
-  // Switch the model: the selector sits to the left of the send button, opens downward, with a quick-search field at the top.
-  await page.getByRole("button", { name: "选择模型" }).click();
-  await page.getByPlaceholder(/搜索模型/).fill("mini");
-  await page.getByRole("button", { name: /claude-4-8-mini/ }).click();
-
-  // Switch the approval mode to read-only from the permission button's Approval section (the
-  // button is icon-only; its tooltip spells out the three values).
-  await page.getByRole("button", { name: /^权限/ }).click();
-  await page.getByRole("menuitemradio", { name: /放行只读/ }).click();
-  await expect(page.getByRole("button", { name: /^权限/ })).toHaveAttribute(
-    "data-tooltip",
-    /审批: 放行只读/,
-  );
-
-  // Conversation-time thinking level (backed by the Agent settings): the picker shows the
-  // seeded default (medium); the menu carries a title bar and the rows 低/中/高/极高/最高
-  // only — no descriptions, no default row, and no 无 (many models cannot disable thinking).
-  // The label splits by surface: a MENU ROW is where the tier is chosen, so it annotates the
-  // name with the wire value it sends ("高 (high)"), while the TRIGGER shows the plain Chinese
-  // name alone ("高") — asserted both ways below, since a trigger that kept the annotation is
-  // how this split silently half-lands. Picking 高 writes straight through to the Agent config,
-  // so the session created on send runs with it and it becomes the Agent's new default.
-  const thinkingBtn = page.getByRole("button", { name: "思考等级" });
-  await expect(thinkingBtn).toContainText("中");
-  await expect(thinkingBtn).not.toContainText("medium");
-  await thinkingBtn.click();
-  await expect(page.getByText("思考等级", { exact: true })).toBeVisible(); // menu title bar
-  await expect(page.getByRole("button", { name: "低 (low)", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "最高 (max)", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "无 (none)", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "高 (high)", exact: true }).click();
-  await expect(thinkingBtn).toContainText("高");
-  await expect(thinkingBtn).not.toContainText("high");
+  // Model and thinking level share one button left of Send. The level is the Agent's setting: the
+  // button shows the seeded default (中), its panel offers the tiers by name, and a pick writes
+  // straight through to the Agent config, so the session created on send runs with it.
+  const modelBtn = page.getByRole("button", { name: /选择模型$/ });
+  await expect(modelBtn).toContainText("claude-4-8中");
+  await expect(modelBtn).not.toContainText("medium");
+  await modelBtn.click();
+  const picker = page.getByRole("dialog", { name: "选择模型" });
+  await expect(picker.getByRole("radio", { name: "中", exact: true })).toBeChecked();
+  for (const tier of ["低", "极高", "最高"])
+    await expect(picker.getByRole("radio", { name: tier, exact: true })).toBeVisible();
+  // Many models cannot do without it, so that is not offered.
+  await expect(picker.getByRole("radio", { name: /^无/ })).toHaveCount(0);
+  await picker.getByRole("radio", { name: "高", exact: true }).click();
   await expect
     .poll(async () => {
       const cfg = await (
@@ -129,6 +110,20 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
       return cfg.config.model?.thinkingLevel;
     })
     .toBe("high");
+  // A pick closes the panel, and the model is chosen in the same one.
+  await expect(picker).toBeHidden();
+  await modelBtn.click();
+  await picker.getByRole("combobox").fill("mini");
+  await picker.getByRole("option", { name: /claude-4-8-mini/ }).click();
+  await expect(modelBtn).toContainText("claude-4-8-mini高");
+  if (await picker.isVisible()) await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+
+  // Switch the approval mode to read-only from the permission button, whose name says the mode.
+  const permission = (mode) => page.getByRole("button", { name: `权限: ${mode}` });
+  await permission("全部放行").click();
+  await page.getByRole("menuitemradio", { name: /^放行只读/ }).click();
+  await expect(permission("放行只读")).toBeVisible();
 
   // Reload only after the body is persisted via debounce: both the body and the two selections should restore from the cache.
   const draftKey = `penguin.chatDraft.${userId}.${projectId}`;
@@ -140,22 +135,13 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   await expect(ta).toHaveValue("Draft body must not be lost");
   // After restoring, the cursor lands at the end of the draft (focus defaults to the start, so it must be explicitly moved to the end to keep typing).
   await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const el = document.querySelector("textarea");
-        return el ? el.selectionStart === el.value.length && el.value.length > 0 : false;
-      }),
-    )
+    .poll(() => ta.evaluate((el) => el.selectionStart === el.value.length && el.value.length > 0))
     .toBe(true);
-  await expect(page.getByRole("button", { name: "选择模型" })).toContainText("claude-4-8-mini");
-  await expect(page.getByRole("button", { name: /^权限/ })).toHaveAttribute(
-    "data-tooltip",
-    /审批: 放行只读/,
-  );
   // The thinking level is NOT draft state: it restores from the Agent config (written through above), not the cache.
-  await expect(thinkingBtn).toHaveText("高");
+  await expect(modelBtn).toContainText("claude-4-8-mini高");
+  await expect(permission("放行只读")).toBeVisible();
   // Send: the Session is only created now, and the selections land faithfully in its meta.
-  await page.getByRole("button", { name: "发送" }).click();
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await page.waitForURL(/\/chat\/session-/);
   const firstSessionId = page.url().split("/chat/")[1];
   const first = await (await page.request.get(`${BASE}/api/sessions/${firstSessionId}`)).json();
@@ -174,7 +160,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   ).json();
   const meta = replay.messages.find((m) => m.type === "session_meta");
   expect(meta?.payload?.thinking_level).toBeUndefined();
-  await expect(thinkingBtn).toHaveAttribute("data-tooltip", "思考等级：高");
+  await expect(modelBtn).toContainText("高");
 
   // On a successful send the cache clears — except the model selection, which carries over as
   // the next conversation's default (switch-becomes-default, like the thinking level above).
@@ -190,10 +176,23 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // Scoped to the sidebar (<aside>): the draft page's Workspace pill reads 临时工作区 too
   // (S.chat.workspaceAuto === S.chat.tempWorkspaces), so a page-wide text lookup would be
   // ambiguous whenever both are on screen. ——
-  await expect(page.locator("aside").getByText("临时工作区", { exact: true })).toBeVisible();
+  const aside = page.locator("aside");
+  /** A group's button, which also says whether the group is pinned. */
+  const named = (name) => ({ name: new RegExp(`^${name}( 已置顶)?$`) });
+  const group = (name) => aside.getByRole("button", named(name));
+  /** A group's own row, which has its menu's button. */
+  const groupRow = (name) =>
+    aside.getByRole("listitem").filter({ has: page.getByRole("button", named(name)) });
+  const groupCommand = async (name, command) => {
+    const row = groupRow(name);
+    await row.hover();
+    await row.getByRole("button", { name: /^(工作区选项|更多操作)$/ }).click();
+    await page.getByRole("menuitem", { name: command, exact: true }).click();
+  };
+  await expect(group("临时工作区")).toBeVisible();
 
-  // A session in a named Workspace groups under that directory's basename, and its group
-  // header's "+" pre-fills the draft's Workspace selection with the group's path.
+  // A session in a named Workspace groups under that directory's basename, and "New chat" in its
+  // menu pre-fills the draft's Workspace selection with the group's path.
   const namedWs = mkdtempSync(join(tmpdir(), "penguin-e2e-ws-"));
   const namedRes = await page.request.post(
     `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
@@ -202,21 +201,18 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(namedRes.ok(), "create session in named workspace").toBeTruthy();
   await page.reload();
   const wsLabel = basename(namedWs);
-  const wsHeader = page
-    .getByText(wsLabel, { exact: true })
-    .locator("xpath=ancestor::div[contains(@class,'items-center')][1]");
-  await wsHeader.hover();
-  await wsHeader.getByRole("button", { name: "在此工作区新建对话" }).click();
+  await groupCommand(wsLabel, "新建对话");
   await expect(page.getByRole("heading", { name: "PenguinHarness" })).toBeVisible();
-  await expect(page.getByLabel("Workspace")).toContainText(wsLabel);
+  const place = page.locator("main").getByRole("button", { name: /, 工作区$/ });
+  await expect(place).toContainText(wsLabel);
 
   // Regression (review): the route-state prefill applies once per navigation only — after the
   // user picks a different directory and reloads, the restored cached choice must win; the
   // prefill must NOT re-apply (location.state survives a reload inside history.state, so the
   // consumed marker lives in sessionStorage rather than a ref). The finder opens revealing the
   // current Workspace, selected, in its parent; climb one level and choose that parent.
-  await page.getByRole("button", { name: "Workspace", exact: true }).click();
-  const finder = page.getByRole("dialog", { name: "Workspace" });
+  await place.click();
+  const finder = page.getByRole("dialog", { name: "选择工作区文件夹" });
   await expect(finder.getByRole("option", { name: wsLabel, selected: true })).toBeVisible();
   // Regression (workspace picker race): a relative move waits for the folder on screen to be
   // the loaded one, so a rapid double "parent" (⌘↑ / Ctrl+↑) must issue exactly ONE request and
@@ -247,67 +243,50 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
     frames.calls.slice(start).filter(dirsCall),
     "double parent issues one /dirs call",
   ).toHaveLength(1);
-  await finder.getByRole("button", { name: "选择", exact: true }).click();
+  await finder.getByRole("button", { name: "用作工作区", exact: true }).click();
   await expect(finder).toBeHidden();
-  await expect(page.getByLabel("Workspace")).toContainText(parentLabel);
+  await expect(place).toContainText(parentLabel);
   await page.reload();
-  await expect(page.getByLabel("Workspace")).toContainText(parentLabel);
-  await expect(page.getByLabel("Workspace")).not.toContainText(wsLabel);
+  await expect(place).toContainText(parentLabel);
+  await expect(place).not.toContainText(wsLabel);
 
-  // —— Pinning: the header's hover pin toggle lifts a group above the others in its mode and
-  // persists per Project (localStorage penguin.sidebarPinnedGroups.<projectId>); order is
-  // asserted geometrically, like layout.spec does for the login language buttons. ——
-  // Sidebar-scoped for the same reason as the group assertion above: the draft's Workspace
-  // pill would also read 临时工作区 whenever its selection is empty.
-  const tempLabel = page.locator("aside").getByText("临时工作区", { exact: true });
-  const namedLabel = page.getByText(wsLabel, { exact: true });
-  const yOf = async (locator) => (await locator.boundingBox())?.y ?? -1;
+  // —— Pinning: "Pin" in a group's menu lifts it above the others in its mode and persists per
+  // Project (localStorage penguin.sidebarPinnedGroups.<projectId>); order is asserted
+  // geometrically, like layout.spec does for the login language buttons. ——
+  const above = async (first, second) => {
+    const [a, b] = await Promise.all([group(first).boundingBox(), group(second).boundingBox()]);
+    return a !== null && b !== null && a.y < b.y;
+  };
   // Unpinned baseline: the merged temp group sits below the named group.
-  await expect(tempLabel).toBeVisible();
-  expect(await yOf(tempLabel)).toBeGreaterThan(await yOf(namedLabel));
-  const tempHeader = tempLabel.locator("xpath=ancestor::div[contains(@class,'items-center')][1]");
-  await tempHeader.hover();
-  await tempHeader.getByRole("button", { name: "置顶分组" }).click();
+  await expect.poll(() => above(wsLabel, "临时工作区")).toBe(true);
+  await groupCommand("临时工作区", "置顶");
   await expect
     .poll(() =>
       page.evaluate((k) => localStorage.getItem(k), `penguin.sidebarPinnedGroups.${projectId}`),
     )
     .toContain("temp-workspaces");
-  await expect.poll(async () => (await yOf(tempLabel)) < (await yOf(namedLabel))).toBe(true);
-  // Pinned state and order survive a reload. The pin button's accessible name is STATIC
-  // ("置顶分组"); the state lives in aria-pressed alone (review: a name swapping to 取消置顶
-  // alongside aria-pressed announces the state twice in conflicting ways).
+  await expect.poll(() => above("临时工作区", wsLabel)).toBe(true);
+  await expect(group("临时工作区")).toHaveAccessibleName("临时工作区 已置顶");
+  // Pinned state and order survive a reload, and the menu then offers to unpin.
   await page.reload();
-  await expect(tempLabel).toBeVisible();
-  await expect.poll(async () => (await yOf(tempLabel)) < (await yOf(namedLabel))).toBe(true);
-  const tempPin = tempHeader.getByRole("button", { name: "置顶分组" });
-  await expect(tempPin).toHaveAttribute("aria-pressed", "true");
-  // The pinned action remains opaque with the mouse elsewhere; another group's pin
-  // is hidden until hover. After the reorder, the named header can be under the previous mouse position.
-  await page.mouse.move(640, 500);
-  await expect.poll(() => tempPin.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
-  await expect(wsHeader.getByRole("button", { name: "置顶分组" })).toBeHidden();
-  await wsHeader.hover();
-  await expect(wsHeader.getByRole("button", { name: "置顶分组" })).toBeVisible();
+  await expect.poll(() => above("临时工作区", wsLabel)).toBe(true);
+  await groupRow("临时工作区").getByRole("button", { name: "工作区选项" }).click();
+  await expect(page.getByRole("menuitem", { name: "取消置顶" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  // —— Switch the sidebar to agent mode via the header's list-settings menu (persists in
-  // localStorage; the grouping radios moved from the inline toggle into this menu) ——
+  // —— Switch the sidebar to agent mode in the list's options (persists in localStorage) ——
   await page.getByRole("button", { name: "列表选项" }).click();
-  await page.getByRole("menuitemradio", { name: "按智能体分组" }).click();
+  await page.getByRole("menuitemradio", { name: "Agent", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem("penguin.sidebarGroupMode")))
     .toBe("agent");
+  await page.keyboard.press("Escape");
 
-  // —— Sidebar group-header "+": create a draft with that group's Agent (overrides the previously cached Agent) ——
-  const helperHeader = page.getByText("Helper Agent", { exact: true }).first();
-  await expect(helperHeader).toBeVisible();
-  const groupRow = helperHeader.locator("xpath=ancestor::div[contains(@class,'items-center')][1]");
-  await groupRow.hover();
-  await groupRow.getByRole("button", { name: "新建对话" }).click();
-
-  await expect(page.getByLabel("选择 Agent")).toContainText("Helper Agent");
+  // —— "New chat" in an Agent group's menu: a draft with that group's Agent (overrides the previously cached Agent) ——
+  await groupCommand("Helper Agent", "新建对话");
+  await expect(page.getByRole("button", { name: /选择 Agent$/ })).toContainText("Helper Agent");
   await ta.fill("First message for helper");
-  await page.getByRole("button", { name: "发送" }).click();
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await page.waitForURL(/\/chat\/session-/);
   const secondSessionId = page.url().split("/chat/")[1];
   expect(secondSessionId).not.toBe(firstSessionId);
@@ -331,7 +310,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
 
   await page.reload();
   await expect(ta).toHaveValue("Draft inside the session");
-  await page.getByRole("button", { name: "发送" }).click();
+  await page.getByRole("button", { name: "发送", exact: true }).click();
   await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), sessionKey)).toBeNull();
 
   // —— /model stages the fork; Enter is what performs it ——
@@ -341,18 +320,19 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // text lands (this Session has now answered two messages), then the action button stops being
   // Stop — which it is for as long as a Task runs with an empty composer.
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
 
   await ta.fill("/model");
   await ta.press("Enter");
-  // The model-picker dialog, named for what /model does (it has no visible title bar).
-  await expect(page.getByRole("dialog", { name: "换模型开新会话" })).toBeVisible();
+  // The model-picker dialog, named for what /model does.
+  const forkPicker = page.getByRole("dialog", { name: "换模型开新会话" });
+  await expect(forkPicker).toBeVisible();
   await expect(ta).toHaveValue(""); // the command consumed its own token
-  await page.getByPlaceholder(/搜索模型/).fill("claude-4-8");
+  await forkPicker.getByRole("combobox").fill("claude-4-8");
   // Both models match the query (one id is the other's prefix); pick the non-mini one, i.e. not
   // the model this Session already runs on.
-  await page
-    .getByRole("button", { name: /claude-4-8/ })
+  await forkPicker
+    .getByRole("option", { name: /claude-4-8/ })
     .filter({ hasNotText: "mini" })
     .click();
 
@@ -394,11 +374,11 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // The forked Session started its own run; wait it out the same way (a fresh stream, so its
   // first closing text is the only one).
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   await ta.fill("/agent");
   await ta.press("Enter");
-  await page.getByPlaceholder(/搜索 Agent/).fill("default");
-  await page.getByRole("button", { name: /default_agent/ }).click();
+  await page.getByRole("combobox", { name: "选择 Agent" }).fill("default");
+  await page.getByRole("option", { name: /default_agent/ }).click();
   // Staged only: still in the forked Session, still able to type the message to hand over.
   await expect(page).toHaveURL(new RegExp(`/chat/${thirdSessionId}$`));
   await expect(page.getByLabel("移除交接目标")).toBeVisible();

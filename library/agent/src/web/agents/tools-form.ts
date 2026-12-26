@@ -24,6 +24,16 @@ export interface ToolRowDraft {
 
 export type ToolNumberField = "timeoutMs" | "maxOutputLength";
 
+/**
+ * What a blank number cell means, shown as the cell's placeholder: the harness's own caps for a
+ * tool that sets none (packages/core environment.ts, DEFAULT_TOOL_TIMEOUT_MS and
+ * DEFAULT_MAX_OUTPUT_LENGTH).
+ */
+export const TOOL_NUMBER_DEFAULTS: Record<ToolNumberField, number> = {
+  timeoutMs: 120000,
+  maxOutputLength: 16000,
+};
+
 const text = (n: number | undefined): string => (n === undefined ? "" : String(n));
 
 /** The draft a stored table opens with. */

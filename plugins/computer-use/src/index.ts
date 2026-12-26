@@ -111,7 +111,7 @@ const probes = new Map<string, Probe>();
         description:
           "Agents see and operate the apps on this server's desktop with penguin computer, through agent-desktop. It acts as the server's own user, outside the Agent sandbox, and can operate any window on this desktop — a browser tab showing the PenguinHarness Web App included, where an Agent could approve its own requests or change settings; only the desktop app's own windows are protected. By default only administrators and their Agents may use it.",
         descriptionZh:
-          "Agent 用 penguin computer 经 agent-desktop 查看并操作这台服务器桌面上的应用。它以服务端自身的用户身份运行，不受 Agent 沙盒约束，能操作这个桌面上的任何窗口——包括显示 PenguinHarness Web App 的浏览器标签页，Agent 可能在那里批准自己的请求或修改设置；只有桌面应用自己的窗口受到保护。缺省只有管理员及其 Agent 可以使用。",
+          "Agent 用 penguin computer 经 agent-desktop 查看并操作这台服务器桌面上的应用。它以服务端自身的用户身份运行，不受 Agent 沙箱约束，能操作这个桌面上的任何窗口——包括显示 PenguinHarness Web App 的浏览器标签页，Agent 可能在那里批准自己的请求或修改设置；只有桌面应用自己的窗口受到保护。缺省只有管理员及其 Agent 可以使用。",
         switch: "enabled",
         properties: {
           enabled: {
@@ -155,9 +155,9 @@ const probes = new Map<string, Probe>();
             title: "Pause while the user is active",
             titleZh: "用户操作时暂停",
             description:
-              "Commands that act on the desktop are refused (user_active) while the person at this computer is using the keyboard or mouse — their last input under 3 seconds ago — so an Agent never works the same window at the same time. Where the input idle time cannot be read (Wayland, a machine without the readers) nothing pauses, and the card says so.",
+              "Commands that act on the desktop are refused (user_active) while the person at this computer is using the keyboard or mouse — their last input under 3 seconds ago — so an Agent never works the same window at the same time. Where the input idle time cannot be read (Wayland, a machine without the readers) nothing pauses, and this page says so.",
             descriptionZh:
-              "当使用这台电脑的人正在用键盘或鼠标时（最近一次输入不到 3 秒），作用于桌面的命令一律被拒绝（user_active），Agent 因此不会与人同时操作同一个窗口。读不到输入空闲时间的地方（Wayland、缺少读取工具的机器）不会暂停，卡片上会注明。",
+              "当使用这台电脑的人正在用键盘或鼠标时（最近一次输入不到 3 秒），作用于桌面的命令一律被拒绝（user_active），Agent 因此不会与人同时操作同一个窗口。读不到输入空闲时间的地方（Wayland、缺少读取工具的机器）不会暂停，本页会注明。",
             default: false,
           },
           clipboardRead: {

@@ -682,7 +682,10 @@ function refusedTransitionProperties(
   );
 }
 
-/** Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a `transition-[…]` list off the set. */
+/**
+ * Rule 1: `transition-all`, bare `transition`, `transition-transform` off the motion files, a
+ * `transition-[…]` list off the set (`visibility` / `display` pass only beside `opacity`).
+ */
 const transitionToken: TokenPredicate = (token, file, policy) => {
   const u = token.utility;
   if (u === "transition-all" || u === "transition") return token.raw;
@@ -690,8 +693,13 @@ const transitionToken: TokenPredicate = (token, file, policy) => {
   if (u === "transition-transform") return transformOk ? null : token.raw;
   const list = arbitraryValues(u, "transition");
   if (list === null || list.some((p) => p.startsWith("--") || p.startsWith("var("))) return null;
+  // `visibility` and `display` beside `opacity` never animate: they hold the element shown until
+  // its fade has run (a fade-out that then hides), so they ride with the fade.
+  const fadeHolds = list.includes("opacity")
+    ? list.filter((p) => p !== "visibility" && p !== "display")
+    : list;
   const refused = refusedTransitionProperties(
-    list,
+    fadeHolds,
     transformOk,
     inPolicy(file, policy.layoutMotion ?? []),
   );
@@ -786,11 +794,11 @@ const tinyTextToken: TokenPredicate = (token) => {
   return px !== null && px < SMALLEST_TEXT_PX ? token.raw : null;
 };
 
-/** Rule 19: a shadow other than `shadow-sm|lg|xl|none` or `shadow-[var(--ui-shadow-*)]`; any `drop-shadow`. */
+/** Rule 19: a shadow other than `shadow-sm|lg|xl|none`, the Fluent ramp `shadow-2|4|8|16|28|64|sheet` or `shadow-[var(--ui-shadow-*)]`; any `drop-shadow`. */
 const shadowToken: TokenPredicate = (token) => {
   const u = token.utility;
   if (!/^(?:shadow|inset-shadow|drop-shadow)(?:-|$)/.test(u)) return null;
-  if (/^shadow-(?:sm|lg|xl|none)$/.test(u)) return null;
+  if (/^shadow-(?:sm|lg|xl|none|2|4|8|16|28|64|sheet)$/.test(u)) return null;
   if (/^shadow-(?:\[var\(--ui-shadow-[a-z]+\)\]|\(--ui-shadow-[a-z]+\))$/.test(u)) return null;
   return token.raw;
 };
@@ -1038,20 +1046,19 @@ const nestedSurfaceCheck: Check = (analysis) => {
   });
 };
 
-/** Rule 18: gradient backgrounds, and backdrop filters on a unit without `.ui-glass` / `.ui-scrim`. */
+/** Rule 18: gradient backgrounds, and backdrop filters. */
 const decorationCheck: Check = (analysis) =>
-  analysis.units.flatMap((unit) => {
-    const glass = unit.tokens.some((t) => t.utility === "ui-glass" || t.utility === "ui-scrim");
-    return unit.tokens.flatMap((token) => {
+  analysis.units.flatMap((unit) =>
+    unit.tokens.flatMap((token) => {
       const u = token.utility;
       const gradient =
         /^bg-(?:gradient-|linear-|radial|conic)/.test(u) ||
         /^bg-\[(?:image:)?(?:repeating-)?(?:linear|radial|conic)-gradient/.test(u) ||
         /^\[background(?:-image)?:[^\]]*gradient/.test(u);
       const blur = /^(?:backdrop-(?:blur|saturate|filter)|\[(?:-webkit-)?backdrop-filter:)/.test(u);
-      return gradient || (blur && !glass) ? [{ line: token.line, found: token.raw }] : [];
-    });
-  });
+      return gradient || blur ? [{ line: token.line, found: token.raw }] : [];
+    }),
+  );
 
 /** Rule 20's hex half: hex colours in source strings outside the identity-data homes. */
 const hexCheck: Check = (analysis, policy) => {
@@ -1183,6 +1190,18 @@ const declarations = (analysis: FileAnalysis) =>
  */
 const VEIL_TRANSITION = { property: "--_stream-veil", selector: /\.ui-stream\b/ } as const;
 
+/**
+ * Rule 1's other custom properties: `--fold`, how far the app window's sidebar is open, and
+ * `--switches-share`, how much of the panels' switches' room the bar keeps. The card, the sidebar,
+ * the page's columns and the bar's figures are placed from them, so one transition drives the whole
+ * fold and turning back continues from where it is. Only in a layout-motion home. `visibility`
+ * passes beside one, as it does beside `opacity`, for the parts that are gone at one end. The
+ * header of a panel transitions its `clip-path`: it is cut before the switches while the panel slides.
+ */
+const FOLD_PROPERTIES = ["--fold", "--switches-share"];
+const BESIDE_FOLD = ["visibility"];
+const PANEL_HEADER = /\.pk-dock-header$/;
+
 /** Rule 1: `transition` / `transition-property` naming `all` (or nothing) or a property off the set. */
 const cssTransitionCheck: Check = (analysis, policy) =>
   declarations(analysis).flatMap(({ rule, decl }) => {
@@ -1202,11 +1221,14 @@ const cssTransitionCheck: Check = (analysis, policy) =>
     const layout = inPolicy(analysis.file, policy.layoutMotion ?? []);
     const sharedBounds = layout && rule.selector === '[data-layout-motion="shared-bounds"]';
     const sharedArtwork = layout && rule.selector === '[data-layout-motion="shared-artwork"]';
+    const panelHeader = layout && PANEL_HEADER.test(rule.selector);
+    const folds = layout && properties.some((property) => FOLD_PROPERTIES.includes(property));
     const refused = refusedTransitionProperties(
       properties.filter(
         (property) =>
-          !(sharedBounds && property === "clip-path") &&
-          !(sharedArtwork && property === "transform"),
+          !((sharedBounds || panelHeader) && property === "clip-path") &&
+          !(sharedArtwork && property === "transform") &&
+          !(folds && [...FOLD_PROPERTIES, ...BESIDE_FOLD].includes(property)),
       ),
       inPolicy(analysis.file, policy.transformMotion),
       layout,
@@ -1336,9 +1358,9 @@ const cssHookMonoCheck: Check = (analysis) =>
   );
 
 /**
- * Gradients painted by a hook recipe, and backdrop filters off the two hooks that may blur:
- * `.ui-glass` (the frosted layer) and `.ui-scrim` (the dimmed backdrop behind a dialog, which a
- * theme may blur; user decision, 2026-09-30).
+ * Gradients painted by a hook recipe, and backdrop filters: a layer over the page is solid, and the
+ * page behind a dialog is dimmed, never blurred (owner, 2026-12-22). The public sites' header,
+ * which is not the app's, keeps the one it has.
  *
  * A gradient carries the data's shape or a state transition — or, deliberately and once, the one
  * emphasis a surface carries — and is never atmosphere or decoration (owner, 2026-10-11 and
@@ -1353,9 +1375,8 @@ const cssHookMonoCheck: Check = (analysis) =>
  * never declares one.
  * `.ui-shell` is not among them: the app window's field is one flat colour, so a wash on it is the
  * tell, as is a gradient on any other hook, as a background or as a mask. A gradient in app CSS
- * that is not a hook is review: the context bar's hatch, which carries meaning, and the sweep
- * across the TokenDance banner's brand name, the banner's one deliberate emphasis. The three are
- * GRADIENT_RECIPES (gradient-recipes.ts).
+ * that is not a hook is review: the sweep across the TokenDance banner's brand name is the
+ * banner's one deliberate emphasis. The three are GRADIENT_RECIPES (gradient-recipes.ts).
  */
 
 const cssDecorationCheck: Check = (analysis) =>
@@ -1372,7 +1393,7 @@ const cssDecorationCheck: Check = (analysis) =>
     if (
       /^(?:-webkit-)?backdrop-filter$/.test(decl.name) &&
       decl.value !== "none" &&
-      !/\.ui-(?:glass|scrim)\b/.test(selector)
+      !/\.site-ui-header\b/.test(selector)
     ) {
       return [{ line: decl.line, found: `${rule.selector} { ${decl.name}: ${decl.value} }` }];
     }

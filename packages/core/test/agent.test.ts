@@ -61,7 +61,13 @@ import {
   userText,
 } from "../src/index.js";
 import { metaMaxTokens } from "../src/agent.js";
-import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
+import {
+  findLatestTraceFile,
+  forgetTraces,
+  formatTraceFileName,
+  readTrace,
+  Writer,
+} from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
@@ -304,6 +310,33 @@ describe("Agent.createSession under a given id (a host recreating a Session that
     expect((head.payload as { session_id?: string }).session_id).toBe(ID);
     // A Trace exists now: only a resume may continue it.
     await expect(agent.createSession({ sessionId: ID })).rejects.toThrow(/already has a Trace/);
+  });
+
+  it("begins in the file a process left there without a record, in that day's directory", async () => {
+    const dir = tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const left = path.join(dir, "2026-07-06", formatTraceFileName(ID, 1));
+    await fs.mkdir(path.dirname(left), { recursive: true });
+    await fs.writeFile(left, "");
+    const agent = await createAgent();
+    await bootstrapped(await agent.createSession({ sessionId: ID }));
+
+    expect((await readTrace(left)).map((record) => record.type)).toContain("session_meta");
+    expect(await fs.readdir(dir)).toEqual(["2026-07-06"]);
+  });
+
+  it("refuses it while its first record waits in memory for the disk", async () => {
+    const dir = tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const agent = await createAgent();
+    // A file where the Trace folder goes: every write is refused.
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.writeFile(dir, "");
+    await new Writer({ tracesDir: dir, sessionId: ID }).write(userText("waiting"));
+    await expect(agent.createSession({ sessionId: ID })).rejects.toThrow(
+      "cannot continue until the disk takes its Trace",
+    );
+    await forgetTraces(dir, ID);
+    await fs.rm(dir);
+    expect((await agent.createSession({ sessionId: ID })).sessionId).toBe(ID);
   });
 
   it("refuses an id that could name a path outside the Trace directory, creating no workspace", async () => {
@@ -728,6 +761,62 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       expect("thinkingLevel" in child.llm).toBe(false);
     } finally {
       parent.dispose();
+    }
+  });
+
+  it("a released child whose Trace the disk refuses is saved later, continues only then, and ends with its parent", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-child-unsaved");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    const traces = tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const childTypes = async (sessionId: string) =>
+      (await readTrace((await findLatestTraceFile(traces, sessionId))!.path)).map(
+        (m) => (m.payload as { type?: string }).type,
+      );
+    /** One short round of a new child, then its release, with a file where the Trace folder goes. */
+    const releasedUnsaved = async () => {
+      await fs.rm(traces, { recursive: true, force: true });
+      await fs.writeFile(traces, "");
+      const handle = await runner.spawn({});
+      vi.spyOn(capturedEnvServices.instances.at(-1)!, "listTools").mockRejectedValue(
+        new Error("the toolset is gone"),
+      );
+      const run = handle.run({ messages: [userText("go")] });
+      await expect(
+        (async () => {
+          while (!(await run.next()).done);
+        })(),
+      ).rejects.toThrow("the toolset is gone");
+      await handle.dispose();
+      return handle.sessionId;
+    };
+    try {
+      const heard: [boolean, boolean][] = [];
+      parent.onUnsavedTrace((filled) => heard.push([parent.unsavedTrace() !== null, filled]));
+      const saved = await releasedUnsaved();
+      // The parent answers for it: nothing else does, once the child is released.
+      expect(parent.unsavedTrace()).not.toBeNull();
+      expect(heard).toEqual([[true, false]]);
+      await expect(runner.resume!({ sessionId: saved })).rejects.toThrow(
+        "cannot continue until the disk takes its Trace",
+      );
+      await fs.rm(traces);
+      await (await runner.resume!({ sessionId: saved })).dispose();
+      expect(parent.unsavedTrace()).toBeNull();
+      expect(heard.at(-1)).toEqual([false, true]);
+      expect((await childTypes(saved)).filter((type) => type === "task_begin")).toHaveLength(1);
+
+      const lost = await releasedUnsaved();
+      await parent.dispose();
+      expect(stderr.mock.calls.join("")).toMatch(
+        new RegExp(`${lost}: ended with \\d+ records not written`),
+      );
+    } finally {
+      await parent.dispose();
+      stderr.mockRestore();
     }
   });
 

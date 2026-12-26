@@ -32,8 +32,9 @@ CLI 使用本地 API token 认证。服务器每次启动都会把一个新 toke
 - 默认使用最近的 Session：session id 可选的命令（`session log`、`session input`、`chat --resume`）在省略 id 时，指向 Agent 最近活跃的一个 Session（子 Agent 与公司模式的 Session 不计在内），由 `--agent-id` 指定是哪个 Agent（`session rename` 与 `session subagents` 先取调用它的 Session，见 [penguin session rename](#penguin-session-rename)）。`session log` 和 `session input` 会在 stderr 上用一行暗色的 `[latest]` 标注选中的 Session，目标始终明确，stdout 上的 `--json` 输出也保持可解析。如果这个 Agent 一个 Session 都没有，命令会打印一行提示指向 `penguin run` / `penguin chat`，然后以非零码退出。
 - JSON 输出：`--json` 打印原始 JSON，取代渲染后的或表格形式的输出。
 - 目标服务器：`--server <url>` 指定要连接的服务器。参见[服务器连接](#服务器连接)。
-- 调用方上下文默认值：在 harness Agent 内部（`PENGUIN_SESSION_ID` 已设置）时，`run` 或 `chat` 创建的 Session 会从调用方 Session 的实时取值继承每一个未指定的字段：Workspace、模型对、审批模式和思考等级。`run_subagent` 对它派生的子 Agent 采用同样的继承，两个入口遵循同一条约定。对每个字段，显式传入的选项优先于调用方的值，调用方的值又优先于普通回退值。查找失败时打印一条暗色警告，并改用普通回退值。在 Agent 之外，行为不变：`--project-id` / `--agent-id` 仍按环境变量取默认值。
-- 超时：`run`、`session input` 和 `session log -f` 上的 `--timeout <duration>` 限制等待时长，语义为软让出——相当于把 `exec_command` 的让出窗口模型搬到 CLI 上。到时后命令干净地脱离并退出，退出码为 0。Task 在服务器上继续运行，之后可以用 `penguin session input` 或 `penguin session log` 接上。可接受的值有 `30s`、`5m`、`2h`，或一个表示秒数的纯整数；其他值一律拒绝。`--timeout 0` 在消息送达后立即返回（`--json` 下为 `{sessionId, status: "running"}`），所以这个选项也覆盖「不等」的场景。不带此选项时，命令无限等待。对新建 Task 而言，惯常做法仍是 `run --background`：提交后不再等待，打印裸 session id 供脚本使用，Task 一创建就脱离。
+- 调用方上下文默认值：在 harness Agent 内部（`PENGUIN_SESSION_ID` 已设置）时，`run` 或 `chat` 创建的 Session 会从调用方 Session 的实时取值继承每一个未指定的字段：Workspace、模型对、审批模式和思考等级。`run_subagent` 对它派生的子 Agent 采用同样的继承，两个入口遵循同一条约定。对每个字段，显式传入的选项优先于调用方的值，调用方的值又优先于普通回退值。查找失败时打印一条暗色警告，并改用普通回退值；审批模式除外：只要不是服务器上没有这个调用方 Session，新 Session 就在每次工具调用前询问（`always-ask`）。在 Agent 之外，行为不变：`--project-id` / `--agent-id` 仍按环境变量取默认值。
+- 超时：`run`、`session input` 和 `session log -f` 上的 `--timeout <duration>` 限制等待时长，语义为软让出——相当于把 `exec_command` 的让出窗口模型搬到 CLI 上。到时后命令干净地脱离并退出，退出码为 0；如果 Task 正在等待审批，`run` 和 `session input` 的退出码为 3。Task 在服务器上继续运行，之后可以用 `penguin session input` 或 `penguin session log` 接上。可接受的值有 `30s`、`5m`、`2h`，或一个表示秒数的纯整数；其他值一律拒绝。`--timeout 0` 在消息送达后立即返回（`--json` 下为 `{sessionId, status: "running"}`），所以这个选项也覆盖「不等」的场景。不带此选项时，命令无限等待。对新建 Task 而言，惯常做法仍是 `run --background`：提交后不再等待，打印裸 session id 供脚本使用，Task 一创建就脱离。
+- 退出码：0 表示命令做完了要求的事，1 表示失败。`run --json` 或 `session input --json` 自身失败时（例如 Session 正忙，或 PenguinHarness 已经不在），stdout 上仍有一个对象：`status` 为 `failed`，`error` 含 `code` 和 `message`。命令开始之前就被拒绝的选项或取值只写到 stderr。消息一旦开始发送，只有这条消息本身被拒绝才算 `failed`。除此之外的任何错误，例如连接断开（`connection_lost`），`status` 都为 `unknown`：运行可能仍在继续，再次发送之前请先用 `penguin session input <session_id>` 查看。`run` 和 `session input` 等待过一个 Task、离开时它仍在等待审批，则退出 3：它既没有完成也没有失败，有人回答后就会继续。stderr 上会有一行，写明用哪条命令查看问题并回答，即 `penguin chat --resume <session_id>`。这条命令在本机任何终端里都能用：数据根目录不是默认位置时，它会带上 `PENGUIN_HOME`；指定过服务器时，它会带上 `--server`。如果 token 只在 `PENGUIN_API_TOKEN` 里（例如服务器在另一台机器上），那个终端里也要设置它：这一行会说明，但不会打印 token。`--json` 会加上 `pendingApprovals`（正在等待的调用数）和代码为 `approval_waiting` 的 `error`。`--background` 和 `--timeout 0` 不等待，所以即使这时也退出 0，同样有这一行和 `pendingApprovals`。如果 Session 会在工具调用前询问，但还没有调用在等待，退出码为 0，也有这一行，`--json` 会加上 `mayWaitForApproval: true`。
 - 参数错误：缺少参数、缺少必填选项、选项未知或命令拼错时，CLI 用界面语言打印一行错误、命令自身的用法，并提示查看 `--help`，然后以非零码退出。
 - 数据根目录：`--root <dir>` 为直接读取数据根目录的命令指定根目录，涉及 `config`、`auth`、`version`、`server status` 和 `server stop`。相对路径相对工作目录解析。优先级：`--root`，然后是 `PENGUIN_HOME` 环境变量（服务器自己的 `penguin` 会在你未设置时把它设为该服务器的数据根目录，见[服务器连接](#服务器连接)），最后是 `~/.penguin/data`。
 
@@ -53,23 +54,33 @@ penguin run -m <message> [options]
 | `--workspace <path>` | Workspace 目录。相对路径相对 CLI 的工作目录解析。目录必须存在于服务器所在的机器上；默认的本地部署中，服务器就在本机。 | 工作目录 |
 | `--model-id <id>` | 要使用的模型的上游 id。需要配合 `--provider`。 | Project 的默认模型 |
 | `--provider <group>` | 模型所属的供应商分组。与 `--model-id` 搭配时必填。 | — |
-| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | `allow-all` |
+| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。配合 `--session` 时，以 PATCH 请求更新 Session 固定的审批模式。 | Project 的默认值，否则 `allow-all` |
 | `--thinking <level>` | 在 Task 开始前固定 Session 的思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）。从 Session 的下一次 LLM 请求起生效。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--session <sessionId>` | 复用已有的 Session（完整 id 或唯一片段），而不是新建。不能与 `--workspace` 或模型对同时使用。 | — |
 | `--title <title>` | 为 Session 命名（手动重命名；自动生成的标题不会覆盖它）。配合 `--session` 时重命名被复用的 Session。标题规则同 [penguin session rename](#penguin-session-rename)。 | — |
-| `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。 | — |
+| `--background` | 以 POST 提交 Task 后立即退出，打印 session id（`--json` 下为 `{"sessionId"}`）。Task 在服务器上继续运行；可用 `penguin session log -f` 跟踪。新 Session 会询问审批时不会启动，见下文。 | — |
 | `--timeout <duration>` | 软让出的等待预算；见[全局约定](#全局约定)。不能与 `--background` 同时使用。 | 无限等待 |
 | `--goal [budget]` | 目标模式：消息就是目标，服务器循环执行，直到目标达到终态。可选值是 Token 预算，例如 `500k`。 | — |
 | `--json` | 打印最终的 `{sessionId, status, text}` 对象，取代渲染后的流。`status` 取 `completed`、`aborted` 或 `failed`；失败的 Task 另附 `error: {code, message}`，取自结束它的那条记录。`text` 拼接主 Session 的 助手文本消息，压缩摘要不计在内；运行继续到后台回报开启的 Task 时，`text` 取最后这个 Task 的文本。 | — |
 | `--server <url>` | 目标服务器；见[服务器连接](#服务器连接)。 | — |
 
-`run` 创建的每个 Session 都是 CLI 会话（`source: "cli"`），按规则归档：Web App 把它列在[设置 › 已归档对话](/settings#已归档对话)中，而不是 Agent 的对话之间，在那里取消归档后它会留在侧边栏。同样，取消归档之前，`penguin session ls` 只有加 `-a` 才显示它。`penguin chat` 创建的是普通对话。旧版评估 Skill 传入的 `--source benchmark` 仍被接受，但会被忽略并给出提示。
+`run` 创建的每个 Session 都是 CLI 会话（`source: "cli"`），按规则归档：Web App 把它列在[设置 › 存储与备份 › 已归档对话](/settings#已归档对话)中，而不是 Agent 的对话之间，在那里取消归档后它会留在侧边栏。同样，取消归档之前，`penguin session ls` 只有加 `-a` 才显示它。`penguin chat` 创建的是普通对话。旧版评估 Skill 传入的 `--source benchmark` 仍被接受，但会被忽略并给出提示。
 
-`--timeout` 到时后，`run` 打印目前已渲染的内容和一行暗色的仍在运行提示（附 session id），然后退出 0，不中止 Task。`--json` 下则打印 `{sessionId, status: "running", text}`。`--timeout 0` 在 POST 完成后立即返回，`--json` 下打印 `{sessionId, status: "running"}`，不含 `text`。对目标模式运行，最终 JSON 对象里的 `status` 就是目标结果。
+`--timeout` 到时后，`run` 打印目前已渲染的内容和一行暗色的仍在运行提示（附 session id），然后退出 0，不中止 Task；如果 Task 正在等待审批，则退出 3（见上文的退出码）。`--json` 下则打印 `{sessionId, status: "running", text}`。`--timeout 0` 在 POST 完成后立即返回，`--json` 下打印 `{sessionId, status: "running"}`，不含 `text`。对目标模式运行，最终 JSON 对象里的 `status` 就是目标结果。
 
 `run` 返回 Agent 的最终答案。Task 完成时，若 Agent 以 `run_in_background` 启动的命令或子智能体还欠着回报，`run` 继续等待：回报开启 Session 的下一个 Task，`run` 一并渲染，直到 Session 不再欠任何回报才退出。退出码与 `--json` 的 `status` 取最后一个 Task 的结局。从不回报的工作（例如超过让位时间仍在运行的开发服务器）不会拖住 `run`。早于这一行为的服务器不会告知是否欠着回报，此时 `run` 仍在第一个 Task 结束时退出。
 
 在审批提示处按 Ctrl-C 会拒绝这一次工具调用。`run` 等待后台回报期间没有 Task 在运行：此时按 Ctrl-C 立即结束等待，以已有的答案（最后一个 Task 的）返回，并按该 Task 的结局退出；后台工作继续运行，其回报稍后作为新的 Task 回到 Session。其他任何时候按 Ctrl-C 都会在服务器上中止 Task。
+
+审批在终端里询问。输入不是终端（脚本、CI 任务）又没有给出 `--approve` 时，`run` 会在第一次需要审批的调用处停止 Task，打印一条提到 `--approve` 的错误并退出 1。`--json` 下，最终对象为 `status: "aborted"`，并带 `error: {code: "approval_no_terminal", message}`。给出 `--approve always-ask` 或 `--approve read-only` 时，回答从输入中读取。这时只有 `y` 或 `yes` 表示批准；其他任何一行，以及已经结束的输入，都会拒绝该次调用。
+
+如果调用因[命令策略](/configuration#命令策略)规则而需要审批，审批模式不起作用：没有终端时，`run` 以同样的错误码停止并指出是哪条规则，给出 `--approve allow-all` 时也一样。
+
+留在服务器上的 Task 没有人跟着看。所以带 `--background` 或 `--timeout 0` 时，如果新 Session 的模式会询问（`always-ask` 或 `read-only`），`run` 不会启动它，而是打印一条提到 `--approve` 的错误并退出 1；模式来自 Project 还是来自调用方 Session 都一样。`--json` 下，这个错误以 `{status: "aborted", text, error: {code: "approval_no_terminal", message}}` 打印。用 `--approve` 指定的模式照常使用；用 `--session` 指定的既有 Session 不论什么模式都会接受 Task。这两种情况下，`run` 会说明如何回答该 Session 的询问。
+
+`run` 在自己的输入上询问（例如带 `--approve always-ask`）而那里没有人回答时，命令仍会结束：`--timeout` 到时，退出码为 3，这次调用保持未决定；或者有人在别处回答之后，随运行一起结束。`--json` 下，询问打印到 stderr。
+
+[命令策略](/configuration#命令策略)规则在任何模式下都可能询问，包括已经无人值守地运行着的 Task。这时 `penguin session ls -a` 把该 Session 显示为「等待审批」，不带 `-m` 的 `penguin session input` 会说明如何回答。
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
@@ -94,7 +105,7 @@ penguin chat [options]
 | `--project-id <id>` / `--agent-id <id>` | 要使用的 Project 和 Agent，同 `run`。 | 见[全局约定](#全局约定) |
 | `--workspace <path>` | Workspace 目录，同 `run`。 | 工作目录 |
 | `--model-id <id>` / `--provider <group>` | 模型对，同 `run`。 | Project 的默认模型 |
-| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。 | `allow-all` |
+| `--approve <mode>` | 审批模式；见[审批模式（--approve）](#审批模式--approve)。 | Project 的默认值，否则 `allow-all` |
 | `--thinking <level>` | 固定 Session 的思考等级，同 `run`。 | Session 已固定的等级，否则用 Agent 配置 |
 | `--resume [sessionId]` | 恢复一个 Session（完整 id 或唯一片段）。不带 id 时，恢复 Agent 最近的 Session。 | — |
 | `--verbose` | 显示完整工具输出，而不是折叠长输出；见[工具输出折叠](#工具输出折叠)。 | 长输出折叠 |
@@ -137,8 +148,11 @@ Ctrl-C 的行为取决于 REPL 当时的状态：
 | --- | --- |
 | 等待工具审批 | 拒绝这一次工具调用。 |
 | Task 运行中 | 中止当前 Task，回到输入。 |
+| Task 运行中，但连不上服务器 | 退出对话。 |
 | 输入缓冲区非空 | 清空当前输入。 |
 | 空闲且缓冲区为空 | 显示退出确认（y/N）。 |
+
+运行显示到一半时服务器断开，对话只提示一次，然后一直重试，间隔最长 10 秒。服务器恢复后，对话也会提示一次，并从断开的地方接着显示这次运行；如果运行在这期间已经结束，就回到提示符。对话停在提示符时服务器断开，要到发送下一条消息时才会发现。
 
 ## penguin session
 
@@ -154,7 +168,7 @@ penguin session subagents [session_id] [options]
 
 ### penguin session ls
 
-列出 Project 的 Session，按最近活跃时间倒序，默认覆盖所有 Agent，用 `--agent-id` 可只看一个。子 Agent 与公司模式的 Session 不在其中，它们由父会话的 Agent 面板和公司模式打开。各列依次为：短 id（即 8 位十六进制尾部，其他命令可以把它当作片段使用）、Agent、标题、运行中/空闲、最近活跃时间和 Workspace 路径的末段。已归档的 Session 只有加 `-a` 才显示：包括你归档的，以及在 Web App 中取消归档之前由程序打开的 Session，例如 `run` 创建的 Session、Agent API 的会话和定时任务新开的 Session。
+列出 Project 的 Session，按最近活跃时间倒序，默认覆盖所有 Agent，用 `--agent-id` 可只看一个。子 Agent 与公司模式的 Session 不在其中，它们由父会话的 Agent 面板和公司模式打开。各列依次为：短 id（即 8 位十六进制尾部，其他命令可以把它当作片段使用）、Agent、标题、状态（运行中、空闲或等待审批）、最近活跃时间和 Workspace 路径的末段。已归档的 Session 只有加 `-a` 才显示：包括你归档的，以及在 Web App 中取消归档之前由程序打开的 Session，例如 `run` 创建的 Session、Agent API 的会话和定时任务新开的 Session。
 
 ```bash
 penguin session ls [options]
@@ -214,12 +228,15 @@ penguin session input [session_id] [options]
 
 带 `-m` 时，无论 Session 处于什么状态，消息都以一次请求发出：空闲的 Session 启动一个新 Task；运行中的 Session 把文本作为插话，在两轮之间送达；正在压缩或处于两次运行之间的 Session 则把它排在当前运行之后。默认情况下，命令会等待并渲染，直到这一轮完成；排队的消息等的是它自己启动的那次运行，仍在排队时按 Ctrl+C 会撤回这条消息，而不是停止前面的运行。消息从队列中撤回（无论是按 Ctrl+C 还是由其他客户端撤回）时报告 `aborted`。这一轮中止或失败时以 1 退出。与 `run` 一样，命令会等完这一轮仍欠着的后台回报，渲染它们开启的 Task，并按最后一个 Task 报告；等待期间按 Ctrl+C 立即结束等待，以已有的答案返回，不停止任何工作。
 
-不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）；这一轮结束时仍欠着的后台回报也一并等完。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0。
+输入不是终端时，第一次需要审批的调用会让命令报错并结束。由这条消息启动的运行会被停止，与 `run` 相同，退出码为 1；要在脚本里作答或指定模式，请用 `penguin run --session <id> --approve <mode>`，此后该 Session 一直使用这个模式。消息只是插话的运行会继续，这次调用一直等待回答：退出码为 3，错误里写明用哪条命令回答（见上文的退出码）。
+
+不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）；这一轮结束时仍欠着的后台回报也一并等完。如果 Session 正在等待审批，stderr 上会立即有一行说明，并写明如何回答。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0；仍有审批在等待时退出 3。带 `--timeout 0` 时它没有等待，所以两种情况都退出 0。如果 Session 空闲是因为上一次运行失败或被停止，命令照样打印最后一次回答，并在 stderr 上写明原因，然后退出 1。因 PenguinHarness 崩溃而中断的运行也算在内。磁盘已满或无法写入、Session 有一部分没有保存时，可能缺少上一次运行的结尾：命令会说明这一点并退出 1，`--json` 给出错误 `session_unsaved`，不含 `lastRun`。保存之后请再次查看。
 
 `--json` 下：
 
-- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。`--timeout 0` 的结构没有 `text`。
-- 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。
+- 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。审批无人可问时也附带 `error`：运行被停止时 `status` 为 `aborted`，代码为 `approval_no_terminal`；运行继续时 `status` 为 `running`，代码为 `approval_waiting`。`--timeout 0` 的结构没有 `text`。
+- 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。Session 空闲时会加上 `lastRun`：`completed`、`failed` 或 `aborted`；后两种还会加上 `error: {code, message}`，并退出 1。
+- 命令自身失败时，它打印 `{sessionId, status, text, error}` 并退出 1，与 `run` 相同（见上文的退出码）。
 
 ```bash
 penguin session input 402a2e24 -m "also check the tests"
@@ -769,7 +786,7 @@ CLI 自己还有三种：命令写错时的 `invalid_argument`、文件读写失
 
 ## penguin storage
 
-数据根占用了多少空间，以及清理：shell 里的[设置 › 存储空间](/settings#存储空间)，是服务器 `/api/me/storage` 路由之上的瘦客户端。调用者看到的与页面给他看的相同：成员看到自己可进入的 Project，管理员看到整个数据根。这条命令与页面一起由预装的 `storage` 插件提供。
+数据根占用了多少空间，以及清理：shell 里的[设置 › 存储与备份](/settings#存储空间)，是服务器 `/api/me/storage` 路由之上的瘦客户端。调用者看到的与页面给他看的相同：成员看到自己可进入的 Project，管理员看到整个数据根。这条命令与页面一起由预装的 `storage` 插件提供。
 
 ```bash
 penguin storage [--refresh]                                  # 已用空间，按分类、Project、Agent，管理员另有服务端条目
@@ -783,7 +800,7 @@ penguin storage clean [--older-than <天数>] [--all] [--yes]  # 审阅现在可
 
 ## penguin backup
 
-shell 里的[设置 › 备份与迁移](/settings)，是服务器 `/api/admin/backup` 路由之上的瘦客户端：需要管理员，且需要本人登录。这条命令与页面一起由预装的 `backup` 插件提供。
+shell 里的[设置 › 存储与备份](/settings#备份)，是服务器 `/api/admin/backup` 路由之上的瘦客户端：需要管理员，且需要本人登录。这条命令与页面一起由预装的 `backup` 插件提供。
 
 ```bash
 penguin backup projects|plugins|agent-state|traces|all [--out <文件夹或文件>]  # 下载某一部分的备份，或把四部分放进一个文件
@@ -791,7 +808,7 @@ penguin backup restore <部分>|all <文件> [--replace] [--yes]                
 ```
 
 - 备份以服务器给的文件名（`PenguinHarness-<部分>-<日期>-<时间>.tar.gz`）保存在当前文件夹，或 `--out` 指定的文件夹，或保存为 `--out` 指定的文件，只有你自己可读。保存后命令会把它读一遍：打印各项数量，以及因超出 Agent 包上限或无法读取而未包含的 Agent。读不完整的文件会被删除，并报 `backup_incomplete`。
-- 任何备份都不含账号与登录、API key 与 Vault 的值、消息机器人、Workspace 文件夹和用量记录。备份文件里有对话内容，请像对待对话本身一样妥善保管。
+- 任何备份都不含账号与登录、API key 与 Vault 的值、消息机器人、对话里的附件、Workspace 文件夹和用量记录。备份文件里有对话内容，请像对待对话本身一样妥善保管。
 - `restore` 先读完整个文件，拒绝不是备份、已损坏或不完整、由更新的格式制作、或不含该部分的文件。它打印备份由谁、何时制作，每部分一行，以及被跳过的项（按名称并附原因），然后停下：不加 `--yes` 时只列出不恢复。`restore all` 恢复文件中的所有部分；写部分名则从任何含有该部分的文件中只恢复这一部分。
 - 本机已有的内容默认保留，除非加 `--replace`：此时 Project 的模型与设置被替换，本机已填的 API key 保留；Agent 的 State 先保存快照再替换。恢复的对话放在「已归档对话」中，定时任务恢复后处于关闭状态，最后几行写明还需要做什么：要填的 key、Vault 的值、要打开的任务。Ctrl-C 在当前一项完成后停止；已恢复的内容保留，再次恢复会跳过它们。有失败或被停止时退出码为 1。
 - 两者都需要本人登录：本地 API 令牌会被拒绝（`human_required`），所以先用 [`penguin auth login`](#penguin-auth-login) 登录。`--server` 与其他命令相同；服务器没有运行备份模块时以 `backup_unavailable` 失败。
@@ -800,12 +817,16 @@ penguin backup restore <部分>|all <文件> [--replace] [--yes]                
 
 | 模式 | 行为 |
 | --- | --- |
-| `allow-all` | 自动批准每一次工具调用（默认） |
+| `allow-all` | 自动批准每一次工具调用（默认，除非 Project 的[新对话默认值](/configuration#新对话默认值)另有设置） |
 | `deny-all` | 自动拒绝每一次工具调用 |
 | `read-only` | 自动批准只读工具，其余逐一询问 |
 | `always-ask` | 每一次工具调用都询问 |
 
-在审批提示处，`n` 或 `no` 拒绝这次调用。`y`、`yes` 或任何其他回答，包括直接回车，都会批准。
+出现审批提示之前，终端会完整打印这次调用：每个参数都标出名称，多行文本带行号，看不见的字符用 `<ESC>`、`<U+202E>` 这样的标记代替。提示旁边会注明指向 Workspace 之外的路径，以及重复给出的参数（只有最后一个值生效）。调用超出窗口时，提示前的最后一行会写明共有多少行。
+
+在审批提示处，`y` 或 `yes` 批准这次调用，`n` 或 `no` 拒绝；`是`、`批准`、`否`、`不`、`拒绝`、`不批准` 同样有效，与界面语言无关。直接回车表示批准。提示出现后的 0.7 秒内，你还来不及看清它，此时批准不起作用，终端会再问一次；拒绝则立即有效。其他任何回答（包括粘贴的多行文本）都不会执行调用：终端会说明没有看懂，然后再问一次，此后直接回车不算回答。提示出现之前输入的内容不算回答。在 `penguin chat` 中，正在输入的消息会在你作答后回到输入行；在那之前，直接回车不算回答，没有停顿、接着输入的内容归入这条消息。输入是管道或文件时，每一行回答一次提示，只有明确的肯定才会批准；输入结束时，这次调用会被拒绝。
+
+问题在别处被回答，或者它的运行被停止时，会从终端上撤下，并说明是哪一种情况。之后的下一个问题会稍等片刻再以 `[y/n]` 显示：为前一个问题按下的键不起作用，只有 `y` 或 `yes` 才会批准。如果 Task 结束时，它留在后台的子 Agent 还在等待回答，终端会说明这个问题仍然打开；请在 Web App 中回答。
 
 ## penguin config
 
@@ -862,7 +883,7 @@ penguin config model remove --model-id <id> --provider <group>
 penguin config model remove --provider <group>
 ```
 
-- `model default` 设置 Project 的默认模型，`model vision` 设置视觉代理模型。两者都要求 `--model-id` 和 `--provider`，而且这对组合必须已经在模型列表里。
+- `model default` 设置 Project 的默认模型，`model vision` 设置视觉模型。两者都要求 `--model-id` 和 `--provider`，而且这对组合必须已经在模型列表里。
 - `model list` 先列各分组的连接信息：每个 `[providers.<分组>]` 的 `base_url`、`client_type` 与 key（掩码），分组没有存的项显示 `-`。随后列出已配置的模型，并用 `*` 标记默认模型。其中 `client_type`、`api_key`（掩码）与 `base_url` 列显示每个模型实际使用的值，只读文件：取自分组的值标 `(provider)`，读自环境变量的 key 标 `(env)`，不带标记的是模型自己的值。
 - `model remove` 删除一条模型条目，连同直接写在条目上的凭证一起删除。命令精确匹配 `--model-id` 和 `--provider` 这对组合，所以另一个分组下相同上游 id 的条目不受影响；这对组合不在配置里时，命令以非零退出码退出。如果删除的条目是默认模型或视觉模型，相应设置会一并清空：指向已不存在的模型，会让下一次会话直接失败。删除用户自定义分组的最后一个模型时，该分组的连接信息也一并删除。
 - 不带 `--model-id` 的 `model remove` 移除分组的连接信息，即整张 `[providers.<分组>]` 表（包括分组密钥），组内模型保留：没有自己设置对应项的模型随之改用客户端缺省。分组没有存连接信息时，命令以非零退出码退出。
@@ -961,7 +982,7 @@ penguin server status [--root <dir>]
 penguin server reset-admin-password
 ```
 
-内置的 `admin` 账号回到未认领状态：密码换成一个没人见过的随机值，它的所有会话全部吊销。重新启动服务器，打开它打印的首次登录链接设置新密码即可，中间不需要记下任何东西。其他账号由管理员在**用户管理**页面重置，这条命令只处理 `admin`。数据根目录照常取自 `PENGUIN_HOME`。
+内置的 `admin` 账号回到未认领状态：密码换成一个没人见过的随机值，它的所有会话全部吊销。重新启动服务器，打开它打印的首次登录链接设置新密码即可，中间不需要记下任何东西。其他账号由管理员在**设置 › 账户与用户**的**用户管理**中重置，这条命令只处理 `admin`。数据根目录照常取自 `PENGUIN_HOME`。
 
 ### penguin server stop
 

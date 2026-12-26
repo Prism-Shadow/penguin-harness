@@ -62,8 +62,9 @@ const INSTALL_STATE: Record<string, string> = {
   "penguin.lastProjectId": "default_project",
   "penguin.lastAgentId.default_project": "default_agent",
   "penguin.memoryCollapsed.admin.default_project.default_agent": '["project"]',
-  "penguin.modelsExpandedGroups.default_project": '["anthropic"]',
+  "penguin.modelsProvider.default_project": "anthropic",
   "penguin.modelsGroupOrder.default_project": '["anthropic"]',
+  "penguin.modelsRecent.default_project": '["anthropic:claude-sonnet-5"]',
   "penguin.dock.layout": '{"scopes":{"session-1":{}},"bottomRatio":0.4}',
   "penguin.terminal.page.id": "term-1",
   "penguin.orgTempSessions.admin.default_project.acme":
@@ -91,9 +92,11 @@ const PREFERENCES: Record<string, string> = {
   "penguin.dock.launcherY": "0.25",
   "penguin.dock.launcherHidden": "1",
   "penguin.files.treeVisible": "0",
-  "penguin.files.treeWidth": "220",
+  "penguin.files.treeWidth.v2": "220",
+  "penguin.files.treeWidth": "300",
   "penguin.files.editorWrap": "1",
   "penguin.notifications": "1",
+  "penguin.takesBackAs": "0123456789abcdef",
   "penguin.keybindings": '{"v":1,"linux":{"terminal.close":"Mod+Alt+KeyW"}}',
 };
 
@@ -132,8 +135,14 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
   "penguin.installId": "the marker itself — it is what the comparison reads, never swept",
   "penguin.chatRouteApplied.":
     "sessionStorage: scoped to one tab's history, so it cannot outlive a data root",
+  "penguin.listedVisit":
+    "sessionStorage: the conversation a tab is on, forgotten as soon as it is left",
   "penguin.safeMode":
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
+  "penguin.settingsVisit":
+    "sessionStorage: an address and scroll positions of one tab's history, which no sweep reaches",
+  "penguin.keptFiles":
+    "an IndexedDB database, not a key: each row carries the install id, and the rows of another are swept",
   "penguin.somethingAddedLater":
     "this file's own fixture: the sweep test below plants it to prove an unclassified key is left alone — the scan reads it here because the test moved into the scanned tree",
 };

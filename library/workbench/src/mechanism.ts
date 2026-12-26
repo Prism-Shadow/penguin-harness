@@ -28,6 +28,7 @@ import type {
   AppCenterShortcut,
   AppCenterUnavailable,
   IconRef,
+  KnownWorkbench,
   WorkbenchApprovalMode,
   WorkbenchDataLevel,
   WorkbenchDataPaths,
@@ -150,6 +151,12 @@ export abstract class WorkbenchHost {
 export abstract class Workbenches {
   /** Every workbench of the Agent, disabled ones included; the ones that run are loaded when stale. */
   abstract list(projectId: string, agentId: string): Promise<WorkbenchInfo[]>;
+  /**
+   * The Agent's workbenches this server process has given a page id, from memory: nothing is read,
+   * loaded or compiled. One that is missing here has opened no Session in this process, so this
+   * is enough to name the workbench a Session's `source` stands for.
+   */
+  abstract known(projectId: string, agentId: string): KnownWorkbench[];
   /**
    * One workbench as {@link list} gives it, loaded when it runs and is stale; null when the
    * Agent has no such workbench. The Agent's other workbenches are neither read nor loaded, so
@@ -290,6 +297,11 @@ export abstract class Workbenches {
     hidden?: boolean,
     unavailable?: AppCenterUnavailable,
   ): Promise<AppCenterShortcut[]>;
+  /**
+   * A viewer has these before them and may open one: the compiler gets ready if that would need
+   * it. It answers at once, and compiles and loads nothing.
+   */
+  abstract expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void;
   /**
    * The icon a workbench's App Center declaration names, read and checked again; null when the
    * workbench is unknown, its declaration does not hold up, or it names no icon.

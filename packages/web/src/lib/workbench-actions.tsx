@@ -7,24 +7,45 @@
 import { useMemo, useRef, useState } from "react";
 import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-server/api";
 import {
+  DownloadIcon,
+  HistoryIcon,
+  RefreshCwIcon,
+  SparklesIcon,
+  CircleAlertIcon,
+} from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Badge,
   Button,
-  ConfirmModal,
-  Dropdown,
-  GlyphIcon,
-  IconButton,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  Modal,
-  type PaletteAction,
-  type RowActionItem,
-} from "@prismshadow/penguin-ui";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+  Spinner,
+} from "@prismshadow/penguin-kit";
 import * as api from "../api/endpoints";
+import { ThingMenuButton, deleteEntry } from "../components/ui/thing-menu";
+import { type RowActionItem as MenuEntry } from "../components/ui/session-row-menu";
 import { downloadArchive } from "./archive-download";
 import { formatDateTime } from "./format";
-import { usePaletteActions } from "./palette-actions";
+import { MENU_KEY } from "./menu-keys";
+import { usePaletteActions, type PaletteAction } from "./palette-actions";
 import { S } from "./strings";
 import { toastApiError } from "./toast-api-error";
 
@@ -47,9 +68,9 @@ function currentVersionAt(history: History) {
 }
 
 /**
- * The same source, version and removal operations wherever a workbench is managed: `menu` is the
- * settings row's More button, `actions` the same operations as rows for a menu that already
- * exists (a running app's row in the sidebar), and `modals` the dialogs both open.
+ * The same source, version and removal operations wherever a workbench is managed: `menuItems`
+ * are the entries of a settings row's menu and `menuButton` its "…", `actions` the same operations
+ * as rows for the command palette, and `modals` the dialogs they open.
  */
 export function useWorkbenchActions(
   { projectId, agentId, machineId }: WorkbenchScope,
@@ -106,29 +127,81 @@ export function useWorkbenchActions(
     });
   };
 
-  function menu(
+  /** Reload is absent while the workbench does not run: there is nothing to reload. */
+  function menuItems(
     workbench: WorkbenchInfo,
-    title: string,
     running: boolean,
     sourceTitle?: string,
     failed?: LoadFailedActions,
-  ) {
+  ): MenuEntry[] {
+    if (projectId === null || busy) return [];
+    const items: (MenuEntry | false)[] = [
+      running && {
+        id: "reload",
+        label: S.workbenches.reload,
+        icon: <RefreshCwIcon aria-hidden />,
+        group: "open",
+        hotkey: MENU_KEY.reload,
+        onSelect: () => reload(workbench),
+      },
+      failed !== undefined && {
+        id: "repair",
+        label: S.plugins.repair,
+        icon: <SparklesIcon aria-hidden />,
+        group: "change",
+        hotkey: MENU_KEY.fix,
+        onSelect: failed.onRepair,
+      },
+      failed !== undefined && {
+        id: "report",
+        label: S.report.action,
+        icon: <CircleAlertIcon aria-hidden />,
+        group: "change",
+        hotkey: MENU_KEY.report,
+        onSelect: failed.onReport,
+      },
+      {
+        id: "history",
+        label: S.workbenches.historyAction,
+        icon: <HistoryIcon aria-hidden />,
+        group: "copy",
+        hotkey: MENU_KEY.history,
+        onSelect: () => showHistory(workbench),
+      },
+      {
+        id: "export",
+        label: S.workbenches.exportWorkbench,
+        icon: <DownloadIcon aria-hidden />,
+        group: "copy",
+        hotkey: MENU_KEY.download,
+        onSelect: () => void exportWorkbench(workbench),
+      },
+      // Asks first: the remove confirmation in `modals`.
+      deleteEntry(() => setConfirm({ workbench, sourceTitle }), S.workbenches.remove),
+    ];
+    return items.filter((item) => item !== false);
+  }
+
+  /** The "…" with those entries, named for the row; off while an action is under way. */
+  function menuButton(title: string, getItems: () => MenuEntry[]) {
     if (projectId === null) return null;
     return (
-      <WorkbenchRowMenu
-        title={title}
+      <ThingMenuButton
+        label={`${S.workbenches.more} ${title}`}
         disabled={busy}
-        failed={failed}
-        onReload={running ? () => reload(workbench) : undefined}
-        onHistory={() => showHistory(workbench)}
-        onExport={() => void exportWorkbench(workbench)}
-        onRemove={() => setConfirm({ workbench, sourceTitle })}
+        getItems={getItems}
       />
     );
   }
 
-  /** Reload is absent while the workbench does not run: there is nothing to reload. */
-  function actions(workbench: WorkbenchRef, running: boolean): RowActionItem[] {
+  /**
+   * What the command palette offers. Reload is absent while the workbench does not run, and removal
+   * stays with the Agent's settings: the palette lists no destructive command.
+   */
+  function actions(
+    workbench: WorkbenchRef,
+    running: boolean,
+  ): { id: string; label: string; onSelect: () => void }[] {
     if (projectId === null) return [];
     return [
       ...(running
@@ -136,7 +209,6 @@ export function useWorkbenchActions(
             {
               id: "reload",
               label: S.workbenches.reload,
-              glyph: ICONS.refresh,
               onSelect: () => reload(workbench),
             },
           ]
@@ -144,106 +216,125 @@ export function useWorkbenchActions(
       {
         id: "history",
         label: S.workbenches.historyAction,
-        glyph: ICONS.history,
         onSelect: () => showHistory(workbench),
       },
       {
         id: "export",
         label: S.workbenches.exportWorkbench,
-        glyph: ICONS.download,
         onSelect: () => void exportWorkbench(workbench),
-      },
-      {
-        id: "remove",
-        label: S.workbenches.removeWorkbench,
-        glyph: ICONS.trash,
-        danger: true,
-        onSelect: () => setConfirm({ workbench }),
       },
     ];
   }
 
   const modals = projectId !== null && (
     <>
-      <Modal
+      <Dialog
         open={history !== null}
-        title={S.workbenches.history}
-        onClose={() => setHistory(null)}
-        widthClass="sm:max-w-2xl"
-      >
-        {history?.versions.length === 0 && (
-          <p className="text-sm text-fg-muted">{S.workbenches.noHistory}</p>
-        )}
-        <ul className="divide-y divide-line">
-          {history?.versions.map((version, index) => (
-            <li key={version.commit} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-              <span className="font-mono">{version.revision}</span>
-              <span className="text-fg-muted">{formatDateTime(version.savedAt)}</span>
-              <span className="flex-1" />
-              {/* A restore records an old revision again: only its newest entry is the current one. */}
-              {index === currentVersionAt(history) ? (
-                <span>{S.workbenches.current}</span>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    setConfirm({ workbench: history.workbench, revision: version.revision })
-                  }
-                >
-                  {S.workbenches.restore}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Modal>
-      <ConfirmModal
-        open={confirm !== null}
-        title={confirm?.revision ? S.workbenches.restoreTitle : S.workbenches.remove}
-        confirmLabel={confirm?.revision ? S.workbenches.restore : S.workbenches.removeYes}
-        cancelLabel={S.workbenches.removeNo}
-        tone={confirm?.revision ? "primary" : "danger"}
-        busy={busy}
-        onClose={() => {
-          if (!busy) setConfirm(null);
+        onOpenChange={(open) => {
+          if (!open) setHistory(null);
         }}
-        onConfirm={() =>
-          void act(async () => {
-            if (!confirm) return;
-            if (confirm.revision)
-              await api.rollbackWorkbench(
-                projectId,
-                agentId,
-                confirm.workbench.id,
-                confirm.revision,
-                machineId,
-              );
-            else await api.removeWorkbench(projectId, agentId, confirm.workbench.id, machineId);
-            setConfirm(null);
-            setHistory(null);
-          }, true)
-        }
       >
-        {confirm?.revision ? (
-          S.workbenches.restoreConfirm(confirm.revision)
-        ) : (
-          <div className="space-y-2">
-            <p>{S.workbenches.removeConfirm}</p>
-            <p className="break-words font-mono">
-              {agentId} / {confirm?.workbench.id}
-            </p>
-            {confirm?.sourceTitle !== undefined && (
-              <p>{S.agentPlugins.partFromPluginNote(confirm.sourceTitle)}</p>
-            )}
-          </div>
-        )}
-      </ConfirmModal>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{S.workbenches.history}</DialogTitle>
+          </DialogHeader>
+          {history?.versions.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{S.workbenches.noHistory}</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <ItemGroup>
+              {history?.versions.map((version, index) => (
+                <Item key={version.commit} size="sm">
+                  <ItemContent>
+                    <ItemTitle className="font-mono">{version.revision}</ItemTitle>
+                    <ItemDescription>{formatDateTime(version.savedAt)}</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    {/* A restore records an old revision again: only its newest entry is the current one. */}
+                    {index === currentVersionAt(history) ? (
+                      <Badge variant="secondary">{S.workbenches.current}</Badge>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          setConfirm({ workbench: history.workbench, revision: version.revision })
+                        }
+                      >
+                        {S.workbenches.restore}
+                      </Button>
+                    )}
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          )}
+        </DialogContent>
+      </Dialog>
+      <AlertDialog
+        open={confirm !== null}
+        onOpenChange={(open) => {
+          if (!open && !busy) setConfirm(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirm?.revision ? S.workbenches.restoreTitle : S.workbenches.remove}
+            </AlertDialogTitle>
+            <AlertDialogDescription render={<div />} className="flex flex-col gap-2">
+              {confirm?.revision ? (
+                <p>{S.workbenches.restoreConfirm(confirm.revision)}</p>
+              ) : (
+                <>
+                  <p>{S.workbenches.removeConfirm}</p>
+                  <p className="font-mono break-words text-foreground">
+                    {agentId} / {confirm?.workbench.id}
+                  </p>
+                  {confirm?.sourceTitle !== undefined && (
+                    <p>{S.agentPlugins.partFromPluginNote(confirm.sourceTitle)}</p>
+                  )}
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{S.workbenches.removeNo}</AlertDialogCancel>
+            <AlertDialogAction
+              variant={confirm?.revision ? "default" : "destructive"}
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  if (!confirm) return;
+                  if (confirm.revision)
+                    await api.rollbackWorkbench(
+                      projectId,
+                      agentId,
+                      confirm.workbench.id,
+                      confirm.revision,
+                      machineId,
+                    );
+                  else
+                    await api.removeWorkbench(projectId, agentId, confirm.workbench.id, machineId);
+                  setConfirm(null);
+                  setHistory(null);
+                }, true)
+              }
+            >
+              {busy && <Spinner />}
+              {confirm?.revision ? S.workbenches.restore : S.workbenches.removeYes}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 
-  return { menu, actions, reload, busy, modals };
+  return { menuItems, menuButton, actions, reload, busy, modals };
 }
 
 /**
@@ -257,10 +348,7 @@ export function useWorkbenchPaletteActions(
   running: boolean,
 ) {
   const { actions, modals } = useWorkbenchActions(scope);
-  // Removal stays with the Agent's settings: the palette lists no destructive command.
-  const rows = (workbench === null ? [] : actions(workbench, running)).filter(
-    (action) => action.danger !== true,
-  );
+  const rows = workbench === null ? [] : actions(workbench, running);
   /** The handlers close over this render's state, so the palette runs the newest ones. */
   const latest = useRef(rows);
   latest.current = rows;
@@ -287,93 +375,4 @@ export function useWorkbenchPaletteActions(
 export interface LoadFailedActions {
   onRepair: () => void;
   onReport: () => void;
-}
-
-function WorkbenchRowMenu({
-  title,
-  disabled,
-  failed,
-  onReload,
-  onHistory,
-  onExport,
-  onRemove,
-}: {
-  /** The row's title, for the button's and the menu's accessible name. */
-  title: string;
-  disabled: boolean;
-  /** Present while the workbench's files do not load. */
-  failed?: LoadFailedActions | undefined;
-  /** Absent while the workbench does not run: there is nothing to reload. */
-  onReload?: (() => void) | undefined;
-  onHistory: () => void;
-  onExport: () => void;
-  /** Asks first: the tab's remove confirmation. */
-  onRemove: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const label = `${S.workbenches.more} ${title}`;
-  /** A row closes the menu, handing focus back to its button, then acts. */
-  const pick = (run: () => void) => () => {
-    setOpen(false);
-    run();
-  };
-  return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass="w-56"
-      portal={{ direction: "down", align: "right" }}
-      button={
-        <IconButton
-          size="sm"
-          label={label}
-          // No tooltip while the menu is open: it would sit on top of the panel.
-          title={open ? "" : S.workbenches.more}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          disabled={disabled}
-          onClick={() => setOpen(!open)}
-        >
-          <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.iconButton} filled />
-        </IconButton>
-      }
-    >
-      <Menu label={label} density="sm" className="py-1">
-        {onReload !== undefined && (
-          <MenuItem glyph={ICONS.refresh} label={S.workbenches.reload} onSelect={pick(onReload)} />
-        )}
-        {failed !== undefined && (
-          <>
-            <MenuItem
-              glyph={ICONS.sparkles}
-              label={S.plugins.repair}
-              onSelect={pick(failed.onRepair)}
-            />
-            <MenuItem
-              glyph={ICONS.alertCircle}
-              label={S.report.action}
-              onSelect={pick(failed.onReport)}
-            />
-          </>
-        )}
-        <MenuItem
-          glyph={ICONS.history}
-          label={S.workbenches.historyAction}
-          onSelect={pick(onHistory)}
-        />
-        <MenuItem
-          glyph={ICONS.download}
-          label={S.workbenches.exportWorkbench}
-          onSelect={pick(onExport)}
-        />
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.trash}
-          label={S.workbenches.remove}
-          danger
-          onSelect={pick(onRemove)}
-        />
-      </Menu>
-    </Dropdown>
-  );
 }

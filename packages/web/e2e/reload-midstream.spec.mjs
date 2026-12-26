@@ -13,6 +13,7 @@
  * "slow text test" streams a 40-chunk text one delta every 200ms.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
@@ -59,6 +60,11 @@ async function openToolOutput(page) {
     .filter({ hasText: /运行中|运行完毕/ })
     .first();
   await expect(group).toBeVisible();
+  // The account's display may come after the page: until then the group is drawn, and folded, as Compact.
+  await expect(page.locator("[data-step-view]").first()).toHaveAttribute(
+    "data-step-view",
+    "standard",
+  );
   if ((await group.textContent())?.includes("运行中")) {
     await group.click(); // toggle → marks the group user-toggled
     await group.click(); // toggle back → deliberately kept open, survives turn end
@@ -81,8 +87,8 @@ async function startSlowToolRun(page, sessionId) {
   await ta.waitFor();
   await ta.fill("slow stream test");
   await page.getByRole("button", { name: "发送" }).click();
-  await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await expect(page.locator('[data-slot="confirmation-title"]')).toHaveText("允许运行这条命令？");
+  await answer(page.getByRole("button", { name: "允许" }));
   const outputPre = await openToolOutput(page);
   await expect(outputPre).toContainText("line 3");
   return outputPre;
@@ -100,12 +106,11 @@ test("in-progress tool output survives a reload: prefix back promptly, still gro
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible({
     timeout: 30_000,
   });
+  // The reply can land in the same frame as the end of the output: compare the output once it is
+  // there to its last line, not the instant the reply shows.
   const controlPre = await openToolOutput(page);
-  // The output's reveal is paced by the theme (StreamText), and the reply after it can land
-  // in the same frame: compare the output once it has settled, not the instant the reply shows.
-  await expect(controlPre).toHaveAttribute("data-state", "done");
+  await expect(controlPre).toContainText("line 40");
   const controlOutput = await controlPre.textContent();
-  expect(controlOutput).toContain("line 40");
 
   // --- The run under test: reload while the output is streaming ---
   const sessionId = await createSession(page, "always-ask");
@@ -127,9 +132,7 @@ test("in-progress tool output survives a reload: prefix back promptly, still gro
     timeout: 30_000,
   });
   const reloadedPre = await openToolOutput(page);
-  await expect(reloadedPre).toHaveAttribute("data-state", "done");
-  const reloadedOutput = await reloadedPre.textContent();
-  expect(reloadedOutput).toBe(controlOutput);
+  await expect.poll(() => reloadedPre.textContent()).toBe(controlOutput);
 });
 
 test("in-progress assistant TEXT survives a reload and keeps streaming", async ({ page }) => {
@@ -142,12 +145,12 @@ test("in-progress assistant TEXT survives a reload and keeps streaming", async (
   await ta.fill("slow text test");
   await page.getByRole("button", { name: "发送" }).click();
 
-  const reply = page.locator(".md-body", { hasText: /chunk-1\s/ }).first();
+  const reply = page.locator("[data-slot=markdown]", { hasText: /chunk-1\s/ }).first();
   await expect(reply).toContainText("chunk-3 ");
   await page.reload();
 
   // (a) The streamed prefix is back promptly, while the ~8s stream is still going.
-  const reloaded = page.locator(".md-body", { hasText: /chunk-1\s/ }).first();
+  const reloaded = page.locator("[data-slot=markdown]", { hasText: /chunk-1\s/ }).first();
   await expect(reloaded).toContainText("chunk-2 ", { timeout: 4000 });
   await expect(reloaded).not.toContainText("chunk-40");
 

@@ -1,0 +1,421 @@
+"use client"
+
+import * as React from "react"
+// PenguinHarness’s own sidebar: Kubai, destinations in the colour style and controls in line (NavIcon).
+import {
+  BellIcon,
+  BookOpenIcon,
+  BotIcon,
+  ChartBarIcon,
+  CpuIcon,
+  FolderIcon,
+  LaptopIcon,
+  MessageCircleIcon,
+  ServerIcon,
+  SettingsIcon,
+  UserIcon,
+} from "kubai-icons-react"
+import {
+  ChevronRightIcon,
+  ChevronsUpDownIcon,
+  LogOutIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  SidebarIcon,
+  TrashIcon,
+  type KubaiIconComponent,
+} from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
+import { TwoLines } from "../site/two-lines"
+
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+  Separator,
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  Skeleton,
+  useSidebar,
+} from "@prismshadow/penguin-kit"
+
+import { machines, person, projects } from "../blocks/demo-data"
+
+const data = {
+  user: { ...person, avatar: "/avatars/02.png" },
+  machines: [
+    { name: "This machine", logo: LaptopIcon, detail: `Online · ${machines.local.sessions} chats` },
+    { name: machines.buildBox.name, logo: ServerIcon, detail: `Online · ${machines.buildBox.sessions} chats` },
+    { name: machines.gpuRunner.name, logo: CpuIcon, detail: "Offline" },
+  ],
+  navMain: [
+    {
+      title: "Chats",
+      url: "#",
+      icon: MessageCircleIcon,
+      isActive: true,
+      items: [
+        { title: "Running", url: "#", isActive: true },
+        { title: "Waiting for you", url: "#" },
+        { title: "Scheduled", url: "#" },
+      ],
+    },
+    {
+      title: "Agents",
+      url: "#",
+      icon: BotIcon,
+      items: [
+        { title: "Coder", url: "#" },
+        { title: "Reviewer", url: "#" },
+        { title: "Planner", url: "#" },
+      ],
+    },
+    {
+      title: "Docs",
+      url: "#",
+      icon: BookOpenIcon,
+      items: [
+        { title: "Getting started", url: "#" },
+        { title: "Changelog", url: "#" },
+      ],
+    },
+    {
+      title: "Settings",
+      url: "#",
+      icon: SettingsIcon,
+      items: [
+        { title: "General", url: "#" },
+        { title: "Models", url: "#" },
+        { title: "Usage limits", url: "#" },
+      ],
+    },
+  ],
+  projects: projects.map((name) => ({ name, url: "#", icon: FolderIcon })),
+}
+
+function MachineSwitcher({
+  machines,
+}: {
+  machines: {
+    name: string
+    logo: KubaiIconComponent
+    detail: string
+  }[]
+}) {
+  const { isMobile } = useSidebar()
+  const [activeMachine, setActiveMachine] = React.useState(machines[0])
+
+  if (!activeMachine) {
+    return null
+  }
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<SidebarMenuButton size="lg" />}
+          >
+            <Avatar>
+              <AvatarFallback>
+                <NavIcon icon={activeMachine.logo} />
+              </AvatarFallback>
+            </Avatar>
+            <TwoLines title={activeMachine.name} note={activeMachine.detail} />
+            <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className="min-w-56"
+            align="start"
+            side={isMobile ? "bottom" : "right"}
+            sideOffset={4}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                Machines
+              </DropdownMenuLabel>
+              {machines.map((machine, index) => (
+                <DropdownMenuItem
+                  key={machine.name}
+                  onClick={() => setActiveMachine(machine)}
+                >
+                  <NavIcon icon={machine.logo} />
+                  {machine.name}
+                  <DropdownMenuShortcut>⌘{index + 1}</DropdownMenuShortcut>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <NavIcon icon={PlusIcon} />
+                Add machine
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}
+
+function NavMain({
+  items,
+}: {
+  items: {
+    title: string
+    url: string
+    icon?: KubaiIconComponent
+    isActive?: boolean
+    items?: {
+      title: string
+      url: string
+      isActive?: boolean
+    }[]
+  }[]
+}) {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+      <SidebarMenu>
+        {items.map((item) => (
+          <Collapsible
+            key={item.title}
+            defaultOpen={item.isActive}
+            className="group/collapsible"
+            render={<SidebarMenuItem />}
+          >
+            <CollapsibleTrigger
+              render={<SidebarMenuButton tooltip={item.title} />}
+            >
+              {item.icon && <NavIcon icon={item.icon} />}
+              <span>{item.title}</span>
+              <NavIcon icon={ChevronRightIcon} className="ml-auto motion-chevron group-data-open/collapsible:rotate-90" />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <SidebarMenuSub>
+                {item.items?.map((subItem) => (
+                  <SidebarMenuSubItem key={subItem.title}>
+                    <SidebarMenuSubButton render={<a href={subItem.url} />} isActive={subItem.isActive}>
+                      <span>{subItem.title}</span>
+                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                ))}
+              </SidebarMenuSub>
+            </CollapsibleContent>
+          </Collapsible>
+        ))}
+      </SidebarMenu>
+    </SidebarGroup>
+  )
+}
+
+function NavProjects({
+  projects,
+}: {
+  projects: {
+    name: string
+    url: string
+    icon: KubaiIconComponent
+  }[]
+}) {
+  const { isMobile } = useSidebar()
+
+  return (
+    <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+      <SidebarGroupLabel>Projects</SidebarGroupLabel>
+      <SidebarMenu>
+        {projects.map((item) => (
+          <SidebarMenuItem key={item.name}>
+            <SidebarMenuButton render={<a href={item.url} />}>
+              <NavIcon icon={item.icon} />
+              <span>{item.name}</span>
+            </SidebarMenuButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<SidebarMenuAction showOnHover />}>
+                <NavIcon icon={MoreHorizontalIcon} />
+                <span className="sr-only">More</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                className="w-48 rounded-lg"
+                side={isMobile ? "bottom" : "right"}
+                align={isMobile ? "end" : "start"}
+              >
+                <DropdownMenuItem>
+                  <NavIcon icon={FolderIcon} className="text-muted-foreground" />
+                  <span>Open project</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <NavIcon icon={PlusIcon} className="text-muted-foreground" />
+                  <span>New chat here</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem>
+                  <NavIcon icon={TrashIcon} className="text-muted-foreground" />
+                  <span>Remove project</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        ))}
+        <SidebarMenuItem>
+          <SidebarMenuButton className="text-sidebar-foreground/70">
+            <NavIcon icon={MoreHorizontalIcon} className="text-sidebar-foreground/70" />
+            <span>More</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
+  )
+}
+
+function NavUser({
+  user,
+}: {
+  user: {
+    name: string
+    email: string
+    avatar: string
+  }
+}) {
+  const { isMobile } = useSidebar()
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<SidebarMenuButton size="lg" />}
+          >
+            <Avatar>
+              <AvatarImage src={user.avatar} alt={user.name} />
+              <AvatarFallback />
+            </Avatar>
+            <TwoLines title={user.name} note={user.email} />
+            <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            className="min-w-56"
+            side={isMobile ? "bottom" : "right"}
+            align="end"
+            sideOffset={4}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="p-0 font-normal">
+                <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
+                  <Avatar>
+                    <AvatarImage src={user.avatar} alt={user.name} />
+                    <AvatarFallback />
+                  </Avatar>
+                  <TwoLines title={user.name} note={user.email} />
+                </div>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <NavIcon icon={UserIcon} />
+                Account
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <NavIcon icon={ChartBarIcon} />
+                Usage
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <NavIcon icon={BellIcon} />
+                Notifications
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <NavIcon icon={LogOutIcon} />
+                Log out
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  )
+}
+
+export default function AppSidebar({
+  ...props
+}: React.ComponentProps<typeof Sidebar>) {
+  return (
+    <SidebarProvider>
+      <Sidebar collapsible="icon" {...props}>
+        <SidebarHeader>
+          <MachineSwitcher machines={data.machines} />
+        </SidebarHeader>
+        <SidebarContent>
+          <NavMain items={data.navMain} />
+          <NavProjects projects={data.projects} />
+        </SidebarContent>
+        <SidebarFooter>
+          <NavUser user={data.user} />
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      {/* The page beside the sidebar, as in ui.shadcn.com's blocks: on a phone the sidebar is a
+          sheet behind the trigger, and this is what fills the preview. */}
+      <SidebarInset>
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+          <SidebarTrigger className="-ml-1">
+            <NavIcon icon={SidebarIcon} />
+          </SidebarTrigger>
+          <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem className="hidden md:block">
+                <BreadcrumbLink href="#">Chats</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator className="hidden md:block" />
+              <BreadcrumbItem>
+                <BreadcrumbPage>Running</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        </header>
+        <div className="flex flex-1 flex-col gap-4 p-4">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-4 w-full max-w-lg" />
+          <Skeleton className="h-4 w-full max-w-md" />
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
+  )
+}

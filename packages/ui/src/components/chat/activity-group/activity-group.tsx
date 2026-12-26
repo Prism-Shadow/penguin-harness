@@ -370,10 +370,16 @@ export function ActivityGroup({
     </>
   );
 
+  const [bodyMounted, setBodyMounted] = useState(shown);
+  if (shown && !bodyMounted) setBodyMounted(true);
+
   return (
     <div
       ref={rootRef}
       className={`ui-frame ${DISCLOSURE_CARD_CLASS}`}
+      data-activity-frame=""
+      data-group-frame={expandable ? "" : undefined}
+      data-has-body={expandable && bodyMounted ? "" : undefined}
       data-step-view={stepNavigation ? (finding ? "find" : displayMode) : undefined}
     >
       {stepNavigation && expandable ? (
@@ -386,6 +392,7 @@ export function ActivityGroup({
           data-state={activityState(summary.state)}
           data-step-terminal={terminal ? true : undefined}
           data-attention={attention ? "" : undefined}
+          data-toggleable=""
           aria-expanded={shown}
           onClick={toggle}
           className={`ui-activity ${DISCLOSURE_HEADER_STICKY_CLASS} ${DISCLOSURE_HEADER_ROW_CLASS} min-w-0 max-sm:gap-1 max-sm:pe-[var(--activity-head-reserve,0.75rem)]`}
@@ -414,6 +421,7 @@ export function ActivityGroup({
         <button
           type="button"
           data-group-header
+          data-toggleable=""
           aria-expanded={shown}
           onClick={toggle}
           className={`ui-activity ${DISCLOSURE_HEADER_STICKY_CLASS} ${DISCLOSURE_HEADER_ROW_CLASS}`}
@@ -443,7 +451,9 @@ export function ActivityGroup({
           bodyClassName={
             rows !== undefined ? "ui-tree divide-y divide-line-muted border-t border-line" : ""
           }
+          bodyNoRoot={rows !== undefined}
           onClosed={() => {
+            setBodyMounted(false);
             if (!landOnClose.current) return;
             landOnClose.current = false;
             rootRef.current?.scrollIntoView({ block: "nearest" });

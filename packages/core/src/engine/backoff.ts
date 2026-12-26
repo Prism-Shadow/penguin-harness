@@ -17,6 +17,12 @@ export function reconnectDelayMs(base: number, max: number, attempt: number): nu
   return Math.min(base * 2 ** (attempt - 1), max);
 }
 
+/**
+ * The longest wait a provider may ask for that a run sits out. One that asks for more (a quota
+ * that is empty until tomorrow) ends the ladder: sent sooner, the request would only be refused.
+ */
+export const MAX_ASKED_WAIT_MS = 10 * 60_000;
+
 /** A wait in progress: `done` answers whether to go on (false: the user interrupted it). */
 export interface Wait {
   done: Promise<boolean>;

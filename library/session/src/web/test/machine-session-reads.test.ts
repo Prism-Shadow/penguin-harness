@@ -13,7 +13,8 @@
  * - Given a Session on a machine, the Skills its composer offers are read from that machine and
  *   nothing is asked of this server.
  * - Given the page moving between a Session here and one on a machine, the Skills shown are
- *   cleared at once, and an answer for the Session left behind is dropped.
+ *   the ones of the Agent now on screen: none until its server answered, never the other's, and
+ *   an answer that lands after its Session was left changes nothing on screen.
  * - Given the Skills read failing, the composer offers none and the read counts as settled.
  * - Given a page acting on a connected machine, the machine's models are offered; a page acting
  *   on this server asks the machine nothing.
@@ -179,7 +180,7 @@ describe("a Session's memory on a machine", () => {
 });
 
 describe("a Session's Skills on a machine", () => {
-  const SKILLS = `/api/projects/${PROJECT}/agents/${AGENT}/skills`;
+  const INSTALLED = `/api/projects/${PROJECT}/agents/${AGENT}/plugins`;
 
   afterEach(() => forgetSessionMachines());
 
@@ -195,8 +196,12 @@ describe("a Session's Skills on a machine", () => {
       const where = request.machine ?? "here";
       if (holding) await new Promise<void>((resolve) => waiting.set(where, resolve));
       if (failing) return apiError(500, "internal_error");
-      return request.path === SKILLS
-        ? json({ skills: [{ name: `${where}-skill`, description: "", version: "" }] })
+      return request.path === INSTALLED
+        ? json({
+            skills: [{ name: `${where}-skill`, description: "", version: "" }],
+            hooks: [],
+            mcpServers: [],
+          })
         : apiError(404, "not_found");
     });
     return {
@@ -241,10 +246,10 @@ describe("a Session's Skills on a machine", () => {
     rememberSessionMachine("s-far", MACHINE);
     const page = await visit("s-far");
     expect(page.text()).toBe(`${MACHINE}-skill|settled`);
-    expect(server.fetch.requests.map((r) => [r.machine, r.path])).toEqual([[MACHINE, SKILLS]]);
+    expect(server.fetch.requests.map((r) => [r.machine, r.path])).toEqual([[MACHINE, INSTALLED]]);
   });
 
-  it("clears the Skills shown on a move between servers, and drops an answer for the Session left behind", async () => {
+  it("shows each server's own Skills on a move between them, and none before that server answered", async () => {
     const server = skillsServer();
     rememberSessionMachine("s-far", MACHINE);
     server.hold();
@@ -256,12 +261,14 @@ describe("a Session's Skills on a machine", () => {
     await page.open("s-far");
     expect(page.text()).toBe("|reading");
 
-    // Back before the machine answered: its answer, arriving now, is not this Session's.
+    // Back before the machine answered: this server's are known, and the machine's answer,
+    // arriving now, is not this Session's.
     await page.open("s-here");
-    await server.answer(MACHINE);
-    expect(page.text()).toBe("|reading");
-    await server.answer("here");
     expect(page.text()).toBe("here-skill|settled");
+    await server.answer(MACHINE);
+    expect(page.text()).toBe("here-skill|settled");
+    await page.open("s-far");
+    expect(page.text()).toBe(`${MACHINE}-skill|settled`);
   });
 
   it("offers no Skills when the read fails, and counts the read as settled", async () => {
@@ -371,7 +378,7 @@ describe("the models a page on a machine offers", () => {
 
   async function visit(modules: Modules, machineId: string | null) {
     function Probe({ machine }: { machine: string | null }) {
-      const offered = modules.models.useMachineModels(PROJECT, machine);
+      const offered = modules.models.useMachineModels(PROJECT, machine).models;
       return h("p", null, offered === null ? "—" : offered.models.map((m) => m.modelId).join(","));
     }
     const tree = (machine: string | null) =>

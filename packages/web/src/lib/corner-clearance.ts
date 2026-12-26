@@ -1,8 +1,8 @@
 /**
- * Keeps the bottom-right corner column — the long operations' progress cards and the download
- * panel under them (ProgressToasts) — off the surfaces a user types in. A surface that must never
+ * Keeps the bottom-right corner column — the download window (web-app/corner-stack.tsx) and the
+ * kit's toasts stacked above it — off the surfaces a user types in. A surface that must never
  * be covered registers its root with {@link useKeepCornerClear} (the chat composer does, its
- * notices and send button included); the column reads {@link useCornerPlace}.
+ * notices and send button included); the column follows {@link followCornerPlace}.
  *
  * While a registered surface reaches under the column's width, the column stands above that
  * surface's top edge instead of at the window's bottom, and is capped to the room left above it
@@ -10,15 +10,24 @@
  * inside rather than running under the composer or over the page's header. Where no surface
  * reaches under it (a wide window whose composer ends left of the corner, a page without
  * one), the column keeps its ordinary place. The column is never folded or moved sideways for
- * this, so the progress cards and the download panel stay in the one place they always are.
+ * this, so the toasts and the download window stay in the one place they always are.
  */
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import type { RefObject } from "react";
-import type { CornerPlace } from "@prismshadow/penguin-ui";
+import { hasNativeResizeObserver } from "./defer-after-paint";
+
+/**
+ * The corner column's place when it is lifted: its distance from the window's bottom edge and
+ * the most height it may take, both in CSS pixels.
+ */
+export interface CornerPlace {
+  bottom: number;
+  maxHeight: number;
+}
 
 /** The column's distance from the window's right and bottom edges, as its classes set it (1rem). */
 const EDGE_REM = 1;
-/** The column's widest card (the download window, `CornerWindow`'s `sm:w-[20rem]`). */
+/** The column's widest card (the download window's `sm:w-80`). */
 const COLUMN_REM = 20;
 /** Below this width (Tailwind's `sm`) the column spans the window between its edges. */
 const SM_PX = 640;
@@ -62,7 +71,18 @@ export function cornerPlaceClearOf(
 
 const surfaces = new Set<HTMLElement>();
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((listener) => listener());
+let notifyFrame = 0;
+const flushNotify = () => {
+  notifyFrame = 0;
+  listeners.forEach((listener) => listener());
+};
+const notify = () => {
+  if (!hasNativeResizeObserver() || typeof requestAnimationFrame !== "function") {
+    flushNotify();
+    return;
+  }
+  if (notifyFrame === 0) notifyFrame = requestAnimationFrame(flushNotify);
+};
 
 /** Keeps the corner column off `ref`'s element for as long as the caller is mounted. */
 export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
@@ -88,12 +108,16 @@ export function useKeepCornerClear(ref: RefObject<HTMLElement | null>): void {
 }
 
 function measure(): CornerPlace | null {
+  if (surfaces.size === 0) return null;
   const root = document.documentElement;
   const style = getComputedStyle(root);
   const rem = Number.parseFloat(style.fontSize) || 16;
   const band = Number.parseFloat(style.getPropertyValue("--window-band-height")) || 0;
+  // A page that was left keeps its composer for a moment. It is out of sight, and asking where it
+  // is would lay the whole page out again.
+  const seen = [...surfaces].filter((element) => !element.closest("[data-workspace-page][inert]"));
   return cornerPlaceClearOf(
-    [...surfaces].map((element) => element.getBoundingClientRect()),
+    seen.map((element) => element.getBoundingClientRect()),
     { width: window.innerWidth, height: window.innerHeight, rem, top: band + TOP_CHROME_REM * rem },
   );
 }
@@ -101,21 +125,24 @@ function measure(): CornerPlace | null {
 const samePlace = (a: CornerPlace | null, b: CornerPlace | null): boolean =>
   a === b || (a !== null && b !== null && a.bottom === b.bottom && a.maxHeight === b.maxHeight);
 
-/** The corner column's place clear of every registered surface; null for its ordinary place. */
-export function useCornerPlace(): CornerPlace | null {
-  const [place, setPlace] = useState<CornerPlace | null>(null);
-  useEffect(() => {
-    const update = () => {
-      const next = measure();
-      setPlace((current) => (samePlace(current, next) ? current : next));
-    };
-    listeners.add(update);
-    window.addEventListener("resize", update);
-    update();
-    return () => {
-      listeners.delete(update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
-  return place;
+/**
+ * Tells `listener` the corner column's place clear of every registered surface, now and at each
+ * change; null for its ordinary place. While the composer or a panel beside it changes its size
+ * that is once a frame, so a listener writes it where it belongs and renders nothing.
+ */
+export function followCornerPlace(listener: (place: CornerPlace | null) => void): () => void {
+  let place = measure();
+  const update = () => {
+    const next = measure();
+    if (samePlace(place, next)) return;
+    place = next;
+    listener(next);
+  };
+  listeners.add(update);
+  window.addEventListener("resize", update);
+  listener(place);
+  return () => {
+    listeners.delete(update);
+    window.removeEventListener("resize", update);
+  };
 }

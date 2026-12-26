@@ -8,11 +8,13 @@
  * is asked about, and installed on, over there, the way every install goes
  * (lib/agent-plugin-install.ts): a machine is told to leave its plugin tables to this server. The
  * install is the Plugins page's own route, which also renews the Agent's cached runtimes, so the
- * next message already runs the package.
+ * next message already runs the package; what it answers is what every composer and page shows of
+ * the Agent from then on.
  */
 import type { AgentPluginsInstallResponse } from "@prismshadow/penguin-library-plugin/types";
 
-import { getAgentPlugins, installWithModules } from "@prismshadow/penguin-web/internal";
+import { getAgentPlugins } from "@prismshadow/penguin-web/internal";
+import { installOnAgent } from "@prismshadow/penguin-web/internal-hub";
 
 export interface HookPluginInstall {
   /** Whether the Agent has the plugin's hook package. Rejects when the list cannot be read. */
@@ -36,7 +38,7 @@ export function hookPluginInstall(
     check: async () => hasHookPackage(await getAgentPlugins(projectId, agentId, machineId), plugin),
     install: async () =>
       hasHookPackage(
-        (await installWithModules({ projectId, agentId, machineId }, [plugin])).lists,
+        (await installOnAgent({ projectId, agentId, machineId }, [plugin])).lists,
         plugin,
       ),
   };

@@ -2,8 +2,8 @@
  * The sidebar's truncated-title reveal (lib/title-reveal.ts): how far and how long a title
  * that does not fit scrolls, and which of the scroll and the tooltip reaches its tail.
  *
- * - A title that fits, or overflows by no more than the 1px subpixel tolerance, has nothing
- *   to reveal; past the tolerance the whole overflow is revealed.
+ * - A title that fits has nothing to reveal; one too long by any fraction of a pixel the browser
+ *   can tell is cut, and the whole overflow is revealed.
  * - The scroll runs at a constant reading speed, clamped between a floor and a ceiling, in
  *   whole milliseconds, and takes no time when there is nothing to scroll.
  * - A title that fits discloses nothing; an overflowing one scrolls where the scroll is
@@ -26,11 +26,13 @@ describe("revealDistancePx", () => {
     expect(revealDistancePx(200, 200)).toBe(0);
   });
 
-  it("treats the 1px subpixel rounding artifact as fitting", () => {
+  it("treats a difference layout cannot tell apart as fitting", () => {
     expect(revealDistancePx(200 + OVERFLOW_TOLERANCE_PX, 200)).toBe(0);
   });
 
   it("reports the full overflow once past the tolerance", () => {
+    expect(revealDistancePx(420, 418.734375)).toBe(1.265625); // a title at a 1032px window
+    expect(revealDistancePx(200.5, 200)).toBe(0.5); // cut by the browser like any other
     expect(revealDistancePx(202, 200)).toBe(2);
     expect(revealDistancePx(350, 200)).toBe(150);
   });

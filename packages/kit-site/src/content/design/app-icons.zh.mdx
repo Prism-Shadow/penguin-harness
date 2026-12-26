@@ -1,0 +1,75 @@
+---
+title: App icons
+titleZh: 应用图标
+description: Our apps wear their own full-colour drawings; any other app names a Lucide icon in its manifest.
+descriptionZh: 我们的应用用自己的全彩图形；其他应用在清单里声明一个 Lucide 图标。
+---
+
+{/* en: sha256:e39aa465c3b3 */}
+
+<ComponentPreview name="design-app-icon-tiles" />
+
+PenguinHarness 自带的每个应用和插件都有自己的扁平全彩图形，直接放在下面的底色上：没有底块、圆角和阴影。颜色属于图标本身，在每个主题和明暗模式下都一样，就像手机上的图标：应用图标像头像一样是身份。
+
+不是我们出品的应用放在底块上，这样任何图片或标记都有完整的外形：每个主题包圆角都是 22%，阴影由主题决定。依次用：它的全彩 `colorIcon`；它声明的 Lucide `icon`，白色画在对应色调的底块上；它的单色 SVG 图标，画法相同；都没有就用默认应用图标，一块没有底块的拼图。从不用名字里的字。
+
+## 声明图标 \{#declare-the-icon\}
+
+应用在自己的 `package.json` 里、标题旁边声明图标：
+
+```json nonumbers
+{
+  "penguin": {
+    "appCenter": {
+      "title": "Expense log",
+      "titleZh": "报销登记",
+      "icon": "receipt",
+      "iconHue": "green"
+    }
+  }
+}
+```
+
+- `icon` 是 Lucide id：它在 lucide.dev 上那一页网址末尾的短横线小写名字，比如 lucide.dev/icons/receipt 就是 `receipt`。
+- `iconHue` 是 `red`、`amber`、`green`、`teal`、`blue`、`violet`、`pink` 之一。不写时由应用的 id 选底块，相邻的各不相同。
+- 不写 `icon`，或写了 Lucide 没有的 id，应用就用默认应用图标。
+- 图片路径（`"icon": "ui/icon.svg"`，以前的写法）是单色 SVG 时会白色画在底块上，其他图片不画。
+
+## 选图标 \{#pick-the-icon\}
+
+- 画应用做什么，而不是它的名字或形式。报销登记是 `receipt`，不是 `notebook`；发布日历是 `calendar-days`；引用核对是 `quote`。
+- 具体的物件胜过抽象的：`file-search` 胜过 `search`，`square-kanban` 胜过 `layout-grid`。
+- 不用只表示「一个应用」的图标：`sparkles`、`box`、`package`、`app-window`、`layout-grid`、`blocks`、`puzzle`、`star`、`zap`。每个图块本来就在说这件事。
+- 不借用内置应用的物件：`layers`（模型库）、`shopping-bag`（插件市场）、`server`（机器管理）、`coins`（成本中心）、`brain`（记忆）、`activity`（任务管理器）、`square-terminal`（命令行终端）、`globe`（浏览器）。选相近的，比如仪表盘用 `chart-line`。
+- 只有一个图形，不加东西：不加文字、不加角标、不用品牌标志。
+
+## 选色调 \{#pick-the-hue\}
+
+| 色调 | 适合 |
+| -------- | -------------------------------------- |
+| `red` | 日期、截止时间、日程 |
+| `amber` | 看板、文档、笔记 |
+| `green` | 金钱、报销、增长 |
+| `teal` | 网页、订阅、阅读 |
+| `blue` | 数据、搜索、基础设施 |
+| `violet` | 模型、写作、审阅 |
+| `pink` | 图片、媒体、设计 |
+
+底块要能承载白色，所以 `amber` 落在橙色底块上，`violet` 落在紫色，`pink` 落在红色。应用做的事有对应的色调时再写 `iconHue`，否则不写。色调从不表示状态：构建失败的卡片有自己的标记。
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do example="design-app-icon-do">
+
+每个图标都说明应用做什么：一张收据、一本日历、一个引号。
+
+</Do>
+<Dont example="design-app-icon-dont">
+
+笔记本说的是形式，星光和盒子可以是任何应用。
+
+</Dont>
+</DoDont>
+
+在代码里，每个应用图标都是 kit 的[应用图标](/docs/components/app-icon) App Icon：我们的应用写 `<AppIcon app="models" />`，声明了图标的写 `<AppIcon mark={ReceiptIcon} hue="green" />`，默认图标写 `<AppIcon app={appId} />`。我们新增的应用或插件加一个 SVG 文件 `packages/kit/src/assets/app-icons/<name>.svg`：240 × 240 的画布，图形在中间 220 以内，只用纯色的普通路径，底色透明。没有图形之前用默认图标。

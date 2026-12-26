@@ -1,5 +1,5 @@
 /**
- * Company mode (admin only, server-global): one switch that applies the moment it is flipped —
+ * The company-mode card of Account & users (admin only, server-global): one switch that applies the moment it is flipped —
  * a single PUT to /api/admin/settings, no Save button, and so no draft state to lose. The switch
  * is off on a server nobody has turned it on, which is why the pre-hydration state below is off
  * rather than on; it stays disabled until the stored value arrives and again while a write is in
@@ -14,12 +14,42 @@
  * server at once — and the knob stays on until the answer is yes; turning it on does not ask.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, toneInk, useAuth, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  useAuth,
+  useCompany,
+  toastApiError,
+  failureNode,
+} from "@prismshadow/penguin-web/internal";
 import { writeCompanyMode } from "./company-mode-write";
+import { BuildingIcon } from "kubai-icons-react/line";
+import { ConfirmDialog, SettingsCard, SettingsSwitchRow } from "./settings-kit";
 
-export function CompanySection() {
+/** The person's own switch: whether company mode is in their Project menu. */
+export function CompanyPersonalRow({ label, description }: { label: string; description: string }) {
+  const { personalEnabled, setPersonalEnabled } = useCompany();
+  return (
+    <SettingsSwitchRow
+      anchor="company-mode"
+      icon={BuildingIcon}
+      label={label}
+      description={description}
+      checked={personalEnabled}
+      onChange={setPersonalEnabled}
+    />
+  );
+}
+
+export function CompanySection({
+  label = S.settings.companyModeServer,
+  personal,
+}: {
+  label?: string;
+  /** The person's own switch, where it stands in this card, under everybody's. */
+  personal?: ReactNode;
+}) {
   const { refresh } = useAuth();
   /** The last value the server confirmed; null until the settings load. */
   const [stored, setStored] = useState<boolean | null>(null);
@@ -74,27 +104,32 @@ export function CompanySection() {
 
   const hydrated = stored !== null;
   return (
-    <SettingsSection>
-      <div>
-        <SettingsGroup>
-          {/* The mode is a beta, and this switch signs a whole server up for it: the warning
-              stands under it unconditionally, as the row's status, rather than behind the page's
-              "?", which is a click away and is read once. */}
-          <ToggleRow
-            label={S.settings.companyModeServer}
-            status={S.company.betaNotice}
-            checked={companyMode}
-            onChange={(next) => {
-              if (next) switchOnCompanyMode();
-              else setConfirmOff(true);
-            }}
-            disabled={!hydrated || busy}
-          />
-        </SettingsGroup>
-        {/* The reason the switch went back, under the row it went back on. */}
-        {error !== undefined && <p className={`mt-2 text-xs ${toneInk.danger}`}>{error}</p>}
-      </div>
-      <ConfirmModal
+    <>
+      <SettingsCard title={S.settings.companyModeTitle}>
+        {/* The mode is a beta, and this switch signs a whole server up for it: the caution
+            stands under its description unconditionally, as its status line. */}
+        <SettingsSwitchRow
+          anchor="company"
+          icon={BuildingIcon}
+          label={label}
+          description={S.settings.companyModeServerInfo}
+          status={S.company.betaNotice}
+          checked={companyMode}
+          onChange={(next) => {
+            if (next) switchOnCompanyMode();
+            else setConfirmOff(true);
+          }}
+          disabled={!hydrated || busy}
+        />
+        {personal}
+      </SettingsCard>
+      {/* The reason the switch went back, under the card it went back in. */}
+      {error !== undefined && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      <ConfirmDialog
         open={confirmOff}
         title={S.settings.companyModeOffTitle}
         onClose={() => setConfirmOff(false)}
@@ -105,8 +140,8 @@ export function CompanySection() {
         confirmLabel={S.settings.companyModeOff}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.settings.companyModeOffBody}</p>
-      </ConfirmModal>
-    </SettingsSection>
+        {S.settings.companyModeOffBody}
+      </ConfirmDialog>
+    </>
   );
 }

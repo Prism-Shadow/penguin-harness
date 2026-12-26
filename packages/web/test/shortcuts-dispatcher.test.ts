@@ -160,5 +160,9 @@ describe("the window listener", () => {
     expect(palette).toBe(1);
     expect(fire({ code: "Backquote", key: "`", ctrlKey: true }).defaultPrevented).toBe(false);
     expect(toggled).toBe(0);
+    // A menu is not stuck: Escape closes it, and until then no command runs behind it.
+    setShortcutBlocker(() => "menu");
+    fire({ code: "KeyP", key: "P", ctrlKey: true, shiftKey: true });
+    expect(palette).toBe(1);
   });
 });

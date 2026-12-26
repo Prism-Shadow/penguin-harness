@@ -18,6 +18,11 @@ import { describe, expect, it } from "vitest";
 import {
   BACKGROUND_STORAGE_KEYS,
   BOOT_SCRIPT,
+  DEFAULT_SIDEBAR_CLARITY,
+  SIDEBAR_CLARITY_KEY,
+  SIDEBAR_CLARITY_PROPERTY,
+  readSidebarClarity,
+  sidebarClarityValue,
   STATIC_BOOT_SCRIPT,
   BOOT_WALLPAPER_PROPERTIES,
   DEFAULT_TEXT_SIZE,
@@ -27,7 +32,12 @@ import {
   TEXT_SIZE_PX,
   THEME_STORAGE_KEYS,
   applyThemeAttributes,
+  BUILTIN_BACKGROUNDS,
   backgroundLayerStyle,
+  ownFontFace,
+  readOwnFonts,
+  shownBackground,
+  OWN_FONT_KINDS,
   isFontCjk,
   isFontLatin,
   readBackground,
@@ -51,7 +61,11 @@ import { WEB_DIR } from "./helpers/paths";
 
 /** The attributes the script and the provider write, captured from a stand-in `<html>`. */
 interface FakeRoot {
-  classList: { add(name: string): void; toggle(name: string, on: boolean): void };
+  classList: {
+    add(name: string): void;
+    toggle(name: string, on: boolean): void;
+    contains(name: string): boolean;
+  };
   dataset: Record<string, string | undefined>;
   style: {
     fontSize?: string;
@@ -72,6 +86,7 @@ function fakeRoot(): FakeRoot {
     classList: {
       add: (name) => void classes.add(name),
       toggle: (name, on) => void (on ? classes.add(name) : classes.delete(name)),
+      contains: (name) => classes.has(name),
     },
     dataset: {},
     style: {
@@ -498,6 +513,122 @@ describe("a cached imported pack", () => {
   });
 });
 
+describe("the reader's own fonts", () => {
+  /** Runs the script over a stored choice: the root it marked and the sheet it wrote. */
+  function bootWith(stored: Record<string, string | null>) {
+    const root = fakeRoot();
+    const sheets: { textContent: string }[] = [];
+    context.document = {
+      documentElement: root,
+      createElement: () => ({ textContent: "", setAttribute: () => undefined }),
+      head: { appendChild: (sheet: { textContent: string }) => sheets.push(sheet) },
+    };
+    context.localStorage = fakeStorage(stored);
+    context.matchMedia = () => ({ matches: false });
+    compiled.runInContext(context);
+    return { root, css: sheets.map((sheet) => sheet.textContent).join("") };
+  }
+
+  it("marks and declares exactly the fonts the provider will, and none that is not one", () => {
+    const file = "A".repeat(22);
+    const cases: unknown[] = [
+      { name: "Georgia", scale: 100 },
+      { name: "霞鹜文楷", file, scale: 101.5, variable: true },
+      { name: "Maple Mono", bold: "Maple Mono Bold", scale: 88 },
+      { name: "Two files", file, bold: "B".repeat(22), scale: 114 },
+      { name: "Bold is no id", file, bold: "Maple Bold", scale: 100 },
+      { name: 'x")}*{display:none}', scale: 100 },
+      { name: "a\\", scale: 100 },
+      { name: "a", file: "../../../etc", scale: 100 },
+      { name: "a", scale: 200 },
+      { name: "a", scale: "100%;src:url(//x)" },
+      { name: "</style><script>", scale: 100 },
+      { scale: 100 },
+      "Georgia",
+      null,
+    ];
+    const attributes = { latin: "fontLatin", cjk: "fontCjk", mono: "fontMono" } as const;
+    for (const font of cases)
+      for (const kind of OWN_FONT_KINDS)
+        for (const choice of ["own", "theme", null]) {
+          const stored = {
+            [THEME_STORAGE_KEYS[attributes[kind]]]: choice,
+            [THEME_STORAGE_KEYS.ownFonts]: JSON.stringify({ [kind]: font }),
+          };
+          const { root, css } = bootWith(stored);
+          const read = readOwnFonts(fakeStorage(stored))[kind];
+          const shown = choice === "own" && read !== undefined;
+          expect(root.dataset[attributes[kind]]).toBe(shown ? "own" : undefined);
+          expect(css).toBe(read !== undefined ? ownFontFace(kind, read) : "");
+        }
+    expect(bootWith({ [THEME_STORAGE_KEYS.ownFonts]: "{broken" }).css).toBe("");
+  });
+});
+
+describe("a theme of the reader's own", () => {
+  function bootWith(stored: Record<string, string | null>) {
+    const root = fakeRoot();
+    context.document = {
+      documentElement: root,
+      createElement: () => ({ textContent: "", setAttribute: () => undefined }),
+      head: { appendChild: () => undefined },
+    };
+    context.localStorage = fakeStorage(stored);
+    context.matchMedia = () => ({ matches: false });
+    compiled.runInContext(context);
+    return root;
+  }
+  const paint = JSON.stringify({
+    light: {
+      "--ui-accent": "#1f7a4d",
+      "--ui-shell-field": "#cfe0d2",
+      "--ui-shell-nav-vibrant": "#cfe0d273",
+      "--ui-radius-md": "0.5rem",
+      "--ui-fg": "url(//x)",
+      background: "#ffffff",
+    },
+    dark: { "--ui-accent": "#7fd6a4" },
+    fonts: { latin: { name: "Georgia", scale: 100 } },
+  });
+  const worn = {
+    [THEME_STORAGE_KEYS.ownTheme]: "moss0001",
+    [THEME_STORAGE_KEYS.ownThemePaint]: paint,
+  };
+
+  it("paints its values of the shown mode in the first frame, and only values", () => {
+    const light = bootWith(worn);
+    expect([...light.properties]).toEqual([
+      ["--ui-accent", "#1f7a4d"],
+      ["--ui-shell-field", "#cfe0d2"],
+      ["--ui-shell-nav-vibrant", "#cfe0d273"],
+      ["--ui-radius-md", "0.5rem"],
+    ]);
+    expect(light.dataset.fontLatin).toBe("own");
+    const dark = bootWith({ ...worn, [THEME_STORAGE_KEYS.mode]: "dark" });
+    expect([...dark.properties]).toEqual([["--ui-accent", "#7fd6a4"]]);
+  });
+
+  it("gives way to an accent and a font chosen for every theme", () => {
+    const root = bootWith({
+      ...worn,
+      [THEME_STORAGE_KEYS.accent]: "blue",
+      [THEME_STORAGE_KEYS.fontLatin]: "system",
+    });
+    expect(root.properties.has("--ui-accent")).toBe(false);
+    expect(root.properties.has("--ui-shell-field")).toBe(true);
+    expect(root.dataset.fontLatin).toBe("system");
+  });
+
+  it("paints nothing when none shows, or when what is kept can't be read", () => {
+    expect(bootWith({ [THEME_STORAGE_KEYS.ownThemePaint]: paint }).properties.size).toBe(0);
+    for (const broken of ["{", "null", "[]", "7"]) {
+      const root = bootWith({ ...worn, [THEME_STORAGE_KEYS.ownThemePaint]: broken });
+      expect(root.properties.size).toBe(0);
+      expect(root.dataset.theme).toBeDefined();
+    }
+  });
+});
+
 describe("the boot wallpaper", () => {
   const IMAGE = "data:image/png;base64,aW1hZ2U=";
   const P = BOOT_WALLPAPER_PROPERTIES;
@@ -558,6 +689,23 @@ describe("the boot wallpaper", () => {
     expect(mismatches.slice(0, 5)).toEqual([]);
   });
 
+  it("lays the picture that is chosen: the app's by its address, none, or the reader's own", () => {
+    for (const picture of ["own", "none", ...BUILTIN_BACKGROUNDS, "../secret", 7, undefined]) {
+      for (const own of [IMAGE, null, "https://example.com/tracker.png"]) {
+        const settings = JSON.stringify({ picture });
+        const root = bootWith(own, settings);
+        const read = readBackground(
+          fakeStorage({
+            [BACKGROUND_STORAGE_KEYS.image]: own,
+            [BACKGROUND_STORAGE_KEYS.settings]: settings,
+          }),
+        );
+        const shown = shownBackground(read.image, read.settings.picture);
+        expect(root.properties.get(P.image)).toBe(shown === null ? undefined : `url("${shown}")`);
+      }
+    }
+  });
+
   it("paints nothing for no image, or for anything that is not locally encoded raster data", () => {
     for (const image of [
       null,
@@ -596,6 +744,32 @@ describe("readTextSize", () => {
     expect(readTextSize(fakeStorage({ [THEME_STORAGE_KEYS.textSize]: "constructor" }))).toBe(
       DEFAULT_TEXT_SIZE,
     );
+  });
+});
+
+describe("the sidebar's transparency", () => {
+  /** What the script sets on the root for a stored value. */
+  const booted = (value: string | null) => {
+    const root = fakeRoot();
+    context.document = { documentElement: root };
+    context.localStorage = fakeStorage({ [SIDEBAR_CLARITY_KEY]: value });
+    context.matchMedia = () => ({ matches: false });
+    compiled.runInContext(context);
+    return root.properties.get(SIDEBAR_CLARITY_PROPERTY);
+  };
+  it.each(["0", "7", "50", "81", "100"])(
+    "%s is there in the first frame, as the app sets it",
+    (value) => {
+      const read = readSidebarClarity(fakeStorage({ [SIDEBAR_CLARITY_KEY]: value }));
+      expect(read).toBe(Number(value));
+      expect(booted(value)).toBe(sidebarClarityValue(read));
+    },
+  );
+  it.each([null, "", "101", "-1", "5.5", "1e1", "url(//x)"])("%s is the default", (value) => {
+    expect(readSidebarClarity(fakeStorage({ [SIDEBAR_CLARITY_KEY]: value }))).toBe(
+      DEFAULT_SIDEBAR_CLARITY,
+    );
+    expect(booted(value)).toBeUndefined();
   });
 });
 

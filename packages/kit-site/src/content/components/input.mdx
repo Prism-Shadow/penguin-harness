@@ -1,0 +1,146 @@
+---
+title: Input
+description: "A one-line text box."
+descriptionZh: "单行文本框。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="input-demo"
+  width="xs"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Input } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Input />
+```
+
+Set `data-size="sm"` for the 28px toolbar size with 13px text; below the `md` breakpoint the text stays 16px so iOS doesn’t zoom on focus. It is an attribute and not a prop, because `size` on an `<input>` is the native numeric attribute.
+
+## Basic
+
+<ComponentPreview
+  name="input-basic"
+  width="xs"
+/>
+
+## Field
+
+Use `Field`, `FieldLabel`, and `FieldDescription` to create an input with a
+label and description.
+
+<ComponentPreview
+  name="input-field"
+  width="xs"
+/>
+
+## Field Group
+
+Use `FieldGroup` to show multiple `Field` blocks and to build forms.
+
+<ComponentPreview
+  name="input-fieldgroup"
+  width="xs"
+/>
+
+## Disabled
+
+Use the `disabled` prop to disable the input. To style the disabled state, add the `data-disabled` attribute to the `Field` component.
+
+<ComponentPreview
+  name="input-disabled"
+  width="xs"
+/>
+
+## Invalid
+
+Use the `aria-invalid` prop to mark the input as invalid. To style the invalid state, add the `data-invalid` attribute to the `Field` component.
+
+<ComponentPreview
+  name="input-invalid"
+  width="xs"
+/>
+
+## File
+
+`type="file"` gives the browser’s own file button, labeled in the browser’s language. For a kit button with the file name beside it, use `FileUploadTrigger` from [File Upload](/docs/components/file-upload), as this example does.
+
+<ComponentPreview
+  name="input-file"
+  width="xs"
+/>
+
+## Inline
+
+Use `Field` with `orientation="horizontal"` to create an inline input.
+Pair with `Button` to create a search input with a button.
+
+<ComponentPreview
+  name="input-inline"
+  width="xs"
+/>
+
+## Grid
+
+Use a grid layout to place multiple inputs side by side.
+
+<ComponentPreview
+  name="input-grid"
+  previewClassName="p-6"
+/>
+
+## Required
+
+Use the `required` attribute to indicate required inputs.
+
+<ComponentPreview
+  name="input-required"
+  width="xs"
+/>
+
+## Badge
+
+Use `Badge` in the label to highlight a recommended field.
+
+<ComponentPreview
+  name="input-badge"
+  width="xs"
+/>
+
+## Input Group
+
+To add icons, text, or buttons inside an input, use the `InputGroup` component. See the [Input Group](/docs/components/input-group) component for more examples.
+
+<ComponentPreview
+  name="input-input-group"
+  width="xs"
+/>
+
+## Button Group
+
+To add buttons to an input, use the `ButtonGroup` component. See the [Button Group](/docs/components/button-group) component for more examples.
+
+<ComponentPreview
+  name="input-button-group"
+  width="xs"
+/>
+
+## Form
+
+Group inputs and a select into one form, with its actions at the end.
+
+<ComponentPreview
+  name="input-form"
+  previewClassName="h-128"
+/>
+

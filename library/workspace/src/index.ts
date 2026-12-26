@@ -28,10 +28,11 @@ export type {
   WorkspaceSearchResponse,
   FilesStatRequest,
   FilesStatResponse,
+  WorkspaceTrouble,
 } from "./types.js";
 export { TEMP_WORKSPACE_GROUP, isTempWorkspace, matchesWorkspaceGroup } from "./workspace-group.js";
 export { assertWorkspaceAllowed } from "./workspace-guard.js";
-export { archiveWorkspaceGroup } from "./workspace-archive.js";
+export { archiveWorkspaceGroup, countWorkspaceGroup } from "./workspace-archive.js";
 export type { WorkspaceArchiveDeps } from "./workspace-archive.js";
 export { DRAFT_KINDS, DRAFT_VALUE_MAX_CHARS, DRAFTS_PATCH_MAX_ENTRIES } from "./drafts.js";
 export type { DraftKind, DraftShortcut } from "./drafts.js";

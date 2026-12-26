@@ -29,7 +29,7 @@
  * Everything that decides what is shown and what is sent is a pure function below, so the rules
  * are checked without a DOM; the component only holds the draft and runs the requests.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   ModelProtocolDetectRequest,
   ProviderConnectionResponse,
@@ -39,18 +39,32 @@ import type {
 import {
   Button,
   Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
   FieldError,
-  FieldHint,
+  FieldGroup,
   FieldLabel,
-  Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
   Link,
-  Modal,
   PasswordInput,
-  toastInfo,
-  toastSuccess,
+  InfoPopover,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  toast,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
 import {
   fixedClientType,
   providerCalledKeyless,
@@ -59,13 +73,17 @@ import {
 } from "../../model-catalog/index";
 
 import * as api from "@prismshadow/penguin-web/internal";
-import { formatDateTime, S, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  formatDateTime,
+  S,
+  toastApiError,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
 import { protocolPathForModel } from "./protocol-path";
-import { ProtocolSuffixMenu } from "./protocol-suffix";
+import { ProtocolSuffixMenu, useSuffixAlign } from "./protocol-suffix";
 import {
   DEFAULT_CUSTOM_CLIENT_TYPE,
   detectableBaseUrl,
-  displayWidthCh,
   isCustomLikeGroup,
   isGenericProtocolClientType,
   protocolSelectorValue,
@@ -74,6 +92,7 @@ import {
 
 import type { RowState } from "./models-page";
 import { toastDetectFailed, type DetectMiss } from "./detect-failure";
+import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** A group's row as this dialog reads it: what it stores of its own. */
 type GroupRow = Pick<RowState, "clientType" | "originalBaseUrl">;
@@ -299,6 +318,8 @@ export function groupEnvKey(
 }
 
 export function ProviderSettingsDialog({
+  open = true,
+  onOpenChangeComplete,
   projectId,
   provider,
   group,
@@ -319,7 +340,7 @@ export function ProviderSettingsDialog({
   onClose: () => void;
   /** The table the server answered with, once the group's connection is written, and the default model a first key offers, if any. */
   onSaved: (res: ProviderConnectionResponse) => void;
-}) {
+} & DialogPresenceProps) {
   // Dirty means a Save would send something: the draft is compared as the update it makes.
   const form = useFormDraft(initialDraft(group), {
     normalize: (value) => providerSettingsUpdate(group, value),
@@ -328,6 +349,7 @@ export function ProviderSettingsDialog({
   const [detecting, setDetecting] = useState(false);
   /** Tints the protocol suffix amber after a probe that found nothing (its words go in a toast). */
   const [detectFailed, setDetectFailed] = useState(false);
+  const suffixAlign = useSuffixAlign();
   const [saving, setSaving] = useState(false);
   /** Run counter: a manual pick or an edited URL supersedes a probe still in flight. */
   const detectSeq = useRef(0);
@@ -356,9 +378,18 @@ export function ProviderSettingsDialog({
         ? S.models.apiKeyKeylessHint
         : S.models.apiKeyEnterHint;
   const required = providerBaseUrlRequired(id, rows);
-  /** Why the base URL as typed cannot be saved, or null; said under the field once something changed. */
+  // A built-in provider's own address brings its protocol: with neither chosen, nothing is missing.
+  const blankUrlHint =
+    !customLike && draft.clientType === null
+      ? S.models.baseUrlAndProtocolDefault
+      : S.models.baseUrlDefault;
+  /**
+   * Why the base URL as typed cannot be saved, or null; said under the field once Save was
+   * pressed (the kit's Forms pattern), then as it changes.
+   */
   const urlProblem = providerBaseUrlError(id, rows, draft);
-  const baseUrlError = form.dirty ? urlProblem : null;
+  const [submitted, setSubmitted] = useState(false);
+  const baseUrlError = submitted ? urlProblem : null;
 
   const set = form.patch;
 
@@ -366,14 +397,14 @@ export function ProviderSettingsDialog({
   // A fixed protocol is shown, never picked: the read-only suffix reads what the group stores,
   // or the fixed protocol where it stores none (its rows then carry it themselves).
   const fixed = fixedClientType(id);
-  // The suffix reads the path the group's models will be sent to: the picked protocol's. "Not
-  // set" names no path, since each model then decides (by its own protocol, or its id).
+  // The suffix reads the path the group's models will be sent to: the picked protocol's. With
+  // none it says what one can do there, as in the other forms: each model then decides.
   const suffix =
     fixed !== undefined
       ? protocolPathForModel("custom", draft.clientType ?? fixed)
       : draft.clientType !== null
         ? protocolPathForModel("custom", draft.clientType)
-        : S.models.protocolNone;
+        : S.models.protocolUnset;
   // Detect needs a URL to probe: the field's, else the one the group stores.
   const detectable = providerDetectRequest(id, group, draft) !== null;
 
@@ -381,7 +412,7 @@ export function ProviderSettingsDialog({
   const detect = async (mode: "manual" | "save"): Promise<ProbeFound | null> => {
     const failed = (miss: DetectMiss) => {
       setDetectFailed(true);
-      if (mode === "save") toastInfo(S.models.detectFellBack);
+      if (mode === "save") toast.info(S.models.detectFellBack);
       else toastDetectFailed(miss);
     };
     const seq = ++detectSeq.current;
@@ -408,7 +439,7 @@ export function ProviderSettingsDialog({
     const found = await detect("manual");
     if (found === null) return;
     const name = S.models.protocolNames[found.clientType] ?? found.clientType;
-    toastSuccess(
+    toast.success(
       found.baseUrl === undefined
         ? S.models.detectedProtocol(name)
         : S.models.detectedProtocolAndUrl(name, found.baseUrl),
@@ -435,7 +466,7 @@ export function ProviderSettingsDialog({
       // probe that settled the draft on what the group already stores — nothing to write, done.
       if (result.kind === "unchanged") close();
       else if (result.kind === "saved") {
-        toastSuccess(S.common.saved);
+        toast.success(S.common.saved);
         // Taken down mid-write (the page switched Project): the write landed, but the table it
         // answered with is not the one on screen now.
         if (!dismissed.current) onSaved(result.res);
@@ -455,167 +486,197 @@ export function ProviderSettingsDialog({
   const requestClose = useGuardedClose(close, form.scope, { locked: saving });
 
   const busy = saving || detecting;
+  const ids = useId();
+  const keyId = `${ids}-key`;
+  const urlId = `${ids}-url`;
+  const clearId = `${ids}-clear`;
+  const urlUnder = `${ids}-url-under`;
+  const fixedHint =
+    fixed !== undefined
+      ? S.models.protocolFixedHint(provider.label, S.models.protocolNames[fixed] ?? fixed)
+      : null;
   return (
-    <Modal
-      open
-      title={S.models.groupSettingsTitle(provider.label)}
-      onClose={requestClose}
-      // Wide enough for the longest catalog endpoint and its protocol path to read whole in
-      // the base URL field (66 + 17 monospace columns, plus the suffix menu's chevron).
-      widthClass="sm:max-w-3xl"
-      footer={
-        <>
-          <Button size="sm" disabled={saving} onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!form.dirty || urlProblem !== null || busy}
-            onClick={() => void save()}
-          >
-            {detecting ? S.models.detecting : S.common.save}
-          </Button>
-        </>
-      }
+    <Dialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(next) => {
+        if (!next) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        {/* The group key. A <div>, not a <label>: PasswordInput brings its own, and the console
-            link beside the title is a second interactive element. */}
-        <div className="block">
-          <span className="mb-1 flex items-baseline justify-between gap-2">
-            <FieldLabel block={false}>{S.models.apiKey}</FieldLabel>
-            {provider.apiKeyUrl && (
-              <Link
-                href={provider.apiKeyUrl}
-                external
-                variant="standalone"
-                className="shrink-0 text-xs"
-              >
-                {S.models.getApiKey}
-              </Link>
-            )}
-          </span>
-          <PasswordInput
-            size="sm"
-            aria-label={S.models.apiKey}
-            value={draft.apiKey}
-            onChange={(e) => set({ apiKey: e.target.value, clearApiKey: false })}
-            className="font-mono"
-            autoComplete="off"
-            autoFocus
-            placeholder={keyPlaceholder}
-          />
-        </div>
-        {envKey !== undefined && S.models.providerEnvNotes[id] && (
-          <p className="text-xs text-gray-400 dark:text-gray-500">
-            {S.models.providerEnvNotes[id]}
-          </p>
-        )}
-        {group?.apiKeyMasked && !draft.apiKey && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-            <span className="font-mono">{group.apiKeyMasked}</span>
-            {group.createdAt && (
-              <span className="text-gray-400">
-                {S.common.created} {formatDateTime(group.createdAt)}
-              </span>
-            )}
-            <Checkbox
-              checked={draft.clearApiKey}
-              onChange={(on) => set({ clearApiKey: on })}
-              label={S.models.clearGroupKey}
-            />
-          </div>
-        )}
-
-        {/* The base URL, with the detect action at its top-right and the protocol as its in-field
-            suffix — the model dialog's idiom. A <div>: the suffix menu is a <button>. */}
-        <div className="block">
-          <span className="mb-1 flex items-baseline justify-between gap-2">
-            <FieldLabel required={required} block={false}>
-              {S.models.baseUrl}
-            </FieldLabel>
-            {/* Detection picks a protocol, and a fixed one is not picked. */}
-            {fixed === undefined && (
-              <Button
-                variant="link"
-                size="sm"
-                loading={detecting}
-                disabled={saving || !detectable}
-                onClick={() => void detectFromButton()}
-                title={detectable ? S.models.detectProtocolHint : S.models.detectNeedsBaseUrl}
-                className="shrink-0"
-              >
-                {detecting ? S.models.detecting : S.models.detectProtocol}
-              </Button>
-            )}
-          </span>
-          <div className="relative">
-            <Input
-              size="sm"
-              aria-label={S.models.baseUrl}
-              required={required}
-              value={draft.baseUrl}
-              invalid={baseUrlError !== null}
-              onChange={(e) => {
-                // An edited URL retires the previous probe's verdict, which described the old one.
-                detectSeq.current++;
-                setDetecting(false);
-                setDetectFailed(false);
-                set({ baseUrl: e.target.value });
-              }}
-              className="font-mono"
-              // The menu's trigger needs room for its padding and chevron; the read-only suffix
-              // for its right offset only (the model dialog's measure).
-              style={{
-                paddingRight: `calc(${displayWidthCh(suffix)}ch + ${fixed === undefined ? "2.25rem" : "1.25rem"})`,
-              }}
-              title={S.models.baseUrlSuffixTitle}
-              // A required field cannot be saved blank: empty, it asks for a URL instead.
-              placeholder={required ? S.models.baseUrlEnterHint : S.models.baseUrlDefault}
-            />
-            {fixed === undefined ? (
-              <div className="absolute inset-y-0 right-1 flex items-center">
-                <ProtocolSuffixMenu
-                  value={choice}
-                  path={suffix}
-                  detecting={detecting}
-                  tone={detectFailed ? "warn" : null}
-                  follow={{
-                    label: S.models.protocolNone,
-                    description: customLike
-                      ? S.models.protocolEachModel
-                      : S.models.protocolRoutedById,
-                    onPick: () => pickProtocol(null),
-                  }}
-                  onPick={pickProtocol}
+      {/* Wide enough for the longest catalog endpoint and its protocol path to read whole in the
+          base URL field (66 + 17 monospace columns, plus the suffix menu's chevron). */}
+      <DialogContent className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{S.models.groupSettingsTitle(provider.label)}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!form.dirty || busy) return;
+            setSubmitted(true);
+            if (urlProblem !== null) {
+              focusFirstInvalid();
+              return;
+            }
+            void save();
+          }}
+        >
+          <DialogBody>
+            <FieldGroup>
+              {/* The group key, with the vendor's key console beside its label. */}
+              <Field>
+                <div className="flex items-baseline justify-between gap-2">
+                  <FieldLabel htmlFor={keyId}>{S.models.apiKey}</FieldLabel>
+                  {provider.apiKeyUrl && (
+                    <Link href={provider.apiKeyUrl} external variant="standalone">
+                      {S.models.getApiKey}
+                    </Link>
+                  )}
+                </div>
+                <PasswordInput
+                  id={keyId}
+                  value={draft.apiKey}
+                  onChange={(e) => set({ apiKey: e.target.value, clearApiKey: false })}
+                  className="font-mono"
+                  autoComplete="off"
+                  autoFocus
+                  placeholder={keyPlaceholder}
                 />
-              </div>
-            ) : (
-              <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center font-mono text-xs text-gray-400">
-                {suffix}
-              </span>
-            )}
-          </div>
-          {baseUrlError !== null ? (
-            <FieldError>{baseUrlError}</FieldError>
-          ) : (
-            fixed !== undefined && (
-              <FieldHint>
-                {S.models.protocolFixedHint(provider.label, S.models.protocolNames[fixed] ?? fixed)}
-              </FieldHint>
-            )
-          )}
-        </div>
+                {envKey !== undefined && S.models.providerEnvNotes[id] && (
+                  <FieldDescription>{S.models.providerEnvNotes[id]}</FieldDescription>
+                )}
+                {group?.apiKeyMasked && !draft.apiKey && (
+                  // The stored key as the server masks it, when it was set, and the box that clears it.
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+                    <span className="font-mono">{group.apiKeyMasked}</span>
+                    {group.createdAt && (
+                      <span>
+                        {S.common.created} {formatDateTime(group.createdAt)}
+                      </span>
+                    )}
+                    <Field orientation="horizontal" className="w-auto">
+                      <Checkbox
+                        id={clearId}
+                        checked={draft.clearApiKey}
+                        onCheckedChange={(on) => set({ clearApiKey: on })}
+                      />
+                      <FieldLabel htmlFor={clearId} className="font-normal">
+                        {S.models.clearGroupKey}
+                      </FieldLabel>
+                    </Field>
+                  </div>
+                )}
+              </Field>
 
-        {/* The vendor's model list, for picking what to add or checking an id: the group's own
-            reference page, so it closes the body rather than sitting beside one field. */}
-        {provider.modelsUrl && (
-          <Link href={provider.modelsUrl} external variant="standalone" className="text-xs">
-            {S.models.modelList}
-          </Link>
-        )}
-      </div>
-    </Modal>
+              {/* The base URL, with Detect beside its label and the protocol as the field's
+                suffix: the path the client appends, which is also the protocol picker. */}
+              <Field data-invalid={baseUrlError !== null || undefined}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <FieldLabel htmlFor={urlId} info={S.models.baseUrlSuffixTitle}>
+                    {S.models.baseUrl}
+                  </FieldLabel>
+                  {/* Detection picks a protocol, and a fixed one is not picked. */}
+                  {fixed === undefined && (
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="xs"
+                            // Disabled but still hoverable and focusable: the tooltip says why.
+                            disabled={saving || !detectable || detecting}
+                            focusableWhenDisabled
+                            onClick={() => void detectFromButton()}
+                          />
+                        }
+                      >
+                        {detecting && <Spinner />}
+                        {detecting ? S.models.detecting : S.models.detectProtocol}
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {detectable ? S.models.detectProtocolHint : S.models.detectNeedsBaseUrl}
+                      </TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+                <InputGroup>
+                  <InputGroupInput
+                    id={urlId}
+                    required={required}
+                    aria-invalid={baseUrlError !== null || undefined}
+                    {...(baseUrlError !== null || fixedHint !== null
+                      ? { "aria-describedby": urlUnder }
+                      : {})}
+                    value={draft.baseUrl}
+                    onChange={(e) => {
+                      // An edited URL retires the previous probe's verdict, which described the old one.
+                      detectSeq.current++;
+                      setDetecting(false);
+                      setDetectFailed(false);
+                      set({ baseUrl: e.target.value });
+                    }}
+                    className="font-mono"
+                    // A required field cannot be saved blank: empty, it asks for a URL instead.
+                    placeholder={required ? S.models.baseUrlExample : blankUrlHint}
+                  />
+                  <InputGroupAddon align={suffixAlign}>
+                    {fixed === undefined ? (
+                      <ProtocolSuffixMenu
+                        value={choice}
+                        path={suffix}
+                        detecting={detecting}
+                        tone={detectFailed ? "warn" : null}
+                        follow={{
+                          label: S.models.protocolNone,
+                          description: customLike
+                            ? S.models.protocolEachModel
+                            : S.models.protocolRoutedById,
+                          onPick: () => pickProtocol(null),
+                        }}
+                        onPick={pickProtocol}
+                      />
+                    ) : (
+                      <InputGroupText className="font-mono">{suffix}</InputGroupText>
+                    )}
+                  </InputGroupAddon>
+                </InputGroup>
+                {baseUrlError !== null ? (
+                  <FieldError id={urlUnder}>{baseUrlError}</FieldError>
+                ) : (
+                  fixedHint !== null && (
+                    <FieldDescription id={urlUnder}>{fixedHint}</FieldDescription>
+                  )
+                )}
+              </Field>
+
+              {/* The vendor's model list, for picking what to add or checking an id: the group's
+                own reference page, so it closes the body rather than sitting beside one field. */}
+              {provider.modelsUrl && (
+                <Link
+                  href={provider.modelsUrl}
+                  external
+                  variant="standalone"
+                  className="self-start"
+                >
+                  {S.models.modelList}
+                </Link>
+              )}
+            </FieldGroup>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            {/* Waits for a change, never for the form to be right: pressing it checks it. */}
+            <Button type="submit" disabled={!form.dirty || busy}>
+              {busy && <Spinner />}
+              {detecting ? S.models.detecting : S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

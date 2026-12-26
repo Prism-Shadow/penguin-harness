@@ -1,8 +1,9 @@
 /**
  * How a conversation's history coming over from its machine is shown.
  *
- * `HistoryLoading` stands in for the transcript until its newest messages arrive. For the first
- * second it is the skeleton the page always showed, so a fast read never flashes anything else;
+ * `HistoryLoading` stands in for the transcript until its newest messages arrive. Most reads are
+ * over in a few frames, so it says nothing at first and the skeleton (`HistoryBars`) fades in after
+ * that. For the rest of the first second it is all there is, so a fast read flashes nothing else;
  * a conversation on this server keeps the skeleton throughout, since its reads report no
  * progress. Past that second, for a conversation on a machine: the transfer row (where the
  * messages come from, the amount against the whole, a thin bar), centred where the could-not-load
@@ -26,19 +27,10 @@
  * started with), and the link's state is said by what the server reports of it — a machine that
  * is not connected is not one that is slow to answer.
  */
-import { useState } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
 import type { HistoryProgress } from "@prismshadow/penguin-server/api";
-import {
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  RetryStatus,
-  Skeleton,
-  Spinner,
-  TransferProgress,
-  useCountdown,
-  useElapsedPast,
-} from "@prismshadow/penguin-ui";
+import { Skeleton, Spinner } from "@prismshadow/penguin-kit";
+import { HourglassIcon } from "lucide-react";
 import { HistoryMachineRetry } from "./history-machine-retry";
 import {
   S,
@@ -47,10 +39,54 @@ import {
   useMachines,
 } from "@prismshadow/penguin-web/internal";
 
+import { QUIET_MS } from "../quiet-time";
 import { machineAway } from "./machine-away";
+import {
+  RetryRow,
+  TRANSCRIPT_COLUMN,
+  TRANSCRIPT_SIDES,
+  TransferLine,
+  useCountdown,
+  useElapsedPast,
+} from "./body/transcript-parts";
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;
+
+const WaitingSince = createContext<number | null>(null);
+
+/**
+ * Remembers since when the page waits for the conversation it opens, first for its record and then
+ * for its messages: the bars of the second wait stand where those of the first one stood.
+ */
+export function HistoryWait({ waiting, children }: { waiting: boolean; children: ReactNode }) {
+  const [since, setSince] = useState<number | null>(null);
+  if (waiting && since === null) setSince(Date.now());
+  if (!waiting && since !== null) setSince(null);
+  return <WaitingSince value={since}>{children}</WaitingSince>;
+}
+
+/**
+ * The transcript's place while it is read: bars where its first lines will stand, on the same
+ * column, with the scrollbar's gutter kept free as the scroller keeps it.
+ */
+export function HistoryBars() {
+  const since = use(WaitingSince);
+  // Below zero, the fade is that far along when the bars mount.
+  const [delay] = useState(() => QUIET_MS - (since === null ? 0 : Date.now() - since));
+  return (
+    <div
+      className={`animate-in overflow-hidden scrollbar-thin scrollbar-gutter-stable fade-in-0 fill-mode-backwards ${TRANSCRIPT_SIDES}`}
+      style={{ animationDelay: `${delay}ms` }}
+    >
+      <div className={`${TRANSCRIPT_COLUMN} space-y-3`}>
+        <Skeleton className="h-5 w-1/3" />
+        <Skeleton className="h-5 w-2/3" />
+        <Skeleton className="h-5 w-1/2" />
+      </div>
+    </div>
+  );
+}
 
 /**
  * A machine's alias from the live machines account, and whether the account has answered: a
@@ -123,18 +159,18 @@ function LinkRetry({
   alias,
   onRetryNow,
   size,
-  className = "",
+  centered = false,
 }: {
   waiting: NonNullable<HistoryProgress["waiting"]>;
   alias: string | null;
   onRetryNow?: () => void;
   size: "xs" | "sm";
-  className?: string;
+  centered?: boolean;
 }) {
   const words = S.chat.historyTransfer;
   const said = waitingWords(waiting, alias);
   return (
-    <RetryStatus
+    <RetryRow
       phase="waiting"
       label={said.now}
       {...(said.inSeconds !== undefined
@@ -146,7 +182,7 @@ function LinkRetry({
           : { label: words.retryNow, onClick: onRetryNow }
       }
       size={size}
-      className={className}
+      centered={centered}
     />
   );
 }
@@ -170,22 +206,16 @@ export function HistoryLoading({
   const machineId = progress?.machineId ?? machineForSession(sessionId);
   const { alias, known } = useMachineAlias(machineId);
   if (!past || machineId === null || !known) {
-    return (
-      <div className="space-y-3 p-6">
-        <Skeleton className="h-5 w-1/3" />
-        <Skeleton className="h-5 w-2/3" />
-        <Skeleton className="h-5 w-1/2" />
-      </div>
-    );
+    return <HistoryBars />;
   }
 
   const away = machineAway(machines.state, machines.settled, machineId);
 
   const total = progress?.totalBytes ?? 0;
   return (
-    <div className="flex h-full items-center justify-center overflow-y-auto px-4 py-10">
-      <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
-        <TransferProgress
+    <div data-slot="history-loading" className="flex h-full overflow-y-auto px-4">
+      <div className="m-auto flex w-full max-w-md flex-col items-center gap-3 py-4 text-center">
+        <TransferLine
           size="sm"
           label={S.chat.historyTransfer.window(alias)}
           amount={transferAmount(progress?.doneBytes ?? 0, total)}
@@ -201,7 +231,7 @@ export function HistoryLoading({
               alias={alias}
               onRetryNow={onRetryNow}
               size="sm"
-              className="justify-center text-left"
+              centered
             />
           ) : null}
         </div>
@@ -211,9 +241,7 @@ export function HistoryLoading({
 }
 
 /** The waiting mark in the transfer line's slot: the retry row's own hourglass, in its tone. */
-const WAITING_MARK = (
-  <GlyphIcon d={ICONS.hourglass} size={ICON_SIZE.inlineGlyph} className="text-tone-attention-fg" />
-);
+const WAITING_MARK = <HourglassIcon aria-hidden className="text-warning-mark" />;
 
 /**
  * The older-history row while a read runs behind the transcript, or null when none does: an
@@ -242,8 +270,8 @@ export function HistoryTransferLine({
   const words = S.chat.historyTransfer;
   if (loading && older === null) {
     return (
-      <span className="flex items-center gap-2 py-1 text-xs text-gray-400 dark:text-gray-500">
-        <Spinner size="sm" label={S.common.loading} />
+      <span className="flex items-center gap-2 py-1 text-xs text-muted-foreground">
+        <Spinner aria-label={S.common.loading} />
         {S.chat.loadingEarlier}
       </span>
     );
@@ -261,7 +289,7 @@ export function HistoryTransferLine({
           ? words.heavy
           : words.fill;
   return (
-    <TransferProgress
+    <TransferLine
       mark={waiting !== null ? WAITING_MARK : null}
       label={label}
       amount={transferAmount(reading.doneBytes, reading.totalBytes)}
@@ -289,7 +317,7 @@ export function HistoryFileLoading({
   const total = progress?.totalBytes ?? 0;
   return (
     <div className="flex flex-col gap-2 py-6">
-      <TransferProgress
+      <TransferLine
         label={S.chat.historyTransfer.trace(alias)}
         amount={transferAmount(progress?.doneBytes ?? 0, total)}
         {...(total > 0 ? { value: progress?.doneBytes ?? 0, max: total } : {})}

@@ -1,5 +1,5 @@
 /**
- * Backup & move's UI copy: its own zh and en tables, outside the app dictionaries. Read as `S`
+ * The backup plugin's UI copy: its own zh and en tables, outside the app dictionaries. Read as `S`
  * inside this folder: the face's live view (`defineStrings` in @prismshadow/penguin-web-plugin)
  * answers from the table of the language on screen, so components keep reading `S.backup.*` at
  * render time and a language switch still reaches them. A new string is added here, to both
@@ -7,30 +7,31 @@
  */
 import { defineStrings } from "@prismshadow/penguin-web-plugin";
 import type { BackupFormatProblem } from "../format/format";
-import type { BackupPart, BackupScope } from "../types";
+import type { BackupPart } from "../types";
 
 const zh = {
-  /** Settings › Server › Backup & move (this folder). */
+  /** The backup part of Settings › Storage & backup (this folder). */
   backup: {
-    /** The page's name on the rail and over the pane, and its "?" beside the heading. */
-    title: "备份与迁移",
-    info: "按部分备份这台服务器：Project 的模型与设置、插件列表、Agent 与对话记录，可以分别备份，也可以一次备份全部；在本机或另一台电脑上逐项恢复，本机已有的内容默认保留。任何备份都不含账号与登录、API key 与 Vault 的值、消息机器人、Workspace 文件夹和用量记录。备份文件里有对话内容，请像对待对话本身一样妥善保管。",
+    /** The part's name in the lists and over its card. */
+    title: "备份",
+    /** Under the heading: whose data it is. */
+    scope: "对本服务端的所有用户",
+    info: "把选定的部分备份成一个文件，在本机或另一台电脑上恢复。",
     rows: {
-      all: { title: "全部", hint: "以下四部分，放在一个文件中。" },
-      projects: { title: "Project", hint: "每个 Project 的模型与设置。不含 API key。" },
-      plugins: {
-        title: "插件列表",
-        hint: "装了哪些插件、各由哪个 Project 使用。恢复时重新下载插件。",
-      },
+      projects: { title: "Project", hint: "模型与设置，不含 API key。" },
+      plugins: { title: "插件列表", hint: "恢复时重新下载插件。" },
       "agent-state": {
         title: "Agent",
-        hint: "每个 Agent 的指令、Skill、记忆与应用。不含 Vault 的值；定时任务恢复后处于关闭状态。",
+        hint: "指令、Skill、记忆与应用，不含 Vault 的值。",
       },
-      traces: { title: "对话记录", hint: "全部对话的记录。恢复的对话放在「已归档对话」中。" },
-    } satisfies Record<BackupScope, { title: string; hint: string }>,
-    backUp: "备份",
-    restore: "恢复…",
-    /** The row's own line for its last «Back up»: the same download the download panel lists. */
+      traces: { title: "对话记录", hint: "恢复后放进「已归档对话」。" },
+    } satisfies Record<BackupPart, { title: string; hint: string }>,
+    notIn: "账户、密钥、消息机器人、用量记录、对话里的附件和工作区里的文件不在备份里。",
+    keepSafe: "备份文件里可能有对话与 Agent 的记忆，请妥善保管。恢复时，本机已有的内容默认保留。",
+    backUpAll: "备份全部",
+    backUpSome: (n: number): string => (n === 0 ? "备份所选" : `备份所选 ${n} 项`),
+    restore: "从文件恢复…",
+    /** The card's line for its last backup: the same download the download panel lists. */
     backupLine: {
       packing: (size: string | null): string => (size === null ? "正在打包…" : `正在打包… ${size}`),
       done: (name: string, size: string): string => `已备份为 ${name}（${size}）`,
@@ -46,7 +47,7 @@ const zh = {
       traces: "对话",
     } satisfies Record<BackupPart, string>,
     dialog: {
-      title: (what: string): string => `恢复：${what}`,
+      title: "从文件恢复",
       checking: "正在检查文件…",
       problem: {
         not_a_backup: "这个文件不是 PenguinHarness 的备份。",
@@ -67,6 +68,8 @@ const zh = {
         ]
           .filter((s) => s !== "")
           .join("，"),
+      /** A part of the file that is not ticked. */
+      leftAlone: (part: string): string => `${part}：不恢复`,
       leftOut: (n: number): string => `备份时有 ${n} 项未能包含（超出 Agent 包上限或无法读取）。`,
       reasons: {
         present: "本机已有",
@@ -87,7 +90,8 @@ const zh = {
       replace: "用备份替换",
       replaceHint:
         "Project 的模型与设置被替换，本机已填的 API key 保留；Agent 替换前自动保存一个快照。",
-      nothingToDo: "这个备份里没有需要在本机恢复的内容。",
+      nothingToDo: "没有需要在本机恢复的内容。",
+      nothingChosen: "勾选要恢复的部分。",
       confirm: "恢复",
       confirmReplace: "替换并恢复",
       cancel: "取消",
@@ -101,8 +105,7 @@ const zh = {
       count: (kind: "projects" | "plugins" | "agents" | "sessions", n: number): string =>
         `${n} ${{ projects: "个 Project", plugins: "个插件", agents: "个 Agent", sessions: "条对话" }[kind]}`,
       joiner: "、",
-      replaced: (projects: number, agents: number): string =>
-        `替换了 ${projects} 个 Project、${agents} 个 Agent。`,
+      replaced: (counts: string): string => `已替换 ${counts}。`,
       todoKeys: (project: string, keys: string): string =>
         `${project}：在模型页为 ${keys} 填写 API key。`,
       todoWorkspace: (project: string): string =>
@@ -123,29 +126,26 @@ const zh = {
 
 const en: typeof zh = {
   backup: {
-    title: "Backup & move",
-    info: "Back up this server by part: each Project's models and settings, the plugin list, the Agents and the conversations, one by one or all in one file; restore them here or on another computer, part by part, keeping what is already here unless you choose otherwise. No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds your conversations: keep it as private as they are.",
+    title: "Backup",
+    scope: "Everyone on this server",
+    info: "Back up the parts you choose into one file, and restore them here or on another computer.",
     rows: {
-      all: { title: "Everything", hint: "The four parts below in one file." },
-      projects: {
-        title: "Projects",
-        hint: "Each Project's models and settings. API keys are not included.",
-      },
-      plugins: {
-        title: "Plugin list",
-        hint: "Which plugins are installed and which Project uses each. The plugins are downloaded again on restore.",
-      },
+      projects: { title: "Projects", hint: "Models and settings, without API keys." },
+      plugins: { title: "Plugin list", hint: "A restore downloads the plugins again." },
       "agent-state": {
         title: "Agents",
-        hint: "Each Agent's instructions, Skills, memory and apps. Vault values are not included; scheduled tasks arrive switched off.",
+        hint: "Instructions, Skills, memory and apps, without vault values.",
       },
-      traces: {
-        title: "Conversations",
-        hint: "The record of every conversation. Restored conversations go to Archived chats.",
-      },
+      traces: { title: "Conversations", hint: "A restore puts them in Archived chats." },
     },
-    backUp: "Back up",
-    restore: "Restore…",
+    notIn:
+      "Accounts, keys, messaging bots, usage history, files attached to conversations and the files in Workspaces are not in a backup.",
+    keepSafe:
+      "A backup file can hold conversations and your Agents' memory: keep it private. A restore keeps what is already here unless you choose otherwise.",
+    backUpAll: "Back up everything",
+    backUpSome: (n: number): string =>
+      n === 0 ? "Back up selected" : `Back up ${n} ${n === 1 ? "part" : "parts"}`,
+    restore: "Restore from a file…",
     backupLine: {
       packing: (size) => (size === null ? "Packing…" : `Packing… ${size}`),
       done: (name, size) => `Backed up as ${name} (${size})`,
@@ -160,7 +160,7 @@ const en: typeof zh = {
       traces: "Conversations",
     },
     dialog: {
-      title: (what: string): string => `Restore: ${what}`,
+      title: "Restore from a file",
       checking: "Checking the file…",
       problem: {
         not_a_backup: "This file is not a PenguinHarness backup.",
@@ -181,6 +181,7 @@ const en: typeof zh = {
         ]
           .filter((s) => s !== "")
           .join(", "),
+      leftAlone: (part: string): string => `${part}: not restored`,
       leftOut: (n: number): string =>
         n === 1
           ? "1 item could not be included when this backup was made (past an Agent package's caps, or unreadable)."
@@ -204,7 +205,8 @@ const en: typeof zh = {
       replace: "Replace with the backup",
       replaceHint:
         "A Project's models and settings are replaced; API keys entered here are kept. An Agent's current State is saved as a snapshot first.",
-      nothingToDo: "Nothing in this backup needs restoring here.",
+      nothingToDo: "Nothing needs restoring here.",
+      nothingChosen: "Tick the parts to restore.",
       confirm: "Restore",
       confirmReplace: "Replace and restore",
       cancel: "Cancel",
@@ -225,8 +227,7 @@ const en: typeof zh = {
         return `${n} ${n === 1 ? one : many}`;
       },
       joiner: ", ",
-      replaced: (projects: number, agents: number): string =>
-        `Replaced ${projects} ${projects === 1 ? "Project" : "Projects"} and ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+      replaced: (counts: string): string => `Replaced ${counts}.`,
       todoKeys: (project: string, keys: string): string =>
         `${project}: enter API keys for ${keys} on the Models page.`,
       todoWorkspace: (project: string): string =>
@@ -246,3 +247,6 @@ const en: typeof zh = {
 };
 
 export const S = defineStrings({ zh, en });
+
+/** A name in both languages at once, for the Settings search. */
+export const bilingual = (pick: (d: typeof zh) => string) => ({ en: pick(en), zh: pick(zh) });

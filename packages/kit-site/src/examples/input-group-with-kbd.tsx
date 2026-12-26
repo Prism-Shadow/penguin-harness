@@ -1,0 +1,127 @@
+import { CircleCheckIcon, InfoIcon, SearchIcon, SparklesIcon } from "lucide-react"
+
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  Kbd,
+  KbdGroup,
+  Spinner,
+} from "@prismshadow/penguin-kit"
+
+export function InputGroupWithKbd() {
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="input-kbd-22">Input group with kbd</FieldLabel>
+        <InputGroup>
+          <InputGroupInput id="input-kbd-22" />
+          <InputGroupAddon>
+            <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
+          </InputGroupAddon>
+        </InputGroup>
+        <InputGroup>
+          <InputGroupInput id="input-kbd-23" />
+          <InputGroupAddon align="inline-end">
+            <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
+          </InputGroupAddon>
+        </InputGroup>
+        <InputGroup>
+          <InputGroupInput
+            id="input-search-apps-24"
+            placeholder="Search for Apps..."
+          />
+          <InputGroupAddon align="inline-end">Ask AI</InputGroupAddon>
+          <InputGroupAddon align="inline-end">
+            <Kbd>Tab</Kbd>
+          </InputGroupAddon>
+        </InputGroup>
+        <InputGroup>
+          <InputGroupInput
+            id="input-search-type-25"
+            placeholder="Type to search..."
+          />
+          <InputGroupAddon align="inline-start">
+            <SparklesIcon />
+          </InputGroupAddon>
+          <InputGroupAddon align="inline-end">
+            <KbdGroup>
+              <Kbd>Ctrl</Kbd>
+              <Kbd>C</Kbd>
+            </KbdGroup>
+          </InputGroupAddon>
+        </InputGroup>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="input-username-26">Username</FieldLabel>
+        <InputGroup>
+          <InputGroupInput id="input-username-26" defaultValue="shadcn" />
+          <InputGroupAddon align="inline-end">
+            <CircleCheckIcon className="text-success" />
+          </InputGroupAddon>
+        </InputGroup>
+        {/* copy-ignore-next-line 36: a state (the name is free), not the label again */}
+        <FieldDescription>
+          This username is available.
+        </FieldDescription>
+      </Field>
+      <InputGroup>
+        <InputGroupInput
+          id="input-search-docs-27"
+          placeholder="Search documentation..."
+        />
+        <InputGroupAddon>
+          <SearchIcon />
+        </InputGroupAddon>
+        <InputGroupAddon align="inline-end">12 results</InputGroupAddon>
+      </InputGroup>
+      <InputGroup data-disabled="true">
+        <InputGroupInput
+          id="input-search-disabled-28"
+          placeholder="Search documentation..."
+          disabled
+        />
+        <InputGroupAddon>
+          <SearchIcon />
+        </InputGroupAddon>
+        <InputGroupAddon align="inline-end">Disabled</InputGroupAddon>
+      </InputGroup>
+      <FieldGroup className="grid grid-cols-2 gap-4">
+        <Field>
+          <FieldLabel htmlFor="input-group-11">First name</FieldLabel>
+          <InputGroup>
+            <InputGroupInput id="input-group-11" placeholder="First Name" />
+            <InputGroupAddon align="inline-end">
+              <InfoIcon />
+            </InputGroupAddon>
+          </InputGroup>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="input-group-12">Last name</FieldLabel>
+          <InputGroup>
+            <InputGroupInput id="input-group-12" placeholder="Last Name" />
+            <InputGroupAddon align="inline-end">
+              <InfoIcon />
+            </InputGroupAddon>
+          </InputGroup>
+        </Field>
+      </FieldGroup>
+      <Field data-disabled="true">
+        <FieldLabel htmlFor="input-group-29">
+          Loading (&quot;data-disabled=&quot;true&quot;)
+        </FieldLabel>
+        <InputGroup>
+          <InputGroupInput id="input-group-29" disabled defaultValue="shadcn" />
+          <InputGroupAddon align="inline-end">
+            <Spinner />
+          </InputGroupAddon>
+        </InputGroup>
+      </Field>
+    </FieldGroup>
+  )
+}

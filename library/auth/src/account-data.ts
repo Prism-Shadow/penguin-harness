@@ -1,8 +1,9 @@
 /**
  * The account-data mechanisms: what a user keeps on the server that is too large or too many for
- * the free-form ui_prefs document — unsent drafts, and the custom background image.
+ * the free-form ui_prefs document — unsent drafts, the custom background image, and fonts.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { FontFormat } from "./font-facts.js";
 
 /** One stored draft, as the drafts routes read it back. */
 export interface StoredDraft {
@@ -54,4 +55,28 @@ export abstract class BackgroundImageStore {
   abstract get(userId: string): StoredBackgroundImage | null;
   abstract set(userId: string, image: StoredBackgroundImage): void;
   abstract clear(userId: string): void;
+}
+
+/** A font file a user brought, without its bytes. */
+export interface StoredFont {
+  /** A digest of the file. */
+  id: string;
+  name: string;
+  format: FontFormat;
+  weight: number;
+  italic: boolean;
+  /** One file with every weight. */
+  variable: boolean;
+  /** The file's bytes. */
+  size: number;
+}
+
+/** UserFontsStore: the mechanism UserFontsRepo implements. */
+@Interface()
+export abstract class UserFontsStore {
+  abstract list(userId: string): StoredFont[];
+  abstract file(userId: string, fontId: string): { bytes: Uint8Array; format: FontFormat } | null;
+  /** The same file again changes nothing. */
+  abstract add(userId: string, font: StoredFont, bytes: Uint8Array): void;
+  abstract remove(userId: string, fontId: string): void;
 }

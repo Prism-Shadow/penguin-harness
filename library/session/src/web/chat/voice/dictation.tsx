@@ -17,16 +17,8 @@
  * runs on the Project's text-generation model.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  ICONS,
-  MicrophoneMeter,
-  RecordButton,
-  ToolbarTrigger,
-  toastError,
-  toastInfo,
-  useEscLayer,
-  useMicrophoneLevels,
-} from "@prismshadow/penguin-ui";
+// Non-visual helpers: the app's toasts, the shared Escape stack and the level sampler.
+import { toast } from "@prismshadow/penguin-kit";
 import {
   S,
   apiErrorText,
@@ -34,28 +26,14 @@ import {
   getVoicePolish,
   polishTranscript,
   transcribeRecording,
+  useEscLayer,
 } from "@prismshadow/penguin-web/internal";
 
 import { canRecordSpeech, captureSpeech, recordingData } from "./recording";
+import { RecordButton, RecordingStrip, type Microphone } from "./recording-parts";
 import { useVoice } from "./voice-scope";
 
 type Phase = "idle" | "permission" | "recording" | "transcribing" | "polishing";
-
-/** The meter of one recording: the shared readout fed by this stream's levels. */
-function DictationMeter({ stream, context }: { stream: MediaStream; context?: AudioContext }) {
-  const levels = useMicrophoneLevels(stream, context);
-  return (
-    <MicrophoneMeter
-      {...levels}
-      labels={{
-        level: S.voice.inputLevel,
-        quiet: S.voice.quiet,
-        sound: S.voice.soundDetected,
-        recording: S.voice.recording,
-      }}
-    />
-  );
-}
 
 export function useDictation({
   insert,
@@ -67,10 +45,7 @@ export function useDictation({
   const scope = useVoice();
   const canDictate = boundToolModel(scope?.bindings, "s2t") !== undefined;
   const [phase, setPhase] = useState<Phase>("idle");
-  const [microphone, setMicrophone] = useState<{
-    stream: MediaStream;
-    context?: AudioContext;
-  } | null>(null);
+  const [microphone, setMicrophone] = useState<Microphone | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const job = useRef<AbortController | null>(null);
@@ -115,7 +90,7 @@ export function useDictation({
   async function record() {
     if (!scope?.active || !canDictate || job.current) return;
     if (!canRecordSpeech()) {
-      toastError(S.voice.unsupported);
+      toast.error(S.voice.unsupported);
       return;
     }
     scope.stop();
@@ -134,7 +109,7 @@ export function useDictation({
       finish.current = null;
       setMicrophone(null);
       if (!blob.size) {
-        toastInfo(S.voice.empty);
+        toast.info(S.voice.empty);
         return;
       }
       setPhase("transcribing");
@@ -150,7 +125,7 @@ export function useDictation({
       task.signal.throwIfAborted();
       let text = result.text?.trim();
       if (!text) {
-        toastInfo(S.voice.empty);
+        toast.info(S.voice.empty);
         return;
       }
       const polish = await getVoicePolish(scope.projectId, scope.server, task.signal).catch(
@@ -172,7 +147,7 @@ export function useDictation({
           text = polished.text.trim();
         } catch (e) {
           if (task.signal.aborted) throw e;
-          toastInfo(S.voice.original);
+          toast.info(S.voice.original);
         }
       }
       task.signal.throwIfAborted();
@@ -181,7 +156,7 @@ export function useDictation({
       if (!task.signal.aborted) {
         const denied =
           e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
-        toastError(
+        toast.error(
           denied
             ? S.voice.denied
             : e instanceof RangeError
@@ -202,11 +177,12 @@ export function useDictation({
   }
   if (!canDictate) return { trigger: null, strip: null, active: false };
   const recording = phase === "recording";
+  const label = phase === "idle" ? S.voice.record : recording ? S.voice.finish : S.voice[phase];
   const trigger = (
     <RecordButton
       ref={button}
-      state={phase === "idle" ? "idle" : recording ? "recording" : "waiting"}
-      label={phase === "idle" ? S.voice.record : recording ? S.voice.finish : S.voice[phase]}
+      status={phase === "idle" ? "idle" : recording ? "recording" : "waiting"}
+      label={label}
       disabled={disabled}
       onClick={() => {
         if (phase === "idle") void record();
@@ -219,16 +195,13 @@ export function useDictation({
     trigger,
     active: true,
     strip: (
-      <div role="group" aria-label={S.voice.record} className="flex min-w-0 items-center gap-1">
-        <ToolbarTrigger glyph={ICONS.cross} ariaLabel={S.voice.cancel} onClick={dismiss} />
-        {recording && microphone ? (
-          <DictationMeter {...microphone} />
-        ) : (
-          <span role="status" className="truncate whitespace-nowrap px-1 text-xs text-fg-muted">
-            {S.voice[phase]}
-          </span>
-        )}
-      </div>
+      <RecordingStrip
+        label={S.voice.record}
+        cancelLabel={S.voice.cancel}
+        onCancel={dismiss}
+        microphone={recording ? microphone : null}
+        step={S.voice[phase]}
+      />
     ),
   };
 }

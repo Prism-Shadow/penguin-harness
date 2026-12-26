@@ -14,7 +14,7 @@
  * toolbar and the composer — and its horizontal offset from the resting edge: 0 on the
  * edge, negative when pulled into the conversation.
  */
-import { rubberband } from "@prismshadow/penguin-ui";
+import { rubberband } from "./gesture";
 import {
   LAUNCHER_HIDDEN_KEY,
   subscribeAccountApplied,
@@ -85,6 +85,8 @@ export interface LauncherVisibility {
   rightDockVisible: boolean;
   /** The bottom dock is open; below the breakpoint it is the surface both docks merge into. */
   bottomDockVisible: boolean;
+  /** The right dock is open here and kept back for want of room (`isDockKeptBack`). */
+  rightDockKeptBack: boolean;
   /** Below the desktop breakpoint the docks merge into one bottom surface. */
   narrow: boolean;
   /** The user put the launcher away (`penguin.dock.launcherHidden`). */
@@ -96,15 +98,17 @@ export interface LauncherVisibility {
  * that surface's room is free. Wide: the right dock is the one it opens into, so only that
  * dock's state counts. Narrow: the two docks render as ONE merged bottom surface, and the
  * launcher would sit on top of it, so it shows only while neither dock is open. Either way
- * the put-it-away preference wins over the layout.
+ * the put-it-away preference wins over the layout. A dock that is kept back has its own button to
+ * bring it back, and the launcher beside that would be a second one.
  */
 export function shouldShowLauncher({
   rightDockVisible,
   bottomDockVisible,
+  rightDockKeptBack,
   narrow,
   hidden,
 }: LauncherVisibility): boolean {
-  if (hidden) return false;
+  if (hidden || rightDockKeptBack) return false;
   return narrow ? !rightDockVisible && !bottomDockVisible : !rightDockVisible;
 }
 

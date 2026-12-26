@@ -27,6 +27,8 @@ export interface CssLocation {
 /** css-tree's linked list of child nodes. */
 export interface CssList<T> {
   toArray(): T[];
+  /** Replaces what the list holds. */
+  fromArray(items: readonly T[]): void;
   readonly isEmpty: boolean;
 }
 

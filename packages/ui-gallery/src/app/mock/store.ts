@@ -24,6 +24,7 @@ import {
   remoteTranscript,
   type DemoLink,
 } from "./remote-machine";
+import { buildCompany, DEMO_ORG, type DemoCompany } from "./company-demo";
 import {
   rsiEvaluatorTranscript,
   rsiPrompt,
@@ -134,6 +135,8 @@ export class DemoStore {
     defaultPrompt: "Edit the transcript.",
   };
   readonly lang: Lang;
+  /** The organization of company mode, when the frame turned it on (company-demo.ts). */
+  company: DemoCompany | null = null;
   /** Signed in as the fixtures' admin, or nobody. */
   signedIn: boolean;
   readonly userChannel = new Channel();
@@ -210,6 +213,18 @@ export class DemoStore {
       this.f.project = { ...this.f.project, role: "member" };
     }
     if (init.freshProject && embedded) this.f.prefs.initialPasswordBannerDismissed = true;
+    if (init.company) {
+      this.f.me = { ...this.f.me, companyMode: true };
+      this.f.serverSettings = { ...this.f.serverSettings, companyMode: true };
+      this.f.prefs = {
+        ...this.f.prefs,
+        workMode: "company",
+        lastOrgKey: `${IDS.project}/${DEMO_ORG}`,
+      };
+      this.company = buildCompany(lang, now, this.f.user.displayName ?? this.f.user.userId);
+      for (const row of this.f.sessions)
+        if (row.sessionId === IDS.sessions.orgDesk) row.orgId = DEMO_ORG;
+    }
     const ref = DEFAULT_MODEL;
     const seeded: Record<string, Transcript> = {
       [IDS.sessions.done]: doneTranscript(lang, now, ref),
@@ -234,7 +249,8 @@ export class DemoStore {
       this.live.set(row.sessionId, { transcript, channel: new Channel(), timers: [] });
     }
     const streaming = this.live.get(IDS.sessions.streaming);
-    if (streaming) streaming.loopFrom = streaming.transcript.history.length;
+    if (streaming && this.init.still) this.emit(streaming, assistantText(0, streamingAnswer(lang)));
+    else if (streaming) streaming.loopFrom = streaming.transcript.history.length;
   }
 
   // ---- Sessions --------------------------------------------------------------------------
@@ -454,7 +470,18 @@ export class DemoStore {
 
   /** Publishes a message on a Session's channel and records it as history, stamped now. */
   private emit(live: Live, msg: AmspRecord): void {
-    const stamped: AmspRecord = { ...msg, timestamp: new Date().toISOString() };
+    const now = Date.now();
+    let stamped: AmspRecord = { ...msg, timestamp: new Date(now).toISOString() };
+    // A streamed item's start moves with its close, so the row's duration stays what the
+    // script wrote rather than the distance to a fixture's clock.
+    const scripted = payloadOf(msg);
+    if (scripted !== null && "started_at" in scripted && typeof scripted.started_at === "string") {
+      const took = Date.parse(msg.timestamp) - Date.parse(scripted.started_at);
+      stamped = {
+        ...stamped,
+        payload: { ...scripted, started_at: new Date(now - Math.max(0, took)).toISOString() },
+      } as AmspRecord;
+    }
     live.channel.message(stamped);
     const payload = payloadOf(stamped);
     if (payload === null || !payload.type.startsWith("partial_"))
@@ -464,7 +491,7 @@ export class DemoStore {
   /** The thinking Session's fragment keeps growing, one beat every 1.6 s, until it is opened elsewhere or aborted. */
   private keepThinking(live: Live): void {
     const open = live.transcript.openThinking;
-    if (!open || live.timers.length > 0) return;
+    if (!open || live.timers.length > 0 || this.init.still) return;
     const beats = thinkingBeats(this.lang);
     let index = 2;
     const tick = () => {
@@ -491,6 +518,8 @@ export class DemoStore {
    * it on screen. Then the round is rewound out of the history, and the channel says
    * `resync_required`, the server's own "refetch the history" signal, so the page rebuilds
    * without the old answer and the next round streams in its place. The transcript never grows.
+   * A frame held still for a picture (`still`) has the whole answer from the start and no loop: on
+   * a busy machine a pause between two deltas passes for the end.
    */
   private keepStreaming(sessionId: string, live: Live): void {
     const from = live.loopFrom;
@@ -742,6 +771,10 @@ interface StoreInit {
   freshProject?: boolean;
   /** Seed a conversation on the connected machine, whose link the frame can move (remote-machine.ts). */
   remote?: boolean;
+  /** Company mode on, in the company work mode, with one organization (company-demo.ts). */
+  company?: boolean;
+  /** For a still picture: the reply that streams on a loop is there, and no thinking grows. */
+  still?: boolean;
 }
 
 /** The store the frame's language and sign-in state ask for; created once per document. */

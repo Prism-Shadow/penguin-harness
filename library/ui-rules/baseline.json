@@ -1,0 +1,219 @@
+{
+  "findings": {},
+  "allowed": {
+    "library/model/src/web/model-picker/model-picker-panel.tsx raw-control": {
+      "the kit's Tabs have a pill or a line for the chosen one and keep a name on one line; here the row is lit and a long name wraps": [
+        "role=\"tablist\""
+      ],
+      "the kit's tab keeps its name on one line and can't be lit as a row": ["role=\"tab\""]
+    },
+    "library/organization/src/web/company/path-capsule.tsx raw-control": {
+      "the kit's Link in a sentence only leads to a page; this name opens a file or copies its path, on a ground of its own": [
+        "<button"
+      ]
+    },
+    "library/session/src/web/chat/context-gauge.tsx clickable-box": {
+      "a shortcut for the mouse; the legend's row below is the button": ["<span"]
+    },
+    "library/session/src/web/chat/conversation-outline.tsx raw-control": {
+      "as high as the pitch that the number of turns gives, down to a few pixels; every kit control has a least height": [
+        "<button"
+      ]
+    },
+    "library/setting/src/web/settings-kit.tsx fixed-color": {
+      "each page's own accent, which tells it from its neighbours in any theme": [
+        "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
+        "about: page(InfoIcon, Line.InfoIcon, \"#64748B\"),",
+        "access: page(ShieldIcon, Line.ShieldIcon, \"#22C55E\"),",
+        "account: page(UserIcon, Line.UserIcon, \"#F59E0B\"),",
+        "agentApi: page(CodeIcon, Line.CodeIcon, \"#8B5CF6\"),",
+        "appWindow: page(AppWindowIcon, Line.AppWindowIcon, \"#6366F1\"),",
+        "appearance: page(PaletteIcon, Line.PaletteIcon, \"#EC4899\"),",
+        "archived: page(ArchiveIcon, Line.ArchiveIcon, \"#F59E0B\"),",
+        "backup: page(DatabaseIcon, Line.DatabaseIcon, \"#3B82F6\"),",
+        "broom: page(BroomIcon, Line.BroomSparklesIcon, \"#14B8A6\"),",
+        "chat: page(MessageCircleIcon, Line.MessageCircleIcon, \"#0EA5E9\"),",
+        "company: page(BuildingIcon, Line.BuildingIcon, \"#0EA5E9\"),",
+        "conversations: page(ArchiveIcon, Line.ArchiveIcon, \"#F97316\"),",
+        "defaults: page(SlidersIcon, Line.SlidersIcon, \"#6366F1\"),",
+        "developer: page(CodeIcon, Line.CodeIcon, \"#06B6D4\"),",
+        "device: page(LaptopIcon, Line.LaptopIcon, \"#64748B\"),",
+        "gear: page(SettingsIcon, Line.SettingsIcon, \"#64748B\"),",
+        "general: page(SettingsIcon, Line.SettingsIcon, \"#64748B\"),",
+        "globe: page(GlobeIcon, Line.GlobeIcon, \"#14B8A6\"),",
+        "hardDrive: page(HardDriveIcon, Line.HardDriveIcon, \"#64748B\"),",
+        "history: page(HistoryIcon, Line.HistoryIcon, \"#6366F1\"),",
+        "keyboard: page(KeyboardIcon, Line.KeyboardIcon, \"#6366F1\"),",
+        "members: page(UsersIcon, Line.UsersIcon, \"#8B5CF6\"),",
+        "messages: page(MessagesSquareIcon, Line.MessagesSquareIcon, \"#0EA5E9\"),",
+        "moduleRequests: page(HandIcon, Line.HandIcon, \"#F97316\"),",
+        "multimodal: page(CpuIcon, Line.CpuIcon, \"#22C55E\"),",
+        "network: page(GlobeIcon, Line.GlobeIcon, \"#14B8A6\"),",
+        "notifications: page(BellIcon, Line.BellIcon, \"#EF4444\"),",
+        "plug: page(PlugIcon, Line.PlugIcon, \"#22C55E\"),",
+        "pluginSources: page(PackageIcon, Line.PackageIcon, \"#F59E0B\"),",
+        "plugins: page(PuzzleIcon, Line.PuzzleIcon, \"#F59E0B\"),",
+        "profile: page(UserRoundIcon, Line.UserRoundIcon, \"#3B82F6\"),",
+        "proxy: page(GlobeIcon, Line.GlobeIcon, \"#14B8A6\"),",
+        "puzzle: page(PuzzleIcon, Line.PuzzleIcon, \"#F59E0B\"),",
+        "resourceLimits: page(TerminalIcon, Line.TerminalIcon, \"#64748B\"),",
+        "sandbox: page(ShieldIcon, Line.ShieldIcon, \"#22C55E\"),",
+        "security: page(ShieldCheckIcon, Line.ShieldCheckIcon, \"#22C55E\"),",
+        "server: page(GlobeIcon, Line.GlobeIcon, \"#14B8A6\"),",
+        "shortcuts: page(KeyboardIcon, Line.KeyboardIcon, \"#6366F1\"),",
+        "storage: page(HardDriveIcon, Line.HardDriveIcon, \"#F97316\"),",
+        "uploads: page(CloudUploadIcon, Line.CloudUploadIcon, \"#3B82F6\"),",
+        "usage: page(GaugeIcon, Line.GaugeIcon, \"#0EA5E9\"),",
+        "users: page(UsersIcon, Line.UsersIcon, \"#8B5CF6\"),"
+      ]
+    },
+    "library/terminal/src/web/terminal-appearance.ts fixed-color": {
+      "the light values themselves, for a light terminal inside a dark app": [
+        "\"--accent\": \"oklch(0 0 0 / 0.04)\",",
+        "\"--accent-foreground\": \"oklch(0.205 0 0)\",",
+        "\"--background\": \"oklch(1 0 0)\",",
+        "\"--border\": \"oklch(0.922 0 0)\",",
+        "\"--card\": \"oklch(1 0 0)\",",
+        "\"--card-foreground\": \"oklch(0.145 0 0)\",",
+        "\"--destructive\": \"oklch(0.53 0.205 25)\",",
+        "\"--foreground\": \"oklch(0.145 0 0)\",",
+        "\"--input\": \"oklch(0.922 0 0)\",",
+        "\"--input-fill\": \"oklch(0.922 0 0)\",",
+        "\"--muted\": \"oklch(0.97 0 0)\",",
+        "\"--muted-foreground\": \"oklch(0.54 0 0)\",",
+        "\"--primary\": \"oklch(0.205 0 0)\",",
+        "\"--primary-foreground\": \"oklch(0.985 0 0)\",",
+        "\"--ring\": \"oklch(0.6 0.14 248)\",",
+        "\"--secondary\": \"oklch(0.97 0 0)\",",
+        "\"--secondary-foreground\": \"oklch(0.205 0 0)\",",
+        "\"--success\": \"oklch(0.52 0.12 162)\",",
+        "\"--warning\": \"oklch(0.66 0.16 52)\","
+      ]
+    },
+    "library/terminal/src/web/terminal-page.tsx page-background": {
+      "a page outside the shell, on the terminal's own light or dark": [
+        "className={`flex h-dvh w-full flex-col bg-background text-foreground ${chrome.root.className}`}"
+      ]
+    },
+    "library/terminal/src/web/terminal-panel.tsx page-background": {
+      "a terminal is read on its own light or dark, not on a picture": [
+        "className={`h-full min-h-0 bg-background text-foreground ${chrome.root.className}`}"
+      ]
+    },
+    "library/workbench/src/web/app-center/grid-glide.ts raw-z-index": {
+      "over its neighbours in the grid only, and only while it glides": [
+        "tile.style.zIndex = \"1\";"
+      ]
+    },
+    "packages/kit/src/components/field.tsx raw-error": {
+      "the form's own words for this field, not what a program threw": [
+        "error?.message && <li key={index}>{error.message}</li>"
+      ]
+    },
+    "packages/kit/src/components/math-formula.tsx raw-error": {
+      "KaTeX says where in the formula it stopped, for whoever wrote it": [
+        "error: error instanceof Error ? error.message : String(error),"
+      ]
+    },
+    "packages/kit/src/workbench/page.css has-around": {
+      "asked only on paper, where nothing arrives any more": [
+        "body:has(> * [data-open]:is([data-slot=\"dialog-content\"]:not(.pk-command-dialog), [data-slot=\"alert-dialog-content\"], [data-slot=\"sheet-content\"], [data-slot=\"drawer-popup\"], [data-slot=\"image-lightbox-content\"]))"
+      ],
+      "asked only while a dialog or a menu covers the page and holds its room": [
+        "& :is([data-slot=\"dialog-content\"], [data-slot=\"alert-dialog-content\"]) {",
+        "& :is([data-slot=\"toast-viewport\"], [data-slot=\"floating-panel-content\"][data-placement$=\"right\"]) {",
+        "& [data-slot=\"image-lightbox-content\"] {"
+      ]
+    },
+    "packages/ui/src/components/overlays/command-palette/command-palette.tsx focus-hidden": {
+      "the palette's one stop, focused for as long as it is open; the caret is in it": [
+        "className=\"w-full border-b border-line bg-transparent px-4 py-3 text-sm outline-none placeholder:text-fg-subtle\""
+      ]
+    },
+    "packages/ui/src/primitives/dropdown-menu.tsx clickable-box": {
+      "hears the click of the button it wraps, which has the keyboard": ["<span"]
+    },
+    "packages/web/src/components/palette/palette-dialog.tsx focus-hidden": {
+      "the palette's one stop, focused for as long as it is open; the caret is in it": [
+        "className=\"h-full min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground\""
+      ]
+    },
+    "packages/web/src/components/palette/palette-dialog.tsx raw-control": {
+      "the kit's CommandInput keeps cmdk's text and highlight; the panel has its own": ["<input"]
+    },
+    "packages/web/src/pages/login.tsx page-background": {
+      "before sign-in there is no shell and no wallpaper to cover": [
+        "<main className=\"flex min-h-full flex-col items-center gap-6 bg-background p-6 pt-[max(calc(var(--window-band-height,0px)_+_1.5rem),calc(50svh_-_var(--spacing)_*_55))] md:px-10 md:pb-10\">"
+      ]
+    },
+    "packages/web/src/rescue/rescue-panel.tsx page-background": {
+      "an error has to be readable whatever the page behind it became": [
+        "<div className=\"flex h-dvh w-full items-center justify-center overflow-y-auto bg-background px-4 py-8 text-foreground\">"
+      ]
+    },
+    "packages/web/src/web-app/sidebar/nav-icon.tsx fixed-color": {
+      "each destination's own accent, which tells it from its neighbours in any theme": [
+        "alarmClock: { icon: AlarmClockIcon, color: \"#F97316\" },",
+        "barChart: { icon: ChartBarIcon, color: \"#6366F1\" },",
+        "bookOpen: { icon: BookOpenIcon, color: \"#14B8A6\" },",
+        "brain: { icon: BrainIcon, color: \"#EC4899\" },",
+        "building: { icon: BuildingIcon, color: \"#0EA5E9\" },",
+        "calendar: { icon: CalendarIcon, color: \"#F97316\" },",
+        "chat: { icon: MessageCircleIcon, color: \"#3B82F6\" },",
+        "chip: { icon: CpuIcon, color: \"#22C55E\" },",
+        "dashboard: { icon: LayoutDashboardIcon, color: \"#6366F1\" },",
+        "dollarCircle: { icon: CoinsIcon, color: \"#10B981\" },",
+        "eye: { icon: EyeIcon, color: \"#0EA5E9\" },",
+        "folder: { icon: FolderIcon, color: \"#F59E0B\" },",
+        "folderOpen: { icon: FolderIcon, color: \"#F59E0B\" },",
+        "gear: { icon: SettingsIcon, color: \"#64748B\" },",
+        "kanban: { icon: KanbanIcon, color: \"#6366F1\" },",
+        "network: { icon: NetworkIcon, color: \"#14B8A6\" },",
+        "paperPlane: { icon: SendIcon, color: \"#3B82F6\" },",
+        "puzzle: { icon: PuzzleIcon, color: \"#F59E0B\" },",
+        "robot: { icon: BotIcon, color: \"#8B5CF6\" },",
+        "robotPair: { icon: UsersIcon, color: \"#8B5CF6\" },",
+        "server: { icon: ServerIcon, color: \"#22C55E\" },",
+        "terminalWindow: { icon: TerminalIcon, color: \"#64748B\" },",
+        "tiles: { icon: GridIcon, color: \"#6366F1\" },"
+      ],
+      "the slate of the destinations above, for a name without a drawing": [
+        "const FALLBACK: Destination = { icon: AppWindowIcon, color: \"#64748B\" };"
+      ]
+    },
+    "packages/web/src/window-chrome.css fixed-color": {
+      "no colour anyone sees, only something to draw": ["background: rgb(128 128 128 / 0.001);"]
+    },
+    "plugins/browser-automation/src/web/browser.css fixed-color": {
+      "a site's icon is drawn for white, whatever the theme": ["background-color: #ffffff;"],
+      "drawn over a site's colours, not the theme's": [
+        "--browser-agent-cursor-edge: #ffffff;",
+        "--browser-agent-cursor-ink: #1c1b1a;"
+      ],
+      "the arrow's shade falls on the site's page, not on the theme's": [
+        "filter: drop-shadow(0 1.5px 3px rgb(0 0 0 / 0.36));"
+      ],
+      "the label's shade falls on the site's page, not on the theme's": [
+        "box-shadow: 0 2px 6px rgb(0 0 0 / 0.28);"
+      ]
+    },
+    "plugins/browser-automation/src/web/browser.css fixed-duration": {
+      "as long as agent-cursor.ts keeps the mark (PRESS_MARK_MS)": [
+        "animation: browser-agent-cursor-press 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;"
+      ]
+    },
+    "plugins/use-bento-slides/workbenches/slides/ui/editor-look.ts fixed-font": {
+      "the font is the page's own, read at this moment for the frame": [
+        "css: `:root:root[data-theme] { ${colors} } ${FRAME} { font-family: ${page.fontFamily}; } ${LAYOUT}`,"
+      ]
+    },
+    "plugins/use-bento-slides/workbenches/slides/ui/slide-picture.tsx fixed-color": {
+      "the ink Bento gives a text without one; a deck keeps its own colours": [
+        "color: item.color ?? cover.theme?.color ?? \"#222222\","
+      ],
+      "the paper Bento gives a slide without one": [
+        "backgroundColor: cover.slide.background ?? cover.theme?.background ?? \"#FFFFFF\","
+      ]
+    }
+  }
+}

@@ -1,6 +1,6 @@
 /**
- * Projects: the Project switcher, in the sidebar's switcher row in development mode, with the
- * create and settings dialogs it opens — both also mounted as layers a page opens by URL.
+ * Projects: the Project switcher at the sidebar's head in development mode, with the create and
+ * settings dialogs its menu opens — both mounted as layers opened by URL.
  */
 import { Bind, Module } from "@prismshadow/penguin-core/kernel";
 import type { SidebarSection } from "@prismshadow/penguin-web/internal";

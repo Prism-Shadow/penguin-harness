@@ -1,0 +1,359 @@
+---
+title: Item
+description: A row with media, a title, a description and actions.
+descriptionZh: "由图标、标题、描述和操作组成的一行。"
+base: base
+component: true
+---
+
+{/* en: sha256:42bf6e3bcfe9 */}
+
+<ComponentPreview name="item-demo" />
+
+行里没有表单控件时用 `Item`；有复选框或输入框时用 [`Field`](/docs/components/field)。用 `ItemGroup` 把多个 `Item` 组成列表。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { BadgeCheckIcon } from "lucide-react"
+
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemNext,
+  ItemTitle,
+  Button,
+  ItemFooter,
+  ItemGroup,
+  ItemHeader,
+  ItemSeparator,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Item>
+  <ItemMedia variant="icon">
+    <BadgeCheckIcon />
+  </ItemMedia>
+  <ItemContent>
+    <ItemTitle>Title</ItemTitle>
+    <ItemDescription>Description</ItemDescription>
+  </ItemContent>
+  <ItemActions>
+    <Button>Action</Button>
+  </ItemActions>
+</Item>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `Item`：
+
+```text
+ItemGroup
+└── Item
+    ├── ItemHeader
+    ├── ItemMedia
+    ├── ItemContent
+    │   ├── ItemTitle
+    │   └── ItemDescription
+    ├── ItemActions
+    ├── ItemNext
+    └── ItemFooter
+```
+
+## 变体 \{#variant\}
+
+用 `variant` 属性改变条目的外观。
+
+<ComponentPreview
+  name="item-variant"
+  previewClassName="h-96"
+/>
+
+## 尺寸 \{#size\}
+
+用 `size` 属性改变条目的尺寸，可选 `default`、`sm` 和 `xs`。
+
+<ComponentPreview
+  name="item-size"
+  previewClassName="h-96"
+/>
+
+## 图标 \{#icon\}
+
+用 `ItemMedia` 配合 `variant="icon"` 显示图标。
+
+<ComponentPreview name="item-icon" />
+
+## 颜色 \{#color\}
+
+列表的各行通向不同种类的东西时，用 `color` 给图标一个淡色底块。只有一种东西的列表保持灰色。这一点和 shadcn/ui 不同。
+
+<ComponentPreview name="item-color" />
+
+## 头像 \{#avatar\}
+
+在 `ItemMedia` 里放 `Avatar` 显示头像。
+
+<ComponentPreview name="item-avatar" />
+
+## 图片 \{#image\}
+
+用 `ItemMedia` 配合 `variant="image"` 显示图片。
+
+<ComponentPreview name="item-image" />
+
+## 分组 \{#group\}
+
+用 `ItemGroup` 把相关条目归为一组。这里与 shadcn/ui 不同：直接放在 `CardContent` 里、又没有边框的一组条目，会自动和卡片的文字对齐。这里的条目不要再写自己的 `px-*`，因为对齐是按原来的内边距算的。
+
+<ComponentPreview
+  name="item-group"
+  previewClassName="h-96"
+/>
+
+### 带框的列表 \{#framed-list\}
+
+`variant="outline"` 给整个列表加一个外框，行与行之间画线，适合页面分区里的列表，或对话框里列出的名称。加上 `max-h-*` 类后，过长的列表在框内滚动。
+
+<ComponentPreview name="item-group-outline" />
+
+`variant="muted"` 是浅色底的外框，用来列出删除或修改时会一起受影响的内容。
+
+<ComponentPreview name="item-group-muted" />
+
+标题或文字下面、没有外框的列表用 `flush`。这样每行的文字和图标与标题对齐，指针下的底色向两侧伸出。`outline` 和 `muted` 条目不用它，它们自己的边已经与标题对齐；带边框的分组也不用。
+
+直接放在卡片里的列表不加它也会与文字对齐。
+
+<ComponentPreview name="item-group-flush" />
+
+## 头部 \{#header\}
+
+用 `ItemHeader` 在条目内容上方加一个头部。
+
+<ComponentPreview
+  name="item-header"
+  previewClassName="h-96"
+/>
+
+## 链接 \{#link\}
+
+用 `render` 属性把条目渲染成链接；在原处打开内容时渲染成 `<button>`。悬停、按下和焦点状态都是自带的，不用自己再加 `hover:bg-…`。
+
+<ComponentPreview name="item-link" />
+
+```tsx showLineNumbers
+<Item render={<a href="/dashboard" />}>
+  <ItemMedia variant="icon">
+    <HomeIcon />
+  </ItemMedia>
+  <ItemContent>
+    <ItemTitle>Dashboard</ItemTitle>
+    <ItemDescription>Sessions, spend and machines.</ItemDescription>
+  </ItemContent>
+</Item>
+```
+
+## 按钮 \{#button\}
+
+点一下就在当前页面上方或旁边打开内容的行，用 `ItemButton`。在列表里，把这些行放进 [`GlideHighlight`](/docs/components/glide-highlight)，悬停时就有底色。
+
+<ComponentPreview name="item-button" />
+
+## 选中 \{#selected\}
+
+`selected` 给选中的一行加底色。同时用 `aria-pressed` 或 `aria-current` 告诉屏幕阅读器。
+
+<ComponentPreview name="item-selected" />
+
+## 标签 \{#label\}
+
+一行就是它的复选框或单选按钮的标签时，用 `Item render={<label />}`。整行都可以点，指针移上去有底色；控件不可用时没有。
+
+<ComponentPreview name="item-label" />
+
+## 下拉菜单 \{#dropdown\}
+
+<ComponentPreview name="item-dropdown" />
+
+## API 参考 \{#api-reference\}
+
+### Item
+
+主组件，显示带媒体、标题、描述和操作的内容。整个 Item 是同一个点击目标、看起来像一张卡片时（比如看板上的工单），设置 `interactive`：它与可点击的 Card 一样，指针悬停时底色加一层浅色，没有阴影。
+
+| 属性 | 类型 | 默认值 |
+| --------- | ----------------------------------- | ----------- |
+| `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
+| `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
+| `interactive` | `boolean`                       | `false`     |
+| `selected` | `boolean`                          | `false`     |
+| `render`  | `React.ReactElement`                |             |
+
+`data-disabled` 让这一行的文字变淡。链接或搜索结果把人带到某一行时，短暂设置 `data-highlight`，给它加一圈轮廓。
+
+### ItemButton
+
+整行就是一个按钮的 `Item`。它接受 `Item` 的 `variant` 和 `size`，以及 `button` 的所有属性。如果这一行通向另一个页面，请把 `Item` 渲染成链接。
+
+```tsx
+import {
+  ItemButton,
+  ItemContent,
+  ItemTitle,
+} from "@prismshadow/penguin-kit"
+
+export function TicketRow({ onOpen }: { onOpen: () => void }) {
+  return (
+    <ItemButton onClick={onOpen}>
+      <ItemContent>
+        <ItemTitle>Fix the sign-in page</ItemTitle>
+      </ItemContent>
+    </ItemButton>
+  )
+}
+```
+
+### ItemGroup
+
+把相关条目归为一组、样式一致的容器。
+
+| 属性 | 类型 | 默认值 |
+| --------- | ------------------------ | ----------- |
+| `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
+
+```tsx
+<ItemGroup>
+  <Item />
+  <Item />
+</ItemGroup>
+```
+
+| 属性 | 类型 | 默认值 |
+| ----------- | --------- | ------- |
+| `flush` | `boolean` | `false` |
+| `className` | `string` | - |
+
+### ItemSeparator
+
+组内条目之间的分隔线。
+
+```tsx
+<ItemGroup>
+  <Item />
+  <ItemSeparator />
+  <Item />
+</ItemGroup>
+```
+
+### ItemMedia
+
+用 `ItemMedia` 显示媒体内容，比如图标、图片或头像。
+
+| 属性 | 类型 | 默认值 |
+| --------- | -------------------------------- | ----------- |
+| `variant` | `"default" \| "icon" \| "image"` | `"default"` |
+| `color` | `"blue" \| "orange" \| "teal" \| "violet" \| "olive" \| "pink" \| "green"` | - |
+| `align` | `"center"` | - |
+
+有描述时，媒体与标题对齐。描述是这一行唯一的文字时，设 `align="center"`。
+
+```tsx
+<ItemMedia variant="icon">
+  <BadgeCheckIcon />
+</ItemMedia>
+```
+
+```tsx
+<ItemMedia variant="image">
+  <img src="..." alt="..." />
+</ItemMedia>
+```
+
+### ItemContent
+
+包住条目的标题和描述。
+
+```tsx
+<ItemContent>
+  <ItemTitle>Title</ItemTitle>
+  <ItemDescription>Description</ItemDescription>
+</ItemContent>
+```
+
+### ItemTitle
+
+显示条目的标题。渲染成链接或按钮时，它覆盖整行，整行作为一个目标响应指针；`ItemActions` 仍在它上面，可以单独点按。
+
+```tsx
+<ItemTitle>Item Title</ItemTitle>
+<ItemTitle render={<a href="/item" />}>Item Title</ItemTitle>
+```
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `lines` | `1 \| 2` | `1` | 标题最多显示几行，超出后截断。标题是一句话时用 `2`。 |
+
+### ItemDescription
+
+显示条目的描述。
+
+```tsx
+<ItemDescription>Item description</ItemDescription>
+```
+
+### ItemActions
+
+放操作按钮或其他交互元素的容器。操作换行到文字下方时，仍然靠末端对齐。
+
+在较窄的 [Inset Group](/docs/components/inset-group) 里，控件会移到文字下方。按钮很短时设置 `beside`，让它留在行尾；行首有图标时，字号大到空间不够，它仍会移到文字下方。
+
+```tsx
+<ItemActions>
+  <Button>Action</Button>
+</ItemActions>
+```
+
+### ItemNext
+
+只负责跳转的行的末端：一个箭头，箭头前可放数量或日期。整个 Item 就是链接，行里不再放按钮。
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
+```
+
+### ItemHeader
+
+在条目内容上方显示头部。
+
+```tsx
+<Item>
+  <ItemHeader>Header</ItemHeader>
+  <ItemContent>...</ItemContent>
+</Item>
+```
+
+### ItemFooter
+
+在条目内容下方显示底部。
+
+```tsx
+<Item>
+  <ItemContent>...</ItemContent>
+  <ItemFooter>Footer</ItemFooter>
+</Item>
+```

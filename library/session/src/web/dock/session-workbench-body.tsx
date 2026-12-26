@@ -1,4 +1,5 @@
 import { useContext } from "react";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
 import {
   PageIdentity,
   S,
@@ -36,9 +37,12 @@ export function SessionWorkbenchBody({
     ref.address.machineId !== (host ? host.machineId : machineForSession(sessionId))
   ) {
     return (
-      <p role="status" className="p-4 text-sm text-fg-muted">
-        {S.dock.toolUnavailable}
-      </p>
+      <Empty role="status" className="h-full">
+        <EmptyHeader>
+          <EmptyTitle>{S.dock.toolUnavailableTitle}</EmptyTitle>
+          <EmptyDescription>{S.dock.toolUnavailableHint}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
   const Body = definition.Body;

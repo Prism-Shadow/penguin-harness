@@ -1,8 +1,39 @@
 import { localWorkTime, mergedIntervalMs } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ThinkingItem, ToolCallItem } from "@prismshadow/penguin-web/internal";
 
+import { exitText, isDenied, isFailed } from "./tool-activity";
+
+/**
+ * The group's calls that were refused, those that failed, and whether these are all of them; and of
+ * the commands that ran but did not end well, how each ended, and whether these are all of the calls.
+ */
+export function undoneWork(items: readonly ChatItem[]): {
+  denied: ToolCallItem[];
+  failed: ToolCallItem[];
+  all: boolean;
+  exits: string[];
+  exited: boolean;
+} {
+  const calls = items.filter((it): it is ToolCallItem => it.kind === "tool_call" && !it.outputOnly);
+  const denied = calls.filter(isDenied);
+  const failed = calls.filter(isFailed);
+  const exits = calls.flatMap((call) =>
+    isDenied(call) || isFailed(call) ? [] : (exitText(call) ?? []),
+  );
+  return {
+    denied,
+    failed,
+    all: calls.length > 0 && denied.length + failed.length === calls.length,
+    exits,
+    exited: calls.length > 0 && exits.length === calls.length,
+  };
+}
+
 /** The union of observed thinking, argument generation and execution in this group. */
-export function summarizeWork(items: readonly ChatItem[]): {
+export function summarizeWork(
+  items: readonly ChatItem[],
+  isPendingApproval?: (item: ToolCallItem) => boolean,
+): {
   steps: number;
   durationMs?: number;
   startMs?: number;
@@ -43,7 +74,13 @@ export function summarizeWork(items: readonly ChatItem[]): {
           ? Math.max(0, callStartedAtMs - argStartedAtMs)
           : 0;
       add(execution, execution + Math.max(0, item.durationMs - generation));
-    } else if (!item.outputComplete && (item.decision === "allow" || item.outputStreaming)) {
+    } else if (
+      !item.outputComplete &&
+      (isPendingApproval !== undefined
+        ? !isPendingApproval(item) &&
+          (item.callComplete || item.decision === "allow" || item.outputStreaming)
+        : item.decision === "allow" || item.outputStreaming)
+    ) {
       open(item, execution);
     }
   }

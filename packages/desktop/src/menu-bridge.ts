@@ -1,5 +1,5 @@
 /**
- * The page's end of the application menu, as the preloads hand it over: `window.penguinMenu`.
+ * The page's end of the application menu, as the preload hands it over: `window.penguinMenu`.
  *
  * - `setKeys(keys, idle)`: the page's commands, each with the key that runs it as an Electron
  *   accelerator, or null when it has none, and those of them that would do nothing now. The menu
@@ -7,9 +7,8 @@
  * - `onCommand(listener)`: an entry was chosen, with the mouse or, `byKey`, by a key the page left
  *   alone. Returns its own unsubscribe.
  *
- * Every window of the App has it: the main window (preload.ts) and the ones New Window opens
- * (second-window-preload.ts), so an entry acts on the window in front. Pure, the renderer's IPC is handed
- * in; what the shell does with the messages is in menu-commands.ts.
+ * Every window of the App has it (preload.ts), so an entry acts on the window in front. Pure, the
+ * renderer's IPC is handed in; what the shell does with the messages is in menu-commands.ts.
  */
 import { MENU_CHANNEL } from "./menu-channel.js";
 

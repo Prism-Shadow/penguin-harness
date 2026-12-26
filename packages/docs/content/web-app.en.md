@@ -32,7 +32,7 @@ The initial account is `admin`, and it starts with no password of its own. Until
 1. Start the server with `penguin web`.
 2. Find the framed notice in the server output. It contains the first-login link.
 3. Open the link in your browser. You are signed in as `admin`.
-4. Set a password: select **Change now** on the banner that appears, or go to **Settings** › **Account**. This first session needs no current password.
+4. Set a password: select **Change now** on the banner that appears, or go to **Settings › Account & users**. This first session needs no current password.
 
 > [!NOTE]
 > The link can be opened again. It lasts 30 days, or until a password is set. A restart prints a new link and the old one stops working. A link that no longer works lands on the login page with an explanation.
@@ -43,7 +43,7 @@ The desktop app does not print the notice. The server also skips it while a pass
 
 The login page asks for a **Username** and a **Password**, and has language and theme switches in its corner.
 
-There is no self-registration. An admin creates accounts on the **Users** page of Settings. Every new user automatically gets an independent initial Project named `<userId>-default_project`.
+There is no self-registration. An admin creates accounts under **Users** in **Settings › Account & users**. Every new user automatically gets an independent initial Project named `<userId>-default_project`.
 
 While the initial password is still in use, a banner prompts the user to change it, with a **Change now** link. Closing the banner hides it for good.
 
@@ -51,7 +51,7 @@ After five failed sign-in attempts, the server makes you wait. The wait starts a
 
 ### Passwords
 
-A forgotten password is reset by the admin on the **Users** page, with **Reset password**.
+A forgotten password is reset by the admin under **Users** in **Settings › Account & users**, with **Reset password**.
 
 A forgotten **admin** password is reset offline:
 
@@ -74,7 +74,7 @@ An admin password reset invalidates all of that user's login sessions. Changing 
 **Sign out** is in the account menu and asks for confirmation first. It ends the session in this browser. Conversations that are running keep going on the server.
 
 > [!NOTE]
-> The desktop app signs its own window in by itself as the admin, with no password. That window has no **Sign out**, no initial-password banner, no **Account** page and no user management.
+> The desktop app signs its own window in by itself as the admin, with no password. That window has no **Sign out**, no initial-password banner and no **Change password**.
 
 ## The app layout
 
@@ -85,7 +85,7 @@ The sidebar on the left holds everything that is not a conversation. The rest of
 From top to bottom, the sidebar holds:
 
 - The **Development** / **Company** switch, only when company mode is available: an admin has enabled it for the server, and you have not turned it off for yourself. Company mode swaps the page entries below for an organization's pages, and the conversation list for its channels. See [Company mode](/company-mode).
-- The Project switcher, with the **Collapse sidebar** button beside it. See [Projects and members](#projects-and-members).
+- The Project switcher. See [Projects and members](#projects-and-members).
 - The nav entries:
 
 | Entry | What it is for | Guide |
@@ -101,7 +101,7 @@ From top to bottom, the sidebar holds:
 - The conversation list, with search and grouping by Workspace, agent or time. See [Chat](/chat).
 - Your user row at the bottom. It opens the account menu:
   - **Settings**. See [Settings](/settings).
-  - **About**, which shows the running version and opens the About dialog: the homepage and GitHub links, the release notes, the credits, and the software update where this session can update. See [Updates](/updates).
+  - **About**, which shows the running version and opens **Settings › General & updates**: the homepage and GitHub links, the release notes, the credits, and the software update where this session can update. See [Updates](/updates).
   - **Sign out**.
 
 ### Favorite and collapsible entries
@@ -113,7 +113,7 @@ To change which entries are favorites:
 - Point at an entry and select the star at the end of its row. A filled star means the entry is a favorite; selecting it removes it from favorites and moves it into the collapsible area, and selecting an empty star adds it to favorites. On a touch screen the star is always shown.
 - Or drag an entry into the collapsible area to make it collapsible, or out of it to make it a favorite.
 
-Each area keeps the order of the table above, however its entries got there, and with nothing collapsible the chevron bar is gone. The choices are saved per browser. The collapsed rail shows every entry either way.
+Each area keeps the order of the table above, however its entries got there, and with nothing collapsible the chevron bar is gone. The choices are saved per browser.
 
 ### Notification dots
 
@@ -128,9 +128,11 @@ A dot on a page entry means something is waiting there:
 
 A dot on your avatar means a software update. Pointing at an entry names what is waiting.
 
-### The collapsed rail and narrow windows
+### Collapsing the sidebar
 
-**Collapse sidebar** shrinks the sidebar to a narrow rail of icons: **Expand sidebar**, **Last conversation**, **New chat**, the page entries, and your avatar, which opens the same account menu. In company mode, **Last conversation** gives way to the organization's **All hands** channel, **New chat** is left out, the page entries are the organization's pages, and the other channels and desks follow them. To switch work mode, expand the sidebar first. Pointing at an icon, or focusing it, shows its name. The choice is remembered in the browser.
+The top bar stays in place on every page: the sidebar button, back, forward and search at its start, the open page's title and actions after them, and in a conversation the buttons of the side panel and the bottom panel at its end.
+
+The sidebar button collapses the sidebar to a column of icons and gives the page the room; press it again to bring the sidebar back. The icons stay where they were: the Project switcher, **New chat**, the page entries, your open apps, and at the bottom help, archived chats, Settings and your avatar. In company mode the organization's pages, channels and desks stay as well. Point at an icon to see its name. A dot on an icon means something is waiting there; a dot on the sidebar button means a conversation is waiting for you. The choice is remembered in the browser.
 
 On a narrow window, the sidebar hides behind a menu button in a top bar and opens as a drawer.
 
@@ -140,11 +142,11 @@ On a narrow window, the sidebar hides behind a menu button in a top bar and open
 
 ### Language and theme
 
-The interface language (English / 中文 / System) and the theme (Light / Dark / System) can be switched at any time in [Settings](/settings), and on the login page. Both are saved with your account, so every browser you sign in from uses them; a choice made on the login page is saved to the account that signs in next.
+The interface language (English / 中文 / System) can be switched at any time in [Settings › General & updates](/settings#general-updates), and light or dark in [Settings › Appearance](/settings#appearance); both also on the login page. Both are saved with your account, so every browser you sign in from uses them; a choice made on the login page is saved to the account that signs in next.
 
 ## The App Center
 
-The **App Center** is the Project's home screen: a grid of tiles, one for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the workbench's icon, or the shared default app icon when it has none of its own, and its name, as on a phone. Hover a tile to see its full name and the agent it belongs to.
+The **App Center** is the Project's home screen: a grid of tiles, one for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the workbench's icon and its name, as on a phone. Every icon is a Lucide drawing on a tinted square: the one the workbench names in its `package.json` (`penguin.appCenter.icon`, with `iconHue`), or one picked from its id when it names none. Hover a tile to see its full name and the agent it belongs to.
 
 Select a tile to open the workbench in a window over the grid. The sidebar stays, and the window's close button brings you back to the grid. To open it full screen instead, right-click the tile and choose **Open full screen**; that page's **Exit full screen** button brings you back.
 
@@ -156,7 +158,9 @@ To make a folder without dragging, select **New folder** at the top of the page.
 
 Your arrangement is kept with your account, for each Project, so it follows you to other browsers. A workbench added later goes at the end. A folder stays as long as it holds an app, even just one, and goes away once it is empty.
 
-Every tile has a menu: right-click it, focus it and press Shift+F10 or the menu key, or press and hold it on a touch screen. Besides opening the workbench, it moves the tile forward or backward, moves it into a new folder, into an existing one or into a new one with another app (**Move to…**), takes it out of its folder, removes it from the App Center, and opens the agent's settings on the Workbenches sub-page of its Plugins tab. A folder's menu opens, renames and ungroups it. The menu of the grid's empty space has **New folder…** and **Restore default order**, which clears your arrangement after asking.
+Every tile has a menu: right-click it, focus it and press Shift+F10 or the menu key, or press and hold it on a touch screen. Besides opening the workbench, it moves the tile forward or backward, moves it into a new folder, into an existing one or into a new one with another app (**Move to…**), takes it out of its folder, removes it from the App Center, and opens the agent's settings on the Workbenches sub-page of its Plugins tab. A folder's menu opens, renames and ungroups it. The menu of the grid's empty space has **New folder…** and **Restore default order**, which clears your arrangement after asking. Every entry shows a key that runs it while the menu is open.
+
+On a focused tile, Delete hides the app from the App Center for the whole Project, or ungroups the folder, and F2 renames a folder. After each change a line offers **Undo** for ten seconds, and Ctrl+Z (⌘Z on a Mac) does the same; undo again for the change before it.
 
 Every workbench appears here unless its own `package.json` sets `penguin.appCenter.show` to `false`. To take one off or bring it back, use the **Show in the App Center** switch on its row on the agent's [Workbenches](/agents#workbenches) sub-page, or the same item in the row's **More** menu. A workbench that is turned off there has no tile. With nothing to show yet, the page explains what a workbench is and offers **Create with AI**, which asks an agent to build one and put it here.
 

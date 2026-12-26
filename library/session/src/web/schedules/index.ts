@@ -15,3 +15,9 @@ export { SchedulePanel } from "./schedule-panel";
 export { noteScheduleEvent } from "./schedule-store";
 
 export { useSchedulesAcross } from "./schedule-store";
+
+export { ScheduleCreate } from "./schedule-create";
+
+export { ScheduleRow } from "./schedule-row";
+
+export { taskTitle } from "./schedule-upsert";

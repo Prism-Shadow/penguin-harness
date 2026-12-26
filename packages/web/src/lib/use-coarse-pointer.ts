@@ -10,23 +10,44 @@
  * Live, not a mount-time snapshot: a tablet switching to a paired keyboard and trackpad
  * changes the answer without reloading the page.
  */
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export const COARSE_POINTER_QUERY = "(pointer: coarse)";
 
+let coarseMatchMedia: typeof window.matchMedia | null = null;
+let coarseMql: MediaQueryList | null = null;
+const coarseListeners = new Set<() => void>();
+
+function onCoarseChange() {
+  for (const fn of coarseListeners) fn();
+}
+
+function getCoarseMql(): MediaQueryList | null {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return null;
+  if (coarseMatchMedia !== window.matchMedia) {
+    coarseMql?.removeEventListener("change", onCoarseChange);
+    coarseMatchMedia = window.matchMedia;
+    coarseMql = window.matchMedia(COARSE_POINTER_QUERY);
+    if (coarseListeners.size > 0) coarseMql.addEventListener("change", onCoarseChange);
+  }
+  return coarseMql;
+}
+
+function subscribeCoarse(onChange: () => void): () => void {
+  const mq = getCoarseMql();
+  if (!mq) return () => {};
+  if (coarseListeners.size === 0) mq.addEventListener("change", onCoarseChange);
+  coarseListeners.add(onChange);
+  return () => {
+    coarseListeners.delete(onChange);
+    if (coarseListeners.size === 0) coarseMql?.removeEventListener("change", onCoarseChange);
+  };
+}
+
 function matches(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia(COARSE_POINTER_QUERY).matches;
+  return getCoarseMql()?.matches ?? false;
 }
 
 export function useCoarsePointer(): boolean {
-  const [coarse, setCoarse] = useState(matches);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia(COARSE_POINTER_QUERY);
-    const onChange = (event: MediaQueryListEvent) => setCoarse(event.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return coarse;
+  return useSyncExternalStore(subscribeCoarse, matches, () => false);
 }

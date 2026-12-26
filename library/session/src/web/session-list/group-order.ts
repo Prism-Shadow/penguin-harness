@@ -4,7 +4,11 @@ import {
   readStringArray,
   writeStringArray,
 } from "@prismshadow/penguin-web/internal";
-import type { GroupMode, SessionOrderStorage } from "@prismshadow/penguin-web/internal";
+import type {
+  GroupMode,
+  SessionOrderStorage,
+  WorkspaceGroup,
+} from "@prismshadow/penguin-web/internal";
 
 /**
  * The grouping modes whose groups can be dragged into a manual order. "time" is
@@ -66,10 +70,49 @@ export function saveGroupOrder(
 }
 
 /**
+ * The Workspace folders in their automatic order: by last use, the temporary ones last. A folder
+ * takes its place once, by the last use it had when the list first showed it (`settled`, by key),
+ * and keeps it: what starts in it later moves nothing under the reader's hand. The list forgets
+ * the places when the app starts or the Project changes.
+ *
+ * A folder that is new comes first: a conversation just made is its last use, and an empty folder
+ * just added has none and counts as used `now`. Before anything is settled an empty folder stays
+ * behind the others. One that another server names late goes where its last use belongs.
+ *
+ * `latest` holds the server's stamps, for the folders whose rows are not loaded. Returns the
+ * `settled` it was given while no folder is new.
+ */
+export function settleGroups<T extends { createdAt: string; lastActiveAt: string }>(
+  groups: readonly WorkspaceGroup<T>[],
+  latest: ReadonlyMap<string, string>,
+  settled: ReadonlyMap<string, string>,
+  now: string,
+): { groups: WorkspaceGroup<T>[]; settled: ReadonlyMap<string, string> } {
+  const fresh = groups.filter((group) => !settled.has(group.key));
+  const places = fresh.length === 0 ? settled : new Map(settled);
+  for (const group of fresh) {
+    const used = group.sessions.reduce(
+      (last, row) => (row.lastActiveAt > last ? row.lastActiveAt : last),
+      latest.get(group.key) ?? "",
+    );
+    (places as Map<string, string>).set(group.key, used || (settled.size > 0 ? now : ""));
+  }
+  const placeOf = (group: WorkspaceGroup<T>) => places.get(group.key) ?? "";
+  return {
+    groups: [...groups].sort((a, b) => {
+      if (a.temp !== b.temp) return a.temp ? 1 : -1;
+      const [pa, pb] = [placeOf(a), placeOf(b)];
+      return pa < pb ? 1 : pa > pb ? -1 : 0;
+    }),
+    settled: places,
+  };
+}
+
+/**
  * The group-ordering pipeline, mirroring orderSessionRows one axis up:
  *
- * 1. the caller's automatic order arrives as the input (Workspace groups by their newest
- *    Session with the temp group forced last, Agents in their configured order) — it
+ * 1. the caller's automatic order arrives as the input (settleGroups for Workspace groups,
+ *    Agents in their configured order) — it
  *    decides where groups with no stored place sit, and IS the whole answer while
  *    nothing is stored;
  * 2. the pinned cluster first, then the stored order within the pinned cluster and

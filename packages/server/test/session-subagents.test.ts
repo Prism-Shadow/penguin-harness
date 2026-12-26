@@ -8,6 +8,9 @@
  * - An abort ends the running child's round (202); an idle or unknown child is a 204.
  * - task_state is republished with the live subagents listing on every child state ping, and
  *   the SSE subscribe snapshot carries the same listing.
+ * - A message to a child is activity of the conversation, when it is sent and when the round it
+ *   started ends: a delete with an earlier `until` keeps the conversation and the child, while the
+ *   child runs and after. So it does when the child was opened and run as a Session of its own.
  * - Foreign and unknown Sessions are 404s, as on every Session route.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -32,7 +35,7 @@ import { ApprovalRegistry } from "@prismshadow/penguin-library-session/runtime/a
 import type { ServerEvent, SubagentMessageResponse } from "../src/api/types.js";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "subuser-default_project";
@@ -165,6 +168,75 @@ describe("session subagent routes and liveness", () => {
       taskBegin(),
       subagentEvent(CHILD_RELEASED),
     ]);
+  });
+
+  describe("a delete after a child was used", () => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 10));
+    const deleted = async (until: string) =>
+      (await (
+        await api.post("/api/me/archived-sessions/delete", { sessionIds: [SID], until })
+      ).json()) as { done: number; kept?: string[] };
+    const lastActive = (id: string) => t.deps.sessionsRepo.findById(id)!.lastActiveAt;
+    /** A time after everything so far and before everything that follows. */
+    async function now(): Promise<string> {
+      children[0]!.running = false;
+      await pause();
+      const at = new Date().toISOString();
+      await pause();
+      return at;
+    }
+
+    // A live child, and a released one that is woken without a handle.
+    for (const [name, child] of [
+      ["live", () => CHILD_RUNNING],
+      ["released", () => CHILD_RELEASED],
+    ] as const) {
+      it(`keeps the conversation a person wrote to a ${name} child of`, async () => {
+        const until = await now();
+        const res = await api.post(`/api/sessions/${SID}/subagents/${child()}/message`, {
+          text: "please go on",
+        });
+        expect(res.status).toBe(200);
+        expect(lastActive(SID) > until).toBe(true);
+        const sentAt = await now();
+        children.find((c) => c.sessionId === child())!.running = true;
+        // Even one ticked since: the child still runs.
+        expect(await deleted(sentAt)).toMatchObject({ done: 0, kept: [SID] });
+        for (const c of children) c.running = false;
+        for (const listener of stateListeners) listener();
+        expect(lastActive(SID) > sentAt).toBe(true);
+        for (const at of [until, sentAt]) {
+          expect(await deleted(at)).toMatchObject({ done: 0, kept: [SID] });
+        }
+        expect(await deleted(await now())).toMatchObject({ done: 1 });
+      });
+    }
+
+    it("keeps the conversation whose child runs, or ran, as a Session of its own", async () => {
+      const until = await now();
+      let end = (): void => undefined;
+      const ended = new Promise<void>((resolve) => (end = resolve));
+      t.deps.manager.adopt(
+        t.deps.sessionsRepo.findById(CHILD_RELEASED)!,
+        fakeSession(CHILD_RELEASED, {
+          async *run() {
+            yield taskBegin();
+            await ended;
+          },
+        }),
+      );
+      const res = await api.post(`/api/sessions/${CHILD_RELEASED}/tasks`, {
+        input: [{ type: "text", text: "go on here" }],
+      });
+      expect(res.ok).toBe(true);
+      expect(await deleted(await now())).toMatchObject({ done: 0, kept: [SID] });
+      end();
+      await waitFor(() => t.deps.manager.statusOf(CHILD_RELEASED) === "idle");
+      expect(await deleted(until)).toMatchObject({ done: 0, kept: [SID] });
+      expect(t.deps.sessionsRepo.findById(CHILD_RELEASED)).not.toBeNull();
+      expect(await deleted(await now())).toMatchObject({ done: 1 });
+      expect(t.deps.sessionsRepo.findById(CHILD_RELEASED)).toBeNull();
+    });
   });
 
   it("pages direct children across Tasks and shards by pointer position, skipping inherited fork history", async () => {
@@ -319,7 +391,7 @@ describe("session subagent routes and liveness", () => {
     registry.denyMain();
     expect(await main).toBe("deny");
     expect(registry.size).toBe(1);
-    expect(registry.decide("c1", "allow")).toBe(true);
+    expect(registry.decide("c1", "allow", ["session-child"])).toBe(true);
     expect(await child).toBe("allow");
   });
 

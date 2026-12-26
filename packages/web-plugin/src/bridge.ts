@@ -17,7 +17,7 @@
  * own tests hand over a stand-in from `@prismshadow/penguin-web-plugin/testing`.
  */
 import type { ReactNode } from "react";
-import type { Failure, ReportMask } from "@prismshadow/penguin-ui";
+import type { Failure, ReportMask } from "./failure";
 
 /** A status tone, chosen by meaning (the Web App's lib/tone.ts holds what each one means). */
 export type Tone = "busy" | "attention" | "success" | "link" | "danger" | "muted";
@@ -40,6 +40,8 @@ export interface ApiFetchOptions {
   query?: Record<string, string | number | undefined>;
   /** The machine that answers: omitted routes by the path, `null` forces this server. */
   server?: string | null;
+  /** How long the answer may take, for a call whose work takes long; the Web App's own limit otherwise. */
+  answerTimeoutMs?: number;
 }
 
 /** An API failure as the Web App's client throws it: the HTTP status and the server's code. */
@@ -108,18 +110,27 @@ export interface WebHost {
   apiErrorText(err: unknown, ctx?: { modelId?: string }): string;
   failureOf(err: unknown, ctx?: FailureContext): Failure;
   failureNode(err: unknown, ctx?: FailureContext): ReactNode;
+  /** A failure already made, as text on the page: its words, and the report it offers after them. */
+  failureWords(failure: Failure): ReactNode;
   toastApiError(err: unknown, ctx?: FailureContext): void;
   /** Opens the Settings dialog, on `section` when the viewer may open it. */
   requestSettings(request?: { section?: string }): void;
   /** Navigates the Web App's router to `to`. */
   navigate(to: string): void;
+  /**
+   * Puts a panel on screen for a press of the person: within a second of it, in the conversation it
+   * was made in. Called at any other time, it does what `offerPanel` does.
+   */
   openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void;
+  /**
+   * Opens a panel that the person did not ask for, as when an agent starts to use it. Where the
+   * window has no room for it beside the sidebar, the button of its dock says that it is there.
+   */
+  offerPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void;
   /** Whether that panel's tab is the shown one in an open dock. */
   isTabShown(kind: string): boolean;
   /** The conversation the docks belong to now. */
   currentDockScope(): string;
-  /** Whether a drag carries one of the app's open pages, which only the app's own surfaces take. */
-  isOpenPageDrag(data: Pick<DataTransfer, "types"> | null | undefined): boolean;
   formatDateTime(iso: string): string;
   /** How long ago `iso` was, in the language on screen, in a row's few characters ("3d"). */
   formatRelativeShort(iso: string): string;
@@ -146,6 +157,8 @@ export interface WebHost {
   retryDownload(id: string): Promise<void>;
   /** The download panel's Show in folder for that download (the desktop app's only). */
   revealDownload(id: string): void;
+  /** The conversations of a Project pinned in the sidebar, as this browser has them. */
+  pinnedSessions(projectId: string): ReadonlySet<string>;
   toneInk: Readonly<Record<Tone, string>>;
   toneSurface: Readonly<Record<Tone, string>>;
   toneDot: Readonly<Record<Tone, string>>;
@@ -215,6 +228,10 @@ export function failureNode(err: unknown, ctx?: FailureContext): ReactNode {
   return need("failureNode")(err, ctx);
 }
 
+export function failureWords(failure: Failure): ReactNode {
+  return need("failureWords")(failure);
+}
+
 export function toastApiError(err: unknown, ctx?: FailureContext): void {
   need("toastApiError")(err, ctx);
 }
@@ -231,16 +248,16 @@ export function openPanel(kind: string, position?: DockPosition, fallback?: Dock
   need("openPanel")(kind, position, fallback);
 }
 
+export function offerPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void {
+  need("offerPanel")(kind, position, fallback);
+}
+
 export function isTabShown(kind: string): boolean {
   return need("isTabShown")(kind);
 }
 
 export function currentDockScope(): string {
   return need("currentDockScope")();
-}
-
-export function isOpenPageDrag(data: Pick<DataTransfer, "types"> | null | undefined): boolean {
-  return need("isOpenPageDrag")(data);
 }
 
 export function formatDateTime(iso: string): string {
@@ -281,4 +298,8 @@ export function retryDownload(id: string): Promise<void> {
 
 export function revealDownload(id: string): void {
   need("revealDownload")(id);
+}
+
+export function pinnedSessions(projectId: string): ReadonlySet<string> {
+  return need("pinnedSessions")(projectId);
 }

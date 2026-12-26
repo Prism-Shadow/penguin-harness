@@ -15,7 +15,10 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-/** A hung git (a network-backed filesystem, a stale lock) must not hang `penguin -v`. */
+/**
+ * A hung git (a network-backed filesystem, a stale lock) must not hang `penguin -v`. A caller
+ * whose answer stays, as a build's stamp does, waits longer.
+ */
 const GIT_TIMEOUT_MS = 2000;
 
 /** What a checkout says about itself. Every field independently degrades to null. */
@@ -35,12 +38,16 @@ export interface CheckoutFacts {
  * PATH, a repository too broken to answer, the timeout. Version reporting is never worth an
  * exception, and a null degrades to fewer facts rather than none.
  */
-export function git(root: string, args: string[]): string | null {
+export function git(
+  root: string,
+  args: string[],
+  timeoutMs: number = GIT_TIMEOUT_MS,
+): string | null {
   try {
     const out = execFileSync("git", args, {
       cwd: root,
       encoding: "utf8",
-      timeout: GIT_TIMEOUT_MS,
+      timeout: timeoutMs,
       // git's own diagnostics would otherwise land on the CLI's stderr.
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true,
@@ -79,14 +86,14 @@ export function findCheckoutRoot(startDir: string): string | null {
 }
 
 /** Reads a checkout's facts. This is the only place the four rules below are decided. */
-export function readCheckout(root: string): CheckoutFacts {
+export function readCheckout(root: string, timeoutMs?: number): CheckoutFacts {
   // `--always` keeps this useful in a shallow clone or a tagless fork, where a description
   // relative to a tag cannot be produced; `--dirty` is the uncommitted-changes marker.
-  const described = git(root, ["describe", "--tags", "--dirty", "--always"]);
+  const described = git(root, ["describe", "--tags", "--dirty", "--always"], timeoutMs);
   // One invocation for both: rev-parse resolves its arguments in order, and --abbrev-ref
   // applies to the ones after it, so this prints the full sha then the branch name.
   const [commit = null, branch = null] =
-    git(root, ["rev-parse", "HEAD", "--abbrev-ref", "HEAD"])
+    git(root, ["rev-parse", "HEAD", "--abbrev-ref", "HEAD"], timeoutMs)
       ?.split("\n")
       .map((line) => line.trim()) ?? [];
 

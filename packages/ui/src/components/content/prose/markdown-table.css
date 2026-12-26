@@ -68,6 +68,13 @@
   min-width: var(--md-table-prose-min, 20rem);
   white-space: normal;
 }
+/* A box that says it scrolls sideways (data-overflow, set by a host that measures it, as the kit's
+   Table container does) keeps a prose cell of up to 90 columns on one line, so its rows share one
+   height; a table that fits keeps wrapping it. */
+.md-table[data-overflow~="x"] [data-cell="prose"][data-cell-line],
+[data-overflow~="x"] > .md-table [data-cell="prose"][data-cell-line] {
+  white-space: nowrap;
+}
 /* Inline code never breaks inside a cell. The prose sheets let it break anywhere, which in a table
    shrinks a column of paths to one character's width; here the box scrolls instead. Weighted past
    `.md-body :not(pre) > code` and `.site-prose :not(pre) > code`, whichever is emitted last. */

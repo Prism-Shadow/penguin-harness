@@ -11,7 +11,7 @@ import {
   filterBucket,
   filterSchedules,
   matchesQuery,
-  scheduleGlyph,
+  scheduleTone,
   sessionSchedules,
 } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel-state";
 import {
@@ -92,7 +92,7 @@ describe("pendingScheduleSessions", () => {
   });
 });
 
-describe("filterBucket / scheduleGlyph", () => {
+describe("filterBucket / scheduleTone", () => {
   it("puts an armed task under 'active' and a switched-off one under 'paused'; a settled task or an invalid file fits no chip", () => {
     expect(filterBucket("active")).toBe("active");
     expect(filterBucket("disabled")).toBe("paused");
@@ -107,12 +107,13 @@ describe("filterBucket / scheduleGlyph", () => {
     }
   });
 
-  it("gives the glyph the same grouping as the chips, plus the alert for an invalid file", () => {
-    expect(scheduleGlyph("active")).toBe("play");
-    expect(scheduleGlyph("disabled")).toBe("pause");
-    expect(scheduleGlyph("done")).toBe("check");
-    expect(scheduleGlyph("missed")).toBe("check");
-    expect(scheduleGlyph("invalid")).toBe("alert");
+  it("marks an armed task, a paused one, a settled one, a missed fire and an invalid file apart", () => {
+    expect(scheduleTone("active")).toBe("success");
+    expect(scheduleTone("disabled")).toBe("idle");
+    expect(scheduleTone("done")).toBe("stopped");
+    expect(scheduleTone("expired")).toBe("stopped");
+    expect(scheduleTone("missed")).toBe("warning");
+    expect(scheduleTone("invalid")).toBe("error");
   });
 });
 

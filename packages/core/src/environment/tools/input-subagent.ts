@@ -41,12 +41,17 @@ import {
 } from "./subagent/index.js";
 import { approvalHint, leaveSubagentUnattended } from "./run-subagent.js";
 import { collectWindow } from "./subagent/collect.js";
-import { clampYield, collectUntil } from "./background/index.js";
+import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
 /** Tool name constant. */
 export const INPUT_SUBAGENT_NAME = "input_subagent";
+
+/** What the model reads of a round this tool started and leaves running. */
+const unattendedNote = (subagentId: string): string =>
+  `[subagent still running with subagent_id ${subagentId}; its completion will ` +
+  `arrive as a [background_task_done] user message — no need to poll]`;
 
 /** How long an abort alone waits for the aborted round to settle before it returns anyway. */
 const ABORT_SETTLE_WAIT_MS = 1_000;
@@ -107,6 +112,24 @@ export function createInputSubagentTool(
           if (signal?.aborted) return { status: "aborted" };
           if (result.action) yield delta(result.action + "\n");
           if (result.text) yield delta(result.text);
+          const notify = services?.backgroundDone;
+          if (result.ended && notify) {
+            // The round runs on another runtime, which reports nothing here by itself.
+            manager.awaitHostedRound(
+              result.ended.then((end) => {
+                if (end === null) return;
+                notify({
+                  kind: "subagent",
+                  id: subagentId,
+                  label: reportLabel(prompt),
+                  status: end.status,
+                  detail: end.detail,
+                  output: tailForReport(end.text),
+                });
+              }),
+            );
+            return { status: "completed", note: unattendedNote(subagentId) };
+          }
           if (!empty) {
             // Delivered to a child another Session drives: that Session reports the round to
             // its own conversation, not to this one, so the result stays one poll away.
@@ -249,12 +272,7 @@ export function createInputSubagentTool(
         );
         // No approval hint: the standing sink just attached carries a queued request to the
         // user itself, so "poll to review" would send the model after work it is not doing.
-        return {
-          status: "completed",
-          note:
-            `[subagent still running with subagent_id ${subagentId}; its completion will ` +
-            `arrive as a [background_task_done] user message — no need to poll]`,
-        };
+        return { status: "completed", note: unattendedNote(subagentId) };
       }
 
       // A poll (or an abort alone). Text deltas do not mirror into this tool's output

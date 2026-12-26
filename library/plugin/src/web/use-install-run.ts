@@ -22,9 +22,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
-import type { Failure } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { S } from "@prismshadow/penguin-web/internal";
+import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
+import { apiErrorText, S } from "@prismshadow/penguin-web/internal";
 import {
   resumeAt,
   SERVER_KINDS,
@@ -148,6 +147,10 @@ class RunCancelled extends Error {
 }
 
 const said = (text: string): Failure => ({ text, report: null });
+
+/** Why a step failed, in words for the person: its own where it has them, never the runtime's. */
+const whyOf = (err: unknown): Failure =>
+  err instanceof StepFailed ? err.failure : said(apiErrorText(err));
 
 export function useInstallRun(io: InstallRunIo) {
   const latest = useRef(io);
@@ -273,7 +276,7 @@ export function useInstallRun(io: InstallRunIo) {
         const name = io.nameOf(target);
         if (io.removeFrom === undefined) continue;
         const out = await io.removeFrom(target).catch((e: unknown): UndoneAgent => ({
-          error: e instanceof Error ? e.message : String(e),
+          error: whyOf(e).text,
           keptData: [],
         }));
         if (out.error !== null) note(words.agentUndoFailed(name, out.error));
@@ -285,15 +288,11 @@ export function useInstallRun(io: InstallRunIo) {
         const key = created.current;
         const name = io.newAgentName ?? "";
         if (key === null || io.deleteAgent === undefined) continue;
-        const why = await io
-          .deleteAgent(key)
-          .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+        const why = await io.deleteAgent(key).catch((e: unknown) => whyOf(e).text);
         note(why === null ? words.newAgentUndone(name) : words.newAgentUndoFailed(name, why));
       } else if (step.kind === "fetch") {
         if (io.removeFromLibrary === undefined) continue;
-        const why = await io
-          .removeFromLibrary()
-          .catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
+        const why = await io.removeFromLibrary().catch((e: unknown) => whyOf(e).text);
         note(why === null ? words.libraryUndone : words.libraryUndoFailed(why));
       }
     }
@@ -333,11 +332,12 @@ export function useInstallRun(io: InstallRunIo) {
         }
         mark(step.key, "current");
         stoppedAt.current = step.key;
-        // Reading the local library is a prerequisite of the Agent write. A timeout must
-        // leave the successful download done, both for Retry and for a cancel's rollback.
+        // An Agent's step first waits until this server's library has read the package. The wait
+        // belongs to that step, not to the download: when it runs out, the download stays done, so
+        // Retry fetches nothing again and a cancel still takes the package out.
         const machine = step.kind === "machineLibrary";
-        const needsLibrary = step.kind === "agent" || step.kind === "newAgent";
-        if (machine || (needsLibrary && !latest.current.remote && !latest.current.libraryReady)) {
+        const onAgent = step.kind === "agent" || step.kind === "newAgent";
+        if (machine || (onAgent && !latest.current.remote && !latest.current.libraryReady)) {
           note(S.plugins.run.log.waitLibrary);
           if (retry && !latest.current.libraryReady) latest.current.refreshLibrary?.();
           await until(
@@ -369,12 +369,12 @@ export function useInstallRun(io: InstallRunIo) {
           const create = latest.current.createAgent;
           let key: string;
           try {
-            if (create === undefined) throw new Error(S.plugins.guide.agentFailed);
+            if (create === undefined) throw new StepFailed(said(S.plugins.guide.agentFailed));
             key = await create();
           } catch (e) {
-            const why = e instanceof Error ? e.message : String(e);
-            note(S.plugins.run.log.agentFailed(name, why));
-            throw new StepFailed(said(why));
+            const why = whyOf(e);
+            note(S.plugins.run.log.agentFailed(name, why.text));
+            throw new StepFailed(why);
           }
           created.current = key;
           note(S.plugins.run.log.agentCreated(name));
@@ -415,7 +415,7 @@ export function useInstallRun(io: InstallRunIo) {
       if (cancelRequested.current || err instanceof RunCancelled) {
         // A step that failed while the cancel was on its way is said, then undone like the rest.
         if (!(err instanceof RunCancelled)) {
-          note(err instanceof Error ? err.message : String(err));
+          note(whyOf(err).text);
         } else if (err.server) note(S.plugins.run.log.serverRolledBack);
         await undo(all);
         const at = stoppedAt.current ?? current?.key ?? null;
@@ -426,10 +426,7 @@ export function useInstallRun(io: InstallRunIo) {
       }
       const failed: RunFailure = {
         step: current?.key ?? "",
-        failure:
-          err instanceof StepFailed
-            ? err.failure
-            : said(err instanceof Error ? err.message : String(err)),
+        failure: whyOf(err),
         server: err instanceof StepFailed && err.server,
       };
       // A server failure in its re-assembly stopped at its module step; any other, at its first.

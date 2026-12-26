@@ -1,11 +1,32 @@
 import { useEffect, useState } from "react";
-import { Button, Input } from "@prismshadow/penguin-ui";
+import { GlobeIcon, XIcon } from "lucide-react";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Button,
+  Input,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Status,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
 import { apiErrorText, type SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { listManagedPages, openManagedPage, closeManagedPage } from "./api";
 import { S } from "./strings";
 
 /**
+ * Kit parts: the address form (`Input` + `Button`), the pages as an `ItemGroup` with a close
+ * action each, failures as `Alert`s.
+ *
  * The native guests live in the desktop app this server runs in. A window that cannot host them
  * (a browser tab on the same server) lists and controls the Session's group here.
  */
@@ -53,7 +74,8 @@ export function ManagedBrowserPages({
       if (tab) await closeManagedPage(scope, tab.id);
       else {
         await openManagedPage(scope, address.trim());
-        setAddress("");
+        // Emptied only of what was sent: more may have been typed while it was on its way.
+        setAddress((typed) => (typed === address ? "" : typed));
       }
     } catch (err) {
       setActionError(apiErrorText(err));
@@ -64,7 +86,7 @@ export function ManagedBrowserPages({
   };
   return (
     <div className="flex h-full min-w-0 flex-col gap-3 overflow-y-auto p-3">
-      <p className="text-sm text-fg-muted">{S.builtinBrowser.machinePages}</p>
+      <p className="text-sm text-muted-foreground">{S.builtinBrowser.machinePages}</p>
       <form
         className="flex min-w-0 flex-wrap items-center gap-2"
         onSubmit={(event) => {
@@ -75,6 +97,7 @@ export function ManagedBrowserPages({
         <Input
           className="min-w-0 flex-1"
           aria-label={S.builtinBrowser.address}
+          placeholder={S.builtinBrowser.addressPlaceholder}
           value={address}
           onChange={(event) => setAddress(event.target.value)}
         />
@@ -83,41 +106,67 @@ export function ManagedBrowserPages({
         </Button>
       </form>
       {error && (
-        <div role="alert">
-          {error}{" "}
-          <Button size="sm" onClick={() => setRevision((current) => current + 1)}>
-            {S.builtinBrowser.reload}
-          </Button>
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setRevision((current) => current + 1)}
+            >
+              {S.builtinBrowser.reload}
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
-      {actionError && <p role="alert">{actionError}</p>}
-      {tabs === null && !error && <p role="status">{S.common.loading}</p>}
-      <ul aria-label={S.builtinBrowser.panelTitle} className="flex flex-col gap-1">
-        {tabs?.map((tab) => {
-          const display = tab.title || tab.url;
-          return (
-            <li key={tab.id} className="flex min-w-0 items-center justify-between gap-2">
-              <span
-                className="min-w-0 break-all"
-                data-tooltip={tab.url}
-                // The hint carries the URL, which the shown text does not; when the shown text is
-                // the URL there is nothing the hint adds, so it stays suppressed.
-                {...(display !== tab.url ? { "data-tooltip-extra": true } : {})}
-              >
-                {display}
-              </span>
-              <Button
-                size="sm"
-                disabled={saving}
-                aria-label={`${S.builtinBrowser.closeTab} · ${tab.title || tab.url}`}
-                onClick={() => void change(tab)}
-              >
-                {S.builtinBrowser.closeTab}
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
+      {actionError && (
+        <Alert variant="destructive">
+          <AlertDescription>{actionError}</AlertDescription>
+        </Alert>
+      )}
+      {tabs === null && !error && (
+        <Status role="status" status="running">
+          {S.common.loading}
+        </Status>
+      )}
+      {tabs !== null && tabs.length > 0 && (
+        <ItemGroup aria-label={S.builtinBrowser.panelTitle}>
+          {tabs.map((tab) => {
+            const display = tab.title || tab.url;
+            return (
+              <Item key={tab.id} size="sm" variant="outline">
+                <ItemMedia variant="icon">
+                  <GlobeIcon />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{display}</ItemTitle>
+                  {display !== tab.url && (
+                    <ItemDescription className="wrap-anywhere">{tab.url}</ItemDescription>
+                  )}
+                </ItemContent>
+                <ItemActions>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={saving}
+                          aria-label={`${S.builtinBrowser.closeTab} · ${display}`}
+                          onClick={() => void change(tab)}
+                        />
+                      }
+                    >
+                      <XIcon />
+                    </TooltipTrigger>
+                    <TooltipContent>{S.builtinBrowser.closeTab}</TooltipContent>
+                  </Tooltip>
+                </ItemActions>
+              </Item>
+            );
+          })}
+        </ItemGroup>
+      )}
     </div>
   );
 }

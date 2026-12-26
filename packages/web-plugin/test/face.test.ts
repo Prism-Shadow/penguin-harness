@@ -18,6 +18,7 @@ import {
   apiFetch,
   defineStrings,
   openPanel,
+  pinnedSessions,
   requestSettings,
   retryDownload,
   revealDownload,
@@ -58,13 +59,14 @@ function standInHost(calls: unknown[][]): WebHost {
     apiErrorText: () => "",
     failureOf: () => ({ text: "", report: null }),
     failureNode: () => null,
+    failureWords: () => "",
     toastApiError: record("toastApiError"),
     requestSettings: record("requestSettings"),
     navigate: record("navigate"),
     openPanel: record("openPanel"),
+    offerPanel: record("offerPanel"),
     isTabShown: () => false,
     currentDockScope: () => "~none",
-    isOpenPageDrag: () => false,
     formatDateTime: (iso) => iso,
     formatRelativeShort: (iso) => iso,
     formatRelativeLong: (iso) => iso,
@@ -83,6 +85,7 @@ function standInHost(calls: unknown[][]): WebHost {
       calls.push(["retryDownload", id]);
     },
     revealDownload: record("revealDownload"),
+    pinnedSessions: (projectId) => new Set([`${projectId}-pinned`]),
     toneInk: tones,
     toneSurface: tones,
     toneDot: tones,
@@ -107,6 +110,7 @@ describe("the face's host abilities", () => {
     expect(await startDownload({ url: "/api/board.zip", name: "board.zip" })).toBe("download-1");
     await retryDownload("download-1");
     revealDownload("download-1");
+    expect([...pinnedSessions("docs")]).toEqual(["docs-pinned"]);
     expect(calls).toEqual([
       ["apiFetch", "/api/board", { method: "POST", body: { a: 1 } }],
       ["openPanel", "board", "bottom", undefined],

@@ -1,7 +1,8 @@
 /**
  * The API socket across the two kinds of swap. A re-assembly (a plugin change) replaces the
  * inner App under the platform shell: the socket is the shell's, its calls resolve the App
- * of the moment, so it stays open and its next call enters the new App. A push replaces the
+ * of the moment, so it stays open and its next call enters the new App; a call that arrives
+ * while the old App is down and the new one is starting waits for it. A push replaces the
  * shell itself: the sockets are handed to the successor as one registry handle, which
  * closes them (1012) once it is up, and the browser's client comes back to it. Left open
  * across a push, a socket kept dispatching into the replaced shell — local routes still
@@ -99,6 +100,24 @@ describe("the API socket across a swap", () => {
     ws.call(2, "/api/projects");
     await waitFor(() => ws.sent.some((f) => f.id === 2));
     expect(ws.sent.find((f) => f.id === 2)?.status).toBe(200);
+  });
+
+  it("answers every call that arrives while the App is re-assembled", async () => {
+    t = await createTestApp();
+    const platform = await t.deps.hmr.ensure();
+    const ws = fakeSocket();
+    platform.api.attachStream(ws as unknown as WebSocket, REF, URL_, () => undefined);
+    let done = false;
+    const reload = t.reload().finally(() => (done = true));
+    let calls = 0;
+    // One every few milliseconds, so that some arrive between the two Apps.
+    while (!done) {
+      ws.call(++calls, "/api/projects");
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    expect(await reload).toBe(true);
+    await waitFor(() => ws.sent.length === calls);
+    expect(ws.sent.filter((f) => f.status !== 200)).toEqual([]);
   });
 
   it("is handed to the successor as a registry handle that closes it with 1012", async () => {

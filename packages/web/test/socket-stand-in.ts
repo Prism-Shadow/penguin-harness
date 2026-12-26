@@ -55,6 +55,9 @@ const standIn = {
     return standInGeneration;
   },
   stream: () => ({ close: () => undefined }),
+  awaySince: (): number | null => null,
+  onAway: () => () => undefined,
+  retryNow: (): void => undefined,
   identityIs: (userId: string | null): void => {
     const settled = standInUser;
     standInUser = userId;

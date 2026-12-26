@@ -1,26 +1,30 @@
 // @vitest-environment jsdom
 /**
  * A new conversation waits for its Project's new-chat defaults (chat/body/draft-view.tsx,
- * chat/draft-permission.ts): the Workspace of the first message and the approval mode shown beside
- * it come from them, so a message sent before they are known, or after a read that failed, never
- * goes out as if there were none.
+ * chat/draft-permission.ts): the approval mode and the Workspace a message starts with are read
+ * from them, so a message sent before they are known, or after a read that failed, never goes out
+ * as if there were none.
  *
- * - Given defaults still on their way, a message sent creates nothing and stays in the box, and the
- *   page says what it waits for; when they arrive, one Session is created in the Project's
- *   Workspace.
- * - Given a Project that asks, the create names its approval mode, whether the message was sent
- *   before the defaults arrived or after.
- * - Given such a waiting message, editing it or opening the folder picker takes the send back:
- *   nothing goes out by itself.
+ * - Given a draft that knows its Agent and defaults still on their way, a message sent creates
+ *   nothing; when they arrive, one Session is created in the Project's Workspace, its approval mode
+ *   left to the server, which starts it in the Project's.
  * - Given a first read that fails, they are read again and the waiting message goes out with them.
  * - Given every read failing, nothing is created, the text stays, and the page says so with a way
- *   to try again; the message sent after that starts in the Project's Workspace.
+ *   to try again. Trying again takes the notice back and puts the keyboard in the text box, and
+ *   the message sent after that goes out.
+ * - Given defaults on their way, the permission button says its level is not known yet and cannot be
+ *   opened.
  * - Given the page left before they arrived, the next visit still starts in the Project's
  *   Workspace.
+ * - Given defaults that arrived once, the next visit's chips name the same Agent and Workspace from
+ *   the first frame, before they are read again; nothing is sent until they are.
+ * - Given a machine whose copy of the Project holds an older approval mode, the create names the
+ *   Project's own.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
@@ -39,6 +43,7 @@ import {
 import { apiError } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   AGENT_ID,
+  MACHINE,
   PROJECT_ID,
   draftWorld,
   mountDraft,
@@ -53,7 +58,6 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
 });
 
 const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
-const TEXT = "Look at the build";
 /** What the Project's owner set for new conversations. */
 const DEFAULTS: ChatDefaultsDto = {
   approvalMode: "always-ask",
@@ -62,24 +66,25 @@ const DEFAULTS: ChatDefaultsDto = {
 };
 
 const composer = () => document.querySelector("textarea")!;
-const page = () => document.body.textContent;
-/** Each create so far: the Workspace it named. */
+const permission = () =>
+  document.querySelector<HTMLButtonElement>(`button[aria-label^="${S.chat.permission.label}:"]`)!;
+let toasts: ReturnType<typeof hearToasts>;
+const errorToasts = () => toasts.filter(([kind]) => kind === "error");
+/** Each create so far: the server it reached, the approval mode and the Workspace it named. */
 const creates = (world: DraftWorld) =>
-  world.creates().map((r) => (r.body as { workspace?: string }).workspace);
-
-/** Defaults that arrive when the test says so. */
-function late() {
-  let arrive: () => void = () => {};
-  const defaults = new Promise<ChatDefaultsDto>((resolve) => {
-    arrive = () => resolve(DEFAULTS);
+  world.creates().map((r) => {
+    const body = r.body as { approvalMode?: string; workspace?: string };
+    return [r.machine, body.approvalMode, body.workspace];
   });
-  return { defaults, arrive };
-}
+const defaultsReads = (world: DraftWorld) =>
+  world.fetch.requests.filter((r) => r.path.endsWith("/chat-defaults")).length;
 
-/** The draft page as a returning person finds it: its Agent known at once, its text in the box. */
-async function draftReady() {
-  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: TEXT });
+/** The draft page as a returning person finds it, its Agent known at once, with text typed. */
+async function draftReady(draft: Parameters<typeof saveDraft>[1] = {}) {
+  saveDraft(DRAFT_KEY, { agentId: AGENT_ID, ...draft });
   const router = await mountDraft();
+  await waitFor(() => composer() !== null);
+  await type(composer(), "Look at the build");
   await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
   return router;
 }
@@ -95,7 +100,7 @@ async function pass(ms: number) {
   });
 }
 
-beforeEach(() => toastStore.setState({ items: [] }));
+beforeEach(() => (toasts = hearToasts()));
 afterEach(async () => {
   vi.useRealTimers();
   await unmountAll();
@@ -105,83 +110,40 @@ afterEach(async () => {
 
 describe("a new conversation and its Project's defaults", () => {
   it("holds the message until they are known, then starts with them", async () => {
-    const { defaults, arrive } = late();
-    const world = draftWorld({ chatDefaults: () => defaults });
+    let answer: (defaults: ChatDefaultsDto) => void = () => {};
+    const late = new Promise<ChatDefaultsDto>((resolve) => {
+      answer = resolve;
+    });
+    const world = draftWorld({ chatDefaults: () => late });
     const router = await draftReady();
 
     await click(button(S.chat.send));
     await settle();
     expect(creates(world)).toEqual([]);
-    expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsWaiting);
+    expect(whereIs(router)).toBe("/chat/new");
 
-    await run(arrive);
+    await run(() => answer(DEFAULTS));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual(["/srv/default"]);
-  });
-
-  it.each(["before", "after"])(
-    "asks for the Project's approval mode when sent %s they arrive",
-    async (sent) => {
-      const { defaults, arrive } = late();
-      const world = draftWorld({ chatDefaults: () => defaults });
-      const router = await draftReady();
-      if (sent === "after") await run(arrive);
-      await click(button(S.chat.send));
-      if (sent === "before") await run(arrive);
-      await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-      expect(world.creates().map((r) => r.body)).toEqual([
-        expect.objectContaining({ approvalMode: "always-ask" }),
-      ]);
-    },
-  );
-
-  it("sends nothing by itself once the folder picker was opened", async () => {
-    const { defaults, arrive } = late();
-    const world = draftWorld({ chatDefaults: () => defaults });
-    await draftReady();
-    await click(button(S.chat.send));
-    await click(button(S.chat.workspace));
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
-
-    await run(arrive);
-    await settle();
-    expect(creates(world)).toEqual([]);
-    expect(composer().value).toBe(TEXT);
-  });
-
-  it("sends nothing by itself once the waiting message was edited", async () => {
-    const { defaults, arrive } = late();
-    const world = draftWorld({ chatDefaults: () => defaults });
-    const router = await draftReady();
-    await click(button(S.chat.send));
-    await type(composer(), `${TEXT}, then`);
-    expect(page()).not.toContain(S.chat.newChatDefaultsWaiting);
-
-    await run(arrive);
-    await settle();
-    expect(creates(world)).toEqual([]);
-    expect(composer().value).toBe(`${TEXT}, then`);
-
-    await click(button(S.chat.send));
-    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
   });
 
   it("reads them again when the read fails, and the message goes out with them", async () => {
-    let failures = 2;
+    let failures = 1;
     const world = draftWorld({
       chatDefaults: () => (failures-- > 0 ? apiError(503, "server_unavailable") : DEFAULTS),
     });
     fakeClock();
-    const router = await draftReady();
+    saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: "Look at the build" });
+    const router = await mountDraft();
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
     await click(button(S.chat.send));
     await pass(1);
     expect(creates(world)).toEqual([]);
 
-    await pass(8_000);
+    await pass(2_000);
     expect(whereIs(router)).toBe("/chat/session-1");
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
+    expect(errorToasts()).toEqual([]);
   });
 
   it("creates nothing while they cannot be read, says so, and reads them again when asked", async () => {
@@ -190,23 +152,51 @@ describe("a new conversation and its Project's defaults", () => {
       chatDefaults: () => (down ? apiError(503, "server_unavailable") : DEFAULTS),
     });
     fakeClock();
-    const router = await draftReady();
+    saveDraft(DRAFT_KEY, { agentId: AGENT_ID, text: "Look at the build" });
+    const router = await mountDraft();
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
     await click(button(S.chat.send));
     await pass(12_000);
     expect(creates(world)).toEqual([]);
     expect(whereIs(router)).toBe("/chat/new");
-    expect(composer().value).toBe(TEXT);
-    expect(page()).toContain(S.chat.newChatDefaultsFailed);
+    expect(composer().value).toBe("Look at the build");
+    expect(errorToasts().map(([, text]) => text)).toEqual([S.chat.sendDefaultsNotRead]);
+    expect(document.body.textContent).toContain(S.chat.start.defaultsNotRead);
 
     down = false;
+    const close = vi.spyOn(toast, "close");
+    const before = defaultsReads(world);
     await click(button(S.common.retry));
+    expect(document.activeElement).toBe(composer());
+    expect(close.mock.calls).toEqual([[vi.mocked(toast.error).mock.results[0]!.value]]);
     await pass(1);
-    expect(page()).not.toContain(S.chat.newChatDefaultsFailed);
-    expect(creates(world)).toEqual([]);
+    expect(defaultsReads(world)).toBe(before + 1);
+    expect(document.body.textContent).not.toContain(S.chat.start.defaultsNotRead);
     await click(button(S.chat.send));
     await pass(1_000);
     expect(whereIs(router)).toBe("/chat/session-1");
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
+  });
+
+  it("shows the permission as not known yet, never as a level, until they arrive", async () => {
+    let answer: (defaults: ChatDefaultsDto) => void = () => {};
+    const late = new Promise<ChatDefaultsDto>((resolve) => {
+      answer = resolve;
+    });
+    draftWorld({ chatDefaults: () => late });
+    await draftReady();
+    expect(permission().getAttribute("aria-label")).toBe(
+      `${S.chat.permission.label}: ${S.chat.permission.reading}`,
+    );
+    expect(permission().getAttribute("aria-busy")).toBe("true");
+    await click(permission());
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+
+    await run(() => answer(DEFAULTS));
+    await waitFor(() => permission().getAttribute("aria-busy") === null);
+    expect(permission().getAttribute("aria-description")).toContain(
+      S.chat.approvalModeNames["always-ask"],
+    );
   });
 
   it("keeps the Project's Workspace for a draft left before they arrived", async () => {
@@ -219,9 +209,51 @@ describe("a new conversation and its Project's defaults", () => {
 
     answers = true;
     const router = await mountDraft();
+    await waitFor(() => composer() !== null);
+    await type(composer(), "Look at the build");
     await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
     await click(button(S.chat.send));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
-    expect(creates(world)).toEqual(["/srv/default"]);
+    expect(creates(world)).toEqual([[null, undefined, "/srv/default"]]);
+  });
+
+  it("draws the next visit's chips from the last ones, and still sends nothing before its own", async () => {
+    let answers = true;
+    const world = draftWorld({
+      chatDefaults: () => (answers ? DEFAULTS : new Promise<ChatDefaultsDto>(() => {})),
+    });
+    /** The Agent's, the Workspace's and the machine's words, not the permission's behind them. */
+    const chips = () =>
+      Array.from(
+        document.querySelectorAll("[data-leave], [data-shorten]"),
+        (chip) => chip.textContent,
+      ).slice(0, 4);
+    await mountDraft();
+    await waitFor(() => chips().some((chip) => chip === "default"));
+    const known = chips();
+    await unmountAll();
+    localStorage.clear();
+
+    answers = false;
+    await mountDraft();
+    await waitFor(() => composer() !== null);
+    expect(chips()).toEqual(known);
+    await type(composer(), "Look at the build");
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+    await click(button(S.chat.send));
+    await settle();
+    expect(creates(world)).toEqual([]);
+  });
+
+  it("names the Project's own mode over an older one in a machine's copy", async () => {
+    const world = draftWorld({
+      chatDefaults: (machine) =>
+        machine === null ? DEFAULTS : { ...DEFAULTS, approvalMode: "allow-all" },
+    });
+    const router = await draftReady({ workspace: "/srv/app", machineId: MACHINE });
+    await waitFor(() => permission().getAttribute("aria-disabled") !== "true");
+    await click(button(S.chat.send));
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+    expect(creates(world)).toEqual([[MACHINE, "always-ask", "/srv/app"]]);
   });
 });

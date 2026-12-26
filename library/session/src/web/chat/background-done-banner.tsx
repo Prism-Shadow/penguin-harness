@@ -7,11 +7,21 @@
  * exit detail, output tail) renders in the tool cards' output styling, its web addresses as
  * links. The Trace page shows the raw marker text as-is.
  */
-import { ActivityGroup, DISCLOSURE_OUTPUT_PRE_CLASS, LinkedText } from "@prismshadow/penguin-ui";
+import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { BackgroundTaskDone } from "./agent-handoff";
+import { ActivityGroup } from "./body/activity-card";
+import { LinkedText } from "./linked-text";
 
-export function BackgroundDoneBanner({ done, body }: { done: BackgroundTaskDone; body: string }) {
+export function BackgroundDoneBanner({
+  done,
+  body,
+  persistKey,
+}: {
+  done: BackgroundTaskDone;
+  body: string;
+  persistKey?: string;
+}) {
   const state =
     done.status === "completed" ? "done" : done.status === "stopped" ? "stopped" : "failed";
   return (
@@ -20,10 +30,13 @@ export function BackgroundDoneBanner({ done, body }: { done: BackgroundTaskDone;
       state={state}
       stateLabel={done.status}
       title={S.chat.backgroundDone(done.kind, done.status)}
+      persistKey={persistKey ?? `bg-${done.id}`}
     >
-      <pre className={DISCLOSURE_OUTPUT_PRE_CLASS}>
-        <LinkedText text={body ? `${done.id}\n${body}` : done.id} />
-      </pre>
+      <CodeBlock size="sm">
+        <CodeBlockContent wrap className="max-h-72">
+          <LinkedText text={body ? `${done.id}\n${body}` : done.id} />
+        </CodeBlockContent>
+      </CodeBlock>
     </ActivityGroup>
   );
 }

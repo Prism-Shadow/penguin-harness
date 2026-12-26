@@ -3,6 +3,7 @@
  * Session index, approval mode, and auto-generated title; Session-level routes use this to look up project ownership.
  */
 import type { ApprovalMode, SessionIndex } from "../session.js";
+import { stricterMode } from "../approval-order.js";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
@@ -21,7 +22,19 @@ export interface SessionRow {
   /** Upstream model_id of the session's current model (sent as-is to MMSP; never concatenated). */
   modelId: string;
   workspace: string;
+  /**
+   * The mode the Session runs under. For a subagent's (`parentSessionId`) that is what the row
+   * stores or its parent's mode, whichever is stricter: the repo reads it so, and stores only the
+   * Session's own.
+   */
   approvalMode: ApprovalMode;
+  /**
+   * The Session whose Agent spawned this one as a subagent; NULL on every other Session, and on a
+   * subagent's row from before the column (SessionManager.withParent fills it in). Empty: a
+   * subagent's whose parent could not be found, which asks. The Session's own id: its parent is
+   * gone and a person has given it a mode since, so it goes by its own.
+   */
+  parentSessionId?: string | null;
   /**
    * Thinking level pinned for THIS session (PATCH /api/sessions/:id); NULL = not pinned,
    * so runs that carry no level of their own follow the Agent config as before. Sessions
@@ -98,7 +111,10 @@ function parseSandbox(raw: unknown): SandboxSettings | null {
   }
 }
 
-function mapRow(r: Record<string, unknown>): SessionRow {
+/** How far up a subagent's parents are followed; a longer chain is no real one, and asks. */
+const MAX_PARENTS = 8;
+
+function mapRow(r: Record<string, unknown>, approvalMode: ApprovalMode): SessionRow {
   return {
     sessionId: r.session_id as string,
     projectId: r.project_id as string,
@@ -106,7 +122,8 @@ function mapRow(r: Record<string, unknown>): SessionRow {
     provider: r.provider as string,
     modelId: r.model_id as string,
     workspace: r.workspace as string,
-    approvalMode: r.approval_mode as ApprovalMode,
+    approvalMode,
+    parentSessionId: (r.parent_session_id as string | null) ?? null,
     thinkingLevel: (r.thinking_level as ThinkingLevelName | null) ?? null,
     title: (r.title as string | null) ?? null,
     archivedAt: (r.archived_at as string | null) ?? null,
@@ -124,6 +141,39 @@ function mapRow(r: Record<string, unknown>): SessionRow {
 @Component()
 export class SessionsRepo implements SessionIndex {
   @Use() private readonly db!: Db;
+
+  /**
+   * Rows as every reader gets them. The approval mode is resolved here and nowhere else, so no
+   * caller can take a subagent's own column (`allow-all` unless someone made it stricter) for the
+   * mode it runs under.
+   */
+  private read(rows: Record<string, unknown>[]): SessionRow[] {
+    type Above = { approval_mode: ApprovalMode; parent_session_id: string | null };
+    // The Sessions above, each looked up once: most are among the rows themselves.
+    const known = new Map(rows.map((r) => [r.session_id as string, r as Above | undefined]));
+    const above = (id: string): Above | undefined => {
+      if (!known.has(id)) {
+        const up = this.db
+          .prepare("SELECT approval_mode, parent_session_id FROM sessions WHERE session_id = ?")
+          .get(id);
+        known.set(id, up as Above | undefined);
+      }
+      return known.get(id);
+    };
+    return rows.map((r) => {
+      let mode = r.approval_mode as ApprovalMode;
+      let id = r.session_id as string;
+      let parent = (r.parent_session_id as string | null) ?? null;
+      for (let hops = 0; parent !== null && parent !== id; hops++) {
+        const up = hops < MAX_PARENTS ? above(parent) : undefined;
+        // Nobody is left to say what this Session may do unasked.
+        if (up === undefined) return mapRow(r, stricterMode(mode, "always-ask"));
+        mode = stricterMode(mode, up.approval_mode);
+        [id, parent] = [parent, up.parent_session_id];
+      }
+      return mapRow(r, mode);
+    });
+  }
 
   insert(row: SessionRow): void {
     this.runInsert("INSERT", row);
@@ -158,7 +208,11 @@ export class SessionsRepo implements SessionIndex {
       this.db.exec("COMMIT");
       return forkRow;
     } catch (err) {
-      this.db.exec("ROLLBACK");
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+        // A full disk has SQLite roll back by itself, and then there is nothing to roll back.
+      }
       throw err;
     }
   }
@@ -174,8 +228,8 @@ export class SessionsRepo implements SessionIndex {
   private runInsert(verb: "INSERT" | "INSERT OR IGNORE", row: SessionRow): void {
     this.db
       .prepare(
-        `${verb} INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, title, client, has_trace, last_active_at, created_at, sandbox, thinking_level)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?), ?, ?, ?)`,
+        `${verb} INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, title, client, has_trace, last_active_at, created_at, sandbox, thinking_level, parent_session_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?), ?, ?, ?, ?)`,
       )
       .run(
         row.sessionId,
@@ -193,6 +247,7 @@ export class SessionsRepo implements SessionIndex {
         row.createdAt,
         row.sandbox ? JSON.stringify(row.sandbox) : null,
         row.thinkingLevel ?? null,
+        row.parentSessionId ?? null,
       );
   }
 
@@ -246,7 +301,7 @@ export class SessionsRepo implements SessionIndex {
 
   findById(sessionId: string): SessionRow | null {
     const r = this.db.prepare("SELECT * FROM sessions WHERE session_id = ?").get(sessionId);
-    return r ? mapRow(r) : null;
+    return r ? this.read([r])[0]! : null;
   }
 
   /**
@@ -261,20 +316,62 @@ export class SessionsRepo implements SessionIndex {
          ORDER BY created_at DESC, session_id DESC`,
       )
       .all(projectId, agentId);
-    return rows.map(mapRow);
+    return this.read(rows);
   }
 
   listByProject(projectId: string): SessionRow[] {
     const rows = this.db.prepare("SELECT * FROM sessions WHERE project_id = ?").all(projectId);
-    return rows.map(mapRow);
+    return this.read(rows);
   }
 
   /** The Session's original case and punctuation matter; the suffix is literal SQL data. */
   findBySuffix(projectId: string, suffix: string): SessionRow[] {
-    return this.db
+    const rows = this.db
       .prepare("SELECT * FROM sessions WHERE project_id = ? AND substr(session_id, -length(?)) = ?")
-      .all(projectId, suffix, suffix)
-      .map(mapRow);
+      .all(projectId, suffix, suffix);
+    return this.read(rows);
+  }
+
+  /**
+   * The Sessions that may have spawned `child`, the likeliest first: of its Project and Workspace,
+   * and there when it was created. A run stamps its start and its end, so a Session that was in one
+   * then was last active later; those lead, the newest first. A run cut off by a crash left only
+   * its start, hence the day's slack, and a Session whose runs are not stamped (a subagent's, or
+   * one adopted from its Trace) has only its creation; those follow.
+   */
+  possibleParents(
+    child: SessionRow,
+  ): Pick<SessionRow, "projectId" | "agentId" | "sessionId" | "createdAt">[] {
+    const rows = this.db
+      .prepare(
+        `SELECT session_id, agent_id, created_at FROM sessions
+         WHERE project_id = ? AND workspace = ? AND session_id <> ?
+           AND julianday(created_at) <= julianday(?)
+           AND (last_active_at IS NULL OR last_active_at = created_at
+                OR julianday(last_active_at) >= julianday(?) - 1)
+         ORDER BY julianday(last_active_at) >= julianday(?) DESC, created_at DESC`,
+      )
+      .all(
+        child.projectId,
+        child.workspace,
+        child.sessionId,
+        child.createdAt,
+        child.createdAt,
+        child.createdAt,
+      ) as { session_id: string; agent_id: string; created_at: string }[];
+    return rows.map((r) => ({
+      projectId: child.projectId,
+      agentId: r.agent_id,
+      sessionId: r.session_id,
+      createdAt: r.created_at,
+    }));
+  }
+
+  /** Records a subagent's parent (see SessionRow.parentSessionId for the empty id and its own). */
+  updateParent(sessionId: string, parentSessionId: string): void {
+    this.db
+      .prepare("UPDATE sessions SET parent_session_id = ? WHERE session_id = ?")
+      .run(parentSessionId, sessionId);
   }
 
   updateApprovalMode(sessionId: string, mode: ApprovalMode): void {

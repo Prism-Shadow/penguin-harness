@@ -14,6 +14,7 @@ import { approvalModeChoices } from "../approval-mode";
 
 import { advanceCostStat } from "../header-stats";
 
+import { lastUsage } from "../session/last-read";
 import { headerStats } from "../session/main-chat-helpers";
 import type { useChatController } from "../session/use-chat-controller";
 import { agentPagePath } from "../session/main-chat-dock";
@@ -21,6 +22,9 @@ import { agentPagePath } from "../session/main-chat-dock";
 import { handoffFailure } from "../request-notice";
 import { MachineCover } from "../machine-cover";
 import { offlineCover } from "../offline-session-history";
+import { ownSend } from "../own-send";
+import { FolderGoneLine } from "./folder-gone-line";
+import { SessionDetails } from "./session-details";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -34,15 +38,25 @@ export function createMainChatView(
     agents,
     projectId,
     costHoldRef,
+    historyReadRef,
+    user,
     modeSaving,
     models,
+    modelsRead,
+    agentsRead,
     usageBuckets,
     selected,
     pageAgentId,
     activeModelRef,
     stream,
     sessionDraft,
+    folder,
+    onMoveFolder,
     onDraftTextChange,
+    alreadySent,
+    sendWaiting,
+    sendChecking,
+    discardSessionDraft,
     onDraftHandoffChange,
     onDraftPendingModelChange,
     onDraftSkillsChange,
@@ -51,7 +65,9 @@ export function createMainChatView(
     goalPlugin,
     switches,
     agentSkills,
+    agentSkillsAnswer,
     agentThinkingLevel,
+    agentSettingsRead,
     compactionLimit,
     onChangeCompactionLimit,
     onSend,
@@ -65,6 +81,7 @@ export function createMainChatView(
     onInterruptSteering,
     composerRef,
     onRecallSteering,
+    returned,
     onRecallFollowUp,
     onChangePermission,
     onCompact,
@@ -73,6 +90,8 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
+    repliesReady,
+    streamScrollRef,
   } = scope;
 
   // Header statistics (chip row + info dropdown), live while a Task runs; recomputed every
@@ -104,9 +123,18 @@ export function createMainChatView(
       taskOpen: stream.model.taskOpen,
       loading: stream.loading,
       liveUsd: liveTaskUsd,
+      known: lastUsage.get(user?.userId, selected?.sessionId ?? null),
       currency,
     }),
+    { counting: !stream.loading, scope: selected?.sessionId ?? null },
   );
+  // Read once it stays read: history read again mid-run keeps the header's figures on screen.
+  // With the messages, not before them: beside the figures stands the outline's button, and whether
+  // it is needed is measured on the messages.
+  if (selected && ((!stream.loading && repliesReady) || stream.error || offlineHistory)) {
+    historyReadRef.current = selected.sessionId;
+  }
+  const historyRead = historyReadRef.current === (selected?.sessionId ?? null);
   // Cache hit rate over the recorded input buckets (cacheRead = hits, cacheWrite =
   // uncached input) — the details card's tokens-line parenthetical. Null until a usage
   // row with any input has applied, so a fresh session shows no "0%" out of thin air.
@@ -140,16 +168,18 @@ export function createMainChatView(
     <ChatInput
       controlRef={composerRef}
       status={stream.taskState}
-      onSend={onSend}
-      onSteer={onSteer}
+      // Each send takes a reader who scrolled up to their message (own-send.ts).
+      onSend={ownSend(streamScrollRef, onSend)}
+      onSteer={ownSend(streamScrollRef, onSteer)}
       // Steering not delivered yet: the queued tray above the input, fed by the stream
       // controller so a row leaves in the same update that adds its delivered bubble.
       pendingSteering={stream.pendingSteering}
       onInterruptSteering={onInterruptSteering}
       returnedSteering={stream.returnedSteering}
+      returned={returned}
       onRecallSteering={onRecallSteering}
-      onQueueFollowUp={onQueueFollowUp}
-      onInterruptSend={onInterruptSend}
+      onQueueFollowUp={ownSend(streamScrollRef, onQueueFollowUp)}
+      onInterruptSend={ownSend(streamScrollRef, onInterruptSend)}
       onInterruptFollowUp={onInterruptFollowUp}
       queuedFollowUps={stream.queuedFollowUps}
       pendingFollowUps={stream.pendingFollowUps}
@@ -158,6 +188,7 @@ export function createMainChatView(
       onCompact={onCompact}
       modelRef={activeModelRef}
       {...(models !== null ? { models: models.models } : {})}
+      modelsRead={modelsRead}
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
@@ -176,11 +207,15 @@ export function createMainChatView(
         handoff && { occurrence: handoff.occurrence, message: handoff.item.errorMessage }
       }
       {...(handoff !== null
-        ? { onShowRefusal: () => setFailureShown(handoffFailure(handoff.item)) }
+        ? {
+            onShowRefusal: () =>
+              setFailureShown({ failure: handoffFailure(handoff.item), press: null }),
+          }
         : {})}
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
+      onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       vision={vision}
       audio={audio}
       approvalMode={selected.approvalMode}
@@ -189,11 +224,13 @@ export function createMainChatView(
       sandbox={selected.sandbox}
       onChangePermission={onChangePermission}
       modeSaving={modeSaving}
-      autoFocus
+      autoFocus={!scope.sentHere}
       agents={agents}
+      agentsRead={agentsRead}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
+      skillsAnswer={agentSkillsAnswer}
       {...(sessionDraft.skills && sessionDraft.skills.length > 0
         ? { initialSkills: sessionDraft.skills }
         : {})}
@@ -204,6 +241,10 @@ export function createMainChatView(
       onHandoff={onHandoff}
       initialText={sessionDraft.text ?? ""}
       onTextChange={onDraftTextChange}
+      alreadySent={alreadySent}
+      sendWaiting={sendWaiting}
+      sendChecking={sendChecking}
+      onAlreadySent={discardSessionDraft}
       history={inputHistory}
       {...(sessionDraft.handoffAgentId
         ? { initialHandoffTargetId: sessionDraft.handoffAgentId }
@@ -213,6 +254,20 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
+      detailsRead={
+        agentsRead?.state !== "loading" && modelsRead?.state !== "loading" && agentSettingsRead
+      }
+      // The home's pickers, settled: where this conversation runs (session-details.tsx).
+      details={
+        <SessionDetails
+          session={selected}
+          agent={sessionAgent}
+          agentsComing={agentsRead?.state === "loading"}
+          onOpenAgent={() =>
+            navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId)))
+          }
+        />
+      }
       // The conversation's machine out of reach: the box says where it stands, over what is
       // typed in it, which stays as it was until the machine is back.
       cover={
@@ -229,6 +284,18 @@ export function createMainChatView(
     />
   );
 
+  /** Over the message box while the conversation's folder can't be used. */
+  const folderNotice = selected !== null && folder.trouble !== null && (
+    <FolderGoneLine
+      projectId={projectId}
+      session={selected}
+      trouble={folder.trouble}
+      machineId={machineForSession(selected.sessionId)}
+      refusals={folder.refusals}
+      onMove={onMoveFolder}
+    />
+  );
+
   /**
    * Header glyph state. Never unread: this is the Session on screen, so its last reply is being
    * read right now — the read/unread split is a sidebar affordance, and passing the live marker
@@ -242,6 +309,7 @@ export function createMainChatView(
     ...scope,
     liveTaskUsd,
     hs,
+    historyRead,
     recordedInput,
     cacheHitRate,
     sessionAgent,
@@ -252,6 +320,7 @@ export function createMainChatView(
     audio,
     emptyChat,
     input,
+    folderNotice,
     headerActivity,
     backgroundCount,
   };

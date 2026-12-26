@@ -104,9 +104,20 @@ CREATE TABLE IF NOT EXISTS sessions (
   fork_count    INTEGER NOT NULL DEFAULT 0,          -- monotonically allocated child-fork number for this source Session; never decremented when a fork is deleted
   sandbox       TEXT,                                -- the Session's sandbox policy snapshot (JSON SandboxSettings); NULL = legacy row, snapshotted at its next command
   last_active_at TEXT,                               -- last activity this server drove for the session (ISO; stamped once when a run starts and once when it ends, initialized to created_at); monotonic, never moves backwards; NULL only before openDatabase's one-time backfill
+  parent_session_id TEXT,                            -- the Session whose Agent spawned this one as a subagent: this one never runs looser than it. NULL = not a subagent's, or a subagent's row from before the column; '' = a subagent's whose parent could not be found
   created_at    TEXT NOT NULL
 );                                            -- the Session's SOURCE (user/api/schedule/subagent/cli/company) is NOT stored: session_meta in the Trace is the single source of truth (see runtime/session-sources.ts); "client" is a different, DB-only axis (who created the row), read for the source only where the Trace records none ('org' → company)
 CREATE INDEX IF NOT EXISTS idx_sessions_agent_created ON sessions(project_id, agent_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS queued_messages ( -- user data: what a person sent and no run has recorded yet; the runtime's queues are the live copy, these rows are what a stopped server leaves of them
+  seq        INTEGER PRIMARY KEY AUTOINCREMENT,
+  id         TEXT NOT NULL UNIQUE,            -- the recall handle, as task_state names it
+  session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,
+  sender     TEXT REFERENCES users(user_id) ON DELETE CASCADE, -- who sent it and takes it back; NULL when nobody signed in did
+  recall     TEXT NOT NULL,                   -- JSON RecallStore { text, images, audio?, files }: the message as the composer sent it; the files' bytes are in the Session scratchpad
+  taken_at   TEXT,                            -- when a run was given it; NULL while it waits, 'steering' for steering not delivered yet. The Trace says whether that run recorded it
+  sent_at    TEXT NOT NULL                    -- the timestamp of the message's own record, which the Trace keeps
+);
+CREATE INDEX IF NOT EXISTS idx_queued_messages_session ON queued_messages(session_id);
 CREATE TABLE IF NOT EXISTS usage_records (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
   ts                TEXT NOT NULL,
@@ -201,6 +212,18 @@ CREATE TABLE IF NOT EXISTS user_background_images ( -- the custom background ima
   image_id   TEXT NOT NULL,                   -- content hash; mirrored into ui_prefs.backgroundImageId so a browser fetches the image only when it changed
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS user_fonts ( -- user data: the font files a user brought for the app's text; bounded per user (FONTS_MAX_BYTES)
+  user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  font_id  TEXT NOT NULL,                     -- content hash: the same file twice is one row, and a file's address never changes what it serves
+  name     TEXT NOT NULL,                     -- the family as the file names it, else the file's own name
+  format   TEXT NOT NULL,                     -- 'ttf' | 'otf' | 'woff2', by the file's first bytes
+  weight   INTEGER NOT NULL,                  -- 1..1000 (OS/2 usWeightClass)
+  italic   INTEGER NOT NULL,                  -- 0 | 1
+  variable INTEGER NOT NULL,                  -- 0 | 1: one file with every weight (fvar)
+  added_at TEXT NOT NULL,
+  bytes    BLOB NOT NULL,                     -- the file as it came (<= FONT_MAX_BYTES); last, so a list never reads past it
+  PRIMARY KEY (user_id, font_id)
+);
 CREATE TABLE IF NOT EXISTS browser_extensions ( -- one row per Chrome paired to a user (builtin-browser/extension-pairing.ts): the PenguinHarness Browser extension's long-lived credential, stored only hashed; NOT rebuildable — a lost row means pairing that Chrome again
   extension_id TEXT PRIMARY KEY,              -- random id shown in the Web App's list
   user_id      TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
@@ -292,7 +315,8 @@ CREATE TABLE IF NOT EXISTS trace_files (       -- DERIVED CACHE of the on-disk T
   file_index INTEGER NOT NULL,               -- shard index NNN of <session_id>_NNN.jsonl (name/path are reconstructed from the row, never stored: the data root may move)
   date       TEXT NOT NULL,                  -- date directory name (local yyyy-mm-dd)
   size_bytes INTEGER NOT NULL,               -- last observed size (listings stat-refresh the returned page and write back; an actively-appended shard may lag in between)
-  page_stats TEXT,                           -- cached message-window scan state at this shard's END (services/message-window.ts ShardPrefixRecord JSON); immutable shards only, NULL = not yet computed, nulled whenever size_bytes changes
+  page_stats TEXT,                           -- cached message-window scan state at this shard's END (library/trace trace-marks.ts JSON); immutable shards only, NULL = not yet computed, nulled whenever size_bytes changes
+  marks      TEXT,                           -- cached places a history read can start from inside this shard (library/trace trace-marks.ts JSON); NULL = none yet, checked against the file when used
   PRIMARY KEY (project_id, agent_id, session_id, file_index)
 );
 CREATE INDEX IF NOT EXISTS idx_trace_files_agent_date ON trace_files(project_id, agent_id, date);

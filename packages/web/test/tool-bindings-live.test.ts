@@ -89,6 +89,17 @@ describe("a view of the tool bindings", () => {
     expect(text(container)).toBe("none");
   });
 
+  it("keeps what it holds when they are read again unchanged", async () => {
+    reads.mockImplementation(async () => ({ bindings: [s2t(ASR)] }));
+    await mount(h(Probe, { projectId: "p1" }));
+    await settle();
+    const held = latest!.bindings;
+    await event({ type: "tool_bindings_changed", projectId: "p1" });
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(held).not.toBeNull();
+    expect(latest!.bindings).toBe(held);
+  });
+
   it("reads them again when a plugin is turned on in this window", async () => {
     reads.mockResolvedValue({ bindings: [] });
     const { container } = await mount(h(Probe, { projectId: "p1" }));

@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { isBindableChord, parseChord } from "../src/lib/shortcuts/chord";
 import { findConflicts } from "@prismshadow/penguin-library-setting/web/lib/shortcuts/conflicts";
+import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
 import { SHORTCUT_COMMANDS, commandById, defaultChord } from "../src/lib/shortcuts/registry";
 import { browserReserved } from "../src/lib/shortcuts/reserved";
 import type { Chord, CommandId, Platform } from "../src/lib/shortcuts/types";
@@ -54,6 +55,11 @@ describe("registry defaults", () => {
       }).map((cmd) => cmd.id);
       expect(reserved, platform).toEqual([]);
     }
+  });
+
+  it("has ids that the server stores: one it refuses would lose the whole document", () => {
+    const mac = Object.fromEntries(SHORTCUT_COMMANDS.map((cmd) => [cmd.id, "Ctrl+Alt+KeyU"]));
+    expect(validateKeybindings({ v: 1, mac })).toEqual({ v: 1, mac });
   });
 
   it("gives no two commands the same id", () => {

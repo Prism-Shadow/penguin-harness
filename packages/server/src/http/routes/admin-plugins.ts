@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ProjectEvents } from "@prismshadow/penguin-library-project";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config, Db, Hmr, Log, ReassemblyChange } from "../../hmr/capabilities.js";
@@ -18,6 +19,7 @@ import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-
 import { pluginBases, readPluginClosure } from "@prismshadow/penguin-library-plugin/loader";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
+import { installsChanged } from "../../services/installs-changed.js";
 import { PluginServerUninstall } from "@prismshadow/penguin-library-plugin/plugin-server-uninstall";
 
 import { adminPluginRoutes } from "@prismshadow/penguin-library-plugin/routes/admin-plugins";
@@ -52,6 +54,7 @@ export class AdminPluginRoutes {
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly manager!: ManagerIface;
   @Use() private readonly packages!: PluginPackages;
+  @Use() private readonly projectEvents!: ProjectEvents;
   @Bind("AdminPluginRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     const root = this.config.root;
@@ -60,6 +63,7 @@ export class AdminPluginRoutes {
     const projectConfig = this.projectConfig;
     const agentConfig = this.agentConfig;
     const manager = this.manager;
+    const changed = installsChanged(this.projectEvents);
     const log = this.log;
     this.routes = adminPluginRoutes(
       new PluginServerUninstall({
@@ -80,7 +84,10 @@ export class AdminPluginRoutes {
         apply: this.#apply,
         closure: () => readPluginClosure(root, machineId),
         removePackage: (name) => this.packages.remove(root, name),
-        invalidate: (projectId, agentId) => manager.invalidateAgentRuntimes(projectId, agentId),
+        invalidate: (projectId, agentId) => {
+          manager.invalidateAgentRuntimes(projectId, agentId);
+          changed(projectId, agentId);
+        },
         log: (line) => log.line(line),
       }),
     );

@@ -46,6 +46,7 @@ import {
   fastModeState,
   modelLabelOf,
   priceToSubmit,
+  canUse,
   hasKey,
   keyStatusNote,
   keyStatusText,
@@ -247,6 +248,30 @@ describe("hasKey / keyStatusText / keyStatusNote (the model card's key judgement
   it("a group table without a key lends none", () => {
     expect(hasKey(bare, { baseUrl: "https://proxy.example/v1" })).toBe(false);
     expect(keyStatusText(bare, { baseUrl: "https://proxy.example/v1" })).toBe(S.models.noKey);
+  });
+
+  it("a server that is called without a key can be used without one", () => {
+    const open = toRow(
+      dto({
+        provider: "vllm",
+        modelId: "qwen3-32b",
+        clientType: "openai-chat-vllm-adapter",
+        credential: { baseUrl: "http://10.0.0.5:8000/v1" },
+      }),
+    );
+    expect(hasKey(open)).toBe(false);
+    expect(canUse(open)).toBe(true);
+    // The address every new Project starts with, where no server may be running.
+    const untouched = { baseUrl: "http://127.0.0.1:8000/v1" };
+    expect(canUse(toRow(dto({ provider: "vllm", modelId: "qwen3-32b" })), untouched)).toBe(false);
+    // Until something answered there.
+    const atStart = toRow(dto({ provider: "vllm", modelId: "qwen3-32b" }));
+    expect(canUse(atStart, { ...untouched, clientType: "openai-chat-vllm-adapter" }, true)).toBe(
+      true,
+    );
+    expect(canUse(bare)).toBe(false);
+    expect(canUse(bare, undefined, true)).toBe(false);
+    expect(canUse(bare, keyedGroup)).toBe(true);
   });
 });
 
@@ -660,7 +685,7 @@ describe("connectionPlaceholders (what a blank API key or base URL field says)",
       connectionPlaceholders(draft({ provider: "my-group" }), undefined, {
         baseUrlRequired: true,
       }),
-    ).toEqual({ apiKey: S.models.apiKeyEnterHint, baseUrl: S.models.baseUrlEnterHint });
+    ).toEqual({ apiKey: S.models.apiKeyEnterHint, baseUrl: S.models.baseUrlExample });
     // A model its client calls without a key (an open MMSP or vLLM server) says a blank sends
     // none; a variable the server reports set still names itself first.
     const vllm = draft({ provider: "vllm", modelId: "Qwen/Qwen3.8-27B" });
@@ -683,6 +708,7 @@ describe("the model dialogs' Details fold", () => {
   const fold = (open: boolean) =>
     renderToStaticMarkup(
       createElement(DetailsFold, {
+        label: S.models.advanced,
         open,
         onToggle: () => {},
         children: createElement("input", { id: "x" }),
@@ -694,37 +720,44 @@ describe("the model dialogs' Details fold", () => {
     expect(closed).toContain('aria-expanded="false"');
     expect(closed).toMatch(/ hidden=""/);
     expect(closed).toContain('id="x"');
-    expect(closed).toContain(S.models.details);
+    expect(closed).toContain(S.models.advanced);
     const open = fold(true);
     expect(open).toContain('aria-expanded="true"');
     expect(open).not.toMatch(/ hidden=""/);
   });
 
-  it("leaves only the model's id, name and group in view when adding", () => {
-    // Every block below the identity fields is folded: a new model follows its group.
-    expect([...foldedSlots(true)].sort()).toEqual(
-      ["actions", "apiKey", "baseUrl", "capabilities", "limits", "pricing", "thinking"].sort(),
+  it("leaves only the model's id, name and provider in view when adding", () => {
+    // Every other block is folded: a new model follows its provider.
+    expect([...foldedSlots(true, false)].sort()).toEqual(
+      ["apiKey", "baseUrl", "capabilities", "limits", "pricing", "thinking", "use"].sort(),
     );
   });
 
-  it("keeps the actions, the API key and the base URL in view on a saved model", () => {
-    const folded = foldedSlots(false);
-    for (const slot of ["actions", "apiKey", "baseUrl"] as const)
-      expect(folded.has(slot)).toBe(false);
-    for (const slot of ["limits", "pricing", "capabilities", "thinking"] as const) {
-      expect(folded.has(slot)).toBe(true);
-    }
+  it("leaves only the use in view on a saved model, under its name and its facts", () => {
+    expect([...foldedSlots(false, false)].sort()).toEqual(
+      ["apiKey", "baseUrl", "capabilities", "identity", "limits", "pricing", "thinking"].sort(),
+    );
+  });
+
+  it("shows a base URL that nothing else supplies", () => {
+    expect(foldedSlots(true, true).has("baseUrl")).toBe(false);
+    expect(foldedSlots(false, true).has("baseUrl")).toBe(false);
   });
 
   it("names the wrong fields inside the fold, in the dialog's order, and none in view", () => {
-    // Adding a custom model with no base URL anywhere: the field is folded.
-    expect(foldedErrors({ baseUrl: "required" }, true)).toEqual(["baseUrl"]);
-    // The same error on a saved model is in view: nothing to open.
-    expect(foldedErrors({ baseUrl: "required" }, false)).toEqual([]);
-    // A partial price on a saved model: both missing buckets, in the dialog's order.
-    expect(foldedErrors({ output: "x", cacheWrite: "x" }, false)).toEqual(["cacheWrite", "output"]);
-    // The id is an identity field, never folded; the limit behind it is.
-    expect(foldedErrors({ modelId: "x", contextWindow: "x" }, true)).toEqual(["contextWindow"]);
-    expect(foldedErrors({}, true)).toEqual([]);
+    expect(foldedErrors({ baseUrl: "invalid" }, true, false)).toEqual(["baseUrl"]);
+    expect(foldedErrors({ baseUrl: "required" }, false, true)).toEqual([]);
+    // A partial price: both missing buckets, in the dialog's order.
+    expect(foldedErrors({ output: "x", cacheWrite: "x" }, false, false)).toEqual([
+      "cacheWrite",
+      "output",
+    ]);
+    // The id is in view when adding, and folded on a saved model.
+    expect(foldedErrors({ modelId: "x", contextWindow: "x" }, true, false)).toEqual([
+      "contextWindow",
+    ]);
+    expect(foldedErrors({ modelId: "x" }, false, false)).toEqual(["modelId"]);
+    expect(foldedErrors({ modalityPrices: "x" }, false, false)).toEqual(["modalityPrices"]);
+    expect(foldedErrors({}, true, false)).toEqual([]);
   });
 });

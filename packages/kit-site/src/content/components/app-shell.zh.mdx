@@ -1,0 +1,181 @@
+---
+title: App Shell
+description: The window layout for a desktop app.
+descriptionZh: "桌面应用的窗口布局。"
+base: base
+component: true
+---
+
+{/* en: sha256:5e08132e96c3 */}
+
+<ComponentPreview name="app-shell-demo" type="block" />
+
+`AppShell` 围绕 [Sidebar](/docs/components/sidebar) 搭出桌面应用的窗口布局。它还提供可选的 [TitleBar](/docs/components/title-bar)、一个自己滚动的主栏，以及放 [Dock](/docs/components/dock) 的位置。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  AppShellSkipLink,
+  Sidebar,
+  SidebarContent,
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+  TitleBar,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppShell>
+        <AppShellSkipLink target="main" />
+        <TitleBar platform="mac">
+          <SidebarTrigger />
+          <TitleBarTitle>PenguinHarness</TitleBarTitle>
+        </TitleBar>
+        <AppShellBody>
+          <Sidebar collapsible="icon">
+            <SidebarContent />
+          </Sidebar>
+          <SidebarInset id="main" tabIndex={-1}>
+            <AppShellHeader>Sessions</AppShellHeader>
+            {children}
+          </SidebarInset>
+        </AppShellBody>
+      </AppShell>
+    </SidebarProvider>
+  )
+}
+```
+
+## 组合 \{#composition\}
+
+`SidebarProvider` 放在 AppShell 外面，标题栏上的 `SidebarTrigger` 才能控制侧边栏。
+
+```text
+SidebarProvider
+└── AppShell
+    ├── AppShellSkipLink
+    ├── TitleBar
+    └── AppShellBody
+        ├── Sidebar
+        │   └── SidebarResizeHandle
+        ├── SidebarInset（主栏：id、tabIndex={-1}）
+        │   ├── AppShellHeader
+        │   └── page
+        └── Dock
+```
+
+## 示例 \{#examples\}
+
+### 可调宽度的侧边栏 \{#resizable-sidebar\}
+
+在 `Sidebar` 里加一个 [SidebarResizeHandle](/docs/components/sidebar#sidebarresizehandle)，就能拖动调整它的宽度。窗口窄于 768px 时（如顶部的演示），侧边栏会以侧边面板的形式，从 `AppShellHeader` 里的触发按钮打开。
+
+### Dock \{#dock\}
+
+在 `AppShellBody` 的最后放一个 [Dock](/docs/components/dock)，主栏旁边就多出一栏。窗口窄于 38rem 时，它改为盖在主栏上。
+
+<ComponentPreview name="app-shell-dock" type="block" />
+
+### 纸面 \{#sheet\}
+
+设置 `variant="sheet"` 后，标题栏和侧边栏同一种灰色，中间没有分隔线。宽度在 768px 及以上时，主栏是叠在这层灰色上的一张纸面，带 `shadow-sheet` 和柔和的边线。
+
+窗口更窄时，主栏铺满屏幕。Dock 在纸面之内。
+
+<ComponentPreview name="app-shell-sheet" type="block" />
+
+主栏绘制在旁边的侧边栏之上，所以纸面的阴影在靠侧边栏的那条边上也落在侧边栏上，和其他三条边一样。
+
+### 并列面板 \{#panes\}
+
+`variant="panes"` 让侧边栏和页面成为并列的两个表面，都从窗口顶部一直到底部。两者之间有一条线，页面的顶栏下面也有一条线。收起侧边栏后，页面的表面会占满整个窗口，图标那一列也包括在内。
+
+<ComponentPreview name="app-shell-panes" type="block" />
+
+在 `AppShellBody` 的最前面放一个 `AppShellSurface`，在 `Sidebar` 后面再放一个带 `whole` 的。在外壳上用 `--shell-row` 给出顶栏的高度，侧边栏从它下面开始。`--shell-line` 是这些线的颜色，Dock 的边线也用它。
+
+右侧 [Dock](/docs/components/dock) 的顶部就是这一行的末尾时，给它加上 `topRow`。窗口在那里放了自己的按钮等内容时，用 `--dock-end` 给出它们的宽度，Dock 的顶部会在它们之前结束。
+
+窗口用了用户自己的背景图时，给外壳加上 `data-wallpaper`：页面变成透明，图片就是它的表面。
+
+### 不用标题栏 \{#without-a-title-bar\}
+
+桌面窗口可以不放 `TitleBar`，改用页面自己的顶栏：横跨整个窗口的一条细栏，放窗口控件、侧边栏按钮、页面标题和操作，同时负责拖动窗口。给一个容器加 `data-window-drag`，它就能拖动窗口，里面的按钮、链接和输入框仍可点击。
+
+收起侧边栏时，这条栏停在原位，只有主栏的起始边移动。把每个页面包在 [PageBar](/docs/components/page-header#in-a-top-bar) 里，它的 `PageHeader` 就会排在这一行上。
+
+这一行比控件本身还矮时，由它给出控件的尺寸，里面的按钮、输入框和标签都会跟着变。`--bar-control` 是图标按钮的大小，`--bar-field` 是带底色或边框的控件的高度。再加上 `--bar-inset: 0px`，控件就不再保留自己的内边距和最小高度。
+
+```css
+.window-row {
+  --bar-control: calc(var(--spacing) * 5.75);
+  --bar-field: calc(var(--spacing) * 5.375);
+  --bar-inset: 0px;
+}
+```
+
+### 窗口材质 \{#window-material\}
+
+如果桌面窗口背后有自己的材质（如 macOS 的 vibrancy），在窗口报告材质已就绪后，给根元素设置 `data-vibrancy`。页面会一路透明到外壳，外壳在材质上铺一层 `--sidebar-vibrant`，侧边栏自身不再绘制底色。
+
+主栏、Dock 和所有浮层保持不透明。只在主题给 `--sidebar-vibrant` 指定了颜色时设置它。开启“减少透明度”（`prefers-reduced-transparency`）时这些规则不生效。
+
+使用主题包时，可以让用户决定透出多少：根元素上的 `--sidebar-clarity` 从 -1（不透明的侧边栏）经过 0（主题包自己的填充色，也是默认值）到 1。页面已经显示时要改这个值，就改设外壳上的 `--sidebar-held` 和侧边栏上的 `--sidebar-clarity`：改根元素会让整个页面重新计算样式。越接近 1，次要文字的颜色越靠近主要文字，因此在任何桌面上都能看清。
+
+## API 参考 \{#api-reference\}
+
+### AppShell \{#appshell\}
+
+窗口本身，高度等于视口。它从不滚动。接受 `div` 的属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `variant` | `"flat" \| "sheet" \| "panes"` | `"flat"` | `flat` 用分隔线把主栏和侧边栏、标题栏隔开。`sheet` 把主栏作为浮起的纸面叠在底层框架上。`panes` 让它作为单独的表面与侧边栏并列，一直到窗口顶部。 |
+
+使用 `panes` 时，外壳用 `data-sidebar` 标出侧边栏的状态。页面单独显示、没有侧边栏和顶栏时，自己把它设为 `none`。
+
+### AppShellSurface \{#appshellsurface\}
+
+`panes` 外壳的两个表面，画在各栏下面。它们不放内容，宽度达到 768px 时才显示。接受 `div` 的 props。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `whole` | `boolean` | `false` | 侧边栏收起后整个窗口的表面。 |
+
+### AppShellBody \{#appshellbody\}
+
+标题栏下方由各栏组成的一行。接受 `div` 的属性。
+
+### AppShellHeader \{#appshellheader\}
+
+主栏顶部的吸顶栏，放 `SidebarTrigger`、[Breadcrumb](/docs/components/breadcrumb) 和页面工具。加 `md:hidden` 可以只在手机上显示。接受 `header` 的属性。
+
+### AppShellSkipLink \{#appshellskiplink\}
+
+将跳转链接放在 `AppShell` 内的最前面。它在获得键盘焦点前保持隐藏，聚焦后显示在左上角，激活后会越过标题栏和侧边栏，直接跳到主要内容。
+
+为主栏设置与 `target` 一致的 `id` 和 `tabIndex={-1}`，使其能够接收焦点。链接接受标准 `<a>` 属性，传入 `children` 可替换默认的「跳到主要内容」文字。
+
+| 属性 | 类型 | 默认值 |
+| -------- | ----------- | ------------------- |
+| `target` | `string`    | -                   |
+| `children` | `ReactNode` | 「跳到主要内容」 |
+
+```tsx
+<AppShell>
+  <AppShellSkipLink target="main" />
+  …
+  <SidebarInset id="main" tabIndex={-1}>…</SidebarInset>
+</AppShell>
+```

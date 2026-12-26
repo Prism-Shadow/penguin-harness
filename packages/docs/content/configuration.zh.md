@@ -18,7 +18,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 | `PENGUIN_WEB_DB` | 服务器 SQLite 数据库路径 | `<root>/web.db` |
 | `PENGUIN_WEB_DIST` | 前端静态资源目录 | 服务器包自带的 `web-dist`（源码检出中为 `packages/web/dist`） |
 | `PENGUIN_PREVIEW_ORIGIN` | 提供 Workspace HTML 预览的源，例如 `https://preview.example.com` | 未设置：每次请求推导对应的回环地址 |
-| `PENGUIN_GO_ORIGIN` | 服务端发起 Penguin Go Key 授权和余额查询时调用的可信源 | `https://go.penguin.ooo` |
+| `PENGUIN_GO_ORIGIN` | 服务端发起 Penguin Go Key 授权时调用的可信源；分组的 base URL 位于该源时，也在此查询余额 | `https://go.penguin.ooo` |
 | `MODELSCOPE_BRIDGE_URL` | 服务端发起 ModelScope Key 授权时调用的授权中转层地址 | `https://go.penguin.ooo/modelscope` |
 | `PENGUIN_TRUST_PROXY` | 设为 `1` 时信任 `x-forwarded-proto` 与 `x-forwarded-host` 请求头 | 未设置：两者都忽略。桌面应用的服务端会设置它 |
 | `PENGUIN_SEED_ADMIN_PASSWORD` | 预置内置管理员的固定初始密码（自动化测试 / e2e） | 未设置：生成随机密码 |
@@ -43,7 +43,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 Agent 用 `exec_command` 运行的命令继承宿主环境，但有以下改动：
 
 - **移除：** `PORT`、`HOST`、`FORCE_COLOR`、`CLICOLOR_FORCE` 以及所有 `PENGUIN_*` 变量。这些变量配置的是 PenguinHarness 本身，不是命令。如果不移除，`exec_command` 启动的开发服务器会读到 `PORT`，试图绑定本应留给 PenguinHarness 的端口，而不是自己另选。
-- **代理：** 在服务器运行的 Session 中，由[设置](/settings#代理选项)里的 **Agent 环境使用代理** 开关决定代理变量。关闭时移除 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`；开启时注入已配置的代理地址，没有配置地址时透传宿主的变量。
+- **代理：** 在服务器运行的 Session 中，由[设置 › 服务端](/settings#代理)里的 **Agent 的命令走代理** 开关决定代理变量。关闭时移除 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`；开启时注入已配置的代理地址，没有配置地址时透传宿主的变量。
 - **密钥保险柜：** 之后再叠加 Agent 的[密钥保险柜](#vault)，所以在保险柜里设置的 `PORT` 或 `PENGUIN_*` 变量确实能传给命令。
 - **控制变量：** 由服务器驱动的 Session 随后注入 `PENGUIN_API_URL`、`PENGUIN_API_TOKEN`、`PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`（公司模式下还有 `PENGUIN_ORG_ID`），Agent 自己发起的 `penguin` 调用因此能到达运行它的服务器。这些变量会覆盖密钥保险柜里的同名条目。见 [CLI 参考](/cli)。
 - **强制：** `GIT_EDITOR`、`GIT_TERMINAL_PROMPT`、`TERM`、`PAGER` 和 `GIT_PAGER` 始终取固定值，命令不会因为等待编辑器、凭证提示或分页器而卡住。任何来源都无法覆盖它们，密钥保险柜也不例外。 命令继承已设置的 `NO_COLOR`。
@@ -191,6 +191,8 @@ output = 30
 > [!WARNING]
 > 服务运行期间不要手动编辑 `.project_config.toml`。模型无权读写这个文件。
 
+文件不是合法的 TOML 时，其中的内容都不生效：新建 Session、模型列表和 Project 设置都会被拒绝，错误中写明文件和行号。Web App 在页面顶部显示同样的内容。改好那一行，再点 **重试** 即可。如果服务器是在文件损坏期间启动的，它跳过了这个 Project 的插件，需要重启才会加载。
+
 ### 分组连接信息
 
 `[providers.<id>]` 存一个分组的连接信息，以 provider id 为键：内置分组或你创建的分组。新建 Project 的文件为目录给出端点或协议的每个内置分组写好这张表：网关的 base URL 与协议、Penguin Go 的中转 base URL、vLLM 的协议与本地 base URL `http://127.0.0.1:8000/v1`。一方厂商分组与 custom 没有。模型库页面的分组设置与连接分组时都会写入它，不带 `--model-id` 的 `penguin config model add --provider <分组>` 同样写入。自建分组的这张表随该分组最后一个模型一并删除。
@@ -220,7 +222,7 @@ output = 30
 | --- | --- | --- | --- |
 | `agent_id` | 字符串 | — | 新对话预选的 Agent；必须是已存在的 Agent |
 | `workspace` | 字符串 | 临时 Workspace | 预填的 Workspace 目录 |
-| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask` |
+| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask`。创建时未指定模式的新 Session（包括 `penguin run` 与 `penguin chat`）也以它开始 |
 | `thinking_level` | 字符串 | 默认模型自身的默认等级 | 新对话思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）：新建 Agent 写入的等级，也是配置里没有 `model.thinking_level` 的 Agent 的回退值 |
 
 默认模型不在这个块里：它仍然是顶层的 `default_model`。
@@ -301,6 +303,8 @@ enabled = false
 | 规则的 `enabled` 不是布尔值 | 规则启用 |
 | 规则的 `action` 不是 `"deny"` 或 `"ask"` | `deny` |
 | 规则没有 `pattern` | 不生效：没有可匹配的正则表达式，不拦截任何命令 |
+
+键名拼错（例如 `enabeld`）时不起作用，因为它可能是更新的版本才认识的键。标签页和服务器日志会列出它，下次保存会去掉它。`[default_chat]` 里的键也一样，由**默认值**标签页列出。
 
 ### 生效方式
 
@@ -425,7 +429,7 @@ enabled = false
 - `tools.builtin`：每个条目包含 `name` / `description` / `parameters` / `permission`（`r` 或 `rw`）/ `forModel` / `timeoutMs` / `maxOutputLength` / `call_description`。`call_description` 是按工具控制调用参数 `description` 的开关；开启时调用必须带上这个参数；字段缺失则视为保留。
 - `tools.mcpServers`：传输方式为 `stdio`、`http` 或 `sse`，发现的工具以 `mcp__<server>__<tool>` 的形式加入工具集。`config.permission`（`auto` / `r` / `rw`，默认 `auto`）为对应 Server 的所有工具固定审批等级，不再采信它们的 `readOnlyHint`。`config` 中的字符串值可以写指向 Vault 键的 `${KEY}` 引用，在 Server 连接时填入，见 [Vault 引用](/tools#vault-引用)。`plugin` 是写入该条目的那次安装所属的插件：重新安装或卸载这个插件，只动带它名字的条目；不带这个字段的条目归你自己。删掉这个字段，条目就归你所有，此后该插件读作未安装，而且名称被占用期间无法再安装它。见 [MCP Server](/tools#mcp-server)。
 
-七个 `compaction.*` 字段是本文件中唯一即时生效的部分，运行中的对话无需等待。引擎会在每个压缩检查点重新读取这一节（每次请求上报 Token 用量之后，以及手动执行 `/compact` 时），因此保存的修改对已在运行的 Session 同样生效；一次压缩始终使用开始它时读到的这一节，压缩进行中保存的修改从下一次压缩起生效。其余内容都在模型上下文开启时读取，修改要到下一次压缩才生效。在 Web App 里，你还可以在上下文面板中拖动条上的虚线切刀来[修改阈值](/chat#修改压缩阈值)。
+七个 `compaction.*` 字段是本文件中唯一即时生效的部分，运行中的对话无需等待。引擎会在每个压缩检查点重新读取这一节（每次请求上报 Token 用量之后，以及手动执行 `/compact` 时），因此保存的修改对已在运行的 Session 同样生效；一次压缩始终使用开始它时读到的这一节，压缩进行中保存的修改从下一次压缩起生效。其余内容都在模型上下文开启时读取，修改要到下一次压缩才生效。在 Web App 里，你还可以在上下文面板中[修改阈值](/chat#修改压缩阈值)。
 
 工具权限与审批语义见[工具与审批](/tools)。
 
@@ -482,7 +486,7 @@ harness 填入以下占位符：
 供应商拒绝了一个它此前接受过的上下文上的请求（HTTP 400、413、415 或 422），通常说明上下文已经超出模型的真实窗口：模型条目的 `context_window` 大于供应商实际提供的窗口，压缩因此被设在比供应商允许的更晚的位置触发。对话会改由 Trace 交接说明接续（见[请求被拒时的交接](/agent-loop#请求被拒时的交接)），Web App 会标记那一行压缩，并在输入框上方给出提示；CLI 的完成行也会说明同样的情况。请修正下面两个数值之一：
 
 - **更正模型的上下文窗口**，改为供应商实际提供的大小：在模型页面编辑该模型（**详细配置** › **上下文窗口**，见[编辑或删除模型](/models#编辑或删除模型)），或修改[模型条目](#模型条目)的 `context_window`。自建服务器取它配置的上限，例如 vLLM 的 `--max-model-len`。
-- **调低 Agent 的压缩阈值** `compaction.max_context_length`：在 Agent 设置中修改，或拖动上下文面板里的虚线（见[修改压缩阈值](/chat#修改压缩阈值)），对正在进行的对话立即生效。
+- **调低 Agent 的压缩阈值** `compaction.max_context_length`：在 Agent 设置或上下文面板中修改（见[修改压缩阈值](/chat#修改压缩阈值)），对正在进行的对话立即生效。
 
 压缩的摘要停在输出上限时，也会给出同样的建议：窗口下方留给压缩本身的空间不够。
 
@@ -626,7 +630,7 @@ frontmatter 就只有这三个字段。记忆属于哪个作用域由所在目�
 - 删除记忆时连同文件夹一起删除
 - 运行一个不是本 Session 写的脚本之前先读它的内容；密钥放在 vault 里，绝不写进文件
 
-脚本没有专用工具。运行脚本就是一次普通的 `exec_command`，和其他命令一样显示在对话中，也同样受该 Session 的沙盒、审批模式与命令策略约束。写入脚本与写入记忆的任何内容一样需要完全访问：受限的[沙盒](/settings#沙盒)会让 Agent State 保持只读。
+脚本没有专用工具。运行脚本就是一次普通的 `exec_command`，和其他命令一样显示在对话中，也同样受该 Session 的沙箱、审批模式与命令策略约束。写入脚本与写入记忆的任何内容一样需要完全访问：受限的[沙箱](/settings#沙箱)会让 Agent State 保持只读。
 
 脚本与 Agent 为自己写的 Skill 处于同一信任级别。该 Agent 此后的每个 Session 都可能运行它，能访问该 Agent 的每位 Project 成员都能在 **记忆** 标签页、附带它的那条记忆下读到它。旁边没有同名记忆的文件夹不属于任何记忆，标签页把其中的文件单独列在 **不属于任何记忆的文件** 下。
 
@@ -674,6 +678,7 @@ frontmatter 就只有这三个字段。记忆属于哪个作用域由所在目�
 | `enabled` | 布尔 | `false` | 任务是否触发 |
 | `start_at` | 日期时间（ISO 8601） | 必填 | 首次触发时间 |
 | `period` | 字符串 | 省略表示一次性任务 | 执行周期，如 `30m` / `12h` / `7d`；最小 5 分钟 |
+| `days` | 字符串数组 | — | 只在一周中的这几天触发，如 `["mon", "fri"]`；仅适用于 `period = "1d"`。星期几按 `start_at` 所写的时差计算 |
 | `end_at` | 日期时间（ISO 8601） | — | 结束时间；必须晚于 `start_at` |
 | `session_id` | 字符串 | — | 把任务绑定到一个已有 Session；与下面三个字段互斥 |
 | `workspace` | 字符串 | — | 新建 Session 模式使用的 Workspace |

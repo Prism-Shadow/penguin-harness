@@ -26,8 +26,21 @@ import type {
   PluginConfigField,
   PluginConfigTableColumn,
 } from "@prismshadow/penguin-library-plugin/types";
-import { Button, InfoPopover, layer } from "@prismshadow/penguin-ui";
-import { S, toneInk, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
+import {
+  Button,
+  FieldDescription,
+  FieldError,
+  InfoPopover,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { PlusIcon } from "lucide-react";
+import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import type { TableDraft } from "./plugin-config-draft";
 import { Cell, rowHelp, type DrawnRow } from "./plugin-config-field-cell";
 
@@ -44,21 +57,22 @@ const NAME_COLUMN = "name";
  * crushing names.
  */
 const WIDTH = {
-  enum: "w-[6.25rem]",
+  enum: "w-25",
   icon: "w-7",
-  boolean: "w-[3.25rem]",
+  boolean: "w-13",
 } as const;
 /** Name floor (7.75rem) + three choice columns + three icon columns. */
-const TABLE_MIN = "min-w-[31.75rem]";
+const TABLE_MIN = "min-w-127";
 
-const TH = "px-1 py-2 text-left text-xs font-medium text-fg-muted";
+const TH =
+  "h-auto px-1 py-2 text-start text-xs font-medium whitespace-normal text-muted-foreground";
 
 /** A header's title and its "?" — the title is the "?"'s anchor, so they share one element. */
 function HeaderTitle({ title, info }: { title: string; info: string | undefined }) {
   return (
     <span className="inline-flex items-center gap-1 whitespace-nowrap">
       {title}
-      {info !== undefined && <InfoPopover label={title}>{info}</InfoPopover>}
+      {info !== undefined && <InfoPopover subject={title}>{info}</InfoPopover>}
     </span>
   );
 }
@@ -97,11 +111,14 @@ export function ConfigTable({
   errors,
   disabled,
   locale,
+  bare = false,
 }: {
   entry: PluginConfigEntry;
   name: string;
   field: PluginConfigField;
   table: TableDraft;
+  /** The settings row above names the table and says what it means: draw the table alone. */
+  bare?: boolean;
   onChange: (next: TableDraft) => void;
   /** The row the table's single choice (`rowChoice`) holds, as drafted. */
   choice?: unknown;
@@ -272,165 +289,161 @@ export function ConfigTable({
     columnGroup !== undefined ? localized(columnGroup.title, columnGroup.titleZh) : "";
 
   return (
-    <div className="space-y-1.5">
-      <p className="inline-flex items-center gap-1 text-sm font-medium">
-        {label}
-        {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
-      </p>
-      {field.hint !== undefined && (
-        <p className="text-xs text-fg-muted">{localized(field.hint, field.hintZh)}</p>
+    <div className="flex flex-col gap-1.5">
+      {!bare && (
+        <p className="inline-flex items-center gap-1 text-sm font-medium">
+          {label}
+          {info !== undefined && <InfoPopover subject={label}>{info}</InfoPopover>}
+        </p>
       )}
-      <div className="overflow-x-auto rounded-lg border border-line">
-        <table className={`w-full ${TABLE_MIN} table-fixed border-collapse text-sm`}>
-          <colgroup>
-            {slots.map((slot) => (
-              <col key={slotKey(slot)} className={widthOf(slot)} />
-            ))}
-          </colgroup>
-          <thead className="bg-surface-muted">
-            <tr>
-              {slots.map((slot, i) => {
-                if (grouped(slot, i)) {
-                  // The group's header stands once, over its first column, spanning them all:
-                  // its "?" says what each icon in it does.
-                  if (slots.findIndex(grouped) !== i) return null;
-                  return (
-                    <th
-                      key="group"
-                      scope="colgroup"
-                      colSpan={groupSlots.length}
-                      className={`${TH} text-center`}
-                    >
-                      <HeaderTitle title={groupTitle} info={described(columnGroup!)} />
-                    </th>
-                  );
-                }
-                if (slot.kind !== "column") return <th key={slot.kind} aria-hidden />;
+      {!bare && field.hint !== undefined && (
+        <FieldDescription>{localized(field.hint, field.hintZh)}</FieldDescription>
+      )}
+      <Table className={`w-full ${TABLE_MIN} table-fixed border-collapse text-sm`}>
+        <colgroup>
+          {slots.map((slot) => (
+            <col key={slotKey(slot)} className={widthOf(slot)} />
+          ))}
+        </colgroup>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {slots.map((slot, i) => {
+              if (grouped(slot, i)) {
+                // The group's header stands once, over its first column, spanning them all:
+                // its "?" says what each icon in it does.
+                if (slots.findIndex(grouped) !== i) return null;
                 return (
-                  <th
-                    key={slotKey(slot)}
-                    scope="col"
-                    className={`${TH} ${isIcon(slot) ? "text-center" : ""}`}
+                  <TableHead
+                    key="group"
+                    scope="colgroup"
+                    colSpan={groupSlots.length}
+                    className={`${TH} text-center`}
                   >
-                    <HeaderTitle title={slotTitle(slot)} info={slotInfo(slot)} />
-                  </th>
+                    <HeaderTitle title={groupTitle} info={described(columnGroup!)} />
+                  </TableHead>
                 );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const rowLabel = rowName(row);
-              const dy = drag !== null && drag.id === row.id ? drag.dy : null;
-              const dragging = dy !== null;
-              const lineAbove = dropBefore === row.id;
-              const lineBelow = dropAfterLast && row.id === others[others.length - 1];
-              const chosen = choice === row.id;
+              }
+              if (slot.kind !== "column")
+                return <TableHead key={slot.kind} aria-hidden className={TH} />;
               return (
-                <tr
-                  key={row.id}
-                  ref={(el) => {
-                    if (el === null) rowEls.current.delete(row.id);
-                    else rowEls.current.set(row.id, el);
-                  }}
-                  // Lifted while dragged: it follows the pointer by transform, above the rest.
-                  style={
-                    dragging
-                      ? {
-                          transform: `translateY(${dy}px)`,
-                          position: "relative",
-                          zIndex: layer("raised"),
-                        }
-                      : undefined
-                  }
-                  className={`border-t border-line-muted ${dragging ? "bg-surface shadow-lg" : "transition-colors duration-150 hover:bg-surface-muted/60"} ${lineAbove ? "[&>td]:border-t-2 [&>td]:border-t-accent" : ""} ${lineBelow ? "[&>td]:border-b-2 [&>td]:border-b-accent" : ""}`}
+                <TableHead
+                  key={slotKey(slot)}
+                  scope="col"
+                  className={cn(TH, isIcon(slot) && "text-center")}
                 >
-                  {slots.map((slot) => {
-                    if (slot.kind === "move") {
-                      return (
-                        <td key="move" className="px-0.5 py-1.5 text-center align-middle">
-                          <RowGrip
-                            row={rowLabel}
-                            disabled={disabled}
-                            gripRef={(el) => {
-                              if (el === null) grips.current.delete(row.id);
-                              else grips.current.set(row.id, el);
-                            }}
-                            onStep={(by) => {
-                              refocus.current = row.id;
-                              placeAt(row.id, table.order.indexOf(row.id) + by);
-                            }}
-                            onDragStart={(y) => startDrag(row.id, y)}
-                            onDragMove={moveDrag}
-                            onDragEnd={endDrag}
-                          />
-                        </td>
-                      );
-                    }
-                    if (slot.kind === "more") {
-                      // The cell stays on a row with nothing to offer, empty, so the icons line up.
-                      return (
-                        <td key="more" className="px-0.5 py-1.5 text-center align-middle">
-                          <RowMenu
-                            row={rowLabel}
-                            disabled={disabled}
-                            actions={rowActions({
-                              chosen,
-                              canChoose: rowChoice !== undefined,
-                              added: extensible !== undefined && row.declared === undefined,
-                              onChoose: () => onChoice?.(row.id),
-                              onDelete: () => remove(row),
-                            })}
-                          />
-                        </td>
-                      );
-                    }
-                    return (
-                      <Cell
-                        key={slot.column.name}
-                        entry={entry}
-                        name={name}
-                        column={slot.column}
-                        row={row}
-                        rowName={rowLabel}
-                        pinned={pin?.column === slot.column.name ? pin : undefined}
-                        {...(slot.column.name === NAME_COLUMN
-                          ? {
-                              marks: {
-                                ...(chosen && rowChoice !== undefined
-                                  ? {
-                                      marker: S.settings.pluginTableChosenMarker(
-                                        localized(rowChoice.title, rowChoice.titleZh),
-                                      ),
-                                    }
-                                  : {}),
-                                help: helpOf(row),
-                              },
-                            }
-                          : {})}
-                        localized={localized}
-                        disabled={disabled}
-                        onCell={(value) => setCell(row, slot.column.name, value)}
-                      />
-                    );
-                  })}
-                </tr>
+                  <HeaderTitle title={slotTitle(slot)} info={slotInfo(slot)} />
+                </TableHead>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => {
+            const rowLabel = rowName(row);
+            const dy = drag !== null && drag.id === row.id ? drag.dy : null;
+            const lineAbove = dropBefore === row.id;
+            const lineBelow = dropAfterLast && row.id === others[others.length - 1];
+            const chosen = choice === row.id;
+            return (
+              <TableRow
+                key={row.id}
+                ref={(el) => {
+                  if (el === null) rowEls.current.delete(row.id);
+                  else rowEls.current.set(row.id, el);
+                }}
+                dragBy={dy ?? undefined}
+                drop={lineAbove ? "before" : lineBelow ? "after" : undefined}
+              >
+                {slots.map((slot) => {
+                  if (slot.kind === "move") {
+                    return (
+                      <TableCell key="move" className="px-0.5 py-1.5 text-center align-middle">
+                        <RowGrip
+                          row={rowLabel}
+                          disabled={disabled}
+                          gripRef={(el) => {
+                            if (el === null) grips.current.delete(row.id);
+                            else grips.current.set(row.id, el);
+                          }}
+                          onStep={(by) => {
+                            refocus.current = row.id;
+                            placeAt(row.id, table.order.indexOf(row.id) + by);
+                          }}
+                          onDragStart={(y) => startDrag(row.id, y)}
+                          onDragMove={moveDrag}
+                          onDragEnd={endDrag}
+                        />
+                      </TableCell>
+                    );
+                  }
+                  if (slot.kind === "more") {
+                    // The cell stays on a row with nothing to offer, empty, so the icons line up.
+                    return (
+                      <TableCell key="more" className="px-0.5 py-1.5 text-center align-middle">
+                        <RowMenu
+                          row={rowLabel}
+                          disabled={disabled}
+                          actions={rowActions({
+                            chosen,
+                            canChoose: rowChoice !== undefined,
+                            added: extensible !== undefined && row.declared === undefined,
+                            onChoose: () => onChoice?.(row.id),
+                            onDelete: () => remove(row),
+                          })}
+                        />
+                      </TableCell>
+                    );
+                  }
+                  return (
+                    <Cell
+                      key={slot.column.name}
+                      entry={entry}
+                      name={name}
+                      column={slot.column}
+                      row={row}
+                      rowName={rowLabel}
+                      pinned={pin?.column === slot.column.name ? pin : undefined}
+                      {...(slot.column.name === NAME_COLUMN
+                        ? {
+                            marks: {
+                              ...(chosen && rowChoice !== undefined
+                                ? {
+                                    marker: S.settings.pluginTableChosenMarker(
+                                      localized(rowChoice.title, rowChoice.titleZh),
+                                    ),
+                                  }
+                                : {}),
+                              help: helpOf(row),
+                            },
+                          }
+                        : {})}
+                      localized={localized}
+                      disabled={disabled}
+                      onCell={(value) => setCell(row, slot.column.name, value)}
+                    />
+                  );
+                })}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
       {extensible !== undefined && (
-        <Button size="sm" variant="secondary" disabled={disabled} onClick={add}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={add}
+          className="self-start"
+        >
+          <PlusIcon />
           {extensible.add !== undefined
             ? localized(extensible.add, extensible.addZh)
             : S.settings.pluginTableAdd}
         </Button>
       )}
       {errors.map((text, i) => (
-        <p key={i} className={`text-xs ${toneInk.danger}`}>
-          {text}
-        </p>
+        <FieldError key={i}>{text}</FieldError>
       ))}
     </div>
   );

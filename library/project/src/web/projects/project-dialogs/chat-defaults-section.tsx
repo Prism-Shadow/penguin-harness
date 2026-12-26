@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type {
   ApprovalMode,
   ChatDefaultsDto,
@@ -6,16 +6,28 @@ import type {
   ModelsResponse,
 } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertDescription,
   Button,
-  FieldHint,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Field,
+  FieldDescription,
+  FieldGroup,
   FieldLabel,
-  InfoPopover,
-  Select,
-  toastSuccess,
+  FieldSet,
+  Skeleton,
+  Spinner,
   useFormDraft,
   useSaving,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+  toast,
+} from "@prismshadow/penguin-kit";
+import {
+  ChoiceSelect,
+  SettingsSection,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -26,6 +38,7 @@ import {
   useAuth,
   failureNode,
   ModelCatalogSelect,
+  ModelName,
   modelLabel,
   appliedLevel,
   modelDefaultLevel,
@@ -77,6 +90,7 @@ export function ChatDefaultsSection({
     }),
   });
   const { agentId, workspace, approval, thinking, modelRef } = form.draft;
+  const ids = useId();
 
   useEffect(() => {
     let cancelled = false;
@@ -122,6 +136,7 @@ export function ChatDefaultsSection({
   // An approval mode the file misspells shows as what stands in for it, and is shown, not stored:
   // Save is open to write the one meant, "Always ask" included.
   const unreadApproval = saved?.approvalModeUnread;
+  const unknownKeys = saved?.unknownKeys;
   const blockDirty =
     saved !== null &&
     (unreadApproval !== undefined ||
@@ -150,46 +165,48 @@ export function ChatDefaultsSection({
     // Collected per landed write, dispatched in `finally`: when the block PUT lands but the
     // model PUT throws, the block change still happened server-side and live views must
     // still reseed from it.
-    let changed: ChatDefaultsChangedDetail | null = null;
+    let changed = null as ChatDefaultsChangedDetail | null;
     let landed = stored;
     try {
-      if (blockDirty) {
-        const body: ChatDefaultsDto = {
-          ...(agentId ? { agentId } : {}),
-          ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
-          ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
-          ...(shownThinking
-            ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
-            : {}),
-        };
-        const block = await api.putChatDefaults(projectId, body);
-        setSaved(block);
-        landed = chatDefaultsDraft(block, landed.modelRef);
-        // Release the draft-cached Agent / Workspace / approval pins so the next
-        // /chat/new seeds from the just-saved block. The model pin is deliberately NOT
-        // touched here: it is the switch-becomes-default carry-over, released only below
-        // when the default model itself changed.
-        if (user) clearDraftChatDefaults(user.userId, projectId);
-        changed = { projectId, defaults: block };
-      }
-      if (modelDirty && modelRef) {
-        const res = await api.putDefaultModel(projectId, {
-          provider: modelRef.provider,
-          modelId: modelRef.modelId,
-        });
-        setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
-        landed = { ...landed, modelRef: res.defaultModel ?? null };
-        // Same follow-through as the models page: drop the draft-cached model pin so open
-        // drafts pick up the new default.
-        if (user) clearDraftModelRef(user.userId, projectId);
-        changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
-      }
+      await form.save(async () => {
+        if (blockDirty) {
+          const body: ChatDefaultsDto = {
+            ...(agentId ? { agentId } : {}),
+            ...(workspace.trim() ? { workspace: workspace.trim() } : {}),
+            ...(approval ? { approvalMode: approval as ApprovalMode } : {}),
+            ...(shownThinking
+              ? { thinkingLevel: shownThinking as ChatDefaultsDto["thinkingLevel"] }
+              : {}),
+          };
+          const block = await api.putChatDefaults(projectId, body);
+          setSaved(block);
+          landed = chatDefaultsDraft(block, landed.modelRef);
+          // Release the draft-cached Agent / Workspace / approval pins so the next
+          // /chat/new seeds from the just-saved block. The model pin is deliberately NOT
+          // touched here: it is the switch-becomes-default carry-over, released only below
+          // when the default model itself changed.
+          if (user) clearDraftChatDefaults(user.userId, projectId);
+          changed = { projectId, defaults: block };
+        }
+        if (modelDirty && modelRef) {
+          const res = await api.putDefaultModel(projectId, {
+            provider: modelRef.provider,
+            modelId: modelRef.modelId,
+          });
+          setModels((m) => (m ? { ...m, defaultModel: res.defaultModel } : m));
+          landed = { ...landed, modelRef: res.defaultModel ?? null };
+          // Same follow-through as the models page: drop the draft-cached model pin so open
+          // drafts pick up the new default.
+          if (user) clearDraftModelRef(user.userId, projectId);
+          changed = { ...(changed ?? { projectId }), defaultModel: res.defaultModel };
+        }
+        return landed;
+      });
       // Both writes landed (the try didn't throw): what the server stored is the form now, and
       // a toast says so — the dialog stays open, so without one a successful save is silent.
       // `changed` is non-null whenever anything was actually written (the early-return above
       // guards the no-op case). A write that failed leaves the draft as typed.
-      form.adopt(landed);
-      if (changed) toastSuccess(S.common.saved);
+      if (changed) toast.success(S.common.saved);
     } catch (e) {
       toastApiError(e);
     } finally {
@@ -218,119 +235,48 @@ export function ChatDefaultsSection({
   const levelName = (levels: readonly string[], level: string): string =>
     pickerLevelLabel(S.chat.thinkingLevelNames, onOff, levels, level) ?? level;
 
-  return (
-    <div>
-      <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-gray-500">
-        {S.project.chatDefaultsTitle}
-        <InfoPopover label={S.project.chatDefaultsTitle}>{S.project.chatDefaultsHint}</InfoPopover>
-      </p>
-      {loadError ? (
-        <p className="text-xs text-red-600 dark:text-red-400">{loadError}</p>
-      ) : saved === null || models === null ? (
-        <Waiting rows={3} />
-      ) : isOwner ? (
-        <>
-          {/* Compact responsive grid: label + control stacked per cell, two columns from sm
-              up; the workspace picker spans the full row for path width. Workspace and model
-              are the chat draft's own pickers, not plain form controls. */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Select
-              label={S.project.chatDefaultsAgent}
-              size="sm"
-              value={agentId}
-              onChange={(e) => form.patch({ agentId: e.target.value })}
-            >
-              <option value="">{S.project.chatDefaultsNotSet}</option>
-              {agents.filter(isConversationAgent).map((a) => (
-                <option key={a.agentId} value={a.agentId}>
-                  {agentDisplayName(a)}
-                </option>
-              ))}
-            </Select>
-            <Select
-              label={S.chat.approvalMode}
-              size="sm"
-              value={approval}
-              onChange={(e) => form.patch({ approval: e.target.value })}
-              {...(unreadApproval !== undefined
-                ? { hint: S.project.chatDefaultsApprovalUnread(unreadApproval) }
-                : {})}
-            >
-              <option value="">{S.project.chatDefaultsApprovalNotSet}</option>
-              {APPROVAL_MODES.map((m) => (
-                <option key={m} value={m}>
-                  {S.chat.approvalModeNames[m] ?? m}
-                </option>
-              ))}
-            </Select>
-            {/* Plain tier names, not the composer dropdown's annotated variant: a Select
-                shows the picked option's own text on its closed trigger, so
-                annotating the rows here would also put "(xhigh)" on what is, once closed,
-                a trigger. Matches the approval-mode select directly above, whose options
-                are plain localized names too. */}
-            {offersThinkingChoice(thinkingLevels) && (
-              <Select
-                label={S.chat.thinkingLevel}
-                size="sm"
-                value={shownThinking}
-                onChange={(e) => form.patch({ thinking: e.target.value })}
-              >
-                {thinkingLevels.map((l) => (
-                  <option key={l} value={l}>
-                    {levelName(thinkingLevels, l)}
-                  </option>
-                ))}
-              </Select>
-            )}
-            <div>
-              <span className="mb-1 flex items-center gap-1">
-                <FieldLabel block={false}>{S.chat.model}</FieldLabel>
-                <InfoPopover label={S.chat.model}>{S.project.chatDefaultsModelHint}</InfoPopover>
-              </span>
-              {models.models.length > 0 ? (
-                <>
-                  {/* The composer's model picker (provider logo + name, opening the model-picker
-                      dialog); the default row carries the S.models.default marker. */}
-                  <ModelCatalogSelect
-                    models={models.models}
-                    value={modelRef}
-                    defaultModel={models.defaultModel}
-                    onChange={(next) => form.patch({ modelRef: next })}
-                    disabled={busy}
-                    variant="form"
-                  />
-                </>
-              ) : (
-                <p className="text-xs text-gray-400">{S.models.empty}</p>
-              )}
-            </div>
-            <div className="sm:col-span-2">
-              <FieldLabel>{S.chat.workspace}</FieldLabel>
-              {/* The draft page's folder finder: browse server directories, go to a typed
-                  path, or start in a temporary workspace. That one would belong to the
-                  default Agent when one is set, so the finder can show where. */}
-              <WorkspaceSelect
-                projectId={projectId}
-                workspace={workspace}
-                onChange={(next) => form.patch({ workspace: next })}
-                {...(agentId ? { agentId } : {})}
-                variant="form"
-              />
-            </div>
-          </div>
-          <div className="mt-3 flex justify-end">
-            <Button
-              size="sm"
-              disabled={busy || (!blockDirty && !modelDirty)}
-              onClick={() => void save()}
-            >
-              {S.common.save}
-            </Button>
-          </div>
-        </>
-      ) : (
-        // Member view: the effective defaults, read-only (same fields, plain text).
-        <div className="space-y-1 text-sm">
+  const agentOptions = [
+    { value: "", label: S.project.chatDefaultsNotSet },
+    ...agents
+      .filter(isConversationAgent)
+      .map((a) => ({ value: a.agentId, label: agentDisplayName(a) })),
+  ];
+  const approvalOptions = [
+    { value: "", label: S.project.chatDefaultsApprovalNotSet },
+    ...APPROVAL_MODES.map((m) => ({ value: m, label: S.chat.approvalModeNames[m] ?? m })),
+  ];
+  // Plain tier names, not the composer dropdown's annotated variant: a select shows the picked
+  // option's own text on its closed trigger, so annotating the rows here would also put
+  // "(xhigh)" on what is, once closed, a trigger. The levels are the ones the model the form
+  // names tells apart, and there is no "not set": the field shows that model's default.
+  const thinkingOptions = thinkingLevels.map((l) => ({
+    value: l,
+    label: levelName(thinkingLevels, l),
+  }));
+
+  if (loadError) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{loadError}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (saved === null || models === null) {
+    return (
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label={S.common.loading}>
+        <Skeleton className="h-5 w-40" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-2/3" />
+      </div>
+    );
+  }
+
+  if (!isOwner) {
+    // Member view: the effective defaults, read-only.
+    return (
+      <FieldSet>
+        <DescriptionList>
           {(
             [
               [S.project.chatDefaultsAgent, agentText],
@@ -349,21 +295,139 @@ export function ChatDefaultsSection({
               ],
               [
                 S.chat.model,
-                defaultModelInfo ? modelLabel(defaultModelInfo) : S.project.chatDefaultsNotSet,
+                defaultModelInfo ? (
+                  <ModelName
+                    provider={defaultModelInfo.provider}
+                    modelId={defaultModelInfo.modelId}
+                    name={modelLabel(defaultModelInfo)}
+                  />
+                ) : (
+                  S.project.chatDefaultsNotSet
+                ),
               ],
             ] as const
           ).map(([label, value]) => (
-            <div key={label} className="flex items-baseline gap-2">
-              <span className="w-24 shrink-0 text-xs text-gray-500">{label}</span>
-              <span className="min-w-0 flex-1 break-all">{value}</span>
-            </div>
+            <DescriptionListItem key={label}>
+              <DescriptionListTerm>{label}</DescriptionListTerm>
+              <DescriptionListDetails>{value}</DescriptionListDetails>
+            </DescriptionListItem>
           ))}
-          {unreadApproval !== undefined && (
-            <FieldHint>{S.project.chatDefaultsApprovalUnread(unreadApproval)}</FieldHint>
+        </DescriptionList>
+        {unreadApproval !== undefined && (
+          <FieldDescription>
+            {S.project.chatDefaultsApprovalUnread(unreadApproval)}
+          </FieldDescription>
+        )}
+        {unknownKeys !== undefined && (
+          <FieldDescription>{S.project.configUnknownKeys(unknownKeys)}</FieldDescription>
+        )}
+      </FieldSet>
+    );
+  }
+
+  return (
+    <SettingsSection
+      actions={
+        <Button
+          size="sm"
+          disabled={busy || (!blockDirty && !modelDirty)}
+          onClick={() => void save()}
+        >
+          {busy && <Spinner />}
+          {S.common.save}
+        </Button>
+      }
+    >
+      <FieldSet>
+        <FieldGroup>
+          {/* Workspace and model are the chat draft's own pickers, so the defaults are set with
+              the very controls a new chat shows. Agent and Model are a half/half pair like
+              Approval and Thinking, so the column has two right edges, each shared by a pair. */}
+          <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${ids}-agent`}>{S.project.chatDefaultsAgent}</FieldLabel>
+              <ChoiceSelect
+                id={`${ids}-agent`}
+                aria-label={S.project.chatDefaultsAgent}
+                className="w-full"
+                value={agentId}
+                options={agentOptions}
+                onChange={(next) => form.patch({ agentId: next })}
+              />
+            </Field>
+            <Field>
+              <FieldLabel info={S.project.chatDefaultsModelHint}>{S.chat.model}</FieldLabel>
+              {models.models.length > 0 ? (
+                // The composer's model picker (provider logo + name, opening the model-picker
+                // dialog); the default row carries the S.models.default marker.
+                <div className="w-full min-w-0">
+                  <ModelCatalogSelect
+                    models={models.models}
+                    value={modelRef}
+                    defaultModel={models.defaultModel}
+                    onChange={(next) => form.patch({ modelRef: next })}
+                    disabled={busy}
+                    variant="form"
+                  />
+                </div>
+              ) : (
+                <FieldDescription>{S.models.empty}</FieldDescription>
+              )}
+            </Field>
+          </div>
+          <Field>
+            <FieldLabel>{S.chat.workspace}</FieldLabel>
+            {/* The draft page's folder finder: browse server directories, go to a typed path, or
+                start in a temporary workspace. That one would belong to the default Agent when
+                one is set, so the finder can show where. */}
+            <WorkspaceSelect
+              projectId={projectId}
+              workspace={workspace}
+              onChange={(next) => form.patch({ workspace: next })}
+              {...(agentId ? { agentId } : {})}
+              variant="form"
+            />
+          </Field>
+          <div className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${ids}-approval`}>{S.chat.approvalMode}</FieldLabel>
+              <ChoiceSelect
+                id={`${ids}-approval`}
+                aria-label={S.chat.approvalMode}
+                className="w-full"
+                value={approval}
+                options={approvalOptions}
+                onChange={(next) => form.patch({ approval: next })}
+                {...(unreadApproval !== undefined
+                  ? { "aria-describedby": `${ids}-approval-unread` }
+                  : {})}
+              />
+              {unreadApproval !== undefined && (
+                <FieldDescription id={`${ids}-approval-unread`}>
+                  {S.project.chatDefaultsApprovalUnread(unreadApproval)}
+                </FieldDescription>
+              )}
+            </Field>
+            {offersThinkingChoice(thinkingLevels) && (
+              <Field>
+                <FieldLabel htmlFor={`${ids}-thinking`}>{S.chat.thinkingLevel}</FieldLabel>
+                <ChoiceSelect
+                  id={`${ids}-thinking`}
+                  aria-label={S.chat.thinkingLevel}
+                  className="w-full"
+                  value={shownThinking}
+                  options={thinkingOptions}
+                  onChange={(next) => form.patch({ thinking: next })}
+                />
+              </Field>
+            )}
+          </div>
+          {unknownKeys !== undefined && (
+            <FieldDescription>{S.project.configUnknownKeys(unknownKeys)}</FieldDescription>
           )}
-        </div>
-      )}
-    </div>
+        </FieldGroup>
+      </FieldSet>
+    </SettingsSection>
   );
 }
 

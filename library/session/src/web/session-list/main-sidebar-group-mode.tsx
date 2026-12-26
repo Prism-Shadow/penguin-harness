@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useArrived } from "@prismshadow/penguin-ui";
-import { loadPinnedSessions } from "./pinned-sessions";
+import type { DeleteWorkspaceTarget } from "./delete-workspace";
+import { usePinnedSessions } from "./use-pinned-sessions";
 import { loadWorkspaceRegistry, type WorkspaceEntry } from "./workspace-registry";
 
 import {
@@ -21,8 +21,6 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
 
   /** Grouping mode of the Session list (Workspace by default; the choice persists across sessions). */
   const [groupMode, setGroupModeState] = useState<GroupMode>(initialGroupMode);
-  /** The reader has switched the grouping here: the regrouped list surfaces under the theme's reveal (never on load). */
-  const regrouped = useArrived(groupMode);
   /** Collapsed groups (expanded by default), keyed by Agent id or Workspace group key depending on the mode; persisted per Project. */
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() =>
     loadGroupSet(collapseStoreKey),
@@ -31,10 +29,8 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
   const [pinnedGroups, setPinnedGroups] = useState<ReadonlySet<string>>(() =>
     loadGroupSet(pinStoreKey),
   );
-  /** Pinned conversations (bubbled to the top of their group's active list), Session ids; persisted per Project frontend-side (lib/pinned-sessions.ts). */
-  const [pinnedSessions, setPinnedSessions] = useState<ReadonlySet<string>>(() =>
-    loadPinnedSessions(currentProjectId),
-  );
+  /** Pinned conversations (bubbled to the top of their group's active list), Session ids; persisted per Project frontend-side and shared with every surface that pins. */
+  const pinnedSessions = usePinnedSessions(currentProjectId);
   /** Row sort mode ("recent" default / "manual" drag order; the choice persists across sessions like the grouping mode). */
   const [sortMode, setSortModeState] = useState<SessionSortMode>(initialSessionSortMode);
   /** Manual row order (Session ids; only relative order within a co-rendered partition matters); persisted per Project AND grouping mode — the modes cut different partitions. */
@@ -62,30 +58,21 @@ export function useMainSidebarGroupMode(scope: ReturnType<typeof useMainSidebarS
   } | null>(null);
   const [workspaceAliasText, setWorkspaceAliasText] = useState("");
   /**
-   * Workspace group pending its delete confirmation (null = none): label = the group's displayed
-   * name for the confirm copy, key = its workspaceGroupKey, count = the active conversations the
-   * confirm says will be archived.
+   * Workspace group pending its delete confirmation (null = none), with what the confirm says will
+   * be archived (delete-workspace.ts).
    */
-  const [deletingWorkspace, setDeletingWorkspace] = useState<{
-    path: string;
-    machineId: string | null;
-    label: string;
-    key: string;
-    count: number;
-  } | null>(null);
+  const [deletingWorkspace, setDeletingWorkspace] = useState<DeleteWorkspaceTarget | null>(null);
   /** The confirmed delete is archiving the group's conversations on the server. */
   const [deletingWorkspaceBusy, setDeletingWorkspaceBusy] = useState(false);
   return {
     ...scope,
     groupMode,
     setGroupModeState,
-    regrouped,
     collapsedGroups,
     setCollapsedGroups,
     pinnedGroups,
     setPinnedGroups,
     pinnedSessions,
-    setPinnedSessions,
     sortMode,
     setSortModeState,
     sessionOrder,

@@ -1,151 +1,282 @@
-/** A file choice reveals the wallpaper controls; each gesture applies immediately. */
-import { useRef, useState } from "react";
-import { Button, Fold, PrefRow, Select } from "@prismshadow/penguin-ui";
+/**
+ * The Appearance page's wallpaper setting: the app's own pictures, the reader's and none, each a
+ * picture to choose, with the way to bring one's own at the end (the kit's FileUpload, so a file
+ * can also be dropped on the card); and while a picture shows, the three controls that place it.
+ * The reader's own stays in the account while another shows, until they remove it. Each gesture
+ * applies at once; a write the browser refuses keeps what was there and says so under the pictures.
+ */
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  AlignmentPicker,
+  Button,
+  FieldError,
+  FileUpload,
+  FileUploadTrigger,
+  PictureChoice,
+  PictureChoiceAdd,
+  PictureChoiceLabel,
+  PictureChoiceMedia,
+  PictureChoices,
+  Segmented,
+  SegmentedItem,
+  Slider,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   BACKGROUND_MODES,
-  BACKGROUND_POSITIONS,
-  backgroundStyle,
+  BUILTIN_BACKGROUNDS,
+  builtinBackgroundUrl,
   useBackground,
+  type BackgroundPicture,
 } from "@prismshadow/penguin-web/internal";
 import {
   BACKGROUND_FILE_TYPES,
   BACKGROUND_MAX_BYTES,
   backgroundImageFromFile,
 } from "./lib/background-image";
+import { SettingsBlock, SettingsCard, SettingsRow, sentences } from "./settings-kit";
+import { BlendIcon, CrosshairIcon, ExpandIcon } from "kubai-icons-react/line";
+import { BanIcon } from "lucide-react";
 
-export function BackgroundControls() {
-  const { image, settings, setImage, setSettings } = useBackground();
-  const input = useRef<HTMLInputElement>(null);
+/** In the cache before it shows, so the window goes from one picture to the next, not over none. */
+async function loaded(url: string): Promise<void> {
+  const image = new Image();
+  image.src = url;
+  // A picture that will not load is chosen all the same: the page's own colour shows.
+  await image.decode?.().catch(() => undefined);
+}
+
+export function BackgroundControls({
+  setImage,
+  setSettings,
+  undone,
+  children,
+}: Pick<ReturnType<typeof useBackground>, "setImage" | "setSettings"> & {
+  /** Another number each time the page is put back as it was. */
+  undone: number;
+  /** What there is to set while no picture lies behind the window. */
+  children?: ReactNode;
+}) {
+  const { image, own, settings } = useBackground();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Chosen, and still loading. */
+  const [next, setNext] = useState<BackgroundPicture | null>(null);
+  /** Counts what was asked for: a picture that is ready after something newer does not show. */
+  const turn = useRef(0);
+  const undoneNow = useRef(undone);
+  const tiles = useRef<HTMLDivElement>(null);
+  const placed = useRef(settings);
+  placed.current = settings;
+  const ids = { title: useId(), info: useId() };
   const words = S.settings.background;
+  const shown = settings.picture === "own" && own === null ? "none" : settings.picture;
+
+  useLayoutEffect(() => {
+    if (undoneNow.current === undone) return;
+    undoneNow.current = undone;
+    turn.current += 1;
+    setNext(null);
+  }, [undone]);
 
   function commit(write: () => void) {
     try {
       write();
       setError(null);
     } catch {
-      setError(S.settings.background.storageError);
+      setError(words.storageError);
     }
   }
 
-  async function choose(file: File) {
+  async function show(picture: BackgroundPicture) {
+    const mine = ++turn.current;
+    if (picture !== "own" && picture !== "none") {
+      setNext(picture);
+      await loaded(builtinBackgroundUrl(picture, "whole"));
+      if (turn.current !== mine) return;
+    }
+    setNext(null);
+    commit(() => setSettings({ ...placed.current, picture }));
+  }
+
+  async function bring(file: File) {
     if (!BACKGROUND_FILE_TYPES.includes(file.type) || file.size > BACKGROUND_MAX_BYTES) {
-      setError(S.settings.background.fileError);
+      setError(words.fileError);
       return;
     }
     setBusy(true);
     setError(null);
+    const mine = ++turn.current;
+    const before = undoneNow.current;
+    setNext(null);
     try {
-      const next = await backgroundImageFromFile(file);
-      commit(() => setImage(next));
+      const data = await backgroundImageFromFile(file);
+      if (undoneNow.current !== before) return;
+      commit(() => {
+        setImage(data);
+        // Another picture chosen while this one was read shows; this one is kept beside it.
+        if (turn.current === mine && placed.current.picture !== "own")
+          setSettings({ ...placed.current, picture: "own" });
+      });
     } catch {
-      setError(S.settings.background.readError);
+      setError(words.readError);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <>
-      <PrefRow label={words.title} info={words.info}>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <input
-            ref={input}
-            type="file"
-            accept={BACKGROUND_FILE_TYPES.join(",")}
-            className="hidden"
-            aria-label={words.choose}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) void choose(file);
-            }}
-          />
-          <Button size="sm" disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? words.loading : image === null ? words.choose : words.replace}
-          </Button>
-          {image !== null && (
-            <Button size="sm" disabled={busy} onClick={() => commit(() => setImage(null))}>
-              {words.remove}
-            </Button>
-          )}
-        </div>
-      </PrefRow>
-      {error !== null && (
-        <p role="alert" className="pb-3 text-xs text-fg-muted">
-          {error}
-        </p>
-      )}
-      <Fold open={image !== null} className="background-settings-details">
-        <div
-          role="img"
-          aria-label={words.preview}
-          className="relative h-24 overflow-hidden border-b border-line-muted bg-canvas"
-        >
-          <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
-        </div>
-        <PrefRow label={words.transparency}>
-          <div className="flex min-w-0 items-center gap-3">
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={settings.transparency}
-              aria-label={words.transparency}
-              aria-valuetext={`${settings.transparency}%`}
-              disabled={busy}
-              className="w-32 min-w-0 accent-accent"
-              onChange={(event) =>
-                commit(() => setSettings({ ...settings, transparency: Number(event.target.value) }))
-              }
-            />
-            <span className="w-10 shrink-0 text-right text-xs tabular-nums text-fg-muted">
-              {settings.transparency}%
-            </span>
+    // The whole card takes a dropped picture, as the last tile does.
+    <FileUpload
+      value={[]}
+      accept={BACKGROUND_FILE_TYPES.join(",")}
+      disabled={busy}
+      aria-label={words.choose}
+      onValueChange={(files) => {
+        const file = files[0];
+        if (file !== undefined) void bring(file);
+      }}
+      // The kit refuses a wrong type or an oversized file before it is read; same words.
+      onFileReject={() => setError(words.fileError)}
+    >
+      <SettingsCard title={<span id={ids.title}>{words.title}</span>}>
+        <SettingsBlock anchor="background" className="py-4">
+          <div
+            ref={tiles}
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(5.5rem,40%),1fr))] gap-3"
+          >
+            <PictureChoices
+              value={next ?? shown}
+              onValueChange={(picture) => void show(picture)}
+              aria-labelledby={ids.title}
+              aria-describedby={ids.info}
+              className="contents"
+            >
+              <PictureChoice value="none">
+                <PictureChoiceMedia className={TILE}>
+                  <BanIcon className="absolute inset-0 m-auto size-5 text-muted-foreground" />
+                </PictureChoiceMedia>
+                <PictureChoiceLabel>{words.none}</PictureChoiceLabel>
+              </PictureChoice>
+              {BUILTIN_BACKGROUNDS.map((name) => (
+                <PictureChoice key={name} value={name}>
+                  <PictureChoiceMedia className={TILE}>
+                    <img
+                      src={builtinBackgroundUrl(name, "small")}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  </PictureChoiceMedia>
+                  <PictureChoiceLabel>{words.builtin[name]}</PictureChoiceLabel>
+                </PictureChoice>
+              ))}
+              {own !== null && (
+                <PictureChoice value="own">
+                  <PictureChoiceMedia className={TILE}>
+                    <img src={own} alt="" className="size-full object-cover" />
+                  </PictureChoiceMedia>
+                  <PictureChoiceLabel>{words.own}</PictureChoiceLabel>
+                </PictureChoice>
+              )}
+            </PictureChoices>
+            <FileUploadTrigger render={<PictureChoiceAdd busy={busy} />}>
+              <PictureChoiceMedia className={TILE} />
+              {busy ? words.loading : own === null ? words.choose : words.replace}
+            </FileUploadTrigger>
           </div>
-        </PrefRow>
-        <PrefRow label={words.mode}>
-          <span className="w-36 min-w-0">
-            <Select
-              aria-label={words.mode}
+          <FieldError className="pt-3">{error}</FieldError>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 pt-3">
+            <p id={ids.info} className="min-w-0 text-xs text-pretty text-muted-foreground">
+              {sentences(words.info, words.formats)}
+            </p>
+            {own !== null && (
+              <Button
+                size="sm"
+                variant="ghost"
+                // Under the text, its words start where the text does.
+                className="-ms-2.5"
+                disabled={busy}
+                onClick={() => {
+                  commit(() => setImage(null));
+                  // The button goes with the picture; the choice that shows now takes the focus.
+                  requestAnimationFrame(() =>
+                    tiles.current
+                      ?.querySelector<HTMLElement>("[role=radio][data-checked]")
+                      ?.focus(),
+                  );
+                }}
+              >
+                {words.remove}
+              </Button>
+            )}
+          </div>
+        </SettingsBlock>
+        {image === null && children}
+        {image !== null && (
+          <SettingsRow
+            icon={BlendIcon}
+            label={words.transparency}
+            labelId="background-transparency"
+          >
+            <div className="flex w-56 max-w-full min-w-0 items-center gap-3 @max-md:w-full">
+              <Slider
+                className="min-w-0 flex-1"
+                min={0}
+                max={100}
+                step={1}
+                value={[settings.transparency]}
+                aria-label={words.transparency}
+                aria-valuetext={`${settings.transparency}%`}
+                disabled={busy}
+                onValueChange={(value) => {
+                  const at = Array.isArray(value) ? value[0] : value;
+                  if (typeof at === "number") {
+                    commit(() => setSettings({ ...settings, transparency: at }));
+                  }
+                }}
+              />
+              <span className="w-10 shrink-0 text-end text-sm tabular-nums">
+                {settings.transparency}%
+              </span>
+            </div>
+          </SettingsRow>
+        )}
+        {image !== null && (
+          <SettingsRow icon={ExpandIcon} label={words.mode} labelId="background-mode">
+            <Segmented
+              aria-labelledby="background-mode"
               value={settings.mode}
-              disabled={busy}
-              onChange={(event) => {
-                const mode = BACKGROUND_MODES.find((value) => value === event.target.value);
-                if (mode) commit(() => setSettings({ ...settings, mode }));
+              onValueChange={(value) => {
+                const mode = BACKGROUND_MODES.find((known) => known === value);
+                if (mode !== undefined) commit(() => setSettings({ ...settings, mode }));
               }}
             >
               {BACKGROUND_MODES.map((value) => (
-                <option key={value} value={value}>
+                <SegmentedItem key={value} value={value}>
                   {words.modes[value]}
-                </option>
+                </SegmentedItem>
               ))}
-            </Select>
-          </span>
-        </PrefRow>
-        <PrefRow label={words.position}>
-          <span className="w-36 min-w-0">
-            <Select
-              aria-label={words.position}
+            </Segmented>
+          </SettingsRow>
+        )}
+        {image !== null && (
+          <SettingsRow
+            icon={CrosshairIcon}
+            label={words.position}
+            labelId="background-position"
+            status={words.positions[settings.position]}
+          >
+            <AlignmentPicker
+              aria-labelledby="background-position"
               value={settings.position}
-              disabled={busy}
-              onChange={(event) => {
-                const position = BACKGROUND_POSITIONS.find((value) => value === event.target.value);
-                if (position) commit(() => setSettings({ ...settings, position }));
-              }}
-            >
-              {BACKGROUND_POSITIONS.map((value) => (
-                <option key={value} value={value}>
-                  {words.positions[value]}
-                </option>
-              ))}
-            </Select>
-          </span>
-        </PrefRow>
-      </Fold>
-    </>
+              onValueChange={(position) => commit(() => setSettings({ ...settings, position }))}
+              getLabel={(position) => words.positions[position]}
+            />
+          </SettingsRow>
+        )}
+      </SettingsCard>
+    </FileUpload>
   );
 }
+
+const TILE = "aspect-[8/5] h-auto";

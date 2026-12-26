@@ -50,79 +50,86 @@
  * code (`useMachineReach`); the machine's own answers, and every write, are said as before.
  *
  * This file is the container: it lists, fetches, edits, uploads and guards. What the panel looks
- * like is the UI package's — the tree pane (`TreePane` over `FileTree`), the preview pane
- * (`PreviewPane`, with `WorkspaceFileEditor` in it while a file is edited), the draggable split
- * between them (`SplitPane`), the path strip (`Breadcrumbs`), the drop feedback (`DropOverlay`)
- * and the file menu's rows (`WorkspaceFileMenuRows`).
+ * like is drawn on the kit in files/ — the tree pane (`TreePane` over `FileTree`), the preview pane
+ * (`PreviewPane`, with `FileEditor` in it while a file is edited), the resizable split
+ * between them and the path strip (`FilesPanes`, `FilesToolbar`), the drop feedback
+ * (the kit's `FileUploadOverlay`), the file menus' entries (`fileMenu`) and the dialogs (the kit's
+ * `ConfirmDialog`, `FormDialog`).
  */
 import {
+  startTransition,
   useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type DragEvent as ReactDragEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 
 import {
-  Breadcrumbs,
   Button,
-  ConfirmModal,
-  CopiedStatus,
+  ConfirmDialog,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
   CoveredPane,
-  CopyCheckGlyph,
-  DropOverlay,
-  Dropdown,
-  GlyphIcon,
-  HiddenFileInput,
-  ICONS,
-  ICON_SIZE,
+  DocumentFrame,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  FileUploadOverlay,
   Input,
-  FilesPanes,
-  FilesToolbar,
-  PreviewPane,
-  ReaderFindBar,
-  ReaderTools,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
+  Segmented,
+  SegmentedItem,
   Spinner,
   Tooltip,
-  TreePane,
-  WorkspaceFileEditor,
-  WorkspaceFileMenuRows,
-  WorkspaceNewMenuRows,
-  filesActionClass,
-  filesToggleClass,
-  isContextMenuKey,
-  isLongPressPointer,
-  languageForFileName,
-  noAutofill,
-  readCodePlace,
-  restoreCodePlace,
-  toastError,
-  toastInfo,
-  toastSuccess,
-  useCopied,
-  useFilesLayout,
-  useMarkdownReader,
-  useRowContextMenu,
-  type CodePlace,
-  type FileMenuTarget,
-  type PreviewView,
-  type TreeToggle,
-  type WorkspaceFileMenuLabels,
-} from "@prismshadow/penguin-ui";
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  toast,
+  useCopyToClipboard,
+} from "@prismshadow/penguin-kit";
+import {
+  CheckIcon,
+  CopyIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FolderOpenIcon,
+  MoreHorizontalIcon,
+  PaperclipIcon,
+  PenLineIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+  WrapTextIcon,
+} from "lucide-react";
 import type { Components } from "react-markdown";
 
-import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
+import type {
+  WorkspaceFileEntry,
+  WorkspaceSearchHit,
+} from "@prismshadow/penguin-library-workspace/types";
 import {
   ApiError,
+  apiErrorText,
+  isPassingFailure,
+  copyAndSay,
   filesApi,
   filesScopeKey,
   useAuth,
+  ROW_MENU_WIDTH,
+  RowMenuItems,
   S,
   isDesktopShellWindow,
   useReaderFind,
@@ -130,7 +137,6 @@ import {
   currentPlatform,
   keymap,
   joinWorkspacePath,
-  writeClipboard,
   dropRegionAction,
   isFileDrag,
   MB_BYTES,
@@ -167,30 +173,90 @@ import {
   writeTreeVisible,
   writeTreeWidth,
   fetchTextPreview,
+  fileState,
+  onSelection,
   restoreSelection,
-  STAT_ICONS,
-  toneInk,
   setCloseGuard,
   toastApiError,
   failureNode,
   useProjectIfAny,
+  usePageWorkspace,
   startDownload,
+  LiveSize,
+  keepReadingPlace,
+  languageForFileName,
+  readCodePlace,
+  restoreCodePlace,
+  useMarkdownReader,
+  type CodePlace,
+  type KeptPlace,
+  type ReadingPlace,
 } from "@prismshadow/penguin-web/internal";
 import {
+  QUIET_MS,
   MachineCover,
+  currentDockScope,
   tabKey,
   useDockCovered,
   useMachineReach,
 } from "@prismshadow/penguin-library-session/web";
+import { isPanelOpen } from "@prismshadow/penguin-library-session/web/dock/dock-state";
+import { useDockArea } from "@prismshadow/penguin-library-session/web/dock/dock-panel-bodies";
+import { useOptionalDockPanel } from "@prismshadow/penguin-library-session/web/dock/panel-context";
+import { dockBodyWidthFor } from "@prismshadow/penguin-library-session/web/dock/use-panel-width";
 import type {
   FilesScope,
   DragSignal,
   ComposerReference,
   EditorState,
   Listings,
+  TreeRow,
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
+import { FormDialog } from "./files/form-dialog";
+import {
+  fileMenu,
+  newMenu,
+  type FileMenuActs,
+  type FileMenuTarget,
+  type NewMenuActs,
+} from "./files/file-menus";
+import {
+  FilesAction,
+  FilesActionGroup,
+  FilesMenuAction,
+  FilesPanes,
+  FilesPath,
+  FilesToggle,
+  FilesToolbar,
+  useFilesLayout,
+} from "./files/frame";
+import { PreviewPane, type PreviewView } from "./files/preview-pane";
+import {
+  deleteFilesViewSnapshot,
+  readFilesViewSnapshot,
+  writeFilesViewSnapshot,
+} from "./files/files-view-state";
+import {
+  discardPrefetchToken,
+  registerMountedFilesScope,
+  takePrefetchedDir,
+  takePrefetchedTextPreview,
+  unregisterMountedFilesScope,
+} from "./files/files-prefetch";
+import { useDrawnInSteps } from "./files/draw-in-steps";
+import { afterSeenFor } from "./page-waits";
+import {
+  forgetPanel,
+  keepPanel,
+  keepPast,
+  keptPanelKey,
+  readKeptPanel,
+} from "./files/files-kept-panel";
+import { FileEditor } from "./files/source";
+import { ReaderFind, ReaderFindBar, ReaderOutline } from "./files/reader-tools";
+import { TreePane } from "./files/tree-pane";
 
 /**
  * Above this, a Markdown file opens in the source view rather than rendered. Highlighting moved to
@@ -227,10 +293,39 @@ function withStorageShim(html: string): string {
   return STORAGE_SHIM + html;
 }
 
+/** Rows drawn above and below those in view: a listing may have changed by a few meanwhile. */
+const ROWS_AROUND = 4;
+/** Less than a row is high at any text size (px). */
+const ROW_AT_LEAST = 24;
+
+/** Which of `rows` the first draw of a list come back to has; `past`: how many are scrolled past. */
+function rowsInView(past: number, rows: readonly TreeRow[]): { from: number; to: number } {
+  let first = 0;
+  // An open folder with nothing in it says so in a line of its own, which is about a row high.
+  for (let at = 0; first < rows.length && at + 1 <= past; first += 1)
+    at += rows[first]!.expanded && rows[first]!.empty ? 2 : 1;
+  const shown = Math.ceil(window.innerHeight / ROW_AT_LEAST);
+  // A list that got shorter is scrolled to its end at most.
+  const from = Math.min(first, Math.max(0, rows.length - shown));
+  return { from: from - ROWS_AROUND, to: from + shown + ROWS_AROUND };
+}
+
+/** Whether a folder read again says what it said: then nothing is drawn anew. */
+const sameEntries = (
+  was: readonly WorkspaceFileEntry[] | undefined,
+  now: readonly WorkspaceFileEntry[],
+): boolean =>
+  was !== undefined &&
+  was.length === now.length &&
+  was.every(({ name, kind, sizeBytes, mtime }, i) => {
+    const is = now[i]!;
+    return name === is.name && kind === is.kind && sizeBytes === is.sizeBytes && mtime === is.mtime;
+  });
+
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "gone";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -293,7 +388,12 @@ function hitRow(
   target: EventTarget | null,
 ): { kind: "dir" | "file"; path: string; el: HTMLElement } | null {
   if (!(target instanceof Element)) return null;
-  const row = target.closest<HTMLElement>("[data-tree-path]");
+  // The keyboard's menu gesture lands on the focused treeitem, whose row is its own label.
+  const row =
+    target.closest<HTMLElement>("[data-tree-path]") ??
+    (target.getAttribute("role") === "treeitem"
+      ? target.querySelector<HTMLElement>(":scope > [data-tree-path]")
+      : null);
   if (row === null) return null;
   const kind = row.dataset.treeKind;
   const path = row.dataset.treePath;
@@ -301,12 +401,12 @@ function hitRow(
 }
 
 /**
- * The tree's blank space under the rows, or null: a gesture inside the tree that lands on no
- * row. The search box sits above the tree, outside it, and so never counts.
+ * The tree's blank space under the rows, or null: a gesture inside the tree pane's scroller that
+ * lands on no row. The search box sits above the scroller, outside it, and so never counts.
  */
 function hitBlank(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element) || hitRow(target) !== null) return null;
-  return target.closest<HTMLElement>('[role="tree"]');
+  return target.closest<HTMLElement>("[data-tree-scroll]");
 }
 
 /**
@@ -318,9 +418,7 @@ function hitBlank(target: EventTarget | null): HTMLElement | null {
 function FileActionVersionNote({ target }: { target: FileActionTarget | null }) {
   if (target === null || target.kind === "dir" || target.version !== null) return null;
   return (
-    <p
-      className={`text-xs ${target.reading ? "text-gray-500 dark:text-gray-400" : toneInk.danger}`}
-    >
+    <p className={`text-xs ${target.reading ? "text-muted-foreground" : "text-destructive"}`}>
       {target.reading
         ? S.files.actionVersionReading
         : (target.failed ?? S.files.actionVersionFailed)}
@@ -416,15 +514,6 @@ function pickDroppedFiles(data: DataTransfer): { files: File[]; dirs: string[] }
   return files.length + dirs.length > 0 ? { files, dirs } : { files: [...data.files], dirs };
 }
 
-/**
- * The panel's actions: the files browser's square (the UI package's frame), the size of the tree
- * toggle, drawn in the toolbar and over the preview alike so the panel's marks line up.
- */
-const iconActionClass = filesActionClass;
-
-/** The same square, as a toggle. */
-const iconToggleClass = filesToggleClass;
-
 export function WorkspaceBrowser({
   scope,
   openRequest,
@@ -433,7 +522,13 @@ export function WorkspaceBrowser({
   onAddReference,
   protectedPaths,
   workspacePath = null,
+  rootLabel: rootLabelProp,
+  inDock = false,
 }: {
+  /** Hosted by a dock panel, under the dock's own header: the bars are the kit's compact sub-bars. A page (the handbook) keeps the pane-header height. */
+  inDock?: boolean;
+  /** What the path strip calls the top of the tree: the Workspace folder's own name unless a host names it (the handbook "Handbook"). */
+  rootLabel?: string;
   /**
    * The Workspace on screen: a Session's (the chat page), or a directory named by its path (the
    * new-chat draft's chosen folder). Changing it starts the panel over, as a Session switch does.
@@ -444,9 +539,9 @@ export function WorkspaceBrowser({
    *  even if path is the same as last time (clicking the same file again must still re-locate it). */
   openRequest?: { path: string } | null;
   /** Whether the panel is on screen — false for a covered tab and for a hidden dock, both of
-   *  which keep the component mounted (at width 0) with everything it holds. The tree can go
-   *  stale as the Agent writes files while it is away, so a refresh is issued right at the
-   *  moment it transitions from hidden to visible. */
+   *  which keep the component mounted (at width 0) with everything it holds. The tree
+   *  and the open file can go stale as the Agent writes files while it is away, so both are read
+   *  again right at the moment it transitions from hidden to visible. */
   active?: boolean;
   /**
    * Bumped by the parent every time a Task settles on this session: the turn that just ended
@@ -482,7 +577,7 @@ export function WorkspaceBrowser({
   // rendered view and "open in new tab" through the preview origin; false downgrades
   // the new tab to the same-origin sandbox (which the link flags rather than failing
   // silently in the page) and the in-app rendered view to the srcDoc fallback.
-  const { previewIsolated: serverPreviewIsolated, sessionVia } = useAuth();
+  const { previewIsolated: serverPreviewIsolated, sessionVia, user } = useAuth();
   // The Markdown preview's reader: its outline and find buttons sit in the panel's header row,
   // and its find takes the find.open binding while it has the focus.
   const reader = useMarkdownReader(useReaderFind());
@@ -495,6 +590,14 @@ export function WorkspaceBrowser({
   const workspaceRoot = scope.kind === "workspace" ? scope.workspace : workspacePath;
   const privacyRef = useRef<{ privatePaths: readonly string[] }>({ privatePaths: [] });
   privacyRef.current = { privatePaths: workspaceRoot ? [workspaceRoot] : [] };
+  // The top of the tree is called what the folder is called; a bare "." names nothing.
+  const rootLabel =
+    rootLabelProp ??
+    (workspaceRoot
+      ?.replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() ||
+      S.files.root);
   // Keyed by the scope's identity, not the object: the parent builds a fresh one every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
@@ -516,20 +619,107 @@ export function WorkspaceBrowser({
   const reachRef = useRef(reach);
   reachRef.current = reach;
   const project = useProjectIfAny();
+  const pageWorkspace = usePageWorkspace();
+  const viewScopeKey =
+    inDock && pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
+  const initialViewSnapshot = useRef(readFilesViewSnapshot(viewScopeKey, scopeKey));
+  const keptKey =
+    viewScopeKey === null ? null : keptPanelKey(user?.userId ?? "", viewScopeKey, scopeKey);
+  // What this panel had read when it was last on screen: it starts whole, and reads anew behind it.
+  const [restored] = useState(() => readKeptPanel(keptKey));
+  const pendingRestoreViewRef = useRef<{
+    scopeKey: string;
+    selectedPath: string | null;
+    /** Where that file was being read; `path` stays once `selectedPath` has been asked for. */
+    place: { path: string; at: ReadingPlace } | null;
+    treeScrollTop: number;
+  } | null>(
+    initialViewSnapshot.current
+      ? {
+          scopeKey,
+          selectedPath: initialViewSnapshot.current.selectedPath,
+          place:
+            initialViewSnapshot.current.selectedPath !== null &&
+            initialViewSnapshot.current.previewPlace !== null
+              ? {
+                  path: initialViewSnapshot.current.selectedPath,
+                  at: initialViewSnapshot.current.previewPlace,
+                }
+              : null,
+          treeScrollTop: initialViewSnapshot.current.treeScrollTop,
+        }
+      : null,
+  );
+  // Track whether this browser mounted while the Workspace tab was open in the dock, so closing
+  // the tab (×) clears its persisted view state while a session switch preserves it.
+  const wasOpenInDockRef = useRef(inDock && isPanelOpen("workspace"));
+  useEffect(() => {
+    if (inDock && isPanelOpen("workspace")) wasOpenInDockRef.current = true;
+  }, [inDock, scopeKey]);
+  // Track mounted scope so file-chip click prefetch skips already-listed ancestor directories.
+  useEffect(() => {
+    registerMountedFilesScope(scopeKey);
+    return () => unregisterMountedFilesScope(scopeKey);
+  }, [scopeKey]);
+  const lastTreeScrollTopRef = useRef(initialViewSnapshot.current?.treeScrollTop ?? 0);
 
   // ------------------------------------------------------------------------------- tree
-  const [listings, setListings] = useState<Listings>(() => new Map());
+  const [listings, setListings] = useState<Listings>(() => {
+    const open = new Set(["", ...(initialViewSnapshot.current?.expanded ?? [])]);
+    return new Map([...(restored?.listings ?? [])].filter(([dir]) => open.has(dir)));
+  });
   /** Open directories (the root is always open and never listed here). */
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
+    const base = new Set(initialViewSnapshot.current?.expanded ?? []);
+    return openRequest?.path ? expandTo(base, openRequest.path) : base;
+  });
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [rootError, setRootError] = useState<ReactNode>(null);
+  /** Nobody asked for the last read, and it failed: what an earlier one put here still stands. */
+  const [rereadFailed, setRereadFailed] = useState(false);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
-  const [currentDir, setCurrentDir] = useState("");
+  const [currentDir, setCurrentDir] = useState(() =>
+    openRequest?.path
+      ? parentDir(openRequest.path)
+      : (initialViewSnapshot.current?.currentDir ?? ""),
+  );
   /** The file chosen in the tree; the preview follows it once loaded. */
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [scrollTo, setScrollTo] = useState<{ path: string } | null>(null);
-  /** The search box's text. Deliberately not persisted: a search is a thing you are doing, not a setting. */
-  const [query, setQuery] = useState("");
+  const [selectedPath, setSelectedPath] = useState<string | null>(
+    () => openRequest?.path ?? initialViewSnapshot.current?.selectedPath ?? null,
+  );
+  // Let the initial dock-open frame finish painting before committing already-prefetched
+  // tree listings and heavy Markdown/code previews so dock mount and preview render land in
+  // separate < 50 ms frames instead of merging into a single jank frame.
+  const mountPaintedRef = useRef(false);
+  const mountPaintWaitersRef = useRef<(() => void)[]>([]);
+  useEffect(() => {
+    if (mountPaintedRef.current) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const raf = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
+        timer = null;
+        mountPaintedRef.current = true;
+        const waiters = mountPaintWaitersRef.current.splice(0);
+        for (const resolve of waiters) resolve();
+      }, 0);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+  const waitForMountPaint = useCallback((): Promise<void> => {
+    if (mountPaintedRef.current) return Promise.resolve();
+    return new Promise((resolve) => {
+      mountPaintWaitersRef.current.push(resolve);
+    });
+  }, []);
+  const [scrollTo, setScrollTo] = useState<{ path: string; focus?: string } | null>(null);
+  /**
+   * The search box's text. Kept with the panel, for the way back to it, but never stored: a search
+   * is a thing you are doing, not a setting.
+   */
+  const [query, setQuery] = useState(openRequest?.path ? "" : (restored?.query ?? ""));
   /**
    * The server's answer for the query the box currently holds — null while none has arrived for
    * it, which is also how the tree tells "still looking" from "nothing there".
@@ -537,25 +727,37 @@ export function WorkspaceBrowser({
   const [searchResult, setSearchResult] = useState<{
     hits: WorkspaceSearchHit[];
     truncated: boolean;
-  } | null>(null);
+  } | null>(restored?.hits ?? null);
   const [searchError, setSearchError] = useState<ReactNode>(null);
   /** Bumped to send the query in the box again (the machine back from out of reach). */
   const [searchRound, setSearchRound] = useState(0);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
-  /** The directory last opened or closed, so the tree animates exactly that subtree once. */
-  const [toggled, setToggled] = useState<TreeToggle | null>(null);
+  /** The query whose hits stand in the tree. */
+  const hitsFor = useRef(restored?.hits ? restored.query.trim() : null);
   // -------------------------------------------------------------------- preview / editor
-  const [preview, setPreview] = useState<Preview | null>(null);
-  /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via md-body) / source toggle. */
-  const [richView, setRichView] = useState<"rendered" | "source">("rendered");
+  const [preview, setPreview] = useState<Preview | null>(() => {
+    const text = restored?.text ?? null;
+    return text !== null && text.path === selectedPath ? { ...text, nonce: ++previewSeq } : null;
+  });
+  /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via DocumentReader) / source toggle. */
+  const [richView, setRichView] = useState<"rendered" | "source">(
+    () => initialViewSnapshot.current?.richView ?? "rendered",
+  );
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
   const [sourceError, setSourceError] = useState<ReactNode>(null);
   const [htmlDocument, setHtmlDocument] = useState<
     { nonce: number; html: string } | { nonce: number; error: ReactNode } | null
   >(null);
-  const [editor, setEditor] = useState<EditorState | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(() => {
+    if (preview === null || preview.truncated === true) return null;
+    const { path, content, version } = preview;
+    if (content === undefined || version === undefined) return null;
+    const draft = unsavedDrafts.get(draftKey(scopeKey, path));
+    if (draft === undefined || draft === content) return null;
+    return { path, baseline: content, draft, version };
+  });
   const [saving, setSaving] = useState(false);
   /** A save the server refused because the file had changed (non-null shows the conflict dialog). */
   const [conflict, setConflict] = useState<{ name: string } | null>(null);
@@ -592,21 +794,22 @@ export function WorkspaceBrowser({
   // ----------------------------------------------------------------------------- chrome
   const [treeVisible, setTreeVisible] = useState(() => readTreeVisible());
   /** The dragged tree width, or null while the user has never dragged it (the computed default stands). */
-  const [treeWidthPref, setTreeWidthPref] = useState<number | null>(() => readTreeWidth());
+  const [treeWidth] = useState(() => new LiveSize(readTreeWidth()));
   /** Soft wrap, shared by the source view and the editor so Edit reflows nothing (see parseWrapLines). */
   const [wrapLines, setWrapLines] = useState(() => readWrapLines());
   /**
-   * The preview header's copy action. Driven by the hook rather than a plain CopyButton
-   * because the tooltip is a Tooltip panel here, not a `title`, and a trigger may carry only
-   * one of the two — the glyph swap and the live region are the ones CopyButton uses.
+   * The preview's copy action. Driven by the kit's hook rather than a plain CopyButton so it
+   * wears the panel's own action (tooltip and square) — the glyph swap and the live region are
+   * the ones CopyButton uses.
    */
-  const { copied, flash: flashCopy } = useCopied();
+  const { copied, copy: copyText } = useCopyToClipboard();
   const rootRef = useRef<HTMLDivElement | null>(null);
+  /** What of a panel that starts whole is drawn already: the tree's rows in view are. */
+  const { file: fileDrawn, whole: treeWhole } = useDrawnInSteps(rootRef, restored !== null);
   // ----------------------------------------------------------------------- context menus
-  // One hook per surface, not per row: each carries a long-press timer, and the tree draws
-  // hundreds of rows — twice over while a closing subtree animates out. The row a gesture
-  // landed on is resolved from the event instead, and held here for as long as its menu is up.
-  const treeMenu = useRowContextMenu();
+  // One menu per surface, not per row: the tree draws hundreds of rows. The row a gesture landed
+  // on is resolved from the event instead, and held here for as long as its menu is up.
+  const [treeMenuOpen, setTreeMenuOpen] = useState(false);
   /** A row the menu was opened on, or the blank space under the rows ("blank": the root). */
   const [treeMenuTarget, setTreeMenuTarget] = useState<FileMenuTarget | "blank" | null>(null);
   /** The tree header's New menu. */
@@ -617,9 +820,11 @@ export function WorkspaceBrowser({
   );
   const [createName, setCreateName] = useState("");
   const [creating, setCreating] = useState(false);
-  const previewMenu = useRowContextMenu();
+  const [previewMenuOpen, setPreviewMenuOpen] = useState(false);
   /** The selection the preview's menu was opened over; null when there was none inside it. */
   const [menuSelection, setMenuSelection] = useState<PreviewSelection | null>(null);
+  /** What was selected as the last press in the preview began; `undefined` after a key. */
+  const selectedAtPress = useRef<PreviewSelection | null | undefined>(undefined);
   const previewBodyRef = useRef<HTMLDivElement | null>(null);
   /** Where the source view was scrolled when Edit was pressed: the editor opens there. */
   const editorOpening = useRef<CodePlace | undefined>(undefined);
@@ -630,6 +835,10 @@ export function WorkspaceBrowser({
   /** The directory the menu's own picker uploads into (the toolbar's picker always means the current one). */
   const menuUploadDir = useRef("");
   const menuUploadRef = useRef<HTMLInputElement | null>(null);
+  /** The toolbar's picker, which always uploads into the current directory. */
+  const toolbarUploadRef = useRef<HTMLInputElement | null>(null);
+  const renameFieldId = useId();
+  const createFieldId = useId();
 
   // Mirrors for the async flows and stable callbacks below, which must read the latest
   // value without re-creating themselves on every change.
@@ -641,6 +850,8 @@ export function WorkspaceBrowser({
   editorRef.current = editor;
   const currentDirRef = useRef(currentDir);
   currentDirRef.current = currentDir;
+  /** The version a file drawn from its URL had as preview `nonce` was made: nothing reads it here. */
+  const servedVersion = useRef<{ nonce: number; version: string } | null>(null);
   const previewRef = useRef(preview);
   previewRef.current = preview;
   const selectedPathRef = useRef(selectedPath);
@@ -651,9 +862,14 @@ export function WorkspaceBrowser({
   uploadingRef.current = uploading;
   /** Newest request per directory: only it may publish, so a slow older listing cannot overwrite a newer one. */
   const dirSeq = useRef(new Map<string, number>());
+  /** Deduplicates concurrent identical directory loads (e.g. mount effect + openRequest locate on ""). */
+  const inFlightDirsRef = useRef(new Map<string, Promise<boolean>>());
 
-  // Scope changed (another Session, or the draft's folder re-picked): back to a fresh root with
-  // no preview. Reset during render (React's documented "adjust state when a prop changes"
+  const openRequestRef = useRef(openRequest);
+  openRequestRef.current = openRequest;
+  // Scope changed in place (another Session, or the draft's folder re-picked): start fresh at
+  // the root with no preview, matching the base (never restoring an older snapshot on re-pick).
+  // Reset during render (React's documented "adjust state when a prop changes"
   // pattern), not in an effect — an effect-based reset lets one frame commit in which the old
   // scope's preview renders against the new one, flipping the isolated iframe's src to the new
   // session + the old path and firing a doomed request. Bumping previewSeq also invalidates
@@ -661,16 +877,19 @@ export function WorkspaceBrowser({
   // survives in unsavedDrafts and comes back when the file is opened again.
   const [renderedScopeKey, setRenderedScopeKey] = useState(scopeKey);
   if (renderedScopeKey !== scopeKey) {
+    pendingRestoreViewRef.current = null;
+    lastTreeScrollTopRef.current = 0;
     setRenderedScopeKey(scopeKey);
     setListings(new Map());
     setExpanded(new Set());
     setLoadingDirs(new Set());
     setRootError(null);
+    setRereadFailed(false);
     setCurrentDir("");
     setSelectedPath(null);
+    setRichView("rendered");
     setScrollTo(null);
     setQuery("");
-    setToggled(null);
     setPreview(null);
     setSourceError(null);
     setEditor(null);
@@ -686,8 +905,8 @@ export function WorkspaceBrowser({
     setSaving(false);
     // An open menu points at a path in the Session that just left; its actions would run
     // against this one.
-    treeMenu.close();
-    previewMenu.close();
+    setTreeMenuOpen(false);
+    setPreviewMenuOpen(false);
     setTreeMenuTarget(null);
     setMenuSelection(null);
     setNewMenuOpen(false);
@@ -698,11 +917,26 @@ export function WorkspaceBrowser({
   }
 
   // ------------------------------------------------------------------ measured layout
-  // The panel's own width decides the layout (the UI package's frame): a viewport breakpoint
+  // The panel's own width decides the layout (files/frame.tsx): a viewport breakpoint
   // cannot know how much of the window the dock was given. The tree pane's width is the dragged
   // one if it ever was, otherwise the computed default, and either way within the bounds this
-  // panel width allows.
-  const layout = useFilesLayout(rootRef, treeWidthPref);
+  // panel width allows. When hosted in a dock, seed the initial width from the same dock sizing
+  // implementation (`dockBodyWidthFor` over `DockPanelArea`'s live host width + `panelWidth()`)
+  // so Render 1 mounts the final layout mode directly without a flushSync narrow/wide remount.
+  const dockPanel = useOptionalDockPanel();
+  const dockArea = useDockArea();
+  const [initialDockWidth] = useState(() =>
+    inDock && dockPanel !== null
+      ? dockBodyWidthFor({
+          position: dockPanel.position,
+          merged: dockPanel.merged,
+          fullscreen: dockPanel.fullscreen,
+          hostWidth: dockArea?.value ?? null,
+        })
+      : 0,
+  );
+  const layout = useFilesLayout(rootRef, treeWidth, initialDockWidth);
+  const treeToggle = useRef<HTMLButtonElement>(null);
   const narrow = layout.narrow;
 
   // --------------------------------------------------------------------------- loading
@@ -715,71 +949,118 @@ export function WorkspaceBrowser({
    * nothing of its own: the listing on screen stays, and the machine's cover says why.
    */
   const loadDir = useCallback(
-    async (dir: string): Promise<boolean> => {
+    async (
+      dir: string,
+      opts?: {
+        dedupe?: boolean;
+        prefetchToken?: object | null;
+        /**
+         * Nobody asked for it: a listing on screen stands meanwhile, and also when the read fails
+         * on its way. A folder that is gone just closes.
+         */
+        quiet?: boolean;
+      },
+    ): Promise<boolean> => {
       const key = scopeKey;
+      const dedupe = opts?.dedupe === true;
+      const inFlightKey = `${key}\0${dir}`;
+      if (dedupe) {
+        const existing = inFlightDirsRef.current.get(inFlightKey);
+        if (existing) return existing;
+      }
       const seq = (dirSeq.current.get(dir) ?? 0) + 1;
       dirSeq.current.set(dir, seq);
       const current = () => scopeKeyRef.current === key && dirSeq.current.get(dir) === seq;
-      setLoadingDirs((s) => new Set(s).add(dir));
-      try {
-        const res = await files.list(dir);
-        if (!current()) return false;
-        reachRef.current.answered();
-        setListings((m) => new Map(m).set(dir, res.entries));
-        if (dir === "") setRootError(null);
-        return true;
-      } catch (err) {
-        if (!current()) return false;
-        // The machine never got the request: the cover says so, and the folder is listed once
-        // it is back.
-        if (reachRef.current.caught(err)) return false;
-        reachRef.current.answered();
-        const text = err instanceof ApiError ? err.message : S.files.loadFailed;
-        if (dir === "") {
-          setRootError(failureNode(err, { text, ...privacyRef.current }));
-        } else {
-          toastApiError(err, { text, ...privacyRef.current });
-          setListings((m) => {
-            if (!m.has(dir)) return m;
-            const next = new Map(m);
-            next.delete(dir);
-            return next;
+      if (opts?.quiet !== true || !listingsRef.current.has(dir))
+        setLoadingDirs((s) => new Set(s).add(dir));
+      let run!: Promise<boolean>;
+      run = (async (): Promise<boolean> => {
+        try {
+          const prefetched = dedupe ? takePrefetchedDir(key, dir, opts?.prefetchToken) : null;
+          const res = await (prefetched ?? files.list(dir));
+          if (prefetched !== null && !mountPaintedRef.current) await waitForMountPaint();
+          if (!current()) return false;
+          reachRef.current.answered();
+          startTransition(() => {
+            setListings((m) =>
+              sameEntries(m.get(dir), res.entries) ? m : new Map(m).set(dir, res.entries),
+            );
+            if (dir === "") setRootError(null);
           });
-          setExpanded((s) => withExpanded(s, dir, false));
+          return true;
+        } catch (err) {
+          if (!current()) return false;
+          // The machine never got the request: the cover says so, and the folder is listed once
+          // it is back.
+          if (reachRef.current.caught(err)) return false;
+          reachRef.current.answered();
+          if (opts?.quiet === true && listingsRef.current.has(dir) && isPassingFailure(err)) {
+            setRereadFailed(true);
+            return false;
+          }
+          const text = err instanceof ApiError ? apiErrorText(err) : S.files.loadFailed;
+          if (dir === "") {
+            setRootError(failureNode(err, { text, ...privacyRef.current }));
+          } else {
+            const gone = err instanceof ApiError && err.code === "path_not_found";
+            if (opts?.quiet !== true || !gone) toastApiError(err, { text, ...privacyRef.current });
+            setListings((m) => {
+              if (!m.has(dir)) return m;
+              const next = new Map(m);
+              next.delete(dir);
+              return next;
+            });
+            setExpanded((s) => withExpanded(s, dir, false));
+          }
+          return false;
+        } finally {
+          if (inFlightDirsRef.current.get(inFlightKey) === run) {
+            inFlightDirsRef.current.delete(inFlightKey);
+          }
+          if (current()) {
+            setLoadingDirs((s) => {
+              const next = new Set(s);
+              next.delete(dir);
+              return next;
+            });
+          }
         }
-        return false;
-      } finally {
-        if (current()) {
-          setLoadingDirs((s) => {
-            const next = new Set(s);
-            next.delete(dir);
-            return next;
-          });
-        }
-      }
+      })();
+      if (dedupe) inFlightDirsRef.current.set(inFlightKey, run);
+      return run;
     },
-    [scopeKey, files],
+    [scopeKey, files, waitForMountPaint],
   );
 
-  useEffect(() => {
-    void loadDir("");
-  }, [loadDir]);
+  /** The list on screen is being read again, and the answer takes its time. */
+  const [rereading, setRereading] = useState(false);
+  /** Reads the root and the open folders though nobody asked: what stands there stays meanwhile. */
+  const reread = useCallback(
+    (opts?: { dedupe: boolean; prefetchToken: object | null | undefined }) => {
+      const slow = listingsRef.current.has("")
+        ? afterSeenFor(QUIET_MS, () => setRereading(true))
+        : undefined;
+      const over = () => {
+        slow?.();
+        setRereading(false);
+      };
+      setRereadFailed(false);
+      const dirs = new Set(["", ...expandedRef.current]);
+      void Promise.all([...dirs].map((dir) => loadDir(dir, { ...opts, quiet: true }))).then(over);
+      return over;
+    },
+    [loadDir],
+  );
+  useEffect(() => reread({ dedupe: true, prefetchToken: openRequestRef.current }), [reread]);
 
   /** Re-reads everything on screen: the root and every open directory that has a listing. */
   const refreshAll = useCallback(() => {
+    setRereadFailed(false);
     void loadDir("");
     for (const dir of expandedRef.current) {
       if (dir !== "" && listingsRef.current.has(dir)) void loadDir(dir);
     }
   }, [loadDir]);
-
-  // Edge-triggered refresh on the panel's hidden -> visible transition (doesn't count the
-  // initial mount: mounting itself already fetches once).
-  const prevActive = useRef(active);
-  useEffect(() => {
-    if (active && !prevActive.current) refreshAll();
-    prevActive.current = active;
-  }, [active, refreshAll]);
 
   // --------------------------------------------------------------------------- preview
 
@@ -792,8 +1073,19 @@ export function WorkspaceBrowser({
    * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
-    async (filePath: string, opts?: { refresh?: boolean }) => {
+    async (
+      filePath: string,
+      opts?: {
+        refresh?: boolean;
+        preserveRichView?: boolean;
+        prefetchToken?: object | null;
+        /** Kept from an earlier visit, so it may be gone: asked first, where nothing is read here. */
+        kept?: boolean;
+      },
+    ) => {
       const refresh = opts?.refresh === true;
+      const preserveRichView = refresh || opts?.preserveRichView === true;
+      const prefetchToken = opts?.prefetchToken ?? null;
       const key = scopeKey;
       const name = baseName(filePath);
       const kind = previewKindFor(name);
@@ -802,10 +1094,14 @@ export function WorkspaceBrowser({
        *  two rapid calls interleave across the await, and the late loser must not
        *  overwrite the winner's preview. */
       const present = (p: Preview) => {
-        if (nonce === previewSeq && scopeKeyRef.current === key) setPreview(p);
+        if (nonce === previewSeq && scopeKeyRef.current === key) {
+          startTransition(() => setPreview(p));
+        }
       };
-      if (!refresh) {
+      if (!preserveRichView) {
         setRichView("rendered");
+      }
+      if (!refresh) {
         setSourceError(null);
       }
       // Served from the machine by URL, with nothing read here first: out of reach, there is
@@ -816,25 +1112,29 @@ export function WorkspaceBrowser({
         kind === "video" ||
         kind === "audio" ||
         (kind === "html" && previewIsolatedRef.current);
-      if (byUrl && reachRef.current.reading !== null) return;
-      // Video and audio stream into the browser's player from the content URL: nothing is read
-      // here, so a long recording is never pulled into the page to be looked at.
-      if (kind === "image" || kind === "video" || kind === "audio") {
-        present({ path: filePath, name, kind, nonce });
+      if (byUrl && reachRef.current.reading !== null) {
+        discardPrefetchToken(prefetchToken);
         return;
       }
-      // PDF: the server returns it inline as application/pdf, embedded directly in an iframe and rendered by the browser.
-      if (kind === "pdf") {
-        present({ path: filePath, name, kind: "pdf", nonce });
-        return;
-      }
-      // Isolated HTML: the rendered view is an iframe onto the preview origin and needs no
-      // text here, so the iframe mounts with no upfront fetch — a large file isn't
-      // downloaded twice, and a transient fetch failure can't downgrade a page the iframe
-      // would serve fine. The source text is fetched lazily on the first Source toggle
-      // (see the effect below).
-      if (kind === "html" && previewIsolatedRef.current) {
-        present({ path: filePath, name, kind: "html", nonce });
+      // Video and audio stream into the browser's player from the content URL, a PDF and isolated
+      // HTML are frames onto theirs: nothing is read here, so a long recording is never pulled
+      // into the page, and a transient fetch failure can't downgrade a page the frame would serve
+      // fine. The source text of HTML is fetched lazily on the first Source toggle (see the effect
+      // below).
+      if (byUrl) {
+        discardPrefetchToken(prefetchToken);
+        // The browser draws a file that is gone as a broken one, so the server is asked: beside
+        // the file, or before it when it was kept and may be gone for long.
+        if (opts?.kept !== true) present({ path: filePath, name, kind, nonce });
+        const state = await fileState(files.fileUrl(filePath, true));
+        if (state === "gone") {
+          if (!refresh) present({ path: filePath, name, kind: "gone", nonce });
+          return;
+        }
+        if (opts?.kept === true) present({ path: filePath, name, kind, nonce });
+        // A late answer about an earlier file does not take the place of the newer one's.
+        if (state !== null && nonce > (servedVersion.current?.nonce ?? 0))
+          servedVersion.current = { nonce, version: state.version };
         return;
       }
       try {
@@ -842,7 +1142,11 @@ export function WorkspaceBrowser({
         // defense); this fetches the raw content back for text/Markdown previews and for
         // the srcDoc fallback rendered view of non-isolated HTML. A name that says nothing
         // about the type is sniffed: text opens as text, anything else stays a download.
-        const result = await fetchTextPreview(files.fileUrl(filePath), kind === "unknown");
+        const url = files.fileUrl(filePath);
+        const sniff = kind === "unknown";
+        const prefetched = !refresh ? takePrefetchedTextPreview(url, sniff, prefetchToken) : null;
+        const result = await (prefetched ?? fetchTextPreview(url, sniff));
+        if (prefetched !== null && !mountPaintedRef.current) await waitForMountPaint();
         reachRef.current.answered();
         if (result === null) {
           if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
@@ -852,18 +1156,24 @@ export function WorkspaceBrowser({
         // Oversized Markdown defaults to the source view: feeding the whole block to remark is a
         // main-thread cost the highlighting worker does nothing about (see MD_RENDER_LIMIT). The
         // reader can still switch to the rendered view, which makes it their informed choice.
-        if (!refresh && kind === "md" && content.length > MD_RENDER_LIMIT && nonce === previewSeq) {
-          setRichView("source");
+        // Publish both `richView` and `preview` inside the same transition so the previous preview
+        // never flashes in source mode.
+        const forceSource = !preserveRichView && kind === "md" && content.length > MD_RENDER_LIMIT;
+        if (nonce === previewSeq && scopeKeyRef.current === key) {
+          const nextPreview: Preview = {
+            path: filePath,
+            name,
+            kind: kind === "html" ? "html" : kind === "md" ? "md" : "text",
+            content,
+            truncated,
+            version,
+            nonce,
+          };
+          startTransition(() => {
+            if (forceSource) setRichView("source");
+            setPreview(nextPreview);
+          });
         }
-        present({
-          path: filePath,
-          name,
-          kind: kind === "html" ? "html" : kind === "md" ? "md" : "text",
-          content,
-          truncated,
-          version,
-          nonce,
-        });
         // A draft left behind on this file (see unsavedDrafts) reopens the editor on it.
         if (
           !refresh &&
@@ -878,18 +1188,20 @@ export function WorkspaceBrowser({
           else if (stashed !== undefined) {
             editorOpening.current = undefined;
             setEditor({ path: filePath, baseline: content, draft: stashed, version });
-            toastInfo(S.files.unsavedRestored(name));
+            toast.info(S.files.unsavedRestored(name));
           }
         }
       } catch (err) {
         if (reachRef.current.caught(err)) return;
         reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
-        // preview the user is looking at; only a fresh open reports it as unsupported.
-        if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
+        // preview the user is looking at; only a fresh open reports it.
+        if (refresh) return;
+        const gone = err instanceof ApiError && err.code === "path_not_found";
+        present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
       }
     },
-    [scopeKey, files],
+    [scopeKey, files, waitForMountPaint],
   );
 
   // Lazy source fetch for isolated HTML previews: previewPath mounted the iframe without
@@ -987,10 +1299,13 @@ export function WorkspaceBrowser({
    * a clean editor simply closes.
    */
   const navigateGuarded = useCallback(
-    async (nextPath: string | null, action: () => void) => {
+    async (nextPath: string | null, action: () => void, onCancel?: () => void) => {
       const current = editorRef.current;
       if (needsDiscardConfirm(current, nextPath)) {
-        if (!(await promptDiscard())) return;
+        if (!(await promptDiscard())) {
+          onCancel?.();
+          return;
+        }
         discardEditor();
       } else if (current !== null && current.path !== nextPath) {
         setEditor(null);
@@ -1049,9 +1364,9 @@ export function WorkspaceBrowser({
    */
   const reportFileActionError = (err: unknown, path: string, to?: string): void => {
     if (err instanceof ApiError && err.code === "file_changed") {
-      toastError(S.files.changedBeforeAction(baseName(path)));
+      toast.error(S.files.changedBeforeAction(baseName(path)));
     } else if (err instanceof ApiError && err.code === "target_exists" && to !== undefined) {
-      toastError(S.files.targetExists(to));
+      toast.error(S.files.targetExists(to));
     } else {
       toastApiError(err, privacyRef.current);
     }
@@ -1090,7 +1405,7 @@ export function WorkspaceBrowser({
       unsavedDrafts.set(draftKey(scopeKey, next), text);
     }
     refreshAll();
-    void locate(selectedNext ?? to);
+    void locate(selectedNext ?? to, null, to);
   };
 
   const applyRename = async (): Promise<void> => {
@@ -1110,7 +1425,7 @@ export function WorkspaceBrowser({
       });
       setRenameTarget(null);
       followMove(target.path, to);
-      toastSuccess(S.files.renamed(baseName(to)));
+      toast.success(S.files.renamed(baseName(to)));
     } catch (err) {
       reportFileActionError(err, target.path, to);
     } finally {
@@ -1127,7 +1442,7 @@ export function WorkspaceBrowser({
       setRemoveTarget(null);
       if (selectedPath === target.path) setSelectedPath(null);
       refreshAll();
-      toastSuccess(S.files.deleted(baseName(target.path)));
+      toast.success(S.files.deleted(baseName(target.path)));
     } catch (err) {
       reportFileActionError(err, target.path);
     } finally {
@@ -1141,29 +1456,39 @@ export function WorkspaceBrowser({
    * listing predates it — then scrolls the row into view.
    */
   const locate = useCallback(
-    async (path: string) => {
-      setExpanded((s) => expandTo(s, path));
+    async (path: string, prefetchToken?: object | null, focus?: string) => {
+      setExpanded((s) => {
+        const next = expandTo(s, path);
+        return next.size === s.size ? s : next;
+      });
       const dir = parentDir(path);
       await Promise.all(
         ancestorDirs(path).map((d) =>
-          d === dir || !listingsRef.current.has(d) ? loadDir(d) : Promise.resolve(true),
+          d === dir || !listingsRef.current.has(d)
+            ? loadDir(d, { dedupe: true, prefetchToken })
+            : Promise.resolve(true),
         ),
       );
-      if (scopeKeyRef.current === scopeKey) setScrollTo({ path });
+      if (scopeKeyRef.current === scopeKey) setScrollTo({ path, focus });
     },
     [loadDir, scopeKey],
   );
 
   /** Selects a file in the tree and previews it; `locate` additionally loads the way down to it (an external open request). */
   const openFile = useCallback(
-    (path: string, opts?: { locate?: boolean }) => {
-      void navigateGuarded(path, () => {
-        setSelectedPath(path);
-        setCurrentDir(parentDir(path));
-        if (opts?.locate) void locate(path);
-        else setExpanded((s) => expandTo(s, path));
-        void previewPath(path);
-      });
+    (path: string, opts?: { locate?: boolean; prefetchToken?: object | null }) => {
+      const token = opts?.prefetchToken ?? null;
+      void navigateGuarded(
+        path,
+        () => {
+          setSelectedPath(path);
+          setCurrentDir(parentDir(path));
+          if (opts?.locate) void locate(path, token);
+          else setExpanded((s) => expandTo(s, path));
+          void previewPath(path, { prefetchToken: token });
+        },
+        () => discardPrefetchToken(token),
+      );
     },
     [navigateGuarded, locate, previewPath],
   );
@@ -1175,7 +1500,7 @@ export function WorkspaceBrowser({
   //
   // The file being edited is version-checked first. An editor holding nothing of the user's
   // follows the file the way a code editor does: it takes the Agent's text, and the editor
-  // keeps the caret's line and the scroll (WorkspaceFileEditor). One with unsaved changes is
+  // keeps the caret's line and the scroll (FileEditor). One with unsaved changes is
   // never re-read — that would put the Agent's text under the user's hands — but silence until
   // the save would leave the user typing into a file that has already moved, so the editor says
   // so as soon as the turn lands, and the save's precondition turns into the conflict question.
@@ -1236,6 +1561,84 @@ export function WorkspaceBrowser({
     })();
   }, [previewPath]);
 
+  /**
+   * The open file as it is on disk now, for a panel that comes back on screen. Only a file that
+   * changed is drawn again: a video goes on where it was, and the text keeps its place. One that is
+   * gone says so. A file being edited goes by what a finished turn does with it.
+   */
+  const followDisk = useCallback(async () => {
+    const shown = previewRef.current;
+    if (shown === null) return;
+    const { path, name } = shown;
+    // Another file was chosen and is still on its way: it takes this one's place.
+    if (selectedPathRef.current !== path) return;
+    if (editorRef.current?.path === path) return rereadOpen();
+    const key = scopeKeyRef.current;
+    const seq = previewSeq;
+    /** Nothing else was opened, read again or taken into the editor meanwhile. */
+    const still = () =>
+      seq === previewSeq && scopeKeyRef.current === key && editorRef.current?.path !== path;
+    const show = (next: Omit<Preview, "path" | "name" | "nonce">) => {
+      const nonce = ++previewSeq;
+      startTransition(() => setPreview({ path, name, nonce, ...next }));
+      return nonce;
+    };
+    const kind = previewKindFor(name);
+    const byUrl =
+      kind === "image" ||
+      kind === "pdf" ||
+      kind === "video" ||
+      kind === "audio" ||
+      (kind === "html" && previewIsolatedRef.current);
+    if (byUrl && reachRef.current.reading !== null) return;
+    // The version is asked for first: a file that did not change is not read.
+    const state = await fileState(files.fileUrl(path, true));
+    if (state === null || !still()) return;
+    if (state === "gone") {
+      if (shown.kind !== "gone") show({ kind: "gone" });
+      return;
+    }
+    const { version } = state;
+    if (byUrl) {
+      const drawn = servedVersion.current;
+      if (shown.kind !== "gone" && drawn?.nonce !== shown.nonce) {
+        // Not known at which version it was drawn: known from now on.
+        servedVersion.current = { nonce: shown.nonce, version };
+        return;
+      }
+      if (shown.kind !== "gone" && drawn?.version === version) return;
+      // The source of a page, once read, is read again with it.
+      const source =
+        shown.content === undefined
+          ? null
+          : await fetchTextPreview(files.fileUrl(path), false).catch(() => null);
+      if (still()) servedVersion.current = { nonce: show({ kind, ...source }), version };
+      return;
+    }
+    if (version === shown.version) return;
+    // A read that fails keeps what is on screen, as after a finished turn.
+    const text = await fetchTextPreview(files.fileUrl(path), kind === "unknown").catch(
+      () => undefined,
+    );
+    if (text === undefined || !still()) return;
+    if (text !== null) show({ kind: kind === "html" || kind === "md" ? kind : "text", ...text });
+    else if (shown.kind === "gone") show({ kind: "unsupported" });
+  }, [files, rereadOpen]);
+
+  // A panel that starts with the file it had, or whose page was kept off screen, asks after it.
+  useEffect(() => void followDisk(), [followDisk]);
+
+  // Edge-triggered refresh on the panel's hidden -> visible transition (doesn't count the
+  // initial mount: mounting itself already fetches once).
+  const prevActive = useRef(active);
+  useEffect(() => {
+    if (active && !prevActive.current) {
+      reread();
+      void followDisk();
+    }
+    prevActive.current = active;
+  }, [active, reread, followDisk]);
+
   const lastReloadSignal = useRef(reloadSignal);
   useEffect(() => {
     if (reloadSignal === lastReloadSignal.current) return;
@@ -1267,11 +1670,156 @@ export function WorkspaceBrowser({
   // reset just cleared. The parent creates a fresh object per click, so re-clicking the
   // same file still re-triggers.
   const handledOpenRequest = useRef<{ path: string } | null>(null);
+  // Restore persisted Files panel selection when remounting an evicted session.
+  useEffect(() => {
+    const pending = pendingRestoreViewRef.current;
+    if (!pending || pending.scopeKey !== scopeKey || pending.selectedPath === null) return;
+    const savedPath = pending.selectedPath;
+    if (openRequest && openRequest.path !== savedPath) {
+      pending.selectedPath = null;
+      return;
+    }
+    if (openRequest && openRequest.path === savedPath) {
+      handledOpenRequest.current = openRequest;
+    }
+    pending.selectedPath = null;
+    if (previewRef.current?.path !== savedPath) {
+      void previewPath(savedPath, {
+        preserveRichView: true,
+        prefetchToken: openRequest,
+        kept: true,
+      });
+    } else if (openRequest && openRequest.path === savedPath) {
+      discardPrefetchToken(openRequest);
+    }
+  }, [scopeKey, openRequest, previewPath]);
+
   useEffect(() => {
     if (!openRequest || handledOpenRequest.current === openRequest) return;
     handledOpenRequest.current = openRequest;
-    openFile(openRequest.path, { locate: true });
+    openFile(openRequest.path, { locate: true, prefetchToken: openRequest });
   }, [openRequest, openFile]);
+
+  // Persist Files panel view state for lossless session unmount (only when mounted in a dock
+  // inside PageWorkspace).
+  useEffect(() => {
+    if (viewScopeKey === null) return;
+    writeFilesViewSnapshot(viewScopeKey, scopeKey, {
+      expanded: [...expanded],
+      currentDir,
+      selectedPath,
+      richView,
+      treeScrollTop: lastTreeScrollTopRef.current,
+    });
+  }, [viewScopeKey, scopeKey, expanded, currentDir, selectedPath, richView]);
+
+  /**
+   * A rendered Markdown file is about to be drawn, or is and the reader has yet to take it up (the
+   * commit after): the head has its buttons all along.
+   */
+  const readerCame = useRef(restored === null);
+  if (reader.attached) readerCame.current = true;
+  const readerExpected =
+    !readerCame.current && preview?.kind === "md" && richView === "rendered" && editor === null;
+  const outline = readerExpected
+    ? restored?.outline === true
+    : reader.attached && reader.hasOutline && !reader.rail;
+  // What was read stays with them, for as long as the window lives.
+  useEffect(() => {
+    if (keptKey === null) return;
+    const text =
+      (preview?.kind === "text" || preview?.kind === "md") && preview.content !== undefined
+        ? {
+            path: preview.path,
+            name: preview.name,
+            kind: preview.kind,
+            content: preview.content,
+            truncated: preview.truncated === true,
+            version: preview.version,
+          }
+        : null;
+    keepPanel(keptKey, { listings, text, outline, query, hits: searchResult });
+  }, [keptKey, listings, preview, outline, query, searchResult]);
+
+  // Capture the tree's scroll offset passively so even an <Activity> hide before unmount
+  // preserves the last visible one. When unmounting because the user closed the
+  // Workspace tab (×) in this session's dock scope, clear the snapshot so re-adding starts fresh.
+  const scopeSessionId = scope.kind === "session" ? scope.sessionId : null;
+  useEffect(() => {
+    if (viewScopeKey === null) return;
+    const host = rootRef.current;
+    if (!host) return;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (!target.hasAttribute("data-tree-scroll")) return;
+      lastTreeScrollTopRef.current = target.scrollTop;
+      const row = target.querySelector("[data-tree-path]")?.getBoundingClientRect().height;
+      // A list with no rows, as a search has until its answer, stands at its top.
+      keepPast(keptKey, row ? target.scrollTop / row : 0);
+      writeFilesViewSnapshot(viewScopeKey, scopeKey, { treeScrollTop: target.scrollTop });
+    };
+    host.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      host.removeEventListener("scroll", onScroll, true);
+      // In-place scope change (e.g. re-picking a draft's folder): drop the old folder's snapshot
+      // rather than writing back to it so re-picking it later starts fresh, matching the base.
+      if (scopeKeyRef.current !== scopeKey) {
+        deleteFilesViewSnapshot(viewScopeKey, scopeKey);
+        forgetPanel(keptKey);
+        return;
+      }
+      const dockScopeMatches = scopeSessionId === null || currentDockScope() === scopeSessionId;
+      if (wasOpenInDockRef.current && dockScopeMatches && !isPanelOpen("workspace")) {
+        deleteFilesViewSnapshot(viewScopeKey, scopeKey);
+        forgetPanel(keptKey);
+        return;
+      }
+      writeFilesViewSnapshot(viewScopeKey, scopeKey, {
+        treeScrollTop: lastTreeScrollTopRef.current,
+      });
+    };
+  }, [viewScopeKey, scopeKey, scopeSessionId, keptKey]);
+
+  // Restore saved tree scroll position once the root listing arrives, before it is painted.
+  const hasRootListing = listings.has("");
+  useLayoutEffect(() => {
+    const pending = pendingRestoreViewRef.current;
+    if (!pending || pending.scopeKey !== scopeKey || !hasRootListing) return;
+    const top = pending.treeScrollTop;
+    if (top <= 0) return;
+    pending.treeScrollTop = 0;
+    const treeScroller = rootRef.current?.querySelector<HTMLElement>("[data-tree-scroll]");
+    if (treeScroller) treeScroller.scrollTop = top;
+  }, [scopeKey, hasRootListing]);
+
+  // What is being read in the open file stays there: while the panel's width changes, and in a
+  // panel mounted anew (the other dock, a conversation come back to), which takes the file up at
+  // that place before it is first drawn. Checked on each commit and with each scroll box that
+  // arrives, as it is another element with each file, view and editor.
+  const kept = useRef<KeptPlace | null>(null);
+  const keepPlace = (): void => {
+    const box = preview === null ? null : (editorHost.current ?? previewBodyRef.current);
+    if (box === (kept.current?.box ?? null)) return;
+    kept.current?.release();
+    kept.current = null;
+    if (box === null || preview === null) return;
+    const pending = pendingRestoreViewRef.current;
+    const saved = pending !== null && pending.scopeKey === scopeKey ? pending.place : null;
+    if (pending !== null) pending.place = null;
+    kept.current = keepReadingPlace(box, {
+      at: saved?.path === preview.path ? saved.at : null,
+      onRest: (previewPlace) => writeFilesViewSnapshot(viewScopeKey, scopeKey, { previewPlace }),
+    });
+  };
+  useLayoutEffect(keepPlace);
+  useLayoutEffect(
+    () => () => {
+      kept.current?.release();
+      kept.current = null;
+    },
+    [],
+  );
 
   // Unsaved changes: the browser's leave-page prompt (reload, tab close — the only text the
   // browser shows is its own), and the dock's close guard for the tab's ×, the one gesture
@@ -1307,10 +1855,6 @@ export function WorkspaceBrowser({
       setCurrentDir(dir);
       const open = !expandedRef.current.has(dir);
       setExpanded((s) => withExpanded(s, dir, open));
-      // The subtree this toggle moves is the one that animates. The serial makes toggling the
-      // same directory again a new event; the mark stands until the next toggle, since an
-      // opening directory's rows may arrive with the listing rather than in this commit.
-      setToggled((last) => ({ dir, open, serial: (last?.serial ?? 0) + 1 }));
       if (open && !listingsRef.current.has(dir)) void loadDir(dir);
     },
     [loadDir],
@@ -1332,6 +1876,7 @@ export function WorkspaceBrowser({
     const needle = query.trim();
     if (needle === "") {
       searchSeq.current += 1;
+      hitsFor.current = null;
       setSearchResult(null);
       setSearchError(null);
       return;
@@ -1343,11 +1888,18 @@ export function WorkspaceBrowser({
         .then((res) => {
           if (searchSeq.current !== run) return;
           reachRef.current.answered();
+          hitsFor.current = needle;
           setSearchResult({ hits: res.hits, truncated: res.truncated });
           setSearchError(null);
         })
         .catch((e: unknown) => {
           if (searchSeq.current !== run) return;
+          // The same search sent again, as on the way back: its hits stand as the listings do.
+          if (hitsFor.current === needle && isPassingFailure(e)) {
+            if (!reachRef.current.caught(e)) setRereadFailed(true);
+            return;
+          }
+          hitsFor.current = null;
           setSearchResult(null);
           // Out of reach, the search waits with the rest and is sent again once it is back.
           if (reachRef.current.caught(e)) {
@@ -1401,7 +1953,7 @@ export function WorkspaceBrowser({
   /**
    * Opens the editor on the file in the preview, where the preview was: the source view's
    * scroll is read before anything awaits, and the editor opens at it with the caret at the
-   * start of the first line in view (WorkspaceFileEditor), so Edit moves nothing on screen.
+   * start of the first line in view (FileEditor), so Edit moves nothing on screen.
    */
   const startEdit = async (): Promise<void> => {
     const current = previewRef.current;
@@ -1418,7 +1970,7 @@ export function WorkspaceBrowser({
       try {
         const result = await fetchTextPreview(files.fileUrl(current.path), false);
         if (result === null || result.truncated) {
-          toastError(S.files.editTooLarge(TEXT_PREVIEW_LIMIT / 1024));
+          toast.error(S.files.editTooLarge(TEXT_PREVIEW_LIMIT / 1024));
           return;
         }
         ({ content, version } = result);
@@ -1493,7 +2045,7 @@ export function WorkspaceBrowser({
     if (!isDirty(current)) {
       // Nothing to write: ✓ is done all the same, while the shortcut says why nothing happened.
       if (leave) leaveEditor();
-      else toastInfo(S.common.noChangesToSave);
+      else toast.info(S.common.noChangesToSave);
       return;
     }
     leaveOnSave.current = leave;
@@ -1526,7 +2078,7 @@ export function WorkspaceBrowser({
     const sent = current.draft;
     const blob = new Blob([sent]);
     if (blob.size > WORKSPACE_UPLOAD_LIMIT_MB * MB_BYTES) {
-      toastError(S.files.saveTooLarge(WORKSPACE_UPLOAD_LIMIT_MB));
+      toast.error(S.files.saveTooLarge(WORKSPACE_UPLOAD_LIMIT_MB));
       return;
     }
     const key = scopeKey;
@@ -1569,7 +2121,7 @@ export function WorkspaceBrowser({
         }),
       );
       void loadDir(dir);
-      toastSuccess(S.common.saved);
+      toast.success(S.common.saved);
     } catch (err) {
       if (scopeKeyRef.current !== key) return;
       // The write precondition refused it: the file is no longer the one that was opened.
@@ -1610,7 +2162,7 @@ export function WorkspaceBrowser({
         );
         setUploading({ done: i + 1, total: picked.length });
       }
-      toastSuccess(S.files.uploadedCount(uploaded.length));
+      toast.success(S.files.uploadedCount(uploaded.length));
     } catch (err) {
       toastApiError(err, privacyRef.current);
     } finally {
@@ -1634,7 +2186,7 @@ export function WorkspaceBrowser({
     if (uploadingRef.current !== null) return;
     const { accepted, rejected } = splitBySize(picked, WORKSPACE_UPLOAD_LIMIT_MB);
     if (rejected.length > 0) {
-      toastError(
+      toast.error(
         S.files.uploadTooLarge(rejected.map((f) => f.name).join(", "), WORKSPACE_UPLOAD_LIMIT_MB),
       );
     }
@@ -1691,7 +2243,7 @@ export function WorkspaceBrowser({
       await files.create({ path, kind: target.kind });
       if (scopeKeyRef.current !== key) return;
       setCreateTarget(null);
-      toastSuccess(S.files.created(baseName(path)));
+      toast.success(S.files.created(baseName(path)));
       if (target.kind === "dir") {
         setCurrentDir(path);
         setExpanded((s) => withExpanded(s, path, true));
@@ -1707,7 +2259,7 @@ export function WorkspaceBrowser({
       openFile(path, { locate: true });
     } catch (err) {
       if (err instanceof ApiError && err.code === "target_exists") {
-        toastError(S.files.targetExists(path));
+        toast.error(S.files.targetExists(path));
       } else {
         toastApiError(err, privacyRef.current);
       }
@@ -1737,13 +2289,7 @@ export function WorkspaceBrowser({
 
   // ------------------------------------------------------------------------ context menus
 
-  const copyPath = (target: FileMenuTarget): void => {
-    // A menu row cannot carry the copy button's own at-the-control feedback: the row acts and
-    // the panel closes out from under it. A toast is the confirmation that survives that, and
-    // it says the same word (sidebar.tsx's copy-id row does the same) — only once the write
-    // has landed.
-    void writeClipboard(target.path).then((ok) => ok && toastSuccess(S.common.copied));
-  };
+  const copyPath = (target: FileMenuTarget): void => void copyAndSay(target.path);
 
   const addToChat = (target: FileMenuTarget): void => {
     onAddReference?.({
@@ -1760,61 +2306,27 @@ export function WorkspaceBrowser({
 
   /** Dismisses the row menu. Every action closes it first, so nothing runs under a panel still on screen. */
   const closeTreeMenu = (): void => {
-    treeMenu.close();
-    setTreeMenuTarget(null);
+    setTreeMenuOpen(false);
   };
 
   /**
-   * The tree's context menu, hung on the whole pane. A row opens the menu for its entry, and the
-   * blank space under the rows opens the New menu for the Workspace root. A gesture on the
-   * search box resolves no target, so nothing is suppressed and the browser's own menu stands,
-   * which is what the search box needs to be pasteable into.
+   * The tree's context menu (the kit's, on the scroller that holds the rows): a right-click, a
+   * press-and-hold, or Shift+F10 / the ContextMenu key on the focused row. A row opens the menu
+   * for its entry, and the blank space under the rows opens the New menu for the Workspace root.
+   * The target is read off the gesture that opens it; the search box sits outside the scroller,
+   * so the browser's own menu stands there, which is what it needs to be pasteable into.
    */
-  const treeMenuProps = {
-    onContextMenu: (e: ReactMouseEvent) => {
-      const row = hitRow(e.target);
-      const blank = row === null ? hitBlank(e.target) : null;
-      if (row === null && blank === null) return;
-      // Before the hook reads it: the anchor for a keyboard-synthesized contextmenu is the
-      // row's own box, and the hook measures whatever `rowRef` currently points at.
-      treeMenu.rowRef(row?.el ?? blank);
-      setTreeMenuTarget(row === null ? "blank" : { path: row.path, kind: row.kind });
-      treeMenu.rowProps.onContextMenu(e);
-    },
-    onKeyDown: (e: ReactKeyboardEvent) => {
-      if (!isContextMenuKey(e)) return;
-      // The roving tab stop is what has focus, so the event's own target is the row the
-      // keyboard means — no separate lookup of "the focused row" is needed.
-      const row = hitRow(e.target);
-      if (row === null) return;
-      e.preventDefault();
-      treeMenu.rowRef(row.el);
-      setTreeMenuTarget({ path: row.path, kind: row.kind });
-      const r = row.el.getBoundingClientRect();
-      treeMenu.openAt({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
-    },
-    onPointerDown: (e: ReactPointerEvent) => {
-      // Only a press-and-hold opens from here; a mouse arrives through onContextMenu instead,
-      // and running this for every click would re-render the panel on each one.
-      if (!isLongPressPointer(e.pointerType)) return;
-      const row = hitRow(e.target);
-      const blank = row === null ? hitBlank(e.target) : null;
-      if (row === null && blank === null) return;
-      treeMenu.rowRef(row?.el ?? blank);
-      setTreeMenuTarget(row === null ? "blank" : { path: row.path, kind: row.kind });
-      treeMenu.rowProps.onPointerDown(e);
-    },
-    onPointerMove: treeMenu.rowProps.onPointerMove,
-    onPointerUp: treeMenu.rowProps.onPointerUp,
-    onPointerCancel: treeMenu.rowProps.onPointerCancel,
-    // A touch screen replays the held press as a click once the finger lifts, and a tree row's
-    // click opens the file or the folder. Swallowed in the capture phase so the row never hears
-    // it — the rows themselves know nothing about this menu.
-    onClickCapture: (e: ReactMouseEvent) => {
-      if (!treeMenu.consumeLongPressClick()) return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
+  const onTreeMenuOpenChange = (open: boolean, details: { event?: Event }): void => {
+    if (!open) {
+      setTreeMenuOpen(false);
+      return;
+    }
+    const target = details.event?.target ?? null;
+    const row = hitRow(target);
+    const blank = row === null ? hitBlank(target) : null;
+    if (row === null && blank === null) return;
+    setTreeMenuTarget(row === null ? "blank" : { path: row.path, kind: row.kind });
+    setTreeMenuOpen(true);
   };
 
   /**
@@ -1830,43 +2342,43 @@ export function WorkspaceBrowser({
   };
 
   /**
-   * The preview's context menu. Its target is always the file on screen, so the only thing to
-   * resolve is whether a selection sits inside the preview — read at the gesture, by every
-   * gesture that opens the menu, rather than when a row is clicked: focusing the menu can
-   * collapse the live selection under it, and a selection read at the previous gesture may
-   * since have been collapsed or belong to a file that is no longer open.
-   */
-  /**
    * Reads the selection the gesture landed on, and puts it back.
    *
    * Both halves are needed. Read, because focusing the menu can collapse the live selection,
    * so what the menu acts on has to be captured before the panel opens. Put back, because
    * that collapse is also visible: a right-click inside selected text would clear the
    * highlight the user made, on a gesture that was only asking what could be done with it.
+   *
+   * A Mac selects the word under a right-click before it asks for the menu. Nobody chose that word:
+   * what counts is what was selected as the press began, and only under a press that is on it.
    */
-  const captureMenuSelection = (): void => {
+  const captureMenuSelection = (event: Event | undefined): void => {
+    const pressed = selectedAtPress.current;
+    const kept = pressed === undefined ? selectedInPreview() : pressed;
+    const meant =
+      pressed === undefined ||
+      kept === null ||
+      !(event instanceof MouseEvent) ||
+      onSelection(kept.range, event.clientX, event.clientY);
+    setMenuSelection(meant ? kept : null);
+    if (kept !== null) restoreSelection(kept.range);
+    else if (pressed !== undefined) window.getSelection()?.removeAllRanges();
+  };
+  const selectedInPreview = (): PreviewSelection | null => {
     const host = previewBodyRef.current;
-    const selection = readSelection(host, sourceLines(host));
-    setMenuSelection(selection);
-    if (selection !== null) restoreSelection(selection.range);
+    return window.getSelection()?.isCollapsed === false
+      ? readSelection(host, sourceLines(host))
+      : null;
   };
 
-  const openPreviewMenu = (e: ReactMouseEvent): void => {
-    captureMenuSelection();
-    previewMenu.rowProps.onContextMenu(e);
-  };
-
-  /** The keyboard's chord opens the same menu, so it re-reads the selection the same way. */
-  const previewMenuKeyDown = (e: ReactKeyboardEvent): void => {
-    if (isContextMenuKey(e)) captureMenuSelection();
-    previewMenu.rowProps.onKeyDown(e);
-  };
-
-  /** Same as the row menu's: the preview's own links must not fire on the click a hold replays. */
-  const previewMenuClickCapture = (e: ReactMouseEvent): void => {
-    if (!previewMenu.consumeLongPressClick()) return;
-    e.preventDefault();
-    e.stopPropagation();
+  /**
+   * The preview's context menu. Its target is always the file on screen, so the only thing to
+   * resolve is whether a selection sits inside the preview: as the press that opens the menu
+   * began, or, for the keyboard, now.
+   */
+  const onPreviewMenuOpenChange = (open: boolean, details: { event?: Event }): void => {
+    if (open) captureMenuSelection(details.event);
+    setPreviewMenuOpen(open);
   };
 
   const addSelectionToChat = (p: Preview, selection: PreviewSelection): void => {
@@ -1933,7 +2445,7 @@ export function WorkspaceBrowser({
     const { accept, targetDir } = applyDrag("drop", e, true);
     if (!accept) return;
     const dropped = pickDroppedFiles(e.dataTransfer);
-    if (dropped.dirs.length > 0) toastError(S.files.folderDropSkipped(dropped.dirs.join(", ")));
+    if (dropped.dirs.length > 0) toast.error(S.files.folderDropSkipped(dropped.dirs.join(", ")));
     if (dropped.files.length > 0) void stageUpload(dropped.files, targetDir);
   };
 
@@ -1944,6 +2456,8 @@ export function WorkspaceBrowser({
     () => (filter === "" ? flattenTree(listings, expanded) : searchRows(searchResult?.hits ?? [])),
     [listings, expanded, filter, searchResult],
   );
+  /** The rows the panel came with: another listing has others at the place that was kept. */
+  const [firstRows] = useState(rows);
   const rootListing = listings.get("");
   /**
    * What the path strip names: the open file, or the current directory when none is open.
@@ -1953,10 +2467,8 @@ export function WorkspaceBrowser({
    * collapse into a single "…" ahead of it.
    */
   const crumbTarget = selectedPath ?? currentDir;
-  const crumbSegments =
-    crumbTarget === "" ? [S.files.root] : [S.files.root, ...crumbTarget.split("/")];
-  const crumbPath = crumbTarget === "" ? S.files.root : `${S.files.root}/${crumbTarget}`;
-  const crumbs = crumbSegments.map((label) => ({ label }));
+  const crumbSegments = crumbTarget === "" ? [rootLabel] : [rootLabel, ...crumbTarget.split("/")];
+  const crumbPath = crumbTarget === "" ? rootLabel : `${rootLabel}/${crumbTarget}`;
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
   const canEdit = preview !== null && editor === null && canEditPreview(preview);
@@ -1968,6 +2480,12 @@ export function WorkspaceBrowser({
   /** The file's text is on screen to read or to edit. Both present it the same way, so both take the Wrap toggle. */
   const textShown =
     sourceShown || (preview !== null && editor !== null && editor.path === preview.path);
+  const copyableText =
+    preview !== null && editor !== null && editor.path === preview.path
+      ? editor.draft
+      : sourceShown && preview !== null
+        ? preview.content
+        : undefined;
   /** The upload picker's one name — its accessible name and its tooltip both — carrying the running count while an upload is in flight. */
   const uploadLabel =
     uploading !== null ? S.files.uploading(uploading.done, uploading.total) : S.files.upload;
@@ -1975,207 +2493,147 @@ export function WorkspaceBrowser({
   const openInNewTabLabel = previewIsolated
     ? S.files.openInNewTab
     : `${S.files.openInNewTab}: ${S.files.previewNotIsolatedHint}`;
-  const dirLabel = (dir: string): string => (dir === "" ? S.files.root : dir);
-  const fileMenuLabels: WorkspaceFileMenuLabels = {
-    copyPath: S.files.copyPath,
-    addToChat: S.files.addToChat,
-    addSelectionToChat: S.files.addSelectionToChat,
-    uploadHere: S.files.uploadHere,
-    download: S.files.download,
-    rename: S.files.renameTitle,
-    delete: S.common.delete,
-    newTextFile: S.files.newTextFile,
-    newFolder: S.files.newFolder,
+  const dirLabel = (dir: string): string => (dir === "" ? rootLabel : dir);
+  /** What the tree's buttons put into the current directory: the one the path names. */
+  const newHere = (onRefresh?: () => void) =>
+    newMenu(
+      {
+        onNewFile: () => beginCreate("file", currentDirRef.current),
+        onNewFolder: () => beginCreate("dir", currentDirRef.current),
+        onUpload: () => toolbarUploadRef.current?.click(),
+        uploading: uploading !== null ? `${uploading.done}/${uploading.total}` : undefined,
+        onRefresh,
+      },
+      S.files.upload,
+    );
+  /** What goes into `dir` from a right-click on it, or on the blank space under the tree (""). */
+  const newInto = (dir: string): NewMenuActs => ({
+    onNewFile: () => beginCreate("file", dir),
+    onNewFolder: () => beginCreate("dir", dir),
+    onUpload: () => {
+      closeTreeMenu();
+      uploadInto(dir);
+    },
+    uploading: uploading !== null ? `${uploading.done}/${uploading.total}` : undefined,
+    ...(dir === "" ? { onRefresh: refreshAll } : {}),
+  });
+  /** What can be done with an entry, from its row or from the preview of the file on screen. */
+  const entryMenu = (
+    target: FileMenuTarget,
+    more: Pick<FileMenuActs, "onCopySelection" | "onAddSelection"> = {},
+  ) => {
+    const fixed = protectedPaths?.has(target.path) === true;
+    return fileMenu(target, {
+      onOpen: target.path === selectedPath ? undefined : openFile,
+      onReveal: isShellWindow ? (path) => void revealInFolder(path) : undefined,
+      onCopyPath: copyPath,
+      onDownload: downloadFile,
+      onAddToChat: onAddReference === undefined ? undefined : addToChat,
+      into: newInto,
+      onRename: fixed ? undefined : (t) => beginFileAction(t.path, "rename", t.kind),
+      onDelete: fixed ? undefined : (t) => beginFileAction(t.path, "delete"),
+      ...more,
+    });
   };
 
   // The tree pane: its body says, in order, that the root listing failed, that it is on its way,
   // that a search failed, and that a search's answer has not arrived yet — an empty list there
   // would read as "nothing matches", the one answer that must not be guessed.
   const tree = (
-    <TreePane
-      {...treeMenuProps}
-      path={treeAlone ? <Breadcrumbs items={crumbs} title={crumbPath} /> : undefined}
-      search={{
-        value: query,
-        onChange: setQuery,
-        placeholder: S.files.searchPlaceholder,
-        clearLabel: S.files.searchClear,
-      }}
-      actions={
-        <>
-          {/* New: a text file or a folder, in the current directory — the one the breadcrumbs
-              name and uploads land in. */}
-          <Dropdown
-            open={newMenuOpen}
-            setOpen={setNewMenuOpen}
-            portal={{ direction: "down", align: "right" }}
-            className="shrink-0"
-            menuClass="w-max min-w-36"
-            button={
-              <button
-                type="button"
-                aria-label={S.files.newMenu}
-                data-tooltip={S.files.newMenu}
-                aria-haspopup="menu"
-                aria-expanded={newMenuOpen}
-                onClick={() => setNewMenuOpen(!newMenuOpen)}
-                className={iconActionClass}
+    <ContextMenu open={treeMenuOpen} onOpenChange={onTreeMenuOpenChange}>
+      <TreePane
+        compact={inDock}
+        path={treeAlone ? <FilesPath crumbs={crumbSegments} title={crumbPath} /> : undefined}
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: S.files.searchShort,
+          label: S.files.searchPlaceholder,
+        }}
+        actions={
+          <>
+            <FilesAction label={S.files.refresh} onClick={refreshAll}>
+              <RefreshCwIcon />
+            </FilesAction>
+            {/* One menu for what adds to the current directory — the one the path names and
+                uploads land in: a text file, a folder, or files from this device. While an
+                upload runs its count is the menu's name and the trigger turns to a spinner. */}
+            <DropdownMenu open={newMenuOpen} onOpenChange={setNewMenuOpen}>
+              <FilesMenuAction
+                label={uploading !== null ? uploadLabel : S.files.newMenu}
+                trigger={DropdownMenuTrigger}
               >
-                <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
-              </button>
-            }
-          >
-            <WorkspaceNewMenuRows
-              labels={fileMenuLabels}
-              onNewFile={() => {
-                setNewMenuOpen(false);
-                beginCreate("file", currentDirRef.current);
-              }}
-              onNewFolder={() => {
-                setNewMenuOpen(false);
-                beginCreate("dir", currentDirRef.current);
-              }}
-            />
-          </Dropdown>
-          <Tooltip label={S.files.refresh} placement="bottom" className="shrink-0">
-            <button
-              type="button"
-              aria-label={S.files.refresh}
-              onClick={refreshAll}
-              className={iconActionClass}
+                {uploading !== null ? <Spinner /> : <PlusIcon />}
+              </FilesMenuAction>
+              <DropdownMenuContent align="end" className={ROW_MENU_WIDTH}>
+                <RowMenuItems kind="dropdown" items={newHere()} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+        compactActions={
+          // The same three in one menu, for a tree column too narrow for the box beside them.
+          <DropdownMenu>
+            <FilesMenuAction
+              label={uploading !== null ? uploadLabel : S.files.treeActions}
+              trigger={DropdownMenuTrigger}
             >
-              <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.iconButton} />
-            </button>
-          </Tooltip>
-          {/* The picker's own input carries the name: a label with no text names nothing, and
-              the glyph inside it is aria-hidden. While an upload runs the count is all the
-              tooltip has left to say it with, so it goes there and the glyph becomes a
-              spinner. */}
-          <Tooltip label={uploadLabel} placement="bottom" className="shrink-0">
-            <label
-              className={`${iconActionClass} focus-within:ring-2 focus-within:ring-gray-400/30`}
-            >
-              <HiddenFileInput
-                multiple
-                onChange={onPick}
-                disabled={uploading !== null}
-                aria-label={uploadLabel}
-              />
-              {uploading !== null ? (
-                <Spinner size="sm" label={uploadLabel} />
-              ) : (
-                <GlyphIcon d={ICONS.upload} size={ICON_SIZE.iconButton} />
-              )}
-            </label>
-          </Tooltip>
-        </>
-      }
-      error={rootError ?? (rootListing === undefined ? null : searchError)}
-      loading={rootError === null && rootListing === undefined}
-      pending={filter !== "" && searchResult === null ? S.files.searching : null}
-      note={
-        searchResult?.truncated === true ? S.files.searchTruncated(searchResult.hits.length) : null
-      }
-      // The row menu, or the New menu for the blank space under the rows. The anchor is the point
-      // the gesture landed on rather than any element of the pane, and the panel is portaled (the
-      // same shape the sidebar's session row uses).
-      menu={
-        treeMenuTarget !== null && (
-          <Dropdown
-            open={treeMenu.open}
-            // The target is not cleared here: a dismiss is not always believed (a touch screen
-            // replays the held press as an outside click on the menu that gesture just opened),
-            // and unmounting the panel on a dismiss the hook refused would close it anyway. It
-            // is cleared where the menu really closes — an action, or the Session switching.
-            setOpen={treeMenu.setOpen}
-            portal={{ direction: "down", align: "left" }}
-            anchorRect={treeMenu.anchor}
-            anchorOwner={treeMenu.anchorOwner}
-            // A tree row carries no button of its own, so the Dropdown's default return target
-            // finds nothing: hand Escape back to the row itself.
-            returnFocus={treeMenu.anchorOwner}
-            className="contents"
-            menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-            button={null}
-          >
-            {treeMenuTarget === "blank" ? (
-              <WorkspaceNewMenuRows
-                labels={fileMenuLabels}
-                onNewFile={() => {
-                  closeTreeMenu();
-                  beginCreate("file", "");
-                }}
-                onNewFolder={() => {
-                  closeTreeMenu();
-                  beginCreate("dir", "");
-                }}
-              />
-            ) : (
-              <WorkspaceFileMenuRows
-                target={treeMenuTarget}
-                labels={fileMenuLabels}
-                onDownload={downloadFile}
-                onCopyPath={(t) => {
-                  closeTreeMenu();
-                  copyPath(t);
-                }}
-                onAddToChat={
-                  onAddReference === undefined
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        addToChat(t);
-                      }
-                }
-                onUploadInto={(dir) => {
-                  closeTreeMenu();
-                  uploadInto(dir);
-                }}
-                onNewFile={(dir) => {
-                  closeTreeMenu();
-                  beginCreate("file", dir);
-                }}
-                onNewFolder={(dir) => {
-                  closeTreeMenu();
-                  beginCreate("dir", dir);
-                }}
-                onRename={
-                  protectedPaths?.has(treeMenuTarget.path) === true
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        beginFileAction(t.path, "rename", t.kind);
-                      }
-                }
-                onDelete={
-                  protectedPaths?.has(treeMenuTarget.path) === true
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        beginFileAction(t.path, "delete");
-                      }
-                }
-                onClose={closeTreeMenu}
-              />
-            )}
-          </Dropdown>
-        )
-      }
-    >
-      <WorkspaceTreeView
-        rows={rows}
-        selectedPath={selectedPath}
-        currentDir={currentDir}
-        loadingDirs={loadingDirs}
-        dropTargetDir={drag.active ? drag.targetDir : null}
-        scrollTo={scrollTo}
-        rootEmpty={rootListing !== undefined && rootListing.length === 0}
-        filtering={filter !== ""}
-        toggled={filter === "" ? toggled : null}
-        onToggleDir={filter === "" ? toggleDir : openDirFromSearch}
-        onOpenFile={openFile}
-      />
-    </TreePane>
+              {uploading !== null ? <Spinner /> : <MoreHorizontalIcon />}
+            </FilesMenuAction>
+            <DropdownMenuContent align="end" className={ROW_MENU_WIDTH}>
+              <RowMenuItems kind="dropdown" items={newHere(refreshAll)} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+        error={rootError ?? (rootListing === undefined ? null : searchError)}
+        loading={rootError === null && rootListing === undefined}
+        pending={filter !== "" && searchResult === null ? S.files.searching : null}
+        note={
+          searchResult?.truncated === true
+            ? S.files.searchTruncated(searchResult.hits.length)
+            : rereading
+              ? S.common.loading
+              : rereadFailed
+                ? S.common.refreshFailed
+                : null
+        }
+        empty={rows.length === 0}
+        wrapBody={(body) => (
+          <ContextMenuTrigger render={<div className="flex min-h-0 flex-1 flex-col" />}>
+            {body}
+          </ContextMenuTrigger>
+        )}
+      >
+        <WorkspaceTreeView
+          rows={rows}
+          only={treeWhole || rows !== firstRows ? null : rowsInView(restored?.past ?? 0, rows)}
+          selectedPath={selectedPath}
+          currentDir={currentDir}
+          loadingDirs={loadingDirs}
+          dropTargetDir={drag.active ? drag.targetDir : null}
+          scrollTo={scrollTo}
+          markedPath={
+            treeMenuOpen && treeMenuTarget !== null && treeMenuTarget !== "blank"
+              ? treeMenuTarget.path
+              : null
+          }
+          rootEmpty={rootListing !== undefined && rootListing.length === 0}
+          filtering={filter !== ""}
+          onToggleDir={filter === "" ? toggleDir : openDirFromSearch}
+          onOpenFile={openFile}
+        />
+      </TreePane>
+      {/* The row menu, or the New menu for the blank space under the rows, at the point the
+          gesture landed. */}
+      {treeMenuTarget !== null && (
+        <ContextMenuContent className={ROW_MENU_WIDTH}>
+          <RowMenuItems
+            kind="context"
+            items={treeMenuTarget === "blank" ? newMenu(newInto("")) : entryMenu(treeMenuTarget)}
+          />
+        </ContextMenuContent>
+      )}
+    </ContextMenu>
   );
 
   /**
@@ -2184,98 +2642,76 @@ export function WorkspaceBrowser({
    * file under the line the user was aiming at.
    */
   const wrapToggle = textShown && (
-    <Tooltip label={S.files.wrapLines} placement="bottom" className="shrink-0">
-      <button
-        type="button"
-        aria-pressed={wrapLines}
-        aria-label={S.files.wrapLines}
-        onClick={() => setWrap(!wrapLines)}
-        className={iconToggleClass(wrapLines)}
-      >
-        <GlyphIcon d={ICONS.wrapText} size={ICON_SIZE.iconButton} />
-      </button>
-    </Tooltip>
+    <FilesToggle label={S.files.wrapLines} pressed={wrapLines} onPressedChange={setWrap}>
+      <WrapTextIcon />
+    </FilesToggle>
   );
 
-  const richToggle = preview !== null && (preview.kind === "html" || preview.kind === "md") && (
-    <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
-      {(
-        [
-          ["rendered", S.files.htmlRendered],
-          ["source", S.files.htmlSource],
-        ] as const
-      ).map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={richView === key}
-          onClick={() => setRichView(key)}
-          className={`whitespace-nowrap rounded px-2 py-0.5 text-xs transition-colors duration-150 ${
-            richView === key
-              ? "bg-white font-medium text-gray-900 shadow-sm dark:bg-gray-600 dark:text-gray-100"
-              : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
+  /** The file on screen is open in the editor. */
+  const editingShown = preview !== null && editor !== null && editor.path === preview.path;
   /**
-   * Edit: one button, in the path row beside the view toggle, in every view — rendered or source,
-   * Markdown, HTML or plain text. It always opens the source editor; the toggle only chooses how
-   * the file is read, and the editor hands back to whichever view it was opened from.
+   * A slot the bar keeps while the editor is open (disabled where its control has nothing to do
+   * there), so nothing beside it moves — until the bar is too narrow for the draft's own words,
+   * where these slots give their room up first.
    */
-  const editButton = (
-    <Tooltip label={S.common.edit} placement="bottom" className="shrink-0">
-      <button
-        ref={editButtonRef}
-        type="button"
-        aria-label={S.common.edit}
-        onClick={() => void startEdit()}
-        className={iconActionClass}
-      >
-        <GlyphIcon d={ICONS.penLine} size={ICON_SIZE.iconButton} />
-      </button>
-    </Tooltip>
+  const reservedSlot = "@max-3xl/files-bar:hidden";
+
+  /** The view switch: in the editor it stays where it was, on Source (what the editor edits), disabled. */
+  const richToggle = preview !== null && (preview.kind === "html" || preview.kind === "md") && (
+    <Segmented
+      size="sm"
+      aria-label={S.files.viewLabel}
+      value={editingShown ? "source" : richView}
+      onValueChange={(value) => setRichView(value === "source" ? "source" : "rendered")}
+      disabled={editingShown}
+      className={cn("shrink-0", editingShown && reservedSlot)}
+    >
+      <SegmentedItem value="rendered">{S.files.htmlRendered}</SegmentedItem>
+      <SegmentedItem value="source">{S.files.htmlSource}</SegmentedItem>
+    </Segmented>
+  );
+
+  /** Edit, in the path row for every file that can be edited; disabled, in its place, while the editor is open. */
+  const editButton = preview !== null && canEditPreview(preview) && (
+    <FilesAction
+      ref={editButtonRef}
+      label={S.common.edit}
+      onClick={() => void startEdit()}
+      disabled={!canEdit}
+      className={editingShown ? reservedSlot : undefined}
+    >
+      <PenLineIcon />
+    </FilesAction>
   );
 
   /** An HTML file, which also opens as a page of its own in a new tab. */
-  const htmlFile = preview !== null && /\.html?$/i.test(preview.name);
+  const htmlFile = preview !== null && preview.kind !== "gone" && /\.html?$/i.test(preview.name);
 
   /**
-   * Wrap and Copy, floated over the top-right of the file rather than parked in the title row
-   * (PreviewPane draws the pill), with an HTML file's new-tab link after them. Wrap and Copy act
-   * on the body underneath — the text on screen — while the row above names the file and
-   * carries what acts on the file: the view toggle, Edit, download.
+   * What acts on the text on screen (wrap, copy, open the page): the leading part of the path
+   * row's actions, inboard of the view switch, so what comes and goes with the view never moves
+   * the switch or the actions every view shares.
    */
-  const previewFloatingActions = preview !== null &&
-    (wrapToggle !== false || (sourceShown && preview.content !== undefined) || htmlFile) && (
-      <>
-        {/* Soft wrap is a property of the surface under the pill, and the editor lays its
+  const textActions = preview !== null && (
+    <>
+      {/* Soft wrap is a property of the surface under the bar, and the editor lays its
             textarea over that same surface — so it rides here in both modes, which is also
             the only place the editor can reach it from. */}
-        {wrapToggle}
-        {/* Copies the text that was read, which is all of the file unless the preview was cut off. */}
-        {sourceShown && preview.content !== undefined && (
-          <>
-            <Tooltip label={S.chat.copyCode} placement="bottom" className="shrink-0">
-              <button
-                type="button"
-                aria-label={S.chat.copyCode}
-                onClick={() => flashCopy(preview.content ?? "")}
-                className={iconActionClass}
-              >
-                <CopyCheckGlyph copied={copied} size={ICON_SIZE.iconButton} />
-              </button>
-            </Tooltip>
-            {/* Sibling, not a child: the button's accessible name stays the label, and the
+      {wrapToggle}
+      {/* Copy the draft while editing, otherwise the text in the preview. */}
+      {copyableText !== undefined && (
+        <>
+          <FilesAction label={S.chat.copyCode} onClick={() => void copyText(copyableText)}>
+            {copied ? <CheckIcon /> : <CopyIcon />}
+          </FilesAction>
+          {/* Sibling, not a child: the button's accessible name stays the label, and the
                 glyph swap is silent without this region. */}
-            <CopiedStatus copied={copied} />
-          </>
-        )}
-        {/* rel="noopener noreferrer" is load-bearing, not boilerplate: the preview must not
+          <span role="status" className="sr-only">
+            {copied ? S.common.copied : ""}
+          </span>
+        </>
+      )}
+      {/* rel="noopener noreferrer" is load-bearing, not boilerplate: the preview must not
             keep a handle back to this window, which is the whole point of serving it from a
             separate origin.
 
@@ -2283,21 +2719,20 @@ export function WorkspaceBrowser({
             the name rather than riding a ⚠ beside it: the name is all an icon-only control
             has, and the tooltip shows the same words so the two cannot disagree. The tint is
             a second carrier, never the only one. */}
-        {htmlFile && (
-          <Tooltip label={openInNewTabLabel} placement="bottom" className="shrink-0">
-            <a
-              href={files.previewUrl(preview.path)}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={openInNewTabLabel}
-              className={`${iconActionClass} ${previewIsolated ? "" : toneInk.attention}`}
-            >
-              <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.iconButton} />
-            </a>
-          </Tooltip>
-        )}
-      </>
-    );
+      {htmlFile && (
+        <FilesAction
+          label={openInNewTabLabel}
+          className={previewIsolated ? undefined : "text-warning-mark hover:text-warning-mark"}
+          nativeButton={false}
+          render={
+            <a href={files.previewUrl(preview.path)} target="_blank" rel="noopener noreferrer" />
+          }
+        >
+          <ExternalLinkIcon />
+        </FilesAction>
+      )}
+    </>
+  );
 
   /**
    * The rendered Markdown view's adapters, rebuilt only for another file or another read of it:
@@ -2363,12 +2798,13 @@ export function WorkspaceBrowser({
   /** What the preview pane draws for the file on screen. */
   const previewViewOf = (p: Preview): PreviewView => {
     const truncatedNote = p.truncated === true ? S.files.previewTruncated : undefined;
+    // The browser keeps a page's pictures and recordings by their address, whatever `no-store`
+    // says: with the nonce in it, a file read again is not the bytes from before it was rewritten.
+    const src = `${files.fileUrl(p.path)}&v=${p.nonce}`;
     if (p.kind === "image") {
-      // Keyed on the nonce like the isolated HTML iframe: the src alone is unchanged when the
-      // same file is re-read, so only a remount re-requests the bytes the agent just rewrote.
       return {
         kind: "image",
-        src: files.fileUrl(p.path),
+        src,
         alt: p.name,
         reloadKey: p.nonce,
       };
@@ -2376,7 +2812,7 @@ export function WorkspaceBrowser({
     if (p.kind === "pdf") {
       return {
         kind: "pdf",
-        src: files.fileUrl(p.path),
+        src,
         title: p.name,
         reloadKey: p.nonce,
       };
@@ -2385,7 +2821,7 @@ export function WorkspaceBrowser({
       return {
         kind: "media",
         media: p.kind,
-        src: files.fileUrl(p.path),
+        src,
         title: p.name,
         unplayable: S.files.previewUnplayable,
         reloadKey: p.nonce,
@@ -2407,12 +2843,12 @@ export function WorkspaceBrowser({
             // the page working, as they do in the new tab. The key remounts the iframe on
             // every previewPath call — its src alone wouldn't change when the same file is
             // re-opened after the agent rewrote it.
-            <iframe
+            <DocumentFrame
+              variant="page"
               key={p.nonce}
               src={files.previewUrl(p.path)}
               title={p.name}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-              className="h-full min-h-[60vh] w-full rounded-md border border-gray-200 bg-white dark:border-gray-800"
             />
           ),
         };
@@ -2431,11 +2867,11 @@ export function WorkspaceBrowser({
           // when a script accesses localStorage from an opaque origin. srcdoc has no real
           // base URL, so relative subresources cannot resolve here — that's what the
           // isolated branch above fixes.
-          <iframe
+          <DocumentFrame
+            variant="page"
             srcDoc={withStorageShim(html)}
             title={p.name}
             sandbox="allow-scripts"
-            className="h-full min-h-[60vh] w-full rounded-md border border-gray-200 bg-white dark:border-gray-800"
           />
         ),
       };
@@ -2471,100 +2907,95 @@ export function WorkspaceBrowser({
         truncatedNote,
       };
     }
-    return { kind: "unsupported", message: S.files.previewUnsupported };
+    return {
+      kind: "unsupported",
+      message: p.kind === "gone" ? S.files.previewGone : S.files.previewUnsupported,
+    };
   };
 
   /**
-   * What the path row offers for the file it names. A draft takes the row over: its two
-   * decisions, and the state behind them, are the whole of what the row is for while one is
-   * open, and a view toggle would be offering a view the draft is not in. Everything that
-   * acts on the text rather than on the file rides the floating pill over it instead.
+   * What the path row offers for the file it names, in fixed slots. From the row's end: find
+   * (Markdown), reveal (desktop), download, edit, the view switch — the actions every view of the
+   * file shares, each in its place in the preview, the source, with the find open and in the
+   * editor alike (a slot with nothing to do there stays, disabled). Inboard of the switch, what
+   * comes and goes with the view: the draft's state in words and its two answers, wrap, copy, the
+   * outline, the page in a new tab.
    */
-  const fileRowActions =
-    preview !== null &&
-    preview.path === selectedPath &&
-    (editor !== null && editor.path === preview.path ? (
-      <>
-        {editor.changedOnDisk === true && (
-          <span
-            className={`shrink-0 text-xs ${toneInk.attention}`}
-            data-tooltip={S.files.changedOnDiskHint}
-            data-tooltip-extra
-          >
-            {S.files.changedOnDisk}
-          </span>
-        )}
-        {dirty && (
-          <span className={`shrink-0 text-xs ${toneInk.attention}`}>{S.files.unsaved}</span>
-        )}
-        {/* Icon buttons, not text ones, so the row is the same height whether or not a draft
-            is open: a `Button size="sm"` stands 29px against these 27px, and the header would
-            grow by two pixels the moment Edit was pressed. The two are one icon family at one
-            size, a pair of answers: keep what was typed, or drop it. */}
-        <Tooltip label={S.files.discardChanges} placement="bottom" className="shrink-0">
-          <button
-            type="button"
-            aria-label={S.files.discardChanges}
-            onClick={leaveEditor}
-            disabled={saving}
-            className={`${iconActionClass} disabled:opacity-40`}
-          >
-            <GlyphIcon d={ICONS.cross} size={ICON_SIZE.iconButton} />
-          </button>
-        </Tooltip>
-        {/* No shortcut in its hint: the save shortcut saves and stays, this one leaves. */}
-        <Tooltip
-          label={saving ? S.common.saving : S.files.saveAndClose}
-          placement="bottom"
-          className="shrink-0"
-        >
-          <button
-            type="button"
-            aria-label={S.files.saveAndClose}
-            onClick={() => requestSave(true)}
-            disabled={saving}
-            className={`${iconActionClass} disabled:opacity-40`}
-          >
-            {saving ? (
-              <Spinner size="sm" label={S.common.saving} />
-            ) : (
-              <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.iconButton} />
-            )}
-          </button>
-        </Tooltip>
-      </>
-    ) : (
-      <>
-        {/* The Markdown reader's outline and find lead the group, and only a rendered Markdown
-            file has them: placed after it, they would shift the toggle, Edit and Download
-            sideways each time the view switched. */}
-        <ReaderTools reader={reader} />
-        {richToggle}
-        {canEdit && editButton}
-        <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
-          <button
-            type="button"
+  const fileRowActions = preview !== null && preview.path === selectedPath && (
+    <>
+      {editingShown && (editor?.changedOnDisk === true || dirty) && (
+        // The draft's state in words, a clear step (gap-3) away from the controls after it.
+        <span className="me-2 flex shrink-0 items-center gap-3">
+          {editor?.changedOnDisk === true && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span
+                    tabIndex={0}
+                    className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+                  />
+                }
+              >
+                <TriangleAlertIcon aria-hidden className="size-3.5 text-warning-mark" />
+                {S.files.changedOnDisk}
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>
+            </Tooltip>
+          )}
+          {dirty && (
+            <span className="shrink-0 text-xs text-muted-foreground">{S.files.unsaved}</span>
+          )}
+        </span>
+      )}
+      {textActions}
+      {/* The Markdown reader's outline, while a rendered file has one folded away. */}
+      <ReaderOutline reader={reader} expected={readerExpected && outline} />
+      {editingShown && (
+        <>
+          {/* The draft's two answers in words, at the row's own control height: drop what was
+                typed, or keep it. The save shortcut saves and stays; this button leaves. */}
+          <Button variant="ghost" size="sm" onClick={leaveEditor} disabled={saving}>
+            {S.files.discardChanges}
+          </Button>
+          <Button size="sm" onClick={() => requestSave(true)} disabled={saving}>
+            {saving && <Spinner />}
+            {S.files.saveAndClose}
+          </Button>
+        </>
+      )}
+      {richToggle}
+      {/* Where a narrow bar has no room for them all, these take the next line together. */}
+      {preview.kind !== "gone" && (
+        <FilesActionGroup className={editingShown && !isShellWindow ? reservedSlot : undefined}>
+          {editButton}
+          <FilesAction
+            label={S.files.download}
             onClick={() => downloadFile(preview.path)}
-            aria-label={S.files.download}
-            className={iconActionClass}
+            // In the editor it would fetch the file on disk, not the draft: a slot like the others
+            // there, which a narrow bar gives up to the draft's words.
+            className={editingShown ? reservedSlot : undefined}
           >
-            <GlyphIcon d={ICONS.download} size={ICON_SIZE.iconButton} />
-          </button>
-        </Tooltip>
-        {isShellWindow && (
-          <Tooltip label={S.files.revealInFolder} placement="bottom" className="shrink-0">
-            <button
-              type="button"
-              aria-label={S.files.revealInFolder}
+            <DownloadIcon />
+          </FilesAction>
+          {isShellWindow && (
+            <FilesAction
+              label={S.files.revealInFolder}
               onClick={() => void revealInFolder(preview.path)}
-              className={iconActionClass}
             >
-              <GlyphIcon d={ICONS.folderOpen} size={ICON_SIZE.iconButton} />
-            </button>
-          </Tooltip>
-        )}
-      </>
-    ));
+              <FolderOpenIcon />
+            </FilesAction>
+          )}
+          {preview.kind === "md" && (
+            <ReaderFind
+              reader={reader}
+              expected={readerExpected}
+              className={editingShown ? reservedSlot : undefined}
+            />
+          )}
+        </FilesActionGroup>
+      )}
+    </>
+  );
 
   /** The preview on screen: the loaded file, once it is the one the tree has selected. */
   const shown = preview !== null && preview.path === selectedPath ? preview : null;
@@ -2576,7 +3007,7 @@ export function WorkspaceBrowser({
           title: S.files.selectFile,
           action:
             !treeVisible && !narrow ? (
-              <Button size="sm" onClick={() => setTree(true)}>
+              <Button variant="outline" size="sm" onClick={() => setTree(true)}>
                 {S.files.showTree}
               </Button>
             ) : undefined,
@@ -2587,124 +3018,84 @@ export function WorkspaceBrowser({
   const selection = menuSelection;
 
   const previewPane = (
-    <PreviewPane
-      view={previewView}
-      actions={previewFloatingActions}
-      reader={reader}
-      editor={
-        editing !== null && (
-          <WorkspaceFileEditor
-            path={editing.path}
-            value={editing.draft}
-            label={S.files.editorLabel(baseName(editing.path))}
-            wrap={wrapLines}
-            // The editor colours whatever it can hold: tokenizing runs on a worker, so a large
-            // file costs latency on the colours rather than a stalled editor, and a ceiling of
-            // its own would only refuse to colour a file for no gain. The bound left is the
-            // preview cap, which is all a load can put here.
-            highlight={editing.draft.length <= TEXT_PREVIEW_LIMIT}
-            initialScroll={editorOpening.current}
-            hostRef={editorHost}
-            onChange={updateDraft}
-            onSave={() => requestSave()}
-            // The editor.save binding (⌘S / Ctrl+S by default), read from the keymap at the
-            // keystroke so a rebinding in the settings takes effect without a remount.
-            isSaveKey={(event) => isShortcut(event, keymap(), "editor.save", currentPlatform())}
-          />
-        )
-      }
-      bodyRef={(el) => {
-        previewBodyRef.current = el;
-        // The same element is the menu's keyboard anchor and its scroll owner: a scroll of this
-        // box moves the point the panel hangs off.
-        previewMenu.rowRef(el);
-        // Back from the editor: the source view takes up where the editor was scrolled. Both
-        // lay out the same surface, so one offset is one line in either.
-        const at = bodyScrollOnReturn.current;
-        if (el !== null && at !== null) {
-          bodyScrollOnReturn.current = null;
-          restoreCodePlace(el, at);
-        }
-      }}
-      bodyProps={{
-        onContextMenu: openPreviewMenu,
-        onKeyDown: previewMenuKeyDown,
-        onPointerDown: (e) => {
-          // Only the press-and-hold path can open the menu from here, and only it is worth
-          // walking the rendered lines for: an ordinary click would pay that on every click.
-          if (isLongPressPointer(e.pointerType)) captureMenuSelection();
-          previewMenu.rowProps.onPointerDown(e);
-        },
-        onPointerMove: previewMenu.rowProps.onPointerMove,
-        onPointerUp: previewMenu.rowProps.onPointerUp,
-        onPointerCancel: previewMenu.rowProps.onPointerCancel,
-        onClickCapture: previewMenuClickCapture,
-      }}
-      // The same menu the file's own tree row offers, plus the selection entry while there is
-      // one. A right-click inside the HTML or PDF preview never arrives here — those are
-      // iframes, and nothing on this side of them can hear it — so the menu is what the
-      // surrounding preview chrome offers.
-      menu={
-        shown !== null && (
-          <Dropdown
-            open={previewMenu.open}
-            setOpen={previewMenu.setOpen}
-            portal={{ direction: "down", align: "left" }}
-            anchorRect={previewMenu.anchor}
-            anchorOwner={previewMenu.anchorOwner}
-            returnFocus={previewMenu.anchorOwner}
-            className="contents"
-            menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-            button={null}
-          >
-            <WorkspaceFileMenuRows
-              target={{ path: shown.path, kind: "file" }}
-              labels={fileMenuLabels}
-              onDownload={downloadFile}
-              onCopyPath={(t) => {
-                previewMenu.close();
-                copyPath(t);
-              }}
-              onAddToChat={
-                onAddReference === undefined
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      addToChat(t);
-                    }
-              }
-              // Never reached: a preview is always a file, so the upload row is never drawn here.
-              onUploadInto={uploadInto}
-              onAddSelection={
-                selection === null || onAddReference === undefined
-                  ? undefined
-                  : () => {
-                      previewMenu.close();
-                      addSelectionToChat(shown, selection);
-                    }
-              }
-              onRename={
-                protectedPaths?.has(shown.path) === true
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      beginFileAction(t.path, "rename");
-                    }
-              }
-              onDelete={
-                protectedPaths?.has(shown.path) === true
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      beginFileAction(t.path, "delete");
-                    }
-              }
-              onClose={previewMenu.close}
+    <ContextMenu
+      open={previewMenuOpen}
+      onOpenChange={onPreviewMenuOpenChange}
+      disabled={shown === null}
+    >
+      <PreviewPane
+        view={previewView}
+        reader={reader}
+        editor={
+          editing !== null && (
+            <FileEditor
+              path={editing.path}
+              value={editing.draft}
+              label={S.files.editorLabel(baseName(editing.path))}
+              wrap={wrapLines}
+              // The editor colours whatever it can hold: tokenizing runs on a worker, so a large
+              // file costs latency on the colours rather than a stalled editor, and a ceiling of
+              // its own would only refuse to colour a file for no gain. The bound left is the
+              // preview cap, which is all a load can put here.
+              highlight={editing.draft.length <= TEXT_PREVIEW_LIMIT}
+              initialScroll={editorOpening.current}
+              hostRef={editorHost}
+              onChange={updateDraft}
+              onSave={() => requestSave()}
+              // The editor.save binding (⌘S / Ctrl+S by default), read from the keymap at the
+              // keystroke so a rebinding in the settings takes effect without a remount.
+              isSaveKey={(event) => isShortcut(event, keymap(), "editor.save", currentPlatform())}
             />
-          </Dropdown>
-        )
-      }
-    />
+          )
+        }
+        bodyRef={(el) => {
+          previewBodyRef.current = el;
+          // Back from the editor: the source view takes up where the editor was scrolled. Both
+          // lay out the same surface, so one offset is one line in either.
+          const at = bodyScrollOnReturn.current;
+          if (el !== null && at !== null) {
+            bodyScrollOnReturn.current = null;
+            restoreCodePlace(el, at);
+          }
+          if (el !== null) keepPlace();
+        }}
+        // The same menu the file's own tree row offers, plus the selection entry while there is
+        // one. A right-click inside the HTML or PDF preview never arrives here — those are
+        // iframes, and nothing on this side of them can hear it — and the editor is never
+        // wrapped, so the browser's own menu pastes there.
+        wrapBody={(body) => (
+          <ContextMenuTrigger
+            render={<div className="flex min-h-0 min-w-0 flex-1 flex-col select-text" />}
+            onPointerDown={() => {
+              selectedAtPress.current = selectedInPreview();
+            }}
+            onKeyDown={() => {
+              selectedAtPress.current = undefined;
+            }}
+          >
+            {body}
+          </ContextMenuTrigger>
+        )}
+      />
+      {shown !== null && (
+        <ContextMenuContent className={ROW_MENU_WIDTH}>
+          <RowMenuItems
+            kind="context"
+            items={entryMenu(
+              { path: shown.path, kind: "file" },
+              selection === null
+                ? {}
+                : {
+                    onCopySelection: () => void copyAndSay(selection.text),
+                    ...(onAddReference === undefined
+                      ? {}
+                      : { onAddSelection: () => addSelectionToChat(shown, selection) }),
+                  },
+            )}
+          />
+        </ContextMenuContent>
+      )}
+    </ContextMenu>
   );
 
   // The machine's cover while it is out of reach — unless a remote conversation's dock already
@@ -2725,26 +3116,23 @@ export function WorkspaceBrowser({
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        {/* The panel's one header row (the UI package's frame): the way back or the tree toggle,
-          the path of whatever is open, read out and not navigable, and what that file offers.
-          It never wraps — the path strip absorbs all of the pressure while the actions keep
-          their width; an open find bar takes the path's place. What acts on source text (wrap,
-          copy) floats in the pill over it; a rendered Markdown file has nothing floating over
-          it — its Edit and its reader's outline and find buttons are in this row. The panel's
-          own actions (refresh, upload) sit in the tree pane's header beside its search box. */}
+        {/* The panel's one header row (files/frame.tsx): the way back or the tree toggle, the
+          path of whatever is open, read out and not navigable, and what that file offers. It
+          never wraps — the path absorbs all of the pressure while the actions keep their width;
+          an open find bar takes the path's place. Every file's actions sit in this row, in one
+          order, so nothing moves when the view or the file type changes. The panel's own actions
+          (new, refresh, upload) sit in the tree pane's header beside its search box. */}
         {!treeAlone && (
           <FilesToolbar
+            compact={inDock}
             layout={layout}
             previewShown={!showTree}
             onBack={backToTree}
             treeVisible={treeVisible}
             onTreeVisibleChange={setTree}
-            labels={{
-              back: S.files.backToList,
-              showTree: S.files.showTree,
-              hideTree: S.files.hideTree,
-            }}
-            crumbs={crumbs}
+            treeToggleRef={treeToggle}
+            labels={{ back: S.files.backToList, tree: S.files.treeLabel }}
+            crumbs={crumbSegments}
             crumbTitle={crumbPath}
             find={reader.findShown && <ReaderFindBar reader={reader} className="flex-1" />}
           >
@@ -2752,33 +3140,45 @@ export function WorkspaceBrowser({
           </FilesToolbar>
         )}
 
-        {/* Wide, the tree and the handle beside it stay mounted and slide in and out of the panel's
+        {/* Wide, the tree and the preview share a resizable row and the tree folds away at the
           left edge; narrow, one column holds the tree or the preview. */}
         <FilesPanes
           layout={layout}
           treeAlone={showTree}
           treeVisible={treeVisible}
           tree={tree}
-          preview={previewPane}
+          preview={(fileDrawn || selectedPath === null) && previewPane}
           dividerLabel={S.files.treeWidth}
-          onTreeWidthChange={setTreeWidthPref}
           onTreeWidthCommit={writeTreeWidth}
+          onTreeCollapsed={(focused) => {
+            setTree(false);
+            if (focused) treeToggle.current?.focus();
+          }}
         >
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
             which is how a folder row can be the target. */}
-          {drag.active && (
-            <DropOverlay
-              variant="frame"
-              glyph={ICONS.paperclip}
-              title={S.files.dropToUpload(dirLabel(drag.targetDir))}
-            />
-          )}
+          <FileUploadOverlay
+            open={drag.active}
+            variant="frame"
+            icon={<PaperclipIcon />}
+            title={S.files.dropToUpload(dirLabel(drag.targetDir))}
+          />
         </FilesPanes>
 
-        {/* The menu's picker. Not the app's HiddenFileInput: that one stays Tab-focusable because
-          a <label> wraps and names it, and this one has no label — it is opened by a menu row
-          and must not sit in the tab order as an unnamed control. */}
+        {/* The pickers: the toolbar's (the current directory) and the menu's (the folder it was
+          opened on). Neither sits in the tab order: each is opened by a named button or a menu
+          row, and an unnamed control must not be a stop of its own. FileUpload's root would also
+          claim the drops this panel aims at its folder rows. */}
+        <input
+          ref={toolbarUploadRef}
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-hidden
+          className="hidden"
+          onChange={onPick}
+        />
         <input
           ref={menuUploadRef}
           type="file"
@@ -2790,68 +3190,68 @@ export function WorkspaceBrowser({
         />
 
         {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}
-        <ConfirmModal
+        <ConfirmDialog
           open={pendingUpload !== null}
           title={S.files.overwriteTitle}
-          tone="primary"
+          description={S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
           confirmLabel={S.files.upload}
-          cancelLabel={S.common.cancel}
           onClose={() => setPendingUpload(null)}
           onConfirm={() => {
             if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
             setPendingUpload(null);
           }}
         >
-          <div className="space-y-2">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
-            </p>
-            <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
-              {(pendingUpload?.clashes ?? []).map((name) => (
-                <li
-                  key={name}
-                  className="truncate py-0.5 font-mono text-xs"
-                  data-tooltip={name}
-                  data-tooltip-content="code"
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </ConfirmModal>
+          <ItemGroup variant="outline" className="max-h-40 text-foreground">
+            {(pendingUpload?.clashes ?? []).map((name) => (
+              <Item key={name} size="xs">
+                <ItemContent>
+                  <ItemTitle className="font-mono font-normal break-all">{name}</ItemTitle>
+                </ItemContent>
+              </Item>
+            ))}
+          </ItemGroup>
+        </ConfirmDialog>
 
         {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a
           move are one action rather than two that differ only in how much of the path changed.
           A folder moves whole, with everything under it. */}
-        <ConfirmModal
+        <FormDialog
           open={renameTarget !== null}
           title={S.files.renameTitle}
           confirmLabel={S.files.renameConfirm}
           cancelLabel={S.common.cancel}
           confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
           busy={fileActionBusy}
-          tone="primary"
           onClose={() => setRenameTarget(null)}
           onConfirm={() => void applyRename()}
         >
-          <Input
-            label={S.files.renameLabel}
-            size="sm"
-            value={renameDraft}
-            hint={S.files.renameHint}
-            autoFocus
-            {...noAutofill}
-            onChange={(e) => setRenameDraft(e.target.value)}
-          />
+          <Field>
+            <FieldLabel htmlFor={renameFieldId}>{S.files.renameLabel}</FieldLabel>
+            <Input
+              id={renameFieldId}
+              value={renameDraft}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={`${renameFieldId}-hint`}
+              // Typing replaces the name and keeps the folder and the extension.
+              onFocus={(e) => {
+                const { value } = e.currentTarget;
+                if (value !== renameTarget?.path) return;
+                const from = value.lastIndexOf("/") + 1;
+                const stem = renameTarget.kind === "dir" ? value.length : stemEnd(baseName(value));
+                e.currentTarget.setSelectionRange(from, Math.min(from + stem, value.length));
+              }}
+              onChange={(e) => setRenameDraft(e.target.value)}
+            />
+            <FieldDescription id={`${renameFieldId}-hint`}>{S.files.renameHint}</FieldDescription>
+          </Field>
           <FileActionVersionNote target={renameTarget} />
-        </ConfirmModal>
+        </FormDialog>
         {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
           button does; a name the server finds taken leaves the dialog open on it. */}
-        <ConfirmModal
+        <FormDialog
           open={createTarget !== null}
           title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
-          tone="primary"
           confirmLabel={S.files.createConfirm}
           cancelLabel={S.common.cancel}
           confirmDisabled={newEntryName(createName) === ""}
@@ -2859,64 +3259,60 @@ export function WorkspaceBrowser({
           onClose={() => setCreateTarget(null)}
           onConfirm={() => void applyCreate()}
         >
-          <Input
-            label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
-            size="sm"
-            value={createName}
-            hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
-            autoFocus
-            {...noAutofill}
-            // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
-            onFocus={(e) => {
-              const input = e.currentTarget;
-              if (input.value === DEFAULT_TEXT_FILE_NAME)
-                input.setSelectionRange(0, stemEnd(input.value));
-            }}
-            onChange={(e) => setCreateName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              void applyCreate();
-            }}
-          />
-        </ConfirmModal>
-        <ConfirmModal
+          <Field>
+            <FieldLabel htmlFor={createFieldId}>
+              {createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
+            </FieldLabel>
+            <Input
+              id={createFieldId}
+              value={createName}
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={`${createFieldId}-hint`}
+              // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
+              onFocus={(e) => {
+                const input = e.currentTarget;
+                if (input.value === DEFAULT_TEXT_FILE_NAME)
+                  input.setSelectionRange(0, stemEnd(input.value));
+              }}
+              onChange={(e) => setCreateName(e.target.value)}
+            />
+            <FieldDescription id={`${createFieldId}-hint`}>
+              {S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
+            </FieldDescription>
+          </Field>
+        </FormDialog>
+        <ConfirmDialog
           open={removeTarget !== null}
           title={S.files.deleteTitle}
+          description={S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
           confirmLabel={S.common.delete}
-          cancelLabel={S.common.cancel}
           confirmDisabled={removeTarget?.version == null}
           busy={fileActionBusy}
+          variant="destructive"
           onClose={() => setRemoveTarget(null)}
           onConfirm={() => void applyDelete()}
         >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
-          </p>
           <FileActionVersionNote target={removeTarget} />
-        </ConfirmModal>
+        </ConfirmDialog>
         {/* Write-precondition conflict: the file changed after the editor opened it, so the
           save was refused with nothing written. Cancel keeps the draft and the editor. */}
-        <ConfirmModal
+        <ConfirmDialog
           open={conflict !== null}
           title={S.files.conflictTitle}
-          tone="primary"
+          description={S.files.conflictBody(conflict?.name ?? "")}
           confirmLabel={S.files.overwriteAnyway}
-          cancelLabel={S.common.cancel}
           onClose={() => setConflict(null)}
           onConfirm={() => void save({ overwrite: true })}
-        >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.conflictBody(conflict?.name ?? "")}
-          </p>
-        </ConfirmModal>
+        />
 
         {/* Unsaved-changes guard: leaving the edited file, closing the panel, cancelling. */}
-        <ConfirmModal
+        <ConfirmDialog
           open={discardPrompt !== null}
           title={S.files.discardTitle}
+          description={S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
           confirmLabel={S.files.discard}
-          cancelLabel={S.common.cancel}
+          variant="destructive"
           onClose={() => {
             discardPrompt?.resolve(false);
             setDiscardPrompt(null);
@@ -2925,11 +3321,7 @@ export function WorkspaceBrowser({
             discardPrompt?.resolve(true);
             setDiscardPrompt(null);
           }}
-        >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
-          </p>
-        </ConfirmModal>
+        />
       </div>
     </CoveredPane>
   );

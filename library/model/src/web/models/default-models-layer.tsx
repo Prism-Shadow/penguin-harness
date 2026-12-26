@@ -14,12 +14,30 @@
  * - What the onboarding opens on its own when a Project is opened shows over the chat pages only
  *   — where the app opens, and where a model is needed — never over a terminal or a settings
  *   page; it waits until the reader is on one. The dialog a request opens, and the one that
- *   follows a key landing while the reader is on the Models page, show where the reader is.
+ *   follows a key landing while the reader is on the Models page, show where the reader is, and
+ *   belong to that page: they go with it, and are there again at its return.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { MODEL_PROVIDERS, PENGUIN_GO_PROVIDER_ID } from "../../model-catalog/index";
-import { ModelSetupGuide } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  InsetGroupContent,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  PageOverlaysProvider,
+} from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   onDefaultModelsRequest,
@@ -29,12 +47,14 @@ import {
   onboardingStep,
   usableChatModel,
   S,
+  useAskingPage,
   useAuth,
   useProject,
 } from "@prismshadow/penguin-web/internal";
 import { ProjectDefaultModelsDialog } from "./default-models";
-import { connectPath } from "./connect-link";
-import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";
+import { connectPath, setKeyPath } from "../connect-link";
+import { TOKENDANCE_PROVIDER_ID } from "./tokendance";
+import { ProviderMark } from "../brand-mark";
 
 /**
  * Where the layer is: nothing on screen; the guide; waiting for a key while the reader is on the
@@ -58,15 +78,17 @@ export function DefaultModelsLayer() {
   const [fromOnboarding, setFromOnboarding] = useState(false);
   /** What is open shows on any page, not only over the chat pages (see the header). */
   const [anywhere, setAnywhere] = useState(false);
+  const reset = () => {
+    setPhase("idle");
+    setFromOnboarding(false);
+    setAnywhere(false);
+  };
+  const [page, ask] = useAskingPage(reset);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
   // A Project switch starts over: the next Project asks its own question.
-  useEffect(() => {
-    setPhase("idle");
-    setFromOnboarding(false);
-    setAnywhere(false);
-  }, [projectId]);
+  useEffect(reset, [projectId]);
 
   /** Reads the Project's models and moves the onboarding on: the first question, or a key landing. */
   const check = useCallback(
@@ -89,6 +111,7 @@ export function DefaultModelsLayer() {
         if (step === "none") return;
         setFromOnboarding(true);
         setAnywhere(false);
+        ask(false);
         setPhase(step);
       } else if (
         (now === "guide" || now === "waiting") &&
@@ -97,10 +120,12 @@ export function DefaultModelsLayer() {
       ) {
         setFromOnboarding(true);
         setAnywhere(now === "waiting");
+        if (now === "waiting") ask();
+        else ask(false);
         setPhase("dialog");
       }
     },
-    [projectId, owner],
+    [projectId, owner, ask],
   );
 
   useEffect(() => {
@@ -126,18 +151,17 @@ export function DefaultModelsLayer() {
       onDefaultModelsRequest(() => {
         setFromOnboarding(phaseRef.current === "waiting");
         setAnywhere(true);
+        ask();
         setPhase("dialog");
       }),
-    [],
+    [ask],
   );
 
   if (!projectId) return null;
   const close = () => {
     // The onboarding asked once: from now on the composer's reminder is the only prompt.
     if (fromOnboarding) dismissOnboarding(projectId);
-    setFromOnboarding(false);
-    setAnywhere(false);
-    setPhase("idle");
+    reset();
   };
   const toModels = (path: string) => {
     setPhase("waiting");
@@ -145,25 +169,67 @@ export function DefaultModelsLayer() {
   };
   const label = (id: string) => MODEL_PROVIDERS.find((p) => p.id === id)?.label ?? id;
   return (
-    <>
-      <ModelSetupGuide
+    <PageOverlaysProvider value={page}>
+      {/* The guide: a Dialog whose body is one card, an Item per provider that hands the
+          Project a key (its mark, its name and what connecting brings, its Connect), then the
+          other way out — a key typed on the Models page, at a provider that takes one. "Later" closes it. */}
+      <Dialog
         open={phase === "guide" && (onChat || anywhere)}
-        title={S.defaultModels.guideTitle}
-        body={S.defaultModels.guideBody}
-        providers={GUIDE_PROVIDERS.map((id) => ({
-          id,
-          label: label(id),
-          description:
-            id === TOKENDANCE_PROVIDER_ID ? S.defaultModels.tokendance : S.defaultModels.penguinGo,
-          connectLabel: S.defaultModels.connect,
-          onConnect: () => toModels(connectPath(id)),
-        }))}
-        keyText={S.defaultModels.keyText}
-        keyAction={{ label: S.defaultModels.keyAction, onClick: () => toModels("/models") }}
-        laterLabel={S.defaultModels.later}
-        onClose={close}
-        closeLabel={S.common.close}
-      />
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.defaultModels.guideTitle}</DialogTitle>
+            <DialogDescription>{S.defaultModels.guideBody}</DialogDescription>
+          </DialogHeader>
+          <InsetGroupContent>
+            {GUIDE_PROVIDERS.map((id, i) => (
+              <Item key={id} data-setup-provider={id}>
+                <ItemMedia>
+                  <ProviderMark id={id} label={label(id)} />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{label(id)}</ItemTitle>
+                  <ItemDescription>
+                    {id === TOKENDANCE_PROVIDER_ID
+                      ? S.defaultModels.tokendance
+                      : S.defaultModels.penguinGo}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {/* One main way; the others stay quiet. */}
+                  <Button
+                    size="sm"
+                    variant={i === 0 ? "default" : "outline"}
+                    onClick={() => toModels(connectPath(id))}
+                  >
+                    {S.defaultModels.connect}
+                  </Button>
+                </ItemActions>
+              </Item>
+            ))}
+            <Item>
+              <ItemContent>
+                <ItemTitle>{S.defaultModels.keyText}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => toModels(setKeyPath("deepseek"))}
+                >
+                  {S.defaultModels.keyAction}
+                </Button>
+              </ItemActions>
+            </Item>
+          </InsetGroupContent>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{S.defaultModels.later}</DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ProjectDefaultModelsDialog
         // A fresh read each time it opens, and nothing held across Projects.
         key={projectId}
@@ -173,11 +239,12 @@ export function DefaultModelsLayer() {
         open={phase === "dialog" && (onChat || anywhere)}
         {...(fromOnboarding ? { intro: S.defaultModels.introOnboarding } : {})}
         onClose={close}
+        onModelsPage={pathname === "/models" || pathname.startsWith("/models/")}
         onOpenModels={() => {
           close();
           void navigate("/models");
         }}
       />
-    </>
+    </PageOverlaysProvider>
   );
 }

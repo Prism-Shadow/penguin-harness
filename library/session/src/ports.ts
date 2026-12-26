@@ -5,11 +5,15 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord, ModelRef, ToolCallPayload } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import type { SessionSource } from "@prismshadow/amsp";
 import type {
+  ApprovalMode,
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
+  SessionInfo,
+  SessionUnsaved,
   SessionStatus,
   ApprovalReason,
   PendingSteeringInfo,
@@ -32,6 +36,7 @@ export abstract class SessionRuntimes {
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingFollowUpCount(sessionId: string): number;
   abstract backgroundTasksOf(sessionId: string): SessionBackgroundTasks | undefined;
+  abstract unsavedOf(sessionId: string): SessionUnsaved | undefined;
   abstract pendingModel(sessionId: string): ModelRefDto | undefined;
   abstract noticeModelConfigEdit(projectId: string): Promise<void>;
 }
@@ -44,6 +49,16 @@ export abstract class SessionRuntimes {
 export abstract class SessionDefaultModel {
   /** The Project's current default model reference; undefined when it has none (400 `no_default_model`). */
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
+}
+
+/**
+ * What a Project pins for its new chats, as far as creating a Session needs it. The server's
+ * `ProjectConfigStore` satisfies this structurally, like the default model above.
+ */
+@Interface()
+export abstract class SessionChatDefaults {
+  /** The Project's `[default_chat]` block; rejects when the Project's config cannot be read. */
+  abstract getChatDefaults(projectId: string): Promise<{ approvalMode?: ApprovalMode }>;
 }
 
 /**
@@ -82,10 +97,19 @@ export type SessionServerEvent =
    */
   | {
       type: "approval_request";
+      /** What the answer names (`ApprovalDecisionRequest.id`); absent from a server older than it. */
+      id?: string;
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
+      /** The path arguments that lead outside the Session's workspace; absent when none does. */
+      outside?: OutsidePath[];
     }
+  /**
+   * An `approval_request` that ended without an answer: the run that asked was stopped. No
+   * `approval_decision` follows; whoever still shows the question takes it back.
+   */
+  | { type: "approval_closed"; id?: string; toolCallId: string; origin?: string[] }
   /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
   | {
       type: "task_state";
@@ -131,6 +155,7 @@ export type SessionServiceEvent =
   | SessionTitleEvent
   | SessionStateEvent
   | SessionBackgroundEvent
+  | SessionUnsavedEvent
   | SessionApprovalsEvent;
 
 /**
@@ -145,6 +170,11 @@ export type SessionCreatedEvent = {
   agentId: string;
   sessionId: string;
   source: SessionSource;
+  /**
+   * The new Session as a list serves it, for a person's conversation (source `user`): the row
+   * joins the list without a request. Absent for any other source, and from an older server.
+   */
+  session?: SessionInfo;
 };
 
 /**
@@ -217,6 +247,17 @@ export type SessionBackgroundEvent = {
 };
 
 /**
+ * The disk began to refuse a Session's Trace, refuses it for another reason, or took all of it
+ * again (`unsaved` null). Published to the user channels of the Project's owner and members, like
+ * `session_state`: the list and the open conversation read the row's `unsaved`.
+ */
+export type SessionUnsavedEvent = {
+  type: "session_unsaved";
+  sessionId: string;
+  unsaved: SessionUnsaved | null;
+};
+
+/**
  * A Session's count of tool calls waiting for a person's approval changed: a call was
  * escalated (every call under always-ask, rw/unknown calls under read-only), answered, or
  * denied by an interrupt. The count is the row's `pendingApprovalCount` as it stands after
@@ -229,6 +270,16 @@ export type SessionApprovalsEvent = { type: "session_approvals"; sessionId: stri
 /** The user's role in a Project (the project domain's ProjectRole, restated — the session domain does not import the project domain). */
 export type ProjectRole = "owner" | "member";
 
+/** Why a Project's `.project_config.toml` cannot be read: where it stops being TOML. */
+export interface ProjectConfigFault {
+  /** Absolute path on the server's machine. */
+  file: string;
+  line: string;
+  column: string;
+  /** The parser's reason, in English. */
+  reason: string;
+}
+
 /** A Project in the user's reach, as the archive page names it (the server's ProjectSummary). */
 export interface ProjectSummary {
   projectId: string;
@@ -238,4 +289,6 @@ export interface ProjectSummary {
   role: ProjectRole;
   ownerUserId: string;
   createdAt: string;
+  /** Set while the Project's config file cannot be read; `name` is then unknown too. */
+  configFault?: ProjectConfigFault;
 }

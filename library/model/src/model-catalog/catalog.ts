@@ -288,6 +288,12 @@ export interface ModelCatalogEntry {
    */
   discount?: number;
   /**
+   * The last day of `discount`, YYYY-MM-DD, where the seller names one: from the next day on
+   * (UTC) the row bills its list price and a new Project is seeded without the fraction
+   * (discountAt). A Project that already stored the fraction keeps it.
+   */
+  discountThrough?: string;
+  /**
    * A discount that is only live outside a weekly set of peak windows — a vendor billing
    * cheaper off-hours. `pricing` holds the PEAK price, the one billed inside the windows, and
    * the rate applies everywhere else.
@@ -302,6 +308,12 @@ export interface ModelCatalogEntry {
    * wherever a price is read.
    */
   offPeakDiscount?: OffPeakDiscount;
+  /**
+   * What the seller bills where that isn't Tokens: characters, bytes of text or seconds of audio going in, which
+   * MMSP counts as input Tokens, or pictures coming out, a thousand output Tokens each. `pricing`
+   * stays per million of those Tokens; a page that prints the price says it in this unit.
+   */
+  billedBy?: "character" | "byte" | "second" | "image";
   /** Whether image input (vision modality) is supported. */
   supportsVision: boolean;
   /** MMSP client type: required when an id cannot be auto-routed or a shared protocol must be pinned. */
@@ -881,6 +893,15 @@ export function offPeakScheduledRefs(): Array<{
   return [...bySchedule.values()];
 }
 
+/** The entry's `discount` while it runs at `now`; undefined once `discountThrough` is over. */
+export function discountAt(entry: ModelCatalogEntry, now: Date): number | undefined {
+  const { discount, discountThrough } = entry;
+  // Both are ISO dates, so they compare as text.
+  return discountThrough !== undefined && now.toISOString().slice(0, 10) > discountThrough
+    ? undefined
+    : discount;
+}
+
 /**
  * What the seller actually bills for an entry at `now`: its list `pricing` less any running
  * `discount` and any live off-peak tier, the two multiplied, on every bucket. Rounded to the six
@@ -905,7 +926,7 @@ export function effectivePricing(
     entry.offPeakDiscount !== undefined && offPeakAt(entry.offPeakDiscount, now)
       ? entry.offPeakDiscount.rate
       : 0;
-  const kept = (1 - tier) * (1 - (entry.discount ?? 0));
+  const kept = (1 - tier) * (1 - (discountAt(entry, now) ?? 0));
   if (kept === 1) return pricing;
   const off = (v: number): number => Math.round(v * kept * 1e6) / 1e6;
   const bucket = (b: ModelBucketPricing | undefined): ModelBucketPricing | undefined =>
@@ -1336,6 +1357,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
+    discountThrough: "2026-12-31",
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1356,6 +1378,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
+    discountThrough: "2026-12-31",
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -3069,6 +3092,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: PENGUIN_GO_PROVIDER_ID,
     // Go receives the billable character count in the MMSP prompt bucket.
     pricing: cny(0, 300, 0),
+    billedBy: "character",
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -3080,6 +3104,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: PENGUIN_GO_PROVIDER_ID,
     // Go receives the billed audio seconds as MMSP's audio prompt tokens.
     pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -3942,16 +3967,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // ai.google.dev/gemini-api/docs/pricing#gemini-4-argon (2026-10-14): standard list
-    // prices with a 50% introductory discount through 2026-11-30. Only implicit caching
-    // is supported; cache_write is the ordinary input price.
+    // Google's changelog of 2026-12-01 (aistudio.google.com/docs/changelog, read 2026-12-25):
+    // the introductory half price ended on 2026-11-30, and the standard rates are $4 input, $20
+    // output and $0.20 cached input. The pricing page no longer lists the id: Google deprecated it
+    // and since 2026-12-15 routes it to gemini-4-carbon at Carbon's rates, the same three, for
+    // projects that used it before; new projects can't call it (aistudio.google.com/docs/deprecations,
+    // read 2026-12-25). Only implicit caching is supported; cache_write is the input price.
     modelId: "gemini-4-argon",
     displayName: "Gemini 4 Argon",
     provider: "google",
     contextWindow: 1048576,
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.2, 4, 20),
-    discount: 0.5,
     supportsVision: true,
   },
   {
@@ -3959,7 +3986,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // halves all three rates through 2026-12-31. Like that row this one declares the
     // promotion in `discount`, so the list price stays on file — here and in a Project, which
     // is seeded with the fraction beside it — while the cost center bills the 0.075/0.75/3.75
-    // Google actually charges today. One field to delete when the promotion lapses.
+    // Google actually charges today. `discountThrough` ends it (re-read 2026-12-25: $0.75 / $3.75 /
+    // $0.075 through December 31, 2026, twice that from January 1, 2027).
     modelId: "gemini-3.8-flash",
     displayName: "Gemini 3.8 Flash",
     provider: "google",
@@ -3967,11 +3995,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
+    discountThrough: "2026-12-31",
     supportsVision: true,
   },
   {
     // Same list price and same launch discount as the 3.8 row: Google halves all three rates
-    // through 2026-12-31 (Google's pricing page, read 2026-09-09).
+    // through 2026-12-31 (Google's pricing page, read 2026-09-09 and 2026-12-25).
     modelId: "gemini-3.6-flash",
     displayName: "Gemini 3.6 Flash",
     provider: "google",
@@ -3979,6 +4008,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     maxOutputTokens: GEMINI_CHAT_MAX_OUTPUT_TOKENS,
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
+    discountThrough: "2026-12-31",
     supportsVision: true,
   },
   {
@@ -4625,6 +4655,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-tts",
     displayName: "DeepSeek TTS",
     pricing: cny(300, 300, 0),
+    billedBy: "character",
     supportsVision: false,
     tool: true,
   },
@@ -4634,6 +4665,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
     pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
   },
@@ -4676,6 +4708,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "bytedance-seed/seedream-5-0-flash",
     displayName: "Seedream 5.0 Flash",
     pricing: usd(0, 0, 0, { image: { output: 18 } }),
+    billedBy: "image",
     supportsVision: true,
     tool: true,
     clientType: "openai-image",
@@ -4687,6 +4720,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "fish-audio/drama-3",
     displayName: "Fish Audio Drama 3",
     pricing: usd(10, 10, 0),
+    billedBy: "byte",
     supportsVision: false,
     tool: true,
     clientType: "openai-speech",
@@ -4698,6 +4732,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "fish-audio/transcribe-1",
     displayName: "Fish Audio Transcribe 1",
     pricing: usd(0, 0, 0, { audio: { cacheRead: 100, cacheWrite: 100 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
     clientType: "openai-transcription",
@@ -4731,6 +4766,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-tts",
     displayName: "DeepSeek TTS",
     pricing: cny(150, 150, 0),
+    billedBy: "character",
     supportsVision: false,
     tool: true,
     clientType: "deepseek-speech",
@@ -4743,6 +4779,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
     pricing: cny(0, 0, 0, { audio: { cacheRead: 110, cacheWrite: 110 } }),
+    billedBy: "second",
     supportsVision: false,
     tool: true,
     clientType: "deepseek-transcription",
@@ -4754,6 +4791,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "seedream-5.0-lite",
     displayName: "Seedream 5.0 Lite",
     pricing: cny(0, 0, 0, { image: { output: 220 } }),
+    billedBy: "image",
     supportsVision: false,
     tool: true,
     clientType: "openai-image",

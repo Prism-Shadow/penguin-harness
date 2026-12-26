@@ -134,7 +134,11 @@ import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
 // Vocabulary this file's own DTOs reference and the setting domain library owns (re-exported below).
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
 // Vocabulary the retained UI-preference DTOs reference; each lives with its owning library now.
-import type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
+import type {
+  BackgroundSettingsDto,
+  OwnFontsDto,
+  OwnThemeDto,
+} from "@prismshadow/penguin-library-auth/account-settings";
 import type { PinnedBalance } from "@prismshadow/penguin-library-auth/me-routes";
 import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
 // The vocabulary whose ownership moved to the domain libraries (the contracts name it):
@@ -198,6 +202,7 @@ import type {
   HistoryLinesFrame,
   HistoryLinesWindow,
   HistoryMessage,
+  HistoryNamedFiles,
   HistoryPage,
   HistoryPartFrame,
   HistoryProgress,
@@ -255,10 +260,12 @@ import type {
   SessionSandboxMode,
   SessionSandboxNetwork,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
   ApprovalReason,
   ApprovalMode,
   SessionBackgroundTasks,
+  SessionUnsaved,
   GoalServerEvent,
   SessionServerEvent,
 } from "@prismshadow/penguin-library-session";
@@ -406,6 +413,8 @@ export type {
   OrgTicketHistoryEntry,
   OrgTicketItem,
   OrgTicketMoveRequest,
+  OrgTicketMoveUndoRequest,
+  OrgTicketMoveUndone,
   OrgTicketPriority,
   OrgTicketProgressRequest,
   OrgTicketSessionItem,
@@ -560,6 +569,14 @@ export interface UiPrefs {
   fontLatin?: string | null;
   /** The CJK face paired over the theme's own ("theme" = keep the theme's). */
   fontCjk?: string | null;
+  /** The code's font: the theme's, or "own". */
+  fontMono?: string | null;
+  /** The user's own fonts, which show where the choice of that kind is "own". */
+  ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
@@ -580,7 +597,7 @@ export interface UiPrefs {
   sendShortcut?: string | null;
   /** Whether the composer sends picked images at original quality rather than normalized. */
   uploadOriginalImages?: boolean | null;
-  /** The plugin market's view: the list (the default) or the cover cards. */
+  /** The plugin market's view, list or cards, in older clients: the market has one view now. */
   pluginsLayout?: string | null;
   /** The custom background's display settings; the image itself is GET|PUT /api/me/background-image. */
   background?: BackgroundSettingsDto | null;
@@ -619,6 +636,13 @@ type HostServerEvent =
    * signed-in tab re-reads `GET /api/themes`. No payload; on the user channel of everyone online.
    */
   | { type: "themes_changed" }
+  /**
+   * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
+   * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
+   * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
+   * see the Project. A file edited by hand raises no event.
+   */
+  | { type: "agent_installs_changed"; projectId: string; agentId: string }
   /**
    * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
    * `GET /api/contributions` answers may have changed — the plugin server modules it lists in
@@ -780,6 +804,7 @@ export type {
   HistoryLinesFrame,
   HistoryLinesWindow,
   HistoryMessage,
+  HistoryNamedFiles,
   HistoryPage,
   HistoryPartFrame,
   HistoryProgress,
@@ -858,6 +883,7 @@ export type {
   SessionSandboxMode,
   SessionSandboxNetwork,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
   ApprovalReason,
   OrgCalendarOutcome,
@@ -895,7 +921,7 @@ export type {
 
 /** The background-task counts moved to @prismshadow/penguin-library-session (the AgentState
  * closed shape reaches them); re-exported here for the `@prismshadow/penguin-server/api` path. */
-export type { SessionBackgroundTasks };
+export type { SessionBackgroundTasks, SessionUnsaved };
 
 /**
  * History-only transport metadata; neither field is ever persisted into Trace JSONL.
@@ -965,6 +991,7 @@ export type {
   FilesMoveRequest,
   FilesStatRequest,
   FilesStatResponse,
+  WorkspaceTrouble,
   FilesWriteRequest,
   WorkspaceFileEntry,
   WorkspaceFilesResponse,
@@ -1040,7 +1067,14 @@ export type {
   McpServerTestResponse,
 } from "@prismshadow/penguin-library-agent/types";
 
-export type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
+export type { StoredFont } from "@prismshadow/penguin-library-auth/account-data";
+
+export type {
+  BackgroundSettingsDto,
+  OwnFontDto,
+  OwnFontsDto,
+  OwnThemeDto,
+} from "@prismshadow/penguin-library-auth/account-settings";
 
 export type {
   AdminPasswordResetRequest,
@@ -1063,6 +1097,8 @@ export type {
   UpdateProfileRequest,
   UpdateProfileResponse,
   UploadLimits,
+  UserFontResponse,
+  UserFontsResponse,
 } from "@prismshadow/penguin-library-auth/me-routes";
 
 export type {
@@ -1140,6 +1176,7 @@ export type {
   InterruptRequest,
   RecalledMessageResponse,
   RetryNowResponse,
+  SentMessageResponse,
   SessionBatchPageRequest,
   SessionBatchResult,
   SessionContextResponse,
@@ -1152,6 +1189,7 @@ export type {
   SessionProcessInfo,
   SessionProcessesResponse,
   SessionSwitchModelRequest,
+  SessionsArchiveCount,
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,

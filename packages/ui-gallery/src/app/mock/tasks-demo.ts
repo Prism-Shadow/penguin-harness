@@ -73,6 +73,11 @@ function command(
   };
 }
 
+/** Titles of the tree's own Sessions, the ones the store does not hold, in both languages. */
+const DEMO_TITLES: Record<string, Record<"zh" | "en", string>> = {
+  "s-notes": { zh: "在本地预览文档站", en: "Preview the docs site locally" },
+};
+
 /** The words of a Session the store holds, when it holds it. */
 function titleOf(store: DemoStore, sessionId: string): string | null {
   return store.session(sessionId)?.title ?? null;
@@ -98,7 +103,8 @@ export function taskTree(store: DemoStore, now: Date = new Date()): TaskTreeResp
     sessionId,
     agentId: "docs-expert",
     agentName: "Docs Expert",
-    title: titleOf(store, sessionId) ?? sessionId,
+    // A Session the store does not hold is untitled (the page's 新对话 / New chat), never its id.
+    title: titleOf(store, sessionId) ?? DEMO_TITLES[sessionId]?.[store.lang] ?? null,
     status,
     source,
     createdAt: started,
@@ -192,6 +198,9 @@ export function taskTree(store: DemoStore, now: Date = new Date()): TaskTreeResp
     machine: "demo",
     users: [user],
     tokens: user.tokens,
-    idleTotal: sessions.filter((s) => s.status === "idle").length,
+    // As the server counts: one whose command or subagent still works runs, and is not idle.
+    idleTotal: sessions.filter(
+      (s) => s.status === "idle" && s.processes.every((p) => p.status === "exited"),
+    ).length,
   };
 }

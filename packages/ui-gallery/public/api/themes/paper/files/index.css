@@ -1,0 +1,17 @@
+@layer ui-theme {
+  :root[data-theme="paper"] {
+    --ui-canvas: #f6f1e7;
+    --ui-fg: #2b2521;
+    --ui-accent: #2b2521;
+  }
+  :root[data-theme="paper"].dark {
+    --ui-canvas: #1c1a17;
+    --ui-fg: #ece4d6;
+    --ui-accent: #ece4d6;
+  }
+}
+@layer ui-accent {
+  :root[data-theme="paper"][data-accent="ink-blue"] {
+    --ui-accent: #2c4f9e;
+  }
+}

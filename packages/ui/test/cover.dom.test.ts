@@ -6,6 +6,7 @@
  *
  * - A plugin we draw wears its full-colour icon on its own tile, the field tinted with its hue,
  *   whatever image it brings.
+ * - A drawing stands on the untinted field without a tile, before any other icon.
  * - A subject's own picture icon fills the tile, on the untinted field.
  * - A subject's full-colour icon fills the tile before its mark, on the untinted field; once it
  *   fails to load, the mark stands. Our artwork wins over it.
@@ -59,6 +60,18 @@ describe("a cover", () => {
     expect(images(root)).toEqual([]);
     // The field holds the tile and nothing else.
     expect(root.querySelectorAll('[data-part="art"] > *')).toHaveLength(1);
+  });
+
+  it("puts a drawing on the untinted field without a tile", async () => {
+    const root = await cover({
+      drawing: COLOR_ICON.url,
+      art: pluginArtOf("goal"),
+      icon: LINE_ICON,
+    });
+    expect(root.dataset.kind).toBe("drawing");
+    expect(images(root)).toEqual([COLOR_ICON.url]);
+    expect(root.querySelector(".showcase-art-tile")).toBeNull();
+    expect(hueOf(root)).toBe("");
   });
 
   it("fills the tile with a subject's own picture icon, on the untinted field", async () => {

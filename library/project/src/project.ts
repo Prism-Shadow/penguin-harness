@@ -10,6 +10,7 @@ import type {
   ProjectModelRequest,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";
@@ -97,6 +98,7 @@ import type {
   ProviderConnectionDto,
   ProviderConnectionResponse,
   PresetSyncResponse,
+  GroupBalanceConnection,
   GroupKeyApplied,
   ModelPromotion,
   ModelProviderAuthToken,
@@ -142,6 +144,8 @@ export interface CommandPolicyDto {
    * rules without a pattern (they guard nothing). The next PUT writes the block anew.
    */
   unread?: { enabled?: string; rules?: string; noPattern?: string[] };
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
 }
 
 /** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
@@ -155,14 +159,19 @@ export interface ChatDefaultsDto {
   agentId?: string;
   /** Prefilled Workspace directory; absent/empty = a temporary workspace. */
   workspace?: string;
-  /** Prefilled approval mode; absent = the built-in "allow-all". */
+  /**
+   * Prefilled approval mode, and the one a Session created without a mode starts with; absent =
+   * the default sandbox preset's, else "allow-all". One the file states in a way that cannot be
+   * read is "always-ask".
+   */
   approvalMode?: ApprovalMode;
   /**
    * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
-   * not be read and `approvalMode` is `always-ask` in its place. PUT ignores it, and writes the
-   * block anew.
+   * not be read and `approvalMode` stands in for it. PUT ignores it, and writes the block anew.
    */
   approvalModeUnread?: string;
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
    * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
@@ -363,16 +372,30 @@ export abstract class ProjectConfigStore {
   ): Promise<number>;
   /** The group key (`[providers.<id>].api_key`), never a row's own. Server-side only. */
   abstract getGroupApiKey(projectId: string, provider: string): Promise<string | undefined>;
-  /** One row's own key (its override of the group's), or undefined. Server-side only. */
+  /**
+   * One row's own key (its override of the group's), or undefined. Server-side only; kept for
+   * plugins, as getGroupBalanceKey is.
+   */
   abstract getModelApiKey(
     projectId: string,
     provider: string,
     modelId: string,
   ): Promise<string | undefined>;
+  /** Whether one row is called with its group's key: it has none of its own, and the group's reaches it. */
+  abstract usesGroupApiKey(projectId: string, provider: string, modelId: string): Promise<boolean>;
   /**
-   * The key a group's account balance is read with: the group key (never a row's own), or
-   * else the vendor's environment key where MMSP's vendor client reads it for the group's base
-   * URL (none, or the vendor's own default endpoint). Server-side only.
+   * What a group's account balance is read with. The key: the group key (never a row's own), or
+   * else the environment key a first-party vendor group's client reads for the group's base URL
+   * (none, or that client's own default endpoint). The address: where the group's requests go,
+   * which is where that key belongs. Server-side only.
+   */
+  abstract getGroupBalanceConnection(
+    projectId: string,
+    provider: string,
+  ): Promise<GroupBalanceConnection>;
+  /**
+   * The key of getGroupBalanceConnection without its address. Kept because plugins are checked
+   * against this interface: one built when it held this method is skipped by a server without it.
    */
   abstract getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
   abstract setModelApiKeyResolver(

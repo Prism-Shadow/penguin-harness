@@ -21,7 +21,7 @@
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AssistantText, StreamText } from "../src/index";
+import { AssistantText, StreamText, pinArrivals } from "../src/index";
 import { mount, unmountAll } from "./helpers/dom";
 
 const FROST = {
@@ -249,5 +249,237 @@ describe("streaming text fading in", () => {
     });
     // React did hand one run's element to a later run, and the fade followed it.
     expect([...stamps.values()].some((seen) => seen.size > 1)).toBe(true);
+  });
+
+  it("leaves the clock of an animation the stylesheet didn't start", () => {
+    class ThemeFade {
+      startTime: number | null = null;
+    }
+    vi.stubGlobal("CSSAnimation", ThemeFade);
+    const [fade, slide] = [new ThemeFade(), { startTime: 40 }];
+    const both = () => [slide, fade];
+    Object.defineProperty(both, "toString", {
+      value: () => "function getAnimations() { [native code] }",
+    });
+    Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: both });
+    const container = document.createElement("div");
+    container.innerHTML = '<p data-arrive="1000">Written while the page slides</p>';
+    document.body.append(container);
+    try {
+      pinArrivals(container);
+      expect([slide.startTime, fade.startTime]).toEqual([40, 1000]);
+    } finally {
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("pins newly added elements with animation.startTime = at via MutationObserver, skips untouched nodes, and re-pins restarted CSS animations", async () => {
+    const makeNative = <T extends (...args: never[]) => unknown>(fn: T): T => {
+      Object.defineProperty(fn, "toString", {
+        value: () => "function getAnimations() { [native code] }",
+      });
+      return fn;
+    };
+    const queries = new Map<Element, number>();
+    const anims = new Map<Element, Array<{ startTime: number | null }>>();
+    const mockGetAnimations = makeNative(function (this: Element) {
+      queries.set(this, (queries.get(this) ?? 0) + 1);
+      return anims.get(this) ?? [];
+    });
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: mockGetAnimations,
+    });
+
+    const container = document.createElement("div");
+    container.setAttribute("data-reveal", "fade");
+    document.body.appendChild(container);
+    try {
+      const span1 = document.createElement("span");
+      span1.setAttribute("data-arrive", "1000");
+      span1.textContent = "first";
+      const anim1 = { startTime: null as number | null };
+      anims.set(span1, [anim1]);
+      container.appendChild(span1);
+
+      // 1. Initial call pins span1 via exact startTime = at (no inline animation-delay style).
+      pinArrivals(container);
+      expect(anim1.startTime).toBe(1000);
+      expect(span1.getAttribute("style")).toBeNull();
+      expect(queries.get(container) ?? 0).toBe(0);
+      expect(queries.get(span1)).toBe(1);
+
+      // 2. Subsequent commit with no new [data-arrive] elements makes 0 getAnimations calls.
+      pinArrivals(container);
+      expect(queries.get(span1)).toBe(1);
+      expect(queries.get(container) ?? 0).toBe(0);
+
+      // 3. Adding span2 pins ONLY span2 (never re-queries untouched span1).
+      const span2 = document.createElement("span");
+      span2.setAttribute("data-arrive", "1080");
+      span2.textContent = "second";
+      const anim2 = { startTime: null as number | null };
+      anims.set(span2, [anim2]);
+      container.appendChild(span2);
+      pinArrivals(container);
+      expect(anim2.startTime).toBe(1080);
+      expect(queries.get(span2)).toBe(1);
+      expect(queries.get(span1)).toBe(1);
+
+      // 4. Reused element whose data-arrive stamp changes is re-pinned to the new stamp.
+      span1.setAttribute("data-arrive", "1120");
+      pinArrivals(container);
+      expect(anim1.startTime).toBe(1120);
+      expect(queries.get(span1)).toBe(2);
+
+      // 5. Async DOM insertion (e.g. worker commit without parent re-render) is pinned on the
+      //    MutationObserver microtask before paint.
+      const span3 = document.createElement("span");
+      span3.setAttribute("data-arrive", "1200");
+      span3.textContent = "async";
+      const anim3 = { startTime: null as number | null };
+      anims.set(span3, [anim3]);
+      container.appendChild(span3);
+      await Promise.resolve();
+      expect(anim3.startTime).toBe(1200);
+      expect(queries.get(span3)).toBe(1);
+
+      // 6. First animationstart on an already-pinned arrival does not redundantly call
+      //    getAnimations(); a subsequent animationstart (e.g. unobserved CSS restart) re-pins it.
+      const queriesBeforeFirstStart = queries.get(span1) ?? 0;
+      span1.dispatchEvent(new Event("animationstart", { bubbles: true }));
+      expect(queries.get(span1)).toBe(queriesBeforeFirstStart);
+
+      const restartedAnim = { startTime: null as number | null };
+      anims.set(span1, [restartedAnim]);
+      span1.dispatchEvent(new Event("animationstart", { bubbles: true }));
+      expect(restartedAnim.startTime).toBe(1120);
+
+      // 7. Theme switching data-reveal on host mid-run re-pins active arrivals.
+      const themeAnim = { startTime: null as number | null };
+      anims.set(span2, [themeAnim]);
+      container.setAttribute("data-reveal", "instant");
+      pinArrivals(container);
+      container.setAttribute("data-reveal", "fade");
+      pinArrivals(container);
+      expect(themeAnim.startTime).toBe(1080);
+    } finally {
+      container.remove();
+    }
+  });
+
+  it("re-pins before paint when an ancestor panel hides/shows, when <html data-theme> or a <head> stylesheet swaps, and disconnects observers/listeners once no live arrivals remain (Item 13 & D4)", async () => {
+    const makeNative = <T extends (...args: never[]) => unknown>(fn: T): T => {
+      Object.defineProperty(fn, "toString", {
+        value: () => "function getAnimations() { [native code] }",
+      });
+      return fn;
+    };
+    const queries = new Map<Element, number>();
+    const anims = new Map<Element, Array<{ startTime: number | null }>>();
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: makeNative(function (this: Element) {
+        queries.set(this, (queries.get(this) ?? 0) + 1);
+        return anims.get(this) ?? [];
+      }),
+    });
+
+    const addSpy = vi.spyOn(HTMLElement.prototype, "addEventListener");
+    const removeSpy = vi.spyOn(HTMLElement.prototype, "removeEventListener");
+    const disconnectSpy = vi.spyOn(MutationObserver.prototype, "disconnect");
+
+    const panel = document.createElement("div");
+    const container = document.createElement("div");
+    container.setAttribute("data-reveal", "fade");
+    panel.appendChild(container);
+    document.body.appendChild(panel);
+    const styleEl = document.createElement("style");
+    try {
+      const span = document.createElement("span");
+      span.setAttribute("data-arrive", "2000");
+      span.textContent = "live";
+      const animInitial = { startTime: null as number | null };
+      anims.set(span, [animInitial]);
+      container.appendChild(span);
+
+      pinArrivals(container);
+      expect(animInitial.startTime).toBe(2000);
+
+      // 1. Ancestor panel hidden -> shown (display: none -> "") without calling pinArrivals again:
+      //    must re-pin in microtask BEFORE paint (no waiting for animationstart!).
+      const panelAnim = { startTime: null as number | null };
+      panel.style.display = "none";
+      anims.set(span, []);
+      await Promise.resolve();
+      panel.style.display = "";
+      anims.set(span, [panelAnim]);
+      await Promise.resolve();
+      expect(panelAnim.startTime).toBe(2000);
+
+      // 2. Unrelated ancestor inline style (e.g. virtualizer height) must NOT trigger getAnimations.
+      const queriesBeforeHeight = queries.get(span) ?? 0;
+      panel.style.height = "500px";
+      await Promise.resolve();
+      expect(queries.get(span)).toBe(queriesBeforeHeight);
+
+      // 3. Ancestor `hidden` attribute toggled without React commit: re-pins before paint.
+      const hiddenAnim = { startTime: null as number | null };
+      panel.hidden = true;
+      anims.set(span, []);
+      await Promise.resolve();
+      panel.hidden = false;
+      anims.set(span, [hiddenAnim]);
+      await Promise.resolve();
+      expect(hiddenAnim.startTime).toBe(2000);
+
+      // 4. Theme switch on <html> (`data-theme`) re-pins before paint.
+      const themeAnim = { startTime: null as number | null };
+      anims.set(span, [themeAnim]);
+      document.documentElement.setAttribute("data-theme", "doodle");
+      await Promise.resolve();
+      expect(themeAnim.startTime).toBe(2000);
+
+      // 5. Stylesheet swap in <head> (`<style>` added) re-pins before paint.
+      const sheetAnim = { startTime: null as number | null };
+      anims.set(span, [sheetAnim]);
+      styleEl.textContent = "body {}";
+      document.head.appendChild(styleEl);
+      await Promise.resolve();
+      expect(sheetAnim.startTime).toBe(2000);
+
+      // 6. Mid-stream transient gap (data-state="streaming" with 0 live arrivals) does not thrash
+      //    observer disconnect/reconnect; once data-state flips to "done" with no live arrivals,
+      //    D4 disconnects both observers and removes animationstart immediately.
+      const disconnectsBefore = disconnectSpy.mock.calls.length;
+      const animStartAdds = addSpy.mock.calls.filter((c) => c[0] === "animationstart").length;
+      container.setAttribute("data-state", "streaming");
+      span.removeAttribute("data-arrive");
+      pinArrivals(container);
+      expect(disconnectSpy.mock.calls.length).toBe(disconnectsBefore);
+
+      container.setAttribute("data-state", "done");
+      pinArrivals(container);
+      expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
+      const animStartRemoves = removeSpy.mock.calls.filter((c) => c[0] === "animationstart").length;
+      expect(animStartRemoves).toBeGreaterThanOrEqual(animStartAdds);
+
+      // Subsequent DOM mutations inside the settled container must not query getAnimations.
+      const queriesAfterSettle = queries.get(span) ?? 0;
+      const postSpan = document.createElement("span");
+      postSpan.textContent = "highlighted";
+      container.appendChild(postSpan);
+      await Promise.resolve();
+      expect(queries.get(span) ?? 0).toBe(queriesAfterSettle);
+      expect(queries.get(postSpan) ?? 0).toBe(0);
+    } finally {
+      styleEl.remove();
+      document.documentElement.removeAttribute("data-theme");
+      panel.remove();
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+      disconnectSpy.mockRestore();
+    }
   });
 });

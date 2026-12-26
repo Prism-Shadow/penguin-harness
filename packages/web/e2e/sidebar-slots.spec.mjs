@@ -62,9 +62,9 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
 
   // --- The row menu: the built-in actions, the messaging binding contributed after rename ---
   await row.click({ button: "right" });
-  // The row's menu is a portaled panel of plain buttons, top to bottom in menu order.
-  const entry = (name) => page.getByRole("button", { name, exact: true });
-  const order = ["置顶", "重命名对话", "远程控制", "复制 Session ID", "删除对话"];
+  // The row's menu is the kit's context menu, its rows menu items top to bottom in menu order.
+  const entry = (name) => page.getByRole("menuitem", { name, exact: true });
+  const order = ["置顶", "重命名", "远程控制", "复制 ID", "删除"];
   await expect(entry("远程控制")).toBeVisible();
   const tops = [];
   for (const name of order) tops.push((await entry(name).last().boundingBox()).y);
@@ -77,15 +77,21 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
   await expect(page.getByRole("dialog", { name: "远程控制" })).toHaveCount(0);
 
   // --- The list's state outlives its mode: search, go to company mode and back ---
-  await sidebar.getByRole("button", { name: /^搜索会话/ }).click();
-  const search = sidebar.getByRole("searchbox", { name: "搜索会话" });
+  // The search opens from the list options' first row (or ⌥⌘S).
+  await sidebar.getByRole("button", { name: "列表选项" }).click();
+  await page.getByRole("menuitem", { name: /^搜索对话/ }).click();
+  const search = sidebar.getByRole("searchbox", { name: "搜索对话" });
   await search.fill("alpha");
   await expect(row).toBeVisible();
-  const modeSwitch = page.getByRole("group", { name: "工作模式" });
-  await modeSwitch.getByRole("button", { name: /^公司/ }).click();
+  // The work mode is a radio group in the switcher's menu at the column's head.
+  const switcherMenu = () =>
+    sidebar.locator('[data-sidebar="header"] button[aria-haspopup="menu"]').first().click();
+  await switcherMenu();
+  await page.getByRole("menuitemradio", { name: /^公司/ }).click();
   await expect(page).toHaveURL(/\/org/);
   await expect(row).toHaveCount(0);
-  await modeSwitch.getByRole("button", { name: "开发", exact: true }).click();
+  await switcherMenu();
+  await page.getByRole("menuitemradio", { name: "开发", exact: true }).click();
   await expect(search).toHaveValue("alpha");
   await expect(row).toBeVisible();
 });

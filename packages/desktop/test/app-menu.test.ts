@@ -8,6 +8,8 @@
  * - Reload and the developer tools are nowhere but in the developer submenu.
  * - Given an install that cannot put the `penguin` command on the PATH, there is no entry for it;
  *   given one that cannot update, its entry is disabled.
+ * - ⌘W closes a panel's tab while there is one to close and the window otherwise; ⇧⌘W closes the
+ *   window at any time. Each key stands beside one entry.
  * - The Dock icon starts a chat or a window, in the menu bar's own words for them.
  */
 import { describe, expect, it } from "vitest";
@@ -27,6 +29,7 @@ const bar = (over: Partial<AppMenuInput> = {}) =>
     appName: "PenguinHarness",
     locale: "en",
     keys: KEYS,
+    closesTab: true,
     installsCli: true,
     updates: true,
     ...over,
@@ -70,6 +73,21 @@ describe("the macOS menu bar", () => {
     expect(key("sidebar.toggle")).toBeNull();
     // Not reported yet, as before the page has loaded.
     expect(key("find.open")).toBeNull();
+  });
+
+  it("closes the tab before the window, and the window always by its own key", () => {
+    /** The keys that close, by what they close; Electron's key for the role is ⌘W. */
+    const closing = (closesTab: boolean, key = "Command+W") =>
+      entries(bar({ closesTab, keys: new Map([["dock.closeTab", key]]) })).flatMap(({ entry }) => {
+        if ("command" in entry && entry.command === "dock.closeTab")
+          return [`tab ${entry.accelerator}`];
+        if (!("role" in entry) || entry.role !== "close") return [];
+        return [`window ${entry.accelerator ?? "Command+W"}${entry.hidden ? ", not listed" : ""}`];
+      });
+    expect(closing(true)).toEqual(["tab Command+W", "window Shift+Command+W"]);
+    const window = ["window Command+W", "window Shift+Command+W, not listed"];
+    expect(closing(false)).toEqual(window);
+    expect(closing(true, "Alt+Command+W")).toEqual(["tab Alt+Command+W", ...window]);
   });
 
   it("keeps reload and the developer tools in their own submenu", () => {

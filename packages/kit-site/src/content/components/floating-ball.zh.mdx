@@ -1,0 +1,70 @@
+---
+title: Floating Ball
+description: A round button over the page that users drag to either side or tuck into the edge.
+descriptionZh: "悬浮在页面上的圆形按钮，用户可拖到任一侧或收进边缘。"
+base: base
+component: true
+---
+
+{/* en: sha256:4ccac8710290 */}
+
+<ComponentPreview name="floating-ball-demo" frame="window" />
+
+用于常驻页面上方的快捷入口，比如向 Agent 提问。拖动悬浮球，松手后它会吸附到较近的一侧。把它拖到边缘或按它的 ×，就会收成一个把手；点把手再把它拿回来。
+
+把手是贴在那条边上的一个窄条，上面的箭头指向页面内侧。
+
+如果悬浮球是退出某个状态（比如全屏）唯一看得见的入口，就传 `tuckable={false}`：它没有 ×，拖到边缘松手后也会完整地留在那一侧。
+
+`FloatingBall` 铺满最近的定位祖先元素，点击会穿透到页面。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { FloatingBall, FloatingBallTrigger } from "@prismshadow/penguin-kit"
+import { SparklesIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<div className="relative h-svh">
+  <FloatingBall>
+    <FloatingBallTrigger aria-label="Ask the agent">
+      <SparklesIcon />
+    </FloatingBallTrigger>
+  </FloatingBall>
+</div>
+```
+
+## 结构 \{#composition\}
+
+```text
+FloatingBall
+└── FloatingBallTrigger
+```
+
+## API 参考 \{#api-reference\}
+
+### FloatingBall
+
+| 属性 | 类型 | 默认值 |
+| --------------- | ------------------------------------ | ----------------------------------------- |
+| `value`         | `FloatingBallValue`                  | -                                         |
+| `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
+| `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
+| `tuckable`      | `boolean`                            | `true`                                    |
+| `hideBelow`     | `number`                             | -                                         |
+| `showLabel`     | `string`                             | `"显示"`                                  |
+
+`FloatingBallValue` 是 `{ side: "left" | "right"; y: number; tucked: boolean }`，`y` 从 0（顶部）到 1（底部）。保存 `onValueChange` 给出的值，悬浮球就会留在用户放下的位置。
+
+`hideBelow` 是以像素计的宽度。区域比它窄时，悬浮球和把手都不渲染。用在悬浮控件会压住文字的窗格里。
+
+`showLabel` 是悬浮球收起后边缘把手的名称。写清它会显示什么，例如「显示快捷方式」：一个页面可以有不止一个悬浮球。
+
+### FloatingBallTrigger
+
+悬浮球本身，是一个按钮。给它一个图标和 `aria-label`；拖动不会触发 `onClick`。用键盘收起或恢复时，焦点会移到把手或悬浮球上。

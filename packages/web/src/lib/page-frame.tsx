@@ -12,16 +12,19 @@
  * moves and `onNavigate` its requests to go elsewhere in the app. The frame of an app (`appKey`)
  * counts the page's sound for the app and keeps it told of the app's mute (lib/frame-audio.ts).
  */
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { documentLangFor, useLocale } from "../state/locale";
+import { useWallpaper } from "../state/background";
 import { useTheme } from "../state/theme";
 import { useFrameAudio } from "./frame-audio";
 import { stampFrameContext } from "./frame-context";
+import { letFramePrint } from "./frame-print";
 import { useFrameLocation, type FrameLocation } from "./frame-location";
 import {
   forwardFrameKeys,
   PAGE_FRAME_SANDBOX,
   readDocumentTheme,
+  followAppearance,
   themeWorkbenchFrame,
 } from "./workbench-theme";
 
@@ -35,7 +38,18 @@ export interface PageFrameProps extends FrameLocation {
 }
 
 export function PageFrame({ src, title, projectId, appKey, ...location }: PageFrameProps) {
-  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
+  const {
+    dark,
+    appliedTheme,
+    accent,
+    textSize,
+    fontLatin,
+    fontCjk,
+    fontMono,
+    ownFonts,
+    themePaint,
+  } = useTheme();
+  const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const loaded = useFrameLocation(frameRef, src, location);
@@ -44,15 +58,29 @@ export function PageFrame({ src, title, projectId, appKey, ...location }: PageFr
   const context = useRef({ lang, projectId });
   context.current = { lang, projectId };
   const stamp = useCallback(() => {
-    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document));
+    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document, wallpaper));
     stampFrameContext(frameRef.current, context.current);
-  }, []);
+  }, [wallpaper]);
   // Past the commit: the provider that stamps the appearance on the app's document is an
   // ancestor, and its effect runs after this one's.
   useEffect(() => {
     const id = requestAnimationFrame(stamp);
     return () => cancelAnimationFrame(id);
-  }, [stamp, dark, appliedTheme, accent, textSize, fontLatin, fontCjk, lang, projectId]);
+  }, [
+    stamp,
+    dark,
+    appliedTheme,
+    accent,
+    textSize,
+    fontLatin,
+    fontCjk,
+    fontMono,
+    ownFonts,
+    themePaint,
+    lang,
+    projectId,
+  ]);
+  useLayoutEffect(() => followAppearance(frameRef.current, stamp), [stamp]);
 
   const detachKeys = useRef<() => void>(() => undefined);
   useEffect(() => () => detachKeys.current(), []);
@@ -60,6 +88,7 @@ export function PageFrame({ src, title, projectId, appKey, ...location }: PageFr
     stamp();
     detachKeys.current();
     detachKeys.current = forwardFrameKeys(frameRef.current);
+    letFramePrint(frameRef.current);
   }, [stamp]);
 
   return (

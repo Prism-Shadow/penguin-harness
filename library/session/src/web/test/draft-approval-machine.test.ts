@@ -10,12 +10,12 @@
  *   server, the create still goes out, naming the pin.
  * - Given a draft that moved from a machine to this server while the machine's defaults were
  *   still on their way, the machine's late answer changes neither the button nor the create.
- * - Given a draft on a machine, the permission menu's More… opens that machine's Sandbox settings.
+ * - Given a draft on a machine, the permission menu's More… opens Settings › Agent access on that
+ *   machine.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, onSettingsRequest } from "@prismshadow/penguin-web/internal";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { whereIs } from "@prismshadow/penguin-web/test-helpers/agent-app";
@@ -51,16 +51,18 @@ const send = () => button(S.chat.send);
 const composer = () => document.querySelector("textarea")!;
 const permission = () =>
   document.querySelector<HTMLButtonElement>(`button[aria-label^="${S.chat.permission.label}:"]`)!;
-/** Whether the permission button names `mode` as the approval mode the Session would start with. */
+/** Whether the permission button names `mode` as the approval mode the Session would start with
+    (its description, which the hover tip shows too). */
 const shows = (mode: keyof typeof S.chat.approvalModeNames) =>
-  permission().getAttribute("data-tooltip")!.includes(S.chat.approvalModeNames[mode]!);
+  (permission().getAttribute("aria-description") ?? "").includes(S.chat.approvalModeNames[mode]!);
+/** Whether the permission menu can be opened: held while the level is unknown. */
+const held = () => permission().getAttribute("aria-disabled") === "true";
 
 /** A server's defaults whose Sandbox default preset gives `mode`. */
 const startsWith = (mode: "allow-all" | "always-ask"): ChatDefaultsDto => ({
   sandbox: { mode: "danger-full-access", network: "open", defaultApprovalMode: mode },
 });
 
-beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
   await unmountAll();
   localStorage.clear();
@@ -87,7 +89,7 @@ describe("a new conversation's approval mode", () => {
       chatDefaults: (machine) => startsWith(machine === null ? "allow-all" : "always-ask"),
     });
     const router = await draftOnMachine();
-    await waitFor(() => !permission().disabled);
+    await waitFor(() => !held());
     expect(shows("always-ask")).toBe(true);
 
     await click(send());
@@ -101,7 +103,7 @@ describe("a new conversation's approval mode", () => {
         machine === null ? { approvalMode: "read-only" } : apiError(503, "machine_no_answer"),
     });
     const router = await draftOnMachine();
-    expect(permission().disabled).toBe(true);
+    expect(held()).toBe(true);
 
     await click(send());
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
@@ -117,13 +119,13 @@ describe("a new conversation's approval mode", () => {
       chatDefaults: (machine) => (machine === null ? startsWith("allow-all") : late),
     });
     const router = await draftOnMachine();
-    expect(permission().disabled).toBe(true);
+    expect(held()).toBe(true);
 
     // A temporary Workspace on this server (a Workspace group's "+" names one this way).
     await run(() =>
       router.navigate("/chat/new", { state: { projectId: PROJECT_ID, workspace: "" } }),
     );
-    await waitFor(() => !permission().disabled);
+    await waitFor(() => !held());
     await run(() => answerMachine({ approvalMode: "always-ask", ...startsWith("always-ask") }));
     expect(shows("allow-all")).toBe(true);
 
@@ -138,12 +140,13 @@ describe("a new conversation's approval mode", () => {
       extra: (r) => (r.path === "/api/admin/plugin-config" ? json({ plugins: [] }) : undefined),
     });
     await draftOnMachine();
-    await waitFor(() => !permission().disabled);
+    await waitFor(() => !held());
+    const requested: string[] = [];
+    const stop = onSettingsRequest((path) => requested.push(path));
 
     await click(permission());
     await click(menuItem(S.chat.permission.more));
-    // The page's machine switch names the machine whose settings it shows ("lab" is its alias).
-    await waitFor(() => hasButton(S.settings.pluginConfigMachine));
-    expect(button(S.settings.pluginConfigMachine).textContent).toBe("lab");
+    stop();
+    expect(requested).toEqual([`/settings/access?machine=${MACHINE}`]);
   });
 });

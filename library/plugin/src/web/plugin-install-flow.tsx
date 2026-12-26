@@ -5,19 +5,13 @@
  * row shows under it when the install failed (`InstallFailureNote`). The install guide
  * (plugin-install-guide.tsx) is built from them.
  */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
-import {
-  Button,
-  FailureText,
-  GlyphIcon,
-  ICON_SIZE,
-  ICONS,
-  InstallRing,
-} from "@prismshadow/penguin-ui";
-import type { Failure } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import { Button, CornerMark, StatusIcon, cn } from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import type { Failure, InstallStage } from "@prismshadow/penguin-web/internal";
+import { S, failureWords } from "@prismshadow/penguin-web/internal";
+import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import type { DownloadProgress } from "./install-progress";
 
 /** What the server step is for this plugin and this reader. */
@@ -43,13 +37,10 @@ export interface InstallFailure {
   progress: DownloadProgress | null;
 }
 
-/** The ring stands this far outside the icon, as the App Center's does around a tile. */
-const RING_GAP_PX = 6;
-
 /**
- * The plugin's icon as the App Center draws an app being installed: dimmed under a turning ring
- * while the install runs, the attention mark on its corner when it failed, a check when it is
- * ready. The marks overhang the icon, so the row's layout is the same in every state.
+ * The plugin's icon while it installs: dimmed while the install runs, with the kit's status icon
+ * on its corner — running, a warning when it failed, success when it is ready. The mark overhangs
+ * the icon, so the layout around it is the same in every state.
  */
 export function InstallIcon({
   icon,
@@ -62,34 +53,41 @@ export function InstallIcon({
 }) {
   return (
     <span className="relative flex shrink-0" style={{ width: size, height: size }}>
-      <span className={`flex ${mark === "running" ? "opacity-50" : ""}`}>{icon}</span>
-      {mark === "running" && (
-        <InstallRing
-          size={size + 2 * RING_GAP_PX}
-          className="pointer-events-none absolute -left-1.5 -top-1.5 text-accent"
-        />
-      )}
-      {(mark === "failed" || mark === "done") && (
-        <span
-          aria-hidden
-          className={`absolute -left-1.5 -top-1.5 rounded-full bg-canvas ${
-            mark === "failed" ? toneInk.attention : toneInk.success
-          }`}
-        >
-          <GlyphIcon
-            d={mark === "failed" ? ICONS.triangleAlert : ICONS.checkCircle}
-            size={ICON_SIZE.rowLead}
-          />
-        </span>
-      )}
+      <span
+        className={cn(
+          "flex transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+          mark === "running" && "opacity-50",
+        )}
+      >
+        {icon}
+      </span>
+      <InstallMark mark={mark} />
     </span>
+  );
+}
+
+/** The corner mark fades in, one state gives way to the next with a fade, and it fades out. */
+function InstallMark({ mark }: { mark: "running" | "failed" | "done" | null }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(mark ?? "running");
+  if (mark !== null) last.current = mark;
+  const shown = last.current;
+  const mounted = usePresence(ref, mark !== null);
+  useSwapFade(ref, shown);
+  if (!mounted) return null;
+  return (
+    <CornerMark ref={ref} corner="top-start" size="lg">
+      <StatusIcon
+        status={shown === "running" ? "running" : shown === "failed" ? "warning" : "success"}
+      />
+    </CornerMark>
   );
 }
 
 /**
  * Why a server install failed, as a note under the plugin's row card, with what to do next
  * instead of a dead end: another registry or mirror in Plugin Sources, or a zip import (an
- * admin's). Attention ink with its mark, never red text; it stays until dismissed or the next
+ * admin's). Quiet words, the warning hue on their mark only, never red text; it stays until dismissed or the next
  * attempt.
  */
 export function InstallFailureNote({
@@ -108,14 +106,13 @@ export function InstallFailureNote({
   const words = S.plugins.installModel;
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-testid="install-failure">
-      <span className={`inline-flex min-w-0 items-baseline gap-1 ${toneInk.attention}`}>
-        <GlyphIcon
-          d={ICONS.triangleAlert}
-          size={ICON_SIZE.inlineGlyph}
-          className="shrink-0 self-center"
+      <span className="inline-flex min-w-0 items-baseline gap-1 text-muted-foreground">
+        <TriangleAlertIcon
+          aria-hidden
+          className="size-3.5 shrink-0 self-center text-warning-mark"
         />
         <span className="min-w-0 break-words">
-          <FailureText failure={{ ...failure, text: words.failedNote(failure.text) }} />
+          {failureWords({ ...failure, text: words.failedNote(failure.text) })}
         </span>
       </span>
       {onOpenSources !== undefined && (

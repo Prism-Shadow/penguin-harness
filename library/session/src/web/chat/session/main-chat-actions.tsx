@@ -1,13 +1,17 @@
-import { useCallback, useState } from "react";
-import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import { useCallback, useMemo, useRef, useState } from "react";
+import type { ModelRefDto, TracePosition } from "@prismshadow/penguin-server/api";
 import {
+  ApiError,
   S,
+  AttachmentTray,
+  adoptDraftUploads,
   api,
   bucketCostUsd,
-  createStreamModel,
-  finalizeHistory,
+  draftUploadsWait,
+  filesApi,
   machineForSession,
-  pushMessage,
+  requestModelSettings,
+  requestSettings,
   toastApiError,
   toastFailure,
   toldFailure,
@@ -16,24 +20,45 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
-import type { RequestFailure } from "../request-failure-report";
-import { prepareNewChatDraft } from "../new-chat";
+import type { FailurePress, RequestFailure } from "../request-failure-report";
+import { chatDrafts } from "../chat-drafts";
+import { draftKey, loadDraft, saveDraft } from "../draft-cache";
+import { findForkPosition } from "../fork-position";
+import { prepareNewChatDraft, prepareNewChatWithText } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
+import {
+  waitingCalls,
+  waitingSubagents,
+  type SubagentQuestions,
+} from "../../lib/waiting-subagents";
+import { useLastingSubagents } from "../use-lasting-subagents";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 import { useListedSubagents } from "../use-listed-subagents";
 
 import { openPanel } from "../../dock";
 import type { useMainChatControls } from "./main-chat-controls";
 
+const EMPTY_ORIGIN: string[] = [];
+
 /** Exact consecutive main ChatPage statements 159..164; called once, in original order. */
 export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>) {
   // The request-failure dialog's subject: set by the stream's ctx.onShowFailure (message-item
   // renders the entry point), cleared on close. Lives here with the other turn controls.
-  const [failureShown, setFailureShown] = useState<RequestFailure | null>(null);
+  const [failureShown, setFailureShown] = useState<{
+    failure: RequestFailure;
+    press: FailurePress | null;
+  } | null>(null);
+  const onShowFailure = useCallback(
+    (failure: RequestFailure, press: FailurePress | null) => setFailureShown({ failure, press }),
+    [],
+  );
+  // The model picker a failed request's "Choose another model" opens (main-chat-body.tsx).
+  const [modelAsked, setModelAsked] = useState(false);
   const {
     navigate,
     user,
+    currentProject,
     projectId,
     addSession,
     models,
@@ -45,10 +70,13 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     activeModelRef,
     stream,
     deletedMemoryKeys,
-    statFiles,
+    files,
     onStop,
     onRetry,
     composerRef,
+    goneSessionId,
+    keepTyped,
+    leftFiles,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -63,6 +91,53 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     if (user && projectId) prepareNewChatDraft(user.userId, projectId);
     navigate(`/chat/${DRAFT_SESSION_ID}`);
   }, [user, projectId, navigate]);
+
+  // The way on from a conversation whose folder is gone (body/folder-gone-line.tsx): a new one of
+  // the same Agent in the folder chosen, with what was typed and attached here in its box.
+  const onMoveFolder = useCallback(
+    async (workspace: string, machineId: string | null) => {
+      const composer = composerRef.current;
+      if (!user || !projectId || !selected || composer === null) return;
+      const files = await draftUploadsWait(user.userId, projectId);
+      // Somebody who has gone on to another conversation meanwhile stays there.
+      if (composerRef.current !== composer) return;
+      prepareNewChatDraft(user.userId, projectId, undefined, { files });
+      const { text, references, skills, tray } = composer.handOver();
+      const key = draftKey(user.userId, projectId);
+      saveDraft(key, {
+        ...loadDraft(key),
+        ...(text !== "" ? { text } : {}),
+        ...(skills.length > 0 ? { skills } : {}),
+      });
+      adoptDraftUploads(user.userId, projectId, { tray: tray ?? new AttachmentTray(), references });
+      navigate(`/chat/${DRAFT_SESSION_ID}`, {
+        state: {
+          projectId,
+          agentId: selected.agentId,
+          workspace,
+          ...(machineId !== null ? { machineId } : {}),
+        },
+      });
+    },
+    [composerRef, user, projectId, selected, navigate],
+  );
+
+  // The same from a conversation that has gone: what was typed and attached in it, if anything,
+  // waits unsent in the new chat's box, and the draft of the conversation that has gone goes.
+  const newChatWithTyped = useCallback(
+    (text: string) => {
+      if (user && projectId) {
+        if (text.trim()) prepareNewChatWithText(user.userId, projectId, text);
+        else prepareNewChatDraft(user.userId, projectId);
+        leftFiles.passOn(projectId);
+      }
+      // First what waits to be written of it, then all that is stored.
+      keepTyped("");
+      if (user && goneSessionId) chatDrafts.forgetSession(user.userId, goneSessionId);
+      navigate(`/chat/${DRAFT_SESSION_ID}`);
+    },
+    [user, projectId, navigate, goneSessionId, keepTyped, leftFiles],
+  );
 
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
   // composer, its images and files read back first. The stopped turn stays as it is — still
@@ -81,27 +156,20 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   const onFork = useCallback(
     async (target: ForkTarget): Promise<void> => {
       if (!selected) return;
+      const { sessionId } = selected;
+      const { assistantText, atMs } = target;
+      // One history read finds where the reply is in the Trace.
+      const locate = () =>
+        findForkPosition(
+          sessionId,
+          (item) => item.assistantText === assistantText && item.atMs === atMs,
+        );
+      const fork = (position: TracePosition) =>
+        api.forkSession(sessionId, { position, ...(atMs !== undefined ? { atMs } : {}) });
       try {
-        let position = target.position;
-        // Live SSE messages do not carry disk coordinates. Once the Task is idle, one history
-        // read resolves the just-finished footer onto the immutable Trace position; the fork
-        // request itself always sends that position, never display text or a timestamp.
-        if (position === undefined) {
-          const history = await api.getMessages(selected.sessionId);
-          const model = createStreamModel();
-          for (const message of history.messages) pushMessage(model, message);
-          finalizeHistory(model);
-          const match = [...model.items]
-            .reverse()
-            .find(
-              (item) =>
-                item.kind === "task_stats" &&
-                item.assistantText === target.assistantText &&
-                item.atMs === target.atMs &&
-                item.forkPosition !== undefined,
-            );
-          position = match?.kind === "task_stats" ? match.forkPosition : undefined;
-        }
+        // Live SSE messages do not carry disk coordinates, so a just-finished footer is looked
+        // up once the Task is idle.
+        const position = target.position ?? (await locate());
         if (position === undefined) {
           // No fork position for the reply: the record the fork is cut at was not found.
           toastFailure(
@@ -112,11 +180,19 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
           );
           return;
         }
-        const created = await api.forkSession(selected.sessionId, { position });
+        const created = await fork(position).catch(async (e: unknown) => {
+          // A record saved late can have moved the reply since this page read it.
+          const moved =
+            e instanceof ApiError && e.code === "invalid_fork_position"
+              ? await locate()
+              : undefined;
+          if (moved === undefined) throw e;
+          return fork(moved);
+        });
         addSession(created.session);
         navigate(`/chat/${created.session.sessionId}`);
       } catch (e) {
-        toastApiError(e, { modelId: selected.modelId });
+        toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
       }
     },
     [selected, addSession, navigate],
@@ -127,6 +203,11 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // price, so a promotion the models response reports for the Model comes off it here, as it
   // does on the recorded cost. A Task is priced on the model it ran on when its row names one
   // (a Session can switch models between Tasks), else on the Session's own.
+  const pricingOf = useCallback(
+    (ref: ModelRefDto | null) => turnPricing(models?.models, ref),
+    [models?.models],
+  );
+  const modelPricing = useMemo(() => pricingOf(activeModelRef), [pricingOf, activeModelRef]);
   // A chip whose child's records this page does not hold reads the server's listing instead.
   const listedSubagents = useListedSubagents(
     selected?.sessionId ?? null,
@@ -135,78 +216,202 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     stream.version,
     JSON.stringify([stream.taskState, stream.subagents.map((s) => [s.sessionId, s.running])]),
   );
-  const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
-  const modelPricing = pricingOf(activeModelRef);
-  const ctx: StreamRenderContext = {
-    pendingApprovals: stream.pendingApprovals,
-    bodies: stream.bodies,
+
+  // Ref-backed stable callbacks keep StreamRenderContext identity stable across unrelated
+  // ChatPage re-renders (dock opens, toolbar stats, usage fetches) so memoized transcript
+  // items and MessageStream do not re-render unnecessarily.
+  const actionRefs = useRef({
+    selected,
+    activeModelRef,
+    onStop,
+    pricingOf,
+    modelPricing,
+    setMemoryRequest,
+    setSubagentFocus,
+    setSubagentTaskScope,
     onApprove,
     onSendToBackground,
-    origin: [],
-    // Any non-idle state (running / compacting) counts as "not yet stopped": compaction can
-    // happen mid-turn, and if only running were checked, the trailing group would flash
-    // "finished running" during compaction before flipping back to "running".
-    taskRunning: stream.taskState !== "idle",
-    taskCost: (stats, model) =>
-      bucketCostUsd(stats.tokensByBucket, model ? pricingOf(model) : modelPricing),
-    // Reconnect countdown controls (live waiting state only): retry-now skips the
-    // remaining backoff server-side (benign no-op on timing races), give-up is the
-    // ordinary session abort — the engine's abort-during-backoff path ends the turn.
-    onRetryNow: () => {
-      if (selected) void api.postRetryNow(selected.sessionId).catch(() => undefined);
-    },
-    onGiveUp: () => {
-      void onStop();
-    },
-    // Retry after a failed run, and Edit beside it after a stopped one: offered only while the
-    // composer could send — a Session on screen with nothing running or compacting, the same
-    // state its Send requires.
-    ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
-    onShowFailure: setFailureShown,
-    onOpenFile: openWorkspaceFile,
-    ...(listedSubagents ? { listedSubagents } : {}),
-    onOpenSubagent: (sessionId, origin) => {
-      // Chip click: the agents tab focused on that child (the focus chain ends with the
-      // child's own id), with the graph pinned to this chip's Task.
-      openPanel("agents");
-      setSubagentTaskScope({ anchorSessionId: origin[0] ?? sessionId });
-      setSubagentFocus({ sessionId, origin: [...origin, sessionId] });
-    },
-    onOpenMemory: () => {
-      // The Memory tab on its list.
-      openPanel("memory");
-      setMemoryRequest({ target: null });
-    },
-    onLocateMemoryChange: (row) => {
-      openPanel("memory");
-      setMemoryRequest({
-        target: {
-          scope: row.scope,
-          ...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {}),
-          file: row.file,
-        },
-      });
-    },
-    ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
-    workspace: selected?.workspace ?? null,
-    statFiles,
+    onRetry,
     onFork,
-    a2uiActions,
+  });
+  actionRefs.current = {
+    selected,
+    activeModelRef,
+    onStop,
+    pricingOf,
+    modelPricing,
+    setMemoryRequest,
+    setSubagentFocus,
+    setSubagentTaskScope,
+    onApprove,
+    onSendToBackground,
+    onRetry,
+    onFork,
   };
+  // The conversation's own row is read again at the start and the end of every run, and these four
+  // are new with it: the messages get them by way of the ref, and stay as they are.
+  const [presses] = useState(() => ({
+    onApprove: ((...given) =>
+      actionRefs.current.onApprove(...given)) as StreamRenderContext["onApprove"],
+    onSendToBackground: (toolCallId: string) => actionRefs.current.onSendToBackground(toolCallId),
+    onRetry: () => actionRefs.current.onRetry(),
+    onFork: (target: ForkTarget) => actionRefs.current.onFork(target),
+  }));
+  const taskCost = useCallback<NonNullable<StreamRenderContext["taskCost"]>>((stats, model) => {
+    const { pricingOf: price, modelPricing: fallback } = actionRefs.current;
+    return bucketCostUsd(stats.tokensByBucket, model ? price(model) : fallback);
+  }, []);
+  const onRetryNow = useCallback(() => {
+    const sel = actionRefs.current.selected;
+    if (sel) void api.postRetryNow(sel.sessionId).catch(() => undefined);
+  }, []);
+  const onFixRequest = useCallback<NonNullable<StreamRenderContext["onFixRequest"]>>(
+    (fix, model) => {
+      const ref = model ?? actionRefs.current.activeModelRef;
+      if (fix === "model") setModelAsked(true);
+      else if (fix === "network") requestSettings({ section: "server" });
+      else if (ref !== null)
+        requestModelSettings({
+          provider: ref.provider,
+          modelId: ref.modelId,
+          what: fix === "key" ? "key" : "model",
+        });
+    },
+    [],
+  );
+  const modelsLocked = currentProject?.role === "member";
+  const networkLocked = user?.isAdmin === false;
+  const lockedSettings = useMemo<StreamRenderContext["lockedSettings"]>(
+    () => ({ models: modelsLocked, network: networkLocked }),
+    [modelsLocked, networkLocked],
+  );
+  const onGiveUp = useCallback(() => {
+    void actionRefs.current.onStop();
+  }, []);
+  const onOpenSubagent = useCallback((sessionId: string, origin: string[]) => {
+    openPanel("agents");
+    actionRefs.current.setSubagentTaskScope({ anchorSessionId: origin[0] ?? sessionId });
+    actionRefs.current.setSubagentFocus({ sessionId, origin: [...origin, sessionId] });
+  }, []);
+  const onOpenMemory = useCallback(() => {
+    openPanel("memory");
+    actionRefs.current.setMemoryRequest({ target: null });
+  }, []);
+  const onLocateMemoryChange = useCallback<
+    NonNullable<StreamRenderContext["onLocateMemoryChange"]>
+  >((row) => {
+    openPanel("memory");
+    actionRefs.current.setMemoryRequest({
+      target: {
+        scope: row.scope,
+        ...(row.scopeKey !== undefined ? { scopeKey: row.scopeKey } : {}),
+        file: row.file,
+      },
+    });
+  }, []);
 
-  // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";
-  // main-session keys start with a space): surfaces an amber dot on the toolbar button so a
-  // nested approval stays discoverable while the panel is closed.
-  const anySubagentPending = [...stream.pendingApprovals.keys()].some((k) => !k.startsWith(" "));
+  const sessionId = selected?.sessionId ?? null;
+  const fileActs = useMemo<StreamRenderContext["fileActs"]>(() => {
+    if (sessionId === null) return undefined;
+    const session = filesApi({ kind: "session", sessionId });
+    return {
+      url: (path) => session.fileUrl(path, true),
+      reveal: (path) => void session.reveal(path).catch(toastApiError),
+    };
+  }, [sessionId]);
+
+  const taskRunning = stream.taskState !== "idle";
+  // Held while a run goes on by whoever draws them (retryOffer, failureActions in message-item.tsx).
+  const canRetry = Boolean(selected);
+  const workspace = selected?.workspace ?? null;
+  const ctx = useMemo<StreamRenderContext>(
+    () => ({
+      pendingApprovals: stream.pendingApprovals,
+      bodies: stream.bodies,
+      onApprove: presses.onApprove,
+      onSendToBackground: presses.onSendToBackground,
+      origin: EMPTY_ORIGIN,
+      taskRunning,
+      taskCost,
+      onRetryNow,
+      onGiveUp,
+      ...(canRetry ? { onRetry: presses.onRetry, onEditStopped } : {}),
+      onShowFailure,
+      onFixRequest,
+      lockedSettings,
+      onOpenFile: openWorkspaceFile,
+      ...(listedSubagents ? { listedSubagents } : {}),
+      onOpenSubagent,
+      onOpenMemory,
+      onLocateMemoryChange,
+      ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
+      workspace,
+      files,
+      ...(fileActs ? { fileActs } : {}),
+      onFork: presses.onFork,
+      a2uiActions,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      stream.pendingApprovals,
+      // The table is changed in place. A stopped run ends its step first and closes the request
+      // after it: nothing else would take the request off a step that says no more.
+      stream.approvalsVersion,
+      stream.bodies,
+      presses,
+      taskRunning,
+      taskCost,
+      onRetryNow,
+      onGiveUp,
+      onShowFailure,
+      onFixRequest,
+      lockedSettings,
+      canRetry,
+      onEditStopped,
+      openWorkspaceFile,
+      listedSubagents,
+      onOpenSubagent,
+      onOpenMemory,
+      onLocateMemoryChange,
+      deletedMemoryKeys,
+      workspace,
+      files,
+      fileActs,
+      a2uiActions,
+      pricingOf,
+      modelPricing,
+    ],
+  );
+
+  // Calls of subagents that wait for an answer: what the toolbar, the panel's tab and the launcher
+  // say, and the way to the first of them. Null while none waits. The table of approvals is changed
+  // in place, so it is read anew on every render.
+  const waiting = useLastingSubagents(waitingSubagents(stream.pendingApprovals.keys()), (id) =>
+    stream.subagents.some((subagent) => subagent.sessionId === id && subagent.running),
+  );
+  const calls = waitingCalls(waiting);
+  const first = waiting[0]?.origin.join("/") ?? "";
+  const subagentQuestions = useMemo<SubagentQuestions | null>(() => {
+    if (first === "") return null;
+    const origin = first.split("/");
+    return {
+      count: calls,
+      onShow: () => onOpenSubagent(origin[origin.length - 1]!, origin.slice(0, -1)),
+    };
+  }, [calls, first, onOpenSubagent]);
   return {
     ...scope,
     newChat,
+    onMoveFolder,
+    newChatWithTyped,
     onFork,
     pricingOf,
     modelPricing,
     ctx,
-    anySubagentPending,
+    subagentQuestions,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
   };
 }

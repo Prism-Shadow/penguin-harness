@@ -11,9 +11,28 @@
  * a measurement either.
  */
 import { useSyncExternalStore } from "react";
-import { DOCK_MIN_HEIGHT_PX } from "./bottom-dock-size";
+import { COARSE_POINTER_QUERY, hasNativeResizeObserver } from "@prismshadow/penguin-web/internal";
+import { footLimits } from "./bottom-dock-size";
+
+/** A foot whose text is cut short, one that scrolls, and their limits: the app's styles.css. */
+const SHORT = "dock-composer-short";
+const SCROLLS = "dock-composer-scroll";
+const LIMITS = {
+  foot: "--dock-composer-max-height",
+  text: "--dock-composer-text-max-height",
+  least: "--dock-composer-text-min-height",
+};
+
+/** The least height of a list open over the text, as the kit's box keeps it (LIST_LEAST there). */
+const LIST_LEAST = 72;
+
+const px = (length: string): number => parseFloat(length) || 0;
+
+/** The list that is open over the text: the "/" commands, the Agents. */
+const listIn = (foot: Element) => foot.querySelector<HTMLElement>("[data-composer-list]");
 
 let height = 0;
+let byRoom = false;
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -32,19 +51,41 @@ export function useComposerHeight(): number {
 }
 
 /**
+ * Whether the room around the composer made its last change (a lower window, a narrower column),
+ * and not what is in it. What follows the window does so at once, without a motion of its own.
+ */
+export function composerChangedByRoom(): boolean {
+  return byRoom;
+}
+
+function take(foot: HTMLElement, raw: number, room: boolean): void {
+  // An expanded message box fills the conversation's room: that is no height a dock leaves clear.
+  // A list is open for a moment and takes its room from the messages: the dock stands still.
+  if (foot.hasAttribute("data-expanded") || (height > 0 && listIn(foot))) return;
+  const next = Math.ceil(raw);
+  if (next === 0 || next === height) return;
+  height = next;
+  byRoom = room;
+  for (const listener of listeners) listener();
+}
+
+/**
  * The ref the chat page puts on the composer's box: it follows the box's height while the box is
  * mounted. A stable function, so React attaches it once per mount and runs the cleanup it returns
  * on unmount.
  */
 export function measureComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
-  const measure = () => {
-    const next = Math.ceil(element.getBoundingClientRect().height);
-    if (next === 0 || next === height) return;
-    height = next;
-    for (const listener of listeners) listener();
+  let width = 0;
+  const measure = (entries?: ResizeObserverEntry[]) => {
+    const box = entries?.[0]?.borderBoxSize?.[0];
+    const rect = box ? null : element.getBoundingClientRect();
+    const across = box?.inlineSize ?? rect!.width;
+    const reflowed = width > 0 && across !== width;
+    width = across;
+    take(element, box?.blockSize ?? rect!.height, reflowed);
   };
-  measure();
+  if (!hasNativeResizeObserver()) measure();
   const observer = new ResizeObserver(measure);
   observer.observe(element);
   return () => observer.disconnect();
@@ -97,13 +138,21 @@ function keepEditingLine(editor: HTMLTextAreaElement, oldTop: number, oldHeight:
     editor.scrollTop = Math.ceil(bottom - editor.clientHeight);
 }
 
-/** Keep the input and its notices reachable when a phone cannot fit them above an open dock.
- * The viewport starts at the input end of the composer. Its content keeps its natural height.
+/**
+ * The same ref while the bottom dock is open: it also gives the page's foot (ComposerFooter,
+ * `element`) and the text in it their greatest heights (footLimits), so that Send and what stands
+ * around the text stay in view in a low window. Past its room the foot scrolls, starting at the
+ * input end, and its content keeps its natural height.
+ *
+ * It is worked out in one direction: the window gives the conversation and the dock their room, the
+ * room gives the foot its limit, and the foot's height is what the dock leaves clear. Nothing here
+ * reads the dock or a height that the last limit has shortened, or the two would answer each other
+ * and one window size would have several arrangements.
  */
-export function measureMergedComposer(element: HTMLElement | null): (() => void) | undefined {
+export function fitComposer(element: HTMLElement | null): (() => void) | undefined {
   if (element === null) return undefined;
   const content = element.firstElementChild;
-  const chat = element.parentElement;
+  const chat = element.closest<HTMLElement>("[data-prompt-input-room]");
   const area = element.closest<HTMLElement>("[data-dock-area]");
   const host = element.closest<HTMLElement>("[data-dock-host]");
   const editor = element.querySelector<HTMLTextAreaElement>('[data-slot="composer"] textarea');
@@ -111,37 +160,95 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
     return measureComposer(element);
 
   const showEditor = () => {
-    if (!element.classList.contains("dock-composer-scroll")) return;
+    if (!element.classList.contains(SCROLLS)) return;
     const box = element.getBoundingClientRect();
     const field = editor.getBoundingClientRect();
     if (field.top < box.top) element.scrollTop += field.top - box.top;
     else if (field.bottom > box.bottom) element.scrollTop += field.bottom - box.bottom;
   };
   const viewport = window.visualViewport;
+  const coarse = window.matchMedia?.(COARSE_POINTER_QUERY);
+  let available = 0;
+  let width = 0;
+  // The text's own least and greatest height, from its style sheet, for the look it was read in.
+  let look = "";
+  let shortest = 0;
+  let tallest = Infinity;
   const fit = () => {
     // Safari can raise the keyboard without resizing the layout viewport. Leave pinch zoom alone.
     const keyboard = viewport && viewport.scale === 1 && viewport.height < window.innerHeight;
     host.style.maxHeight = keyboard
       ? `${Math.max(0, viewport.offsetTop + viewport.height - host.getBoundingClientRect().top)}px`
       : "";
-    const available = area.getBoundingClientRect().bottom - chat.getBoundingClientRect().top;
-    if (available <= 0) return;
-    // Give the field room to edit even when that means a shorter dock. In a very short window
-    // both regions can still scroll; the user's stored dock ratio does not change.
-    const editingRoom = Math.min(Math.max(editor.offsetHeight, editor.scrollHeight), available / 2);
-    const limit = Math.max(available - DOCK_MIN_HEIGHT_PX, editingRoom);
-    const scroll = content.getBoundingClientRect().height > limit;
-    const maxHeight = scroll ? `${Math.floor(limit)}px` : "";
-    const resized = element.style.getPropertyValue("--dock-composer-max-height") !== maxHeight;
+    const room = area.getBoundingClientRect().bottom - chat.getBoundingClientRect().top;
+    if (room <= 0 || element.hasAttribute("data-expanded")) return;
+    // The first limit comes with the dock a person opens: that is no change of the window's.
+    const byRoom = available > 0 && (room !== available || content.offsetWidth !== width);
+    available = room;
+    width = content.offsetWidth;
+    const style = getComputedStyle(editor);
+    const edge = px(style.borderTopWidth) + px(style.paddingTop);
+    const seen = `${style.fontSize} ${edge}`;
+    if (seen !== look) {
+      look = seen;
+      const short = element.classList.contains(SHORT);
+      element.classList.remove(SHORT);
+      shortest = px(style.minHeight);
+      tallest = px(style.maxHeight) || Infinity;
+      element.classList.toggle(SHORT, short);
+    }
+    // As tall as the words ask, whatever the last limit has left of them.
+    const words = editor.scrollHeight + editor.offsetHeight - editor.clientHeight;
+    const text = Math.min(Math.max(words, shortest), tallest);
+    const foot = getComputedStyle(element);
+    const list = listIn(element)?.offsetHeight ?? 0;
+    const space = {
+      room,
+      around:
+        content.getBoundingClientRect().height +
+        px(foot.paddingTop) +
+        px(foot.paddingBottom) -
+        editor.getBoundingClientRect().height -
+        list,
+      text,
+      line: edge + (px(style.lineHeight) || text) + px(style.paddingBottom),
+      touch: coarse?.matches ?? false,
+    };
+    const limits = footLimits(space);
+    if (list > 0) {
+      // The text keeps its height for an open list as long as the list's least fits beside it; the
+      // rest of the room is the list's (the kit's own limit).
+      const beside = footLimits({
+        ...space,
+        own: chat.getBoundingClientRect().height,
+        around: space.around + Math.min(list, LIST_LEAST),
+        text: limits.text ?? text,
+      });
+      limits.text = beside.text ?? limits.text;
+      limits.foot = beside.foot;
+    }
+    const least = limits.text === null ? null : Math.min(shortest, limits.text);
     const oldHeight = editor.clientHeight;
     const oldTop = editor.scrollTop;
-    element.classList.toggle("dock-composer-scroll", scroll);
-    element.style.setProperty("--dock-composer-max-height", maxHeight);
+    let resized = false;
+    for (const [name, height] of [
+      [LIMITS.foot, limits.foot],
+      [LIMITS.text, limits.text],
+      [LIMITS.least, least],
+    ] as const) {
+      const next = height === null ? "" : `${height}px`;
+      if (element.style.getPropertyValue(name) === next) continue;
+      element.style.setProperty(name, next);
+      resized = true;
+    }
+    element.classList.toggle(SHORT, limits.text !== null);
+    element.classList.toggle(SCROLLS, limits.foot !== null);
+    if (resized) take(element, element.getBoundingClientRect().height, byRoom);
     if (resized && document.activeElement === editor && editor.clientHeight < oldHeight)
       keepEditingLine(editor, oldTop, oldHeight);
     if (resized || document.activeElement === editor) showEditor();
   };
-  fit();
+  if (!hasNativeResizeObserver()) fit();
   const observer = new ResizeObserver(fit);
   for (const node of [area, chat, content, editor]) observer.observe(node);
   viewport?.addEventListener("resize", fit);
@@ -154,8 +261,8 @@ export function measureMergedComposer(element: HTMLElement | null): (() => void)
     viewport?.removeEventListener("scroll", fit);
     editor.removeEventListener("focus", showEditor);
     stopMeasuring?.();
-    element.classList.remove("dock-composer-scroll");
-    element.style.removeProperty("--dock-composer-max-height");
+    element.classList.remove(SHORT, SCROLLS);
+    for (const name of Object.values(LIMITS)) element.style.removeProperty(name);
     host.style.maxHeight = "";
   };
 }

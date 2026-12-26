@@ -1,0 +1,183 @@
+---
+title: Card
+description: "Groups one subject: a header, content and actions."
+descriptionZh: "把同一件事的标题、内容和操作放在一起。"
+base: base
+component: true
+---
+
+{/* en: sha256:4100dd14bacc */}
+
+<ComponentPreview
+  name="card-demo"
+  previewClassName="h-120"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Card>
+  <CardHeader>
+    <CardTitle>Card Title</CardTitle>
+    <CardDescription>Card Description</CardDescription>
+    <CardAction>Card Action</CardAction>
+  </CardHeader>
+  <CardContent>
+    <p>Card Content</p>
+  </CardContent>
+  <CardFooter>
+    <p>Card Footer</p>
+  </CardFooter>
+</Card>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Card`：
+
+```text
+Card
+├── CardHeader
+│   ├── CardTitle
+│   ├── CardDescription
+│   └── CardAction
+├── CardContent
+└── CardFooter
+```
+
+## 尺寸 \{#size\}
+
+`size="sm"` 间距更小，适合密集的列表和侧边栏。
+
+<ComponentPreview
+  name="card-small"
+  previewClassName="h-96"
+/>
+
+## 间距 \{#spacing\}
+
+除了 `size` 属性，还可以用 CSS 变量 `--card-spacing` 控制各部分之间的间距和卡片内各部分的内边距。
+
+<ComponentPreview
+  name="card-spacing"
+  previewClassName="h-136"
+/>
+
+用 `-mx-(--card-spacing)` 负外边距让内容贴到卡片两边，同时和卡片内边距保持对齐。贴边的内容下面是底部栏时，在 `CardContent` 上用 `-mb-(--card-spacing)` 去掉两部分之间的间距。
+
+<ComponentPreview
+  name="card-edge-to-edge"
+  previewClassName="h-96"
+/>
+
+## 贴边 \{#flush\}
+
+列表或表格要一直铺到卡片边缘时用 `flush`。这里与 shadcn/ui 不同：卡片四周不留空，并按自己的圆角裁切内容，所以里面的部分不需要自己的圆角。`CardHeader` 仍保留内边距，下面会有一条分隔线。
+
+```tsx
+<Card flush>…</Card>
+```
+
+<ComponentPreview name="card-flush" />
+
+## 图片 \{#image\}
+
+在卡片头部之前加一张图片，就是带图片的卡片。
+
+<ComponentPreview
+  name="card-image"
+  previewClassName="h-128"
+/>
+
+## 可点击 \{#interactive\}
+
+卡片默认是平的：1px 的细环就是它的边，没有阴影。
+
+整张卡片是同一个点击目标时（比如打开某个内容的快捷入口），设置 `interactive`，并把卡片里的链接或按钮铺满整张卡片。它只有一条发丝线，没有阴影；指针悬停时底色加一层浅色，按下时更深一些。标题铺满整张卡的 EntityCard 和 `interactive` 的 Item 也用同样的样式。
+
+<ComponentPreview
+  name="card-interactive"
+  previewClassName="h-64"
+/>
+
+## 浮动 \{#floating\}
+
+`variant="floating"` 让卡片成为浮在页面上、工作时一直留着的面板，例如查找和下载。它的表面与弹出层相同，没有内边距，也不会超出窗口。
+
+用 `fixed` 或 `absolute` 定位。点击外部就关闭的内容用 [Popover](/docs/components/popover)。
+
+```tsx showLineNumbers
+<Card variant="floating" className="fixed end-3 bottom-3 w-80">
+  …
+</Card>
+```
+
+## API 参考 \{#api-reference\}
+
+### Card \{#card\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+| `interactive` | `boolean` | `false` |
+| `variant` | `"default" \| "floating"` | `"default"` |
+| `flush` | `boolean` | `false` |
+| `className` | `string` | - |
+
+### CardHeader \{#cardheader\}
+
+放标题、描述和可选的 `CardAction`。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardTitle \{#cardtitle\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardDescription \{#carddescription\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardAction \{#cardaction\}
+
+把按钮或徽标放在页头末端，与标题的第一行垂直居中对齐。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardContent \{#cardcontent\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardFooter \{#cardfooter\}
+
+放不下的按钮会换到第二行。加 `flex-nowrap` 可以让它们留在一行。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |

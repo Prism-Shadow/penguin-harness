@@ -1,0 +1,24 @@
+---
+title: Introduction
+titleZh: 介绍
+order: 0
+description: For React 19 and Tailwind CSS v4. Not on npm yet.
+---
+
+Penguin Kit is the component library PenguinHarness is built with. It keeps the shadcn/ui API and runs on Base UI, so coding agents write it correctly on the first try.
+
+## Why the shadcn/ui API
+
+Coding agents have read more shadcn/ui code than any other React component API. Every component here keeps shadcn/ui's names, parts and props, so an agent's first guess type-checks. Where shadcn/ui has no component, the kit follows the same conventions.
+
+## Why Base UI
+
+Focus management, keyboard navigation, positioning and dismissal come from [Base UI](https://base-ui.com). The kit adds structure and style, never its own interaction logic.
+
+## Structure and style are separate
+
+Each component's TSX holds only its structure and a `pk-*` class. The look lives in the kit's style sheet, scoped to the `style-penguin` class, so another style sheet can change shape and density, not only color.
+
+## Credits
+
+The component sources, the style sheet and the demos started as ports of [shadcn/ui](https://ui.shadcn.com) (MIT). The site's docs for agents follow [LobeHub UI](https://ui.lobehub.com).

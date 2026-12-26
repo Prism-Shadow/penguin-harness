@@ -1,8 +1,11 @@
-import { agentSettingsPath as agentPagePath } from "@prismshadow/penguin-web/internal";
+import {
+  PageIdentity,
+  agentSettingsPath as agentPagePath,
+} from "@prismshadow/penguin-web/internal";
 import { sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
-import { useCallback } from "react";
+import { useCallback, useContext, useMemo } from "react";
 
-import { useDockMount, closedDockView, dockViews } from "../../dock";
+import { useDockMount, closedDockView, dockScopeOf, dockViews, matchesDockOwner } from "../../dock";
 import type { ChatDockState } from "./main-dock-context";
 import type { useMainChatActions } from "./main-chat-actions";
 
@@ -37,6 +40,10 @@ export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
     addComposerReference,
     onChangePermission,
     ctx,
+    routeSessionId,
+    paneFocused,
+    hostsAppPanel,
+    dockSession,
   } = scope;
 
   // The docks to render: right beside the chat row, bottom below it (the narrow merged
@@ -47,14 +54,26 @@ export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
   // holds it at zero size on closedDockView, so hiding a dock costs none of what its panels
   // hold; it skips the animation for instant changes (scope switches, cross-dock moves).
   // Narrow: the merged view is a bottom view, and the closed one goes to the same mount.
+  // The store holds the docks on screen. They are this page's while its conversation is the one
+  // there; a page being left, or kept for a later visit, keeps the ones it last had.
+  const page = useContext(PageIdentity);
+  const docksLive =
+    (hostsAppPanel || paneFocused) &&
+    matchesDockOwner(dockScopeOf(routeSessionId, projectId), page?.id);
+  const dockOwner = useMemo(
+    () => ({ live: docksLive, session: dockSession }),
+    [docksLive, dockSession],
+  );
   const views = dockViews();
   const rightMount = useDockMount(
     views.find((view) => view.position === "right") ?? null,
     closedDockView("right"),
+    docksLive,
   );
   const bottomMount = useDockMount(
     views.find((view) => view.position === "bottom") ?? null,
     closedDockView("bottom"),
+    docksLive,
   );
   // The Memory panel's way to its management: add / edit / delete live on the Agent's
   // settings page, on the memory tab — the page of the Agent on the machine the conversation
@@ -96,7 +115,7 @@ export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
   };
   return {
     ...scope,
-    views,
+    dockOwner,
     rightMount,
     bottomMount,
     openMemorySettings,

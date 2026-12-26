@@ -384,9 +384,8 @@
    * properties, never `transform`, so a layer that positions itself with a `transform` keeps it
    * while it animates; Tailwind v4's `translate-*` and `scale-*` utilities set the SAME individual
    * properties and would be overridden for the animation's duration, so a presence box carries
-   * neither. Fill modes matter for the glass inside: an entrance fills `backwards` and a reveal
-   * too, so once they finish no animated `filter` (not even `blur(0)`) stays on the box — a held
-   * filter would make the box a backdrop root and the `.ui-glass` panel inside it would blur
+   * neither. An entrance fills `backwards` and a reveal too, so once they finish no animated
+   * `filter` (not even `blur(0)`) stays on the box, where it would keep a layer of its own for
    * nothing; only the exit fills `forwards`, holding its end state until the owner unmounts it.
    * `--_shift-x` / `--_shift-y` are private to these rules (not tokens).
    */
@@ -455,42 +454,110 @@
 
   /* Only the route body is photographed. Chrome, open portals and fixed controls stay in
      the live document. The transient name leaves the resting shell's stacking order intact. */
-  :root:active-view-transition:has([data-page-viewport]) {
+  :root[data-has-page-viewport]:active-view-transition {
     view-transition-name: none;
   }
   :root:active-view-transition [data-page-viewport] {
     view-transition-name: penguin-page;
   }
-  :root:has([data-page-viewport])::view-transition {
+  :root[data-has-page-viewport]::view-transition {
     pointer-events: none;
   }
-  ::view-transition-group(penguin-page) {
+  /* The pinned sidebar and the title bar are photographed too, so a transition that drops or
+     restores the shell around the page (going full screen and back) fades them out or in on the
+     page's own duration instead of cutting them. On a page change they are the same before and
+     after. */
+  :root:active-view-transition .ui-shell > [data-slot="app-shell-body"] > [data-slot="sidebar"] {
+    view-transition-name: penguin-sidebar;
+  }
+  :root:active-view-transition .ui-shell > [data-slot="title-bar"] {
+    view-transition-name: penguin-title-bar;
+  }
+  /* The snapshots belong to the root, and every rule for them names it: a bare
+     `::view-transition-*` is tried on every element on every change in the page. */
+  :root::view-transition-group(penguin-sidebar),
+  :root::view-transition-group(penguin-title-bar),
+  :root::view-transition-old(penguin-sidebar),
+  :root::view-transition-new(penguin-sidebar),
+  :root::view-transition-old(penguin-title-bar),
+  :root::view-transition-new(penguin-title-bar) {
+    animation-duration: var(--ui-page-duration);
+    animation-timing-function: var(--ease-spring-effects-default, ease-in-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root::view-transition-group(penguin-sidebar),
+    :root::view-transition-group(penguin-title-bar),
+    :root::view-transition-old(penguin-sidebar),
+    :root::view-transition-new(penguin-sidebar),
+    :root::view-transition-old(penguin-title-bar),
+    :root::view-transition-new(penguin-title-bar) {
+      animation-duration: var(--duration-spring-effects-fast);
+      animation-timing-function: var(--ease-spring-effects-fast, ease-in-out);
+    }
+  }
+  :root[data-motion="reduced"]::view-transition-group(penguin-sidebar),
+  :root[data-motion="reduced"]::view-transition-group(penguin-title-bar),
+  :root[data-motion="reduced"]::view-transition-old(penguin-sidebar),
+  :root[data-motion="reduced"]::view-transition-new(penguin-sidebar),
+  :root[data-motion="reduced"]::view-transition-old(penguin-title-bar),
+  :root[data-motion="reduced"]::view-transition-new(penguin-title-bar) {
+    animation-duration: var(--duration-spring-effects-fast);
+    animation-timing-function: var(--ease-spring-effects-fast, ease-in-out);
+  }
+  :root::view-transition-group(penguin-page) {
     overflow: clip;
     animation-duration: var(--ui-page-duration);
   }
   /* A snapshot moves in the top layer, outside the shell's usual overflow clip. When the
      desktop viewport begins at the edge of the sheet, keep its rounded frame in front. */
   @media (min-width: 48rem) {
-    :root:not(:has(.ui-shell > [data-slot="main"] > [data-banner]))::view-transition-group(
-        penguin-page
-      ) {
+    :root:not([data-has-shell-banner])::view-transition-group(penguin-page) {
       border-radius: var(--ui-shell-radius);
     }
   }
-  ::view-transition-old(penguin-page),
-  ::view-transition-new(penguin-page) {
+  :root::view-transition-old(penguin-page),
+  :root::view-transition-new(penguin-page) {
     mix-blend-mode: plus-lighter;
   }
-  ::view-transition-old(penguin-page) {
-    animation: var(--ui-page-exit) var(--ui-page-duration) ease-in-out both;
+  :root::view-transition-old(penguin-page) {
+    animation: var(--ui-page-exit) var(--ui-page-duration)
+      var(--ease-spring-effects-default, ease-in-out) both;
   }
-  ::view-transition-new(penguin-page) {
-    animation: var(--ui-page-enter) var(--ui-page-duration) ease-in-out both;
+  :root::view-transition-new(penguin-page) {
+    animation: var(--ui-page-enter) var(--ui-page-duration)
+      var(--ease-spring-effects-default, ease-in-out) both;
+  }
+  /* Reduced motion (the system's, or the app's own setting): a page that a pack moves only
+     cross-fades, on the kit's effects.fast spring. */
+  @media (prefers-reduced-motion: reduce) {
+    :root::view-transition-group(penguin-page) {
+      animation-duration: var(--duration-spring-effects-fast);
+    }
+    :root::view-transition-old(penguin-page) {
+      animation: ui-page-fade-out var(--duration-spring-effects-fast)
+        var(--ease-spring-effects-fast) both;
+    }
+    :root::view-transition-new(penguin-page) {
+      animation: ui-page-fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
+        both;
+    }
+  }
+  :root[data-motion="reduced"]::view-transition-group(penguin-page) {
+    animation-duration: var(--duration-spring-effects-fast);
+  }
+  :root[data-motion="reduced"]::view-transition-old(penguin-page) {
+    animation: ui-page-fade-out var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
+      both;
+  }
+  :root[data-motion="reduced"]::view-transition-new(penguin-page) {
+    animation: ui-page-fade-in var(--duration-spring-effects-fast) var(--ease-spring-effects-fast)
+      both;
   }
 
-  /* The neutral page pair a pack may name for --ui-page-enter / --ui-page-exit. No built-in
-     theme moves a page (each sets --ui-page-duration to 0); a pack's own page motion is a
-     keyframe in its recipes, so an exported pack carries it. */
+  /* The neutral page pair a pack may name for --ui-page-enter / --ui-page-exit. Every built-in
+     theme cross-fades a page with it for the kit's effects.default duration (--ui-page-duration),
+     on that spring's curve; a pack's own page motion is a keyframe in its recipes, so an exported
+     pack carries it. */
   @keyframes ui-page-fade-in {
     from {
       opacity: 0;
@@ -506,6 +573,55 @@
     to {
       opacity: 0;
     }
+  }
+
+  /* A change between light and dark (the app's lib/theme-cross-fade.ts) is one cross-fade of the
+     whole window: the root alone is photographed, nothing in it is named, and it fades on the
+     effects spring, effects.fast under reduced motion (a fade, so it stays). While the new colours
+     land, every transition's duration is zero, so no element also fades its own colour. */
+  :root:active-view-transition-type(penguin-theme):active-view-transition {
+    view-transition-name: root;
+  }
+  :root:active-view-transition-type(penguin-theme):active-view-transition [data-page-viewport],
+  :root:active-view-transition-type(penguin-theme)
+    .ui-shell
+    > [data-slot="app-shell-body"]
+    > [data-slot="sidebar"],
+  :root:active-view-transition-type(penguin-theme) .ui-shell > [data-slot="title-bar"] {
+    view-transition-name: none;
+  }
+  :root:active-view-transition-type(penguin-theme)::view-transition-group(root),
+  :root:active-view-transition-type(penguin-theme)::view-transition-old(root),
+  :root:active-view-transition-type(penguin-theme)::view-transition-new(root) {
+    animation-duration: var(--duration-spring-effects-default);
+    animation-timing-function: var(--ease-spring-effects-default);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root:active-view-transition-type(penguin-theme)::view-transition-group(root),
+    :root:active-view-transition-type(penguin-theme)::view-transition-old(root),
+    :root:active-view-transition-type(penguin-theme)::view-transition-new(root) {
+      animation-duration: var(--duration-spring-effects-fast);
+      animation-timing-function: var(--ease-spring-effects-fast);
+    }
+  }
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-group(
+      root
+    ),
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-old(
+      root
+    ),
+  :root[data-motion="reduced"]:active-view-transition-type(penguin-theme)::view-transition-new(
+      root
+    ) {
+    animation-duration: var(--duration-spring-effects-fast);
+    animation-timing-function: var(--ease-spring-effects-fast);
+  }
+  :root[data-theme-switching],
+  :root[data-theme-switching] *,
+  :root[data-theme-switching] *::before,
+  :root[data-theme-switching] *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 
   /* The waiting state (`Waiting`, the `ui-waiting` hook). While `pending` the host is laid out but
@@ -535,7 +651,11 @@
     }
   }
 
-  [data-reveal] {
+  /* A reply in a fading theme reveals by the run (`data-arrive`, below), and in a typewriter theme
+     by the character: its `data-reveal` names the stream style the reader sheet keys on, and a
+     block reveal over it would show the first words twice, and again on every return to a
+     conversation still streaming. */
+  [data-reveal]:not(.pk-markdown:is([data-reveal="fade"], [data-reveal="typewriter"])) {
     animation: ui-reveal var(--ui-dur-reveal) var(--ui-ease-out) backwards;
   }
   @keyframes ui-reveal {
@@ -716,18 +836,9 @@
   animation: none;
   transition: none;
 }
-/* Back/Forward can recall a routed transition after the reader has turned motion off. */
-:root[data-motion="reduced"]::view-transition-group(penguin-page),
-:root[data-motion="reduced"]::view-transition-old(penguin-page),
-:root[data-motion="reduced"]::view-transition-new(penguin-page) {
-  animation-duration: 0s;
-}
+/* A routed transition under reduced motion (Back/Forward included) is the page rules' plain
+   cross-fade on effects.fast, above: no rule here may zero it (ML5, ML7). */
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(penguin-page),
-  ::view-transition-old(penguin-page),
-  ::view-transition-new(penguin-page) {
-    animation-duration: 0s;
-  }
   :is([data-presence], [data-backdrop], [data-reveal], .ui-live) {
     animation: none;
   }
@@ -899,7 +1010,7 @@
     --_base: 0;
     --_lead: var(--ui-tree-inset);
   }
-  .ui-tree:not(:has([data-depth="0"])) {
+  .ui-tree[data-no-root] {
     --_base: 1;
     --_lead: 0px;
   }
@@ -971,12 +1082,12 @@
 }
 
 /* The user's font pairing (boot.ts, `FONT_LATIN_OPTIONS` / `FONT_CJK_OPTIONS`): a chosen Latin
-   face replaces the sans — every theme's chrome face (`--ui-font-ui`) reads it, and the mono
-   face, which no pairing touches, stays — and a chosen CJK face replaces `--ui-font-cjk`, which
+   face replaces the sans — every theme's chrome face (`--ui-font-ui`) reads it — and a chosen CJK face replaces `--ui-font-cjk`, which
    every theme's sans stack reads for Han (the mono stacks that read it follow too: Han inside
-   code takes the chosen face, the Latin code face stays). No attribute is
-   the theme's own choice, declared in its theme file. Only faces the app bundles are listed, so
-   a choice never names a family the page cannot load; the Latin stacks keep the CJK face ahead
+   code takes the chosen face). The Latin code face is changed only by a code font of the reader's
+   own. No attribute is the theme's own choice, declared in its theme file. Named are faces the
+   app bundles and the reader's own (`own`, declared by `ownFontFace`), each with a bundled face
+   behind it, so a choice never leaves a text without a font; the Latin stacks keep the CJK face ahead
    of the generic fallbacks, and a Latin face first, so ASCII always renders in the chosen face.
    The system CJK stack names the platform faces the themes already fall back on. */
 @layer ui-font {
@@ -992,7 +1103,20 @@
       "IBM Plex Sans Variable", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
   }
   :root[data-font-latin="misans"] {
-    --ui-font-sans: "MiSans", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+    --ui-font-sans: "MiSans Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  }
+  :root[data-font-latin="own"] {
+    --ui-font-sans: "Penguin Own Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  }
+  /* What the reader's own Chinese font lacks is written in the bundled one, a slice at a time. */
+  :root[data-font-cjk="own"] {
+    --ui-font-cjk: "Penguin Own CJK", "MiSans", "PingFang SC", "Microsoft YaHei";
+  }
+  /* The one choice that reaches code: the reader's own, with the Chinese it may bring. */
+  :root[data-font-mono="own"] {
+    --ui-font-mono:
+      "Penguin Own Mono", "JetBrains Mono Variable", ui-monospace, Menlo, var(--ui-font-cjk),
+      monospace;
   }
   :root[data-font-cjk="system"] {
     --ui-font-cjk: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC";

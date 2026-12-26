@@ -157,7 +157,8 @@ export function useDraftSessions(
 const randomDraftId = (): string => `draft-${randomHex(8)}`;
 
 /**
- * Moves the ACTIVE new-chat draft into the parked list when it holds typed text;
+ * Moves the ACTIVE new-chat draft into the parked list when it holds typed text (with `files`,
+ * also when it holds files alone: something else is about to fill the slot);
  * returns the new entry's id, or null when there was nothing worth parking. The active
  * slot keeps only the model carry-over (mirroring discardDraft on a successful send).
  * Dispatches DRAFT_FLUSH_EVENT first so a mounted draft page's debounce-pending
@@ -173,6 +174,7 @@ export function parkActiveDraft(
   userId: string,
   projectId: string,
   storage?: DraftStorage,
+  { files = false }: { files?: boolean } = {},
 ): string | null {
   if (!storage && typeof window !== "undefined") {
     window.dispatchEvent(new Event(DRAFT_FLUSH_EVENT));
@@ -181,7 +183,8 @@ export function parkActiveDraft(
   // A defaulted parameter only evaluates `localStorage` when the argument is undefined,
   // which never happens outside a browser (tests always inject a storage).
   const draft = loadDraft(activeKey, storage);
-  if (!draft.text || draft.text.trim() === "") return null;
+  const written = draft.text !== undefined && draft.text.trim() !== "";
+  if (!written && !files) return null;
   if (draft.aiPrefill) {
     if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
     else clearDraft(activeKey, storage);
@@ -203,6 +206,16 @@ export function parkActiveDraft(
   return entry.id;
 }
 
+/** The newest parked entry that passes `test`, or null. */
+export function findDraftSession(
+  userId: string,
+  projectId: string,
+  test: (entry: DraftSessionEntry) => boolean,
+  storage?: DraftStorage,
+): DraftSessionEntry | null {
+  return readEntries(draftSessionsKey(userId, projectId), storage).find(test) ?? null;
+}
+
 /** One parked entry by id, or null. */
 export function getDraftSession(
   userId: string,
@@ -210,7 +223,7 @@ export function getDraftSession(
   id: string,
   storage?: DraftStorage,
 ): DraftSessionEntry | null {
-  return readEntries(draftSessionsKey(userId, projectId), storage).find((e) => e.id === id) ?? null;
+  return findDraftSession(userId, projectId, (e) => e.id === id, storage);
 }
 
 /** Replaces a parked entry's content in place (savedAt untouched — edits don't reorder the list). Unknown ids are a no-op: the entry was deleted elsewhere. */

@@ -1,10 +1,16 @@
 ---
 name: web-design
-description: 'Design, build and improve web pages and browser apps, including existing UI, Workbenches, narrow panels, dashboards, forms, chat and marketing sites. Use when a user wants a working interface, a redesign or a fix for an awkward workflow. Ground the design in the task, learn from a comparable product and verify the result in the space people use. Excludes backend-only, CLI and non-visual work.'
-version: 2026.12.18.3
+description: 'Design, build and improve web pages and browser apps, including existing UI, narrow panels, dashboards, forms, chat and marketing sites. Use when a user wants a working interface, a redesign or a fix for an awkward workflow. Ground the design in the task, learn from a comparable product and verify the result in the space people use. Excludes backend-only, CLI and non-visual work, and apps inside PenguinHarness itself, which the penguin-plugin Skill builds.'
+version: 2026.12.25.2
 ---
 
 # Web design
+
+**Is the page for PenguinHarness itself, an app on the App Center, a tab or a tool beside the chat? Then stop here and use the `penguin-plugin` Skill.** Its pages are built from the app's own component library, and nothing in this Skill about fonts, colors, tokens or controls applies to them.
+
+**Is it an answer in the chat (a choice, a short form, steps, a few readings, a chart)? Then build no page: write a card with the `a2ui` Skill.**
+
+**A web app in the user's own project** is what the rest is about. That library can't be installed there yet. How a flow behaves is the same everywhere, though: when `penguin-plugin` is among your Skills, find the line of what you build in `../penguin-plugin/kit/index.md` and read its `flows/<flow>.md`: a form, a delete, a search, loading, an empty list, a failure.
 
 Make the first delivery something the user can put to work. Imagine sitting next to a person who has just opened your page. What can they understand from the first screen? What will they do with it? Stay with them until they can tell that the action worked, return to what they were doing and repeat it with different data.
 
@@ -14,17 +20,11 @@ If the user only invoked the Skill, ask what to build and stop. Otherwise, take 
 
 Read the request, existing app, routes, components, data and vocabulary. For a redesign, capture the current workflow before editing. Find where a person loses time or context and preserve what works. Use the language of the request for the interface and English for code and comments.
 
-**When a Workbench uses a Skill to do the user's task, design it as an AI assistant.** Read the
-Skill to learn what people can ask for, what context it needs and what it returns. Sketch a
-real request and a follow-up that changes the result. Use the
-[Workbench patterns](reference/chat-interface.md#workbench-assistants) even if the brief
-never mentions chat. A Skill used only to build the page does not make the page an assistant.
-
 ## Open the right reference before designing
 
 **For a landing page**, open a comparable product's real site. What does a visitor need to believe before trying it? Follow the path from the claim to the evidence and on to a safe demo. For a release tool, a real build waiting on approval can tell that story in one screen. An inflated headline over three generic icon cards cannot.
 
-**For a product, dashboard or Workbench**, start with the user's current version or a working product that supports the same task. Try it. “Is production healthy?” calls for a time range and evidence of change. “Which failed build do I rerun?” calls for recognisable runs, failure reasons and a safe action on the right one. The vendor's marketing page cannot tell you how someone gets back to the next failure.
+**For a product or a dashboard**, start with the user's current version or a working product that supports the same task. Try it. “Is production healthy?” calls for a time range and evidence of change. “Which failed build do I rerun?” calls for recognisable runs, failure reasons and a safe action on the right one. The vendor's marketing page cannot tell you how someone gets back to the next failure.
 
 [Use Playwright](reference/review.md#measure-a-reference) to capture the real reference before coding. Measure the text, spacing and surfaces in the actual container. Open the result of one action. Keep the captures for comparison. [See how a homepage and its live dashboard differ](reference/references.md#one-product-two-different-jobs). If access fails, try a public demo or the working local project. Say what you could inspect and keep supplied constraints distinct from measurements. Never invent a screenshot, measurement or product behaviour.
 
@@ -32,9 +32,9 @@ never mentions chat. A Skill used only to build the page does not make the page 
 
 When the destination, a new visual identity or essential content is genuinely open, use [the single question round](reference/brief.md) after looking at the references. Respect the Workspace, prior answers and saved preference. If the brief is settled, build. A follow-up to the same work gets no new round. Resolve any remaining details yourself and mention consequential assumptions at handoff.
 
-In an existing product, start with a sibling that users already know. Extend its components and tokens. In a Penguin Workbench use `penguin-plugin` and the [host's actual frame and theme](reference/layout.md#inside-penguin). The user should be able to open your tool beside a conversation without learning another app shell.
+In an existing product, start with a sibling that users already know. Extend its components and tokens.
 
-Give a new page a visual idea drawn from the product. A type specimen can sell a font. A before-and-after diff can explain a migration. If changing the logo makes the design fit an unrelated product, replace the interchangeable part with something only this product can show. Purple-blue gradients, glowing glass, rows of pills and a decorative dashboard full of made-up numbers often hide that gap. If a visitor clicks “Try the editor”, let them edit something. Give later sections a reason to exist by answering the questions that trial raises. Never invent endorsements, logos or performance figures. Use the [Penguin site style](reference/penguin-house-style.md) only when requested or extending that site.
+Give a new page a visual idea drawn from the product. A type specimen can sell a font. A before-and-after diff can explain a migration. If changing the logo makes the design fit an unrelated product, replace the interchangeable part with something only this product can show. Purple-blue gradients, glowing glass, rows of pills and a decorative dashboard full of made-up numbers often hide that gap. If a visitor clicks “Try the editor”, let them edit something. Give later sections a reason to exist by answering the questions that trial raises. Never invent endorsements, logos or performance figures.
 
 Express the direction briefly in the project's normal design vocabulary. Name the reference decision, visual hierarchy and the space reserved for actual work. Pick the type, colour, spacing, shape, motion, voice and imagery from that direction. [Craft](reference/craft.md) covers implementation details. Keep a reusable decision near the styles it governs. Avoid making the user approve routine measurements or a design document.
 
@@ -58,7 +58,7 @@ Use semantic structure, labels and a visible keyboard path. Respect multiline en
 
 ## Review it as a user would
 
-[Render the result](reference/review.md) and inspect the first viewport at native size. Put it beside the closest useful example. Try it without the design rationale in front of you. For a Workbench assistant, start a request on the first screen, inspect the result and refine it in place without re-entering context. Can a newcomer find the first action? Can a regular finish it repeatedly without hunting, losing their place or asking what happened?
+[Render the result](reference/review.md) and inspect the first viewport at native size. Put it beside the closest useful example. Try it without the design rationale in front of you. For an app that asks an Agent, start a request on the first screen, inspect the result and refine it in place without re-entering context. Can a newcomer find the first action? Can a regular finish it repeatedly without hunting, losing their place or asking what happened?
 
 Turn specific feedback into a reproducible case and a Playwright assertion where practical. If the last action disappears, test its bounds with the long label that made the toolbar wrap. After each change rerun the assertions and compare fresh screenshots with the same task in the nearest sibling. Do a second pass after corrections. Resize the actual pane without changing the window, enlarge the text, use the keyboard, interrupt a request and try again. Test relevant states on a phone and desktop, in each supported mode. Fix the cause of any failure and repeat the same action with the same data. Verify persistence where expected. Stop when the workflow is usable and the visual hierarchy still makes sense under pressure.
 

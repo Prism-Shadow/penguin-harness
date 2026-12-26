@@ -7,12 +7,24 @@
  * The element may mount after the component does — a page that draws a skeleton until its data
  * arrives, and its measured box only then — so every commit checks which element the ref holds,
  * and a new one is measured and observed from then on.
+ *
+ * `useMeasuredWidth` renders with every pixel. A component that draws one of a few layouts takes
+ * `useElementWidth` and asks it with `useLiveSize`: it renders when its layout changes, not on
+ * every frame of a drag.
  */
 import { useLayoutEffect, useState } from "react";
 import type { RefObject } from "react";
+import { flushSync } from "react-dom";
+import { hasNativeRO } from "../../../lib/native-env";
+import { LiveSize, useLiveSize } from "./live-size";
 
 export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
-  const [width, setWidth] = useState(0);
+  return useLiveSize(useElementWidth(ref), (width) => width ?? 0);
+}
+
+/** The element's width, live: null until measured, then a whole number of pixels. */
+export function useElementWidth(ref: RefObject<HTMLElement | null>): LiveSize {
+  const [width] = useState(() => new LiveSize());
   const [element, setElement] = useState<HTMLElement | null>(null);
 
   useLayoutEffect(() => {
@@ -21,13 +33,22 @@ export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
 
   useLayoutEffect(() => {
     if (element === null) return;
-    const measure = () => setWidth(Math.round(element.getBoundingClientRect().width));
-    measure();
+    const measure = () => width.set(Math.round(element.getBoundingClientRect().width));
+    if (!hasNativeRO()) measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    let first = true;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      const w = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect.width;
+      const apply = () => (w !== undefined ? width.set(Math.round(w)) : measure());
+      // The first size lands before the first paint, so nothing paints at width 0.
+      if (first) flushSync(apply);
+      else apply();
+      first = false;
+    });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [element]);
+  }, [element, width]);
 
   return width;
 }

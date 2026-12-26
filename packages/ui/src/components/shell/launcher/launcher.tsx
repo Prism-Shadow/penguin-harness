@@ -1,9 +1,8 @@
 /**
- * The floating launcher: a round, translucent ball floating over the conversation, with a short
+ * The floating launcher: a round ball floating over the conversation, with a short
  * caption hanging under it, and the fan of round entries it opens onto an arc around itself.
  *
- * The ball is quiet at rest (translucent, a little faded) and clear while it is pointed at,
- * focused, open or dragged. The caption is the one name on screen: it reads out whatever is
+ * The ball is quiet at rest (muted ink) and clear while it is pointed at, focused, open or dragged. The caption is the one name on screen: it reads out whatever is
  * pointed at, so the entries are glyphs alone and nothing carries a tooltip. It is the visible
  * readout only — every button carries its own accessible name — so it is hidden from assistive
  * technology and never folded into the ball's name.
@@ -36,7 +35,7 @@ const CAPTION_GAP = 4;
  */
 const FAN_STAGGER_MS = 16;
 
-/** Glass inside the host page, or an opaque accent when floating over arbitrary content. */
+/** A plain surface inside the host page, or the accent when floating over arbitrary content. */
 export type LauncherSurface = "glass" | "accent";
 
 export interface LauncherBallProps extends Omit<
@@ -91,21 +90,21 @@ export function LauncherBall({
       aria-label={label}
       data-testid={testId}
       style={{ ...style, width: size, height: size }}
-      className={`anim-pop relative flex touch-none select-none items-center justify-center rounded-full border shadow-sm transition-[background-color,color,opacity,box-shadow] duration-150 hover:shadow-lg ${
+      className={`anim-pop relative flex touch-none select-none items-center justify-center rounded-full border shadow-sm transition-[color,box-shadow] duration-150 hover:shadow-lg ${
         surface === "accent"
           ? "launcher-accent"
-          : `ui-glass border-line/80 text-fg-muted backdrop-blur-md hover:bg-surface/95 hover:text-fg hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${lit ? "bg-surface/95 text-fg opacity-100" : "bg-surface/75 opacity-80"}`
+          : `ui-glass border-line/80 bg-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${lit ? "text-fg" : "text-fg-muted"}`
       } ${dragging ? "cursor-grabbing" : "cursor-default"} ${className}`}
     >
       {glyph}
-      {/* A small pill on the same glass, with no ink of its own, so it follows the ball's resting
+      {/* A small pill on the same surface, with no ink of its own, so it follows the ball's resting
           and clear ink. 13px in every theme: the caption belongs to the ball's fixed geometry,
           not to the text around it, and the code rung is the contract's 13px. Its height is the
           caller's reserved one, so the caption and the room kept for it cannot drift apart. */}
       {caption !== undefined && (
         <span
           aria-hidden
-          className="ui-glass pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-line/80 bg-surface/85 px-2 py-0.5 text-[length:var(--ui-text-code-size)] font-medium leading-5 shadow-sm backdrop-blur-md transition-colors duration-150"
+          className="ui-glass pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-line/80 bg-overlay px-2 py-0.5 text-[length:var(--ui-text-code-size)] font-medium leading-5 shadow-sm transition-colors duration-150"
           style={{
             top: size + CAPTION_GAP,
             height: captionHeight === undefined ? undefined : captionHeight - CAPTION_GAP,
@@ -201,7 +200,7 @@ export function LauncherFan({
           className={
             listBounds
               ? `flex items-center ${ICON_GAP.menu} ${menuRowClass} text-sm ${menuRowTone()}`
-              : `ui-glass absolute flex items-center justify-center rounded-full border border-line/80 bg-surface/90 text-fg-muted shadow-sm backdrop-blur-md transition-colors duration-150 hover:bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              : `ui-glass absolute flex items-center justify-center rounded-full border border-line/80 bg-overlay text-fg-muted shadow-sm transition-colors duration-150 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   phase === "closing" ? "launcher-fan-out" : "launcher-fan-in"
                 }`
           }
@@ -259,7 +258,7 @@ export interface LauncherDismissProps extends Omit<
 }
 
 /**
- * The small cross on a ball's top corner that puts the ball away, on the same glass as a fan
+ * The small cross on a ball's top corner that puts the ball away, on the same surface as a fan
  * entry. Placed against the ball's box, so the caller renders it inside the ball's positioned
  * wrapper; when it shows (on hover, on focus) is the caller's, through `className`. It keeps its
  * hint: a cross beside a ball reads as "close", and this one only tucks.
@@ -288,10 +287,10 @@ export function LauncherDismiss({
         left: corner === "left" ? -DISMISS_OVERHANG : undefined,
         right: corner === "right" ? -DISMISS_OVERHANG : undefined,
       }}
-      className={`absolute flex items-center justify-center rounded-full border shadow-sm transition-[background-color,color,opacity] duration-150 ${
+      className={`absolute flex items-center justify-center rounded-full border shadow-sm transition-[color,opacity] duration-150 ${
         surface === "accent"
           ? "launcher-accent"
-          : "ui-glass border-line/80 bg-surface/90 text-fg-muted backdrop-blur-md hover:bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          : "ui-glass border-line/80 bg-overlay text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       } ${className}`}
     >
       <CloseIcon size={ICON_SIZE.launcherDismiss} />
@@ -316,7 +315,7 @@ export interface LauncherEdgeHandleProps extends Omit<
 }
 
 /**
- * A ball tucked into a side edge: a slim tab on the ball's glass, flush with that edge, rounded
+ * A ball tucked into a side edge: a slim tab on the ball's surface, flush with that edge, rounded
  * toward the page and open on the edge side, its chevron pointing into the page. Quiet at rest,
  * clear on hover and focus. Where it sits along the edge is the caller's (`style`).
  */
@@ -340,10 +339,10 @@ export function LauncherEdgeHandle({
       aria-label={label}
       data-tooltip={label}
       style={{ ...style, width, height }}
-      className={`flex items-center justify-center border shadow-sm transition-[background-color,color,opacity] duration-150 ${
+      className={`flex items-center justify-center border shadow-sm transition-colors duration-150 ${
         surface === "accent"
           ? "launcher-accent"
-          : "ui-glass border-line/80 bg-surface/75 text-fg-muted opacity-80 backdrop-blur-md hover:bg-surface/95 hover:text-fg hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          : "ui-glass border-line/80 bg-overlay text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       } ${shape} ${className}`}
     >
       <GlyphIcon

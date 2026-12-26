@@ -21,11 +21,16 @@ import type {
   ToolCallListing,
   ToolCallPayload,
   ToolDetachResult,
+  UnsavedReason,
+  UnsavedTrace,
 } from "@prismshadow/penguin-core";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
+import type {
+  ApprovalReason as CoreApprovalReason,
+  OutsidePath,
+} from "@prismshadow/penguin-core/interfaces";
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
@@ -121,6 +126,8 @@ export interface SessionSandbox {
   localNetworkSupported?: boolean;
   /** Response only, ignored in requests: whether a backend here can enforce `masksPaths`. */
   maskPathsSupported?: boolean;
+  /** Response only, ignored in requests: whether a backend here can close the temporary folders. */
+  closedTempSupported?: boolean;
   /**
    * Response only, ignored in requests: true when this policy hides paths (the Sandbox card's
    * masked paths, kept by every pick). Where `maskPathsSupported` is false, every level then
@@ -158,11 +165,25 @@ export interface SessionSandbox {
    */
   defaultApprovalMode?: ApprovalMode;
   /**
+   * Response only, chat defaults only: true when no sandbox backend here can enforce what a new
+   * Session starts with, so each of its commands is refused. Absent: they run, or the server is
+   * too old to say.
+   */
+  refusesCommands?: boolean;
+  /** Response only, chat defaults only: true when a new Session can't write temporary folders. */
+  closedTemp?: boolean;
+  /**
    * Response only, ignored in requests: the Sandbox card's switch on this server — whether new
    * Sessions start confined. Off, the composer offers the approval modes alone (a Session keeps
    * its own policy either way). A server that does not report it is read as on.
    */
   switchOn?: boolean;
+}
+
+/** A Session's permission as a page showed it at the moment it sent something. */
+export interface ShownPermission {
+  approvalMode?: ApprovalMode;
+  sandbox?: Partial<Pick<SessionSandbox, "mode" | "network">>;
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
@@ -187,6 +208,10 @@ export abstract class SessionIndex {
   abstract listByAgent(projectId: string, agentId: string): SessionRow[];
   abstract listByProject(projectId: string): SessionRow[];
   abstract findBySuffix(projectId: string, suffix: string): SessionRow[];
+  abstract possibleParents(
+    child: SessionRow,
+  ): Pick<SessionRow, "projectId" | "agentId" | "sessionId" | "createdAt">[];
+  abstract updateParent(sessionId: string, parentSessionId: string): void;
   abstract updateApprovalMode(sessionId: string, mode: ApprovalMode): void;
   abstract updateSandbox(sessionId: string, sandbox: SandboxSettings): void;
   abstract updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void;
@@ -248,6 +273,8 @@ export abstract class AgentState {
   abstract readonly deletingAgents: Set<string>;
   abstract readonly deletingSessions: Set<string>;
   abstract readonly agentGenerations: Map<string, number>;
+  /** Changes to kept messages' rows that are still to be written, by message id. */
+  abstract readonly owedRows: Map<string, OwedRow>;
   /** The live fragment log. */
   abstract readonly liveTail: LiveTail;
   /** The generation working on this state right now; every generation points it at itself when it takes the state over. */
@@ -291,6 +318,49 @@ export interface RecallStore {
   files: RecallableFile[];
 }
 
+/** A message a person sent, as the database keeps it until a run has recorded it. */
+export interface QueuedMessage {
+  /** The recall handle: PendingSteeringInfo.id / PendingFollowUpInfo.id. */
+  id: string;
+  /** The signed-in person who sent it, who alone gets it back; null when nobody signed in did. */
+  sender: string | null;
+  recall: RecallStore;
+  /** The timestamp of the message's own record: a Task's input keeps it in the Trace. */
+  sentAt: string;
+  /**
+   * When a run was given the message; null while it waits. Steering has "steering" until it is
+   * delivered, and its record's time from then on. A row left behind with a value set
+   * belongs to a run the process did not outlive: whether the message counts as sent is the
+   * Trace's to say (SessionManager.settleQueued).
+   */
+  takenAt: string | null;
+}
+
+/**
+ * QueuedMessages: the mechanism QueuedMessagesRepo implements. The queues themselves live on the
+ * runtime (RuntimeEntry.followUps, .pendingSteering, .returnedSteering); this is what is left of
+ * them once that runtime is gone, whether the process stopped, died or let go of an idle Session.
+ */
+@Interface()
+export abstract class QueuedMessages {
+  /** Written before the sender is told the message was taken; an id that is there already is written anew. */
+  abstract add(message: {
+    id: string;
+    sessionId: string;
+    sender: string | null;
+    recall: RecallStore;
+    sentAt: string;
+    takenAt: string | null;
+  }): void;
+  /** Oldest first. */
+  abstract listBySession(sessionId: string): QueuedMessage[];
+  abstract setTaken(id: string, takenAt: string | null): void;
+  abstract remove(id: string): void;
+}
+
+/** What the row of a kept message should be: gone, or given to a run at that time (null: waiting). */
+export type OwedRow = "gone" | { takenAt: string | null };
+
 /** One queued follow-up task (`queueIfBusy`): the task input, held until the session is idle. */
 export interface QueuedFollowUp {
   /** Recall handle (PendingFollowUpInfo.id), assigned at queue time. */
@@ -318,6 +388,15 @@ export interface PendingSteeringEntry {
   info: PendingSteeringInfo;
   input: AmspRecord[];
   recall: RecallStore;
+  /** See QueuedMessage.sender. */
+  sender: string | null;
+}
+
+/** Why part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
+export interface SessionUnsaved {
+  reason: UnsavedReason;
+  /** ISO time of the first write the disk refused. */
+  since: string;
 }
 
 /** The background-task counts of one Session (see SessionInfo.backgroundTasks). */
@@ -461,6 +540,12 @@ export interface SessionInfo {
    * channel; list rows and the single-session GET carry the same field.
    */
   backgroundTasks?: SessionBackgroundTasks;
+  /**
+   * Present while the disk refuses some of this Session's Trace (full, or not writable): those
+   * records are in the server's memory alone, are tried again every few seconds, and are gone if
+   * the server ends before they land. Changes are pushed as `session_unsaved` on the user channel.
+   */
+  unsaved?: SessionUnsaved;
 }
 
 /** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
@@ -520,6 +605,12 @@ export interface RuntimeSession {
    * Optional: test fakes may omit it, reading as nothing held.
    */
   hasPendingInput?(): boolean;
+  /**
+   * The input with its audio clips saved to the Session's scratchpad (core
+   * `Session.saveAudioInput`): named in the text and kept by reference, as the run records it.
+   * Optional: test fakes may omit it, in which case a clip is echoed as it was sent.
+   */
+  saveAudioInput?(input: AmspRecord[]): Promise<AmspRecord[]>;
   /**
    * Whether the next Task opens a new Trace file (core `Session.contextOpenPending`): a
    * compaction left the next context's file to its first write, so that Task streams the new
@@ -607,7 +698,11 @@ export interface RuntimeSession {
   onSubagentState?(listener: () => void): void;
   /** Subscribes background-task state changes (core `Session.onBackgroundState`): the manager re-counts the live registries and publishes `session_background` when the counts moved. Optional. */
   onBackgroundState?(listener: () => void): void;
-  /** Releases environment resources — kills the remaining background processes (core `Session.dispose`). Optional, idempotent. */
+  /** Trace records the disk refused, held in memory (core `Session.unsavedTrace`); null when all of it is saved. Pins the entry: they go with the runtime. Optional: test fakes may omit it. */
+  unsavedTrace?(): UnsavedTrace | null;
+  /** Subscribes the moments `unsavedTrace` begins, changes its reason and ends; `filled`: missing records are in the Trace now (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
+  onUnsavedTrace?(listener: (filled: boolean) => void): void;
+  /** Releases environment resources — kills the remaining background processes — and tries unsaved Trace records one last time (core `Session.dispose`). Optional, idempotent. */
   dispose?(): void | Promise<void>;
 }
 
@@ -615,18 +710,37 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
-  decide(toolCallId: string, decision: ApprovalDecision): boolean;
+  /**
+   * `signal` withdraws the question: it is answered `deny` and leaves the list. `outside` names the
+   * paths that lead out of the workspace, for the person to see.
+   */
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    signal?: AbortSignal,
+    outside?: OutsidePath[],
+  ): Promise<ApprovalDecision>;
+  /** The questions asked under this `tool_call_id`, answered or not, each as its call's origin (`[]`: the Session's own). */
+  askedUnder(toolCallId: string): readonly (readonly string[])[];
+  /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
+  decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;
   denyMain(): void;
 }
 
 /** One pending approval, as the approval subscription replays it. */
 export interface PendingApproval {
+  /**
+   * The question's own id, made when it is asked. A `tool_call_id` comes from the provider and can
+   * repeat, so an answer names this one.
+   */
+  id: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace; absent when none does. */
+  outside?: OutsidePath[];
 }
 
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
@@ -750,10 +864,18 @@ export interface RuntimeEntry {
    * same handle, so the composer pulls them back into its draft (auto-recall on observing
    * them, a reload included). They are deliberately NOT cleared when the next run starts:
    * the message was never delivered whatever happens later, and dropping it there would
-   * reintroduce exactly the loss this list exists to prevent. Only a recall — or the entry's
-   * idle eviction — removes one.
+   * reintroduce exactly the loss this list exists to prevent. Only a recall removes one.
+   *
+   * A Session whose queues a stopped server left behind loads with those messages here, queued
+   * follow-ups included: the run they waited for is over, and none of them is sent by itself.
    */
   returnedSteering: PendingSteeringEntry[];
+  /**
+   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet; the
+   * rows go once it has. A run cut off before its first request leaves them here, its input
+   * carried into the next one.
+   */
+  takenMessages: string[];
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */
   lastActivityMs: number;
   /**

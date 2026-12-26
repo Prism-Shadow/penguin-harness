@@ -37,6 +37,10 @@ export interface ClientText {
   sessionAmbiguous(ref: string, candidates: string[]): string;
   /** The SSE stream dropped and reconnecting gave up. */
   streamLost(detail: string): string;
+  /** The chat's stream dropped, and the chat goes on asking for it (said once). */
+  streamWaiting(detail: string): string;
+  /** That stream is back. */
+  streamBack(): string;
   /** resync_required: the reconnect fell off the server's replay buffer (a display gap, not data loss). */
   streamResynced(): string;
   /** Invalid --timeout value (names the accepted shapes). */
@@ -45,6 +49,8 @@ export interface ClientText {
   stillRunning(shortId: string): string;
   /** Caller-context lookup failed (PENGUIN_SESSION_ID names a session this server cannot answer for): plain defaults apply. */
   callerDefaultsFailed(sessionId: string): string;
+  /** The server knows the caller but the read failed: plain defaults apply, and the new session asks before each tool call. */
+  callerUnreadable(sessionId: string): string;
   /** Dim stderr note naming the session a bare `session log` / `input` / `rename` resolved to (the agent's most recent). */
   latestSession(sessionId: string): string;
   /** Bare `session log` / `input` / `rename` when the agent has no session at all: what to run to get one. */

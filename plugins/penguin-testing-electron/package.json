@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/penguin-testing-electron",
-  "version": "0.1.0",
-  "description": "Test a plugin in a real desktop shell (Electron): launch the current checkout or a given build, set it up from this harness's config and vault, install the plugin, run its test-unit modules, then clean up.",
+  "version": "0.2.23",
+  "description": "For developing PenguinHarness plugins. Needs a PenguinHarness source checkout and Playwright. Tests a plugin in the real desktop app: starts your checkout or a given build, sets it up with your settings and secrets, installs the plugin, runs its tests and cleans up.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",
@@ -22,6 +22,7 @@
     "skills",
     "ifaces.json",
     "dist",
+    "!dist/metafile-*.json",
     "LICENSE",
     "docs"
   ],
@@ -29,7 +30,8 @@
     "./driver": {
       "types": "./dist/driver.d.mts",
       "import": "./dist/driver.mjs"
-    }
+    },
+    "./package.json": "./package.json"
   },
   "publishConfig": {
     "access": "public"

@@ -1,0 +1,100 @@
+---
+title: Compaction
+description: The line a compaction leaves in the conversation; it opens to what was kept and dropped.
+descriptionZh: "上下文压缩在对话里留下的一行，展开可见保留了什么、丢弃了什么。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="compaction-demo"
+  previewClassName="h-auto"
+/>
+
+After a compaction the agent no longer sees what was dropped. See [Context window](/patterns/context-window) for when to warn and what to pin.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Compaction,
+  CompactionContent,
+  CompactionGroup,
+  CompactionItem,
+  CompactionTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Compaction before={182_400} after={23_900}>
+  <CompactionTrigger />
+  <CompactionContent>
+    <CompactionGroup kind="dropped">
+      <CompactionItem value={96_000}>pnpm test output</CompactionItem>
+    </CompactionGroup>
+  </CompactionContent>
+</Compaction>
+```
+
+## Composition
+
+```text
+Compaction
+├── CompactionTrigger
+└── CompactionContent
+    └── CompactionGroup
+        └── CompactionItem
+```
+
+## Examples
+
+### States
+
+While it runs the line shimmers and has no figures. A failed compaction says so; the context is unchanged.
+
+Pass `errorText` to show the reason after the title. A `Compaction` with no `CompactionContent` inside has nothing to open, so its line is plain text with no chevron.
+
+<ComponentPreview
+  name="compaction-states"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Compaction
+
+A [Trace](/docs/components/trace) collapsible, closed by default.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "done" \| "error"` | `"done"` | Sets the line’s words and `data-status`. |
+| `errorText` | `string` | - | Why it failed, shown on the line after the title when `status` is `"error"`. |
+| `before` | `number` | - | Tokens in the context before the compaction. |
+| `after` | `number` | - | Tokens after it. The figures show at the row’s end once both are set and it is done. |
+
+Token counts are written the same way in every language: `850`, `1.8K`, `61K`, `1M`. `formatTokenCount` from the kit gives the same text for figures of your own.
+
+### CompactionGroup
+
+A `section` named by its heading.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `kind` | `"pinned" \| "kept" \| "summarized" \| "dropped"` | - | Gives the heading, in the `KitProvider` locale. |
+| `title` | `ReactNode` | - | Replaces the heading. |
+
+### CompactionItem
+
+An `li`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `number` | - | The part’s size in tokens, shown at the end. |
+
+### CompactionTrigger, CompactionContent
+
+`CompactionTrigger` is the line; children replace its words. It is a button with a chevron only when the `Compaction` has a `CompactionContent`. `CompactionContent` holds the groups, in the order pinned, kept, summarized, dropped.

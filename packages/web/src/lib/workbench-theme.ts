@@ -32,7 +32,13 @@
  *
  * A contributed page uses the same frame contract (web-app/frame-page.tsx).
  */
-import { INITIAL_THEME_ID, TOKEN_NAMES, isThemeId, resolveAccent } from "@prismshadow/penguin-ui";
+import {
+  INITIAL_THEME_ID,
+  TOKEN_NAMES,
+  isThemeId,
+  resolveAccent,
+} from "@prismshadow/penguin-kit/themes";
+import { OWN_FONTS_ATTR } from "@prismshadow/penguin-kit/boot";
 import { THEME_PACK_ATTR } from "./theme-pack-links";
 
 /**
@@ -83,12 +89,96 @@ const LEGACY_THEME_VARS = [
 export const WORKBENCH_THEME_VARS: readonly string[] = [...TOKEN_NAMES, ...LEGACY_THEME_VARS];
 
 /**
+ * The UI package's tokens a workbench page reads, answered from the kit's tokens when the app
+ * renders on the kit (P4). The app's screens are drawn by the kit, but a page compiled from TSX
+ * still draws with the UI package's stylesheet, which reads `--ui-*`: left as the UI package
+ * resolves them, the page would keep the old look inside the kit app (a 3px grey focus halo
+ * instead of the kit's 2px ring, secondary text at 2.8:1 instead of the kit's muted ink, another
+ * face). Each entry names a `--ui-*` token and builds its value from the kit's resolved tokens;
+ * the overlay applies only when the app root carries the kit's (`--foreground` resolves).
+ */
+const KIT_TOKEN_NAMES = [
+  "--foreground",
+  "--muted-foreground",
+  "--background",
+  "--card",
+  "--muted",
+  "--border",
+  "--ring",
+  "--primary",
+  "--primary-foreground",
+  "--destructive",
+  "--success",
+  "--info",
+  "--font-sans",
+  "--font-mono",
+] as const;
+type KitToken = (typeof KIT_TOKEN_NAMES)[number];
+
+/** Each `--ui-*` token answered: the kit token it reads, and how its value is built from it. */
+const KIT_OVERLAY: Readonly<Record<string, readonly [KitToken, (value: string) => string]>> = {
+  "--ui-fg": ["--foreground", (v) => v],
+  "--ui-fg-emphasis": ["--foreground", (v) => v],
+  "--ui-fg-muted": ["--muted-foreground", (v) => v],
+  // The kit has one secondary ink, at 4.5:1 or better; the UI package's fainter third step
+  // falls below that, so it takes the same ink.
+  "--ui-fg-subtle": ["--muted-foreground", (v) => v],
+  "--ui-canvas": ["--background", (v) => v],
+  "--ui-surface": ["--card", (v) => v],
+  "--ui-surface-muted": ["--muted", (v) => v],
+  "--ui-line": ["--border", (v) => v],
+  "--ui-accent": ["--primary", (v) => v],
+  "--ui-accent-fg": ["--primary-foreground", (v) => v],
+  // The kit's focus ring: 2px of the ring colour, 2px off the control.
+  "--ui-focus-ring": ["--ring", (v) => `2px solid ${v}`],
+  "--ui-focus-ring-offset": ["--ring", () => "2px"],
+  "--ui-focus-ring-input": ["--ring", (v) => `0 0 0 2px ${v}`],
+  "--ui-tone-danger-fg": ["--destructive", (v) => v],
+  "--ui-tone-success-fg": ["--success", (v) => v],
+  // Not `--ui-tone-attention-fg`: the kit's `--warning` is a fill under dark text, not an ink.
+  "--ui-tone-info-fg": ["--info", (v) => v],
+  "--ui-font-ui": ["--font-sans", (v) => v],
+  "--ui-font-sans": ["--font-sans", (v) => v],
+  "--ui-font-mono": ["--font-mono", (v) => v],
+};
+
+/** The `--ui-*` values the kit's tokens answer, or none when the app is not on the kit. */
+export function kitTokenOverlay(computed: (property: string) => string): Record<string, string> {
+  const kit = new Map(KIT_TOKEN_NAMES.map((name) => [name, computed(name).trim()]));
+  if (kit.get("--foreground") === "") return {};
+  const out: Record<string, string> = {};
+  for (const [name, [source, build]] of Object.entries(KIT_OVERLAY)) {
+    const value = kit.get(source) ?? "";
+    // A kit token the app does not define leaves the UI package's value in place.
+    if (value !== "") out[name] = build(value);
+  }
+  return out;
+}
+
+/**
+ * A quiet ink over the reader's wallpaper: most of the way to the text colour. It is chosen for
+ * the plain canvas, and an image showing through behind it takes a third of its contrast.
+ */
+export const quietInkOverWallpaper = (text: string, quiet: string): string =>
+  `color-mix(in srgb, ${text} 80%, ${quiet})`;
+
+function quietOverWallpaper(vars: Record<string, string>): Record<string, string> {
+  const text = vars["--ui-fg"];
+  const out: Record<string, string> = {};
+  for (const name of ["--ui-fg-muted", "--ui-fg-subtle"]) {
+    const quiet = vars[name];
+    if (text !== undefined && quiet !== undefined) out[name] = quietInkOverWallpaper(text, quiet);
+  }
+  return out;
+}
+
+/**
  * Root attributes copied to the frame. `data-theme` is always written, as the app writes it;
  * `data-theme-base` is copied as the app's root carries it (`modern` for a pack built on Frost,
  * absent for one on the foundation alone), so the shared components' stylesheet in a page
  * compiled from TSX draws the same recipes as the app; `data-accent` names the preset actually
- * painted and is absent when the theme's own accent shows; `data-font-latin` / `data-font-cjk`
- * are absent when the theme's own faces apply.
+ * painted and is absent when the theme's own accent shows; `data-font-latin`, `data-font-cjk`
+ * and `data-font-mono` are absent when the theme's own faces apply.
  */
 export const WORKBENCH_THEME_ATTRS = [
   "data-theme",
@@ -96,6 +186,7 @@ export const WORKBENCH_THEME_ATTRS = [
   "data-accent",
   "data-font-latin",
   "data-font-cjk",
+  "data-font-mono",
 ] as const;
 export type WorkbenchThemeAttr = (typeof WORKBENCH_THEME_ATTRS)[number];
 
@@ -115,7 +206,7 @@ export interface WorkbenchTheme {
 
 interface AppRoot {
   classList: { contains(token: string): boolean };
-  style: { fontSize: string };
+  style: ArrayLike<string> & { fontSize: string; getPropertyValue(name: string): string };
   getAttribute(name: string): string | null;
 }
 
@@ -130,12 +221,15 @@ export function readAppTheme(
   computed: (property: string) => string,
   fontFaces = "",
   packHref: string | null = null,
+  overWallpaper = false,
 ): WorkbenchTheme {
   const vars: Record<string, string> = {};
   for (const name of WORKBENCH_THEME_VARS) {
     const value = computed(name).trim();
     if (value !== "") vars[name] = value;
   }
+  Object.assign(vars, kitTokenOverlay(computed));
+  if (overWallpaper) Object.assign(vars, quietOverWallpaper(vars));
   const named = root.getAttribute("data-theme");
   const builtin = isThemeId(named) ? named : null;
   // An imported pack the app's head links; any other id reads as the theme a browser starts in.
@@ -147,7 +241,12 @@ export function readAppTheme(
   const chosen = root.getAttribute("data-accent");
   const accent = pack !== null ? chosen : resolveAccent(builtin ?? INITIAL_THEME_ID, chosen);
   if (accent !== null && accent !== "") attrs["data-accent"] = accent;
-  for (const name of ["data-theme-base", "data-font-latin", "data-font-cjk"] as const) {
+  for (const name of [
+    "data-theme-base",
+    "data-font-latin",
+    "data-font-cjk",
+    "data-font-mono",
+  ] as const) {
     const value = root.getAttribute(name);
     if (value !== null && value !== "") attrs[name] = value;
   }
@@ -181,6 +280,11 @@ function appearanceKey(root: AppRoot): string {
     root.classList.contains("dark") ? "dark" : "light",
     ...WORKBENCH_THEME_ATTRS.map((name) => root.getAttribute(name) ?? ""),
     root.style.fontSize,
+    // A theme of the reader's own is values on the root.
+    Array.from(root.style)
+      .filter((name) => name.startsWith("--ui-"))
+      .map((name) => root.style.getPropertyValue(name))
+      .join(),
   ].join("|");
 }
 
@@ -249,9 +353,9 @@ export function collectFontFaces(sheets: Iterable<SheetLike>, documentBase: stri
 }
 
 /**
- * The app's font faces never change while it runs (they are declared in its main stylesheet),
- * so they are collected once per document. An empty result is not kept: the stylesheet may not
- * have been parsed yet.
+ * The faces the app bundles never change while it runs (they are declared in its main stylesheet),
+ * so they are collected once per document; the reader's own fonts, in a sheet of their own, do and
+ * are read each time. An empty result is not kept: the stylesheet may not have been parsed yet.
  */
 const fontFacesByDocument = new WeakMap<Document, string>();
 
@@ -259,7 +363,9 @@ function documentFontFaces(doc: Document): string {
   const cached = fontFacesByDocument.get(doc);
   if (cached !== undefined) return cached;
   const faces = collectFontFaces(
-    Array.from(doc.styleSheets) as unknown as SheetLike[],
+    Array.from(doc.styleSheets).filter(
+      (sheet) => !(sheet.ownerNode as Element | null)?.hasAttribute?.(OWN_FONTS_ATTR),
+    ) as unknown as SheetLike[],
     doc.baseURI,
   );
   if (faces !== "") fontFacesByDocument.set(doc, faces);
@@ -270,25 +376,43 @@ const themeByDocument = new WeakMap<Document, { key: string; theme: WorkbenchThe
 
 /**
  * Reads the theme of the document the app itself renders in. The same appearance returns the
- * same object, so the frame can tell an unchanged theme by identity.
+ * same object, so the frame can tell an unchanged theme by identity. `overWallpaper`: the frame's
+ * page is see-through and the reader has set a wallpaper.
  */
-export function readDocumentTheme(doc: Document): WorkbenchTheme {
+export function readDocumentTheme(doc: Document, overWallpaper = false): WorkbenchTheme {
   const root = doc.documentElement;
   const packHref = packHrefOf(doc);
   // A replaced pack keeps its id and changes its address: its tokens may have changed too.
-  const key = `${appearanceKey(root)}|${packHref ?? ""}`;
+  const ownFonts = doc.head?.querySelectorAll(`style[${OWN_FONTS_ATTR}]`)[0]?.textContent ?? "";
+  const key = `${appearanceKey(root)}|${packHref ?? ""}|${overWallpaper}|${ownFonts}`;
   const cached = themeByDocument.get(doc);
   if (cached?.key === key) return cached.theme;
   const style = doc.defaultView?.getComputedStyle(root);
   const theme = readAppTheme(
     root,
     (property) => style?.getPropertyValue(property) ?? "",
-    documentFontFaces(doc),
+    documentFontFaces(doc) + absoluteCssUrls(ownFonts, doc.baseURI),
     packHref,
+    overWallpaper,
   );
   // A read before the theme's stylesheet applies resolves nothing; it is not worth keeping.
   if (Object.keys(theme.vars).length > 0) themeByDocument.set(doc, { key, theme });
   return theme;
+}
+
+/**
+ * Calls `stamp` in the moment the app's document takes another look, so that the page in `frame`
+ * changes with the window and not after it. Light and dark land some frames after the switch was
+ * made, inside its cross-fade (theme-cross-fade.ts). A page that comes back into sight, which took
+ * no part meanwhile, is stamped before it is seen.
+ */
+export function followAppearance(frame: HTMLIFrameElement | null, stamp: () => void): () => void {
+  if (frame?.contentDocument?.documentElement?.hasAttribute(WORKBENCH_FRAME_ATTR)) stamp();
+  const looks = new MutationObserver(stamp);
+  looks.observe(document.documentElement, {
+    attributeFilter: ["class", ...WORKBENCH_THEME_ATTRS],
+  });
+  return () => looks.disconnect();
 }
 
 /** The theme each frame document was last stamped with, so a repeat stamps nothing. */
@@ -388,7 +512,9 @@ export function themeWorkbenchFrame(frame: HTMLIFrameElement | null, theme: Work
  * `window` — which is where the command palette listens. Its shortcuts must still work
  * after the reader clicks into the full-page workbench.
  * The frame is same-origin (that is what lets the theme be written into it), so the same
- * listener can be attached to its document and the event re-raised on the app's window.
+ * listener can be attached to its document and the event re-raised on the app's window, as it was:
+ * a held key says that it repeats, and one let go is heard too, or a command would run again and
+ * again.
  *
  * Returns a function that detaches it, and does nothing at all for a frame of another origin.
  */
@@ -408,6 +534,10 @@ export function forwardFrameKeys(
       metaKey: e.metaKey,
       shiftKey: e.shiftKey,
       altKey: e.altKey,
+      modifierAltGraph: e.getModifierState("AltGraph"),
+      location: e.location,
+      repeat: e.repeat,
+      isComposing: e.isComposing,
       bubbles: true,
       cancelable: true,
     });
@@ -416,13 +546,13 @@ export function forwardFrameKeys(
   };
   try {
     doc = frame?.contentDocument ?? null;
-    doc?.addEventListener("keydown", onKey);
+    for (const type of ["keydown", "keyup"] as const) doc?.addEventListener(type, onKey);
   } catch {
     doc = null; // Not our document to listen to.
   }
   return () => {
     try {
-      doc?.removeEventListener("keydown", onKey);
+      for (const type of ["keydown", "keyup"] as const) doc?.removeEventListener(type, onKey);
     } catch {
       // The frame is gone; nothing to detach.
     }

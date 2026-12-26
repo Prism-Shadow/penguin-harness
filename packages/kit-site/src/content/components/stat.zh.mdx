@@ -1,0 +1,145 @@
+---
+title: Stat
+description: One reading, such as a count, a spend or a duration, with its label and a line of detail.
+descriptionZh: "一个读数，例如数量、花费或时长，带标签和一行说明。"
+base: base
+component: true
+---
+
+{/* en: sha256:ce3a40123823 */}
+
+
+<ComponentPreview name="stat-demo" />
+
+Stat 不是控件。要链接到详情，在 `StatAction` 或描述里放链接或按钮。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Stat,
+  StatAction,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stat>
+  <StatLabel>Spend</StatLabel>
+  <StatValue>
+    $30.62<StatUnit>of $50</StatUnit>
+  </StatValue>
+  <StatDescription>Last 7 days</StatDescription>
+</Stat>
+```
+
+## 组合 \{#composition\}
+
+```text
+StatGroup
+└── Stat
+    ├── StatLabel
+    ├── StatValue
+    │   └── StatUnit
+    ├── StatAction
+    └── StatDescription
+```
+
+`StatGroup` 尽量多放几列，每列至少 12rem 宽。设置 `--stat-min` 可以修改这个宽度。
+
+设了 `columns` 后，各个 Stat 平分这一行：最多这么多等宽的列，某一列会窄于 `--stat-min`（这时为 9rem）时就减少列数。这样四个方块在手机上排成 2 乘 2 的网格，六个则每行两个。
+
+间距是 `--stat-gap`，默认 16px。要改间距就设这个变量，不要用 `gap-*` class，列宽才会跟着变。
+
+## 描边与操作 \{#outline-and-action\}
+
+`variant="outline"` 把 Stat 放进单独的方块：一张卡片，用卡片的描边和 16px 内边距，所以能和周围的卡片对齐。`StatAction` 在右上角放趋势徽标或链接。趋势徽标里只给图标上色。
+
+<ComponentPreview name="stat-action" />
+
+## 无边框 \{#plain\}
+
+不设变体时，Stat 没有边框。用于卡片或页头里的一排数值。
+
+<ComponentPreview name="stat-plain" />
+
+## 大号 \{#large\}
+
+`size="lg"` 用在页面要回答的那一个数字上，例如近 7 天花了多少钱。一个页面只用一次。和什么相比，可以用 `StatUnit` 写在数字后面。
+
+这里的 `StatAction` 可以放切换页面内容的分段控件：它和标签在同一行，放不下时移到标签下一行；Stat 窄于 28rem 时移到文字下面。
+
+<ComponentPreview name="stat-large" />
+
+## 小号 \{#small\}
+
+`size="sm"` 用来列出一个事物的几项信息，例如模型对话框里的价格和上下文。数值只比正文大一级，说明紧跟在下面。
+
+<ComponentPreview name="stat-facts" />
+
+## 状态色 \{#status-color\}
+
+要标出数值的好坏（比如失败的运行次数），给 `StatValue` 加状态色 class，例如 `text-destructive`。描述里也要写明；只靠颜色不够。
+
+<ComponentPreview name="stat-card" />
+
+## Stat Chip
+
+`StatChip` 由图标和数值组成，用于一排小数值，比如一条回复的 Token 数、速度和费用。它的 `label` 既是工具提示，也是无障碍名称。
+
+<ComponentPreview name="stat-chip" />
+
+## 数值动画 \{#animated-values\}
+
+要让数值滚动到新值，在 `StatValue` 里放一个 [Animated Number](/docs/components/animated-number)。
+
+## API 参考 \{#api-reference\}
+
+### Stat
+
+| 属性        | 类型                     | 默认值     | 说明                                  |
+| ----------- | ------------------------ | ----------- | -------------------------------------------- |
+| `variant`   | `"default" \| "outline"` | `"default"` | `outline` 把 Stat 放进单独的方块。     |
+| `size` | `"default" \| "sm" \| "lg"` | `"default"` | `sm` 用于一个事物的几项信息，`lg` 用在页面要回答的那一个数字上。 |
+| `className` | `string`                 | -           | 加在 Stat 上的额外 class。     |
+
+### StatGroup
+
+| 属性        | 类型     | 默认值 | 说明                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `columns`   | `2 \| 3 \| 4 \| 5 \| 6` | -       | 这一行最多占的列数；各个 Stat 伸展填满。 |
+| `className` | `string` | -       | 加在组上的额外 class。 |
+
+### StatLabel
+
+数值的含义，可带图标。文字过长时截断，完整内容显示在工具提示里。
+
+### StatValue
+
+数值本身。Stat 很窄时，它会缩小而不是换行，`StatUnit` 则移到下一行。
+
+### StatUnit
+
+数字后的单位或后缀，字号更小、颜色更弱。
+
+### StatAction
+
+Stat 右上角的徽标或按钮。`size="lg"` 时可以放页面的分段控件。
+
+### StatDescription
+
+数值下方一行弱化文字。
+
+### StatChip
+
+| 属性        | 类型     | 默认值 | 说明                                               |
+| ----------- | -------- | ------- | --------------------------------------------------------- |
+| `label`     | `string` | -       | 数值的含义：既是工具提示，也是无障碍名称。 |
+| `className` | `string` | -       | 加在 chip 上的额外 class。                  |

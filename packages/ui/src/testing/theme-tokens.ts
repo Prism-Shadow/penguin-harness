@@ -14,6 +14,10 @@
  *   the base (Frost)   base `:root`                     dark `:root.dark`                  ui-base
  *   any other pack     base `:root[data-theme="<id>"]`  dark `:root[data-theme="<id>"].dark`  ui-theme
  *
+ * A built-in pack writes that `:root` as {@link SCOPED_ROOT}, so its tokens also resolve inside an
+ * element that carries `data-theme-scope` (a small picture of the theme in a page that wears
+ * another one); an imported pack writes the bare root. The analysis reads both as `:root`.
+ *
  * The base rule declares contract names with their light values, plus the gray bridge that
  * re-points Tailwind's own palette variables. The dark rule matches the same root and declares
  * only what dark changes, so a mode is the base rule overlaid with that mode's own rule (light has
@@ -123,6 +127,13 @@ export function analyzePack(id: string, themesDir: string = THEMES_DIR): ThemeFi
   return analyzeThemeFile(readPackSources(join(themesDir, id)), id);
 }
 
+/** The root of a built-in pack's token rules: the page, or an element that shows the theme. */
+export const SCOPED_ROOT = ":is(:root, [data-theme-scope])";
+
+/** `selector` with {@link SCOPED_ROOT} read as the root it is on a page. */
+const onRoot = (selector: string) =>
+  selector.startsWith(SCOPED_ROOT) ? `:root${selector.slice(SCOPED_ROOT.length)}` : selector;
+
 /** Whether `themeId` is the base pack, whose rules sit on the bare root in `ui-base`. */
 const isBase = (themeId: string) => themeId === INITIAL_THEME_ID;
 
@@ -131,6 +142,12 @@ export function themeSelectors(themeId: string, mode: ThemeModeName): string[] {
   const suffix = mode === "dark" ? ".dark" : "";
   return isBase(themeId) ? [`:root${suffix}`] : [`:root[data-theme="${themeId}"]${suffix}`];
 }
+
+/** The base's rule for the packs built on it: what they start from where it is not Frost's own. */
+const derivedSelectors = (mode: ThemeModeName) => [
+  `:root[data-theme-base="${INITIAL_THEME_ID}"]:not([data-theme="${INITIAL_THEME_ID}"])` +
+    (mode === "dark" ? ".dark" : ""),
+];
 
 /** The layer a theme's token rules and recipes sit in. */
 export function themeLayer(themeId: string): string {
@@ -157,6 +174,8 @@ export interface ThemeFileAnalysis {
    * mode resolves to.
    */
   readonly modes: Readonly<Record<ThemeModeName, ReadonlyMap<string, string>>>;
+  /** The same of the base's rules for the packs built on it, over its own; empty in any other pack. */
+  readonly derived: Readonly<Record<ThemeModeName, ReadonlyMap<string, string>>>;
   /** The theme's accent presets, id → rules, in the order the files declare them. */
   readonly accents: ReadonlyMap<string, AccentPresetRules>;
   /** True once any rule in the pack declares a `--ui-*` property. */
@@ -199,6 +218,8 @@ export function analyzeThemeFile(
   );
   const modes = { light: new Map<string, string>(), dark: new Map<string, string>() };
   const firstLine = { light: new Map<string, string>(), dark: new Map<string, string>() };
+  const derived = { light: new Map<string, string>(), dark: new Map<string, string>() };
+  const derivedLine = { light: new Map<string, string>(), dark: new Map<string, string>() };
   const accents = new Map<string, { light: Map<string, string>; dark: Map<string, string> }>();
   const structure: string[] = [];
   const layer = themeLayer(themeId);
@@ -211,7 +232,7 @@ export function analyzeThemeFile(
     );
     if (rule.declarations.some((d) => d.name.startsWith("--ui-"))) declaresTokens = true;
     if (custom.length === 0) continue;
-    const selectors = selectorList(rule.selector);
+    const selectors = selectorList(rule.selector).map(onRoot);
 
     const preset = presetOf(selectors);
     if (preset !== null) {
@@ -245,7 +266,13 @@ export function analyzeThemeFile(
       continue;
     }
 
-    const mode = THEME_MODES.find((m) => sameSet(selectors, themeSelectors(themeId, m)));
+    const own = THEME_MODES.find((m) => sameSet(selectors, themeSelectors(themeId, m)));
+    const mode =
+      own ??
+      (isBase(themeId)
+        ? THEME_MODES.find((m) => sameSet(selectors, derivedSelectors(m)))
+        : undefined);
+    const [values, lines] = own === undefined ? [derived, derivedLine] : [modes, firstLine];
     if (mode === undefined) {
       structure.push(
         `${at(rule.line)}: \`${rule.selector}\` declares ${custom[0]!.name} — tokens belong in the ` +
@@ -261,19 +288,20 @@ export function analyzeThemeFile(
       );
     }
     for (const declaration of custom) {
-      const seen = firstLine[mode].get(declaration.name);
+      const seen = lines[mode].get(declaration.name);
       if (seen !== undefined) {
         structure.push(
           `${at(declaration.line)}: ${declaration.name} is declared again for ${mode} (first at ${seen}); the later one silently wins`,
         );
-      } else firstLine[mode].set(declaration.name, at(declaration.line));
-      modes[mode].set(declaration.name, declaration.value);
+      } else lines[mode].set(declaration.name, at(declaration.line));
+      values[mode].set(declaration.name, declaration.value);
     }
   }
 
   return {
     themeId,
     modes,
+    derived,
     accents,
     declaresTokens,
     isStub: !declaresTokens && sources.some((source) => source.css.includes(STUB_MARKER)),
@@ -465,7 +493,11 @@ export function resolveThemeValue(
     scopes.push(preset.light);
   }
   push(theme);
-  if (base !== theme) push(base);
+  if (base !== theme) {
+    if (mode === "dark") scopes.push(base.derived.dark);
+    scopes.push(base.derived.light);
+    push(base);
+  }
 
   const lookup = (key: string) => {
     for (const scope of scopes) {

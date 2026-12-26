@@ -41,9 +41,7 @@ const PRECISE: ReadonlySet<string> = new Set([
   // The @-chain's hop rules and their limit.
   "company.channels.hopInfo",
   // Where memory and vault data live, who can read them, and when a change takes effect.
-  "memory.desc",
   "memory.keptFilesHint",
-  "vault.desc",
   // What each messaging platform renders, and why a message did not arrive.
   "messaging.renderMarkdownHelpFeishu",
   "messaging.renderMarkdownHelpQQ",
@@ -57,12 +55,8 @@ const PRECISE: ReadonlySet<string> = new Set([
   // How a command is matched against the policy, and what it does not cover.
   "project.commandPolicyInfo",
   // Server-wide switches an admin sets: what turning them off stops, and what it leaves alone.
-  "settings.companyModeServerInfo",
-  "settings.moduleRequests.info",
   // A system permission that is asked for only once.
-  "settings.notificationsInfo",
   // The desktop app's tray: what closing the window does on each platform.
-  "settings.trayIconInfo",
 ]);
 
 interface Entry {

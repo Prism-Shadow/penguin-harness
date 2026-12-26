@@ -14,14 +14,13 @@
  */
 import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { DEFAULT_APP_ART, appArtLayers } from "@prismshadow/penguin-ui";
 import type { UiPrefs, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
 import { detachDockPage, isTabShown } from "@prismshadow/penguin-library-session/web";
 import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-workspace/app-dock-drop";
-import { PAGE_DRAG_TYPE } from "../src/lib/page-layout";
+import { pageDropArea } from "../src/lib/page-drop";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
 import { useRestoreApp } from "../src/lib/running-apps";
@@ -32,11 +31,14 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
 import { AUDIO_MUTE_MESSAGE, AUDIO_REPORT_MESSAGE } from "../src/lib/frame-audio";
+import { UNSAVED_MESSAGE } from "../src/lib/frame-unsaved";
+import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import { useProject } from "../src/state/project";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import {
   AGENT_ID,
@@ -46,8 +48,19 @@ import {
   mountAgentApp,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, menuItem, pressEscape, run, unmountAll } from "./helpers/dom";
-import { hoverHint } from "./helpers/hover-hint";
+import {
+  button,
+  click,
+  entryWords,
+  menuItem,
+  mount,
+  pressEscape,
+  run,
+  unmountAll,
+  waitForMotion,
+} from "./helpers/dom";
+import { carry, letGo, take } from "./helpers/drag";
+import { hint } from "./helpers/kit-dom";
 
 const page = (id: string, key: string, title: string) => ({
   id: `${id}.${key}`,
@@ -121,22 +134,21 @@ function Conversation({ agentId, machineId }: { agentId: string; machineId: stri
 }
 const HERE = "/chat/here";
 
-/** The page area's drop target, reduced to the drag it tracks and the drop it performs. */
+/** The page area's drop target, reduced to the drop it performs. */
 function DropTarget() {
   const workspace = usePageWorkspace()!;
-  const { draggingId } = useAppDockDrop();
+  const preview = useAppDockDrop();
   const pair = sessionAppPair(workspace.layout);
   return h(
     "button",
     {
       type: "button",
-      "data-dragging": draggingId,
       onClick: () => pair && workspace.dockRunningApp(pair.session, pair.app),
     },
     "Drop on its conversation",
+    preview,
   );
 }
-const dragging = () => button("Drop on its conversation").dataset.dragging;
 
 /** The real column with nothing but its fixed nav block, beside the Apps list. */
 const Column = sidebarDeps.provide(
@@ -163,6 +175,7 @@ async function open(
     at?: string;
     admin?: boolean;
     nav?: boolean;
+    folded?: boolean;
     prefs?: UiPrefs;
   } = {},
 ) {
@@ -201,7 +214,15 @@ async function open(
           null,
           h(DropTarget),
           options.nav
-            ? h(CompanyProvider, null, h("aside", { "aria-label": "Nav" }, h(Column)))
+            ? h(
+                CompanyProvider,
+                null,
+                h(
+                  SidebarProvider,
+                  { defaultOpen: options.folded !== true },
+                  h("aside", { "aria-label": "Nav" }, h(Column)),
+                ),
+              )
             : null,
         ),
       ),
@@ -250,9 +271,14 @@ const closeOf = (appKey: string) =>
     .closest("li")!
     .querySelector<HTMLButtonElement>(`button[aria-label="${en.common.close}"]`)!;
 const menuLabels = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((item) =>
-    item.textContent?.trim(),
-  );
+  [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map(entryWords);
+/** Everything a running app's menu holds. */
+const APP_MENU = [
+  en.pageWorkspace.separateTab,
+  en.sidebarApps.fullScreen,
+  en.sidebarApps.reload,
+  en.common.close,
+];
 const windowOf = (title: string) =>
   document.querySelector<HTMLElement>(`section[aria-label="${title}"]`);
 const frameOf = (title: string) => windowOf(title)?.querySelector("iframe") ?? null;
@@ -317,26 +343,22 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
 
 it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
   await open([workbench("board")], { at: "/apps" });
-  await until(
-    () => document.querySelector(`li[data-app="${key("board")}"] [data-app-tile]`) !== null,
-  );
-  const tile = document.querySelector<HTMLElement>(
-    `li[data-app="${key("board")}"] [data-app-tile]`,
-  )!;
+  const tileIcon = () =>
+    document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] .pk-app-icon`);
+  await until(() => tileIcon() !== null);
+  const tile = tileIcon()!;
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
-  // The drawing's main shape, its first layer.
-  const body = (el: Element) => el.querySelector("[data-app-art] path")?.getAttribute("d");
+  const mark = row(key("board"))!.querySelector<HTMLElement>(".pk-app-icon")!;
+  const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
-  expect(mark.dataset.appId).toBe(tile.dataset.appId);
-  expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
-  expect(mark.style.background).toBe(tile.style.background);
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
-  // tile draws its artwork, the row's small disc the same artwork's round-mark form.
-  expect(body(tile)).toBe(DEFAULT_APP_ART.layers[0]!.d);
-  expect(body(mark)).toBe(appArtLayers(DEFAULT_APP_ART, true)[0]!.d);
+  // card and the row draw the same drawing.
+  expect(art(tile)).toMatch(/default\.svg/);
+  expect(art(mark)).toMatch(/default\.svg/);
   expect(mark.textContent).toBe("");
+  // Its icon takes the same slot as the rows of the lists below (ICON_BOX), so their words line up.
+  expect(mark.parentElement!.parentElement!.style.width).toBe("1rem");
 });
 
 it("opens an app's window over the conversation, lit while in front, and Close returns there", async () => {
@@ -370,30 +392,59 @@ it("lights the App Center only while its grid shows, never beside the open app's
   expect(rows()).toEqual([running("Board")]);
 });
 
+for (const folded of [false, true])
+  it(`lights no page's row while the page is in a conversation's panel, ${folded ? "folded" : "open"}`, async () => {
+    const { router } = await open([workbench("board")], { nav: true, at: "/apps", folded });
+    const appCenterRow = () =>
+      document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
+    await until(() => appCenterRow() !== null);
+    const isLit = () => appCenterRow()!.dataset["active"] !== undefined;
+    expect(isLit()).toBe(true);
+    await launch(key("board"));
+    await until(() => row(key("board")) !== null);
+
+    const beside = `beside=${HERE.replace("/chat/", "")}&fromCatalog=1`;
+    for (const [path, app] of [
+      [`/apps?${beside}`, null],
+      [`/apps?app=${encodeURIComponent(key("board"))}&${beside}`, key("board")],
+      [`/models?${beside}`, "system_agent/models"],
+    ] as const) {
+      await run(() => router.navigate(path));
+      expect(isLit(), path).toBe(false);
+      expect(litNav(), path).toEqual([]);
+      if (app !== null) expect(row(app)?.getAttribute("aria-current"), path).toBeNull();
+    }
+
+    await run(() => router.navigate(`/apps?${beside}`));
+    await click(appCenterRow()!);
+    expect(whereIs(router)).toBe("/apps");
+    expect(isLit()).toBe(true);
+  });
+
 it("shows no hover hint over a title already on screen: an app's row, its tile, the App Center's row; icon-only controls keep theirs", async () => {
   const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
   const tile = () => document.querySelector<HTMLElement>(`li[data-app="${key("board")}"] > button`);
   const appCenterRow = () =>
     document.querySelector<HTMLElement>('aside[aria-label="Nav"] a[href="/apps"]');
   await until(() => tile() !== null && appCenterRow() !== null);
-  expect(await hoverHint(tile()!)).toBeNull();
-  expect(await hoverHint(appCenterRow()!)).toBeNull();
+  expect(await hint(tile()!)).toBeNull();
+  expect(await hint(appCenterRow()!)).toBeNull();
 
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  expect(await hoverHint(row(key("board"))!)).toBeNull();
+  expect(await hint(row(key("board"))!)).toBeNull();
   // The accessible name still says what the title leaves out.
   expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
-  expect(await hoverHint(closeOf(key("board")))).toBe(en.common.close);
-  expect(
-    await hoverHint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!),
-  ).toBe(en.sidebarApps.search);
+  expect(await hint(closeOf(key("board")))).toBe(en.common.close);
+  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.sort}"]`)!)).toBe(
+    en.sidebarApps.sort,
+  );
 
   // Back on the grid, the running app's tile has no hint either.
   await back(router);
   await run(() => router.navigate("/apps"));
   await until(() => tile() !== null);
-  expect(await hoverHint(tile()!)).toBeNull();
+  expect(await hint(tile()!)).toBeNull();
 });
 
 it("leaving the window for the conversation keeps the app running, and its row brings back the same frame", async () => {
@@ -464,11 +515,11 @@ it("keeps the open app when changing Agents and leaves the next Agent's unopened
   await until(() => rows().includes(running("Board", "Helper")));
   expect(rows()).toEqual([running("Board", "Helper")]);
   await openMenu(key("board"));
-  // Out of sight, the row's menu still holds full screen and reload; the row brings it back.
-  expect(menuLabels()).toEqual([en.sidebarApps.fullScreen, en.sidebarApps.reload]);
+  // Out of sight, the row's menu still holds all of it; the row brings the app back.
+  expect(menuLabels()).toEqual(APP_MENU);
 });
 
-it("offers full screen and reload alone in the row's menu and on a right-click, and closes from its ×", async () => {
+it("offers the same entries in the row's menu and on a right-click, and closes from its ×", async () => {
   const { router } = await open([workbench("board")]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
@@ -480,16 +531,15 @@ it("offers full screen and reload alone in the row's menu and on a right-click, 
     en.common.close,
   ]);
   // A tab has nothing to minimize: leaving its window for another page keeps the app running.
-  const expected = [en.sidebarApps.fullScreen, en.sidebarApps.reload];
   await openMenu(key("board"));
-  expect(menuLabels()).toEqual(expected);
+  expect(menuLabels()).toEqual(APP_MENU);
   await pressEscape();
   await run(() =>
     row(key("board"))!.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
     ),
   );
-  expect(menuLabels()).toEqual(expected);
+  expect(menuLabels()).toEqual(APP_MENU);
   await pressEscape();
 
   await click(controls[1]!);
@@ -524,14 +574,16 @@ it("keeps remote and local pages with the same Agent and workbench ID distinct",
   await until(() => row(remote) !== null && frameOf("Board") !== null);
   expect(whereIs(router)).toBe("/apps?app=" + encodeURIComponent(remote));
   expect(frameOf("Board")!.getAttribute("src")).toContain("/server/m1/");
-  expect(row(remote)?.textContent).toContain("Board [SSH: box]");
-  expect(row(remote)?.getAttribute("aria-label")).toContain("Board [SSH: box]");
+  expect(row(remote)?.textContent).toContain("Board on box");
+  expect(row(remote)?.getAttribute("aria-label")).toContain("Board on box");
   await back(router);
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   await click(button("Switch"));
   expect(rows()).toHaveLength(2);
   await click(closeOf(remote));
+  // A closed row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => row(remote) === null);
   expect(row(remote)).toBeNull();
   expect(row(key("board"))).not.toBeNull();
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
@@ -563,6 +615,8 @@ it("keeps an app hidden from the App Center running through a visit there, and e
   await news();
   await until(() => frameOf("Board") === null);
   expect(desk.isConnected).toBe(true);
+  // The ended app's row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => rows().length === 1);
   expect(rows()).toEqual([running("Desk")]);
 });
 
@@ -575,11 +629,51 @@ it("switches subpages in a multi-page workbench", async () => {
   await launch(key("board"));
   await until(() => frameOf("Clear") !== null);
   const bar = windowOf("Clear")!;
-  expect(buttonIn(bar, "Clear").getAttribute("aria-pressed")).toBe("true");
+  // The pages are the window's tabs.
+  const tab = (name: string) =>
+    [...bar.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === name)!;
+  expect(tab("Clear").getAttribute("aria-selected")).toBe("true");
 
-  await click(buttonIn(bar, "Solid"));
+  await click(tab("Solid"));
   expect(windowOf("Clear")!.querySelector("iframe")!.getAttribute("title")).toBe("Solid");
-  expect(buttonIn(bar, "Solid").getAttribute("aria-pressed")).toBe("true");
+  expect(tab("Solid").getAttribute("aria-selected")).toBe("true");
+});
+
+it("asks before another page of an app ends the one with unsaved edits", async () => {
+  await open([
+    workbench("board", {
+      tabs: [page("board", "clear", "Clear"), page("board", "solid", "Solid")],
+    }),
+  ]);
+  await mount(h(UnsavedPrompt));
+  await launch(key("board"));
+  await until(() => frameOf("Clear") !== null);
+  const bar = windowOf("Clear")!;
+  const shown = () => bar.querySelector("iframe")!;
+  const toSolid = () =>
+    click(
+      [...bar.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+        (t) => t.textContent === "Solid",
+      )!,
+    );
+  await run(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: UNSAVED_MESSAGE, unsaved: true },
+        source: shown().contentWindow,
+        origin: window.location.origin,
+      }),
+    ),
+  );
+  await toSolid();
+  await click(button("Keep editing"));
+  expect(shown().title).toBe("Clear");
+  await toSolid();
+  await click(button("Discard changes"));
+  await until(() => shown().title === "Solid");
+  // The new page holds nothing: the way back asks nothing.
+  await click(bar.querySelector<HTMLElement>('[role="tab"]')!);
+  await until(() => shown().title === "Clear");
 });
 
 it("lists each opened native app once in Apps and restores its last address", async () => {
@@ -601,9 +695,26 @@ it("lists each opened native app once in Apps and restores its last address", as
   await click(row(app)!);
   expect(whereIs(router)).toBe("/plugins?tab=installed");
   await click(closeOf(app));
+  // A closed row fades out (the Apps group's presence) before it leaves.
+  await waitForMotion(() => row(app) === null);
   expect(row(app)).toBeNull();
   await run(() => router.navigate("/apps"));
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
+});
+
+it("draws each row's icon as the App Center does: a declared Lucide icon, a native app's drawing", async () => {
+  const { router } = await open([
+    workbench("board", { lucide: { name: "square-kanban", hue: "amber" } }),
+  ]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const glyph = (appKey: string) => row(appKey)?.querySelector(".pk-app-icon svg") ?? null;
+  await until(() => glyph(key("board")) !== null);
+  expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
+  await run(() => router.navigate("/usage"));
+  expect(row("system_agent/usage")!.querySelector(".pk-app-icon img")!.getAttribute("src")).toMatch(
+    /\/usage\.svg/,
+  );
 });
 
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {
@@ -653,30 +764,51 @@ it("jumps to the hosting conversation's docked view when clicking a sidebar tab 
   expect(whereIs(router)).toBe(dockedNotes);
 });
 
-it("ends a drag whose row left the list before the pointer was released", async () => {
-  await open([workbench("board")]);
+it("puts an app's row in another place by hand, and tells the page area of it on the way", async () => {
+  await open([workbench("board"), workbench("notes")]);
   await launch(key("board"));
-  await until(() => row(key("board")) !== null);
+  await launch(key("notes"));
+  await until(() => row(key("notes")) !== null);
+  const keys = () =>
+    [...group()!.querySelectorAll<HTMLElement>("[data-app-row]")].map((b) => b.dataset.appRow);
+  expect(keys()).toEqual([key("board"), key("notes")]);
+  const item = (id: string) => row(key(id))!.closest("li")!;
+  item("board").getBoundingClientRect = () => new DOMRect(0, 0, 200, 30);
+  item("notes").getBoundingClientRect = () => new DOMRect(0, 30, 200, 30);
+  item("board").parentElement!.getBoundingClientRect = () => new DOMRect(0, 0, 200, 60);
+  const over = vi.spyOn(pageDropArea()!, "over");
+
+  await take(row(key("board"))!, 20, 15);
+  await carry(row(key("notes"))!, 20, 50);
+  expect(over).toHaveBeenLastCalledWith("app:" + key("board"), 20, 50, row(key("notes")));
+  await letGo();
+  expect(keys()).toEqual([key("notes"), key("board")]);
+
+  // Let go over a page that is no conversation, it stays where it is.
+  await take(row(key("board"))!, 20, 50);
+  await carry(document.body, 600, 15);
+  await letGo();
+  expect(keys()).toEqual([key("notes"), key("board")]);
+});
+
+it("ends the drag of a row whose app ends while it is in the hand", async () => {
+  await open([workbench("board"), workbench("notes")]);
+  await launch(key("board"));
+  await launch(key("notes"));
+  await until(() => row(key("notes")) !== null);
   const source = row(key("board"))!;
-  const data = new Map<string, string>();
-  const start = Object.assign(new Event("dragstart", { bubbles: true }), {
-    dataTransfer: {
-      effectAllowed: "",
-      setData: (type: string, value: string) => data.set(type, value),
-      getData: (type: string) => data.get(type) ?? "",
-      get types() {
-        return [...data.keys()];
-      },
-    },
-  });
-  await run(() => source.dispatchEvent(start));
-  expect(data.get(PAGE_DRAG_TYPE)).toBe("app:" + key("board"));
-  expect(dragging()).toBe("app:" + key("board"));
+  const [drop, end] = [vi.spyOn(pageDropArea()!, "drop"), vi.spyOn(pageDropArea()!, "end")];
+  await take(source, 20, 15);
+  await carry(document.body, 600, 15);
+  expect(document.querySelector(".pk-drag-picture")).not.toBeNull();
 
   await pageAction("Board", en.common.close);
-  expect(source.isConnected).toBe(false);
-  await run(() => source.dispatchEvent(new Event("dragend", { bubbles: true })));
-  expect(dragging()).toBe("");
+  await waitForMotion(() => !source.isConnected);
+  await letGo();
+  expect(drop).not.toHaveBeenCalled();
+  expect(end).toHaveBeenCalledOnce();
+  expect(document.querySelector(".pk-drag-picture")).toBeNull();
+  expect(row(key("notes"))).not.toBeNull();
 });
 
 it("brings the tab forward when an app is dropped on the conversation it is already beside", async () => {

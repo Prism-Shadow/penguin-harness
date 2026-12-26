@@ -1,6 +1,6 @@
 /**
  * The app window as the Web App lays it out (web-app/app-layout.tsx), mounted on the fake
- * server: the real sidebar column and rail with no contributed section or mode, and a chat
+ * server: the real sidebar with no contributed section or mode, and a chat
  * module that opens no draft. For the suites whose behaviour is the window's own chrome: the
  * desktop band, the sidebar's fold and width, the phone's drawer. The bottom-right corner column
  * (web-app/corner-stack.tsx: the progress cards and the download window), which the app mounts at
@@ -16,7 +16,6 @@ import { AppLayout } from "../../src/web-app/app-layout";
 import { CornerStack } from "../../src/web-app/corner-stack";
 import { webAppDeps } from "../../src/web-app/deps";
 import { sidebarDeps, useColumnStateOf, type SidebarDeps } from "../../src/web-app/sidebar/deps";
-import { CollapsedRail } from "../../src/web-app/sidebar/rail";
 import { Sidebar } from "../../src/web-app/sidebar/sidebar";
 import { agentServer, mountAgentApp } from "./agent-app";
 
@@ -44,7 +43,6 @@ const Layout = webAppDeps.provide(
     userEvents: [],
     sidebar: {
       Column: sidebarDeps.provide(sidebarWith, Sidebar),
-      Rail: sidebarDeps.provide(sidebarWith, CollapsedRail),
       useColumnState: () => useColumnStateOf(sidebarWith),
     },
     drafts,

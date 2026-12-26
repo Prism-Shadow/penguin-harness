@@ -5,7 +5,7 @@
  * under its panel's name (`DockPanelTitle`), which the placeholder wears as its title.
  */
 import { createContext, useContext } from "react";
-import { EmptyState } from "@prismshadow/penguin-ui";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@prismshadow/penguin-kit";
 import { S } from "./strings";
 
 /** The display name of the panel a body is rendered as, provided by the dock around each body. */
@@ -14,5 +14,12 @@ export const DockPanelTitle = createContext("");
 /** The panel's draft placeholder; `description` replaces the line most panels share. */
 export function DraftPanelEmpty({ description }: { description?: string }) {
   const title = useContext(DockPanelTitle);
-  return <EmptyState title={title} description={description ?? S.dock.draftEmpty} />;
+  return (
+    <Empty>
+      <EmptyHeader>
+        {title !== "" && <EmptyTitle>{title}</EmptyTitle>}
+        <EmptyDescription>{description ?? S.dock.draftEmpty}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
 }

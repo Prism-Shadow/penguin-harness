@@ -61,7 +61,7 @@
  * every name in both modes — so nothing of Frost's shows through it.
  */
 /* Light: paper. */
-:root[data-theme="geek"] {
+:is(:root, [data-theme-scope])[data-theme="geek"] {
   /* Tailwind bridge. white = the surface. */
   --color-white: var(--ui-surface);
   --color-gray-50: #fbfafa;
@@ -84,7 +84,7 @@
   --ui-fill-neutral: var(--color-gray-100);
   --ui-inset: #f0eeee;
   --ui-overlay: var(--ui-canvas);
-  --ui-overlay-backdrop: rgb(19 16 16 / 0.28);
+  --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
   --ui-icon-plate: #ffffff;
 
   /* Colour — text. A link is the ink, underlined by the markup; it takes the accent on hover
@@ -214,15 +214,21 @@
   --ui-shadow-overlay: 0 0 #0000;
   --ui-shadow-modal: 0 0 #0000;
   --ui-shadow-drawer: 0 0 #0000;
+  /* The ramp's colours are clear too, so no step of it casts anything: depth is tone and line. */
+  --ui-shadow-ambient: rgb(0 0 0 / 0);
+  --ui-shadow-key: rgb(0 0 0 / 0);
   --ui-glass-bg: var(--ui-overlay);
   --ui-glass-blur: 0px;
   --ui-glass-saturate: 1;
   --ui-glass-line: var(--ui-line);
 
-  /* Shell: full bleed. Both columns are the page, one hairline between them, no inset, no
-     corner, no shadow. Every value is a reference or a zero, so dark needs no second copy. */
-  --ui-shell-field: var(--ui-canvas);
-  --ui-shell-nav-bg: var(--ui-canvas);
+  /* Shell: full bleed, one hairline between the columns, no inset, no corner, no shadow. With no
+     shadows, the planes are told apart by tone alone: the chrome (title bar and sidebar) a step
+     under the page. Dark sets its own field. */
+  --ui-shell-field: #e0dddd;
+  --ui-shell-nav-bg: transparent;
+  --ui-shell-nav-vibrant: none;
+  --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
@@ -356,7 +362,7 @@
      enters in three frames over 120ms and leaves in two over 60ms, with no slide, no scale and
      no blur; an appended chunk or row is simply there (a zero reveal — a streaming reply is
      paced by the typewriter below instead); the sidebar's width jumps through four steps;
-     the live signals tick. A change of page has no motion: the next page is simply there. */
+     the live signals tick. A change of page cross-fades on the kit's effects.default spring, as in every pack. */
   --ui-dur-fast: 120ms;
   --ui-dur-base: 150ms;
   --ui-dur-slow: 260ms;
@@ -373,9 +379,9 @@
   --ui-enter-shift: 0px;
   --ui-enter-scale: 1;
   --ui-enter-blur: 0px;
-  --ui-page-duration: 0ms;
-  --ui-page-enter: none;
-  --ui-page-exit: none;
+  --ui-page-duration: var(--duration-spring-effects-default);
+  --ui-page-enter: ui-page-fade-in;
+  --ui-page-exit: ui-page-fade-out;
   --ui-dur-reveal: 0ms;
   --ui-reveal-blur: 0px;
   --ui-dur-layout: 160ms;
@@ -399,7 +405,7 @@
   --ui-icon-tint-pink: #b0177e;
   --ui-icon-tint-red: #c8123f;
   --ui-icon-tint-orange: #d24b1f;
-  --ui-icon-tint-amber: #a87d00;
+  --ui-icon-tint-amber: #9d7500;
   --ui-icon-tint-green: #1f7a1f;
   --ui-icon-tint-teal: #0e7490;
   --ui-icon-tint-slate: #5c6470;
@@ -430,7 +436,7 @@
 }
 
 /* Dark: opencode's warm near-black, with the ink set calm. */
-:root[data-theme="geek"].dark {
+:is(:root, [data-theme-scope])[data-theme="geek"].dark {
   /* Tailwind bridge: 950 keeps the base's canvas value, 900 raised, 800 hover / panel line,
      700 control line, then the ink ramp — 500 subtle, 400 muted, 100 body, 50 the near-white
      for headings. white stays literal: `dark:*-white/N` hairlines read it as ink. */
@@ -451,8 +457,9 @@
   --ui-canvas: #131010;
   --ui-surface-muted: #221f1f;
   --ui-fill-neutral: var(--color-gray-800);
-  --ui-inset: #0d0b0b;
-  --ui-overlay-backdrop: rgb(0 0 0 / 0.6);
+  --ui-inset: #090707;
+  /* The chrome a tone under the page (L 0.119 under 0.177), the inset between */
+  --ui-shell-field: #070505;
 
   /* Colour — text: body about 12:1 on the canvas, headings and links near-white, muted about
      6.2:1 and subtle 4.7:1 on the muted surface */

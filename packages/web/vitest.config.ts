@@ -7,7 +7,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { defineConfig, type Plugin } from "vitest/config";
+import { configDefaults, defineConfig, type Plugin } from "vitest/config";
 import { libraryWebAliases } from "./vite.config";
 
 /**
@@ -77,10 +77,6 @@ const testOnlyAliases = [
     replacement: fileURLToPath(new URL("./src/state/machines.tsx", import.meta.url)),
   },
   {
-    find: /^@prismshadow\/penguin-web\/test\/ui-strings$/,
-    replacement: fileURLToPath(new URL("./src/lib/ui-strings.ts", import.meta.url)),
-  },
-  {
     find: /^@prismshadow\/penguin-web\/test\/plugin-host$/,
     replacement: fileURLToPath(new URL("./src/web-app/plugin-host.ts", import.meta.url)),
   },
@@ -99,6 +95,22 @@ export default defineConfig({
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
+    // Kubai's React binding stays a Node dependency; a module hook points its
+    // `kubai-icons/runtime` import at the app's shim (src/lib/kubai-runtime.js), as the app's
+    // alias does (test/module-hooks.mjs). The same hook reads it, Lucide, Base UI and the kit's
+    // calendar, some 13,000 modules, from bundles that the global setup makes before the first suite.
+    // Another version of one has another store path, so another bundle; `vi.mock` answers before the
+    // hook is asked, so a mocked one stays mocked (test/package-bundles.test.ts).
+    globalSetup: [fileURLToPath(new URL("./test/package-bundles.mjs", import.meta.url))],
+    // Node 25 and later define their own `localStorage` global, which is `undefined` without
+    // `--localstorage-file`; vitest's jsdom environment leaves a global Node already has alone,
+    // so every jsdom suite would read that one instead of jsdom's. Turned off, the name is
+    // jsdom's again (the flag exists from Node 22.4, so the CI's Node 24 takes it too).
+    execArgv: [
+      "--no-experimental-webstorage",
+      "--import",
+      fileURLToPath(new URL("./test/module-hooks-register.mjs", import.meta.url)),
+    ],
     // The scroll-driven component tests simulate a run of animation frames over a tall trace;
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
     // a passing test time out. A larger deadline changes nothing for passing tests.
@@ -107,12 +119,15 @@ export default defineConfig({
     // cold-import load on hosted Windows runners, where the default 10 s hook deadline flakes.
     hookTimeout: 30_000,
     include: [
-      "test/**/*.test.ts",
-      "src/features/*/test/**/*.test.ts",
-      "../../library/terminal/src/web/test/**/*.test.ts",
-      "../../library/*/src/web/test/**/*.test.ts",
-      "../../plugins/*/test/web/**/*.test.ts",
+      "test/**/*.test.{ts,tsx}",
+      "src/features/*/test/**/*.test.{ts,tsx}",
+      "../../library/terminal/src/web/test/**/*.test.{ts,tsx}",
+      "../../library/*/src/web/test/**/*.test.{ts,tsx}",
+      "../../plugins/*/test/web/**/*.test.{ts,tsx}",
     ],
+    // The build-time Base UI patches are tested against the transformed modules by their own
+    // config (vitest.patches.config.ts); inlining all of Base UI here would slow every suite.
+    exclude: [...configDefaults.exclude, "test/base-ui-patches/**"],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
     // `vitest run --coverage`: branch and line coverage of the app's own source, including the

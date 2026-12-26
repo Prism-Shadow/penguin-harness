@@ -17,24 +17,32 @@
  * - The admin switched Chrome connections off: that, and nothing to do about it here.
  *
  * The menu stays in every state and holds one row, how the user's Chrome stands, with pairing
- * or Settings › Browser behind it (chrome-status-row.tsx). Switching back to the built-in browser
- * is done in Settings › Browser.
+ * or Settings › Browser behind it (chrome-status-row.tsx). Connected, it ends the toolbar; in
+ * every other state there is no toolbar to draw (a bar holding one button is an empty bar), so
+ * it stands beside the pairing heading, or in the pane's corner over a state that has none.
+ * Switching back to the built-in browser is done in Settings › Browser.
  */
 import { useRef, useState, type ReactNode } from "react";
-
+import { MonitorSmartphoneIcon, PlugIcon, UnplugIcon } from "lucide-react";
 import {
-  WallpaperSurface,
   Button,
-  Dropdown,
-  EmptyState,
-  GlyphIcon,
-  HelpFold,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-} from "@prismshadow/penguin-ui";
+  DropdownMenu,
+  DropdownMenuContent,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "./strings";
-import { requestSettings, toneInk } from "@prismshadow/penguin-web-plugin";
+import { requestSettings } from "@prismshadow/penguin-web-plugin";
 import { AddressBar } from "./address-bar";
 import {
   activateBrowserTab,
@@ -44,7 +52,7 @@ import {
   switchTabControl,
 } from "./browser-actions";
 import { BrowserTabStrip } from "./browser-tab-strip";
-import { AgentBusyMark, ToolButton } from "./browser-toolbar";
+import { AgentBusyMark, MoreMenuTrigger, ToolbarRow } from "./browser-toolbar";
 import { ChromeStatusRow, chromeStanding } from "./chrome-status-row";
 import {
   agentHoldsAlone,
@@ -60,7 +68,6 @@ import { PageSizeMenu } from "./page-size-menu";
 import { PairingDialog, PairingSteps } from "./pairing-dialog";
 
 export function ChromeSurface({ state, active }: { state: BrowserState; active: boolean }) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const [pairing, setPairing] = useState(false);
   const addressRef = useRef<HTMLInputElement | null>(null);
   const info = chromeInfo(state);
@@ -68,10 +75,6 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   const connected = state.available && standing === "connected";
   const { chrome } = state;
   const tab = shownActiveTab(state);
-  const item = (run: () => void) => () => {
-    setMenuOpen(false);
-    run();
-  };
   const connect = () => setPairing(true);
   const navigate = (url: string) => {
     if (tab === null) void openBrowserTab(url);
@@ -85,87 +88,143 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   const takeable = connected && tab !== null && agentHoldsAlone(state, tab.id);
   const held = connected && tab !== null && userHolds(state, tab.id);
 
+  const menu = (
+    <DropdownMenu>
+      <MoreMenuTrigger />
+      <DropdownMenuContent align="end" className="w-72">
+        {info !== null && (
+          <ChromeStatusRow
+            info={info}
+            onConnect={connect}
+            onManage={() => requestSettings({ section: "browser" })}
+          />
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   let body: ReactNode;
   if (connected) {
     body =
       tab === null ? (
-        <EmptyState
-          title={S.builtinBrowser.chromeNoTabsTitle}
-          description={S.builtinBrowser.chromeNoTabsBody}
-        />
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MonitorSmartphoneIcon />
+            </EmptyMedia>
+            <EmptyTitle>{S.builtinBrowser.chromeNoTabsTitle}</EmptyTitle>
+            <EmptyDescription>{S.builtinBrowser.chromeNoTabsBody}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <EmptyState
-          title={S.builtinBrowser.chromeTabCard}
-          description={held ? S.builtinBrowser.userHoldsTab : tab.url}
-          action={
-            <div className="flex items-center gap-2">
-              <Button size="sm" onClick={() => activateBrowserTab(tab.id, "chrome")}>
-                {S.builtinBrowser.showInChrome}
-              </Button>
-              {held && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  title={S.builtinBrowser.handBackHint}
-                  data-testid="builtin-browser-hand-back"
-                  onClick={() => void switchTabControl(tab.id, "agent")}
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyTitle>{S.builtinBrowser.chromeTabCard}</EmptyTitle>
+            <EmptyDescription className="wrap-anywhere">
+              {held ? S.builtinBrowser.userHoldsTab : tab.url}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent className="flex-row justify-center">
+            <Button
+              size="sm"
+              variant={held || takeable ? "outline" : "default"}
+              onClick={() => activateBrowserTab(tab.id, "chrome")}
+            >
+              {S.builtinBrowser.showInChrome}
+            </Button>
+            {held && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="sm"
+                      data-testid="builtin-browser-hand-back"
+                      onClick={() => void switchTabControl(tab.id, "agent")}
+                    />
+                  }
                 >
                   {S.builtinBrowser.handBack}
-                </Button>
-              )}
-              {takeable && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  title={S.builtinBrowser.takeControlHint}
-                  data-testid="browser-chrome-take-control"
-                  onClick={() => void switchTabControl(tab.id, "user")}
+                </TooltipTrigger>
+                <TooltipContent>{S.builtinBrowser.handBackHint}</TooltipContent>
+              </Tooltip>
+            )}
+            {takeable && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      size="sm"
+                      data-testid="browser-chrome-take-control"
+                      onClick={() => void switchTabControl(tab.id, "user")}
+                    />
+                  }
                 >
                   {S.builtinBrowser.takeControl}
-                </Button>
-              )}
-            </div>
-          }
-        />
+                </TooltipTrigger>
+                <TooltipContent>{S.builtinBrowser.takeControlHint}</TooltipContent>
+              </Tooltip>
+            )}
+          </EmptyContent>
+        </Empty>
       );
   } else if (standing === "disabled") {
     body = (
-      <EmptyState
-        title={S.builtinBrowser.chromeDisabledTitle}
-        description={S.builtinBrowser.chromeDisabledBody}
-      />
+      <Empty className="h-full">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <UnplugIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.builtinBrowser.chromeDisabledTitle}</EmptyTitle>
+          <EmptyDescription>{S.builtinBrowser.chromeDisabledBody}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   } else if (standing === "unpaired") {
     body = (
-      <div data-testid="browser-chrome-unpaired" className="mx-auto max-w-md space-y-3 px-4 py-6">
-        <h3 className="text-sm font-medium">{S.builtinBrowser.pairTitle}</h3>
-        <p className="text-xs text-fg-muted">{S.builtinBrowser.chromeUnpairedIntro}</p>
+      <div
+        data-testid="browser-chrome-unpaired"
+        className="mx-auto flex max-w-md flex-col gap-4 px-4 py-6"
+      >
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="min-w-0 text-sm font-medium">{S.builtinBrowser.pairTitle}</h3>
+            {menu}
+          </div>
+          <p className="text-sm text-muted-foreground">{S.builtinBrowser.chromeUnpairedIntro}</p>
+        </div>
         {active && <PairingSteps origin={window.location.origin} />}
       </div>
     );
   } else {
     body = (
-      <div
-        data-testid="browser-chrome-disconnected"
-        className="mx-auto max-w-md space-y-2 px-4 py-6"
-      >
-        <h3 className="text-sm font-medium">{S.builtinBrowser.chromeDisconnectedTitle}</h3>
-        <p className="text-xs text-fg-muted">
-          {S.builtinBrowser.chromeDisconnectedBody(info?.extension?.name ?? null)}
-        </p>
-        <HelpFold title={S.builtinBrowser.reconnectHelp}>
-          <ul className="list-disc space-y-1 pl-4 text-xs text-fg-muted">
-            <li>{S.builtinBrowser.reconnectOpen}</li>
-            <li>{S.builtinBrowser.reconnectResume}</li>
-            <li>
-              {S.builtinBrowser.reconnectPair}{" "}
-              <Button variant="link" size="sm" onClick={connect}>
-                {S.builtinBrowser.connectChrome}
-              </Button>
-            </li>
-          </ul>
-        </HelpFold>
-      </div>
+      <Empty data-testid="browser-chrome-disconnected" className="h-full">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <PlugIcon />
+          </EmptyMedia>
+          <EmptyTitle>{S.builtinBrowser.chromeDisconnectedTitle}</EmptyTitle>
+          <EmptyDescription>
+            {S.builtinBrowser.chromeDisconnectedBody(info?.extension?.name ?? null)}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Fold className="w-full max-w-sm text-start">
+            <FoldTrigger size="sm">{S.builtinBrowser.reconnectHelp}</FoldTrigger>
+            <FoldContent>
+              <ul className="flex list-disc flex-col gap-1 ps-4 text-sm text-muted-foreground">
+                <li>{S.builtinBrowser.reconnectOpen}</li>
+                <li>{S.builtinBrowser.reconnectResume}</li>
+                <li>
+                  {S.builtinBrowser.reconnectPair}{" "}
+                  <Button variant="link" size="sm" onClick={connect}>
+                    {S.builtinBrowser.connectChrome}
+                  </Button>
+                </li>
+              </ul>
+            </FoldContent>
+          </Fold>
+        </EmptyContent>
+      </Empty>
     );
   }
 
@@ -187,9 +246,9 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
           onNew={() => void openBrowserTab()}
         />
       )}
-      <WallpaperSurface className="flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
-        {connected ? (
-          // Keyed by tab: switching tabs drops a half-typed address instead of carrying it over.
+      {connected && (
+        <ToolbarRow>
+          {/* Keyed by tab: switching tabs drops a half-typed address instead of carrying it over. */}
           <AddressBar
             key={tab?.id ?? "none"}
             url={tab?.url ?? ""}
@@ -197,50 +256,25 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
             inputRef={addressRef}
             suggest={false}
           />
-        ) : (
-          <div className="min-w-0 flex-1" />
-        )}
-        <AgentBusyMark
-          activity={connected && !held ? currentActivity(state) : null}
-          leased={connected && lease?.control === "agent"}
-        />
-        {/* The page is not drawn here: its size is its own Chrome window's, shown whole. */}
-        {connected && <PageSizeMenu tab={tab} slot={null} />}
-        <Dropdown
-          open={menuOpen}
-          setOpen={setMenuOpen}
-          portal={{ direction: "down", align: "right" }}
-          menuClass="w-64"
-          button={
-            <ToolButton
-              label={S.builtinBrowser.more}
-              tooltipSuppressed={menuOpen}
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.rowLead} filled />
-            </ToolButton>
-          }
-        >
-          <Menu density="sm">
-            {info !== null && (
-              <ChromeStatusRow
-                info={info}
-                onConnect={item(connect)}
-                onManage={item(() => requestSettings({ section: "browser" }))}
-              />
-            )}
-          </Menu>
-        </Dropdown>
-      </WallpaperSurface>
+          <AgentBusyMark
+            activity={!held ? currentActivity(state) : null}
+            leased={lease?.control === "agent"}
+          />
+          {/* The page is not drawn here: its size is its own Chrome window's, shown whole. */}
+          <PageSizeMenu tab={tab} slot={null} />
+          {menu}
+        </ToolbarRow>
+      )}
       <div className="relative min-h-0 flex-1 overflow-y-auto">
+        {!connected && standing !== "unpaired" && (
+          <div className="absolute end-2 top-2">{menu}</div>
+        )}
         {body}
         {ringShown && (
           <div
             aria-hidden
             data-testid="browser-chrome-agent-ring"
-            className={`browser-agent-ring pointer-events-none absolute inset-0 ${toneInk.busy}`}
+            className="browser-agent-ring pointer-events-none absolute inset-0 text-info"
           />
         )}
       </div>

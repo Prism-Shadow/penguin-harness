@@ -1,6 +1,27 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchApi } from "./api-socket.mjs";
+
+/** Notes the height of the terminal panel on screen in every frame, until `panelHeights` asks. */
+const watchPanelHeights = (page) =>
+  page.evaluate(() => {
+    window.__heights = new Set();
+    const look = () => {
+      if (window.__heights === undefined) return;
+      for (const panel of document.querySelectorAll('[data-testid="terminal-panel"]'))
+        if (panel.checkVisibility()) window.__heights.add(Math.round(panel.offsetHeight));
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+/** The heights the panel has had since. */
+const panelHeights = (page) =>
+  page.evaluate(() => {
+    const heights = [...window.__heights];
+    delete window.__heights;
+    return heights;
+  });
 
 test("an App Center workbench lists archived Sessions and closes only their selected terminal groups", async ({
   page,
@@ -32,6 +53,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
       ).json()
     ).counts;
   await page.setViewportSize({ width: 375, height: 750 });
+  const { sent } = await watchApi(page);
   await page.goto("/apps");
   await terminalTile.click();
   await expect(page.getByText("No open terminals", { exact: true })).toBeVisible();
@@ -110,15 +132,8 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   // Its count changes without fetching the paged Session history or clearing selection.
   const retainedSelection = page.getByRole("checkbox", { name: /Select Session Prior terminal/ });
   await retainedSelection.check();
-  const historyPages = [];
-  const recordDirectoryRead = (request) => {
-    if (
-      request.method() === "GET" &&
-      /\/agents\/[^/]+\/sessions$/.test(new URL(request.url()).pathname)
-    )
-      historyPages.push(request.url());
-  };
-  page.on("request", recordDirectoryRead);
+  const historyPages = () => sent("GET", /\/agents\/[^/]+\/sessions(\?|$)/).length;
+  const before = historyPages();
   const extra = await page.request.post("/api/terminals", {
     data: { sessionId: child.sessionId, cwd: child.workspace },
   });
@@ -128,8 +143,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   await expect(await page.request.delete("/api/terminals/" + (await extra.json()).id)).toBeOK();
   await expect(childRow).toContainText("1 open terminal", { timeout: 15000 });
   await expect(retainedSelection).toBeChecked();
-  expect(historyPages).toEqual([]);
-  page.off("request", recordDirectoryRead);
+  expect(historyPages()).toBe(before);
   await retainedSelection.uncheck();
   // Archived parents and subagents are first-class resource owners. Inspecting either
   // group leaves its archive state and the other Session's live terminals intact.
@@ -142,6 +156,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
       (await (await page.request.get("/api/sessions/" + owner.sessionId)).json()).session;
     const original = await readOwner();
     expect(original.archived).toBe(owner === first);
+    await watchPanelHeights(page);
     await row.click();
     const activeGroup = page.locator('[data-testid="terminal-panel"]:visible');
     await expect(activeGroup.getByTestId("terminal-tab")).toHaveCount(expectedCount);
@@ -160,6 +175,13 @@ test("an App Center workbench lists archived Sessions and closes only their sele
           .evaluateAll((tabs) => tabs.map((tab) => tab.getAttribute("data-tab-id")))
       ).sort(),
     ).toEqual(owned.map((t) => t.id).sort());
+    // The panel fills its dock from its first frame on, also as another shell is chosen.
+    for (const tab of await activeGroup.getByTestId("terminal-tab").all()) {
+      await tab.click();
+      await expect(tab).toHaveAttribute("data-active", "true");
+      await page.waitForTimeout(400);
+    }
+    expect(await panelHeights(page)).toHaveLength(1);
     expect(await readOwner()).toMatchObject({
       sessionId: original.sessionId,
       source: original.source,
@@ -168,55 +190,58 @@ test("an App Center workbench lists archived Sessions and closes only their sele
     await menus.locator('[data-app-row="system_agent/session-tools-terminal"]').click();
   }
   await page.setViewportSize({ width: 375, height: 750 });
-  const hasWrites = [];
-  page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("terminals")) hasWrites.push(r.url());
-  });
+  const writes = () => sent("POST", /terminals/).map((call) => call.path);
+  const written = writes().length;
   await page.getByRole("checkbox", { name: /Select Session Prior terminal/ }).check();
   await page.getByRole("button", { name: /Close selected resources/ }).click();
-  const confirm = page.getByRole("dialog");
+  const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Prior terminal");
   await expect(confirm).toContainText("Running commands");
   await confirm.getByRole("button", { name: "Cancel" }).click();
-  expect(hasWrites).toEqual([]);
+  expect(writes()).toHaveLength(written);
   await childRow.locator("..").getByRole("checkbox").check();
   await page.getByRole("button", { name: /Close selected resources/ }).click();
-  await expect(page.getByRole("dialog")).toContainText(child.title || child.sessionId);
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(child.title || child.sessionId);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(counts).toEqual({ [second.sessionId]: 1 });
   await expect(old).toHaveCount(0);
   await expect(childRow).toHaveCount(0);
   await search.fill("Working terminal");
   await expect(old).toHaveCount(0);
+  // The rows of before the search fade out first; the one to press is there with the answer.
+  await expect(page.getByRole("status").filter({ hasText: "Loading" })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
+  // Changed words read the list anew: until it is there, the old row fades out, inert, and takes no key.
   const match = page
     .getByRole("region", { name: "Terminal", exact: true })
+    .locator("li:not([inert])")
     .getByRole("button", { name: /Working terminal/ });
   await expect(match).toContainText("1 open terminal");
-  await match.focus();
-  await page.keyboard.press("Enter");
-  const attached = page.locator(
-    '[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]',
-  );
+  await match.press("Enter");
+  // The conversations left behind keep their docks, hidden.
+  const attached = page
+    .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]')
+    .filter({ visible: true });
   await expect(attached).toBeVisible();
   await expect(
     page.locator('[data-pane="left"][data-workspace-page*="' + second.sessionId + '"]'),
   ).toBeVisible();
-  await attached.getByTestId("dock-tab-close").click();
+  await attached.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(page).toHaveURL(new RegExp("/chat/" + second.sessionId));
   await expect.poll(counts).toEqual({ [second.sessionId]: 1 });
   expect(
     (await (await page.request.get("/api/sessions/" + first.sessionId)).json()).session.archived,
   ).toBe(true);
-  expect(hasWrites.filter((u) => u.endsWith("/close"))).toHaveLength(1);
-  expect(hasWrites.filter((u) => u.endsWith("/api/terminals"))).toEqual([]);
+  const since = writes().slice(written);
+  expect(since.filter((path) => path.endsWith("/close"))).toHaveLength(1);
+  expect(since.filter((path) => path === "/api/terminals")).toEqual([]);
   const chat = page.locator('[data-pane="full"][data-workspace-page*="' + second.sessionId + '"]');
   const composer = chat.locator('[data-slot="composer"] textarea').first();
   await composer.fill("Keep my draft while browsing");
   for (const kind of ["workspace", "memory", "agents", "trace"]) {
-    // A closed tab leaves its dock open on the start page; the dock's × puts it away, and the
+    // A closed tab leaves its dock open on the start page; its button in the top bar puts it away, and the
     // Shortcuts launcher comes back.
-    await page.locator('[data-testid="dock"][data-open="true"]').getByTestId("dock-close").click();
+    await page.locator('[data-testid^="dock-toggle-"][aria-pressed="true"]').click();
     await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
     await page.getByTestId("dock-launcher-open-" + kind).click();
     const tab = page.locator(
@@ -227,7 +252,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
     const sidebar = page.getByRole("navigation", { name: "Apps", exact: true });
     await expect(sidebar.locator('[data-app-row^="session-tool/' + kind + '/"]')).toHaveCount(0);
     expect(new URL(page.url()).searchParams.get("session")).toBe(second.sessionId);
-    await tab.getByTestId("dock-tab-close").click();
+    await tab.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
     await expect(composer).toHaveValue("Keep my draft while browsing");
   }
   // Only explicitly opening this Session's terminal starts its first shell.
@@ -240,7 +265,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   const shell = await group.getByTestId("terminal-tab").getAttribute("data-tab-id");
   await page
     .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]:visible')
-    .getByTestId("dock-tab-close")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
     .click();
   await expect(page).toHaveURL(new RegExp("/chat/" + none.sessionId));
   await page.goto("/apps");
@@ -253,7 +278,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   expect(await counts()).toEqual({ [second.sessionId]: 1, [none.sessionId]: 1 });
   await page
     .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]:visible')
-    .getByTestId("dock-tab-close")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
     .click();
 
   // Previous layouts store physical panel IDs. Opening the same scoped app should use its
@@ -278,7 +303,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   });
   await expect(memory).toHaveCount(1);
   expect(new URL(page.url()).searchParams.get("session")).toBe(none.sessionId);
-  await memory.locator("..").getByTestId("dock-tab-close").click();
+  await memory.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(page).toHaveURL(new RegExp("/chat/" + none.sessionId));
   expect(
     await page.evaluate(
@@ -317,7 +342,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   const moved = right.getByRole("textbox", editorName);
   await expect(moved).toHaveValue("Draft in my original Files tab");
   expect(await moved.evaluate((node, original) => node === original, originalNode)).toBe(true);
-  await right.getByRole("button", { name: "Close panel: Files", exact: true }).click();
+  await right.locator('[data-slot="dock-tab-close"][aria-label="Close panel: Files"]').click();
   await expect(page).toHaveURL(new RegExp("/chat/" + none.sessionId));
   expect(
     await originalNode.evaluate(

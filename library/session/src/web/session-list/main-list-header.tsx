@@ -1,25 +1,76 @@
+/**
+ * The list's first heading, on the kit's sidebar group label: what the list groups by (on several
+ * machines, the first machine's name, which is always this server's while it has folders), then the
+ * list's two quiet controls — the mode's create button (a new folder, by default) and the list
+ * options (a `DropdownMenu`: search the chats, then the grouping and the sort as radio groups).
+ * The later sections' headings are the same label with no controls (SectionHeading).
+ *
+ * The search opens in place of the label, as the kit's `SearchInput`, so it costs no extra row;
+ * the options menu's first row and the `sessions.search` shortcut open it. Escape and the clear
+ * button close it and drop the filter: in a box with text the kit's own Escape empties it (and its
+ * `onClear` closes), in an empty box Escape closes, and leaving an empty box closes it too.
+ *
+ * Every heading sticks to the top of the sidebar's scroller, on the sidebar's fill, so the
+ * controls stay in reach while the first section is on screen (sticky-heads.tsx).
+ */
 import {
-  Dropdown,
-  ICONS,
-  Menu,
-  MenuLabel,
-  MenuRadioItem,
-  MenuSeparator,
+  FolderPlusIcon,
+  PlusIcon,
+  SearchIcon,
+  SlidersIcon,
+  SquarePenIcon,
+} from "kubai-icons-react/line";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   SearchInput,
-  SidebarControl,
-  SidebarListHeader,
-} from "@prismshadow/penguin-ui";
+  SidebarGroupLabel,
+  cn,
+} from "@prismshadow/penguin-kit";
 import {
   GROUP_MODE_ICONS,
-  NEW_CHAT_ICON,
+  LineIcon,
+  ListIconButton,
   S,
   SORT_MODE_ICONS,
 } from "@prismshadow/penguin-web/internal";
+import type { GroupMode } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/internal-hub";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
+import { LIST_HEAD_STICKY } from "./sticky-heads";
+import { CrossFade } from "./list-motion";
+import { ShortcutKeys } from "../dock";
 
-export function renderMainListHeader(scope: MainSidebarState) {
+/** A section's label, muted and small. */
+function HeadingLabel({ label }: { label: string }) {
+  return (
+    <SidebarGroupLabel render={<h2 />} className="h-7 min-w-0 flex-1">
+      {label}
+    </SidebarGroupLabel>
+  );
+}
+
+/** A later section's heading (a machine's name): the label alone. */
+export function SectionHeading({ label }: { label: string }) {
+  return (
+    <div
+      data-session-list-head
+      className={cn("flex h-8 min-w-0 items-center pt-1 pointer-coarse:h-11", LIST_HEAD_STICKY)}
+    >
+      <HeadingLabel label={label} />
+    </div>
+  );
+}
+
+export function renderMainListHeader(scope: MainSidebarState, label: string) {
   const {
     navigate,
     currentProjectId,
@@ -28,11 +79,8 @@ export function renderMainListHeader(scope: MainSidebarState) {
     searchOpen,
     setSearchOpen,
     searchInputRef,
-    searchTitle,
     searchQuery,
     setSearchQuery,
-    listSettingsOpen,
-    setListSettingsOpen,
     canDrag,
     setGroupMode,
     setSortMode,
@@ -43,152 +91,161 @@ export function renderMainListHeader(scope: MainSidebarState) {
     addWorkspace,
     onNavigate,
   } = scope;
-  return (
-    <SidebarListHeader
-      label={S.chat.sessionListByMode[groupMode]}
-      searching={searchOpen}
-      fold={{ open: !scope.listFolded, toggle: () => scope.setListFolded(!scope.listFolded) }}
-    >
-      {searchOpen ? (
-        /* Expanded field: the magnifier, the input and the clear ×, one bordered
-             box filling the row (its width rides the column tween). Esc and × both
-             collapse it and drop the filter, which is why the × stays while it is empty. */
-        <SearchInput
-          ref={searchInputRef}
-          icon
-          alwaysClearable
-          autoFocus
-          className="min-w-0 flex-1"
-          value={searchQuery}
-          onChange={setSearchQuery}
-          onClear={closeSearch}
-          placeholder={S.chat.searchSessionsPlaceholder}
-          aria-label={S.chat.searchSessions}
-          clearLabel={S.chat.searchClear}
-        />
-      ) : (
-        <SidebarControl
-          label={S.chat.searchSessions}
-          tooltip={searchTitle}
-          glyph={ICONS.search}
-          onClick={() => setSearchOpen(true)}
-        />
-      )}
-      <Dropdown
-        open={listSettingsOpen}
-        setOpen={setListSettingsOpen}
-        portal={{ direction: "down", align: "right" }}
-        menuClass="w-40"
-        button={
-          <SidebarControl
-            label={S.chat.listSettings}
-            glyph={ICONS.slidersHorizontal}
-            active={listSettingsOpen}
-            aria-haspopup="menu"
-            aria-expanded={listSettingsOpen}
-            onClick={() => setListSettingsOpen(!listSettingsOpen)}
-          />
-        }
+  /*
+   * Mode-dependent create: what gets created follows the grouping. Agent grouping opens the
+   * Agents page's create dialog (route state); workspace grouping opens the same directory
+   * finder the draft's picker uses, and the picked directory registers as a group at once;
+   * time buckets are nothing to create into, so that mode starts a plain new conversation.
+   */
+  const create =
+    newEntity === "agent" ? (
+      <ListIconButton
+        touch
+        label={newEntityLabel}
+        onClick={() => {
+          navigate("/agents", { state: { create: true } });
+          onNavigate?.();
+        }}
       >
-        <Menu density="sm">
-          <MenuLabel>{S.chat.groupModeSection}</MenuLabel>
-          <MenuRadioItem
-            glyph={GROUP_MODE_ICONS.workspace}
-            label={S.chat.groupByWorkspace}
-            checked={groupMode === "workspace"}
-            onSelect={() => {
-              setGroupMode("workspace");
-              setListSettingsOpen(false);
-            }}
-          />
-          <MenuRadioItem
-            glyph={GROUP_MODE_ICONS.agent}
-            label={S.chat.groupByAgent}
-            checked={groupMode === "agent"}
-            onSelect={() => {
-              setGroupMode("agent");
-              setListSettingsOpen(false);
-            }}
-          />
-          <MenuRadioItem
-            glyph={GROUP_MODE_ICONS.time}
-            label={S.chat.groupByTime}
-            checked={groupMode === "time"}
-            onSelect={() => {
-              setGroupMode("time");
-              setListSettingsOpen(false);
-            }}
-          />
-          <MenuSeparator />
-          <MenuLabel>{S.chat.sortModeSection}</MenuLabel>
-          {/* Manual order is offered only where a drag can actually happen (see canDrag). */}
-          {canDrag && (
-            <MenuRadioItem
-              glyph={SORT_MODE_ICONS.manual}
-              label={S.chat.sortManual}
-              checked={sortMode === "manual"}
-              onSelect={() => {
-                setSortMode("manual");
-                setListSettingsOpen(false);
-              }}
-            />
-          )}
-          <MenuRadioItem
-            glyph={SORT_MODE_ICONS.recent}
-            label={S.chat.sortRecent}
-            checked={sortMode === "recent"}
-            onSelect={() => {
-              setSortMode("recent");
-              setListSettingsOpen(false);
-            }}
-          />
-        </Menu>
-      </Dropdown>
-      {/* Mode-dependent create — what gets created follows the grouping mode, and the
-            icon follows suit (the folder with a plus, the robot with a plus badge):
-            agent grouping opens the Agents page's existing create dialog (route
-            state); workspace grouping opens the SAME directory-browse menu the
-            draft's workspace picker uses — the picked directory registers as a
-            workspace group immediately, Sessions or not. Time buckets are not
-            something to create into, so that mode starts a plain new conversation
-            and wears the compose glyph without a plus badge. */}
-      {newEntity === "agent" ? (
-        <SidebarControl
-          label={newEntityLabel}
-          glyph={ICONS.robotPlus}
-          onClick={() => {
-            navigate("/agents", { state: { create: true } });
-            onNavigate?.();
-          }}
-        />
-      ) : newEntity === "chat" ? (
-        <SidebarControl label={newEntityLabel} glyph={NEW_CHAT_ICON} onClick={() => newChat()} />
-      ) : (
-        <WorkspaceSelect
-          // Remount per Project: the picker browses lazily and caches the listing
-          // for its lifetime, so a long-lived instance would show the PREVIOUS
-          // Project's directories after a switch — and register that path into the
-          // new Project's registry.
-          key={currentProjectId ?? "no-project"}
-          projectId={currentProjectId ?? ""}
-          workspace=""
-          onChange={addWorkspace}
-          // The sidebar's + is where a workspace is CREATED, so it is where the
-          // machine is chosen; the draft and settings pickers edit a workspace that
-          // already has one.
-          chooseMachine
-          clearable={false}
-          trigger={(open, toggle) => (
-            <SidebarControl
-              label={newEntityLabel}
-              glyph={ICONS.folderPlus}
-              active={open}
-              aria-expanded={open}
-              onClick={toggle}
-            />
-          )}
-        />
+        <LineIcon icon={PlusIcon} />
+      </ListIconButton>
+    ) : newEntity === "chat" ? (
+      <ListIconButton touch label={newEntityLabel} onClick={() => newChat()}>
+        <LineIcon icon={SquarePenIcon} />
+      </ListIconButton>
+    ) : (
+      <WorkspaceSelect
+        // Remount per Project: the finder caches its listing for its lifetime, so a
+        // long-lived one would show the previous Project's directories after a switch.
+        key={currentProjectId ?? "no-project"}
+        projectId={currentProjectId ?? ""}
+        workspace=""
+        onChange={addWorkspace}
+        // The sidebar's + is where a workspace is created, so it is where the machine is chosen.
+        chooseMachine
+        clearable={false}
+        trigger={(finderOpen, toggle) => (
+          <ListIconButton
+            touch
+            label={newEntityLabel}
+            aria-haspopup="dialog"
+            aria-expanded={finderOpen}
+            onClick={toggle}
+          >
+            <LineIcon icon={FolderPlusIcon} />
+          </ListIconButton>
+        )}
+      />
+    );
+  return (
+    // h-8 pt-1: the controls sit in the lower row (h-7, a compact row) and the 1 unit above holds the search
+    // field's focus ring, which the sidebar's scroller would otherwise clip at its top edge.
+    // The half unit past the scroller's own padding puts the two controls on the centre lines of
+    // the rows' marks and "more" buttons.
+    <div
+      data-session-list-head
+      className={cn(
+        "flex h-8 min-w-0 items-center gap-1 pt-1 pointer-coarse:h-11",
+        LIST_HEAD_STICKY,
+        "pe-2.5 pointer-coarse:pe-2",
       )}
-    </SidebarListHeader>
+    >
+      {/* The label and the search field trade places in one spot, cross-fading. */}
+      <CrossFade
+        swapKey={searchOpen}
+        className="min-w-0 flex-1"
+        layerClassName="flex items-center gap-1"
+      >
+        {searchOpen ? (
+          <SearchInput
+            ref={searchInputRef}
+            autoFocus
+            size="sm"
+            touch
+            className="min-w-0 flex-1"
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            onClear={closeSearch}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !e.nativeEvent.isComposing && searchQuery === "") {
+                e.preventDefault();
+                e.stopPropagation();
+                closeSearch();
+              }
+            }}
+            onBlur={() => {
+              if (searchQuery === "") closeSearch();
+            }}
+            placeholder={S.chat.searchSessionsPlaceholder}
+            aria-label={S.chat.searchSessions}
+          />
+        ) : (
+          <HeadingLabel label={label} />
+        )}
+      </CrossFade>
+      {create}
+      {/* It keeps its open state itself: held in the sidebar's, opening it renders the whole list. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<ListIconButton touch label={S.chat.listSettings} />}>
+          <LineIcon icon={SlidersIcon} />
+        </DropdownMenuTrigger>
+        {/* Closing on the search row hands the focus to the field it opened, not back to this
+            button: a field left empty closes on blur. */}
+        <DropdownMenuContent
+          align="end"
+          className="w-52"
+          finalFocus={() => searchInputRef.current ?? true}
+        >
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => setSearchOpen(true)}>
+              <LineIcon icon={SearchIcon} />
+              <span className="min-w-0 flex-1">{S.chat.searchSessions}</span>
+              <ShortcutKeys id="sessions.search" />
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{S.chat.groupModeSection}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={groupMode}
+              onValueChange={(value) => setGroupMode(value as GroupMode)}
+            >
+              {(
+                [
+                  ["workspace", S.chat.groupByWorkspace],
+                  ["agent", S.chat.groupByAgent],
+                  ["time", S.chat.groupByTime],
+                ] as const
+              ).map(([mode, label]) => (
+                <DropdownMenuRadioItem key={mode} value={mode} closeOnClick>
+                  <LineIcon icon={GROUP_MODE_ICONS[mode]} />
+                  <span>{label}</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>{S.chat.sortModeSection}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={sortMode}
+              onValueChange={(value) => setSortMode(value as typeof sortMode)}
+            >
+              {/* Manual order is offered only where a drag can actually happen (see canDrag). */}
+              {canDrag && (
+                <DropdownMenuRadioItem value="manual" closeOnClick>
+                  <LineIcon icon={SORT_MODE_ICONS.manual} />
+                  <span>{S.chat.sortManual}</span>
+                </DropdownMenuRadioItem>
+              )}
+              <DropdownMenuRadioItem value="recent" closeOnClick>
+                <LineIcon icon={SORT_MODE_ICONS.recent} />
+                <span>{S.chat.sortRecent}</span>
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }

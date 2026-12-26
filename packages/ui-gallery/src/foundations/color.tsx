@@ -37,7 +37,8 @@ const THEME_CSS: Readonly<Record<ThemeId, { tokens: string; accents: string }>> 
 
 /** A pack's root selector: the base's is the bare root, every other pack's names its id. */
 const rootSelector = (theme: ThemeId) =>
-  theme === INITIAL_THEME_ID ? ":root" : String.raw`:root\[data-theme="${theme}"\]`;
+  String.raw`:is\(:root, \[data-theme-scope\]\)` +
+  (theme === INITIAL_THEME_ID ? "" : String.raw`\[data-theme="${theme}"\]`);
 
 /**
  * The accent tokens a preset paints under a theme in a mode, as inline custom properties. First

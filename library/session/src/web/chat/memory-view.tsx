@@ -1,66 +1,83 @@
 /**
- * The Memory tab's content (the dock provides the shell — features/dock): two levels, modeled
- * by memory-nav.ts. The list shows both scopes' topic lists — the same server routes the
- * agent-settings memory tab reads — with a marker on what this conversation changed: a topic,
- * or a file of its folder, listed under it; files in a folder no topic keeps follow under a note
- * of their own. A topic's detail is the memory's content rendered like the file viewer
- * (Markdown, frontmatter stripped — the header already shows those fields), then the files it
- * keeps, each opening as read-only code with line numbers. A file deleted after being changed
- * simply leaves the list (buildMemoryList); the unavailable note below covers the race where
- * the file disappears between the listing load and the click, and a kept file the server will
- * not show (over 512 KB, or not text).
+ * The Memory panel's content (the dock provides the shell — features/dock): two levels, modeled
+ * by memory-nav.ts. The list shows both scopes' memories by the sentence each says, and marks what
+ * this conversation changed: a memory, or a file of its folder, listed under it; files in a folder
+ * no memory keeps follow under a note of their own. A memory opened is the shared view of one
+ * (the Agent's page draws the same), with Edit and Delete in the bar over it. A file deleted
+ * after being changed simply leaves the list (buildMemoryList); the unavailable note below covers
+ * the race where the file disappears between the listing load and the click, and a kept file the
+ * server will not show (over 512 KB, or not text).
  *
- * Entry routes by origin: a memory-changes card row lands directly on that memory's detail;
- * entering through the panel toggle lands on the list. Management (add / edit / delete)
- * stays on the agent-settings tab — the list header links there — so this view never
- * duplicates the bridge-modal flows.
+ * Entry routes by origin: a memory-changes card row lands directly on that memory; entering
+ * through the panel toggle lands on the list. Adding, exporting and importing whole groups stay on
+ * the Agent's page, which the list links to.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
+import type { MemoryFileInfo, MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
+import { ArrowLeftIcon, PencilLineIcon, SquareArrowOutUpRightIcon, Trash2Icon } from "lucide-react";
 import {
-  CodeSurface,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Md,
-  Waiting,
-  bodyWithoutFrontmatter,
-  languageForFileName,
-} from "@prismshadow/penguin-ui";
+  Button,
+  DockSubBar,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupDescription,
+  InsetGroupLabel,
+  Skeleton,
+  Truncate,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   api,
   failureNode,
-  formatBytes,
-  formatRelativeDate,
   isFolderFilePath,
   memoryRowKey,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
+import {
+  MemoryDetail,
+  MemoryFileCode,
+  MemoryRow,
+  memoryDate,
+  memoryDateInFull,
+  useMemoryActions,
+  type MemoryThing,
+} from "@prismshadow/penguin-web/internal-hub";
 import type { MemoryChangeRow, MemoryLocateTarget } from "@prismshadow/penguin-web/internal";
 
 import {
   buildMemoryList,
   memoryNavBack,
   memoryNavForRequest,
+  type MemoryListGroup,
   type MemoryListRow,
   type MemoryNavMode,
   type ScopeFiles,
 } from "./memory-nav";
+import { useSwapFade } from "./presence";
 
-/** The scope marks: the folder for the Workspace scope, the person for the User scope. */
-const SCOPE_ICON = { user: ICONS.user, workspace: ICONS.folder } as const;
-
-/** The scope glyph + tooltip pair, shared with the memory-changes card's rows. */
-export function scopeGlyph(scope: "user" | "workspace", scopeKey?: string) {
-  return {
-    d: SCOPE_ICON[scope],
-    title: scope === "user" ? S.memory.userScope : S.chat.memoryScopeWorkspace(scopeKey ?? ""),
-  };
+/** The scope title, shared with the memory-changes card's rows. */
+export function scopeTitle(scope: "user" | "workspace", scopeKey?: string): string {
+  return scope === "user" ? S.memory.userScope : S.chat.memoryScopeWorkspace(scopeKey ?? "");
 }
 
-/** List-group title: the User scope's fixed label, or the Workspace directory's basename. */
+/** The loading rows a list or a detail shows until its read lands. */
+function Waiting() {
+  return (
+    <div className="flex flex-col gap-2" role="status">
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-4 w-1/2" />
+      <Skeleton className="h-4 w-2/3" />
+    </div>
+  );
+}
+
+/** List-group title: the User scope's fixed label, or the Workspace directory's name (its key without the hash where the path is not known). */
 function groupTitle(group: {
   scope: "user" | "workspace";
   scopeKey: string;
@@ -68,7 +85,8 @@ function groupTitle(group: {
 }): string {
   return group.scope === "user"
     ? S.memory.userScope
-    : (group.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ?? group.scopeKey);
+    : (group.workspacePath?.split(/[\\/]/).filter(Boolean).at(-1) ??
+        group.scopeKey.replace(/-[0-9a-f]{8}$/, ""));
 }
 
 export function ChatMemoryView({
@@ -79,6 +97,7 @@ export function ChatMemoryView({
   listingError,
   request,
   active,
+  onDeleted,
   onOpenSettings,
 }: {
   session: SessionInfo;
@@ -93,7 +112,9 @@ export function ChatMemoryView({
   request: { target: MemoryLocateTarget | null } | null;
   /** Whether the panel is showing (detail loading waits for it). */
   active: boolean;
-  /** Opens the agent-settings memory tab, where management (add / edit / delete) lives. */
+  /** A memory or a file was deleted here: read the listing again. */
+  onDeleted: () => void;
+  /** Opens the Agent's page on its memories: adding, exporting and importing live there. */
   onOpenSettings?: () => void;
 }) {
   const { locale } = useLocale();
@@ -117,6 +138,8 @@ export function ChatMemoryView({
     failure?: ReactNode;
     /** The files a topic keeps; empty for a kept file's own detail. */
     files: MemoryFolderFile[];
+    /** The file as its read answered: its sentence and date, before the list is there. */
+    file?: MemoryFileInfo;
   } | null>(null);
   useEffect(() => {
     if (!active || mode.kind !== "detail") return;
@@ -130,7 +153,13 @@ export function ChatMemoryView({
       .getMemoryFile(session.projectId, session.agentId, scopeKey, target.file, machineId)
       .then((res) => {
         if (!cancelled) {
-          setDetail({ key, content: res.content, files: res.file.files, failed: false });
+          setDetail({
+            key,
+            content: res.content,
+            files: res.file.files,
+            file: res.file,
+            failed: false,
+          });
         }
       })
       .catch((err: unknown) => {
@@ -155,214 +184,211 @@ export function ChatMemoryView({
   }, [active, detailKey, session.projectId, session.agentId, machineId, changes]);
 
   const groups = buildMemoryList(scopes, changes);
+  const empty = groups.length === 0;
+  const listPhase =
+    listingError !== null && empty
+      ? "error"
+      : scopes === null && empty
+        ? "waiting"
+        : groups.every((g) => g.rows.length === 0 && g.orphanRows.length === 0)
+          ? "empty"
+          : "list";
+  const detailPhase =
+    detail === null || detail.key !== detailKey || (!detail.failed && detail.content === null)
+      ? "waiting"
+      : detail.failed
+        ? "failed"
+        : "body";
+  // The skeleton gives way to what it stood for with a fade (DESIGN.md §Motion: skeleton →
+  // content), in the list and in a memory's own page.
+  const listRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
+  useSwapFade(listRef, listPhase);
+  useSwapFade(detailRef, `${detailKey ?? ""}|${detailPhase}`);
+
+  const actions = useMemoryActions({
+    onDeleted: () => {
+      setMode((mode) => memoryNavBack(mode, groups));
+      onDeleted();
+    },
+  });
+  /** What the actions act on, for a row or the memory in view. */
+  const thingOf = (group: MemoryListGroup, row: MemoryListRow): MemoryThing | null => {
+    const place = {
+      projectId: session.projectId,
+      agentId: session.agentId,
+      machineId,
+      scopeKey: group.scopeKey,
+      ...(group.workspacePath !== undefined ? { workspacePath: group.workspacePath } : {}),
+    };
+    if (row.kind === "file") return { kind: "file", place, path: row.target.file };
+    return row.memory === undefined ? null : { kind: "topic", place, file: row.memory };
+  };
+  const editing = (thing: MemoryThing | null) =>
+    thing?.kind === "topic" ? { onEdit: () => actions.edit(thing) } : {};
+  const removing = (thing: MemoryThing | null) =>
+    thing === null ? {} : { onDelete: () => actions.remove(thing) };
 
   // ---- detail level ----
   if (mode.kind === "detail") {
     const target = mode.target;
-    const listedRow = groups
-      .flatMap((g) => [...g.rows, ...g.orphanRows])
-      .find((r) => memoryRowKey(r.target) === detailKey);
+    const group = groups.find((g) =>
+      [...g.rows, ...g.orphanRows].some((r) => memoryRowKey(r.target) === detailKey),
+    );
+    const row =
+      group &&
+      [...group.rows, ...group.orphanRows].find((r) => memoryRowKey(r.target) === detailKey);
     const isFile = isFolderFilePath(target.file);
+    // A file a memory keeps has no row of its own unless this conversation changed it.
+    const thing: MemoryThing | null =
+      group && row
+        ? thingOf(group, row)
+        : isFile
+          ? {
+              kind: "file",
+              place: {
+                projectId: session.projectId,
+                agentId: session.agentId,
+                machineId,
+                scopeKey: target.scope === "user" ? "user" : (target.scopeKey ?? ""),
+              },
+              path: target.file,
+            }
+          : null;
+    const { onEdit } = editing(thing);
+    const { onDelete } = removing(thing);
+    const back = memoryNavBack(mode, groups);
     const loaded = detail !== null && detail.key === detailKey;
-    const glyph = scopeGlyph(target.scope, target.scopeKey);
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex shrink-0 items-center gap-2 border-b border-gray-100 px-3 py-2 dark:border-gray-800/60">
-          <button
-            type="button"
-            onClick={() => setMode(memoryNavBack())}
-            data-tooltip={S.chat.memoryBack}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-          >
-            <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.iconButton} />
-            <span className="sr-only">{S.chat.memoryBack}</span>
-          </button>
-          <span data-tooltip={glyph.title} className="shrink-0 text-gray-400">
-            <GlyphIcon d={glyph.d} size={ICON_SIZE.rowLead} />
-            <span className="sr-only">{glyph.title}</span>
-          </span>
-          <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
-            {listedRow?.title ?? target.file}
-          </p>
-          {listedRow &&
-            (listedRow.updatedAt !== undefined || listedRow.modifiedAt !== undefined) && (
-              <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500">
-                {listedRow.updatedAt ??
-                  (listedRow.modifiedAt !== undefined
-                    ? formatRelativeDate(listedRow.modifiedAt, locale)
-                    : "")}
-              </span>
-            )}
-        </div>
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
-          {listedRow?.description !== undefined && (
-            <p className="text-xs text-gray-500 dark:text-gray-400">{listedRow.description}</p>
+        <DockSubBar size="sm" className="gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setMode(back)}>
+            <ArrowLeftIcon />
+            {back.kind === "list" ? S.chat.memoryBack : S.chat.memoryBackToTopic}
+          </Button>
+          <span className="flex-1" />
+          {onEdit && (
+            <Button variant="ghost" size="sm" onClick={onEdit}>
+              <PencilLineIcon />
+              {S.memory.edit}
+            </Button>
           )}
+          {onDelete && (
+            <Button variant="ghost" size="sm" onClick={onDelete}>
+              <Trash2Icon />
+              {S.memory.delete}
+            </Button>
+          )}
+        </DockSubBar>
+        <div ref={detailRef} className="min-h-0 flex-1 overflow-y-auto px-(--dock-gutter) py-4">
           {!loaded || (!detail.failed && detail.content === null) ? (
-            <Waiting rows={3} />
+            <Waiting />
           ) : detail.failed ? (
-            <p className="text-xs text-gray-400 dark:text-gray-500">{detail.failure}</p>
+            <p className="text-sm text-muted-foreground">{detail.failure}</p>
           ) : isFile ? (
-            <CodeSurface
-              language={languageForFileName(target.file)}
-              code={detail.content ?? ""}
-              highlight
-              lineNumbers
-              wrap
-              className="text-xs leading-relaxed"
-            />
+            <div className="flex flex-col gap-3">
+              <Truncate position="middle" className="font-mono text-sm">
+                {target.file}
+              </Truncate>
+              <MemoryFileCode path={target.file} code={detail.content ?? ""} />
+            </div>
           ) : (
-            <>
-              <div className="md-body text-sm">
-                <Md text={bodyWithoutFrontmatter(detail.content ?? "")} />
-              </div>
-              {detail.files.length > 0 && (
-                // The files the topic keeps, ruled off below its text: each opens as code.
-                <section className="border-t border-gray-100 pt-2 dark:border-gray-800/60">
-                  <p className="py-1 text-xs text-gray-500 dark:text-gray-400">
-                    {S.memory.keptFiles}
-                  </p>
-                  <ul>
-                    {detail.files.map((file) => (
-                      <li key={file.path}>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMode({ kind: "detail", target: { ...target, file: file.path } })
-                          }
-                          className="flex w-full items-center gap-3 rounded-md px-1.5 py-1.5 text-left transition-colors duration-150 hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                        >
-                          <span className="min-w-0 flex-1 truncate font-mono text-xs text-gray-700 dark:text-gray-300">
-                            {file.path}
-                          </span>
-                          <span className="flex shrink-0 gap-2 text-xs tabular-nums text-gray-400 dark:text-gray-500">
-                            <span>{formatBytes(file.size)}</span>
-                            <span>{formatRelativeDate(file.modifiedAt, locale)}</span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </>
+            <MemoryDetail
+              memory={{
+                name: target.file,
+                title: detail.file?.title ?? target.file,
+                description: detail.file?.description ?? "",
+                files: detail.files,
+              }}
+              content={detail.content ?? ""}
+              facts={[
+                target.scope === "user" || group === undefined
+                  ? scopeTitle(target.scope, target.scopeKey)
+                  : S.chat.memoryScopeWorkspace(groupTitle(group)),
+                detail.file ? memoryDate(detail.file, locale) : null,
+              ]}
+              onOpenFile={(file) =>
+                setMode({ kind: "detail", target: { ...target, file: file.path } })
+              }
+              locale={locale}
+            />
           )}
         </div>
+        {actions.dialogs}
       </div>
     );
   }
 
-  /** One list row: a topic (with a count of the files it keeps), or a kept file indented under it. */
-  const listRow = (row: MemoryListRow, indent: boolean) => (
-    <li key={memoryRowKey(row.target)}>
-      <button
-        type="button"
-        onClick={() => setMode({ kind: "detail", target: row.target })}
-        className={`flex w-full items-center gap-3 py-2 pr-3.5 text-left transition-colors duration-150 hover:bg-gray-50 dark:hover:bg-gray-800/50 ${indent ? "pl-7" : "pl-3.5"}`}
-      >
-        <div className="min-w-0 flex-1">
-          <p
-            className={`flex items-center gap-1.5 truncate font-mono font-medium text-gray-800 dark:text-gray-200 ${row.kind === "file" ? "text-xs" : "text-sm"}`}
-          >
-            {row.changed !== undefined && (
-              <span
-                data-tooltip={S.chat.memoryChangedMark}
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500"
-              >
-                <span className="sr-only">{S.chat.memoryChangedMark}</span>
-              </span>
-            )}
-            <span className="min-w-0 truncate">{row.title}</span>
-            {row.fileCount !== undefined && row.fileCount > 0 && (
-              <span
-                data-tooltip={S.memory.fileCount(row.fileCount)}
-                className="flex shrink-0 items-center gap-1 font-sans text-xs font-normal tabular-nums text-gray-400 dark:text-gray-500"
-              >
-                <GlyphIcon d={ICONS.paperclip} size={ICON_SIZE.inlineGlyph} />
-                <span aria-hidden="true">{row.fileCount}</span>
-                <span className="sr-only">{S.memory.fileCount(row.fileCount)}</span>
-              </span>
-            )}
-          </p>
-          {row.description !== undefined && (
-            <p className="truncate text-xs text-gray-500 dark:text-gray-400">{row.description}</p>
-          )}
-        </div>
-        {(row.updatedAt !== undefined || row.modifiedAt !== undefined) && (
-          <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500">
-            {row.updatedAt ??
-              (row.modifiedAt !== undefined ? formatRelativeDate(row.modifiedAt, locale) : "")}
-          </span>
-        )}
-      </button>
-    </li>
-  );
+  const listRow = (group: MemoryListGroup, row: MemoryListRow) => {
+    const thing = thingOf(group, row);
+    const notes = [
+      row.changed !== undefined ? S.chat.memoryChangedMark : null,
+      row.fileCount !== undefined && row.fileCount > 0 ? S.memory.fileCount(row.fileCount) : null,
+    ].filter((note) => note !== null);
+    return (
+      <MemoryRow
+        key={memoryRowKey(row.target)}
+        title={row.title}
+        {...(notes.length > 0 ? { note: notes.join(" · ") } : {})}
+        date={memoryDate(row, locale)}
+        dateInFull={memoryDateInFull(row, locale)}
+        onOpen={() => setMode({ kind: "detail", target: row.target })}
+        {...editing(thing)}
+        {...removing(thing)}
+      />
+    );
+  };
 
   // ---- list level ----
+  const manage = onOpenSettings && (
+    <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+      <SquareArrowOutUpRightIcon />
+      {S.chat.openAgentMemory}
+    </Button>
+  );
   return (
-    <div className="h-full min-h-0 overflow-y-auto">
-      <div className="flex items-center gap-1 px-3.5 pb-1 pt-2">
-        <span className="min-w-0 flex-1" />
-        {onOpenSettings && (
-          // Labelled, not a bare glyph: the arrow says the click leaves this panel, the text
-          // says where it lands, and nobody has to hover to find that out. `title` repeats the
-          // label verbatim rather than expanding on it, so the accessible name matches the
-          // visible one. The label fits the shared width's 320px minimum; past that (a larger
-          // text size) it truncates instead of pushing the row wider.
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            data-tooltip={S.chat.openAgentMemory}
-            className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-          >
-            <GlyphIcon d={ICONS.boxArrowOut} size={ICON_SIZE.inlineGlyph} />
-            <span className="truncate">{S.chat.openAgentMemory}</span>
-          </button>
-        )}
-      </div>
-      {listingError !== null && groups.length === 0 ? (
-        <p className="px-3.5 py-2 text-xs text-gray-500 dark:text-gray-400">{listingError}</p>
-      ) : scopes === null && groups.length === 0 ? (
-        <div className="px-3.5 py-2">
-          <Waiting rows={3} />
-        </div>
-      ) : groups.every((g) => g.rows.length === 0 && g.orphanRows.length === 0) ? (
-        <p className="px-3.5 py-2 text-xs text-gray-400 dark:text-gray-500">
-          {S.chat.memoryEmptyAll}
-        </p>
-      ) : (
-        groups.map((group) =>
-          group.rows.length === 0 && group.orphanRows.length === 0 ? null : (
-            <div key={`${group.scope} ${group.scopeKey}`} className="pb-2">
-              <div className="flex items-center gap-2 px-3.5 py-1.5">
-                <span className="shrink-0 text-gray-400">
-                  <GlyphIcon d={SCOPE_ICON[group.scope]} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                <p
-                  className="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-gray-400"
-                  data-tooltip={group.workspacePath}
-                  data-tooltip-content="text"
-                  data-tooltip-extra
-                >
-                  {groupTitle(group)}
-                </p>
-                <span className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500">
-                  {S.memory.itemCount(group.rows.filter((r) => r.kind === "topic").length)}
-                </span>
-              </div>
-              <ul>{group.rows.map((row) => listRow(row, row.kind === "file"))}</ul>
-              {group.orphanRows.length > 0 && (
-                <>
-                  <p className="px-3.5 pb-1 pt-2 text-xs text-gray-500 dark:text-gray-400">
-                    {S.memory.orphanFiles}
-                  </p>
-                  <ul>{group.orphanRows.map((row) => listRow(row, false))}</ul>
-                </>
+    <div className="h-full min-h-0 overflow-y-auto px-(--dock-gutter) py-4">
+      <div ref={listRef} className="flex flex-col gap-6">
+        {listPhase === "error" ? (
+          <p className="text-sm text-muted-foreground">{listingError}</p>
+        ) : listPhase === "waiting" ? (
+          <Waiting />
+        ) : listPhase === "empty" ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{S.chat.memoryEmptyAll}</EmptyTitle>
+              <EmptyDescription>{S.chat.memoryEmptyHow}</EmptyDescription>
+            </EmptyHeader>
+            {manage && <EmptyContent>{manage}</EmptyContent>}
+          </Empty>
+        ) : (
+          groups.map((group) => (
+            <Fragment key={`${group.scope} ${group.scopeKey}`}>
+              {group.rows.length > 0 && (
+                <InsetGroup>
+                  <InsetGroupLabel title={group.workspacePath}>{groupTitle(group)}</InsetGroupLabel>
+                  <InsetGroupContent>
+                    {group.rows.map((row) => listRow(group, row))}
+                  </InsetGroupContent>
+                </InsetGroup>
               )}
-            </div>
-          ),
-        )
-      )}
+              {group.orphanRows.length > 0 && (
+                <InsetGroup>
+                  <InsetGroupLabel title={group.workspacePath}>
+                    {S.memory.orphanFiles}
+                  </InsetGroupLabel>
+                  <InsetGroupDescription>{groupTitle(group)}</InsetGroupDescription>
+                  <InsetGroupContent>
+                    {group.orphanRows.map((row) => listRow(group, row))}
+                  </InsetGroupContent>
+                </InsetGroup>
+              )}
+            </Fragment>
+          ))
+        )}
+        {listPhase !== "waiting" && listPhase !== "empty" && <div>{manage}</div>}
+      </div>
+      {actions.dialogs}
     </div>
   );
 }

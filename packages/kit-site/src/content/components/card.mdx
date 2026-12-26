@@ -1,0 +1,183 @@
+---
+title: Card
+description: "Groups one subject: a header, content and actions."
+descriptionZh: "把同一件事的标题、内容和操作放在一起。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="card-demo"
+  previewClassName="h-120"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Card>
+  <CardHeader>
+    <CardTitle>Card Title</CardTitle>
+    <CardDescription>Card Description</CardDescription>
+    <CardAction>Card Action</CardAction>
+  </CardHeader>
+  <CardContent>
+    <p>Card Content</p>
+  </CardContent>
+  <CardFooter>
+    <p>Card Footer</p>
+  </CardFooter>
+</Card>
+```
+
+## Composition
+
+Use the following composition to build a `Card`:
+
+```text
+Card
+├── CardHeader
+│   ├── CardTitle
+│   ├── CardDescription
+│   └── CardAction
+├── CardContent
+└── CardFooter
+```
+
+## Size
+
+`size="sm"` uses smaller spacing, for dense lists and sidebars.
+
+<ComponentPreview
+  name="card-small"
+  previewClassName="h-96"
+/>
+
+## Spacing
+
+In addition to the `size` prop, you can use the `--card-spacing` CSS variable to control the spacing between sections and the inset of card parts.
+
+<ComponentPreview
+  name="card-spacing"
+  previewClassName="h-136"
+/>
+
+Use negative margins with `-mx-(--card-spacing)` to make content go edge to edge while keeping it aligned with the card inset. When the edge-to-edge content sits above a footer, use `-mb-(--card-spacing)` on `CardContent` to remove the section gap.
+
+<ComponentPreview
+  name="card-edge-to-edge"
+  previewClassName="h-96"
+/>
+
+## Flush
+
+Use `flush` for a list or a table that reaches the card's edges. This differs from shadcn/ui: the card keeps no room around it and cuts it at its own corner, so what lies inside needs no corner of its own. A `CardHeader` keeps its room and gets a line under it.
+
+```tsx
+<Card flush>…</Card>
+```
+
+<ComponentPreview name="card-flush" />
+
+## Image
+
+Add an image before the card header to create a card with an image.
+
+<ComponentPreview
+  name="card-image"
+  previewClassName="h-128"
+/>
+
+## Interactive
+
+A card is flat: its 1px ring is its edge, with no shadow.
+
+Set `interactive` when the whole card is one target, such as a quick start that opens something. Stretch the link or button inside it over the card.
+
+An interactive card has its hairline and no shadow. Under the pointer its ground takes a light tint, a stronger one while pressed. An EntityCard with a stretched title and an `interactive` Item take the same recipe.
+
+<ComponentPreview
+  name="card-interactive"
+  previewClassName="h-64"
+/>
+
+## Floating
+
+With `variant="floating"` the card is a panel over the page that stays while the work goes on, such as find or downloads. It has a popover's surface and no inner spacing, and it never grows past the window.
+
+Place it with `fixed` or `absolute`. For something that closes on a press outside, use a [Popover](/docs/components/popover).
+
+```tsx showLineNumbers
+<Card variant="floating" className="fixed end-3 bottom-3 w-80">
+  …
+</Card>
+```
+
+## API Reference
+
+### Card
+
+| Prop          | Type                | Default     |
+| ------------- | ------------------- | ----------- |
+| `size`        | `"default" \| "sm"` | `"default"` |
+| `interactive` | `boolean`           | `false`     |
+| `variant`     | `"default" \| "floating"` | `"default"` |
+| `flush`       | `boolean`           | `false`     |
+| `className` | `string`            | -           |
+
+### CardHeader
+
+Holds the title, the description and an optional `CardAction`.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### CardTitle
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### CardDescription
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### CardAction
+
+Places a button or badge at the top end of the header, centered on the title’s first line.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### CardContent
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### CardFooter
+
+Buttons that don't fit wrap onto a second line. Add `flex-nowrap` to keep them on one line.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |

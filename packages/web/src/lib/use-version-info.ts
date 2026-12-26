@@ -26,11 +26,11 @@ let updatePromise: Promise<UpdateCheckResponse> | null = null;
 
 /**
  * Mounted hooks subscribe here so any refresh of the module cache reaches every
- * consumer at once — the footer, the update dots, the reminder rows, and the draft
+ * consumer at once — the footer, the update counts, the reminder rows, and the draft
  * page's version line all react without a remount. Two paths push: forceUpdateCheck
  * (the sidebar's manual "check for updates" action) and the shared fetch resolving.
  * Active hooks await the shared promise themselves, but passive ones (active=false,
- * e.g. the collapsed rail's avatar dot) only ever read the cache — without this push
+ * e.g. the sidebar button's dot) only ever read the cache — without this push
  * they would miss a result that lands while they are mounted.
  */
 const listeners = new Set<() => void>();
@@ -74,7 +74,7 @@ export function getVersionInfo(): VersionInfo {
 
 export function useVersionInfo(active: boolean): VersionInfo {
   // Initial state comes from the module cache, so a remounted sidebar (locale switch)
-  // shows the version footer and the update dot immediately, with no second request.
+  // shows the version footer and the update count immediately, with no second request.
   const [version, setVersion] = useState<VersionResponse | null>(versionCache);
   const [update, setUpdate] = useState<UpdateCheckResponse | null>(updateCache);
 

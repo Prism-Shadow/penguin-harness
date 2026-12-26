@@ -9,8 +9,8 @@
  * - The write is read-modify-write: models, credentials and the name survive, and a config
  *   carrying the block still parses back whole.
  * - An approval mode the file misspells is served as `always-ask` with the setting as written, for
- *   the settings page to name, and the server's log says once which file and value it is; the next
- *   PUT writes the block anew.
+ *   the settings page to name; the next PUT writes the block anew.
+ * - A key this version does not know is named, and changes nothing.
  * - agentId must name an Agent of the Project; enum values are validated (thinkingLevel
  *   `none` included).
  * - The default-model switch writes the same top-level `default_model` the models page keeps:
@@ -41,6 +41,7 @@ const SERVED = {
     noNetworkSupported: false,
     localNetworkSupported: false,
     maskPathsSupported: false,
+    closedTempSupported: false,
     unavailableBackends: [],
     // The Sandbox card's presets table rides beside it (session-sandbox.test.ts pins its rows).
     presets: expect.any(Array),
@@ -115,8 +116,20 @@ describe("project chat defaults", () => {
     expect(toml).toContain('thinking_level = "high"');
   });
 
+  it("names the keys it does not know, which change nothing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await owner.put(url, { approvalMode: "read-only" })).status).toBe(200);
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, text.replace("approval_mode", "aproval_mode"));
+    expect(await (await member.get(url)).json()).toEqual({
+      unknownKeys: ["aproval_mode"],
+      ...SERVED,
+    });
+  });
+
   it("serves a misspelled approval mode as always-ask, quoted as written, until a PUT replaces it", async () => {
-    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     expect((await owner.put(url, { approvalMode: "read-only" })).status).toBe(200);
     const file = path.join(t.root, "projects", projectId, ".project_config.toml");
     const text = await fs.readFile(file, "utf8");
@@ -126,9 +139,6 @@ describe("project chat defaults", () => {
       approvalModeUnread: 'approval_mode = "readonly"',
       ...SERVED,
     });
-    expect((await owner.get(url)).status).toBe(200);
-    const lines = said.mock.calls.map(([line]) => String(line)).filter((l) => l.includes(file));
-    expect(lines).toEqual([expect.stringMatching(/approval_mode = "readonly".*always-ask/)]);
     // What the settings page sends once a person picks the mode they meant.
     const put = await owner.put(url, { approvalMode: "read-only" });
     expect(await put.json()).toEqual({ approvalMode: "read-only" });

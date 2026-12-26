@@ -3,7 +3,7 @@
  * The Markdown reader (the UI package's `MarkdownReader`, `useMarkdownReader`, `ReaderTools` and
  * `ReaderFindBar`) as the app hosts it: its outline and find buttons in the host's title row
  * beside the file's name, on the user's `find.open` binding (lib/reader-find.ts), in the app's
- * words (lib/ui-strings.ts), in a live DOM.
+ * words (older-plugins/strings.ts), in a live DOM.
  *
  * jsdom lays nothing out, so the suite gives the page its geometry, the one boundary it fakes:
  * the reader is a given width, its scroll box 500px tall over 5000px of content (the page around
@@ -31,6 +31,8 @@
  * - Escape closes the find and clears its paint, and goes no further: a dialog around the reader
  *   does not hear it.
  * - A reader with no host title row draws the same controls in a strip of its own above the text.
+ * - A reader that gives way to another takes the keyboard from nobody: whoever types elsewhere goes
+ *   on there, and only a find field that went with it hands the focus to the reader in its place.
  */
 import { act, createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +45,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import { useReaderFind } from "../src/lib/reader-find";
 import { en } from "../src/lib/strings-en";
-import { uiStringsFor } from "../src/lib/ui-strings";
+import { uiStringsFor } from "../src/older-plugins/strings";
 import { click, field, mount, settle, type, unmountAll } from "./helpers/dom";
 
 const DOC = [
@@ -166,7 +168,7 @@ const FILE_NAME = "handbook/release.md";
  * row with the file's name (or the open find bar in its place) and the reader's buttons, over the
  * text.
  */
-function Page({ text }: { text: string }) {
+function Page({ text, docKey = "one" }: { text: string; docKey?: string }) {
   const reader = useMarkdownReader(useReaderFind());
   return h(
     UiStringsProvider,
@@ -181,7 +183,13 @@ function Page({ text }: { text: string }) {
         reader.findShown ? h(ReaderFindBar, { reader }) : h("span", null, FILE_NAME),
         h(ReaderTools, { reader }),
       ),
-      h(MarkdownReader, { reader, text, label: "Release process", className: "h-96" }),
+      h(MarkdownReader, {
+        key: docKey,
+        reader,
+        text,
+        label: "Release process",
+        className: "h-96",
+      }),
     ),
   );
 }
@@ -389,5 +397,30 @@ describe("a reader with no host title row", () => {
     const bar = document.querySelector('[role="search"]')!;
     expect(scrollBox().contains(bar)).toBe(false);
     expect(document.activeElement).toBe(searchBox());
+  });
+});
+
+describe("a reader in another's place", () => {
+  it("leaves the focus with whoever types outside it", async () => {
+    const { rerender } = await mount(h(Page, { text: DOC }));
+    await settle();
+    const outside = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "outside",
+    )!;
+    outside.focus();
+    await rerender(h(Page, { text: DOC, docKey: "two" }));
+    await settle();
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("takes the focus when the find field that had it is gone", async () => {
+    const { rerender } = await mount(h(Page, { text: DOC }));
+    await settle();
+    await findKey(scrollBox());
+    expect(document.activeElement).toBe(searchBox());
+    await rerender(h(Page, { text: DOC, docKey: "two" }));
+    await settle();
+    expect(document.querySelector('[role="search"]')).toBeNull();
+    expect(document.activeElement).toBe(scrollBox());
   });
 });

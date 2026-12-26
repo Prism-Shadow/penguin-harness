@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 export default defineConfig({
   entry: [
@@ -6,11 +7,13 @@ export default defineConfig({
     "src/index.ts",
     "src/cli/index.ts",
     "src/repos/index.ts",
+    "src/repos/queued-messages.ts",
     "src/repos/schedules.ts",
     "src/repos/sessions.ts",
     "src/session-title.ts",
     "src/session.ts",
     "src/access.ts",
+    "src/approval-order.ts",
     "src/resources.ts",
     "src/schedule-file.ts",
     "src/schedule-store.ts",
@@ -48,7 +51,6 @@ export default defineConfig({
   ],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations(),
   sourcemap: true,
 });

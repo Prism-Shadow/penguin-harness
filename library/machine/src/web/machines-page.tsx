@@ -1,25 +1,24 @@
 /**
- * Machines: the fleet as cards in the Agents list's shape, each one opening the Machine dialog.
+ * Machines: the fleet as machine rows (machine-card.tsx) in one kit `InsetGroup`, as a settings
+ * page's rows; a row opens the Machine sheet.
  *
- * A card's quick buttons are the Agents card's: Use starts a new conversation in the machine's
- * temporary workspace, Settings opens the Machine dialog, Delete takes the machine off this
- * Project — after a confirmation that says plainly what happens: the connection drops, and the
- * program and its data stay on the machine, its host in the ssh config. A connected machine on
- * this server's build also has Sync config, which hands it this Project's config now. The Machine
- * dialog holds every other verb in one toolbar (machine-detail-dialog.tsx): Enable or Update, Stop
- * or Start its server, Restart it, Sync config, Configure SSH, Reinstall, Uninstall. While the
- * server brings a machine back, or after it stopped trying, the card's middle and the dialog show
- * the shared retry status, with its Retry.
+ * A row's actions: Use starts a new conversation in the machine's temporary workspace, and More
+ * actions holds Settings (the Machine sheet), Sync config (a connected machine on this
+ * server's build) and Delete, which takes the machine off this Project after a confirmation that
+ * says plainly what happens: the connection drops, and the program and its data stay on the
+ * machine, its host in the ssh config. The Machine sheet holds every other verb
+ * (machine-detail-dialog.tsx). While the server brings a machine back, or after it stopped trying,
+ * the row's footer and the sheet show the retry status, with its Retry.
  *
- * One card per machine, this server first, then the machines in use by name. A card says the
- * state once, as a labelled pill beside the name with the reason on hover (machine-card.tsx). While machines
- * in use carry another build, the notice under the title counts them and updates them all at
- * once, after a confirmation.
+ * One row per machine, this server first, then the machines in use by name. A row says the state
+ * once, as a kit `Status` beside the name. While machines in use carry another build, an alert
+ * under the title counts them and updates them all at once, after a confirmation. What lasts until
+ * someone fixes this server — no build to push, a failed checkout build — is a warning banner
+ * across the top of the page.
  *
- * Add machine, at the end of the title row like the other pages' add and import buttons, opens
- * the add dialog (add-machine-dialog.tsx): a host from the ssh config, or a new one by hand. A
- * machine added there has a card at once — enabling, it shows its progress; added only, its
- * dialog offers Enable — and keeps it, a failed first install included, until it is deleted.
+ * Add machine, the page's one primary action at the end of the title row, opens the add dialog (add-machine-dialog.tsx): a host from the ssh config, or a new one
+ * by hand. A machine added there has a row at once — enabling, it shows its progress; added only,
+ * its sheet offers Enable — and keeps it, a failed first install included, until it is deleted.
  *
  * The list is the one live account of the machines (state/machines.tsx): the server says when
  * it changed and the page reads it again, so a job's steps advance as they happen. While a job is
@@ -36,20 +35,57 @@ import type {
   SshHostResponse,
 } from "@prismshadow/penguin-library-machine/contract";
 import {
+  Alert,
+  AlertAction,
+  AlertBanner,
+  AlertDescription,
+  AlertTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
   Checkbox,
-  ConfirmModal,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  MachineList,
-  NoticeStrip,
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupFootnote,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemMedia,
   PageFrame,
   PageHeader,
-  TodoNotice,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
+  MotionItem,
+  MotionList,
+  Skeleton,
+  toast,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import {
+  CircleAlertIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  ServerIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import {
   api,
   useProject,
@@ -59,6 +95,7 @@ import {
   useDocumentTitle,
   toastApiError,
   failureNode,
+  ReadFailed,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -73,10 +110,14 @@ import { probeDelayMs, probeFingerprint } from "./probe-schedule";
 import { SshHostDialog } from "./ssh-host-dialog";
 import { AddMachineDialog, type AddedMachines } from "./add-machine-dialog";
 
-import { MachineCard } from "./machine-card";
+import { MachineRow } from "./machine-card";
 import { MachineDetailDialog, type MachineVerb } from "./machine-detail-dialog";
 
 import { programDirOf } from "./machine-detail-view";
+import {
+  type DialogPresenceProps,
+  DialogPresence,
+} from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** While a job is on its way, the page reads the list this often too: a net under the server's word. */
 const FALLBACK_POLL_MS = 5_000;
@@ -265,7 +306,7 @@ export function MachinesPage() {
     setError(refused);
     const landed = count - answer.refused.length;
     if (landed > 0) {
-      toastSuccess(
+      toast.success(
         verb === "use"
           ? S.machines.addDialog.addedInstalling(landed)
           : S.machines.addDialog.added(landed),
@@ -329,6 +370,14 @@ export function MachinesPage() {
           tone: "danger" as const,
         };
       case "updateAll":
+        // One machine behind: the confirm names it, as the banner does.
+        if (pendingVerb.ids.length === 1)
+          return {
+            title: c.updateTitle(aliasOf(pendingVerb.ids[0] ?? "")),
+            label: S.machines.detail.toolbar.update,
+            body: c.updateBody,
+            tone: "primary" as const,
+          };
         return {
           title: S.machines.updateAll(pendingVerb.ids.length),
           label: S.machines.updateAll(pendingVerb.ids.length),
@@ -388,7 +437,7 @@ export function MachinesPage() {
   const noImage = image?.kind === "noImage";
 
   const card = (machine: MachineInfo) => (
-    <MachineCard
+    <MachineRow
       key={machine.id}
       machine={machine}
       job={jobFor(jobs, machine.id)}
@@ -397,6 +446,9 @@ export function MachinesPage() {
       busy={posting}
       onOpen={() => setOpenId(machine.id)}
       onUse={() => startChat(machine)}
+      onStart={() => act(machine, "start")}
+      onEnable={() => act(machine, "use")}
+      noImage={noImage}
       onSyncConfig={() => void post((project) => api.syncMachineConfig(project, machine.id))}
       onDelete={() => setPendingVerb({ kind: "delete", id: machine.id })}
       onRetry={() => retryReconnect(machine)}
@@ -405,38 +457,19 @@ export function MachinesPage() {
   );
 
   return (
-    <PageFrame>
-      {/* The notices belong to the header: they sit under the title, and the list keeps one gap
-          below whichever block ends the header. */}
-      <PageHeader
-        title={S.machines.pageTitle}
-        actions={
-          // At the end of the title row, as the Agents and Plugins pages put theirs: the form
-          // rung, the primary look, its glyph before its word.
-          <Button
-            size="sm"
-            variant="primary"
-            data-action="add-machine"
-            disabled={state === null || noImage}
-            onClick={() => setAdding(true)}
-          >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
-            {S.machines.add}
-          </Button>
-        }
-      >
-        {shownError !== null && (
-          <NoticeStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
-            {shownError}
-          </NoticeStrip>
-        )}
-        {noImage && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
-            {S.machines.noImage}
-          </NoticeStrip>
-        )}
-        {image?.kind === "buildFailed" && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
+    <div className="flex h-full min-h-0 flex-col">
+      {/* What lasts until someone fixes this server — no build to push, or a checkout whose build
+          failed — is a banner across the page, without a close (Degraded service pattern, rule 2). */}
+      {noImage && shownError === null && (
+        <AlertBanner variant="warning" data-image-notice="noImage">
+          <TriangleAlertIcon />
+          <AlertDescription>{S.machines.noImage}</AlertDescription>
+        </AlertBanner>
+      )}
+      {image?.kind === "buildFailed" && shownError === null && (
+        <AlertBanner variant="warning" data-image-notice="buildFailed">
+          <TriangleAlertIcon />
+          <AlertDescription>
             <p>
               {toldNode(S.machines.checkoutImageFailed, {
                 what: "the image build for a checkout failed",
@@ -444,110 +477,306 @@ export function MachinesPage() {
               })}
             </p>
             {/* The build's own last lines: where pnpm, vite or the packer said what went wrong. */}
-            <pre className={`mt-1 break-words whitespace-pre-wrap ${MONO}`}>{image.detail}</pre>
-          </NoticeStrip>
-        )}
-        {/* Machines on another build than this server's, in the one notice shape every page's
-            "update all" takes: the count, the update behind a confirmation, and a way to put it
-            down while the same machines stay behind. */}
-        {notice !== null && (
-          <TodoNotice
-            text={S.machines.updateNotice(notice.ids.length)}
-            actionLabel={S.todo.updateNow}
-            busy={posting || pending}
-            onAction={() => setPendingVerb({ kind: "updateAll", ids: notice.ids })}
-            dismissLabel={S.todo.dismiss}
-            onDismiss={() => setDismissed((prev) => new Set([...prev, ...notice.keys]))}
+            <pre className={`mt-1 max-h-40 overflow-auto break-words whitespace-pre-wrap ${MONO}`}>
+              {image.detail}
+            </pre>
+          </AlertDescription>
+        </AlertBanner>
+      )}
+      {/* The frame every top-level page shares: one width, one padding ladder, the scrollbar's
+          room reserved, so the title stands where the Agents and Plugins pages put theirs. */}
+      <PageFrame>
+        {/* The notices belong to the header: they sit under the title, and the list keeps one gap
+            below whichever block ends the header. */}
+        <div className="flex flex-col gap-4">
+          <PageHeader>
+            <PageHeaderContent>
+              <PageHeaderTitle>{S.machines.pageTitle}</PageHeaderTitle>
+            </PageHeaderContent>
+            <PageHeaderActions>
+              {/* At the end of the title row, as the Agents and Plugins pages put theirs. */}
+              <Button
+                size="sm"
+                data-action="add-machine"
+                disabled={state === null || noImage}
+                onClick={() => setAdding(true)}
+              >
+                <PlusIcon />
+                {S.machines.add}
+              </Button>
+            </PageHeaderActions>
+          </PageHeader>
+          <div className="flex flex-col gap-3 empty:hidden">
+            {error !== null && (
+              <Alert variant="destructive">
+                <CircleAlertIcon />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            {account.error !== null && (
+              <ReadFailed
+                title={state === null ? S.readFailed.machines : S.readFailed.stale}
+                cause={account.cause}
+                context={{ what: "the machines could not be read", mask: { hosts: true } }}
+                onRetry={refresh}
+              />
+            )}
+            {/* Machines on another build than this server's, in the one notice shape every page's
+              "update all" takes: the count, the update behind a confirmation, and a way to put it
+              down while the same machines stay behind. */}
+            {notice !== null && (
+              <Alert variant="info" data-todo-notice="">
+                <RefreshCwIcon aria-hidden />
+                <AlertTitle className="font-normal">
+                  {S.machines.updateNotice(
+                    notice.ids.map(
+                      (id) => state?.machines.find((machine) => machine.id === id)?.alias ?? id,
+                    ),
+                  )}
+                </AlertTitle>
+                <AlertAction className="flex items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-action="update-all"
+                    disabled={posting || pending}
+                    onClick={() => setPendingVerb({ kind: "updateAll", ids: notice.ids })}
+                  >
+                    {S.machines.updateNow}
+                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={S.todo.dismiss}
+                          onClick={() => setDismissed((prev) => new Set([...prev, ...notice.keys]))}
+                        />
+                      }
+                    >
+                      <XIcon />
+                    </TooltipTrigger>
+                    <TooltipContent>{S.todo.dismiss}</TooltipContent>
+                  </Tooltip>
+                </AlertAction>
+              </Alert>
+            )}
+          </div>
+        </div>
+        <div>
+          {state === null ? (
+            // A failed read says so above, with nothing below pretending to load. Whoever is no
+            // admin has no list to wait for: nothing was asked.
+            shownError === null &&
+            (account.settled ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <ServerIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>{S.machines.adminOnly}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <MachineListLoading />
+            ))
+          ) : (
+            <InsetGroup>
+              {/* A machine added or deleted enters and leaves as a list row, and the rows around
+                  it close up (the kit's MotionList). */}
+              <InsetGroupContent className="relative">
+                {local !== null && card(local)}
+                <MotionList>
+                  {inUse.map((machine) => (
+                    <MotionItem key={machine.id}>{card(machine)}</MotionItem>
+                  ))}
+                </MotionList>
+              </InsetGroupContent>
+              {inUse.length === 0 && (
+                <InsetGroupFootnote>{S.machines.noneInUse}</InsetGroupFootnote>
+              )}
+            </InsetGroup>
+          )}
+        </div>
+      </PageFrame>
+      <DialogPresence
+        when={projectId !== null && state !== null && adding ? { projectId, state } : null}
+      >
+        {({ projectId, state }, presence) => (
+          <AddMachineDialog
+            {...presence}
+            projectId={projectId}
+            state={state}
+            onClose={() => setAdding(false)}
+            onAdded={added}
           />
         )}
-      </PageHeader>
-      {projectId !== null && state !== null && adding && (
-        <AddMachineDialog
-          projectId={projectId}
-          state={state}
-          onClose={() => setAdding(false)}
-          onAdded={added}
-        />
-      )}
-      {projectId !== null && hostForm !== null && (
-        <SshHostDialog
-          key={hostForm.alias}
-          host={hostForm}
-          projectId={projectId}
-          onClose={() => setHostForm(null)}
-          onSaved={(next) => {
-            accept(next);
-            setError(null);
-            setHostEpoch((epoch) => epoch + 1);
-          }}
-        />
-      )}
-      {projectId !== null && openMachine !== null && (
-        <MachineDetailDialog
-          projectId={projectId}
-          hostEpoch={hostEpoch}
-          machine={openMachine}
-          job={jobFor(jobs, openMachine.id)}
-          imageVersion={imageVersion}
-          locale={locale}
-          error={shownError}
-          busy={posting}
-          noImage={noImage}
-          onAct={(verb) => act(openMachine, verb)}
-          onClose={() => setOpenId(null)}
-        />
-      )}
+      </DialogPresence>
+      <DialogPresence
+        when={projectId !== null && hostForm !== null ? { projectId, hostForm } : null}
+      >
+        {({ projectId, hostForm }, presence) => (
+          <SshHostDialog
+            {...presence}
+            key={hostForm.alias}
+            host={hostForm}
+            projectId={projectId}
+            onClose={() => setHostForm(null)}
+            onSaved={(next) => {
+              accept(next);
+              setError(null);
+              setHostEpoch((epoch) => epoch + 1);
+            }}
+          />
+        )}
+      </DialogPresence>
+      {/* No modal over a modal: while the ssh host's form is open the sheet steps aside, and it
+            comes back when the form closes. */}
+      <DialogPresence
+        when={
+          projectId !== null && openMachine !== null && hostForm === null
+            ? { projectId, openMachine }
+            : null
+        }
+      >
+        {({ projectId, openMachine }, presence) => (
+          <MachineDetailDialog
+            {...presence}
+            projectId={projectId}
+            hostEpoch={hostEpoch}
+            machine={openMachine}
+            job={jobFor(jobs, openMachine.id)}
+            imageVersion={imageVersion}
+            locale={locale}
+            error={shownError}
+            busy={posting}
+            noImage={noImage}
+            onAct={(verb) => act(openMachine, verb)}
+            onClose={() => setOpenId(null)}
+          />
+        )}
+      </DialogPresence>
       {/* Every verb that asks first — the notice's update of all of them included — opens this
-          one confirmation by setting `pendingVerb`, and only its confirm runs the verb. */}
-      {pendingVerb !== null && verbPrompt !== null && (
-        <ConfirmModal
-          open
-          title={verbPrompt.title}
-          tone={verbPrompt.tone}
-          onClose={() => setPendingVerb(null)}
-          onConfirm={runPendingVerb}
-          confirmLabel={verbPrompt.label}
-          cancelLabel={S.common.cancel}
-        >
-          <p className="text-sm font-medium">{verbPrompt.title}</p>
-          <p className="mt-1 text-sm text-fg-muted">{verbPrompt.body}</p>
-          {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
-          {pendingVerb.kind === "uninstall" && (
-            <Checkbox
-              className="mt-3"
-              data-field="removeData"
-              checked={removeData}
-              onChange={setRemoveData}
-              label={S.machines.confirm.removeData}
-              hint={
-                <>
-                  <span className={`block break-all ${MONO}`}>
-                    {machineOf(pendingVerb.id)?.root ?? ""}
-                  </span>
-                  <span className="block">{S.machines.confirm.removeDataWarning}</span>
-                </>
-              }
-            />
-          )}
-        </ConfirmModal>
-      )}
+            one confirmation by setting `pendingVerb`, and only its confirm runs the verb. */}
+      <DialogPresence
+        when={pendingVerb !== null && verbPrompt !== null ? { pendingVerb, verbPrompt } : null}
+      >
+        {({ pendingVerb, verbPrompt }, presence) => (
+          <VerbConfirm
+            {...presence}
+            title={verbPrompt.title}
+            body={verbPrompt.body}
+            label={verbPrompt.label}
+            tone={verbPrompt.tone}
+            onClose={() => setPendingVerb(null)}
+            onConfirm={runPendingVerb}
+          >
+            {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
+            {pendingVerb.kind === "uninstall" && (
+              <Field orientation="horizontal" data-field="removeData">
+                <Checkbox
+                  id="machine-remove-data"
+                  checked={removeData}
+                  onCheckedChange={(on) => setRemoveData(on)}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="machine-remove-data">
+                    {S.machines.confirm.removeData}
+                  </FieldLabel>
+                  <FieldDescription>
+                    <span className={`block break-all ${MONO}`}>
+                      {machineOf(pendingVerb.id)?.root ?? ""}
+                    </span>
+                    <span className="block">{S.machines.confirm.removeDataWarning}</span>
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
+            )}
+          </VerbConfirm>
+        )}
+      </DialogPresence>
+    </div>
+  );
+}
 
-      {state === null ? (
-        // A refusal (the page is an admin's) or a failed read says so above, with nothing below
-        // pretending to load.
-        error === null && <MachineList loading />
-      ) : (
-        <MachineList
-          empty={
-            inUse.length === 0 ? (
-              <EmptyState title={S.machines.noneInUse} description={S.machines.sshHint} />
-            ) : null
-          }
-        >
-          {local !== null && card(local)}
-          {inUse.map(card)}
-        </MachineList>
-      )}
-    </PageFrame>
+/** How many placeholder rows stand in while the list loads. */
+const PLACEHOLDERS = 3;
+
+/**
+ * While the list has not been read: rows of the machine row's own parts in `Skeleton`s — the
+ * icon, the title and facts, the actions — so nothing moves when the machines arrive.
+ */
+function MachineListLoading() {
+  return (
+    <InsetGroupContent aria-busy="true">
+      {Array.from({ length: PLACEHOLDERS }, (_, i) => (
+        <Item key={i}>
+          <ItemMedia variant="icon">
+            <Skeleton className="size-full" />
+          </ItemMedia>
+          <ItemContent>
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3 w-56" />
+          </ItemContent>
+          <ItemActions>
+            <Skeleton className="h-7 w-24" />
+          </ItemActions>
+        </Item>
+      ))}
+    </InsetGroupContent>
+  );
+}
+
+/**
+ * The one confirmation every verb that stops, removes or replaces something asks through (kit
+ * `AlertDialog`): its title, what happens in words, and the verb in the destructive look — or the
+ * default look for an update. Only `onConfirm` runs the verb.
+ */
+function VerbConfirm({
+  open = true,
+  onOpenChangeComplete,
+  title,
+  body,
+  label,
+  tone,
+  onClose,
+  onConfirm,
+  children,
+}: {
+  title: string;
+  body: string;
+  label: string;
+  tone: "danger" | "primary";
+  onClose: () => void;
+  onConfirm: () => void;
+  children?: ReactNode;
+} & DialogPresenceProps) {
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChangeComplete={onOpenChangeComplete}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {children}
+        <AlertDialogFooter>
+          <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={tone === "danger" ? "destructive" : "default"}
+            data-action="confirm"
+            onClick={onConfirm}
+          >
+            {label}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

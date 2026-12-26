@@ -79,11 +79,13 @@ describe("the current mode", () => {
 
 describe("nav badges", () => {
   const Mark = () => null;
+  const update = { text: "update", count: 1, updates: true };
+  const other = { text: "other", count: 2, updates: true };
   const badges = badgesOf([
-    contributed("note", { anchor: "account", order: 10 }, { useNote: () => "update" }),
+    contributed("note", { anchor: "account", order: 10 }, { useNote: () => update }),
     contributed("mark", { anchor: "account", order: 20 }, { Mark }),
     contributed("quiet", { anchor: "agents", order: 5 }, { useNote: () => null }),
-    contributed("later", { anchor: "account", order: 30 }, { useNote: () => "other" }),
+    contributed("later", { anchor: "account", order: 30 }, { useNote: () => other }),
   ]);
 
   it("an anchor's marks are the contributions to it that carry one", () => {
@@ -93,6 +95,6 @@ describe("nav badges", () => {
 
   it("the notes keep each anchor's first note and skip a null one", () => {
     const notes = composeNotes(badges)();
-    expect([...notes]).toEqual([["account", "update"]]);
+    expect([...notes]).toEqual([["account", update]]);
   });
 });

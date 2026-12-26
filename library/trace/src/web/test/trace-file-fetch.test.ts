@@ -88,6 +88,7 @@ describe("a machine's Trace file coming over", () => {
           agentId: "a",
           sessionId: "s",
           index: 1,
+          running: false,
           reloadSignal: 0,
           highlight: null,
           onHighlight: () => {},

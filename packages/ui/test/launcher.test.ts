@@ -5,7 +5,11 @@
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import { LauncherBall, LauncherFan } from "../src/components/shell/launcher/launcher";
+import {
+  LauncherBall,
+  LauncherDismiss,
+  LauncherFan,
+} from "../src/components/shell/launcher/launcher";
 import { classTokens, markupStructure, renderStatic } from "../src/testing";
 
 const ball = (props: { lit?: boolean; badge?: boolean } = {}) =>
@@ -56,6 +60,14 @@ describe("LauncherBall", () => {
     );
     expect(html).toContain('aria-label="Exit full screen"');
     expect(html).not.toMatch(/<span aria-hidden="true" class="ui-glass/);
+  });
+});
+
+describe("LauncherDismiss", () => {
+  it("fades in and out: the ball shows and hides it by its opacity", () => {
+    const html = renderStatic(createElement(LauncherDismiss, { label: "Hide", corner: "right" }));
+    const transition = classTokens(html).find((token) => token.startsWith("transition"));
+    expect(transition).toMatch(/\bopacity\b/);
   });
 });
 

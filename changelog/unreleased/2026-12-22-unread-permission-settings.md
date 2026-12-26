@@ -7,7 +7,7 @@
 
 [中文版](2026-12-22-unread-permission-settings.zh.md)
 
-A misspelled `approval_mode` in a Project's config file read as "no default", so conversations started from the new-chat page ran on `allow-all`. It now reads as `always-ask`. The Defaults tab of Project settings quotes the line as written, and the server log names the file and the value once. The command policy follows the same rule: a switch that is neither `true` nor `false` turns the policy on instead of off.
+A misspelled `approval_mode` in a Project's config file read as "no default", so new Sessions started on `allow-all`. It now reads as `always-ask`. The Defaults tab of Project settings quotes the line as written, and the server log names the file and the value once. The command policy follows the same rule: a switch that is neither `true` nor `false` turns the policy on instead of off.
 
 ## Details
 

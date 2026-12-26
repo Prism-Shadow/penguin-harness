@@ -1,72 +1,109 @@
 /**
- * The built-in browser's toolbar: back, forward, reload (stop while the page loads), Home
- * while a homepage is set, the address bar, the load warning while the server gives one, the page
- * size control, and the overflow menu: import from a system browser, clear browsing data, set the
+ * The built-in browser's toolbar: back, forward, reload (stop while the page loads), Home while a
+ * homepage is set, the address bar, the load warning while the server gives one, the page size
+ * control, and the overflow menu: import from a system browser, clear browsing data, set the
  * homepage, open the page in the system browser, developer tools. Which browser the agents drive
- * is chosen in Settings › Browser, not here. An agent at work, "Take control" and "Hand back to
- * Agent" are on the operation bar floating over the page (driving-bar.tsx), not on it; once the
- * user closes that bar, its mark stands here before the load warning and brings it back.
+ * is chosen in Settings › Browser. An agent at work, "Take control" and "Hand back to Agent" are
+ * on the operation bar floating over the page (driving-bar.tsx), not on it; once the user closes
+ * that bar, its mark stands here before the load warning and brings it back.
  *
- * Icon buttons are flat: no fill at rest or on hover, the glyph darkens instead, and each is
- * named by a tooltip below it. The load warning is an icon with its tooltip, never a text badge.
+ * Kit parts: ghost icon `Button`s, each named by its `Tooltip`; the address bar's `Combobox`; a
+ * `DropdownMenu` for the overflow. The load warning is an icon with its tooltip, never a text
+ * badge.
  */
-import { useState, type ReactNode, type Ref } from "react";
-
+import type { ReactNode, Ref } from "react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  BotIcon,
+  EllipsisIcon,
+  HouseIcon,
+  RotateCwIcon,
+  XIcon,
+} from "lucide-react";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
 import {
-  WallpaperSurface,
   Button,
-  CloseIcon,
-  Dropdown,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuSeparator,
+  DockSubBar,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  StatusIcon,
   Tooltip,
-} from "@prismshadow/penguin-ui";
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
 import { S } from "./strings";
-import { toneInk } from "@prismshadow/penguin-web-plugin";
 import { AddressBar } from "./address-bar";
 import type { BrowserActivity } from "./browser-state";
 
-/** A flat icon button of the browser's toolbars, named by its tooltip. */
+/** A ghost icon button of the browser's toolbars, named by its tooltip. */
 export function ToolButton({
   label,
   disabled = false,
-  tooltipSuppressed = false,
-  on = false,
   ink,
   onClick,
   children,
-  ...aria
+  ...rest
 }: {
   label: string;
   disabled?: boolean;
-  tooltipSuppressed?: boolean;
-  /** A setting the button stands for is in force: its glyph takes the accent. */
-  on?: boolean;
   /** A status the button stands for: its glyph takes that tone's ink (`toneInk`) at rest. */
   ink?: string;
-  onClick: () => void;
+  onClick?: () => void;
   children: ReactNode;
-  "aria-haspopup"?: "menu";
-  "aria-expanded"?: boolean;
   "data-testid"?: string;
 }) {
   return (
-    <Tooltip label={label} placement="bottom" suppressed={tooltipSuppressed}>
-      <button
-        type="button"
-        aria-label={label}
-        disabled={disabled}
-        onClick={onClick}
-        {...aria}
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-150 disabled:text-fg-subtle disabled:opacity-60 ${on ? "text-accent" : (ink ?? "text-fg-muted hover:text-fg")}`}
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            disabled={disabled}
+            onClick={onClick}
+            className={ink}
+            {...rest}
+          />
+        }
       >
         {children}
-      </button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** A toolbar mark that is not a control: an icon named by its tooltip. */
+export function ToolMark({
+  label,
+  testId,
+  children,
+}: {
+  label: string;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            role="img"
+            aria-label={label}
+            data-testid={testId}
+            className="flex size-8 shrink-0 items-center justify-center"
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -102,8 +139,7 @@ export interface BrowserToolbarProps {
 }
 
 /**
- * The mark of an agent at work in the user's Chrome (chrome-surface.tsx): an icon in the busy
- * tone, named by its tooltip. Shown while a command runs, and between commands while the agent's
+ * The mark of an agent at work in the user's Chrome (chrome-surface.tsx): a quiet icon, named by its tooltip. Shown while a command runs, and between commands while the agent's
  * turn holds the tab. The built-in browser says the same on its operation bar (driving-bar.tsx).
  */
 export function AgentBusyMark({
@@ -122,46 +158,60 @@ export function AgentBusyMark({
       ? S.builtinBrowser.agentBusyTab
       : S.builtinBrowser.agentBusy(actions[activity.action] ?? activity.action);
   return (
-    <Tooltip label={busyLabel} placement="bottom">
-      <span
-        role="img"
-        aria-label={busyLabel}
-        data-testid="builtin-browser-agent-busy"
-        className={`flex h-7 w-7 shrink-0 items-center justify-center ${toneInk.busy}`}
+    <ToolMark label={busyLabel} testId="builtin-browser-agent-busy">
+      <BotIcon aria-hidden className="size-4 text-muted-foreground" />
+    </ToolMark>
+  );
+}
+
+/** The toolbar's frame: the kit's sub-bar under the tab strip, ruled off from the page. */
+export function ToolbarRow({ children }: { children: ReactNode }) {
+  return (
+    <DockSubBar size="sm" solid>
+      {children}
+    </DockSubBar>
+  );
+}
+
+/** The overflow menu's trigger, named by its tooltip like the other tools. */
+export function MoreMenuTrigger() {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon-sm" aria-label={S.builtinBrowser.more} />}
+          />
+        }
       >
-        <GlyphIcon d={ICONS.robot} size={ICON_SIZE.iconButton} />
-      </span>
+        <EllipsisIcon />
+      </TooltipTrigger>
+      <TooltipContent>{S.builtinBrowser.more}</TooltipContent>
     </Tooltip>
   );
 }
 
 export function BrowserToolbar(props: BrowserToolbarProps) {
   const { tab } = props;
-  const [menuOpen, setMenuOpen] = useState(false);
-  const item = (run: () => void) => () => {
-    setMenuOpen(false);
-    run();
-  };
-
   return (
-    <WallpaperSurface className="@container flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
+    <ToolbarRow>
       <ToolButton
         label={S.builtinBrowser.back}
         disabled={tab?.canGoBack !== true}
         onClick={props.onBack}
       >
-        <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.iconButton} />
+        <ArrowLeftIcon />
       </ToolButton>
       <ToolButton
         label={S.builtinBrowser.forward}
         disabled={tab?.canGoForward !== true}
         onClick={props.onForward}
       >
-        <GlyphIcon d={ICONS.arrowRightCentered} size={ICON_SIZE.iconButton} />
+        <ArrowRightIcon />
       </ToolButton>
       {tab?.loading === true ? (
         <ToolButton label={S.builtinBrowser.stop} onClick={props.onStop}>
-          <CloseIcon size={12} />
+          <XIcon />
         </ToolButton>
       ) : (
         <ToolButton
@@ -169,12 +219,12 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
           disabled={tab === null}
           onClick={props.onReload}
         >
-          <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.rowLead} />
+          <RotateCwIcon />
         </ToolButton>
       )}
       {props.onHome !== null && (
         <ToolButton label={S.builtinBrowser.home} onClick={props.onHome}>
-          <GlyphIcon d={ICONS.house} size={ICON_SIZE.rowLead} />
+          <HouseIcon />
         </ToolButton>
       )}
       {/* Keyed by tab: switching tabs drops a half-typed address instead of carrying it over. */}
@@ -187,68 +237,40 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
       />
       {props.barMark}
       {props.loadWarning !== null && (
-        <Tooltip label={props.loadWarning} placement="bottom">
-          <span
-            role="img"
-            aria-label={props.loadWarning}
-            data-testid="builtin-browser-load-warning"
-            className={`flex h-7 w-7 shrink-0 items-center justify-center ${toneInk.attention}`}
-          >
-            <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.iconButton} />
-          </span>
-        </Tooltip>
+        <ToolMark label={props.loadWarning} testId="builtin-browser-load-warning">
+          <StatusIcon status="warning" className="size-4" />
+        </ToolMark>
       )}
       {props.pageSize}
-      <Dropdown
-        open={menuOpen}
-        setOpen={setMenuOpen}
-        portal={{ direction: "down", align: "right" }}
-        menuClass="w-56"
-        button={
-          <ToolButton
-            label={S.builtinBrowser.more}
-            tooltipSuppressed={menuOpen}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(!menuOpen)}
-          >
-            <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.rowLead} filled />
-          </ToolButton>
-        }
-      >
-        <Menu density="sm">
-          <MenuItem
-            glyph={ICONS.download}
-            label={S.builtinBrowser.importAction}
-            onSelect={item(props.onImport)}
-          />
-          <MenuItem
-            glyph={ICONS.trash}
-            label={S.builtinBrowser.clearDataAction}
-            onSelect={item(props.onClearData)}
-          />
-          <MenuItem
-            glyph={ICONS.house}
-            label={S.builtinBrowser.setHomepageAction}
-            onSelect={item(props.onSetHomepage)}
-          />
-          {(props.onOpenExternal !== null || props.hostsPage) && <MenuSeparator />}
+      <DropdownMenu>
+        <MoreMenuTrigger />
+        <DropdownMenuContent align="end" className="w-56">
           {props.onOpenExternal !== null && (
-            <MenuItem
-              glyph={ICONS.externalLink}
-              label={S.builtinBrowser.openExternal}
-              onSelect={item(props.onOpenExternal)}
-            />
+            <DropdownMenuItem hotkey="w" onClick={props.onOpenExternal}>
+              {S.builtinBrowser.openExternal}
+            </DropdownMenuItem>
           )}
           {props.hostsPage && (
-            <MenuItem
-              glyph={ICONS.angleBrackets}
-              label={S.builtinBrowser.devTools}
-              onSelect={item(props.onDevTools)}
-            />
+            <DropdownMenuItem hotkey="d" onClick={props.onDevTools}>
+              {S.builtinBrowser.devTools}
+            </DropdownMenuItem>
           )}
-        </Menu>
-      </Dropdown>
-    </WallpaperSurface>
+          {(props.onOpenExternal !== null || props.hostsPage) && <DropdownMenuSeparator />}
+          <DropdownMenuGroup>
+            <DropdownMenuItem hotkey="i" onClick={props.onImport}>
+              {S.builtinBrowser.importAction}
+            </DropdownMenuItem>
+            <DropdownMenuItem hotkey="h" onClick={props.onSetHomepage}>
+              {S.builtinBrowser.setHomepageAction}
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          {/* It asks first, and what to clear. */}
+          <DropdownMenuItem hotkey="backspace" onClick={props.onClearData}>
+            {S.builtinBrowser.clearDataAction}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ToolbarRow>
   );
 }

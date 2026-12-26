@@ -6,10 +6,12 @@
  * labels); the reply timestamp and a copy button sit at the end (copies this turn's assistant
  * text, falling back to the stats themselves when there's no text), with the fork action to the
  * right of copy — forking asks for confirmation first (it duplicates the conversation into a new
- * Session up to this reply), while copy stays a plain immediate click. Below sm the row is slimmed
- * to fit the width: the TPS chip is dropped and elapsed loses excess decimals (the compact
- * duration variant; cost already carries at most three decimals at every width); desktop shows
- * all five, formatted as always.
+ * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
+ * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
+ * the cost, then the token counts, last the time it took); whatever left is one press away
+ * behind the "…" at the line's end, which lists all five by name. The timestamp gives way after
+ * them. Below sm elapsed also loses excess decimals (the compact duration variant; cost already
+ * carries at most three decimals at every width).
  * At ≥sm the whole line is invisible but takes up space by default, surfacing only on hovering
  * the reply or the line itself — matching the same convention, font size, and color as the user
  * message footer: the AI's footer sits bottom-left, the user's sits bottom-right, symmetric on
@@ -27,20 +29,42 @@
  * footer**: it provides the reply timestamp and copy button at the end, so the assistant message
  * itself doesn't render a separate one (otherwise two copy buttons would pop up in the same spot).
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { TracePosition } from "@prismshadow/penguin-server/api";
 import {
-  ConfirmModal,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  IconText,
+  MessageFooter,
   CopyButton,
-  GlyphIcon,
-  ICONS,
-  InlineIconButton,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Spinner,
-  StatChip,
-} from "@prismshadow/penguin-ui";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import {
+  ArrowDownToLineIcon,
+  ArrowUpFromLineIcon,
+  CircleDollarSignIcon,
+  ClockIcon,
+  EllipsisIcon,
+  GaugeIcon,
+  GitBranchIcon,
+} from "lucide-react";
 import {
   S,
-  STAT_ICONS,
+  Truncated,
   formatMessageTime,
   formatMoney,
   formatTaskStats,
@@ -53,6 +77,52 @@ import {
 import type { TaskStats } from "@prismshadow/penguin-web/internal";
 
 import { ReadReply } from "./voice/voice-scope";
+
+/**
+ * One reading of the line: its mark and its value, named by its tooltip and to a screen reader;
+ * `compactValue` below `sm`. `from` is the footer width from which the reading has room.
+ */
+// A reading that loses its room closes its width (and the row's gap after it) as it fades out,
+// so the readings after it glide over instead of jumping when it leaves; it fades back in where
+// it lands as the footer widens, not when its conversation is opened (DESIGN.md §Motion,
+// `motion-fit` with the width on a spatial spring). While the sidebar folds, the fold closes the
+// width with its own edge: two motions at once would take what follows past its place and back.
+// A reading that comes then waits until what follows has glided off its place.
+const FIT =
+  "min-w-0 overflow-clip [interpolate-size:allow-keywords] starting:opacity-0 in-data-arriving:transition-none [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete] in-data-page-folding:[transition-property:opacity,display] in-data-page-folding:[transition-behavior:allow-discrete]";
+const FROM = {
+  "2xs": `inline-flex ${FIT} @2xs/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-2xs/reply-footer:hidden @max-2xs/reply-footer:w-0 @max-2xs/reply-footer:-me-2 @max-2xs/reply-footer:opacity-0 sm:@max-2xs/reply-footer:-me-3`,
+  sm: `inline-flex ${FIT} @sm/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
+  lg: `inline-flex ${FIT} @lg/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-lg/reply-footer:hidden @max-lg/reply-footer:w-0 @max-lg/reply-footer:-me-2 @max-lg/reply-footer:opacity-0 sm:@max-lg/reply-footer:-me-3`,
+  xl: `inline-flex ${FIT} @xl/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
+} as const;
+
+function Stat({
+  icon,
+  value,
+  compactValue,
+  label,
+  from,
+}: {
+  icon: ReactNode;
+  value: string;
+  compactValue?: string;
+  label: string;
+  from: keyof typeof FROM;
+}) {
+  return (
+    <IconText icon={icon} label={label} className={FROM[from]}>
+      {compactValue !== undefined ? (
+        <>
+          <span className="sm:hidden">{compactValue}</span>
+          <span className="hidden sm:inline">{value}</span>
+        </>
+      ) : (
+        value
+      )}
+    </IconText>
+  );
+}
 
 export interface ForkTarget {
   assistantText: string;
@@ -88,6 +158,9 @@ export function TaskStatsLine({
   // conversation is a heavier action than the neighboring copy button suggests, so a stray
   // click must not silently create a Session. Plain copy stays unconfirmed.
   const [confirmingFork, setConfirmingFork] = useState(false);
+  const [forkDialogMounted, setForkDialogMounted] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreContentMounted, setMoreContentMounted] = useState(false);
 
   // This turn's usage (not a context snapshot): input = this Task's cached + uncached input.
   const b = stats?.tokensByBucket;
@@ -107,102 +180,182 @@ export function TaskStatsLine({
           parenClose: S.chat.statParenClose,
         });
 
-  // ≥sm: invisible but **space-reserved** by default (sm:opacity-0, not hidden) — the user
-  // footer's hover-reveal convention; because the space is always reserved, appearing never
-  // pushes content below it down. Below sm the line is ALWAYS visible: hover doesn't exist on
-  // touch screens (and Tailwind v4 scopes hover: variants to `@media (hover: hover)`), so the
-  // hover gating made the stats unreachable on phones.
-  // One line always (no flex-wrap): with the fixed h-5, wrapped chips used to paint over the
-  // content below on phones. Below sm the row is slimmed to FIT rather than scroll: the TPS
-  // chip (the least decision-relevant number here) is dropped, the cost/elapsed values lose
-  // excess decimals, and the chip gap tightens one step — the en timestamp + priced row was
-  // otherwise ~7px over a 390 viewport. The sideways scroll (hidden scrollbar) stays only as
-  // the fallback for extreme values; at ≥sm everything fits and the scroll container is inert.
-  // The copy button sits outside the scrollable span, so it stays pinned at the row's end
-  // instead of scrolling out of reach.
+  // Every reading by name, for the "…" popover: what a narrow footer dropped is still one press away.
+  const readings: [label: string, value: string][] =
+    stats && b
+      ? [
+          [S.chat.statInput, humanizeTokens(input)],
+          [S.chat.statOutput, humanizeTokens(b.output)],
+          [S.chat.statTps, formatTps(stats.outputTps)],
+          ...(cost != null
+            ? [[S.common.costIn(currency), formatMoney(cost, currency)] as [string, string]]
+            : []),
+          [S.chat.statElapsed, humanizeDuration(stats.elapsedDeltaMs)],
+        ]
+      : [];
+
+  // The reply's footer, as the kit's MessageFooter lays one out: its icon-only actions (copy,
+  // read aloud, fork) starting at the reply's own text edge, then its metadata in the muted ink —
+  // when it was said, and what the turn took. One line at every width (see the file's note).
   return (
-    <div className="-mt-2 flex h-5 items-center justify-start gap-x-2 overflow-hidden whitespace-nowrap text-xs text-fg-subtle transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 sm:gap-x-3 sm:opacity-0">
-      <span className="no-scrollbar flex min-w-0 items-center gap-x-2 overflow-x-auto sm:gap-x-3">
-        {/* Timestamp leads: it's this reply's identity (when it was said), the stat numbers are an
-            annotation. When this turn has no token_usage (reply was aborted), only the timestamp
-            and copy remain — nothing is fabricated for what wasn't measured. */}
-        {atMs !== undefined && <span>{formatMessageTime(atMs, locale)}</span>}
+    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground [:is([role=alert],[data-retry-phase])+*_&]:mt-2">
+      {/* Pulled back by the buttons' own inset, so the first glyph stands on the text edge. */}
+      <span className="-ms-1.5 flex shrink-0 items-center gap-1">
+        {readAloudText && <ReadReply text={readAloudText} />}
+        <CopyButton
+          value={copyText}
+          aria-label={S.chat.copyReply}
+          size="icon-xs"
+          className="shrink-0"
+        />
+      </span>
+      {/* Fork follows copy; the press only opens the confirmation, the fork runs on Confirm. */}
+      {onFork && assistantText?.trim() && (
+        <>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  disabled={forking}
+                  aria-label={S.chat.forkSession}
+                  onClick={() => {
+                    setForkDialogMounted(true);
+                    setConfirmingFork(true);
+                  }}
+                  className="shrink-0"
+                />
+              }
+            >
+              {forking ? <Spinner /> : <GitBranchIcon />}
+            </TooltipTrigger>
+            <TooltipContent>{S.chat.forkSession}</TooltipContent>
+          </Tooltip>
+          {forkDialogMounted && (
+            <AlertDialog
+              open={confirmingFork}
+              onOpenChange={setConfirmingFork}
+              onOpenChangeComplete={(open) => {
+                if (!open) setForkDialogMounted(false);
+              }}
+            >
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{S.chat.forkSession}</AlertDialogTitle>
+                  <AlertDialogDescription>{S.chat.forkSessionConfirmBody}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+                  <AlertDialogAction
+                    disabled={forking}
+                    onClick={() => {
+                      setConfirmingFork(false);
+                      setForking(true);
+                      void onFork({
+                        assistantText,
+                        ...(atMs !== undefined ? { atMs } : {}),
+                        ...(forkPosition !== undefined ? { position: forkPosition } : {}),
+                      }).finally(() => setForking(false));
+                    }}
+                  >
+                    {S.chat.forkSessionConfirmAction}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+        </>
+      )}
+      <span className="ms-1 flex min-w-0 items-center gap-x-2 sm:gap-x-3">
+        {atMs !== undefined && <Truncated text={formatMessageTime(atMs, locale)} />}
         {stats && b && (
           <>
-            <StatChip
-              glyph={STAT_ICONS.input}
+            <Stat
+              icon={<ArrowUpFromLineIcon aria-hidden />}
               value={humanizeTokens(input)}
               label={S.chat.statInput}
+              from="sm"
             />
-            <StatChip
-              glyph={STAT_ICONS.output}
+            <Stat
+              icon={<ArrowDownToLineIcon aria-hidden />}
               value={humanizeTokens(b.output)}
               label={S.chat.statOutput}
+              from="sm"
             />
-            <StatChip
-              glyph={STAT_ICONS.tps}
+            <Stat
+              icon={<GaugeIcon aria-hidden />}
               value={formatTps(stats.outputTps)}
               label={S.chat.statTps}
-              wideOnly
+              from="xl"
             />
             {cost != null && (
-              <StatChip
-                glyph={STAT_ICONS.cost}
+              <Stat
+                icon={<CircleDollarSignIcon aria-hidden />}
                 value={formatMoney(cost, currency)}
-                label={`${S.common.cost}（${currency}）`}
+                label={S.common.costIn(currency)}
+                from="lg"
               />
             )}
-            <StatChip
-              glyph={STAT_ICONS.elapsed}
+            <Stat
+              icon={<ClockIcon aria-hidden />}
               value={humanizeDuration(stats.elapsedDeltaMs)}
               compactValue={humanizeDuration(stats.elapsedDeltaMs, { compact: true })}
               label={S.chat.statElapsed}
+              from="2xs"
             />
           </>
         )}
       </span>
-      {/* Pinned at the row's end, outside the scrollable stats span. */}
-      {readAloudText && <ReadReply text={readAloudText} />}
-      <CopyButton text={copyText} label={S.chat.copyReply} size="sm" className="shrink-0" />
-      {/* Fork sits to the RIGHT of copy (review request): copy is the frequent action and
-          keeps its accustomed spot; the click only opens the confirmation below — the fork
-          request fires on Confirm, never directly. */}
-      {onFork && assistantText?.trim() && (
-        <>
-          <InlineIconButton
-            disabled={forking}
-            label={S.chat.forkSession}
-            onClick={() => setConfirmingFork(true)}
-            className="shrink-0"
-          >
-            {forking ? (
-              <Spinner size="sm" label={S.common.loading} />
-            ) : (
-              <GlyphIcon d={ICONS.gitBranch} />
-            )}
-          </InlineIconButton>
-          <ConfirmModal
-            open={confirmingFork}
-            title={S.chat.forkSession}
-            tone="primary"
-            confirmLabel={S.chat.forkSessionConfirmAction}
-            cancelLabel={S.common.cancel}
-            busy={forking}
-            onClose={() => setConfirmingFork(false)}
-            onConfirm={() => {
-              setConfirmingFork(false);
-              setForking(true);
-              void onFork({
-                assistantText,
-                ...(atMs !== undefined ? { atMs } : {}),
-                ...(forkPosition !== undefined ? { position: forkPosition } : {}),
-              }).finally(() => setForking(false));
+      {readings.length > 0 && (
+        // At the row's end; hidden once every reading already fits in the footer.
+        <span className="flex shrink-0 motion-fit @xl/reply-footer:hidden @xl/reply-footer:opacity-0">
+          <Popover
+            open={moreOpen}
+            onOpenChange={(next) => {
+              if (next) setMoreContentMounted(true);
+              setMoreOpen(next);
+            }}
+            onOpenChangeComplete={(next) => {
+              if (!next) setMoreContentMounted(false);
             }}
           >
-            <p className="text-sm text-fg-muted">{S.chat.forkSessionConfirmBody}</p>
-          </ConfirmModal>
-        </>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={S.chat.statsMore}
+                        className="shrink-0"
+                      />
+                    }
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.chat.statsMore}</TooltipContent>
+            </Tooltip>
+            {moreContentMounted && (
+              <PopoverContent align="start" className="w-auto min-w-44 p-3 text-xs">
+                <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
+                  {readings.map(([label, value]) => (
+                    <div key={label} className="col-span-2 grid grid-cols-subgrid">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="text-end tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </PopoverContent>
+            )}
+          </Popover>
+        </span>
       )}
-    </div>
+    </MessageFooter>
   );
 }

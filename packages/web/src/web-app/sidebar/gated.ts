@@ -3,11 +3,11 @@
  * the contributions with every drawn part following the gate, applied by the sidebar module at
  * boot.
  *
- * - A section's block, overlays and rail form draw nothing while its module is not shown. Its
+ * - A section's block and overlays draw nothing while its module is not shown. Its
  *   `Scope` wraps the whole column, which turning on and off would remount, so a gated module's
  *   scope is never mounted (said once on the console); the column renders without it.
- * - A mode is not offered (`available: false`) while its module is not shown; its rail entry and
- *   its badge draw nothing.
+ * - A mode is not offered (`available: false`) while its module is not shown; its badge
+ *   draws nothing.
  * - A badge's note falls silent and its mark draws nothing while its module is not shown.
  */
 import { createElement, type ComponentType } from "react";
@@ -44,12 +44,11 @@ export function gatedSections(contributions: readonly Contributed[]): Contribute
   return contributions.map((c) => {
     const section = c.code as SidebarSection;
     const overlays = gatedOptional(c.from, section.Overlays).Component;
-    const rail = gatedOptional(c.from, section.Rail).Component;
     const gated: SidebarSection = {
       Full: gatedComponent(c.from, section.Full),
       ...(section.Scope !== undefined ? { Scope: scopeOf(c.from, section.Scope) } : {}),
       ...(overlays !== undefined ? { Overlays: overlays } : {}),
-      ...(rail !== undefined ? { Rail: rail } : {}),
+      ...(section.foldsInPlace === true ? { foldsInPlace: true } : {}),
     };
     return { ...c, code: gated };
   });
@@ -59,14 +58,12 @@ export function gatedModes(contributions: readonly Contributed[]): Contributed[]
   return contributions.map((c) => {
     const mode = c.code as SidebarMode;
     const from = c.from;
-    const railTop = gatedOptional(from, mode.RailTop).Component;
     const gated: SidebarMode = {
       ...mode,
       useMode: () => {
         const state = mode.useMode();
         return useContributionShown(from) ? state : { ...state, available: false };
       },
-      ...(railTop !== undefined ? { RailTop: railTop } : {}),
       ...(mode.badge !== undefined
         ? { badge: { ...mode.badge, Node: gatedComponent(from, mode.badge.Node) } }
         : {}),

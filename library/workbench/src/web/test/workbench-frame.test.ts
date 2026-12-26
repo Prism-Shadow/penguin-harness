@@ -4,14 +4,22 @@
  * (`renderer.iframe.pointerLock`): an ordinary page's sandbox stays as it was.
  * A visible local page can open its Project's Models. Other origins, unrelated frames,
  * background workbenches and workbenches on another machine cannot navigate the host.
+ * A new version of the page waits while the page holds words that aren't saved.
  */
-import { createElement as h } from "react";
+import { createElement as h, Fragment, type ReactElement } from "react";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
-import { AppWindow } from "@prismshadow/penguin-ui";
+import { AppWindow } from "../app-window";
 import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-frame";
-import { LocaleProvider, ThemeProvider } from "@prismshadow/penguin-web/internal";
-import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { LocaleProvider, S, ThemeProvider, UnsavedPrompt } from "@prismshadow/penguin-web/internal";
+import {
+  button,
+  click,
+  mount,
+  run,
+  unmountAll,
+  type Mounted,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(async () => {
   await unmountAll();
@@ -22,52 +30,59 @@ function Location() {
   return h("output", null, useLocation().pathname);
 }
 
-async function frame(
+function view(
+  uiRev: string,
   pointerLock?: true,
   machineId: string | null = null,
   shown = true,
-): Promise<void> {
+): ReactElement {
+  return h(
+    LocaleProvider,
+    null,
+    h(
+      MemoryRouter,
+      null,
+      h(Location),
+      h(
+        ThemeProvider,
+        null,
+        h(AppWindow, {
+          shown,
+          children: h(WorkbenchFrame, {
+            agentId: "default_agent",
+            projectId: "project",
+            tab: {
+              tabId: "support/main",
+              workbenchId: "support",
+              key: "main",
+              title: "Support",
+              src: "/support",
+              pointerLock,
+              machineId,
+              name: "Support",
+              version: null,
+              revision: "current",
+              uiRev,
+              error: null,
+            },
+          }),
+        }),
+      ),
+    ),
+  );
+}
+
+function frame(
+  pointerLock?: true,
+  machineId: string | null = null,
+  shown = true,
+): Promise<Mounted> {
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
     removeEventListener() {},
   }));
-  await mount(
-    h(
-      LocaleProvider,
-      null,
-      h(
-        MemoryRouter,
-        null,
-        h(Location),
-        h(
-          ThemeProvider,
-          null,
-          h(AppWindow, {
-            shown,
-            children: h(WorkbenchFrame, {
-              agentId: "default_agent",
-              projectId: "project",
-              tab: {
-                tabId: "support/main",
-                workbenchId: "support",
-                key: "main",
-                title: "Support",
-                src: "/support",
-                pointerLock,
-                machineId,
-                name: "Support",
-                version: null,
-                revision: "current",
-                uiRev: "ui",
-                error: null,
-              },
-            }),
-          }),
-        ),
-      ),
-    ),
-  );
+  return mount(view("ui", pointerLock, machineId, shown));
 }
 
 it("permits pointer lock only for a workbench tab that requests it", async () => {
@@ -121,3 +136,54 @@ it.each([
     );
   },
 );
+
+function say(unsaved: boolean) {
+  return run(() =>
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: document.querySelector("iframe")!.contentWindow,
+        origin: window.location.origin,
+        data: { type: "penguin:unsaved", unsaved },
+      }),
+    ),
+  );
+}
+const version = () =>
+  new URL(document.querySelector("iframe")!.src, window.location.origin).searchParams.get("rev");
+const offered = () => document.querySelector('[data-slot="alert-banner"]') !== null;
+
+it("shows a new version of the page at once, but not over words that aren't saved", async () => {
+  const page = await frame();
+  await page.rerender(view("two"));
+  expect([version(), offered()]).toEqual(["two", false]);
+
+  await say(true);
+  const before = document.querySelector("iframe");
+  await page.rerender(view("three"));
+  expect([version(), offered()]).toEqual(["two", true]);
+  expect(document.querySelector("iframe")).toBe(before);
+
+  await say(false);
+  expect([version(), offered()]).toEqual(["three", false]);
+});
+
+it("asks before it gives up the words for the new version, and takes the newest", async () => {
+  const both = (uiRev: string) => h(Fragment, null, view(uiRev), h(UnsavedPrompt));
+  const page = await frame();
+  await page.rerender(both("one"));
+  await say(true);
+  await page.rerender(both("two"));
+  await click(button(S.workbenches.reload));
+  await click(button(S.common.keepEditing));
+  expect([version(), offered()]).toEqual(["one", true]);
+
+  await page.rerender(both("three"));
+  await click(button(S.workbenches.reload));
+  await click(button(S.common.discard));
+  expect([version(), offered()]).toEqual(["three", false]);
+  // Its words went with it, also where a version that held some comes back.
+  await page.rerender(both("one"));
+  expect([version(), offered()]).toEqual(["one", false]);
+  await page.rerender(both("two"));
+  expect([version(), offered()]).toEqual(["two", false]);
+});

@@ -138,6 +138,8 @@ import type {
   OrgTicketCreateRequest,
   OrgTicketDetail,
   OrgTicketMoveRequest,
+  OrgTicketMoveUndoRequest,
+  OrgTicketMoveUndone,
   OrgTicketProgressRequest,
   OrgTicketsResponse,
   OrgTicketStartRequest,
@@ -209,11 +211,14 @@ import type {
   SessionsResponse,
   SessionSwitchModelRequest,
   SessionBatchPageRequest,
+  SessionsArchiveCount,
   SessionsArchiveRequest,
   SessionsArchiveResponse,
   SessionsBatchRequest,
   SessionsBatchResponse,
   SessionTracesResponse,
+  SentMessageResponse,
+  ShownPermission,
   SkillArchiveInstallRequest,
   SteerRequest,
   SubagentMessageResponse,
@@ -227,6 +232,8 @@ import type {
   ThemePackDto,
   ThemePackImportResponse,
   ThemePacksResponse,
+  UserFontResponse,
+  UserFontsResponse,
   TraceAnalysisResponse,
   TraceEventsResponse,
   TraceImportRequest,
@@ -284,6 +291,7 @@ import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
 import { iconsOn } from "./machine-icons";
 import { ApiError, apiFetch, apiFetchStream, apiFetchWithMeta, apiUpload } from "./client";
 import { machineForSession, rememberSessionMachine } from "../lib/session-machines";
+import { askedBy, question } from "../lib/session-news";
 import { apiUrl } from "../lib/server-context";
 import { randomHex } from "../lib/random-id";
 import { activityCursorParam, type ActivityKey } from "../lib/session-grouping";
@@ -1100,27 +1108,57 @@ export const batchSessions = (
   projectId: string,
   requests: SessionBatchPageRequest[],
   machineId: string | null,
+  /**
+   * Aborts the request (the search palette's superseded query). An abortable call goes over
+   * HTTP: the socket has no way to take a request back.
+   */
+  signal?: AbortSignal,
+) => {
+  const path = `/api/projects/${encodeURIComponent(projectId)}/sessions/batch`;
+  const body = { requests } satisfies SessionsBatchRequest;
+  return signal === undefined
+    ? apiFetch<SessionsBatchResponse>(path, { method: "POST", body, server: machineId })
+    : abortableJson<SessionsBatchResponse>(path, {
+        method: "POST",
+        body,
+        server: machineId,
+        signal,
+      });
+};
+
+/**
+ * What `archiveWorkspaceSessions` would archive now, as the server that holds the group counts it:
+ * for the question that asks first.
+ */
+export const countWorkspaceSessions = (
+  projectId: string,
+  workspaceGroup: string,
+  machineId: string | null,
 ) =>
-  apiFetch<SessionsBatchResponse>(`/api/projects/${encodeURIComponent(projectId)}/sessions/batch`, {
-    method: "POST",
-    body: { requests } satisfies SessionsBatchRequest,
-    server: machineId,
-  });
+  apiFetch<SessionsArchiveCount>(
+    `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
+    { query: { workspaceGroup }, server: machineId },
+  );
 
 /**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
- * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request.
+ * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request. With
+ * `until`, the count's `asOf`, one that came in since stays and is named in the answer's `kept`.
  */
 export const archiveWorkspaceSessions = (
   projectId: string,
   workspaceGroup: string,
   machineId: string | null,
+  until?: string,
 ) =>
   apiFetch<SessionsArchiveResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/sessions/archive`,
     {
       method: "POST",
-      body: { workspaceGroup } satisfies SessionsArchiveRequest,
+      body: {
+        workspaceGroup,
+        ...(until !== undefined ? { until } : {}),
+      } satisfies SessionsArchiveRequest,
       server: machineId,
     },
   );
@@ -1211,9 +1249,12 @@ export const forkSession = (sessionId: string, body: SessionForkRequest) =>
  * stream. Omitted, the id routes itself (lib/session-machines.ts).
  */
 export const getSession = (sessionId: string, machineId?: string | null) =>
-  apiFetch<SessionResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}`,
-    machineId === undefined ? {} : { server: machineId },
+  askedBy(
+    question(),
+    apiFetch<SessionResponse>(
+      `/api/sessions/${encodeURIComponent(sessionId)}`,
+      machineId === undefined ? {} : { server: machineId },
+    ),
   );
 
 export const patchSession = (
@@ -1221,11 +1262,14 @@ export const patchSession = (
   body: SessionPatchRequest,
   machineId?: string | null,
 ) =>
-  apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
-    method: "PATCH",
-    body,
-    ...(machineId !== undefined && { server: machineId }),
-  });
+  askedBy(
+    question(Object.keys(body)),
+    apiFetch<SessionResponse>(`/api/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "PATCH",
+      body,
+      ...(machineId !== undefined && { server: machineId }),
+    }),
+  );
 
 /**
  * Deletes a Session and its subagent children. A 204 (read as undefined) left nothing behind; a
@@ -1276,11 +1320,18 @@ export const listArchivedSessions = (
     },
   });
 
+/**
+ * How long a batch over Sessions may take to answer. It goes through them one by one, and a whole
+ * group holds any number, so the usual limit would report a failure while the server goes on.
+ */
+const SESSIONS_BATCH_ANSWER_MS = 30 * 60_000;
+
 /** Unarchives the named Sessions, or every archived one a filter matches: they return to the sidebar for good. */
 export const unarchiveSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/unarchive", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 /** Deletes the named Sessions, or every archived one a filter matches, with their subagent children. */
@@ -1288,6 +1339,7 @@ export const deleteSessions = (target: ArchivedSessionsBatch) =>
   apiFetch<ArchivedSessionsBatchResponse>("/api/me/archived-sessions/delete", {
     method: "POST",
     body: target,
+    answerTimeoutMs: SESSIONS_BATCH_ANSWER_MS,
   });
 
 // Messaging bindings ----------------------------------------------------------
@@ -1466,7 +1518,11 @@ export type MessagesPageQuery =
  * scroll-up backfill — see stream-controller): the response then carries
  * `MessagesResponse.page`. Omitted = the legacy full read (the resync fallback path).
  */
-export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
+export const getMessages = (
+  sessionId: string,
+  page?: MessagesPageQuery,
+  machineId?: string | null,
+) => {
   const qs =
     page === undefined
       ? ""
@@ -1475,6 +1531,7 @@ export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
         : `?before=${encodeURIComponent(page.cursor)}&limit=${page.limit}`;
   return apiFetchWithMeta<MessagesResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messages${qs}`,
+    machineId === undefined ? {} : { server: machineId },
   ).then(({ data, serverNowMs }) => ({ ...data, serverNowMs }));
 };
 
@@ -1485,6 +1542,13 @@ export const postTask = (sessionId: string, body: TaskCreateRequest) =>
     method: "POST",
     body,
   });
+
+/** Whether a message whose answer never came was taken, by the key it was sent under (TaskCreateRequest.messageKey). */
+export const getSentMessage = (sessionId: string, messageKey: string, machineId?: string | null) =>
+  apiFetch<SentMessageResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/sent/${encodeURIComponent(messageKey)}`,
+    machineId === undefined ? {} : { server: machineId },
+  );
 
 export const getGoal = (sessionId: string) =>
   apiFetch<GoalResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/goal`);
@@ -1582,10 +1646,14 @@ export const getChildSessions = (sessionId: string, before?: string, machineId?:
   );
 
 /** Panel message to one subagent child (#272) — a user input on the child, whatever its state: steered mid-run, started on an idle child, resumed when the released session was revived (the child runs at its own Session's thinking level; pin it with patchSession). 404 subagent_gone when nothing can be revived, 409 subagent_busy when the child cannot take it right now. */
-export const messageSubagent = (sessionId: string, childSessionId: string, text: string) =>
+export const messageSubagent = (
+  sessionId: string,
+  childSessionId: string,
+  body: { text: string; noLooserThan?: ShownPermission; messageKey?: string },
+) =>
   apiFetch<SubagentMessageResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/subagents/${encodeURIComponent(childSessionId)}/message`,
-    { method: "POST", body: { text } },
+    { method: "POST", body },
   );
 
 /** Panel stop for one subagent child (#272): aborts only its CURRENT run — the session survives for follow-ups (202 aborted; 204 when already idle/unknown). */
@@ -1599,6 +1667,19 @@ export const abortSubagent = (sessionId: string, childSessionId: string) =>
 export const recallSteer = (sessionId: string, steerId: string) =>
   apiFetch<RecalledMessageResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}`,
+    { method: "DELETE" },
+  );
+
+/** What a message handed back to the composer says (an id from `returnedSteering`), left where it is for `page` to take; 409 not_pending when it is gone or another person's, being_taken while another page is at it. */
+export const readReturned = (sessionId: string, steerId: string, page: string) =>
+  apiFetch<RecalledMessageResponse>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}?page=${encodeURIComponent(page)}`,
+  );
+
+/** The composer has that message: the server lets it go (204). */
+export const dropReturned = (sessionId: string, steerId: string) =>
+  apiFetch<void>(
+    `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}?read=1`,
     { method: "DELETE" },
   );
 
@@ -2108,11 +2189,17 @@ export const deleteWorkspaceDirFile = (dir: WorkspaceDir, path: string, ifVersio
     server: dir.machineId,
   });
 
-export const searchWorkspaceDirFiles = (dir: WorkspaceDir, q: string) =>
-  apiFetch<WorkspaceSearchResponse>(`${workspaceDirBase(dir)}/search`, {
-    query: { workspace: dir.workspace, q },
-    server: dir.machineId,
-  });
+/** `signal` aborts it (over HTTP, as {@link batchSessions} says). */
+export const searchWorkspaceDirFiles = (dir: WorkspaceDir, q: string, signal?: AbortSignal) =>
+  signal === undefined
+    ? apiFetch<WorkspaceSearchResponse>(`${workspaceDirBase(dir)}/search`, {
+        query: { workspace: dir.workspace, q },
+        server: dir.machineId,
+      })
+    : abortableJson<WorkspaceSearchResponse>(
+        `${workspaceDirBase(dir)}/search?${new URLSearchParams({ workspace: dir.workspace, q })}`,
+        { server: dir.machineId, signal },
+      );
 
 export const revealWorkspaceDirFile = (dir: WorkspaceDir, path: string) =>
   apiFetch<void>(`${workspaceDirBase(dir)}/reveal`, {
@@ -2310,8 +2397,11 @@ export const getAgentPluginData = (
  * Plugin index (available to any logged-in user): the merged index of every configured registry;
  * with `machineId`, THAT machine's (its own sources), its icons re-rooted onto it.
  */
-export const getPluginIndex = (machineId: string | null = null) =>
-  apiFetch<PluginIndexResponse>("/api/plugins/registry", { server: machineId }).then((r) => ({
+/** `retry`: ask the sources that failed again now, not when their rest is over. */
+export const getPluginIndex = (machineId: string | null = null, retry = false) =>
+  apiFetch<PluginIndexResponse>(`/api/plugins/registry${retry ? "?retry=1" : ""}`, {
+    server: machineId,
+  }).then((r) => ({
     ...r,
     plugins: iconsOn(r.plugins, machineId),
   }));
@@ -2355,6 +2445,20 @@ export const themePackFileUrl = (id: string, file: string, v: string): string =>
     .split("/")
     .map(encodeURIComponent)
     .join("/")}?v=${encodeURIComponent(v)}`;
+
+/** The font files this account keeps, the oldest first. The server's own, never a machine's. */
+export const listUserFonts = () => apiFetch<UserFontsResponse>("/api/me/fonts", { server: null });
+
+/**
+ * Keeps a font file in the account. 400: not a font; 403 `font_restricted`: its maker does not
+ * allow the file to be passed on; 413: too large, or no room left. The same file again is the
+ * font already kept.
+ */
+export const uploadUserFont = (file: Blob, name: string) =>
+  apiUpload<UserFontResponse>(`/api/me/fonts?name=${encodeURIComponent(name)}`, file, null);
+
+export const deleteUserFont = (id: string) =>
+  apiFetch<void>(`/api/me/fonts/${encodeURIComponent(id)}`, { method: "DELETE", server: null });
 
 /** An index entry's README.md, read from the package on this server (or on `machineId`); `readme` is null when the package is not there or has none. */
 export const getPluginReadme = (name: string, machineId: string | null = null) =>
@@ -2982,6 +3086,13 @@ export const moveOrgTicket = (
   body: OrgTicketMoveRequest,
 ) => ticketAction<OrgTicketDetail>(projectId, orgId, ticketId, "move", body);
 
+export const undoOrgTicketMove = (
+  projectId: string,
+  orgId: string,
+  ticketId: string,
+  body: OrgTicketMoveUndoRequest,
+) => ticketAction<OrgTicketMoveUndone>(projectId, orgId, ticketId, "undo-move", body);
+
 export const blockOrgTicket = (
   projectId: string,
   orgId: string,
@@ -3290,9 +3401,15 @@ export const setWorkbenchAppCenter = (
  * it is THAT machine's list, read through this server's proxy, its icons re-rooted onto it; the
  * arrangement that counts is always this server's.
  */
-export const getAppCenter = (projectId: string, machineId: string | null = null, hidden = false) =>
+export const getAppCenter = (
+  projectId: string,
+  machineId: string | null = null,
+  hidden = false,
+  /** The viewer has the apps before them: the server gets ready to open one. */
+  opening = false,
+) =>
   apiFetch<AppCenterResponse>(
-    `/api/projects/${encodeURIComponent(projectId)}/app-center${hidden ? "/hidden" : ""}`,
+    `/api/projects/${encodeURIComponent(projectId)}/app-center${hidden ? "/hidden" : ""}${opening ? "?opening" : ""}`,
     {
       server: machineId,
     },

@@ -1,0 +1,105 @@
+---
+title: Permission Rule
+description: One saved rule that allows, asks for or denies a tool.
+descriptionZh: "一条允许、询问或拒绝某个工具的已保存规则。"
+base: base
+component: true
+---
+
+{/* en: sha256:f7ac3fc51529 */}
+
+<ComponentPreview
+  name="permission-rule-demo"
+  previewClassName="h-auto"
+/>
+
+把保存的规则列出来，方便用户查看并移除他们选了「始终允许」的授权。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Button,
+  PermissionRule,
+  PermissionRuleActions,
+  PermissionRuleEffect,
+  PermissionRuleList,
+  PermissionRuleMeta,
+  PermissionRulePattern,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PermissionRuleList>
+  <PermissionRule effect="allow">
+    <PermissionRuleEffect />
+    <PermissionRulePattern>Bash(pnpm test *)</PermissionRulePattern>
+    <PermissionRuleMeta>Project · added today</PermissionRuleMeta>
+    <PermissionRuleActions>
+      <Button variant="ghost" size="sm">Remove</Button>
+    </PermissionRuleActions>
+  </PermissionRule>
+</PermissionRuleList>
+```
+
+## 结构 \{#composition\}
+
+```text
+PermissionRuleList
+└── PermissionRule
+    ├── PermissionRuleEffect
+    ├── PermissionRulePattern
+    ├── PermissionRuleMeta
+    ├── PermissionRuleExamples
+    │   └── PermissionRuleExample
+    └── PermissionRuleActions
+```
+
+## 示例 \{#examples\}
+
+### 规则匹配什么 \{#what-a-rule-matches\}
+
+`PermissionRuleExamples` 列出规则会匹配和不会匹配的示例命令。在用户保存「始终允许」规则之前，把它放进 [Confirmation](/docs/components/confirmation#scope) 中展示。要包含差一点就匹配的例子，比如复合命令。
+
+<ComponentPreview
+  name="permission-rule-examples"
+  previewClassName="h-auto"
+/>
+
+## 匹配 \{#matching\}
+
+组件库不负责匹配模式。由你的运行时决定什么算匹配，再把 `matched` 传给每个示例。屏幕阅读器会播报每条结果，比如「匹配：`pnpm test -- src/auth`」。
+
+## API 参考 \{#api-reference\}
+
+### PermissionRule
+
+一个 `li`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `effect` | `"allow" \| "ask" \| "deny"` | `"allow"` | 匹配后的效果。会设置 `data-effect`，供样式使用。 |
+
+### PermissionRuleEffect
+
+一个 [Badge](/docs/components/badge)，用图标和一个词表示效果，语言跟随 `KitProvider`。子元素会替换这个词。
+
+### PermissionRuleExample
+
+一个 `li`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `matched` | `boolean` | `false` | 规则是否匹配这条命令。 |
+
+### PermissionRuleList, PermissionRuleExamples
+
+`ul` 元素。
+
+### PermissionRulePattern, PermissionRuleMeta, PermissionRuleActions
+
+`PermissionRulePattern` 用等宽字体按原样显示模式。`PermissionRuleMeta` 是一行弱化的文字，比如规则的来源。`PermissionRuleActions` 容纳行末的按钮。

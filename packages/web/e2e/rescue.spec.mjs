@@ -48,6 +48,7 @@ async function answerContributions(page, body) {
   return seen;
 }
 
+const paletteInput = (page) => page.getByRole("combobox", { name: "搜索与命令" });
 const marker = (page) => page.getByRole("status").filter({ hasText: "安全模式：未加载服务端贡献" });
 const rescuePanel = (page) => page.getByRole("alert").filter({ hasText: "界面出错了" });
 
@@ -71,8 +72,8 @@ test("rescue: a broken contribution answer shows the panel, and safe mode recove
   await expect(page.locator("aside")).toHaveCount(0);
 
   // The palette lives outside the broken tree.
-  await page.keyboard.press("Control+Shift+KeyP");
-  const palette = page.getByPlaceholder("输入以筛选命令…");
+  await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+  const palette = paletteInput(page);
   await expect(palette).toBeVisible();
   await palette.fill("harness");
   await page.keyboard.press("Enter");
@@ -117,8 +118,8 @@ test("rescue: ?safe opens the app without contributions, and the palette leaves 
   await expect(sidebar.locator('a[href="/plugin-hello"]')).toHaveCount(0);
   expect(seen.count).toBe(0);
 
-  await page.keyboard.press("Control+Shift+KeyP");
-  await page.getByPlaceholder("输入以筛选命令…").fill("safe mode");
+  await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+  await paletteInput(page).fill("safe mode");
   await page.keyboard.press("Enter");
   await expect(marker(page)).toHaveCount(0);
   await expect(sidebar.locator('a[href="/plugin-hello"]')).toBeVisible();
@@ -130,9 +131,9 @@ test("rescue: the palette chord opens the palette over an open dialog", async ({
   // A fresh user's chat page opens the "no model credential" dialog.
   await page.goto(`${BASE}/chat`);
   await expect(page.getByRole("dialog").first()).toBeVisible();
-  await page.keyboard.press("Control+Shift+KeyP");
-  await expect(page.getByPlaceholder("输入以筛选命令…")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+KeyP");
+  await expect(paletteInput(page)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByPlaceholder("输入以筛选命令…")).toHaveCount(0);
+  await expect(paletteInput(page)).toHaveCount(0);
   await expect(page.getByRole("dialog").first()).toBeVisible();
 });

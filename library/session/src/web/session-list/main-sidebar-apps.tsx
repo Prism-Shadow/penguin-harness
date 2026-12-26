@@ -1,45 +1,96 @@
 /**
- * The sidebar Apps group lists the current Project’s open app pages in this window.
- * Opening a running row selects its workspace page, whether it renders a native route, a
- * contributed iframe or an Agent workbench. A row is a tab: its × closes the app, and its menu
- * (the "more" button the hover shows, or a right-click) holds full screen and reload, which
- * mounts the page afresh as a browser tab's Reload does. Leaving an app's window for another page
- * keeps the app running, and its row brings the window back. While an app sounds, or is muted,
- * its row wears a speaker before the × that mutes or unmutes it (lib/app-audio.ts). Ordering is
- * by drag or the group's
- * sort; what manages a workbench itself (version history, download, removal) lives in its Agent's
- * settings, on the Workbenches sub-page.
+ * The sidebar Apps group lists the current Project’s open app pages in this window, as one more
+ * collapsible sidebar group: the label folds it, and after it come the order (a radio group in a
+ * `DropdownMenu`) and the way to manage apps; the sidebar's Search finds apps too. Each app is a
+ * `SidebarMenuItem` that behaves like a browser tab: its tile and name open its page, its × closes
+ * the app (always there), and its menu (the "more" button the hover shows, or a right-click) holds
+ * full screen and reload, which mounts the page afresh as a browser tab's Reload does. Leaving an
+ * app's window for another page keeps the app running, and its row brings the window back. While
+ * an app sounds, or is muted, its row wears a speaker before the × that mutes or unmutes it
+ * (lib/app-audio.ts). Ordering is by drag or the group's sort; what manages a workbench itself
+ * (version history, download, removal) lives in its Agent's settings, on the Workbenches sub-page.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import type { RefObject } from "react";
 import {
-  APP_ROW_ICON_PX,
-  AppFaviconIcon,
-  AppRow,
-  Fold,
-  SidebarListHeader,
-  SidebarControl,
-  SearchInput,
-  Dropdown,
-  Menu,
-  MenuRadioItem,
-  ICONS,
-  ICON_SIZE,
-  type RowActionItem,
-} from "@prismshadow/penguin-ui";
+  ChevronDownIcon,
+  ExpandIcon,
+  ExternalLinkIcon,
+  RotateCwIcon,
+  SettingsIcon,
+  SlidersIcon,
+  TriangleAlertIcon,
+  Volume2Icon,
+  VolumeXIcon,
+  XIcon,
+} from "kubai-icons-react/line";
 import {
-  PAGE_DRAG_TYPE,
+  Collapsible,
+  CollapsibleContent,
+  MotionItem,
+  MotionList,
+  CollapsibleTrigger,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarOpenOnly,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  usePresence,
+  useReorder,
+} from "@prismshadow/penguin-kit";
+import {
+  LineIcon,
+  ListIconButton,
+  MENU_KEY,
+  ROW_MENU_MARK,
+  RowActionsMenu,
+  RowContextMenu,
   S,
-  appArtOfEntry,
-  appIdOf,
+  opensInOwnWindow,
+  pageDropArea,
+  dockPageKey,
+  endWhenAllowed,
   reloadPage,
+  separateLabel,
   setAppMuted,
   useAppAudioOf,
+  useAuth,
+  useConversationId,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
+import type { AppAudioState, RowActionItem } from "@prismshadow/penguin-web/internal";
+import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
+import { FadeMark } from "./list-motion";
+import { ICON_BOX } from "./list-parts";
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
+
+/** The app tile's size on a row: the sidebar's icon box. */
+const TILE_PX = 16;
+
+/** The open page a row of the list stands for. */
+const pageIdOf = (row: HTMLElement) =>
+  row.querySelector<HTMLElement>("[data-page]")?.dataset.page ?? "";
+
+type AppOrder = "default" | "name" | "recent";
 
 /** Whether the group is folded, per browser: a viewer's convenience, kept through a reload. */
 const FOLDED_KEY = "penguin.sidebarApps.folded";
@@ -61,28 +112,69 @@ function writeFolded(folded: boolean): void {
   }
 }
 
+/**
+ * The Apps group comes and goes with the window's open apps: the first app opening grows it in
+ * (fade and height), and the last one closing folds it away the same way, with the rows it last
+ * held, before it unmounts, so the sessions below glide up instead of jumping (DESIGN.md §Motion,
+ * presence).
+ */
 export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
   const workspace = usePageWorkspace();
   const { rows } = useSidebarApps(workspace?.layout.pages);
+  const present = workspace !== null && workspace !== undefined && rows.length > 0;
+  const kept = useRef(rows);
+  if (present) kept.current = rows;
+  // Typed as the Collapsible root (a `div` it renders as `nav` here).
+  const group = useRef<HTMLDivElement>(null);
+  const mounted = usePresence(group, present, { height: true });
+  if (!workspace || !mounted) return null;
+  return (
+    <AppsGroup
+      ref={group}
+      workspace={workspace}
+      rows={present ? rows : kept.current}
+      leaving={!present}
+      {...(onNavigate ? { onNavigate } : {})}
+    />
+  );
+}
+
+function AppsGroup({
+  ref,
+  workspace,
+  rows,
+  leaving,
+  onNavigate,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  workspace: NonNullable<ReturnType<typeof usePageWorkspace>>;
+  rows: readonly SidebarAppRow[];
+  /** The last app just closed: the group folds away, inert, with the rows it last held. */
+  leaving: boolean;
+  onNavigate?: () => void;
+}) {
+  const navigate = useNavigate();
+  const { sessionVia } = useAuth();
   const projectId = useProject().currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(projectId, rows.length > 0);
-  const navigate = useNavigate();
   const [folded, setFolded] = useState(readFolded);
-  const [searching, setSearching] = useState(false);
-  const [query, setQuery] = useState("");
-  const [sorting, setSorting] = useState(false);
-  const [sort, setSort] = useState<"default" | "name" | "recent">("default");
-  const list = useRef<HTMLUListElement>(null);
+  const [sort, setSort] = useState<AppOrder>("default");
+  const list = useRef<HTMLDivElement>(null);
   const activeId = workspace?.current?.id;
   const activeAppKey = rows.find((row) => row.page.id === activeId)?.key;
-  useLayoutEffect(() => {
-    // Reveal a newly selected app in the sidebar, including when it opens from the App Center.
-    list.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  // In a conversation's panel an app is part of it: the conversation's row is the lit one.
+  const inPanel = useConversationId() !== null;
+  useEffect(() => {
+    if (!activeAppKey) return;
+    // Reveal a newly selected app in the sidebar after layout, never forcing sync layout in commit.
+    const raf = requestAnimationFrame(() => {
+      list.current
+        ?.querySelector(`[data-app-row="${CSS.escape(activeAppKey)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(raf);
   }, [activeAppKey]);
-  if (!workspace || rows.length === 0) return null;
-  const visible = rows.filter((row) =>
-    row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
+  const visible = [...rows];
   if (sort === "name") visible.sort((a, b) => a.title.localeCompare(b.title));
   if (sort === "recent") {
     const recent = new Map(workspace.layout.recent.map((id, index) => [id, index]));
@@ -90,10 +182,6 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
       (a, b) => (recent.get(a.page.id) ?? Infinity) - (recent.get(b.page.id) ?? Infinity),
     );
   }
-  const endSearch = () => {
-    setQuery("");
-    setSearching(false);
-  };
 
   const go = (to: string) => {
     void navigate(to);
@@ -103,12 +191,29 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
     workspace.openPage(row.page);
     onNavigate?.();
   };
-  /** A row's menu: full screen and reload, the two things a tab does besides open and close. */
-  const menuOf = (row: SidebarAppRow): RowActionItem[] => [
+  /** A row's menu: what a browser tab's does, the × and the speaker of the row included. */
+  const menuOf = (row: SidebarAppRow, act: AppRowActs): RowActionItem[] => [
+    ...(opensInOwnWindow(row.page.path, { sessionVia })
+      ? [
+          {
+            id: "separate",
+            label: separateLabel(),
+            icon: <LineIcon icon={ExternalLinkIcon} />,
+            group: "open" as const,
+            hotkey: MENU_KEY.newWindow,
+            onSelect: () => {
+              workspace.separate(row.page);
+              onNavigate?.();
+            },
+          },
+        ]
+      : []),
     {
       id: "fullscreen",
       label: S.sidebarApps.fullScreen,
-      glyph: ICONS.cornersOut,
+      icon: <LineIcon icon={ExpandIcon} />,
+      group: "open",
+      hotkey: MENU_KEY.fullScreen,
       onSelect: () => {
         workspace.fullScreen(row.page);
         onNavigate?.();
@@ -117,149 +222,284 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
     {
       id: "reload",
       label: S.sidebarApps.reload,
-      glyph: ICONS.refresh,
-      onSelect: () => reloadPage(row.page.id),
+      icon: <LineIcon icon={RotateCwIcon} />,
+      group: "change",
+      hotkey: MENU_KEY.reload,
+      onSelect: () => endWhenAllowed(dockPageKey(row.page.id), () => reloadPage(row.page.id)),
+    },
+    ...(act.audio !== null
+      ? [
+          {
+            id: "mute",
+            label: act.audio === "muted" ? S.appAudio.unmute : S.appAudio.mute,
+            icon: <LineIcon icon={act.audio === "muted" ? VolumeXIcon : Volume2Icon} />,
+            group: "change" as const,
+            hotkey: MENU_KEY.mute,
+            onSelect: act.onToggleAudio,
+          },
+        ]
+      : []),
+    {
+      id: "close",
+      label: S.common.close,
+      icon: <LineIcon icon={XIcon} />,
+      group: "remove",
+      hotkey: MENU_KEY.close,
+      onSelect: act.onClose,
     },
   ];
+  // A row goes to another place in the list, or onto a conversation's dock.
+  const reorder = useReorder({
+    itemAt: (target) => {
+      const row = target.closest("li");
+      return row !== null && pageIdOf(row) !== "" ? row : null;
+    },
+    among: (item) =>
+      sort === "default"
+        ? ([...item.parentElement!.children] as HTMLElement[]).filter((row) => pageIdOf(row) !== "")
+        : [item],
+    pictureOf: (item) => item.querySelector<HTMLElement>("[data-page]"),
+    onReorder: ({ item, beside, after }) =>
+      workspace.reorder(pageIdOf(item), pageIdOf(beside), after),
+    elsewhere: {
+      onMove: ({ element, x, y, target }) =>
+        pageDropArea()?.over(pageIdOf(element), x, y, target) ?? false,
+      onDrop: () => pageDropArea()?.drop(),
+      into: () => pageDropArea()?.place() ?? null,
+      onEnd: () => pageDropArea()?.end(),
+    },
+  });
+  const toggleFold = (open: boolean) => {
+    writeFolded(!open);
+    setFolded(!open);
+  };
   return (
-    <nav aria-label={S.sidebarApps.title}>
-      <SidebarListHeader
-        label={S.sidebarApps.title}
-        searching={searching}
-        fold={{
-          open: !folded,
-          toggle: () => {
-            writeFolded(!folded);
-            setFolded(!folded);
-          },
-        }}
-      >
-        {searching ? (
-          <SearchInput
-            icon
-            alwaysClearable
-            autoFocus
-            className="min-w-0 flex-1"
-            aria-label={S.sidebarApps.search}
-            placeholder={S.sidebarApps.search}
-            clearLabel={S.chat.searchClear}
-            value={query}
-            onChange={setQuery}
-            onClear={endSearch}
-          />
-        ) : (
-          <SidebarControl
-            glyph={ICONS.search}
-            label={S.sidebarApps.search}
-            onClick={() => setSearching(true)}
-          />
-        )}
-        <Dropdown
-          open={sorting}
-          setOpen={setSorting}
-          portal={{ direction: "down", align: "right" }}
-          menuClass="w-44"
-          button={
-            <SidebarControl
-              glyph={ICONS.slidersHorizontal}
-              label={S.sidebarApps.sort}
-              aria-haspopup="menu"
-              aria-expanded={sorting}
-              onClick={() => setSorting(!sorting)}
+    <Collapsible
+      ref={ref}
+      open={!folded}
+      onOpenChange={toggleFold}
+      inert={leaving}
+      render={<nav aria-label={S.sidebarApps.title} />}
+    >
+      {/* No side padding of its own: its label and rows line up with the session list's
+          headings and rows below, on the scroller's own inset. */}
+      <SidebarGroup className="px-0 py-1">
+        <SidebarOpenOnly className="flex h-8 min-w-0 items-center gap-1 pointer-coarse:h-10">
+          <SidebarGroupLabel render={<CollapsibleTrigger />} className="min-w-0 flex-1 gap-1">
+            <span className="truncate">{S.sidebarApps.title}</span>
+            <LineIcon
+              icon={ChevronDownIcon}
+              box={14}
+              className={cn("motion-chevron", folded && "-rotate-90")}
             />
-          }
+          </SidebarGroupLabel>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<ListIconButton touch label={S.sidebarApps.sort} />}>
+              <LineIcon icon={SlidersIcon} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{S.sidebarApps.sort}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={sort}
+                  onValueChange={(value) => setSort(value as AppOrder)}
+                >
+                  {(["default", "name", "recent"] as const).map((value) => (
+                    <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                      <span>{S.sidebarApps.order[value]}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <ListIconButton touch label={S.sidebarApps.manage} onClick={() => go("/plugins")}>
+            <LineIcon icon={SettingsIcon} />
+          </ListIconButton>
+        </SidebarOpenOnly>
+        <CollapsibleContent>
+          <SidebarGroupContent ref={list}>
+            {/* An app opening adds its row: it fades in where it lands, and the rows below make
+                room; one closing fades out while they close up. */}
+            <SidebarMenu
+              aria-label={S.sidebarApps.title}
+              compact
+              className="relative"
+              {...reorder.props}
+            >
+              <MotionList>
+                {visible.map((row) => {
+                  const act: AppRowActs = {
+                    audio: projectId === null ? null : audioOf(row.key),
+                    onToggleAudio: () => {
+                      if (projectId !== null)
+                        setAppMuted(projectId, row.key, audioOf(row.key) !== "muted");
+                    },
+                    onClose: () => {
+                      workspace.close(row.page.id);
+                      onNavigate?.();
+                    },
+                  };
+                  return (
+                    <AppMenuRow
+                      key={row.key}
+                      layoutDependency={visible.map((r) => r.key).join("\0")}
+                      row={row}
+                      active={!inPanel && activeAppKey === row.key}
+                      getMenu={() => menuOf(row, act)}
+                      {...act}
+                      onOpen={() => open(row)}
+                    />
+                  );
+                })}
+              </MotionList>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
+  );
+}
+
+/** What an open app's row does at its end, and in its menu. */
+interface AppRowActs {
+  /** Its speaker: sounding or muted; null while it is silent and not muted. */
+  audio: AppAudioState | null;
+  onToggleAudio: () => void;
+  onClose: () => void;
+}
+
+/**
+ * The warning mark's room: a round hole in the tile under it, so that the two never run into each
+ * other. A disc in the row's colour cannot do it: the row lights up under the pointer, and over
+ * the macOS material it has no colour of its own.
+ */
+const ROOM_FOR_WARNING =
+  "mask-[radial-gradient(circle_6px_at_calc(100%+var(--spacing)-5px)_calc(5px-var(--spacing)),transparent_92%,black)]";
+
+/**
+ * One open app: its tile (dimmed with a spinner while it builds, with a warning mark when the
+ * build failed) and its name; the row drags to another place under the default order. Its × is always
+ * there, as a browser tab's is, with the speaker before it while the app sounds or is muted, and
+ * "more" on hover.
+ */
+function AppMenuRow({
+  layoutDependency,
+  row,
+  active,
+  getMenu,
+  audio,
+  onToggleAudio,
+  onOpen,
+  onClose,
+}: AppRowActs & {
+  layoutDependency?: string;
+  row: SidebarAppRow;
+  active: boolean;
+  /** The row's menu, built as it opens. */
+  getMenu: () => readonly RowActionItem[];
+  onOpen: () => void;
+}) {
+  const building = row.build === "building";
+  const failed = row.build === "failed";
+  const name = S.sidebarApps.rowName(row.title, row.agentName, S.appCenter.running);
+  const audioLabel = audio === "muted" ? S.appAudio.unmute : S.appAudio.mute;
+  // The full-colour icon first, then the declared Lucide drawing or image, then the default
+  // (TileIcon decides; built without a literal so it takes whatever the tile reads).
+  const shortcut = {
+    workbenchId: row.workbenchId,
+    ...(row.system && { system: row.system }),
+    ...(row.plugin !== undefined && { plugin: row.plugin }),
+    ...(row.lucide !== undefined && { lucide: row.lucide }),
+    ...(row.icon !== null && { icon: row.icon }),
+    ...(row.colorIcon !== null && { colorIcon: row.colorIcon }),
+  };
+  const button = (
+    <SidebarMenuButton
+      icon={
+        <span
+          aria-hidden
+          className="relative flex h-4 shrink-0 items-center justify-center"
+          style={ICON_BOX}
         >
-          <Menu label={S.sidebarApps.sort}>
-            {(["default", "name", "recent"] as const).map((value) => (
-              <MenuRadioItem
-                key={value}
-                label={S.sidebarApps.order[value]}
-                checked={sort === value}
-                onSelect={() => {
-                  setSort(value);
-                  setSorting(false);
-                }}
-              />
-            ))}
-          </Menu>
-        </Dropdown>
-        <SidebarControl
-          glyph={ICONS.gear}
-          label={S.sidebarApps.manage}
-          onClick={() => go("/plugins")}
-        />
-      </SidebarListHeader>
-      <Fold open={!folded || searching}>
-        {visible.length === 0 && (
-          <p className="px-2.5 pt-2 text-xs text-fg-muted">{S.sidebarApps.noMatches}</p>
+          <span
+            className={cn(
+              "flex size-full items-center justify-center transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+              (building || failed) && "opacity-50",
+              failed && ROOM_FOR_WARNING,
+            )}
+          >
+            <TileIcon shortcut={shortcut} size={TILE_PX} />
+          </span>
+          {/* The build's marks fade in and out over the tile. */}
+          <FadeMark show={building} className="absolute flex">
+            <Spinner className="size-3" />
+          </FadeMark>
+          <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
+            <LineIcon icon={TriangleAlertIcon} box={10} className="text-warning-mark" />
+          </FadeMark>
+        </span>
+      }
+      size="compact"
+      isActive={active}
+      className={ROW_MENU_MARK}
+      tooltip={name}
+      data-app-row={row.key}
+      aria-current={active ? "page" : undefined}
+      {...(name !== row.title ? { "aria-label": name } : {})}
+      data-page={row.page.id}
+      onClick={onOpen}
+    >
+      {/* Room for the ×, the speaker and "more" (a row's own fits one action). */}
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate",
+          audio !== null ? "mr-12 pointer-coarse:mr-23" : "mr-6 pointer-coarse:mr-13",
         )}
-        <ul ref={list} aria-label={S.sidebarApps.title} className="space-y-px pt-0.5">
-          {visible.map((row) => {
-            const state = S.appCenter.running;
-            const name = S.sidebarApps.rowName(row.title, row.agentName, state);
-            const audio = audioOf(row.key);
-            return (
-              <AppRow
-                key={row.key}
-                appKey={row.key}
-                drag={{
-                  draggable: true,
-                  onDragStart(event) {
-                    event.dataTransfer.setData(PAGE_DRAG_TYPE, row.page.id);
-                    event.dataTransfer.effectAllowed = "move";
-                  },
-                  onDragOver(event) {
-                    if (sort === "default" && event.dataTransfer.types.includes(PAGE_DRAG_TYPE))
-                      event.preventDefault();
-                  },
-                  onDrop(event) {
-                    const id = event.dataTransfer.getData(PAGE_DRAG_TYPE);
-                    if (sort === "default" && rows.some((item) => item.page.id === id)) {
-                      event.preventDefault();
-                      workspace.reorder(id, row.page.id);
-                    }
-                  },
-                }}
-                icon={
-                  // The app's artwork on a disc of its tile, as a browser tab wears its favicon:
-                  // the App Center tile at a row's size. The row's own fill says which app is on
-                  // screen, not the mark.
-                  <AppFaviconIcon
-                    appId={appIdOf(row)}
-                    art={appArtOfEntry(row)}
-                    image={row.icon}
-                    colorImage={row.colorIcon}
-                    size={APP_ROW_ICON_PX}
+      >
+        {row.title}
+      </span>
+    </SidebarMenuButton>
+  );
+  return (
+    <RowContextMenu getItems={getMenu}>
+      <MotionItem
+        {...(layoutDependency === undefined ? {} : ({ layoutDependency } as object))}
+        render={<SidebarMenuItem />}
+      >
+        {/* Open, no hover hint: the visible name is the title, and the accessible name carries the
+            state and the Agent. Folded, the hint is the name. */}
+        <ContextMenuTrigger render={button} />
+        <SidebarOpenOnly>
+          {audio !== null && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <SidebarMenuAction
+                    data-audio={audio}
+                    aria-label={audioLabel}
+                    className="right-13 pointer-coarse:right-20"
+                    onClick={onToggleAudio}
                   />
                 }
-                name={row.title}
-                // The accessible name adds the state; no hover hint, since the visible title is
-                // the row's name and a hint repeating it adds nothing.
-                {...(name !== row.title ? { label: name } : {})}
-                active={activeAppKey === row.key}
-                running
-                build={row.build}
-                {...(audio !== null &&
-                  projectId !== null && {
-                    audio: {
-                      state: audio,
-                      label: audio === "muted" ? S.appAudio.unmute : S.appAudio.mute,
-                      onToggle: () => setAppMuted(projectId, row.key, audio !== "muted"),
-                    },
-                  })}
-                menuActions={menuOf(row)}
-                moreLabel={S.chat.moreActions}
-                closeLabel={S.common.close}
-                onOpen={() => open(row)}
-                onClose={() => {
-                  workspace.close(row.page.id);
-                  onNavigate?.();
-                }}
-              />
-            );
-          })}
-        </ul>
-      </Fold>
-    </nav>
+              >
+                <LineIcon icon={audio === "muted" ? VolumeXIcon : Volume2Icon} />
+              </TooltipTrigger>
+              <TooltipContent>{audioLabel}</TooltipContent>
+            </Tooltip>
+          )}
+          {/* As a browser tab: "more" on hover, then the × at the end, always there. */}
+          <RowActionsMenu getItems={getMenu} className="right-7 pointer-coarse:right-10" />
+          <Tooltip>
+            <TooltipTrigger
+              render={<SidebarMenuAction aria-label={S.common.close} onClick={onClose} />}
+            >
+              <LineIcon icon={XIcon} />
+            </TooltipTrigger>
+            <TooltipContent>{S.common.close}</TooltipContent>
+          </Tooltip>
+        </SidebarOpenOnly>
+      </MotionItem>
+    </RowContextMenu>
   );
 }

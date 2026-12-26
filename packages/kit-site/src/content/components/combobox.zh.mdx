@@ -1,0 +1,279 @@
+---
+title: Combobox
+description: A field that filters a long list as the person types, such as models or machines.
+descriptionZh: "输入时过滤长列表的输入框，比如选模型或机器。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/combobox
+  api: https://base-ui.com/react/components/combobox#api-reference
+---
+
+{/* en: sha256:66d690494747 */}
+
+<ComponentPreview
+  name="combobox-demo"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+const models = ["Claude Sonnet 5.5", "Claude Opus 5.5", "GPT-5", "Gemini 2.5 Pro"]
+
+export function ExampleCombobox() {
+  return (
+    <Combobox items={models}>
+      <ComboboxInput placeholder="Select a model" />
+      <ComboboxContent>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
+        <ComboboxList>
+          {(item) => (
+            <ComboboxItem key={item} value={item}>
+              {item}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+```
+
+## 组合 \{#composition\}
+
+### 简单 \{#simple\}
+
+单行输入框加一个平铺的列表（见[基础](/docs/components/combobox#basic)）。
+
+```text
+Combobox
+├── ComboboxInput
+└── ComboboxContent
+    ├── ComboboxEmpty
+    └── ComboboxList
+        ├── ComboboxItem
+        └── ComboboxItem
+```
+
+### 带标签 \{#with-chips\}
+
+用 `multiple`、标签和标签输入框实现多选（见[多选](/docs/components/combobox#multiple)）。
+
+```text
+Combobox
+├── ComboboxChips
+│   ├── ComboboxValue
+│   │   └── ComboboxChip
+│   └── ComboboxChipsInput
+└── ComboboxContent
+    ├── ComboboxEmpty
+    └── ComboboxList
+        ├── ComboboxItem
+        └── ComboboxItem
+```
+
+### 带分组和集合 \{#with-groups-and-collection\}
+
+在每个 `ComboboxGroup` 里用 `ComboboxCollection` 嵌套各组的选项，组与组之间有分隔线（见[分组](/docs/components/combobox#groups)）。
+
+```text
+Combobox
+├── ComboboxInput
+└── ComboboxContent
+    ├── ComboboxEmpty
+    └── ComboboxList
+        ├── ComboboxGroup
+        │   ├── ComboboxLabel
+        │   └── ComboboxCollection
+        │       ├── ComboboxItem
+        │       └── ComboboxItem
+        ├── ComboboxSeparator
+        └── ComboboxGroup
+            ├── ComboboxLabel
+            └── ComboboxCollection
+                ├── ComboboxItem
+                └── ComboboxItem
+```
+
+## 自定义选项 \{#custom-items\}
+
+选项是对象时，用 `itemToStringValue`。
+
+```tsx showLineNumbers
+import * as React from "react"
+
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@prismshadow/penguin-kit"
+
+type Model = {
+  label: string
+  value: string
+}
+
+const models: Model[] = [
+  { label: "Claude Sonnet 5.5", value: "claude-sonnet-5-5" },
+  { label: "GPT-5", value: "gpt-5" },
+  { label: "Gemini 2.5 Pro", value: "gemini-2-5-pro" },
+]
+
+export function ExampleComboboxCustomItems() {
+  return (
+    <Combobox
+      items={models}
+      itemToStringValue={(model: Model) => model.label}
+    >
+      <ComboboxInput placeholder="Select a model" />
+      <ComboboxContent>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
+        <ComboboxList>
+          {(model) => (
+            <ComboboxItem key={model.value} value={model}>
+              {model.label}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+```
+
+## 多选 \{#multiple-selection\}
+
+用 `multiple` 加标签实现多选。
+
+```tsx showLineNumbers
+import * as React from "react"
+
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
+} from "@prismshadow/penguin-kit"
+
+const models = ["Claude Sonnet 5.5", "Claude Opus 5.5", "GPT-5", "Gemini 2.5 Pro"]
+
+export function ExampleComboboxMultiple() {
+  const [value, setValue] = React.useState<string[]>([])
+
+  return (
+    <Combobox
+      items={models}
+      multiple
+      value={value}
+      onValueChange={setValue}
+    >
+      <ComboboxChips>
+        <ComboboxValue>
+          {value.map((item) => (
+            <ComboboxChip key={item}>{item}</ComboboxChip>
+          ))}
+        </ComboboxValue>
+        <ComboboxChipsInput placeholder="Add a model" />
+      </ComboboxChips>
+      <ComboboxContent>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
+        <ComboboxList>
+          {(item) => (
+            <ComboboxItem key={item} value={item}>
+              {item}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+```
+
+## 示例 \{#examples\}
+
+### 基础 \{#basic\}
+
+<ComponentPreview name="combobox-basic" />
+
+### 多选 \{#multiple\}
+
+设 `multiple`，用 `ComboboxChips` 显示已选项。
+
+<ComponentPreview name="combobox-multiple" />
+
+### 清除按钮 \{#clear-button\}
+
+`showClear` 会加一个清空所选值的按钮。它的标签在 `KitProvider` 里翻译（见 [i18n](/docs/i18n)）。
+
+<ComponentPreview name="combobox-clear" />
+
+### 分组 \{#groups\}
+
+用 `ComboboxGroup` 和 `ComboboxSeparator` 给选项分组。
+
+<ComponentPreview name="combobox-groups" />
+
+### 自定义选项渲染 \{#custom-item-rendering\}
+
+`ComboboxItem` 里可以放任意内容，不只是文字。
+
+<ComponentPreview name="combobox-custom" />
+
+### 无效 \{#invalid\}
+
+值没有通过校验时设 `aria-invalid`，输入框会显示错误样式。
+
+<ComponentPreview name="combobox-invalid" />
+
+### 禁用 \{#disabled\}
+
+`disabled` 禁止输入和选择。
+
+<ComponentPreview name="combobox-disabled" />
+
+### 自动高亮 \{#auto-highlight\}
+
+设 `autoHighlight` 后，输入时第一个匹配项会被高亮，按 Enter 就能选中。
+
+<ComponentPreview name="combobox-auto-highlight" />
+
+### 弹出式 \{#popup\}
+
+要从按钮或其他组件打开 Combobox，用 `render` 属性，并把 `ComboboxInput` 移到 `ComboboxContent` 里面。
+
+<ComponentPreview name="combobox-popup" />
+
+### 输入组 \{#input-group\}
+
+在 `ComboboxInput` 里放 `InputGroupAddon`，加上图标或前缀。
+
+<ComponentPreview name="combobox-input-group" />
+
+## API 参考 \{#api-reference\}
+
+详见 [Base UI](https://base-ui.com/react/components/combobox#api-reference) 文档。

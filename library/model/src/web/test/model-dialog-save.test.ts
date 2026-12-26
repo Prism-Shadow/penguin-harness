@@ -6,8 +6,9 @@
  * - A save the server refuses leaves the dialog open with the draft, and the list as it was:
  *   no row shows a change that was never written. A save that lands closes the dialog and the
  *   list shows the change.
- * - The footer's verb is Save on a saved model and Add on a new one; it waits until something
- *   changed and nothing is wrong.
+ * - The footer's verb is Save on a saved model and Add on a new one. Add is always pressable and
+ *   Save once something changed; pressing either checks the draft (the kit's Forms pattern):
+ *   each wrong field says what to type, and nothing is sent.
  * - Saved models show input badges only. Fast mode stays editable where supported.
  * - Only a new model offers input switches. Add never probes them, and an untouched audio
  *   switch sends no override. Switching back off explicitly sends false.
@@ -15,16 +16,16 @@
  *   ignores replies for an old connection, even while another probe is pending.
  * - With no protocol selected, a custom id uses the same compatible route for Detect and Add.
  *   Changing the route drops completed answers but preserves manual choices.
- * - A wrong field inside the folded Details opens the fold, so Save is never held by an error
+ * - A wrong field inside the folded Details opens the fold on that press, so no error is said
  *   out of view.
  * - Closing with edits asks first: "keep editing" keeps the dialog and the draft, "discard"
  *   closes it; an untouched dialog closes at once.
  * - A save that would cancel the row's running promotion asks first; an edit that leaves the
  *   price alone saves at once.
- * - The add-group dialog says a taken group name as it is typed, holds Confirm while it is
- *   taken, and asks before Esc drops a typed name.
- * - Its import holds Detect and Fetch while the base URL is blank and says the URL is required
- *   under the field, whose placeholder asks for one, like every required base URL.
+ * - The add-group dialog checks the name on Confirm (an empty or taken one is said under it, and
+ *   rechecked as it changes), and asks before Esc drops a typed name.
+ * - Its import holds Detect while the base URL is blank (its tooltip says why); Fetch pressed
+ *   then says the URL is required under the field, whose placeholder asks for one.
  * - Import uses the detected Google GenAI protocol and normalized URL to fetch the list.
  * - Its import fetches the endpoint's list first, each model once and every one ticked; only the
  *   models left ticked are written, under the new group, beside the rows already there, with
@@ -32,7 +33,7 @@
  *   and not the models left unticked.
  * - The second click of a double-click on Fetch lands on Import and imports nothing; a single
  *   click then imports.
- * - Import is held while nothing is ticked.
+ * - Import pressed with nothing ticked says so and imports nothing.
  * - A filter hides rows without changing their ticks, and Select none clears only the rows the
  *   filter shows.
  * - The key, the base URL and the protocol are locked while the list is being fetched.
@@ -50,7 +51,8 @@
  *   offers the list.
  * - A model with no key anywhere names the variable its client reads when the server reports it
  *   set, and otherwise asks for a key; the key field is never left without a placeholder.
- * - The price fields say a model left without prices is not costed.
+ * - The price fields say a model left without prices is not costed. The link to a model's price
+ *   opens its dialog with Details unfolded and the cursor in the first of them.
  * - A chat model's settings offer "Set as default model", however many jobs it could also do; a
  *   tool model's offer "Use model", which chooses it for every job it can do after a confirmation
  *   naming them, then "Stop using model". A model chosen for any job, web search included, wears
@@ -71,11 +73,12 @@ import type {
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import {
   MULTIMODAL_TOOLS_PACKAGE,
   type ToolBinding,
   type ToolBindingUpdate,
+  notifyModelsChanged,
   setActiveStrings,
   zh,
   en,
@@ -85,6 +88,7 @@ import {
   ProjectProvider,
   ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
+import { modelEditPath, modelPricePath } from "@prismshadow/penguin-library-model/web/connect-link";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -92,15 +96,16 @@ import {
   button,
   click,
   dialogs,
-  field,
+  dialogField as field,
   hasButton,
+  menuItem,
   mount,
-  pressEscape,
   run,
   switchNamed,
   type,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const PROJECT: ProjectSummary = {
@@ -158,6 +163,7 @@ function modelsServer(
 ) {
   let table: ModelsResponse = { providers: {}, models };
   let refuse = false;
+  let reads = 0;
   const puts: ModelsUpdateRequest[] = [];
   /** Every binding change asked for (PATCH models/tool-bindings), as sent. */
   const patches: ToolBindingUpdate[] = [];
@@ -190,7 +196,12 @@ function modelsServer(
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
     if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
     if (req.path === "/api/projects/p1/usage/model-totals") return json({ totals: [] });
-    if (req.path === "/api/projects/p1/models" && req.method === "GET") return json(table);
+    if (req.path === "/api/projects/p1/models" && req.method === "GET") {
+      reads += 1;
+      // A page that reads in a circle would never let its test end: it gets no more answers.
+      if (reads > 30) return new Promise<never>(() => {});
+      return json(table);
+    }
     if (req.path === "/api/projects/p1/models/test" && req.method === "POST") {
       tests.push((req.body as { modelId: string }).modelId);
       testBodies.push(req.body as ModelTestRequest);
@@ -246,6 +257,12 @@ function modelsServer(
     return apiError(404, "not_found");
   });
   return {
+    /** How often the table was asked for. */
+    reads: () => reads,
+    /** Somebody else changed the table. */
+    become: (next: ModelInfo[]) => {
+      table = { providers: {}, models: next };
+    },
     puts,
     patches,
     tests,
@@ -279,16 +296,15 @@ function modelsServer(
 
 /** The card whose name reads `name`, or undefined when the list shows none. */
 const card = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>("button span.font-medium")]
-    .find((s) => s.textContent === name)
-    ?.closest("button") ?? undefined;
+  [...document.querySelectorAll<HTMLButtonElement>("[data-model] button")].find(
+    (b) => b.textContent === name,
+  );
 
-async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?: ToolBinding[]) {
-  const server = modelsServer(models, listing, bindings);
-  await mount(
+const mountModelsPage = (at = "/models") =>
+  mount(
     h(
       MemoryRouter,
-      null,
+      { initialEntries: [at] },
       h(
         LocaleProvider,
         null,
@@ -300,7 +316,11 @@ async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?
       ),
     ),
   );
-  // Searching force-opens every matching group, so the cards are on screen.
+
+async function openModelsPage(models?: ModelInfo[], listing?: Listing, bindings?: ToolBinding[]) {
+  const server = modelsServer(models, listing, bindings);
+  await mountModelsPage();
+  // A search shows its matches from every provider, one table each.
   await waitFor(
     () => document.querySelector(`input[placeholder="${en.models.searchPlaceholder}"]`) !== null,
   );
@@ -323,13 +343,57 @@ const protocolMenu = () =>
     b.getAttribute("aria-label")?.startsWith(`${en.models.protocol}: `),
   )!;
 
-/** Picks `protocol` from the base URL field's protocol menu. */
-async function pickProtocol(protocol: string) {
-  await click(protocolMenu());
-  const row = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((r) =>
-    r.textContent?.startsWith(en.models.protocolNames[protocol]!),
+/** Whether a button is held: disabled, or (one that keeps its tooltip reachable) aria-disabled. */
+const held = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
+
+/** Esc as a keyboard sends it: from the focused element, which is where the kit's dialogs hear it. */
+async function pressEscape() {
+  const focused = document.activeElement;
+  const top = dialogs().at(-1);
+  const target = focused !== null && top?.contains(focused) ? focused : (top ?? document.body);
+  await run(() =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
   );
-  await click(row!);
+}
+
+/**
+ * Picks `protocol` from the base URL field's protocol menu. The menu is pressed as a mouse presses it,
+ * `pointerdown` first: it then opens once, a frame later. Without it the `click` opens it at once and
+ * the frame opens it a second time, after the row was picked, so the next press closes it.
+ */
+async function pickProtocol(protocol: string) {
+  const menu = protocolMenu();
+  const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 });
+  Object.defineProperty(down, "pointerType", { value: "mouse" });
+  await run(() => menu.dispatchEvent(down));
+  await click(menu);
+  const row = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((r) =>
+      r.textContent?.startsWith(en.models.protocolNames[protocol]!),
+    );
+  await waitForMotion(() => row() !== undefined);
+  await click(row()!);
+}
+
+/** Leaves the search for one provider of the list, which is unfolded where it is not in view. */
+async function openProvider(id: string) {
+  await type(searchBox(), "");
+  const entry = () => document.querySelector<HTMLElement>(`[data-group="${id}"] button`);
+  if (entry() === null) await click(document.querySelector<HTMLElement>('[data-slot="fold"]')!);
+  await click(entry()!);
+}
+
+/** Runs one of a provider's actions: its "⋯" menu, then the row named `verb`. */
+async function groupAction(verb: string, provider: string) {
+  await openProvider(provider);
+  await click(button(`${en.models.moreActions} ${providerInfo(provider)!.label}`));
+  await click(menuItem(verb));
+}
+
+/** The add dialog for an endpoint, from its way in the header's menu. */
+async function openAddProvider() {
+  await click(button(en.models.addProvider));
+  await click(menuItem(en.models.addProviderForm));
 }
 
 /** The add-group dialog in import mode for group `acme`, its endpoint filled in, the protocol picked. */
@@ -337,9 +401,8 @@ async function openImport(listing: Listing) {
   const server = await openModelsPage(undefined, listing);
   // The entry is hidden while searching: the list it would extend is being filtered.
   await type(searchBox(), "");
-  await click(button(`＋ ${en.models.addGroup}`));
+  await openAddProvider();
   await type(field(en.models.groupNameLabel), "acme");
-  await click(button(en.models.groupModeImport));
   await type(field(en.models.apiKey), "sk-acme");
   await type(field(en.models.baseUrl), "https://acme.example/v1");
   await pickProtocol("openai-chat");
@@ -348,13 +411,14 @@ async function openImport(listing: Listing) {
 
 /** The pick list's boxes on screen, each with the model id its row names. */
 const pickRows = () =>
-  [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')].map(
-    (box) => ({ box, id: box.closest("label")?.textContent ?? "" }),
-  );
+  [...document.querySelectorAll<HTMLElement>('[role="dialog"] [data-pick-row]')].map((row) => ({
+    box: row.querySelector<HTMLElement>('[role="checkbox"]')!,
+    id: row.getAttribute("data-pick-row") ?? "",
+  }));
 const pickBox = (id: string) => pickRows().find((row) => row.id === id)?.box;
 const tickedIds = () =>
   pickRows()
-    .filter((row) => row.box.checked)
+    .filter((row) => row.box.getAttribute("aria-checked") === "true")
     .map((row) => row.id);
 
 async function fetchList(firstId: string) {
@@ -366,13 +430,16 @@ async function fetchList(firstId: string) {
 const idsIn = (put: ModelsUpdateRequest, group: string) =>
   put.models.filter((m) => m.provider === group).map((m) => m.modelId);
 
+/** What is said in toasts, as its kind and its words. */
+let said: ReturnType<typeof hearToasts>;
+
 const promptOpen = () => hasButton(en.common.discard);
 
 describe("the model config dialog", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
-    toastStore.setState({ items: [] });
+    said = hearToasts();
     localStorage.setItem("penguin.lang", "en");
     // What jsdom does not implement and the page reads: the pointer query, and the observer
     // an input with a unit inside it sizes its padding by.
@@ -393,6 +460,7 @@ describe("the model config dialog", () => {
   });
   afterEach(async () => {
     await unmountAll();
+    vi.restoreAllMocks();
     localStorage.clear();
   });
 
@@ -416,11 +484,15 @@ describe("the model config dialog", () => {
 
   it("adds nothing to the list when adding a model is refused, and says Add", async () => {
     const server = await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
-    expect(button(en.models.addAction).disabled).toBe(true);
-    await type(field(en.models.modelId), "nova-2");
-    await type(field(en.models.baseUrl), "https://nova.example/v1");
+    await groupAction(en.models.addToGroup, "custom");
     expect(button(en.models.addAction).disabled).toBe(false);
+    // Pressed on an empty dialog, Add names the missing id and sends nothing.
+    await click(button(en.models.addAction));
+    expect(document.body.textContent).toContain(en.models.modelIdRequired);
+    expect(server.puts).toHaveLength(0);
+    await type(field(en.models.modelId), "nova-2");
+    expect(document.body.textContent).not.toContain(en.models.modelIdRequired);
+    await type(field(en.models.baseUrl), "https://nova.example/v1");
 
     server.refuseNext();
     await click(button(en.models.addAction));
@@ -437,16 +509,20 @@ describe("the model config dialog", () => {
   it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
     const server = await openModelsPage([{ ...ATLAS, vision: true, audio: true }]);
     await editAtlas();
-    await click(button(en.models.details));
-    for (const badge of [en.models.visionBadge, en.models.audioBadge]) {
-      expect(card("Atlas")!.closest('[data-slot="card"]')!.textContent).toContain(badge);
-      expect(dialogs()[0]!.textContent).toContain(badge);
+    await click(button(en.models.advanced));
+    for (const word of [en.models.visionBadge, en.models.audioBadge]) {
+      expect(dialogs()[0]!.textContent).toContain(word);
+    }
+    for (const kind of ["image", "audio"]) {
+      expect(
+        card("Atlas")!.closest("[data-model]")!.querySelector(`[data-modality=${kind}]`),
+      ).not.toBeNull();
     }
     expect(hasButton(en.models.vision)).toBe(false);
     expect(hasButton(en.models.audioInput)).toBe(false);
     expect(hasButton(en.models.detectVision)).toBe(false);
     expect(hasButton(en.models.detectAudio)).toBe(false);
-    expect(switchNamed(en.models.fastMode).disabled).toBe(false);
+    expect(held(switchNamed(en.models.fastMode))).toBe(false);
     await type(field(en.models.displayName), "Atlas Prime");
     await click(button(en.common.save));
     await waitFor(() => server.puts.length === 1);
@@ -456,7 +532,7 @@ describe("the model config dialog", () => {
 
   async function addCustomModel() {
     const server = await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await groupAction(en.models.addToGroup, "custom");
     await type(field(en.models.modelId), "nova-2");
     await type(field(en.models.baseUrl), "https://nova.example/v1");
     return server;
@@ -554,23 +630,54 @@ describe("the model config dialog", () => {
     expect(server.inputProbes).toHaveLength(2);
     await run(() => first.resolve(json({ outcome: "supported" })));
     expect(switchNamed(en.models.audioInput).getAttribute("aria-checked")).toBe("false");
-    expect(detect.disabled).toBe(true);
+    expect(held(detect)).toBe(true);
     await run(() => second.resolve(json({ outcome: "unsupported" })));
-    expect(detect.disabled).toBe(false);
+    expect(held(detect)).toBe(false);
     expect(button(en.models.addAction).disabled).toBe(false);
   });
 
-  it("opens the folded Details when a field inside it is what holds Add", async () => {
-    await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+  it("opens the folded Details when Add finds a field inside it wrong, and sends nothing", async () => {
+    const server = await openModelsPage();
+    await groupAction(en.models.addToGroup, "custom");
     const fold = button(en.models.details);
     expect(fold.getAttribute("aria-expanded")).toBe("false");
 
-    // Custom holds no base URL for its models, so a new one needs its own: the field is folded.
+    // Custom holds no base URL for its models, so a new one needs its own: the field is in view.
     await type(field(en.models.modelId), "nova-2");
-    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    // One price without the other two is wrong, and in the fold.
+    await type(field(en.models.priceOutput), "1");
+    await click(button(en.models.addAction));
     expect(document.body.textContent).toContain(en.models.baseUrlRequired);
-    expect(button(en.models.addAction).disabled).toBe(true);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(server.puts).toHaveLength(0);
+  });
+
+  it("opens the fold when Save finds a price by modality wrong", async () => {
+    const server = await openModelsPage();
+    await editAtlas();
+    const fold = button(en.models.advanced);
+    await click(fold);
+    await click(button(en.models.modalityPricesToggle));
+    await type(field(`${en.models.modalityImage} · ${en.models.bucketOutput}`), ".");
+    await click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    await click(button(en.common.save));
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect(document.body.textContent).toContain(en.models.pricingInvalid);
+    expect(server.puts).toHaveLength(0);
+  });
+
+  it("reads the table once when it changed elsewhere, and the defaults follow it", async () => {
+    const server = await openModelsPage();
+    await type(searchBox(), "");
+    await click(button(en.models.defaultsEntry));
+    await waitFor(() => document.querySelector('[data-default-row="chat"]') !== null);
+    const before = server.reads();
+    server.become([]);
+    await run(() => notifyModelsChanged("p1"));
+    await waitFor(() => document.body.textContent!.includes(en.defaultModels.nothing));
+    await run(() => new Promise((done) => setTimeout(done, 50)));
+    expect(server.reads()).toBe(before + 1);
   });
 
   it("asks before Esc or Cancel drop an edit, and closes an untouched dialog at once", async () => {
@@ -597,7 +704,7 @@ describe("the model config dialog", () => {
   it("asks before a save that cancels the running promotion, and saves a name at once", async () => {
     const server = await openModelsPage();
     await editAtlas();
-    await click(button(en.models.details));
+    await click(button(en.models.advanced));
     await type(field(en.models.priceOutput), "2");
     await click(button(en.common.save));
     expect(dialogs()).toHaveLength(2);
@@ -614,17 +721,25 @@ describe("the model config dialog", () => {
       output: 1,
     });
   });
-  it("says a taken group name as it is typed, and asks before Esc drops a typed one", async () => {
+  it("checks the name on Next, and asks before Esc drops a typed one", async () => {
     await openModelsPage();
     // The entry is hidden while searching: the list it would extend is being filtered.
     await type(document.querySelector(`input[placeholder="${en.models.searchPlaceholder}"]`)!, "");
-    await click(button(`＋ ${en.models.addGroup}`));
-    expect(button(en.common.confirm).disabled).toBe(true);
+    await click(button(en.models.addProvider));
+    await click(menuItem(en.models.addProviderNames));
+    expect(button(en.models.groupNext).disabled).toBe(false);
+    await click(button(en.models.groupNext));
+    expect(document.body.textContent).toContain(en.models.groupNameRequired);
+    expect(dialogs()).toHaveLength(1);
     await type(field(en.models.groupNameLabel), "custom");
     expect(document.body.textContent).toContain(en.models.groupNameExists);
-    expect(button(en.common.confirm).disabled).toBe(true);
+    // Any words do: the field says what the provider will be called, a number behind a taken one.
+    await type(field(en.models.groupNameLabel), "Night Shift 网关");
+    expect(document.body.textContent).toContain(en.models.groupNameShown("night_shift_wg"));
+    await type(field(en.models.groupNameLabel), "Custom");
+    expect(document.body.textContent).toContain(en.models.groupNameShown("custom_2"));
     await type(field(en.models.groupNameLabel), "acme");
-    expect(button(en.common.confirm).disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(en.models.groupNameExists);
 
     await pressEscape();
     expect(promptOpen()).toBe(true);
@@ -632,16 +747,37 @@ describe("the model config dialog", () => {
     expect(field(en.models.groupNameLabel).value).toBe("acme");
   });
 
+  it("opens at the price from a link to it", async () => {
+    modelsServer();
+    await mountModelsPage(modelPricePath("custom", "atlas-1"));
+    await waitFor(() => dialogs().length === 1);
+    expect(document.activeElement).toBe(field(en.models.priceCacheRead));
+  });
+
+  it("opens on the key from a refused request, and on the facts from the table", async () => {
+    modelsServer();
+    await mountModelsPage(modelEditPath("custom", "atlas-1"));
+    await waitFor(() => dialogs().length === 1);
+    expect(button(en.models.advanced).getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(field(en.models.apiKey));
+    await unmountAll();
+    await openModelsPage();
+    await click(card("Atlas")!);
+    await waitFor(() => dialogs().length === 1);
+    expect(button(en.models.advanced).getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("says on each price field that a model without prices is not costed", async () => {
     await openModelsPage();
-    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await groupAction(en.models.addToGroup, "custom");
     await click(button(en.models.details));
     for (const label of [
       en.models.priceCacheRead,
       en.models.priceCacheWrite,
       en.models.priceOutput,
     ]) {
-      expect(field(label).getAttribute("placeholder")).toBe(en.models.priceBlankHint);
+      const rule = document.getElementById(field(label).getAttribute("aria-describedby") ?? "");
+      expect(rule?.textContent).toBe(en.models.priceBlankHint);
     }
   });
 
@@ -698,9 +834,9 @@ describe("the model config dialog", () => {
       [...dialogs()[0]!.querySelectorAll("button")]
         .map((b) => b.textContent?.trim() ?? "")
         .filter((words) =>
-          [en.models.setDefault, en.models.useModel, en.models.stopUsing].includes(words),
+          [en.models.useAsDefault, en.models.useModel, en.models.stopUsing].includes(words),
         );
-    const tagsOf = (name: string) => card(name)!.closest('[data-slot="card"]')!.textContent ?? "";
+    const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
 
     // A tool model bound to web search wears In use, like any other binding.
     await waitFor(() => tagsOf("Seeker Search").includes(en.models.inUse));
@@ -711,7 +847,9 @@ describe("the model config dialog", () => {
     expect(choiceButtons()).toEqual([en.models.useModel]);
     await click(button(en.models.useModel));
     await waitFor(() => dialogs().length === 2);
-    expect(dialogs()[1]!.getAttribute("aria-label")).toBe(en.models.useModel);
+    expect(dialogs()[1]!.querySelector('[data-slot="alert-dialog-title"]')?.textContent).toBe(
+      en.models.useModel,
+    );
     expect(dialogs()[1]!.textContent).toContain("Speech recognition");
     await click(button(en.common.confirm));
     await waitFor(() => dialogs().length === 0);
@@ -727,8 +865,8 @@ describe("the model config dialog", () => {
 
     // A chat model that could also take text generation sets the chat default only.
     await editAtlas();
-    expect(choiceButtons()).toEqual([en.models.setDefault]);
-    await click(button(en.models.setDefault));
+    expect(choiceButtons()).toEqual([en.models.useAsDefault]);
+    await click(button(`${en.defaultModels.chatModel}: ${en.models.useAsDefault}`));
     await click(button(en.common.confirm));
     await waitFor(() => server.puts.length === 1);
     expect(server.puts[0]!.defaultModel).toEqual(ref(ATLAS));
@@ -761,8 +899,8 @@ describe("the model config dialog", () => {
       [],
       [binding("s2t", parakeet), binding("t2v", reel)],
     );
-    const tagsOf = (name: string) => card(name)!.closest('[data-slot="card"]')!.textContent ?? "";
-    await click(button(`${en.models.speedTest} ${providerInfo("custom")!.label}`));
+    const tagsOf = (name: string) => card(name)!.closest("[data-model]")!.textContent ?? "";
+    await groupAction(en.models.speedTest, "custom");
     await click(button(en.models.speedTestStart));
     await waitFor(() => tagsOf("Parakeet").includes("820ms") && tagsOf("Atlas").includes("600ms"));
 
@@ -770,24 +908,25 @@ describe("the model config dialog", () => {
     expect(server.tests).toEqual(["atlas-1", "parakeet-asr"]);
   });
 
-  it("holds an import while its base URL is blank, and says so under a field that asks for one", async () => {
-    await openModelsPage();
+  it("checks a blank base URL on Fetch, and says so under the field that asks for one", async () => {
+    const server = await openModelsPage();
     await type(searchBox(), "");
-    await click(button(`＋ ${en.models.addGroup}`));
+    await openAddProvider();
     await type(field(en.models.groupNameLabel), "acme");
-    await click(button(en.models.groupModeImport));
     const url = field(en.models.baseUrl);
-    expect(url.getAttribute("placeholder")).toBe(en.models.baseUrlEnterHint);
-    expect(document.body.textContent).toContain(en.models.baseUrlRequired);
-    expect(button(en.models.detectProtocol).disabled).toBe(true);
+    expect(url.getAttribute("placeholder")).toBe(en.models.baseUrlExample);
+    expect(document.body.textContent).not.toContain(en.models.baseUrlRequired);
+    expect(held(button(en.models.detectProtocol))).toBe(true);
 
-    // A protocol picked by hand brings Fetch, which still waits for the base URL.
+    // A protocol picked by hand brings Fetch; pressed with no base URL, it says so and asks nothing.
     await pickProtocol("openai-chat");
-    expect(button(en.models.groupImportFetch).disabled).toBe(true);
+    expect(button(en.models.groupImportFetch).disabled).toBe(false);
+    await click(button(en.models.groupImportFetch));
+    expect(document.body.textContent).toContain(en.models.baseUrlRequired);
+    expect(server.puts).toHaveLength(0);
 
     await type(url, "https://acme.example/v1");
-    expect(button(en.models.groupImportFetch).disabled).toBe(false);
-    expect(button(en.models.detectProtocol).disabled).toBe(false);
+    expect(held(button(en.models.detectProtocol))).toBe(false);
     expect(document.body.textContent).not.toContain(en.models.baseUrlRequired);
   });
 
@@ -796,9 +935,8 @@ describe("the model config dialog", () => {
     const baseUrl = "https://acme.example/api/google";
     server.respondToDetection({ detected: "google-genai", baseUrl, probes: [] });
     await type(searchBox(), "");
-    await click(button(`＋ ${en.models.addGroup}`));
+    await openAddProvider();
     await type(field(en.models.groupNameLabel), "acme");
-    await click(button(en.models.groupModeImport));
     await type(field(en.models.apiKey), "sk-acme");
     await type(field(en.models.baseUrl), `${baseUrl}/v1beta/models`);
     await click(button(en.models.detectProtocol));
@@ -832,7 +970,7 @@ describe("the model config dialog", () => {
     });
     await waitFor(() => dialogs().length === 0);
     // Two imported; the repeated m-b is skipped, the unticked m-b is not counted.
-    expect(toastStore.getState().items.map((t) => t.text)).toContain(en.models.groupImported(2, 1));
+    expect(said.map(([, text]) => text)).toContain(en.models.groupImported(2, 1));
   });
 
   it("imports nothing on the second click of a double-click, and imports on a single click", async () => {
@@ -855,15 +993,18 @@ describe("the model config dialog", () => {
     expect(idsIn(server.puts[0]!, "acme")).toEqual(["m-a", "m-b", "m-c"]);
   });
 
-  it("holds Import while nothing is ticked", async () => {
+  it("says so when Import is pressed with nothing ticked, and imports nothing", async () => {
     const server = await openImport(["m-a", "m-b"]);
     await fetchList("m-a");
     await click(button(en.models.groupImportSelectNone));
     expect(tickedIds()).toEqual([]);
-    expect(button(en.models.groupImportPicked(0)).disabled).toBe(true);
+    expect(button(en.models.groupImportPicked(0)).disabled).toBe(false);
+    await click(button(en.models.groupImportPicked(0)));
+    expect(document.body.textContent).toContain(en.models.groupImportPickNone);
+    expect(server.puts).toHaveLength(0);
 
     await click(pickBox("m-b")!);
-    expect(button(en.models.groupImportPicked(1)).disabled).toBe(false);
+    expect(document.body.textContent).not.toContain(en.models.groupImportPickNone);
     expect(server.puts).toHaveLength(0);
   });
 
@@ -1011,9 +1152,7 @@ describe("the model config dialog", () => {
     expect(added.baseUrl).toBeUndefined();
     expect(added.clientType).toBeUndefined();
     await waitFor(() => dialogs().length === 0);
-    expect(toastStore.getState().items.map((t) => t.text)).toContain(
-      en.models.groupManualAdded(2, 1),
-    );
+    expect(said.map(([, text]) => text)).toContain(en.models.groupManualAdded(2, 1));
   });
 
   it("tests the first typed id against the endpoint as typed, and writes nothing", async () => {
@@ -1029,9 +1168,7 @@ describe("the model config dialog", () => {
       clientType: "openai-chat",
       apiKey: "sk-acme",
     });
-    await waitFor(() =>
-      toastStore.getState().items.some((t) => t.text === en.models.groupManualTestOk("m-x", 820)),
-    );
+    await waitFor(() => said.some(([, text]) => text === en.models.groupManualTestOk("m-x", 820)));
     expect(server.puts).toHaveLength(0);
     expect(dialogs()).toHaveLength(1);
   });

@@ -34,13 +34,14 @@
  * package does, and the peer ranges it declares on the harness would have npm install the
  * harness into the prefix.
  *
- * Cached by content: the hash over every plugin's `src/`, `package.json`, `README.md` and
- * `tsup.config.ts`, over the lockfile entries the prefix is pinned to, and over each external
- * plugin's locked integrity, names a directory under `node_modules/.cache/penguin-plugins/`, and
- * an unchanged set is not built, packed, fetched or installed again — a push of an unrelated
- * change costs nothing here. Installing needs the registry (for the dependencies and the
- * external plugins) the first time only; `PENGUIN_PLUGIN_TARBALLS` supplies the external
- * plugins' tarballs to a build without one.
+ * Cached by content, in two steps under `node_modules/.cache/penguin-plugins/`. Each plugin's
+ * pack is kept with what it was made from (scripts/lib/plugin-packs.mjs), so only the plugins that
+ * something changed for are built, all of them in one pnpm call, and packed side by side. The
+ * prefix is named by the hash of what goes into it: the packs' content, the lockfile entries it is
+ * pinned to and each external plugin's locked integrity. An unchanged set is not built, packed,
+ * fetched or installed again — a push of an unrelated change costs nothing here. Installing needs
+ * the registry (for the dependencies and the external plugins) the first time only;
+ * `PENGUIN_PLUGIN_TARBALLS` supplies the external plugins' tarballs to a build without one.
  *
  * Usage (a library for deploy.mjs / desktop build-assets.mjs, and a CLI):
  *   node scripts/build-plugins.mjs --out <dir>      stage the prefix into <dir>
@@ -67,9 +68,9 @@ import {
 import { run } from "./lib/run-command.mjs";
 import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notices.mjs";
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
+import { pluginPacks } from "./lib/plugin-packs.mjs";
 import {
   APP_PLUGINS_DIR,
-  APP_PLUGINS_MANIFEST,
   buildLibraryPlugin,
   libraryPluginPackages,
   stageAppPlugins,
@@ -78,7 +79,7 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMPLETE = ".complete";
 /** Folded into the cache key: bump when what this script WRITES changes, not only what it reads. */
-const PACK_FORMAT = 20;
+const PACK_FORMAT = 21;
 /** The prefix's own manifest: npm needs one above `node_modules`, and it is ours, never a package's. */
 const PREFIX_MANIFEST = { name: "penguin-builtin-plugins", private: true, version: "0.0.0" };
 /**
@@ -122,82 +123,13 @@ const NOT_SHIPPED = new Set(["node_modules/.package-lock.json"]);
 /** Files under `dir`, as sorted relative posix paths (symlinks — `.bin` shims — excluded). */
 async function walk(dir, prefix = "") {
   const out = [];
+  if (!fs.existsSync(dir)) return out;
   for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
     const rel = prefix === "" ? e.name : `${prefix}/${e.name}`;
     if (e.isDirectory()) out.push(...(await walk(path.join(dir, e.name), rel)));
     else if (e.isFile()) out.push(rel);
   }
   return out.sort();
-}
-
-/**
- * What a plugin's pack depends on: its sources, its manifest (`package.json`, whose `penguin`
- * block its card on the Plugins page reads, with its `icon.<ext>`), its README, its build config —
- * and every other directory the package SHIPS.
- *
- * That last part is not decoration. A plugin may carry files its code never imports (the Windows
- * backend ships the PowerShell script its setup runs), and hashing only `src/` meant editing one
- * of them changed nothing the cache could see: the build happily served a stale pack, and the
- * fix nobody could find on the host was a file that had never left this machine.
- */
-async function sourceHash(dir, into) {
-  const icons = ["svg", "png", "webp", "avif", "jpg", "jpeg", "gif"].map((ext) => `icon.${ext}`);
-  const tsconfigs = (await fsp.readdir(dir)).filter((f) => /^tsconfig.*\.json$/.test(f)).sort();
-  for (const rel of ["package.json", ...icons, "README.md", "tsup.config.ts", ...tsconfigs]) {
-    const file = path.join(dir, rel);
-    if (fs.existsSync(file))
-      into
-        .update(rel)
-        .update("\0")
-        .update(await fsp.readFile(file))
-        .update("\0");
-  }
-  const manifest = JSON.parse(await fsp.readFile(path.join(dir, "package.json"), "utf8"));
-  // `dist` and `vendor` are built or fetched from what is hashed here, never edited by hand.
-  const shipped = (manifest.files ?? []).filter((f) => !["dist", "vendor"].includes(f));
-  for (const name of ["src", ...shipped]) {
-    const sub = path.join(dir, name);
-    if (!fs.existsSync(sub) || !fs.statSync(sub).isDirectory()) continue;
-    for (const rel of await walk(sub)) {
-      into
-        .update(`${name}/${rel}`)
-        .update("\0")
-        .update(await fsp.readFile(path.join(sub, rel)))
-        .update("\0");
-    }
-  }
-  await bundleInputsHash(dir, into);
-}
-
-/**
- * What a plugin's bundle read from outside its own directory. A plugin that compiles against its
- * host's sources (browser-automation reaches the server's face, library code and core through
- * tsconfig paths) bundles files no hash of its directory sees, so an edit to one of them would
- * otherwise be served from the cache. Its build writes esbuild's metafile (`dist/metafile-*.json`),
- * which names every input; each is hashed by content. A first build has no metafile yet, so the
- * next run misses once more and settles; an input that is gone hashes as such.
- */
-async function bundleInputsHash(dir, into) {
-  const dist = path.join(dir, "dist");
-  if (!fs.existsSync(dist)) return;
-  for (const meta of (await fsp.readdir(dist))
-    .filter((f) => /^metafile-.*\.json$/.test(f))
-    .sort()) {
-    let inputs;
-    try {
-      inputs = Object.keys(
-        JSON.parse(await fsp.readFile(path.join(dist, meta), "utf8")).inputs ?? {},
-      );
-    } catch {
-      into.update(`${meta}\0unreadable\0`);
-      continue;
-    }
-    for (const input of inputs.sort()) {
-      const file = path.resolve(dir, input);
-      into.update(`input:${input}\0`);
-      into.update(fs.existsSync(file) ? await fsp.readFile(file) : "missing").update("\0");
-    }
-  }
 }
 
 /**
@@ -233,6 +165,25 @@ export async function pluginPackages(root) {
 }
 
 /**
+ * Packs a built plugin as npm would publish it (`files` honored, `workspace:` ranges rewritten)
+ * into `into` and resolves to the tarball. What its own `prepack`, if it has one, adds to `dist/`,
+ * the payloads of other platforms, belongs to the pack alone: the app takes this machine's from
+ * `dist/`.
+ */
+async function packPlugin({ name, dir }, into, env) {
+  const dist = path.join(dir, "dist");
+  const { scripts } = JSON.parse(await fsp.readFile(path.join(dir, "package.json"), "utf8"));
+  const built = scripts?.prepack ? new Set(await walk(dist)) : null;
+  await run("pnpm", ["pack", "--pack-destination", into], dir, env);
+  for (const rel of built === null ? [] : await walk(dist)) {
+    if (!built.has(rel)) await fsp.rm(path.join(dist, rel));
+  }
+  const tarball = (await fsp.readdir(into)).find((f) => f.endsWith(".tgz"));
+  if (tarball === undefined) throw new Error(`pnpm pack left no tarball for ${name}`);
+  return path.join(into, tarball);
+}
+
+/**
  * Builds, packs and installs every builtin plugin into one staged prefix (from cache when
  * nothing changed) and returns `{ dir, files, plugins }`: the prefix directory, the relative
  * paths to ship, and `[{ name, version }]` of what it holds.
@@ -263,58 +214,96 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
     indexFile: path.join(root, "library", "plugin", "src", "builtin-index.json"),
     shipped: builtinNames,
   });
-  const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0`);
-  h.update(process.env.PENGUIN_RELEASE_TAG || "").update("\0");
-  h.update(lockCacheInput(lock, closure)).update("\0");
-  const appManifestFile = path.join(root, APP_PLUGINS_MANIFEST);
-  if (fs.existsSync(appManifestFile)) {
-    h.update("app-plugins\0")
-      .update(await fsp.readFile(appManifestFile))
-      .update("\0");
+  const cache = path.join(root, "node_modules", ".cache", "penguin-plugins");
+  const releaseTag = process.env.PENGUIN_RELEASE_TAG || "";
+  // A plugin of an independent version may be in both lists: one pack serves both.
+  const packable = [
+    ...plugins,
+    ...offline.filter(({ dir }) => !plugins.some((plugin) => plugin.dir === dir)),
+  ];
+  const parallel = os.availableParallelism();
+  const packs = pluginPacks({
+    root,
+    store: path.join(cache, "packs"),
+    facts: [releaseTag, process.version, env.NODE_ENV ?? ""],
+    // Packages built as JavaScript alone hold no declarations: a full build never ships those.
+    typed: env.PENGUIN_BUILD_JS_ONLY !== "1",
+    parallel,
+    // The packages' own builds, nothing this script decides. One pnpm call for all of them: it
+    // orders them by their dependencies and runs several at once.
+    build: (missing) =>
+      run(
+        "pnpm",
+        [
+          `--workspace-concurrency=${Math.min(parallel, 8)}`,
+          ...missing.flatMap(({ name }) => ["--filter", name]),
+          "run",
+          "build",
+        ],
+        root,
+        env,
+      ),
+    pack: (plugin, into) => packPlugin(plugin, into, env),
+  });
+  // The app's own plugins: built each time, which takes a moment, and compared by what came out.
+  const appParts = [];
+  for (const plugin of appPlugins) {
+    buildLibraryPlugin(plugin.dir, root, env);
+    const h = createHash("sha256");
+    for (const file of plugin.files) {
+      h.update(`${file}\0`).update(await fsp.readFile(path.join(plugin.dir, file)));
+    }
+    appParts.push({ name: plugin.name, version: plugin.version, content: h.digest("hex") });
   }
-  for (const plugin of [...plugins, ...appPlugins, ...offline]) {
-    h.update(plugin.name).update("\0");
-    await sourceHash(plugin.dir, h);
-  }
-  // The locked integrity is the external package's whole content.
-  for (const { name, version, integrity } of externals) {
-    h.update(`external ${name}@${version} ${integrity}\0`);
-  }
-  // PRFC-0027 backing tarballs staged from PENGUIN_PLUGIN_TARBALLS invalidate the cache when updated.
-  // External pins in `externals` are already hashed above via pnpm-lock.yaml's locked integrity,
-  // so skip every filename `lockedTarball` accepts for them (both `tarballName(e)` and any GitHub
-  // release asset basename); otherwise rebuilding from cache without PENGUIN_PLUGIN_TARBALLS set
-  // would miss the cache.
+  // The packages that stand behind a plugin (PRFC-0027), staged from PENGUIN_PLUGIN_TARBALLS. An
+  // external pin's tarball may lie there too, under either name `lockedTarball` takes: the lockfile
+  // says all about those, and a build without the variable must find the same prefix.
   const pluginTarballsDir = env.PENGUIN_PLUGIN_TARBALLS || "";
+  const backing = [];
   if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
-    const externalTarballNames = new Set();
-    for (const e of externals) {
-      externalTarballNames.add(tarballName(e));
-      if (e.asset) externalTarballNames.add(path.basename(new URL(e.asset).pathname));
-    }
-    for (const file of (await fsp.readdir(pluginTarballsDir))
-      .filter((f) => f.endsWith(".tgz") && !externalTarballNames.has(f))
-      .sort()) {
+    const pinned = new Set(
+      externals.flatMap((e) => [
+        tarballName(e),
+        ...(e.asset ? [path.basename(new URL(e.asset).pathname)] : []),
+      ]),
+    );
+    for (const file of (await fsp.readdir(pluginTarballsDir)).sort()) {
       const full = path.join(pluginTarballsDir, file);
-      if (fs.statSync(full).isFile()) {
-        h.update(`tarball:${file}\0`)
-          .update(await fsp.readFile(full))
-          .update("\0");
-      }
+      if (!file.endsWith(".tgz") || pinned.has(file) || !fs.statSync(full).isFile()) continue;
+      const content = createHash("sha256")
+        .update(await fsp.readFile(full))
+        .digest("hex");
+      backing.push({ file, content });
     }
   }
-  const hash = h.digest("hex").slice(0, 16);
-  const out = path.join(root, "node_modules", ".cache", "penguin-plugins", hash);
-  if (fs.existsSync(path.join(out, COMPLETE))) {
-    log(`builtin plugins: cached (${hash})`);
+  const kept = await packs.kept(packable);
+  /** The prefix that `made`, the pack of each of `packable`, goes into. */
+  const prefixOf = (made) => {
+    const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0${releaseTag}\0`);
+    h.update(lockCacheInput(lock, closure)).update("\0");
+    h.update(JSON.stringify([plugins.map((p) => p.name), offline.map((p) => p.name)]));
+    for (const { name, version, content } of made) h.update(`${name}@${version} ${content}\0`);
+    // The locked integrity is the external package's whole content.
+    for (const { name, version, integrity } of externals) {
+      h.update(`external ${name}@${version} ${integrity}\0`);
+    }
+    for (const { name, version, content } of appParts) {
+      h.update(`app plugin ${name}@${version} ${content}\0`);
+    }
+    for (const { file, content } of backing) h.update(`tarball ${file} ${content}\0`);
+    return path.join(cache, h.digest("hex").slice(0, 16));
+  };
+  const complete = (dir) => fs.existsSync(path.join(dir, COMPLETE));
+  let out = kept.includes(null) ? null : prefixOf(kept);
+  if (out !== null && complete(out)) {
+    log(`builtin plugins: cached (${path.basename(out)})`);
+    await packs.tidy(kept);
   } else {
-    await fsp.rm(out, { recursive: true, force: true });
-    await fsp.mkdir(out, { recursive: true });
+    await fsp.mkdir(cache, { recursive: true });
     const packed = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-plugins-pack-"));
     try {
       // The external packages first, so a tarball no source supplies, one that is not the
       // locked one, or a package that cannot ship fails the build before anything is built.
-      // A directory of their own, so the pack loop below never takes one for a plugin's.
       const fetched = path.join(packed, "external");
       await fsp.mkdir(fetched);
       const staged = [];
@@ -347,22 +336,23 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         staged.push({ pin, dir });
         log(`plugin ${pin.name}@${pin.version}: ${source}, sha512 verified`);
       }
-      const packedByDirectory = new Map();
-      const tarballs = [];
-      for (const plugin of plugins) {
-        // The package's own build, then the package as npm would publish it (`files` honored,
-        // `workspace:` ranges rewritten) — nothing this script decides.
-        await run("pnpm", ["--filter", plugin.name, "run", "build"], root, env);
-        await run("pnpm", ["pack", "--pack-destination", packed], plugin.dir, env);
-        const tarball = (await fsp.readdir(packed)).find(
-          (f) => f.endsWith(".tgz") && !tarballs.some((t) => path.basename(t) === f),
-        );
-        if (tarball === undefined) throw new Error(`pnpm pack left no tarball for ${plugin.name}`);
-        const file = path.join(packed, tarball);
-        tarballs.push(file);
-        packedByDirectory.set(plugin.dir, file);
-        log(`plugin ${plugin.name}@${plugin.version}: packed`);
+      const made = await packs.all(packable, kept);
+      for (const [i, { name, version }] of plugins.entries()) {
+        const { unknown } = made[i].reads;
+        const how = unknown ? `packed, not kept: ${unknown}` : "packed";
+        log(`plugin ${name}@${version}: ${kept[i] ? "unchanged" : how}`);
       }
+      const packOf = new Map(packable.map(({ dir }, i) => [dir, made[i]]));
+      const tarballs = plugins.map(({ dir }) => packOf.get(dir).file);
+      out = prefixOf(made);
+      if (complete(out)) {
+        // Built again and the same: the prefix holds these very packs already.
+        log(`builtin plugins: unchanged (${path.basename(out)})`);
+        await packs.tidy(made);
+        return await shippedPrefix(out);
+      }
+      await fsp.rm(out, { recursive: true, force: true });
+      await fsp.mkdir(out, { recursive: true });
       // The manifest names what is shipped — how the loader tells the plugins from what npm
       // installs beside them — and --no-save below keeps npm from rewriting it.
       // `overrides` pins every package of the native closure, transitive ones included, to the
@@ -452,10 +442,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         dependencies[pin.name] = pin.version;
       }
       if (appPlugins.length > 0) {
-        for (const plugin of appPlugins) {
-          buildLibraryPlugin(plugin.dir, root, env);
-          log(`app plugin ${plugin.name}@${plugin.version}: built`);
-        }
+        for (const { name, version } of appParts) log(`app plugin ${name}@${version}: built`);
         await stageAppPlugins(path.join(out, APP_PLUGINS_DIR), appPlugins);
       }
       if (staged.length > 0) await writeManifest();
@@ -518,23 +505,14 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
       }
       await stageOfflineArchives({
         out,
-        candidates: offline,
-        build: (plugin) =>
-          packedByDirectory.has(plugin.dir)
-            ? undefined
-            : run("pnpm", ["--filter", plugin.name, "run", "build"], root, env),
+        // From the pack's own directory, which holds the table of the same build.
+        candidates: offline.map((plugin) => ({ ...plugin, dir: packOf.get(plugin.dir).dir })),
+        build: () => {},
         pack: async (dir, into) => {
-          const existing = packedByDirectory.get(dir);
-          if (existing) {
-            const target = path.join(into, path.basename(existing));
-            await fsp.copyFile(existing, target);
-            return target;
-          }
-          const before = new Set(await fsp.readdir(into));
-          await run("pnpm", ["pack", "--pack-destination", into], dir, env);
-          const made = (await fsp.readdir(into)).find((f) => f.endsWith(".tgz") && !before.has(f));
-          if (made === undefined) throw new Error(`pnpm pack left no tarball in ${dir}`);
-          return path.join(into, made);
+          const { file } = made.find((pack) => pack.dir === dir);
+          const target = path.join(into, path.basename(file));
+          await fsp.copyFile(file, target);
+          return target;
         },
         log,
       });
@@ -545,21 +523,27 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
           await fsp.chmod(path.join(out, rel), 0o755);
         }
       }
-      await fsp.writeFile(path.join(out, COMPLETE), hash);
-      log(`${Object.keys(dependencies).length} builtin plugins: installed (${hash})`);
+      await fsp.writeFile(path.join(out, COMPLETE), path.basename(out));
+      log(`${Object.keys(dependencies).length} builtin plugins: installed (${path.basename(out)})`);
+      await packs.tidy(made);
     } catch (err) {
-      await fsp.rm(out, { recursive: true, force: true });
+      if (out !== null && !complete(out)) await fsp.rm(out, { recursive: true, force: true });
       throw err;
     } finally {
       await fsp.rm(packed, { recursive: true, force: true });
     }
   }
-  const files = (await walk(out)).filter((f) => f !== COMPLETE && !NOT_SHIPPED.has(f));
+  return shippedPrefix(out);
+}
+
+/** What the complete prefix in `dir` ships, cached or not: `{ dir, files, plugins }`. */
+async function shippedPrefix(dir) {
+  const files = (await walk(dir)).filter((f) => f !== COMPLETE && !NOT_SHIPPED.has(f));
   // What the prefix holds is what its manifest names, cached or not: an external package
   // without a code entry is pinned but not in it.
-  const { dependencies } = JSON.parse(await fsp.readFile(path.join(out, "package.json"), "utf8"));
+  const { dependencies } = JSON.parse(await fsp.readFile(path.join(dir, "package.json"), "utf8"));
   const shipped = Object.entries(dependencies ?? {}).map(([name, version]) => ({ name, version }));
-  return { dir: out, files, plugins: shipped };
+  return { dir, files, plugins: shipped };
 }
 
 /** The prefix as a file map, relative to the prefix, each value an absolute source path. */

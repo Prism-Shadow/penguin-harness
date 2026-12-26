@@ -1,0 +1,68 @@
+---
+title: Elapsed Time
+description: How long something has run, its final duration, or the time until it runs again.
+descriptionZh: "某件事已运行多久、最终耗时，或距离下次运行还剩多久。"
+base: base
+component: true
+---
+
+<ComponentPreview name="elapsed-time-demo" />
+
+While the work runs, `ElapsedTime` ticks once a second. Screen readers don't announce each tick.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { ElapsedTime } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ElapsedTime startTime={run.startedAt} endTime={run.endedAt} />
+```
+
+Pass the work's own `startTime`, so the clock doesn't restart when the component remounts.
+
+## Settled durations
+
+With `endTime`, the clock stops and shows the duration, such as `14.2s` or `3m 05s`.
+
+<ComponentPreview name="elapsed-time-settled" />
+
+## Clock format
+
+Use `format="clock"` to show `01:05` instead of `1m 05s`. Pass a function to format the milliseconds yourself.
+
+<ComponentPreview name="elapsed-time-clock" />
+
+## Countdown
+
+`Countdown` shows the time left until `to`, and calls `onComplete` at zero. It keeps its width as it counts down. Screen readers don't announce the countdown; announce what happens at zero yourself, such as "Retrying now".
+
+<ComponentPreview name="elapsed-time-countdown" />
+
+## API Reference
+
+### ElapsedTime
+
+| Prop        | Type                                     | Default      | Description                                                          |
+| ----------- | ---------------------------------------- | ------------ | -------------------------------------------------------------------- |
+| `startTime` | `Date \| number \| string`               | mount time   | When the work started.                                               |
+| `endTime`   | `Date \| number \| string`               | -            | When the work ended. The duration is then final.                     |
+| `running`   | `boolean`                                | `true`       | Set to `false` to pause on the current value.                        |
+| `offset`    | `number`                                 | `0`          | Milliseconds already spent, such as before a pause, added on top.    |
+| `format`    | `"short" \| "clock" \| (ms) => ReactNode` | `"short"`   | How to show the duration.                                            |
+| `interval`  | `number`                                 | `1000`       | Milliseconds between two updates.                                    |
+
+### Countdown
+
+| Prop         | Type                                     | Default   | Description                               |
+| ------------ | ---------------------------------------- | --------- | ----------------------------------------- |
+| `to`         | `Date \| number \| string`               | -         | When the countdown reaches zero.          |
+| `format`     | `"short" \| "clock" \| (ms) => ReactNode` | `"clock"` | How to show the time left.                |
+| `onComplete` | `() => void`                             | -         | Called once when it reaches zero.         |
+
+`formatDuration(ms, format)` is exported for durations you render yourself.

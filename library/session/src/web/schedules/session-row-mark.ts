@@ -3,26 +3,23 @@
  * scheduled task will still run wears it.
  */
 import { useEffect, useMemo, useRef } from "react";
-import { useMatch } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   S,
+  useConversationId,
   useLocalShown,
   useProject,
-  useSessions,
+  useSessionsBase,
   type RowAction,
 } from "@prismshadow/penguin-web/internal";
 import { pendingScheduleSessions } from "./schedule-panel-state";
 import { useSchedulesAcross } from "./schedule-store";
 
-/** Standing "no Session is scheduled", so the first render has something to hold before any answer. */
-const NO_SCHEDULED_SESSIONS: ReadonlySet<string> = new Set();
-
 function useScheduledLabel(): (s: SessionInfo) => string | null {
   const { currentProject } = useProject();
-  const { machineIds } = useSessions();
+  const { machineIds } = useSessionsBase();
   const localShown = useLocalShown();
-  const activeSessionId = useMatch("/chat/:sessionId")?.params.sessionId ?? null;
+  const activeSessionId = useConversationId();
   // The Project's scheduled tasks, shared with the dock's schedules panel through one store, so
   // that neither surface can take the other's answer away. The scope is the Project, not the
   // current Agent: the list draws every Agent's Sessions in every grouping mode, so whether a
@@ -42,19 +39,26 @@ function useScheduledLabel(): (s: SessionInfo) => string | null {
   // the panel's poll), and the server recomputes `nextFireAt` on each listing, so a task that
   // fired for the last time loses its mark at the next refresh.
   const pending = useMemo(
-    () => (projectSchedules === null ? null : pendingScheduleSessions(projectSchedules)),
+    () =>
+      projectSchedules === null
+        ? null
+        : [...pendingScheduleSessions(projectSchedules)].sort().join("\n"),
     [projectSchedules],
   );
   // A null list means "this Project has not been read yet", never "this Project has no tasks":
   // reading it as the second blanks every alarm in the list for as long as a request takes. The
   // marks on screen stand until a real answer replaces them, which is the standing the pin and
   // the relay glyph get for free by being fields of the row itself.
-  const lastRef = useRef<ReadonlySet<string>>(NO_SCHEDULED_SESSIONS);
+  const lastRef = useRef("");
   useEffect(() => {
     if (pending !== null) lastRef.current = pending;
   }, [pending]);
   const scheduled = pending ?? lastRef.current;
-  return (s) => (scheduled.has(s.sessionId) ? S.chat.sessionScheduled : null);
+  // A refresh that finds the same Sessions says so with the same function: no row is drawn again.
+  return useMemo(() => {
+    const ids = new Set(scheduled.split("\n"));
+    return (s) => (ids.has(s.sessionId) ? S.chat.sessionScheduled : null);
+  }, [scheduled]);
 }
 
 export const scheduledRowMark: RowAction = {

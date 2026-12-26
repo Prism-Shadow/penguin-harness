@@ -27,6 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { renderDts } from "@prismshadow/penguin-library-http/iface-check";
+import { digest } from "./source-host.js";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
@@ -117,11 +118,16 @@ file under \`ui/\`. The renderer is always \`iframe\`: a tab naming any other fa
 
 A page may be TSX: \`ui/app.tsx\`, loaded by the HTML as \`<script type="module" src="app.js">\`.
 When \`ui/\` holds a \`.tsx\`, every load type-checks each \`.ts\`/\`.tsx\` under it and serves the
-\`.js\` it compiled to. A page imports \`react\`, \`react-dom\`, \`react-dom/client\`,
-\`@prismshadow/penguin-ui\` (the app's own components) and files under \`ui/\` (\`./x.js\`), nothing
-else; this server provides them, nothing to install. Their types are in \`.harness/ui/\`: the
-props of every component are in \`.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts\`.
-Style your own markup with CSS that reads the \`--ui-*\` variables, linked from the HTML, never
+\`.js\` it compiled to. A page imports \`react\`, \`react-dom/client\`,
+\`@prismshadow/penguin-kit\` (the components the app itself is made of), \`lucide-react\` (icons),
+\`recharts\` (inside the kit's charts) and files under \`ui/\` (\`./x.js\`), nothing else; this server
+provides them, nothing to install. The props of every component are in
+\`.harness/ui/node_modules/@prismshadow/penguin-kit/index.d.ts\`, once a page imports it.
+\`createRoot(element).render(<App />)\` is the whole setup: theme, language (\`<html lang>\`),
+tooltips and \`toast()\` are there. Lay your own markup out with Tailwind classes, which are compiled
+from your files with the kit's tokens (\`grid gap-4 md:grid-cols-2 text-muted-foreground\`); write
+each class out whole. A page that already imports \`@prismshadow/penguin-ui\` keeps working, with
+the \`--ui-*\` variables for its own CSS. A stylesheet is linked from the HTML, never
 imported from code. Keep no \`ui/x.js\` beside a \`ui/x.tsx\`. The page SDK stays outside the
 check: \`const sdk = "../sdk/workbench.js"; await import(sdk)\`.
 
@@ -138,8 +144,9 @@ keep uploaded files in \`dataDir\` (below), never among the source. Never edit s
 \`host.createSession({ model: { provider, modelId } })\` opens the Session on that model of the
 Project's catalog instead of its default. To let the user choose it, a page calls the page SDK's
 \`chooseChatModel(current?)\`: the app shows its own model picker and the call resolves
-\`{ provider, modelId, label }\`, or null when the user closes it. \`getChatModel(current?)\` names
-a model, the Project default when none is given. Both reject with \`WorkbenchHostUnavailable\` when
+\`{ provider, modelId, label, mark? }\`, or null when the user closes it. \`getChatModel(current?)\`
+names a model, the Project default when none is given. Hand \`mark\` to \`ModelSelect\`, which draws
+the model as the app does. Both reject with \`WorkbenchHostUnavailable\` when
 the page is not shown in the app. From a visible workbench on the local server,
 \`openModelSettings()\` opens the host's Models page for the workbench's Project. Users enter keys there.
 
@@ -214,6 +221,10 @@ Every save reloads the workbench. \`.build/status.json\` says what came of it: \
 \`error\` when it did not load (the previous version keeps serving), the \`tabs\` now showing, and
 \`hints\` — things that loaded but are probably not what you meant, each with the edit that
 settles it. Read it after every edit before telling anyone the work is done.
+For pages made of \`@prismshadow/penguin-kit\` it also has \`pageHints\`: what they make by hand
+although the kit has the part, each line with the part to use instead. They are found a moment
+after the load, \`null\` until then, and the page runs whatever they say. Only an empty list says
+that nothing was found.
 `;
 
 /** Keeps `.harness/README.md` at this harness's text; best effort, it is documentation. */
@@ -232,6 +243,20 @@ export function harnessTypesFile(dir: string): string {
   return path.join(dir, HARNESS_DIR, TYPES_FILE);
 }
 
+/** The two files of {@link harnessIdentity} as this harness writes them. */
+function harnessFiles(
+  platform: IfaceTable,
+  keys: readonly string[],
+): [types: string, table: string] {
+  const { text, slice } = renderDts(platform, keys);
+  return [`${text}\n${PACKAGE_TYPES}`, `${JSON.stringify(slice, null, 1)}\n`];
+}
+
+/** {@link harnessIdentity} of a workbench that takes its types from this harness. */
+export function ownHarnessIdentity(platform: IfaceTable, keys: readonly string[]): string {
+  return harnessFiles(platform, keys).map(digest).join(":");
+}
+
 /** Writes this harness's types into the workbench folder, unless it already holds some. */
 export function installHarnessTypes(
   dir: string,
@@ -244,19 +269,30 @@ export function installHarnessTypes(
     writeReadme(target);
     return;
   }
-  const { text, slice } = renderDts(platform, keys);
+  const [types, table] = harnessFiles(platform, keys);
   // Built aside and moved into place: a half-written directory must never read as installed.
   const staging = `${target}.${process.pid}.tmp`;
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
-  fs.writeFileSync(path.join(staging, TYPES_FILE), `${text}\n${PACKAGE_TYPES}`);
-  fs.writeFileSync(path.join(staging, TABLE_FILE), `${JSON.stringify(slice, null, 1)}\n`);
+  fs.writeFileSync(path.join(staging, TYPES_FILE), types);
+  fs.writeFileSync(path.join(staging, TABLE_FILE), table);
   fs.writeFileSync(
     path.join(staging, "harness.json"),
     `${JSON.stringify({ ifaces: platform.hash ?? null, installedAt: now.toISOString() }, null, 1)}\n`,
   );
   fs.renameSync(staging, target);
   writeReadme(target);
+}
+
+/** The types and the table a workbench was written against, as a text that differs when they do; null without them. */
+export function harnessIdentity(dir: string): string | null {
+  try {
+    return [TYPES_FILE, TABLE_FILE]
+      .map((name) => digest(fs.readFileSync(path.join(dir, HARNESS_DIR, name))))
+      .join(":");
+  } catch {
+    return null;
+  }
 }
 
 /** The table the workbench was written against, or why it cannot be read. */

@@ -33,12 +33,14 @@ import {
   hookEvent,
   hooksDir,
   imageUrlMessage,
+  inlineData,
   tokenUsage,
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
@@ -231,6 +233,34 @@ describe("SessionManager.startGoal", () => {
     ]);
   });
 
+  it("names a goal's saved clip in the person's message, not in the protocol's", async () => {
+    const session = goalFakeSession(() => [goalHook("stop", "complete", 1, 10)]);
+    const saved = [
+      userText("make it work\n\n[attached file: /scratch/upload-0000000a.wav]"),
+      inlineData("user", "penguin-file:upload-0000000a.wav", "audio/wav"),
+    ];
+    const asked: AmspRecord[][] = [];
+    session.saveAudioInput = async (input) => {
+      asked.push(input);
+      return saved;
+    };
+    const manager = makeManager(session);
+    const events: ChannelEvent[] = [];
+    channels.get(ROW.sessionId).subscribe((e) => events.push(e));
+    const messages = [userText("make it work"), inlineData("user", "UklGRg==", "audio/wav")];
+    await manager.startGoal(ROW.sessionId, { messages, objective: "make it work", budget: -1 });
+    await waitFor(() => manager.statusOf(ROW.sessionId) === "idle");
+
+    expect(asked).toEqual([messages]);
+    const sent = [...saved.map((m) => m.payload), roundInput(1).payload];
+    expect(session.runs[0]!.map((m) => m.payload)).toEqual(sent);
+    const published = events
+      .filter((e) => e.event === undefined)
+      .map((e) => JSON.parse(e.data) as AmspRecord)
+      .filter((m) => (m.payload as { role?: string }).role === "user");
+    expect(published.map((m) => m.payload)).toEqual(sent);
+  });
+
   it("records the objective without the attached images: the display copy stays path-free", async () => {
     // Core folds the attached images into `[attached image: …]` lines inside the objective it
     // re-injects each round. The objective published here is the one shown to people — status
@@ -376,6 +406,51 @@ describe("SessionManager.startGoal", () => {
     await manager.startTask(ROW.sessionId, [userText("x")]);
     await waitFor(() => manager.statusOf(ROW.sessionId) === "idle");
     expect(session.runs).toHaveLength(1);
+  });
+
+  it("a goal its sender has given up by then is not started, and no goal file is written", async () => {
+    const session = goalFakeSession(() => []);
+    const manager = makeManager(session);
+    const start = manager.startGoal(
+      ROW.sessionId,
+      {
+        messages: [userText("obj")],
+        objective: "obj",
+        budget: -1,
+      },
+      () => {
+        throw new HttpError(409, "given_up", "The caller gave this request up.");
+      },
+    );
+    await expect(start).rejects.toMatchObject({ code: "given_up" });
+    expect(session.starts).toEqual([]);
+    expect(session.runs).toEqual([]);
+    expect(manager.statusOf(ROW.sessionId)).toBe("idle");
+  });
+
+  it("a goal given up while its start hook runs is not started, and the hook's goal file goes", async () => {
+    const session = goalFakeSession(() => []);
+    const manager = makeManager(session);
+    let takenBack = 0;
+    const start = manager.startGoal(
+      ROW.sessionId,
+      {
+        messages: [userText("obj")],
+        objective: "obj",
+        budget: -1,
+      },
+      () => {
+        if (session.starts.length > 0)
+          throw new HttpError(409, "given_up", "The caller gave this request up.");
+      },
+      async () => {
+        takenBack += 1;
+      },
+    );
+    await expect(start).rejects.toMatchObject({ code: "given_up" });
+    expect(takenBack).toBe(1);
+    expect(session.runs).toEqual([]);
+    expect(manager.statusOf(ROW.sessionId)).toBe("idle");
   });
 
   it("a throw after the terminal event does not publish a contradicting outcome", async () => {

@@ -1,57 +1,221 @@
-import { backgroundStyle, useBackground } from "../state/background";
+import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/background";
 /**
- * The app's layout route: the UI package's `AppShell` bound to the app's state.
- * - >=md: the navigation column holds the pinned sidebar (Project / new chat / nav / Session list /
- *   user config), or the rail while it is folded, beside the page;
- * - <md: the phone's top bar (the drawer button + the product's name) above the page, and the
- *   sidebar in a drawer.
- * The shell's chrome uses solid fills and makes no stacking context (a frosted glass or a
- * transform would trap the menus it opens); the package's components say how.
- * In the desktop shell's window the page also draws the window's title band (window-chrome.tsx):
- * the sidebar toggle lives there, and the sidebar and the rail then carry no fold button of their
- * own.
+ * The app's layout route, the kit's app-shell block bound to the app's state:
+ *
+ *   SidebarProvider
+ *   └── AppShell
+ *       ├── WindowNav            the top bar's buttons: the sidebar's own, in the desktop window
+ *       │                        back and forward, and Search (window-chrome.tsx)
+ *       └── AppShellBody
+ *           ├── ShellCard        the content card's surface, and the fold (shell-fold.tsx)
+ *           ├── Sidebar + SidebarResizeHandle
+ *           │     one column, shown or hidden; on a phone, the kit's sheet
+ *           ├── ShellGround      the window's surface while the sidebar is hidden
+ *           └── SidebarInset
+ *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
+ *               ├── the notices                (the initial password, the host's suggestion)
+ *               ├── ServerAwayNotice           (over the page: PenguinHarness out of reach)
+ *               └── the page, its title and actions in the top bar
+ *
+ * One thin bar runs over the whole window, and the content card always lies under it. Hiding the
+ * sidebar slides the card's start edge to the window's edge, and the page's surface comes up over
+ * the window; nothing in the bar moves but a title (window-chrome.css has the rules). The app's keymap owns the shortcut.
  */
-import { useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Location } from "react-router";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
+import { windowDrag } from "../lib/page-slot";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
-import { AppShell, Drawer, MobileTopBar, Notice, UpdateDot } from "@prismshadow/penguin-ui";
+import {
+  PAGE_MAIN_ID,
+  PageArea,
+  pageWaits,
+  subscribePageWaits,
+} from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import {
+  AlertAction,
+  AlertBanner,
+  AlertDescription,
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  AppShellSkipLink,
+  Button,
+  CornerCount,
+  Sidebar as KitSidebar,
+  SidebarColumn,
+  SidebarInset,
+  SidebarProvider,
+  SidebarResizeHandle,
+  SidebarTrigger,
+  cn,
+  useSidebar,
+} from "@prismshadow/penguin-kit";
+import { PanelLeftOpenIcon } from "kubai-icons-react/line";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 import * as api from "../api/endpoints";
+import { accountPrefsRead, noteAccountPrefs } from "../lib/account-sync/sync";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
+import { useCodeFontEarly } from "../lib/code-font";
 import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
-import { requestSettings } from "../lib/settings-request";
 import { onCommand } from "../lib/shortcuts/dispatcher";
 import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
+import { useProject } from "../state/project";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
-import { AppInfoDialog } from "../components/account/app-info-dialog";
-import { UpdateDialog } from "../components/account/update-dialog";
+import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
+import { ServerAwayNotice } from "./server-away-notice";
+import { ProjectConfigNotice, useConfigMended } from "./project-config-notice";
 
 import { FindBar } from "../components/find/find-bar";
+import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
-import { windowBridge } from "../lib/window-bridge";
+import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
+import { ShellCard, ShellGround } from "./shell-fold";
+import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
+import { useWindowMaterial } from "./window-material";
 import { useDesktopMenu } from "./desktop-menu";
-import { TitleBand } from "./window-chrome";
+import { ControlIcon } from "./sidebar/nav-icon";
+
+/** The pinned sidebar's width until the reader drags its edge. */
+const DEFAULT_SIDEBAR_WIDTH = "20rem";
+/**
+ * The narrowest the reader can drag it: a session row's title floor, two marks and its state
+ * still fit (the list drops a marked row's time below 17rem, main-session-row.tsx). A width kept
+ * from before this floor is drawn at it. In macOS's window the row over it also holds the traffic
+ * lights, the fold control, back and forward side by side; zoomed out, the page's pixels shrink
+ * and the lights do not, so the floor grows by what they take more (`useSidebarMinWidth`).
+ */
+const SIDEBAR_MIN_WIDTH = 232;
+const SIDEBAR_MAX_WIDTH = 480;
 
 /**
- * Whether the pinned sidebar (or its rail) is on screen: the shell's navigation column is
+ * Whether the window is wide enough to have the sidebar beside the page: the shell's navigation column is
  * `hidden md:block`, and Tailwind's `md` is 768px at the browser's default font size — a media
- * query ignores the app's 18px root. Below it the drawer's own sidebar answers the commands while
+ * query ignores the app's root size. Below it the sheet's own sidebar answers the commands while
  * it is open.
  */
+let pinnedMql: MediaQueryList | null = null;
+let pinnedMatchMedia: typeof window.matchMedia | null = null;
 function pinnedSidebarOnScreen(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  if (pinnedMatchMedia !== window.matchMedia) {
+    pinnedMatchMedia = window.matchMedia;
+    pinnedMql = window.matchMedia("(min-width: 768px)");
+  }
+  return pinnedMql?.matches ?? false;
+}
+
+function useSidebarMinWidth(): number {
+  return SIDEBAR_MIN_WIDTH + Math.ceil(useTrafficLightsGrowth());
+}
+
+/** The expanded column's width in px: the dragged width, else the app's own (20rem). */
+function expandedSidebarPx(dragged: number | null, min: number): number {
+  return Math.max(min, dragged ?? 20 * dock.rootFontPx());
+}
+
+/** Whether the open right dock would crowd the chat beside the expanded column (`crowded`: did). */
+function dockCrowdsChat(dragged: number | null, min: number, crowded = false): boolean {
+  return (
+    pinnedSidebarOnScreen() &&
+    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min), crowded)
+  );
+}
+
+/** How long a wider window has to last before the column comes back (ms). */
+const WIDTH_LASTS_MS = 150;
+
+/** One object until the answer flips. `atOnce`: it flipped with another conversation or page. */
+interface Crowding {
+  crowds: boolean;
+  atOnce: boolean;
+}
+
+/**
+ * {@link dockCrowdsChat}, re-read on every dock change and window resize. The snapshot is the same
+ * object until the answer flips, so the shell re-renders only then. A window that gets too narrow
+ * takes the column away in the same frame: any wait shows the chat wrapped into less than its least
+ * width first. A wider one has to last, since a window being dragged passes through many widths.
+ * `ask` puts the question anew, without the margin a sidebar that stepped aside waits for.
+ */
+function useDockCrowdsChat(
+  dragged: number | null,
+  min: number,
+): { crowding: Crowding; ask: () => void } {
+  const last = useRef({
+    crowds: false,
+    atOnce: false,
+    instant: dock.instantVersion(),
+  });
+  /** What the answer was read from, and whether the window's width now flips it. */
+  const from = useRef({ version: -1, dragged, min, resized: false });
+  const changed = useRef(() => {});
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      changed.current = onChange;
+      let timer = 0;
+      const answer = () => {
+        timer = 0;
+        from.current.resized = true;
+        onChange();
+      };
+      const resized = () => {
+        const { crowds } = last.current;
+        if (dockCrowdsChat(dragged, min, crowds) === crowds) {
+          window.clearTimeout(timer);
+          timer = 0;
+        } else if (crowds) timer ||= window.setTimeout(answer, WIDTH_LASTS_MS);
+        else answer();
+      };
+      const off = dock.subscribeDock(onChange);
+      window.addEventListener("resize", resized);
+      return () => {
+        off();
+        window.clearTimeout(timer);
+        window.removeEventListener("resize", resized);
+      };
+    },
+    [dragged, min],
+  );
+  const crowding = useSyncExternalStore(subscribe, () => {
+    const version = dock.dockVersion();
+    const was = from.current;
+    if (!was.resized && version === was.version && dragged === was.dragged && min === was.min)
+      return last.current;
+    from.current = { version, dragged, min, resized: false };
+    const crowds = dockCrowdsChat(dragged, min, last.current.crowds);
+    const instant = dock.instantVersion();
+    if (crowds !== last.current.crowds)
+      last.current = { crowds, atOnce: instant !== last.current.instant, instant };
+    else last.current.instant = instant;
+    return last.current;
+  });
+  const ask = useCallback(() => {
+    const crowds = dockCrowdsChat(dragged, min);
+    if (crowds === last.current.crowds) return;
+    last.current = { ...last.current, crowds, atOnce: false };
+    changed.current();
+  }, [dragged, min]);
+  return { crowding, ask };
 }
 
 interface LayoutProps {
@@ -64,10 +228,49 @@ export function AppLayout(props: LayoutProps) {
     </PageWorkspace>
   );
 }
+/** Whether the router's view transition is photographing the change right now. */
+function viewTransitionPlaying(): boolean {
+  try {
+    return document.documentElement.matches(":active-view-transition");
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a shell has left the document before: the next one to mount fades in. */
+let shellLeft = false;
+
 function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
+  // Going full screen (or back) drops or restores the shell around the page. The router plays
+  // the theme's page transition for it (lib/page-workspace.tsx); where none is playing (a router
+  // with no window to run one in), the shell fades through instead, on effects.default.
+  const shellRef = useRef<HTMLDivElement>(null);
+  const wasFullScreen = useRef(fullScreen);
+  useLayoutEffect(() => {
+    if (wasFullScreen.current === fullScreen) return;
+    wasFullScreen.current = fullScreen;
+    const shell = shellRef.current;
+    if (shell === null || viewTransitionPlaying()) return;
+    const fading = fadeIn(shell);
+    return () => fading?.cancel();
+  }, [fullScreen]);
+  // A page outside the shell (an app's own full page, the sign-in screen) replaces it whole: the
+  // shell fades out where it stood over the page arriving, instead of vanishing under its fade.
+  // Coming back (from such a page, or a language switch remounting the tree) fades it in; the
+  // first shell of the page's life does not, the boot layer hands over to it.
+  useLayoutEffect(() => {
+    const root = shellRef.current?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]') ?? null;
+    const fading = shellLeft && root !== null ? fadeIn(root) : null;
+    return () => {
+      fading?.cancel();
+      shellLeft = true;
+      leaveInPlace(root);
+    };
+  }, []);
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
+  useCodeFontEarly();
   const background = useBackground();
   const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
@@ -79,200 +282,415 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // Desktop shell only: the menu bar's entries run this window's commands, with its keys.
   useDesktopMenu();
   const layers = useWebAppLayers();
-  // The drawer holds the sidebar, so the drawer button is named after what the sidebar lists:
+  // The phone's sheet holds the sidebar, so its button is named after what the sidebar lists:
   // conversations in development mode, the current mode's own list in another; its badge
   // covers every one inside (the sidebar's `menu` anchor).
   const column = sidebar.useColumnState();
-  const drawerName = column.listName;
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
-  // Initial-password banner dismissal: server-persisted per user (ui_prefs). null = prefs not
-  // hydrated yet — the banner stays unrendered until the stored answer arrives, so an already
-  // dismissed banner never flashes before disappearing. Hydration only runs when the banner
-  // would show at all; unreachable prefs fail open (treated as not dismissed, banner shows).
-  const [passwordBannerDismissed, setPasswordBannerDismissed] = useState<boolean | null>(null);
-  const passwordBannerRelevant =
-    Boolean(user?.passwordIsInitial) && nagsAboutInitialPassword({ sessionVia });
-  useEffect(() => {
-    if (!passwordBannerRelevant) return;
-    let cancelled = false;
-    void api
-      .getPrefs()
-      .then((res) => {
-        if (!cancelled)
-          setPasswordBannerDismissed(res.prefs.initialPasswordBannerDismissed === true);
-      })
-      .catch(() => {
-        if (!cancelled) setPasswordBannerDismissed(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [passwordBannerRelevant]);
+  // Whether the initial-password notice was closed is in the account (ui_prefs), which the sign-in
+  // has read before the shell is there: the notice stands from the first frame or not at all this
+  // time, and never pushes the page down later. An account that could not be read says nothing.
+  const [passwordBannerDismissed, setPasswordBannerDismissed] = useState(() => {
+    const prefs = accountPrefsRead();
+    return prefs === null || prefs.initialPasswordBannerDismissed === true;
+  });
+  const showPasswordBanner =
+    Boolean(user?.passwordIsInitial) &&
+    nagsAboutInitialPassword({ sessionVia }) &&
+    !passwordBannerDismissed;
+  // It closes on its height as it fades, so the page below moves up with it (lib/swap-fade.ts).
+  const passwordBannerRef = useRef<HTMLDivElement>(null);
+  const passwordBannerMounted = usePresence(passwordBannerRef, showPasswordBanner);
   const dismissPasswordBanner = () => {
     setPasswordBannerDismissed(true);
+    noteAccountPrefs({ initialPasswordBannerDismissed: true });
     // Fire-and-forget: PUT /me/prefs merges shallowly; a lost write only costs persistence,
     // the banner is already hidden for this tab.
     void api.putPrefs({ initialPasswordBannerDismissed: true }).catch(() => undefined);
   };
-  // Desktop sidebar collapse (persisted): collapsed state leaves a narrow rail to expand from.
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
-  );
-  const toggleCollapsed = () =>
-    setCollapsed((v) => {
-      const next = !v;
-      localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
-      return next;
-    });
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
+  const sidebarMin = useSidebarMinWidth();
   // The command palette's way back to a closed download window (the window itself floats in the
   // app's corner column, web-app/corner-stack.tsx).
   useDownloadsPalette();
-  // The commands whose surface is this layout. Each declines (returns false, so the browser's
-  // own key runs) when its effect could not be seen: the pinned sidebar exists only from the
-  // `md` breakpoint up (below it the drawer's own sidebar answers while open), and a contributed
-  // mode has neither a session search nor a development New chat. New chat runs from here rather
-  // than from the sidebar so it works with the sidebar collapsed to its rail. The search field
-  // only exists in the expanded sidebar: with the rail showing, the command expands the sidebar
-  // with the field already open (the pinned Sidebar mounts fresh on every expand and takes the
-  // flag as its initial state); otherwise it declines and the sidebar's own handler takes it.
+  // New chat runs from here rather than from the sidebar, so it works with the sidebar's sheet
+  // closed. A contributed mode has no development New chat: there it declines, and the browser's
+  // own key runs.
   const inDefaultMode = column.inDefaultMode;
   const newChat = drafts.useNewChat();
-  const [openSearchOnExpand, setOpenSearchOnExpand] = useState(false);
-  useEffect(() => {
-    const offs = [
-      onCommand(
-        "sidebar.toggle",
-        () => {
-          setOpenSearchOnExpand(false);
-          toggleCollapsed();
-        },
-        pinnedSidebarOnScreen,
-      ),
+  useEffect(
+    () =>
       onCommand(
         "chat.new",
         () => newChat(),
         () => inDefaultMode,
       ),
+    [inDefaultMode, newChat],
+  );
+
+  // The macOS material behind the sidebar, where the theme pack asks for it (window-material.ts).
+  useWindowMaterial(background.image === null && !fullScreen);
+  const menuName = column.listName;
+  // The notices lie under the top row, over the page: the page's header keeps their height free
+  // under it (window-chrome.css), so the title stays on the row whatever stands below.
+  const noticesRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const notices = noticesRef.current;
+    const inset = notices?.parentElement;
+    if (!notices || !inset || typeof ResizeObserver === "undefined") return;
+    let last = 0;
+    const measure = () => {
+      const height = notices.offsetHeight;
+      if (height === last) return;
+      last = height;
+      if (height === 0) inset.style.removeProperty("--shell-notices");
+      else inset.style.setProperty("--shell-notices", `${height}px`);
+    };
+    // A notice that is there from the start has its room in the first paint: the observer's first
+    // word can come a frame later.
+    if (notices.childElementCount > 0) measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(notices);
+    return () => observer.disconnect();
+  }, []);
+  const { currentProject } = useProject();
+  const configMended = useConfigMended(currentProject);
+  // The phone's top bar gives its row up as the notice starts to close, and the notice takes
+  // the row's height as the space over it (`closing`, lib/swap-fade.ts): both close as one, and the
+  // page does not move a second time once the notice is gone.
+  const closingBanner = showPasswordBanner
+    ? undefined
+    : "max-md:in-[[data-slot=sidebar-inset][data-has-phone-bar]]:mt-12";
+  // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
+  useLayoutEffect(() => {
+    if (!passwordBannerMounted) return;
+    document.documentElement.setAttribute("data-has-shell-banner", "");
+    return () => {
+      document.documentElement.removeAttribute("data-has-shell-banner");
+    };
+  }, [passwordBannerMounted]);
+  return (
+    <FoldingShell
+      shellRef={shellRef}
+      fullScreen={fullScreen}
+      wallpaper={background.image !== null}
+      sidebarWidth={sidebarWidth.width}
+      sidebarMin={sidebarMin}
+      inDefaultMode={inDefaultMode}
+    >
+      {/* The keyboard's first stop: past the title bar and the sidebar to the page
+            (p4-r1-a11y-005). The target is PageArea's <main>. */}
+      <AppShellSkipLink target={PAGE_MAIN_ID} />
+      {background.image !== null && (
+        <>
+          <style>{pinnedHeadsRule(background.image, background.settings)}</style>
+          <div
+            aria-hidden="true"
+            data-wallpaper-layer
+            className="pointer-events-none absolute inset-0"
+            style={backgroundStyle(background.image, background.settings)}
+          />
+        </>
+      )}
+      {!fullScreen && <WindowNav note={column.hiddenNote} />}
+      <AppShellBody>
+        <ShellCard alone={fullScreen} />
+        {!fullScreen && (
+          <KitSidebar collapsible="icon" layout="expanded">
+            <ShellSidebarColumn />
+            {/* The hidden column has no edge to drag, and hides the handle: it stays mounted, since taking
+                  it out would restyle the whole column on the press. A double click drops the kept
+                  width, so the column follows the app's own again. */}
+            <SidebarResizeHandle
+              min={sidebarMin}
+              max={SIDEBAR_MAX_WIDTH}
+              onValueCommitted={sidebarWidth.onChange}
+              onReset={() => sidebarWidth.onChange(null)}
+            />
+          </KitSidebar>
+        )}
+        <ShellGround />
+        {/* Over a wallpaper the kit's shell leaves it clear, and the UI package's wallpaper rules, keyed
+              on `.ui-shell[data-wallpaper]`, the surfaces inside. */}
+        <SidebarInset
+          render={<div />}
+          data-has-banner={showPasswordBanner ? "" : undefined}
+          data-phone-count={column.menuNote?.count ? "" : undefined}
+        >
+          {/* The outermost menu on a phone: it carries a count for EITHER trail, so its wording
+                is the combined one — naming one of two updates would point at the wrong trail.
+                Both trails continue inside the sheet's sidebar (the Agents entry, the user row's
+                App info entry). */}
+          {!fullScreen && (
+            <PhoneTopBar
+              label={column.menuNote !== null ? `${menuName} · ${column.menuNote.text}` : menuName}
+              waiting={column.menuNote?.count ?? 0}
+            />
+          )}
+
+          {/* Initial-password notice banner (seed/admin-set password): disappears once
+                passwordIsInitial clears after a successful change. Hidden in the desktop shell's own
+                window — the seed password there is random and never shown, so "change it" is meaningless
+                nagging. Permanently dismissible (per-user ui_prefs). It stands above the page because
+                it is there from the first frame; what the app learns later lies in the strip below. */}
+          <div ref={noticesRef} data-shell-notices="" data-beside-sidebar="" className="shrink-0">
+            {passwordBannerMounted && (
+              <AlertBanner
+                ref={passwordBannerRef}
+                variant="warning"
+                data-banner
+                inert={!showPasswordBanner}
+                className={closingBanner}
+              >
+                <TriangleAlertIcon />
+                <AlertDescription className="flex flex-wrap items-center gap-x-3">
+                  {S.account.initialPasswordBanner}
+                  <Button variant="link" size="sm" onClick={() => setChangePasswordOpen(true)}>
+                    {S.account.changeNow}
+                  </Button>
+                </AlertDescription>
+                <AlertAction>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={S.common.close}
+                    onClick={dismissPasswordBanner}
+                  >
+                    <XIcon />
+                  </Button>
+                </AlertAction>
+              </AlertBanner>
+            )}
+          </div>
+
+          {/* PenguinHarness itself out of reach: it lies over the page and moves nothing. */}
+          <ServerAwayNotice />
+          {/* The current Project's config file, and the host's suggestion (the desktop shell's penguin
+                install waiting for permission): both come with an answer the page asks for once it is
+                there, so they lie in the same strip, one at a time. */}
+          <ProjectConfigNotice pageId={PAGE_MAIN_ID} />
+          <HostCommandNotice />
+
+          <PageArea
+            mended={configMended}
+            renderRoute={renderRoute}
+            layers={layers.map(
+              ({ id, Component, area }) => area === "page" && <Component key={id} />,
+            )}
+          />
+        </SidebarInset>
+      </AppShellBody>
+      {/* The update flow's owner (its polling and toasts; the account menu's App info row and
+            the update button open Settings › General) and the one-time notice after an update. */}
+      <UpdateFlowOwner />
+      <UpdateNotice />
+      <ChangePasswordDialog
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+      />
+      {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route that
+            mounts a [data-find-region] container, not only the chat page. */}
+      <FindBar />
+      {/* The search palette with every source (⌘K, ⌘⇧P, the sidebar's Search row): here, inside
+            the Project and its Session list, it stands in for the root's commands-only host. */}
+      <ShellPalette />
+      {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
+            mounted once here, outside every page, so navigating never remounts or re-parents
+            one — a terminal would reconnect, a built-in browser's webview would reload. */}
+      {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
+    </FoldingShell>
+  );
+}
+
+/**
+ * The shell's box and the sidebar's state: shown, hidden, or stepped aside for a dock. The state lives here, under everything it holds, so that folding renders this component
+ * and the few parts that read the state, never the page or the sidebar's lists.
+ */
+function FoldingShell({
+  shellRef,
+  fullScreen,
+  wallpaper,
+  sidebarWidth,
+  sidebarMin,
+  inDefaultMode,
+  children,
+}: {
+  shellRef: RefObject<HTMLDivElement | null>;
+  fullScreen: boolean;
+  wallpaper: boolean;
+  /** The width the reader dragged the sidebar to, or null for the app's own. */
+  sidebarWidth: number | null;
+  /** The narrowest it is drawn, in px. */
+  sidebarMin: number;
+  /** The sidebar's default mode is current: its New chat and session search are on screen. */
+  inDefaultMode: boolean;
+  children: ReactNode;
+}) {
+  // Whether the reader hid the sidebar (persisted). The top bar's button brings it back.
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
+  );
+  // Decision DD: while a right dock would leave the chat under its reading width beside the
+  // expanded column, the column steps aside, and comes back when the dock closes. The step is
+  // never persisted, so the stored preference stays the reader's own. A reader who opens the column
+  // where there is no room for both gets it, and the dock is kept back in its turn (`toggleShown`).
+  const { crowding, ask } = useDockCrowdsChat(sidebarWidth, sidebarMin);
+  const dockCrowds = crowding.crowds;
+  const [fold, setFold] = useState({
+    collapsed: collapsed || dockCrowds,
+    crowding,
+    atOnce: false,
+  });
+  const stepped = dockCrowds && !collapsed;
+  // A page without a dock brings the column back in its first frame, and not before: while the
+  // conversation on screen stands in for the next one, the column stays away too, and the next one is
+  // laid out for the column (`data-column-next`, window-chrome.css). Every other fold has its
+  // motion.
+  const next = collapsed || stepped;
+  const returns = fold.collapsed && !next && fold.crowding !== crowding && crowding.atOnce;
+  const waits = useSyncExternalStore(subscribePageWaits, () => returns && pageWaits());
+  if (!waits && (fold.collapsed !== next || fold.crowding !== crowding))
+    setFold({ collapsed: next, crowding, atOnce: returns });
+  const shownCollapsed = fold.collapsed;
+  // The other way about, only the reader's own press takes the column away: a dock that comes with
+  // its conversation or opens by itself, and needs the room, is kept back (`keepDockBack`). The
+  // first page after loading comes as it was left, since no column was on screen yet.
+  const askRoom = () => {
+    const crowds = dockCrowdsChat(sidebarWidth, sidebarMin);
+    // Brought back with the same margin, or the next pixel would fold the column for it.
+    const fits = pinnedSidebarOnScreen() && !dockCrowdsChat(sidebarWidth, sidebarMin, true);
+    return { folds: crowds && !shownCollapsed, fits };
+  };
+  const room = useRef(askRoom);
+  room.current = askRoom;
+  useEffect(() => dock.keepDockBack(() => room.current()), []);
+  // The reader's fold control acts on what they see: a column that stepped aside comes back; otherwise it
+  // flips the stored preference. The dock makes room for a column that comes by hand, and comes
+  // back when that column goes by hand.
+  const toggleShown = useCallback(() => {
+    if (!shownCollapsed) dock.sidebarPutAway();
+    else if (dockCrowdsChat(sidebarWidth, sidebarMin)) dock.giveSidebarRoom();
+    else ask();
+    if (stepped) return;
+    setCollapsed((v) => {
+      const next = !v;
+      localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
+      return next;
+    });
+  }, [ask, shownCollapsed, sidebarWidth, sidebarMin, stepped]);
+  // The fold's commands. Each is there only while its effect can be seen: the pinned sidebar exists
+  // only from the `md` breakpoint up (below it the drawer's own sidebar answers while open), and a
+  // contributed mode has no session search.
+  // That search is the column's own field: with the sidebar hidden the command shows it first,
+  // then declines so the column's handler opens the field in the same commit.
+  useEffect(() => {
+    const offs = [
+      onCommand("sidebar.toggle", toggleShown, pinnedSidebarOnScreen),
       onCommand(
         "sessions.search",
         () => {
-          setOpenSearchOnExpand(true);
-          toggleCollapsed();
+          toggleShown();
+          return false;
         },
-        () => inDefaultMode && pinnedSidebarOnScreen() && collapsed,
+        () => inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed,
       ),
-      onCommand("settings.open", () => requestSettings()),
     ];
     return () => {
       for (const off of offs) off();
     };
-  }, [collapsed, inDefaultMode, newChat]);
-
-  const foldSidebar = () => {
-    setOpenSearchOnExpand(false);
-    toggleCollapsed();
-  };
-  // In the desktop window the band's toggle is the one fold button: the column offers none.
-  const band = windowBridge() !== null;
+  }, [shownCollapsed, inDefaultMode, toggleShown]);
   return (
-    <AppShell
-      background={
-        background.image === null
-          ? undefined
-          : backgroundStyle(background.image, background.settings)
-      }
-      navCollapsed={collapsed}
-      navResize={{ ...sidebarWidth, label: S.nav.resizeSidebar }}
-      band={
-        band ? <TitleBand sidebarCollapsed={collapsed} onToggleSidebar={foldSidebar} /> : undefined
-      }
-      navHidden={fullScreen}
-      nav={
-        collapsed ? (
-          <sidebar.Rail {...(band ? {} : { onExpand: foldSidebar })} />
-        ) : (
-          <sidebar.Column
-            {...(band ? {} : { onCollapse: foldSidebar })}
-            initialSearchOpen={openSearchOnExpand}
-          />
-        )
-      }
-      overlays={
-        <>
-          {/* The App info dialog (opened from the account menu's App info row), the update
-              dialog behind the update button beside the account, and the one-time notice after
-              an update; mounted here so they outlive the menu and the sidebar that open them. */}
-          <AppInfoDialog />
-          <UpdateDialog />
-          <UpdateNotice />
-          <ChangePasswordDialog
-            open={changePasswordOpen}
-            onClose={() => setChangePasswordOpen(false)}
-          />
-          {/* Mobile: the sidebar in a drawer, on the navigation column's own fill. */}
-          <Drawer
-            open={drawerOpen}
-            side="left"
-            title={S.appName}
-            onClose={() => setDrawerOpen(false)}
-          >
-            <div className="h-full bg-surface-muted">
-              <sidebar.Column onNavigate={() => setDrawerOpen(false)} />
-            </div>
-          </Drawer>
-          {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route
-              that mounts a [data-find-region] container, not only the chat page. */}
-          <FindBar />
-        </>
+    <SidebarProvider
+      open={!shownCollapsed}
+      onOpenChange={useCallback(
+        (open: boolean) => {
+          if (open === shownCollapsed) toggleShown();
+        },
+        [shownCollapsed, toggleShown],
+      )}
+      // The app's keymap owns the toggle (`sidebar.toggle`), rebindable like every command.
+      keyboardShortcut={false}
+      // The width the reader dragged it to, else the app's own: wider than the kit's 16rem, so a
+      // conversation's title in the Session list keeps its words beside its marks and its age.
+      style={
+        {
+          "--sidebar-width":
+            sidebarWidth === null
+              ? `max(${DEFAULT_SIDEBAR_WIDTH}, ${sidebarMin}px)`
+              : `${Math.max(sidebarMin, sidebarWidth)}px`,
+        } as CSSProperties
       }
     >
-      {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording is
-          the combined one — naming one of two updates would point at the wrong trail. Both
-          trails continue inside the drawer's sidebar (the Agents entry, the user row's App info
-          entry). */}
-      {!fullScreen && (
-        <MobileTopBar
-          title={S.appName}
-          menuLabel={column.menuNote !== null ? `${drawerName} · ${column.menuNote}` : drawerName}
-          {...(column.menuNote !== null
-            ? { menuHint: column.menuNote, menuBadge: <UpdateDot /> }
-            : {})}
-          onMenu={() => setDrawerOpen(true)}
-        />
-      )}
+      <AppShell
+        ref={shellRef}
+        className="ui-shell"
+        variant="panes"
+        {...(fullScreen ? { "data-sidebar": "none" } : {})}
+        {...(wallpaper ? { "data-wallpaper": "" } : {})}
+        {...(waits ? { "data-column-next": "" } : {})}
+        {...(fold.atOnce ? { "data-column-at-once": "" } : {})}
+      >
+        {children}
+      </AppShell>
+    </SidebarProvider>
+  );
+}
 
-      {/* Initial-password notice banner (seed/admin-set password): disappears once passwordIsInitial clears after a successful change.
-          Hidden in the desktop shell's own window — the seed password there is random and never shown, so "change it" is meaningless nagging.
-          The shared notice's banner: the sentence and its "change it now" word centred, the
-          close cross at the far edge. Permanently dismissible (per-user ui_prefs); only rendered
-          once hydrated prefs confirm it was never dismissed, so it does not flash-then-vanish on
-          load. */}
-      {passwordBannerRelevant && passwordBannerDismissed === false && (
-        <Notice
-          variant="banner"
-          tone="attention"
-          action={{ label: S.account.changeNow, onClick: () => setChangePasswordOpen(true) }}
-          dismiss={{ ariaLabel: S.common.close, onClick: dismissPasswordBanner }}
-        >
-          {S.account.initialPasswordBanner}
-        </Notice>
-      )}
+/**
+ * What the kit's Sidebar holds: one column in every state. On a phone (its sheet) it closes the
+ * sheet as a row is followed; from `md` up it stays where it is, and the card passes over it.
+ */
+function ShellSidebarColumn() {
+  const { sidebar } = webAppDeps.useDeps();
+  const { isMobile, setOpenMobile } = useSidebar();
+  // One element at every fold: this reads the sidebar's state for the phone's sheet alone, and
+  // folding must not render the lists again.
+  const column = useMemo(() => <sidebar.Column />, [sidebar]);
+  if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
+  return (
+    // The kit's own icon layout stands down: folding is the card passing over this column.
+    <SidebarColumn>{column}</SidebarColumn>
+  );
+}
 
-      {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
-      <HostCommandNotice />
-
-      <PageArea
-        renderRoute={renderRoute}
-        layers={layers.map(({ id, Component, area }) => area === "page" && <Component key={id} />)}
-      />
-      {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
-          mounted once here, outside every page, so navigating never remounts or re-parents
-          one — a terminal would reconnect, a built-in browser's webview would reload. */}
-      {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
-    </AppShell>
+/**
+ * The phone's top bar, the app-shell block's `AppShellHeader md:hidden`: the trigger that opens
+ * the sidebar's sheet, and the product's name. The trigger is named after what the sidebar lists,
+ * and its dot says (in that name) that something inside waits.
+ *
+ * A page that draws its own header at the top of the page marks it `data-phone-bar` and leaves
+ * room at its start (`max-md:ps-11`, or `ps-19` while the trigger has a count, keyed on the same
+ * condition): the bar then draws no bar of its own, only the trigger, laid over that header's
+ * leading edge, so the phone shows one bar (a chat's title and actions after the trigger) instead
+ * of two stacked. With the initial-password banner between them the bar stays a bar, since the
+ * page's header is no longer at the top. The trigger stays first in the reading and tab order
+ * either way.
+ */
+function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
+  return (
+    // ui-allow hand-frame: the phone's bar gives up its ground and its line where the page brings its own head
+    <AppShellHeader
+      {...windowDrag()}
+      className="h-(--pane-header-height) gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0"
+    >
+      <SidebarTrigger aria-label={label} className={cn(waiting > 0 && "w-auto gap-1 px-1.5")}>
+        <ControlIcon icon={PanelLeftOpenIcon} />
+        {/* Beside the icon: over this small button it would cover it. As wide as "99+" for any
+            number, so the title after it keeps its place while the number changes. */}
+        {waiting > 0 && (
+          <CornerCount
+            count={waiting}
+            className="static ms-0 min-w-7 transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0"
+          />
+        )}
+      </SidebarTrigger>
+      {/* The name fades out as a page's own header takes the bar's place, and back in when it
+          goes (`display` waits for the fade: allow-discrete). */}
+      <span className="min-w-0 flex-1 truncate text-sm font-medium transition-[opacity,display] transition-discrete duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) starting:opacity-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:opacity-0">
+        {S.appName}
+      </span>
+    </AppShellHeader>
   );
 }

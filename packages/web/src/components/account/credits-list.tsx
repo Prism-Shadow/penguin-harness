@@ -10,14 +10,30 @@
  * info dialog's credits section, which the account menu offers to everyone, the desktop shell's
  * window included. The lists and nothing else; the section around them already names them.
  *
- * Each licence text is a disclosure (the WAI-ARIA pattern: a real button with `aria-expanded`
- * and `aria-controls`, the panel kept in the DOM and `hidden` while folded). A licence runs to
- * pages, so the open panel scrolls inside a capped height rather than pushing the next font a
- * screen away.
+ * Each credit is an `Item` (its name, then a `DescriptionList` of its themes, licence and source),
+ * and its licence text sits behind a kit `Fold`, in a `CodeBlock` that scrolls inside a capped
+ * height rather than pushing the next font a screen away.
  */
-import { useId, useState } from "react";
-import { FONT_CREDITS, ICON_CREDITS } from "@prismshadow/penguin-ui/fonts-credits";
-import { type ThemeId, Chevron, ICON_GAP, Text } from "@prismshadow/penguin-ui";
+import { FONT_CREDITS, ICON_CREDITS } from "@prismshadow/penguin-kit/credits";
+import type { ThemeId } from "@prismshadow/penguin-kit/themes";
+import {
+  CodeBlock,
+  CodeBlockContent,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+  Link,
+} from "@prismshadow/penguin-kit";
+import { Fragment } from "react";
 
 import { S } from "../../lib/strings";
 
@@ -27,28 +43,17 @@ function themeName(id: ThemeId): string {
 }
 
 function LicenseText({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
   return (
-    <div className="mt-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => setOpen((v) => !v)}
-        className={`flex items-center ${ICON_GAP.row} whitespace-nowrap text-xs text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200`}
-      >
-        <Chevron open={open} size={12} />
-        {S.appInfo.creditsLicenseText}
-      </button>
-      <pre
-        id={panelId}
-        hidden={!open}
-        className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-gray-50 px-3 py-2 font-mono text-xs leading-5 text-gray-600 dark:bg-gray-900 dark:text-gray-300"
-      >
-        {text}
-      </pre>
-    </div>
+    <Fold>
+      <FoldTrigger size="xs">{S.appInfo.creditsLicenseText}</FoldTrigger>
+      <FoldContent className="mt-2">
+        <CodeBlock size="sm">
+          <CodeBlockContent wrap className="max-h-64">
+            {text}
+          </CodeBlockContent>
+        </CodeBlock>
+      </FoldContent>
+    </Fold>
   );
 }
 
@@ -63,54 +68,58 @@ interface Credit {
 
 function CreditRow({ font }: { font: Credit }) {
   return (
-    <li className="py-3.5 first:pt-0 last:pb-0">
-      <p className="text-sm font-medium">{font.name}</p>
-      <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-gray-500 dark:text-gray-400">{S.appInfo.creditsThemes}</dt>
-        {/* A face no theme sets by default (IBM Plex Sans Condensed) still ships, so it is
-            listed and licensed like the rest, and says so rather than leaving the line blank. */}
-        <dd>
-          {font.themes.length > 0
-            ? font.themes.map(themeName).join(" · ")
-            : S.appInfo.creditsNoTheme}
-        </dd>
-        <dt className="text-gray-500 dark:text-gray-400">{S.appInfo.creditsLicense}</dt>
-        <dd>{font.licenseTitle}</dd>
-        <dt className="text-gray-500 dark:text-gray-400">{S.appInfo.creditsSource}</dt>
-        <dd className="min-w-0 break-all">
-          <a
-            href={font.source}
-            target="_blank"
-            rel="noreferrer"
-            className="text-link underline-offset-2 hover:underline"
-          >
-            {font.source}
-          </a>
-        </dd>
-      </dl>
-      <LicenseText text={font.licenseText} />
-    </li>
+    <Item size="sm" className="items-start px-0">
+      <ItemContent className="gap-2">
+        <ItemTitle>{font.name}</ItemTitle>
+        <DescriptionList size="sm">
+          <DescriptionListItem>
+            <DescriptionListTerm>{S.appInfo.creditsThemes}</DescriptionListTerm>
+            {/* A face no theme sets by default (IBM Plex Sans Condensed) still ships, so it is
+                listed and licensed like the rest, and says so rather than leaving the line blank. */}
+            <DescriptionListDetails>
+              {font.themes.length > 0
+                ? font.themes.map(themeName).join(" · ")
+                : S.appInfo.creditsNoTheme}
+            </DescriptionListDetails>
+          </DescriptionListItem>
+          <DescriptionListItem>
+            <DescriptionListTerm>{S.appInfo.creditsLicense}</DescriptionListTerm>
+            <DescriptionListDetails>{font.licenseTitle}</DescriptionListDetails>
+          </DescriptionListItem>
+          <DescriptionListItem>
+            <DescriptionListTerm>{S.appInfo.creditsSource}</DescriptionListTerm>
+            <DescriptionListDetails className="break-all">
+              <Link href={font.source} external>
+                {font.source}
+              </Link>
+            </DescriptionListDetails>
+          </DescriptionListItem>
+        </DescriptionList>
+        <LicenseText text={font.licenseText} />
+      </ItemContent>
+    </Item>
   );
 }
 
 function CreditList({ label, credits }: { label: string; credits: readonly Credit[] }) {
   return (
-    <section>
-      <Text variant="eyebrow" className="mb-2">
-        {label}
-      </Text>
-      <ul className="divide-y divide-line-muted">
-        {credits.map((credit) => (
-          <CreditRow key={credit.name} font={credit} />
+    <section className="flex flex-col gap-2">
+      <h3 className="text-xs font-medium text-muted-foreground">{label}</h3>
+      <ItemGroup>
+        {credits.map((credit, i) => (
+          <Fragment key={credit.name}>
+            {i > 0 && <ItemSeparator />}
+            <CreditRow font={credit} />
+          </Fragment>
         ))}
-      </ul>
+      </ItemGroup>
     </section>
   );
 }
 
 export function CreditsList() {
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <CreditList
         label={S.appInfo.creditsFonts}
         credits={FONT_CREDITS.map((font) => ({ ...font, name: font.family }))}

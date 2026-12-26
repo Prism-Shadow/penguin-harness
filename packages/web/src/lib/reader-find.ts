@@ -1,5 +1,5 @@
 /**
- * The Markdown reader's find (the UI package's `MarkdownReader`) on the user's keymap: it opens on
+ * The Markdown reader's find command on the user's keymap: it opens on
  * the `find.open` binding while the reader has the focus, and its button names that binding. Every
  * surface that reads Markdown through the reader — the plugin detail, the file browser, the Files
  * panel, the handbook — passes these two, so a rebinding in the settings reaches them all.

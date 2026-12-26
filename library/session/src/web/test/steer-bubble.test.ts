@@ -17,7 +17,10 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { QueuedSteering } from "@prismshadow/penguin-library-session/web/chat/queued-steering";
+import {
+  QueuedSteering,
+  queuedWords,
+} from "@prismshadow/penguin-library-session/web/chat/queued-steering";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -48,40 +51,46 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function showStream(items: ChatItem[], ctx: StreamRenderContext = CTX): Promise<HTMLElement> {
-  const { container } = await mount(
+function stream(items: ChatItem[], version = 1, ctx: StreamRenderContext = CTX) {
+  return createElement(
+    LocaleProvider,
+    null,
     createElement(
-      LocaleProvider,
+      ThemeProvider,
       null,
       createElement(
-        ThemeProvider,
-        null,
-        createElement(
-          MemoryRouter,
-          { initialEntries: ["/chat/s-1"] },
-          createElement(MessageStream, { items, version: 1, ctx, onAddExcerpt: () => {} }),
-        ),
+        MemoryRouter,
+        { initialEntries: ["/chat/s-1"] },
+        createElement(MessageStream, { items, version, ctx, onAddExcerpt: () => {} }),
       ),
     ),
   );
+}
+
+async function showStream(items: ChatItem[], ctx: StreamRenderContext = CTX): Promise<HTMLElement> {
+  const { container } = await mount(stream(items, 1, ctx));
   return container;
 }
 
-/** What the stream drew for one message: its rows, without the outline's anchor around a prompt. */
+/**
+ * What the stream drew for one message: its rows, without the top-level block around them (a
+ * prompt's outline anchor, a steer's entrance box).
+ */
 async function drawn(items: ChatItem[]): Promise<string> {
   const container = await showStream(items);
   const column = container.querySelector(".max-w-3xl")!;
-  const anchor = column.querySelector("[data-outline-anchor]");
-  return (anchor ?? column).innerHTML;
+  const block = column.querySelector("[data-outline-anchor]") ?? column.firstElementChild;
+  // The kit's generated element ids differ per mount; the markup around them is what compares.
+  return (block ?? column).innerHTML.replace(/ id="base-ui-[^"]*"/g, "");
 }
 
-/** The row (bubble and footer) holding `text`. */
+/** The row (bubble and footer, the kit Message) holding `text`. */
 function rowOf(container: HTMLElement, text: string): HTMLElement {
-  const bubble = [...container.querySelectorAll<HTMLElement>(".ui-edge")].find(
+  const bubble = [...container.querySelectorAll<HTMLElement>('[data-slot="bubble-content"]')].find(
     (b) => b.textContent === text,
   );
   expect(bubble).toBeDefined();
-  return bubble!.closest<HTMLElement>(".group")!;
+  return bubble!.closest<HTMLElement>('[data-slot="message"]')!;
 }
 
 describe("a delivered steer is the person's message", () => {
@@ -120,20 +129,47 @@ describe("a delivered steer is the person's message", () => {
       { kind: "assistant_text", id: 4, text: "Skipping them.", streaming: false },
     ]);
     const row = rowOf(container, "Skip the tests.");
-    // The row is its own hover group, inside no other: the reply's containers sit beside it.
-    expect(row.parentElement!.closest(".group")).toBeNull();
+    // The row is its own hover group (the kit Message's group/message), inside no turn's group:
+    // the reply's containers sit beside it.
+    expect(row.classList.contains("group/message")).toBe(true);
+    expect(row.closest(".group")).toBeNull();
   });
 
   it("appears at once, with no entrance, when it takes the place of its queued row", async () => {
-    const arrived = await showStream([
-      { kind: "user_steering", id: 1, text: "Hold on.", atMs: AT },
-    ]);
-    expect(rowOf(arrived, "Hold on.").classList.contains("anim-msg")).toBe(true);
-    await unmountAll();
-    const replaced = await showStream([
-      { kind: "user_steering", id: 1, text: "Hold on.", atMs: AT, replacesPending: true },
-    ]);
-    expect(rowOf(replaced, "Hold on.").classList.contains("anim-msg")).toBe(false);
+    // The stream's entrance is a Web Animation (lib/motion-token.ts riseIn) on a top-level block
+    // added at the end once the conversation painted: watch which blocks it runs on.
+    const root = document.documentElement;
+    root.style.setProperty("--duration-spring-spatial-default", "300ms");
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "animate", { value: animate, configurable: true });
+    try {
+      const prompt: ChatItem = { kind: "user_text", id: 1, text: "Start the review.", atMs: AT };
+      const { container, rerender } = await mount(stream([prompt]));
+      // Painted: the frame after the conversation first showed messages.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const rose = (text: string) =>
+        animate.mock.contexts.some((el) => (el as HTMLElement).contains(rowOf(container, text)));
+
+      await rerender(
+        stream([prompt, { kind: "user_steering", id: 2, text: "Hold on.", atMs: AT }], 2),
+      );
+      expect(rose("Hold on.")).toBe(true);
+
+      await rerender(
+        stream(
+          [
+            prompt,
+            { kind: "user_steering", id: 2, text: "Hold on.", atMs: AT },
+            { kind: "user_steering", id: 3, text: "Skip it.", atMs: AT, replacesPending: true },
+          ],
+          3,
+        ),
+      );
+      expect(rose("Skip it.")).toBe(false);
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+      root.style.removeProperty("--duration-spring-spatial-default");
+    }
   });
 });
 
@@ -190,8 +226,16 @@ describe("steers not delivered yet", () => {
     expect(second.querySelector(`button[aria-label="${S.chat.copyMessage}"]`)).not.toBeNull();
   });
 
-  it("draws nothing when none waits", async () => {
+  it("a follow-up's row counts what its text cannot show, a recording too", () => {
+    expect(queuedWords({ text: "Listen\n to this", images: 0, audio: 1, files: 0 })).toEqual({
+      text: "Listen to this",
+      meta: S.chat.audioInMessage(1),
+    });
+  });
+
+  it("draws no row when none waits", async () => {
     const container = await showTray([]);
-    expect(container.innerHTML).toBe("");
+    // The list stays for the last row's way out; empty, it is hidden by its style.
+    expect(container.querySelector("ul")!.childElementCount).toBe(0);
   });
 });

@@ -11,28 +11,26 @@
  *   asked of the server: the link keeps its own new tab.
  * - The choice applies at once and is stored; a refused write puts the stored choice back and
  *   says why.
+ * - The choice is offered only where a click can open inside the app, and is there in the page's
+ *   first frame: the window knows its browser before the page opens.
  */
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { BuiltinBrowserStatus } from "@prismshadow/penguin-server/api";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "@prismshadow/penguin-web/test/plugin-host";
 import { setBrowserLinks } from "../../src/web/browser-actions";
+import { BrowserLinksSection } from "../../src/web/browser-links-section";
 import { browserState, dispatchBrowser } from "../../src/web/browser-store";
 import { openClickedLink } from "../../src/web/link-row";
 import { isTabShown, setDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 
 const HREF = "https://docs.example.test/guide?step=2";
 
-const toasts = vi.hoisted(() => [] as string[]);
-
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
-  return {
-    ...actual,
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
+let toasts: ReturnType<typeof hearToasts>;
 
 /** What GET /status answers on the desktop for its admin, on the built-in browser. */
 const desktopStatus = (over: Partial<BuiltinBrowserStatus> = {}): BuiltinBrowserStatus => ({
@@ -45,7 +43,13 @@ const desktopStatus = (over: Partial<BuiltinBrowserStatus> = {}): BuiltinBrowser
 });
 
 beforeEach(() => {
-  toasts.length = 0;
+  // The desktop shell defines `<webview>`, a hyphenless name `define` refuses.
+  const get = customElements.get.bind(customElements);
+  vi.spyOn(customElements, "get").mockImplementation((name) =>
+    name === "webview" ? HTMLElement : get(name),
+  );
+  localStorage.clear();
+  toasts = hearToasts();
   setDockScope("conversation-a");
   dispatchBrowser({ type: "scope", scope: "conversation-a", projectId: "p" });
   dispatchBrowser({ type: "supported", supported: true });
@@ -56,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   setDockScope(null);
   dispatchBrowser({ type: "supported", supported: false });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -120,5 +125,34 @@ it("puts the stored choice back and says why when the write is refused", async (
   await setBrowserLinks("system");
   expect(browserState().links).toBe("builtin");
   expect(toasts).toHaveLength(1);
-  expect(toasts[0]).toMatch(/^error: /);
+  expect(toasts[0]![0]).toBe("error");
+});
+
+const drawn = () => renderToStaticMarkup(createElement(BrowserLinksSection));
+
+it("offers the choice only where the app can open the link", () => {
+  expect(drawn()).toContain('data-settings-anchor="browser-links"');
+  dispatchBrowser({
+    type: "status",
+    status: desktopStatus({
+      backend: "chrome",
+      backends: [
+        { backend: "builtin", available: true },
+        { backend: "chrome", available: true },
+      ],
+    }),
+  });
+  expect(drawn()).toBe("");
+  dispatchBrowser({ type: "status", status: desktopStatus() });
+  vi.restoreAllMocks();
+  expect(drawn()).toBe("");
+});
+
+it("has the choice before the server names the browser in use, unless it was Chrome last time", async () => {
+  vi.resetModules();
+  const fresh = await import("../../src/web/browser-links-section");
+  const first = () => renderToStaticMarkup(createElement(fresh.BrowserLinksSection));
+  expect(first()).toContain('data-settings-anchor="browser-links"');
+  localStorage.setItem("penguin-links-choosable", "0");
+  expect(first()).toBe("");
 });

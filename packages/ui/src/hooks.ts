@@ -1,6 +1,6 @@
 /**
  * The style hooks: the closed list of `ui-*` classes a component may carry so that a theme can
- * give it a treatment tokens cannot express (a backdrop blur, a ruled frame, a stepped animation,
+ * give it a treatment tokens cannot express (a dialog's edge, a ruled frame, a stepped animation,
  * a colour field behind the app window, connector rules between nested rows).
  *
  * A hook names a job, never a look. The component carries the class, and each theme pack decides
@@ -18,7 +18,7 @@
  *
  * | hook               | the job                                                  | anatomy the recipes rely on                           |
  * | ------------------ | -------------------------------------------------------- | ----------------------------------------------------- |
- * | `ui-glass`         | a transient layer over content: menus, popovers, the     | a dialog is `[role="dialog"]`, its head, padded body and foot direct children `data-slot="head" \| "body" \| "foot"` (a caller-owned body carries no slot); a menu's rows are `[role="menu"] > [role^="menuitem"]`, a listbox panel's `[role="option"]` children; a tile carries `data-glass="tile"` and its hue as its ink; an optional wallpaper uses a separate `data-glass="navigation"` backdrop |
+ * | `ui-glass`         | a transient layer over content: menus, popovers, the     | a dialog is `[role="dialog"]`, its head, padded body and foot direct children `data-slot="head" \| "body" \| "foot"` (a caller-owned body carries no slot); a menu's rows are `[role="menu"] > [role^="menuitem"]`, a listbox panel's `[role="option"]` children; a tile carries `data-glass="tile"` and its hue as its ink |
  * |                    | modal card, the floating composer and launcher, a sticky |                                                       |
  * |                    | page header — and a plugin or skill tile, the one glass  |                                                       |
  * |                    | that is not transient                                    |                                                       |
@@ -38,7 +38,7 @@
  * |                    | code block, `Card`, a framed `Table`                     |                                                       |
  * | `ui-underline-nav` | the selected-tab marker of a tab bar (a page's tabs, a   | items `[role="tab"]`, selected by `aria-selected="true"` |
  * |                    | dock's tab strip)                                        |                                                       |
- * | `ui-shell`         | the app window: a navigation column beside a main column | children carry `data-slot="nav" \| "main"` (a right column may carry `"dock"`); the selected nav row is `[aria-current="page"]`; in a desktop window the shell carries `data-window-band` and an absolutely placed `data-slot="band"` child holds the title band, in the nav colour (window-band.css) |
+ * | `ui-shell`         | the app window: a navigation column beside a main column | children carry `data-slot="nav" \| "main"` (a right column may carry `"dock"`), the later two also `data-shell-main` and `data-shell-dock`, by which a rule finds them beside another; the selected nav row is `[aria-current="page"]`; in a desktop window the shell carries `data-window-band` and an absolutely placed `data-slot="band"` child holds the title band, in the nav colour (window-band.css) |
  * |                    | host: `AppShell`                                         |                                                       |
  * | `ui-icon-decor`    | an icon that says nothing its label does not already say | on the icon itself (or the element holding only it); optional `data-role="nav" \| "group" \| "menu" \| "empty"` |
  * |                    | hosts: the icon renderers' call sites, `NavRow`'s glyph  |                                                       |
@@ -78,8 +78,9 @@
  * |                    | `FormPickerTrigger`, `Checkbox`, `CheckboxBox`, `Radio`, |                                                       |
  * |                    | `RadioDisc`, `Switch`, `MessageBubble`, `AgentSelect`,   |                                                       |
  * |                    | `WorkspaceSelect`                                        |                                                       |
- * | `ui-start`         | the start page (/chat/new) as a whole; host:             | descendants carry `data-slot="brand" \| "title" \| "version" \| "composer" \| "examples" \| "suggestion" \| "saved-prompt"`; a chosen prompt uses `aria-current="true"` |
- * |                    | `StartDashboard`                                         |                                                       |
+ * | `ui-start`         | the start page (/chat/new) as a whole, and the brand over | descendants carry `data-slot="brand" \| "brand-mark" \| "title" \| "version" \| "composer" \| "examples" \| "suggestion" \| "saved-prompt"`; a chosen prompt uses `aria-current="true"` |
+ * |                    | an empty conversation; hosts: `StartDashboard`,          |                                                       |
+ * |                    | `EmptyChatBrand`                                         |                                                       |
  * | `ui-library`       | the model library's groups and their model cards; host:  | descendants carry `data-slot="group" \| "head" \| "cards" \| "card" \| "name" \| "count" \| "tags" \| "meta" \| "price" \| "state"` (a group's head holds its `name` and `count`, a card its `name`), the bar folding the rest of the groups away `"fold"` and Add group `"add"`; a pinned group `data-pinned="true"` |
  * |                    | `ModelsPage`                                             |                                                       |
  * | `ui-ledger`        | a reading of numbers set apart as a ledger; hosts:       | its readings are `data-slot="row"` (a label beside its figure) or `data-slot="tile"` (the two stacked), each holding a `data-slot="label"` and a `data-slot="figure"`; a score label marks its change with `data-tone="muted" \| "success" \| "danger"` |
@@ -98,14 +99,13 @@
  * Console rules the columns off each other with hairlines, full bleed; Primer changes nothing —
  * the window's look is its own classes.
  *
- * `ui-glass` is a floating layer's frost, and in Frost it also dresses the one glass that does
- * not float: a plugin or skill tile (`SkillTile`, `data-glass="tile"`), a translucent square in
- * the tile's own hue with a hairline edge, a lit top and a deeper foot. Primer and Console have
- * no glass recipe, so a tile keeps its host's tinted square there. Frost's dialog is opaque, its
- * head and foot draw no rule, the title sits a section title's distance above the body, and a
- * menu's rows are inset bands concentric with the panel. An opted-in shell wallpaper uses
- * `NavigationBackdrop` (`data-glass="navigation"`) in all themes: only this separate layer
- * filters the image, preserving the navigation column's menu positioning.
+ * `ui-glass` is a layer over the page. It is solid in every theme, and nothing blurs what is behind
+ * it (owner, 2026-12-22). In Frost it also dresses the one glass that does not float: a plugin or
+ * skill tile (`SkillTile`, `data-glass="tile"`), a translucent square in the tile's own hue with a
+ * hairline edge, a lit top and a deeper foot. Primer and Console have no glass recipe, so a tile
+ * keeps its host's tinted square there. Frost's dialog has no edge, its head and foot draw no rule,
+ * the title sits a section title's distance above the body, and a menu's rows are inset bands
+ * concentric with the panel.
  *
  * Public-site chrome uses the same floating-layer hook on `SiteHeader` and its menu.
  * `site.css` keeps those surfaces fixed while the gallery changes the app theme below them.
@@ -206,10 +206,9 @@
  * `ui-scrim` (2026-09-30) is the backdrop a dialog, drawer or sheet dims the page with: the host
  * paints its dim from `--ui-overlay-backdrop` and carries the hook, whether the scrim is a
  * sibling behind the panel or the full-viewport overlay the panel sits in. All three themes leave
- * the dim as it is — the page behind a dialog is dimmed, never blurred: Frost keeps its frost for
- * the chrome (the navigation column, the plugin tiles) and the layers floating over content, and
- * its dialogs are opaque. The hook stays the door a theme would take to treat the backdrop. It
- * moves only with the host's fade, so reduced motion needs nothing from it.
+ * the dim as it is — the page behind a dialog is dimmed, never blurred. The hook stays the door a
+ * theme would take to colour the backdrop. It moves only with the host's fade, so reduced motion
+ * needs nothing from it.
  *
  * `ui-stream` (2026-09-30) is how a theme shows text arriving. The host is `StreamText`, the one
  * body every streaming text renders through (2026-10-03): the assistant reply (`AssistantText`

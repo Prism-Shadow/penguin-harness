@@ -123,6 +123,22 @@ export async function waitFor(ready: () => boolean, rounds = 20): Promise<void> 
   if (!ready()) throw new Error("the page never reached the awaited state");
 }
 
+/**
+ * Lets real time pass until `ready` holds: for a state reached at the end of a motion (a row
+ * removed once its exit fade ends, a line that settles a frame or two after its run), which
+ * timers and animation frames carry rather than promises. Fails after `ms` (default 2s, far past
+ * the longest motion token).
+ */
+export async function waitForMotion(ready: () => boolean, ms = 2000): Promise<void> {
+  const until = Date.now() + ms;
+  while (!ready()) {
+    if (Date.now() > until) throw new Error("the page never reached the awaited state");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    });
+  }
+}
+
 /** A click, as the pointer delivers it. */
 export async function click(element: Element): Promise<void> {
   const init = { bubbles: true, cancelable: true, button: 0 };
@@ -134,21 +150,43 @@ export async function click(element: Element): Promise<void> {
   await settle();
 }
 
-/** A press on the scrim behind a dialog: what closes it from outside. */
+/**
+ * A press on the scrim behind a dialog: what closes it from outside. The UI package's scrim
+ * listens for the mouse going down on it; a kit dialog's (Base UI) dismisses on a press that
+ * starts and ends outside its popup, so the press is a whole pointer and mouse sequence.
+ */
 export async function pressScrim(): Promise<void> {
-  const scrims = document.querySelectorAll(".ui-scrim");
+  const scrims = document.querySelectorAll(
+    '.ui-scrim, [data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]',
+  );
   const top = scrims[scrims.length - 1];
   if (top === undefined) throw new Error("no dialog scrim on screen");
+  const init = { bubbles: true, cancelable: true, button: 0 };
+  // jsdom may have no PointerEvent: a MouseEvent of the pointer type stands in.
+  const pointer = (type: string) =>
+    typeof PointerEvent === "function"
+      ? new PointerEvent(type, { ...init, pointerType: "mouse" })
+      : new MouseEvent(type, init);
   await act(async () => {
-    top.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    if (!top.classList.contains("ui-scrim")) top.dispatchEvent(pointer("pointerdown"));
+    top.dispatchEvent(new MouseEvent("mousedown", init));
+    if (!top.classList.contains("ui-scrim")) {
+      top.dispatchEvent(pointer("pointerup"));
+      top.dispatchEvent(new MouseEvent("mouseup", init));
+      top.dispatchEvent(new MouseEvent("click", init));
+    }
   });
   await settle();
 }
 
-/** An Escape press, which the dialogs listen for on the window. */
+/**
+ * An Escape press. The UI package's dialogs listen on the window, a kit dialog (Base UI) on its
+ * document, so the key goes down where the focus is and bubbles up to both.
+ */
 export async function pressEscape(): Promise<void> {
+  const target = document.activeElement ?? document.body;
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   });
   await settle();
 }
@@ -170,6 +208,52 @@ export async function type(field: Element, value: string): Promise<void> {
   });
 }
 
+/** Pastes `value` over all of a field's text in one step. The browser says where before it does. */
+export async function pasteOver(
+  field: HTMLInputElement | HTMLTextAreaElement,
+  value: string,
+): Promise<void> {
+  await run(() => {
+    field.setSelectionRange(0, field.value.length);
+    field.dispatchEvent(new Event("beforeinput", { bubbles: true, cancelable: true }));
+  });
+  await type(field, value);
+}
+
+/**
+ * Composes `steps` in `box` at `at` as Chromium says it: from the second letter on, what is composed
+ * so far is selected as the edit begins, and the end comes after the last letter. `after` runs
+ * behind each step. With `isOpen` the last one is never confirmed.
+ */
+export async function compose(
+  box: HTMLTextAreaElement,
+  at: number,
+  steps: readonly string[],
+  {
+    after = async () => {},
+    isOpen = false,
+  }: { after?: () => Promise<unknown>; isOpen?: boolean } = {},
+): Promise<void> {
+  const [front, behind] = [box.value.slice(0, at), box.value.slice(at)];
+  const say = (event: Event) => run(() => void box.dispatchEvent(event));
+  const { set } = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!;
+  box.setSelectionRange(at, at);
+  await say(new CompositionEvent("compositionstart", { bubbles: true }));
+  let length = 0;
+  for (const step of steps) {
+    box.setSelectionRange(at, at + length);
+    await say(new InputEvent("beforeinput", { bubbles: true, isComposing: true }));
+    await run(() => {
+      set!.call(box, front + step + behind);
+      ({ length } = step);
+      box.setSelectionRange(at + length, at + length);
+      box.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true }));
+    });
+    await after();
+  }
+  if (!isOpen) await say(new CompositionEvent("compositionend", { bubbles: true }));
+}
+
 /**
  * Picks `file` in a file input the way the browser's chooser hands it over: the input's `files`
  * hold it, then the `change` event its `onChange` listens to fires.
@@ -182,37 +266,60 @@ export async function pickFile(input: HTMLInputElement, file: File): Promise<voi
 }
 
 /** The button whose visible text or accessible name is `name`, anywhere in the document. */
+/** A button's names: its text, its `aria-label`, and the text its `aria-labelledby` points at. */
+function buttonNames(b: HTMLButtonElement): string[] {
+  const by = (b.getAttribute("aria-labelledby") ?? "")
+    .split(/\s+/)
+    .filter((id) => id !== "")
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
+    .join(" ");
+  return [b.textContent?.trim() ?? "", b.getAttribute("aria-label") ?? "", by];
+}
+
 export function button(name: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll("button")].find(
-    (b) => b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
-  );
+  const found = [...document.querySelectorAll("button")].find((b) => buttonNames(b).includes(name));
   if (found === undefined) throw new Error(`no button named ${JSON.stringify(name)}`);
   return found;
 }
 
 /** Whether a button with that name is on screen. */
 export function hasButton(name: string): boolean {
-  return [...document.querySelectorAll("button")].some(
-    (b) => b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
-  );
+  return [...document.querySelectorAll("button")].some((b) => buttonNames(b).includes(name));
 }
+
+/** A menu entry's words, without the key that stands at its end. */
+export function entryWords(entry: Element): string {
+  const words = entry.cloneNode(true) as Element;
+  words.querySelector('[data-slot="menu-hotkey"]')?.remove();
+  return words.textContent?.trim() ?? "";
+}
+
+/** What a menu entry reads first: its label, before a description or why it can't be used. */
+const entryLabel = (entry: Element) =>
+  document.createTreeWalker(entry, NodeFilter.SHOW_TEXT).nextNode()?.textContent?.trim();
 
 /** The row of an open menu whose label (its own line, apart from any description) is `label`. */
 export function menuItem(label: string): HTMLElement {
   const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
-  const found = rows.find((row) =>
-    [...row.querySelectorAll("span")].some(
-      (line) => line.children.length === 0 && line.textContent?.trim() === label,
-    ),
+  const found = rows.find(
+    (row) =>
+      entryWords(row) === label ||
+      entryLabel(row) === label ||
+      [...row.querySelectorAll("span")].some(
+        (line) => line.children.length === 0 && line.textContent?.trim() === label,
+      ),
   );
   if (found === undefined) throw new Error(`no menu item labelled ${JSON.stringify(label)}`);
   return found;
 }
 
 /** The text field named `label` (its `aria-label`, or the label it is associated with). */
-export function field(label: string): HTMLInputElement | HTMLTextAreaElement {
+export function field(
+  label: string,
+  scope: ParentNode = document,
+): HTMLInputElement | HTMLTextAreaElement {
   const fields = [
-    ...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
+    ...scope.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea"),
   ];
   const found = fields.find(
     (f) =>
@@ -223,9 +330,15 @@ export function field(label: string): HTMLInputElement | HTMLTextAreaElement {
   return found;
 }
 
+/** The field of that name in the dialog on top, where the page behind it has one of the same name. */
+export function dialogField(label: string): HTMLInputElement | HTMLTextAreaElement {
+  return field(label, dialogs().at(-1) ?? document);
+}
+
 /** The switch named `label`. */
 export function switchNamed(label: string): HTMLButtonElement {
-  const found = [...document.querySelectorAll<HTMLButtonElement>('button[role="switch"]')].find(
+  // The UI package's switch is a button; the kit's (Base UI) carries the role on its own element.
+  const found = [...document.querySelectorAll<HTMLButtonElement>('[role="switch"]')].find(
     (s) => s.getAttribute("aria-label") === label,
   );
   if (found === undefined) throw new Error(`no switch named ${JSON.stringify(label)}`);
@@ -234,7 +347,8 @@ export function switchNamed(label: string): HTMLButtonElement {
 
 /** The open dialogs, topmost last. */
 export function dialogs(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+  // A confirmation drawn by the kit is an alert dialog.
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')];
 }
 
 /**

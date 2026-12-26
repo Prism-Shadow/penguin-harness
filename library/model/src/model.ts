@@ -130,6 +130,17 @@ export interface ModelInfo {
   /** Read-only chat capability of this connection. Only reported when supported (PRFC-0041). */
   audio?: boolean;
   /**
+   * What MMSP's registry says the model takes in and gives back on this connection (`Text`, `Image`,
+   * `Video`, `Audio`, `Web` …). Read-only, and never a user's choice: `vision` and `audio` are.
+   * Absent where the registry does not list the model.
+   */
+  modalities?: { input: string[]; output: string[] };
+  /**
+   * The model's own output-token limit as the row stores it (`max_output_tokens`, written from the
+   * catalog or the platform). Read-only here: the user's own cap is `maxTokens`.
+   */
+  maxOutputTokens?: number;
+  /**
    * Per-model max output tokens (TOML `max_tokens` annotation; user-only, never preset by the
    * built-in catalog): when set it wins over the Agent's `system_config.model.max_tokens`;
    * unset = inherit the Agent value. Either way each request is still clamped to the row's
@@ -555,22 +566,33 @@ export interface ModelBalanceAmount {
   currency: string;
 }
 
+/** The key a group's balance may be read with, and the address that key belongs to; server-side only. */
+export interface GroupBalanceConnection {
+  apiKey?: string;
+  /** Where the group's requests go; absent when its models share no address. */
+  baseUrl?: string;
+}
+
 /**
  * Why a group's balance could not be read:
  * - `unsupported`: the group publishes no balance endpoint (no `balance` descriptor in the catalog);
+ * - `custom_base_url`: the group's requests go to an address other than the vendor's (its own base
+ *   URL, or the vendor's `*_BASE_URL` variable), so its key is not the vendor's to be asked with;
  * - `no_key`: the group has no API key to ask with — none stored, and no vendor variable that
  *   MMSP's vendor client reads for the group's base URL;
  * - `upstream_failed`: the vendor could not be reached in time, refused the request, or answered
  *   without a readable balance.
  */
-export type ModelBalanceErrorCode = "unsupported" | "no_key" | "upstream_failed";
+export type ModelBalanceErrorCode =
+  "unsupported" | "custom_base_url" | "no_key" | "upstream_failed";
 
 /**
  * GET /api/projects/:p/models/balance?provider=<group>[&force=1] (Project member): the account
  * balance behind the group's API key — the stored one, or else the environment key MMSP's
  * vendor client reads for the group's base URL (DeepSeek's DEEPSEEK_API_KEY) — read server-side
- * from the endpoint the catalog's `balance` descriptor names. The key never reaches the browser, and
- * neither does the vendor's own text. Like the connectivity test, a balance that cannot be read is an answer
+ * from the endpoint the catalog's `balance` descriptor names, and only while the group's requests go
+ * to that endpoint's origin: a key never goes anywhere its group does not. The key never reaches the
+ * browser, and neither does the vendor's own text. Like the connectivity test, a balance that cannot be read is an answer
  * (`ok: false` with a code), not a failed request. Readings and vendor failures are cached for
  * 60 s per Project and group, for as long as the group's key is the same; `force=1` skips the
  * cache and refreshes it.

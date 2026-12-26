@@ -15,11 +15,13 @@ import type {
 import type {
   ApprovalMode,
   SessionSandbox,
+  ShownPermission,
   Schedules,
   SessionServiceEvent,
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  PendingSteeringInfo,
 } from "@prismshadow/penguin-library-session";
 import type {
   Access,
@@ -52,6 +54,7 @@ import type {
   GoalResponse,
   GoalStateView,
   RecalledMessageResponse,
+  SentMessageResponse,
   SessionBatchResult,
   SessionContextResponse,
   SessionCreateResponse,
@@ -60,6 +63,7 @@ import type {
   SessionProcessesResponse,
   SessionResponse,
   SessionsResponse,
+  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsBatchResponse,
   SubagentMessageResponse,
@@ -80,6 +84,7 @@ import {
 import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { audioBase64 } from "../../amsp/audio-input.js";
+import { stricterMode } from "@prismshadow/penguin-library-session/approval-order";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
 import {
@@ -90,10 +95,19 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal-events";
-import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
+import {
+  deleteSessionTree,
+  deletionUnderWay,
+  subagentsBelow,
+} from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
-import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
+import {
+  archiveWorkspaceGroup,
+  countWorkspaceGroup,
+} from "@prismshadow/penguin-library-workspace/workspace-archive";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { assertStillWanted } from "@prismshadow/penguin-library-http/given-up";
+import { SentMessages, messageIdOf } from "../../services/sent-messages.js";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -203,7 +217,7 @@ import {
   registerWorkspaceFileRoutes,
   workspaceFilesRoutes,
 } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
-import { archivedSessionsRoutes } from "./archived-sessions.js";
+import { archivedSessionsRoutes, parseUntil } from "./archived-sessions.js";
 import { uploadsRoutes } from "./uploads.js";
 import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
 import { PreviewTokens } from "./preview.js";
@@ -257,6 +271,43 @@ function parseSandboxPick(body: unknown): Partial<SessionSandbox> | undefined {
 
 /** The four approval modes (re-exported from core for route validation). */
 export const APPROVAL_MODES: readonly ApprovalMode[] = CHAT_APPROVAL_MODES;
+
+/** The key a message is sent under: absent, or checked. */
+function parseMessageKey(body: unknown): string | undefined {
+  const key = (body as Record<string, unknown>).messageKey;
+  if (key === undefined) return undefined;
+  if (typeof key !== "string" || !/^[\w.-]{1,128}$/.test(key)) {
+    throw badRequest("messageKey must be 1 to 128 letters, digits, '.', '_' or '-'.");
+  }
+  return key;
+}
+
+/** The same as the id a message has in the Session it goes to (SessionManager.holdsMessage). */
+function messageIdIn(c: Context<AppEnv>, body: unknown): { messageId?: string } {
+  const key = parseMessageKey(body);
+  return key === undefined ? {} : { messageId: messageIdOf(c.var.user.userId, key) };
+}
+
+const isApprovalMode = (mode: string): boolean =>
+  (APPROVAL_MODES as readonly string[]).includes(mode);
+
+/** What the sender's page showed of a Session's permission: absent, or checked. */
+function parseShownPermission(body: unknown, row?: SessionRow): ShownPermission | undefined {
+  const shown = (body as Record<string, unknown>).noLooserThan;
+  if (shown === undefined) return undefined;
+  if (shown === null || typeof shown !== "object" || Array.isArray(shown)) {
+    throw badRequest("noLooserThan must be an object with approvalMode and/or sandbox.");
+  }
+  const named = shown as Record<string, unknown>;
+  // The Session's own mode can be one that only a newer version knows: it asks for everything here.
+  const newer = row && named.approvalMode === row.approvalMode && !isApprovalMode(row.approvalMode);
+  const approvalMode = newer ? "always-ask" : optionalEnum(named, "approvalMode", APPROVAL_MODES);
+  const sandbox = parseSandboxPick(shown);
+  return {
+    ...(approvalMode !== undefined ? { approvalMode } : {}),
+    ...(sandbox !== undefined ? { sandbox } : {}),
+  };
+}
 
 /**
  * Where compaction will fire for one Session, in tokens of occupancy: the Agent's configured
@@ -505,13 +556,36 @@ function recallStore(
  * a second copy when the user resends), and hand the composer-shaped content back.
  */
 async function recalledResponse(recall: RecallStore): Promise<RecalledMessageResponse> {
-  const files = await readRecalledFiles(recall.files);
+  const message = await messageOf(recall);
   await removeAttachments(recall.files.map((f) => f.path));
+  return message;
+}
+
+/** Who asks, unless it is the local API token, which acts for nobody in particular. */
+const signedIn = (c: Context<AppEnv>): string | undefined =>
+  c.var.sessionVia === "token" ? undefined : c.var.user.userId;
+
+/**
+ * A Session's server event for one reader: of the messages no run delivered, a state names all, and
+ * the reader is told of their own (`own`) alone.
+ */
+function withOwnReturned(data: string, own: () => readonly PendingSteeringInfo[]): string {
+  if (!data.includes('"returnedSteering"')) return data;
+  const event = JSON.parse(data) as ServerEvent;
+  if (event.type !== "task_state" || event.returnedSteering === undefined) return data;
+  const { returnedSteering, ...state } = event;
+  const ids = new Set(own().map((message) => message.id));
+  const left = returnedSteering.filter((message) => ids.has(message.id));
+  return JSON.stringify(left.length > 0 ? { ...state, returnedSteering: left } : state);
+}
+
+/** The message as the composer sent it, its files read from the disk and left there. */
+async function messageOf(recall: RecallStore): Promise<RecalledMessageResponse> {
   return {
     text: recall.text,
     images: recall.images,
     ...(recall.audio && recall.audio.length > 0 ? { audio: recall.audio } : {}),
-    files,
+    files: await readRecalledFiles(recall.files),
   };
 }
 
@@ -635,6 +709,7 @@ interface BatchPage {
   workspaceGroup?: string;
   withCounts?: true;
   excludeOrg?: true;
+  search?: string;
 }
 
 /**
@@ -701,9 +776,15 @@ function batchPage(entry: unknown, i: number): BatchPage {
       throw badRequest(`${at}.${flag} must be a boolean.`);
     }
   }
+  if (item.search !== undefined && typeof item.search !== "string") {
+    throw badRequest(`${at}.search must be a string.`);
+  }
   return {
     agentId: item.agentId,
     paging,
+    ...(typeof item.search === "string" && item.search.trim() !== ""
+      ? { search: item.search }
+      : {}),
     order,
     ...(item.category !== undefined ? { category: item.category as SessionCategory } : {}),
     ...(item.workspaceGroup !== undefined ? { workspaceGroup: item.workspaceGroup as string } : {}),
@@ -773,29 +854,57 @@ export function sessionsBatchRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
  * workspace". Archives every active Session of one Workspace group (services/workspace-archive.ts),
  * the rows the sidebar has not loaded included, in one request: the sidebar holds ten rows a
  * group, and a group can hold hundreds. A group on a machine is asked of that machine through
- * the proxy, which archives its own Sessions.
+ * the proxy, which archives its own Sessions. GET says what it would archive, for the question
+ * that asks first; its `asOf` comes back as the archive's `until`.
  */
 export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  const rows = {
+    sessions: deps.sessionsRepo,
+    activeRows: deps.sessionService.activeRows.bind(deps.sessionService),
+  };
+  const groupOf = (raw: unknown): string => {
+    if (typeof raw !== "string" || raw.trim() === "") {
+      throw badRequest("workspaceGroup must be a non-empty string.");
+    }
+    return raw;
+  };
+
+  app.get("/", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const { manager } = deps;
+    const counted = await countWorkspaceGroup(
+      {
+        ...rows,
+        workOf: (id) => {
+          if (manager.pendingApprovalCount(id) > 0) return "approvals";
+          const idle = manager.statusOf(id) === "idle" && !manager.backgroundTasksOf(id);
+          return idle ? null : "running";
+        },
+      },
+      projectId,
+      groupOf(c.req.query("workspaceGroup")),
+      listingViewOfRequest(c),
+    );
+    return c.json(counted satisfies SessionsArchiveCount);
+  });
 
   app.post("/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
-    const { workspaceGroup } = await readJson(c);
-    if (typeof workspaceGroup !== "string" || workspaceGroup.trim() === "") {
-      throw badRequest("workspaceGroup must be a non-empty string.");
-    }
-    const done = await archiveWorkspaceGroup(
+    const { workspaceGroup, until } = await readJson(c);
+    const archived = await archiveWorkspaceGroup(
       {
-        sessions: deps.sessionsRepo,
-        activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
+        ...rows,
         notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
       },
       projectId,
-      workspaceGroup,
+      groupOf(workspaceGroup),
       listingViewOfRequest(c),
+      until === undefined ? undefined : parseUntil(until),
     );
-    return c.json({ done } satisfies SessionsArchiveResponse);
+    return c.json(archived satisfies SessionsArchiveResponse);
   });
 
   return app;
@@ -804,6 +913,8 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 /** Agent-level entry: /api/projects/:p/agents/:a/sessions. */
 export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  /** The Sessions made for a first message, by its key and all that was asked for. */
+  const begun = new SentMessages<SessionCreateResponse>();
 
   // Serves every row straight from the DB, whichever client created it (legacy CLI-direct
   // Traces were adopted by the boot sweep; see SessionService.listSessions) — unless the
@@ -848,24 +959,17 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     if (rawExcludeOrg !== undefined && rawExcludeOrg !== "1") {
       throw badRequest("excludeOrg only accepts 1.");
     }
-    const { sessions, counts, workspaceCounts, workspaceLatest, workspaceLatestActive } =
-      await deps.sessionService.listSessions(projectId, agentId, {
-        ...(paging ? { paging } : {}),
-        order,
-        ...(c.req.query("search") ? { search: c.req.query("search")! } : {}),
-        ...(rawCategory !== undefined ? { category: rawCategory as SessionCategory } : {}),
-        ...(rawWorkspaceGroup !== undefined ? { workspaceGroup: rawWorkspaceGroup } : {}),
-        ...(rawCounts !== undefined ? { withCounts: true } : {}),
-        ...(rawExcludeOrg !== undefined ? { excludeOrg: true } : {}),
-        view: listingViewOfRequest(c),
-      });
-    return c.json({
-      sessions,
-      ...(counts ? { counts } : {}),
-      ...(workspaceCounts ? { workspaceCounts } : {}),
-      ...(workspaceLatest ? { workspaceLatest } : {}),
-      ...(workspaceLatestActive ? { workspaceLatestActive } : {}),
-    } satisfies SessionsResponse);
+    const { sessions, ...totals } = await deps.sessionService.listSessions(projectId, agentId, {
+      ...(paging ? { paging } : {}),
+      order,
+      ...(c.req.query("search") ? { search: c.req.query("search")! } : {}),
+      ...(rawCategory !== undefined ? { category: rawCategory as SessionCategory } : {}),
+      ...(rawWorkspaceGroup !== undefined ? { workspaceGroup: rawWorkspaceGroup } : {}),
+      ...(rawCounts !== undefined ? { withCounts: true } : {}),
+      ...(rawExcludeOrg !== undefined ? { excludeOrg: true } : {}),
+      view: listingViewOfRequest(c),
+    });
+    return c.json({ sessions, ...totals } satisfies SessionsResponse);
   });
 
   app.post("/", async (c) => {
@@ -887,6 +991,7 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
     const sandbox = parseSandboxPick(body);
+    const noLooserThan = parseShownPermission(body);
     // Creating-client hint stored on the row ("cli" from the CLI; default "web"). Provenance:
     // only "org", which no request may send, is ever read back as a filter.
     const client = optionalEnum(body, "client", ["web", "cli"] as const);
@@ -904,18 +1009,30 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // An explicitly specified Workspace must be an existing directory (never auto-created); reachability is determined by file permissions.
       workspace = await assertWorkspaceAllowed({ workspace });
     }
-    const session = await deps.sessionService.createSession({
-      projectId,
-      agentId,
-      ...(modelId !== undefined ? { modelId } : {}),
-      ...(provider !== undefined ? { provider } : {}),
-      ...(workspace !== undefined ? { workspace } : {}),
-      ...(approvalMode !== undefined ? { approvalMode } : {}),
-      ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
-      ...(client !== undefined ? { client } : {}),
-      ...(source !== undefined ? { source } : {}),
+    const messageKey = parseMessageKey(body);
+    const create = async (): Promise<SessionCreateResponse> => ({
+      session: await deps.sessionService.createSession({
+        projectId,
+        agentId,
+        ...(modelId !== undefined ? { modelId } : {}),
+        ...(provider !== undefined ? { provider } : {}),
+        ...(workspace !== undefined ? { workspace } : {}),
+        ...(approvalMode !== undefined ? { approvalMode } : {}),
+        ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
+        ...(noLooserThan !== undefined ? { noLooserThan } : {}),
+        ...(client !== undefined ? { client } : {}),
+        ...(source !== undefined ? { source } : {}),
+      }),
     });
-    return c.json({ session } satisfies SessionCreateResponse, 201);
+    const asked =
+      messageKey && JSON.stringify([messageKey, projectId, agentId, Object.entries(body).sort()]);
+    const answer = await begun.once(
+      c.var.user.userId,
+      asked,
+      create,
+      ({ session }) => deps.sessionsRepo.findById(session.sessionId) !== null,
+    );
+    return c.json(answer, 201);
   });
 
   return app;
@@ -924,6 +1041,8 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 /** Session-level entry point: /api/sessions/:sessionId/*. */
 export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  const sentMessages = new SentMessages<TaskCreateResponse>();
+  const sentToSubagents = new SentMessages<SubagentMessageResponse>();
 
   /** Look up ownership and check access (http/session-access.ts: 404, or 403 to a refused admin). */
   const resolveSession = (c: Context<AppEnv>): SessionRow => {
@@ -932,8 +1051,15 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     return readableSession(row, c.var.user, deps.access);
   };
 
+  /** The goal plugin's file for a Session: the goal that runs in it, or the last one that did. */
+  const goalFileOf = (row: SessionRow): string =>
+    path.join(
+      sessionScratchpadDir(deps.config.root, row.projectId, row.agentId, row.sessionId),
+      "GOAL.json",
+    );
+
   app.get("/:sessionId", async (c) => {
-    const row = resolveSession(c);
+    const row = await deps.manager.withParent(resolveSession(c));
     const hasTrace = await deps.sessionService.hasTrace(row);
     const info = await deps.sessionService.toInfo(
       row,
@@ -985,6 +1111,21 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       sandbox !== undefined
         ? deps.sessionService.pickSandbox(row, sandbox, c.var.user.isAdmin)
         : undefined;
+    const parentId =
+      approvalMode !== undefined ? (await deps.manager.withParent(row)).parentSessionId : null;
+    const parent = parentId ? deps.sessionsRepo.findById(parentId) : null;
+    if (
+      approvalMode !== undefined &&
+      parent !== null &&
+      parent.sessionId !== row.sessionId &&
+      stricterMode(approvalMode, parent.approvalMode) !== approvalMode
+    ) {
+      throw new HttpError(
+        409,
+        "approval_follows_parent",
+        `This Session is a subagent's: it cannot run looser than the Session that spawned it, ${parent.sessionId}, which is on ${parent.approvalMode}. Change the mode there.`,
+      );
+    }
     // Archiving is a choice about which list a Session is in; a subagent Session (its parent's
     // Agent panel opens it) and a company Session (company mode's views list it) are in none.
     if (
@@ -1012,6 +1153,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       } satisfies SessionServiceEvent);
     }
     if (approvalMode !== undefined) {
+      // A subagent's whose parent is gone has nothing to follow: from here on it goes by this.
+      if (parentId !== null && parentId !== undefined && parent === null)
+        deps.sessionsRepo.updateParent(row.sessionId, row.sessionId);
       // Takes effect immediately: a running approve callback re-reads the DB on every decision.
       deps.sessionsRepo.updateApprovalMode(row.sessionId, approvalMode);
       updated = { ...updated, approvalMode };
@@ -1065,7 +1209,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   });
 
   app.post("/:sessionId/fork", async (c) => {
-    const row = resolveSession(c);
+    const row = await deps.manager.withParent(resolveSession(c));
     const body = (await readJson(c)) as Record<string, unknown>;
     const raw = body.position;
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -1080,12 +1224,19 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     ) {
       throw badRequest("position.fileIndex must be positive and position.ordinal non-negative.");
     }
+    const atMs = body.atMs;
+    if (atMs !== undefined && !Number.isSafeInteger(atMs)) {
+      throw badRequest("atMs must be a time in milliseconds.");
+    }
 
     const fork = await deps.manager.atIdleBoundary(row.sessionId, () =>
-      deps.traceService.forkSessionTrace(row.projectId, row.agentId, row.sessionId, {
-        fileIndex: fileIndex as number,
-        ordinal: ordinal as number,
-      }),
+      deps.traceService.forkSessionTrace(
+        row.projectId,
+        row.agentId,
+        row.sessionId,
+        { fileIndex: fileIndex as number, ordinal: ordinal as number },
+        atMs as number | undefined,
+      ),
     );
     const forkRow: SessionRow = {
       sessionId: fork.sessionId,
@@ -1097,7 +1248,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       modelId: fork.modelId,
       workspace: row.workspace,
       approvalMode: row.approvalMode,
-      // A fork carries the source's policy on, as it carries its approval mode.
+      // A fork carries the source's policy on, as it carries its approval mode. The copy of a
+      // subagent's Session is a conversation of its own, on the mode the subagent was under.
       sandbox: row.sandbox ?? null,
       // insertFork replaces this with the source's current title plus its persistent number.
       title: null,
@@ -1259,8 +1411,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // API's approvals resource for a signed-in reader (amsp/approvals.ts).
   app.get("/:sessionId/approvals", (c) => pendingApprovals(c, deps, resolveSession(c).sessionId));
 
-  app.get("/:sessionId/stream", (c) => {
+  app.get("/:sessionId/stream", async (c) => {
     const row = resolveSession(c);
+    // The snapshot hands messages an earlier process left queued back to the composer; the ones
+    // its last run was given are the Trace's to decide first.
+    await deps.manager.settleQueued(row.sessionId);
     const channel = deps.channels.get(row.sessionId);
     // The first event of every new subscription (including reconnects and resync
     // rebuilds) is always a snapshot of the current running state — the frontend treats
@@ -1268,7 +1423,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // caused by a stale running/idle in the list; followed by replaying all still-pending
     // approval requests.
     const pendingSteering = deps.manager.pendingSteeringOf(row.sessionId);
-    const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId);
+    const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId, signedIn(c));
     const pendingFollowUps = deps.manager.pendingFollowUpsOf(row.sessionId);
     const subagents = deps.manager.subagentsOf(row.sessionId);
     const initialEvents: ServerEvent[] = [
@@ -1291,15 +1446,19 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       },
       ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
         type: "approval_request" as const,
+        id: p.id,
         toolCall: p.toolCall,
         ...(p.origin !== undefined ? { origin: p.origin } : {}),
         ...(p.reason !== undefined ? { reason: p.reason } : {}),
+        ...(p.outside !== undefined ? { outside: p.outside } : {}),
       })),
     ];
     return sseEndpoint(c, channel, {
       initialEvents,
       // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
       imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
+      serverEventData: (data) =>
+        withOwnReturned(data, () => deps.manager.returnedSteeringOf(row.sessionId, signedIn(c))),
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);
@@ -1308,8 +1467,38 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   });
 
   app.post("/:sessionId/tasks", async (c) => {
-    const row = resolveSession(c);
     const body = await readJson(c);
+    const answer = await sentMessages.once(c.var.user.userId, parseMessageKey(body), () =>
+      takeTask(c, body, messageIdIn(c, body)),
+    );
+    return c.json(answer, 202);
+  });
+
+  /** Whether a message whose answer got lost was taken (SentMessageResponse). */
+  app.get("/:sessionId/sent/:messageKey", async (c) => {
+    const userId = c.var.user.userId;
+    const key = pathParam(c, "messageKey");
+    let taken = await sentMessages.answerTo(userId, key);
+    // The Session can have a new id since, which the answer names.
+    if (taken === null) {
+      const { sessionId } = resolveSession(c);
+      // Taken by the server before this one, which stopped before a run had recorded it.
+      if (await deps.manager.holdsMessage(sessionId, messageIdOf(userId, key))) {
+        taken = { sessionId };
+      }
+    }
+    return c.json({
+      ...(taken !== null ? { taken } : {}),
+      keptMs: sentMessages.keptMs(),
+    } satisfies SentMessageResponse);
+  });
+
+  const takeTask = async (
+    c: Context<AppEnv>,
+    body: Record<string, unknown>,
+    messageId: { messageId?: string },
+  ): Promise<TaskCreateResponse> => {
+    const row = resolveSession(c);
     // Staged uploads (`{uploadId}` parts) become the inline parts they stand for before anything
     // validates them, so every rule below reads one shape. The staged copies are deleted only
     // once the input is accepted: a refused send keeps them for the composer's retry.
@@ -1321,6 +1510,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     body.input = staged.value;
     const goal = parseGoalField(body);
     const promptHooks = parsePromptHooks(body);
+    const shown = parseShownPermission(body, row);
     // A goal's round 1 is the goal plugin's protocol; a switch's text behind it would contradict
     // it (and ride none of the later rounds).
     if (goal && promptHooks.length > 0) {
@@ -1366,15 +1556,24 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // composes round 1, its stop hook drives every later round; the manager runs the
       // start under the session lock, so a goal is never started over a running one.
       const objective = stripLeadingMarkerBlocks(text).trim() || text;
+      assertStillWanted(c);
       if (driver !== null) deps.drivers?.note(row.sessionId, driver);
-      const { sessionId } = await deps.manager.startGoal(row.sessionId, {
-        messages,
-        objective,
-        budget: goal.budget,
-      });
+      deps.sessionService.holdToShown(row.sessionId, shown);
+      const { sessionId } = await deps.manager.startGoal(
+        row.sessionId,
+        {
+          messages,
+          objective,
+          budget: goal.budget,
+          ...(driver !== null ? { sender: driver } : {}),
+          ...messageId,
+        },
+        () => assertStillWanted(c),
+        () => fs.rm(goalFileOf(row), { force: true }),
+      );
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
-      return c.json({ sessionId } satisfies TaskCreateResponse, 202);
+      return { sessionId };
     }
     const parsed = parseTaskInput(body, limits);
     // Follow-up queue: with queueIfBusy, a busy session enqueues the input instead of 409
@@ -1398,37 +1597,42 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
     );
     try {
+      assertStillWanted(c);
+      deps.sessionService.holdToShown(row.sessionId, shown);
       // Steering starts no run, so a steered message leaves the driver as it was (as POST /steer
       // does): with steerIfBusy the note waits for the outcome.
       if (driver !== null && !steerIfBusy) deps.drivers?.note(row.sessionId, driver);
       // 202: the Task executes on the server, decoupled from the SSE connection; sessionId is the current actual id (the new id after self-heal).
-      const { sessionId, queued, steered } = await deps.manager.startTask(row.sessionId, input, {
-        queueIfBusy,
-        interrupt,
-        steerIfBusy,
-        promptHooks,
-        // Original content, kept while the input waits in the follow-up queue (or as undelivered
-        // steering) so a recall (DELETE /follow-ups/:id, DELETE /steer/:id) can hand it back;
-        // unused when the task starts directly.
-        recall: recallStore(
-          parsed.texts.join("\n"),
-          parsed.images,
-          parsed.attachments,
-          written,
-          parsed.audio,
-        ),
-        // The person sending it drives the run it starts (now, or when it leaves the queue).
-        ...(driver !== null ? { driver } : {}),
-      });
+      const { sessionId, queued, steered } = await deps.manager.startTask(
+        row.sessionId,
+        input,
+        {
+          queueIfBusy,
+          interrupt,
+          steerIfBusy,
+          promptHooks,
+          // Original content, kept while the input waits in the follow-up queue (or as undelivered
+          // steering) so a recall (DELETE /follow-ups/:id, DELETE /steer/:id) can hand it back;
+          // unused when the task starts directly.
+          recall: recallStore(
+            parsed.texts.join("\n"),
+            parsed.images,
+            parsed.attachments,
+            written,
+            parsed.audio,
+          ),
+          // The person sending it drives the run it starts (now, or when it leaves the queue).
+          ...(driver !== null ? { driver } : {}),
+          ...messageId,
+        },
+        () => assertStillWanted(c),
+      );
       if (driver !== null && steered !== true) {
         if (steerIfBusy) deps.drivers?.note(row.sessionId, driver);
         if (sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       }
       await deps.uploads.consume(c.var.user.userId, staged.consumed);
-      return c.json(
-        { sessionId, queued, ...(steered ? { steered } : {}) } satisfies TaskCreateResponse,
-        202,
-      );
+      return { sessionId, queued, ...(steered ? { steered } : {}) };
     } catch (err) {
       // The Task never started, so nothing references these files and nothing will ever clean
       // them up — and the Web keeps the chips on failure, so the user's retry would otherwise
@@ -1436,7 +1640,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       await removeAttachments(written);
       throw err;
     }
-  });
+  };
 
   // Mid-run steering: queue a user message for the running Task; core delivers it between
   // turns as a standalone `[user_steering]` user message, with any images following it as
@@ -1444,15 +1648,25 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // 409 not_running when no Task is in progress — the frontend then falls back to a normal
   // task POST.
   app.post("/:sessionId/steer", async (c) => {
+    const body = await readJson(c);
+    await sentMessages.once(c.var.user.userId, parseMessageKey(body), () => takeSteer(c, body));
+    return c.body(null, 202);
+  });
+
+  const takeSteer = async (
+    c: Context<AppEnv>,
+    sent: Record<string, unknown>,
+  ): Promise<TaskCreateResponse> => {
     const row = resolveSession(c);
     // `images` / `files` entries may name staged uploads, resolved as a task's input is.
     const staged = await deps.uploads.resolveSteer(
       c.var.user.userId,
-      await readJson(c),
+      sent,
       toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb()),
     );
     const body = staged.value;
     const text = typeof body.text === "string" ? body.text.trim() : "";
+    const shown = parseShownPermission(body, row);
     const images = parseSteerImages(body);
     const audio = parseSteerAudio(body);
     const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
@@ -1483,12 +1697,15 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
     );
     try {
+      assertStillWanted(c);
+      deps.sessionService.holdToShown(row.sessionId, shown);
       // A message from anyone but the run's driver leaves it with no driver (steerRunning).
       deps.manager.steer(
         row.sessionId,
         input,
         recallStore(text, images, files, written, (body.audio as string[] | undefined) ?? []),
-        c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        signedIn(c),
+        messageIdIn(c, body).messageId,
       );
     } catch (err) {
       // 409 (not running) or any other refusal: the files must not stay behind — the
@@ -1497,16 +1714,36 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       throw err;
     }
     await deps.uploads.consume(c.var.user.userId, staged.consumed);
-    return c.body(null, 202);
-  });
+    return { sessionId: row.sessionId, steered: true };
+  };
 
   // Recall an undelivered steering message back to the composer (#287): withdraws it from
   // the queue and returns its original content for editing and resending. 409 not_pending
   // once it was delivered to the model (or the id is unknown) — nothing left to take back.
   app.delete("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
-    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"));
+    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"), signedIn(c));
+    // `read=1`: the caller has the content from the GET below, and is not sent it again.
+    if (c.req.query("read") === "1") {
+      await removeAttachments(recall.files.map((f) => f.path));
+      return c.body(null, 204);
+    }
     return c.json((await recalledResponse(recall)) satisfies RecalledMessageResponse);
+  });
+
+  // A message no run delivered comes back into the composer in two steps, so that one that goes
+  // away in between loses nothing: this reads it, and the DELETE above follows once the composer
+  // has it. 409 not_pending when it is not there any more, and for anybody but its sender; 409
+  // being_taken while another page (`page`, a name it gives itself) is at it.
+  app.get("/:sessionId/steer/:steerId", async (c) => {
+    const row = resolveSession(c);
+    const recall = deps.manager.returnedMessage(
+      row.sessionId,
+      pathParam(c, "steerId"),
+      signedIn(c),
+      c.req.query("page"),
+    );
+    return c.json((await messageOf(recall)) satisfies RecalledMessageResponse);
   });
 
   app.get("/:sessionId/subagents", async (c) => {
@@ -1564,10 +1801,22 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // when the child's record does not exist or cannot be revived; 409 subagent_busy when the
   // child cannot take the message right now.
   app.post("/:sessionId/subagents/:childSessionId/message", async (c) => {
-    const row = resolveSession(c);
     const body = await readJson(c);
+    const answer = await sentToSubagents.once(c.var.user.userId, parseMessageKey(body), () =>
+      takeForSubagent(c, body),
+    );
+    return c.json(answer);
+  });
+
+  const takeForSubagent = async (
+    c: Context<AppEnv>,
+    body: Record<string, unknown>,
+  ): Promise<SubagentMessageResponse> => {
+    const row = resolveSession(c);
     const text = typeof body.text === "string" ? body.text.trim() : "";
     if (!text) throw badRequest("text must carry the message.");
+    // The button beside a subagent's box is its parent's: the child runs no looser than that.
+    deps.sessionService.holdToShown(row.sessionId, parseShownPermission(body, row));
     const outcome = await deps.manager.sendToSubagent(
       row.sessionId,
       pathParam(c, "childSessionId"),
@@ -1575,6 +1824,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // a human typed this (the model's own dispatch through input_subagent stamps
       // "parent_agent" on its side).
       [userText(text)],
+      c.var.sessionVia === "token" ? undefined : c.var.user.userId,
     );
     if (outcome === "gone") {
       throw new HttpError(
@@ -1590,8 +1840,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "This subagent cannot take a message right now; try again in a moment.",
       );
     }
-    return c.json({ outcome } satisfies SubagentMessageResponse);
-  });
+    return { outcome };
+  };
 
   // Panel stop for one subagent child (#272): aborts the child's CURRENT run only — the
   // session survives for steering and follow-ups — a subagent session is never destroyed.
@@ -1643,13 +1893,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // crash or a kill, and reads as `aborted`.
   app.get("/:sessionId/goal", async (c) => {
     const row = resolveSession(c);
-    const file = path.join(
-      sessionScratchpadDir(deps.config.root, row.projectId, row.agentId, row.sessionId),
-      "GOAL.json",
-    );
     let g: Record<string, unknown>;
     try {
-      const parsed: unknown = JSON.parse(await fs.readFile(file, "utf8"));
+      const parsed: unknown = JSON.parse(await fs.readFile(goalFileOf(row), "utf8"));
       if (parsed === null || typeof parsed !== "object") throw new Error("not an object");
       g = parsed as Record<string, unknown>;
     } catch {
@@ -1679,7 +1925,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const body = await readJson(c);
     const decision = requireEnum(body, "decision", ["allow", "deny"] as const);
-    const ok = deps.manager.decideApproval(row.sessionId, pathParam(c, "toolCallId"), decision);
+    const ok = deps.manager.decideApproval(
+      row.sessionId,
+      pathParam(c, "toolCallId"),
+      decision,
+      optionalString(body, "id"),
+    );
     if (!ok) {
       throw new HttpError(
         404,
@@ -1927,7 +2178,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       );
     }
     const existing = await deps.workspaceFiles.statExisting(row.workspace, paths as string[]);
-    return c.json({ existing } satisfies FilesStatResponse);
+    const trouble = existing.length > 0 ? null : await deps.workspaceFiles.trouble(row.workspace);
+    return c.json({
+      existing,
+      ...(trouble !== null ? { workspaceTrouble: trouble } : {}),
+    } satisfies FilesStatResponse);
   });
 
   /**
@@ -2252,6 +2507,7 @@ export class SessionApiRoutes {
       schedulesRepo: this.schedulesRepo,
       sessionService,
       sessionsRepo,
+      projectEvents: this.projectEvents,
       traceIndex: this.traceIndex,
       workbenches: this.workbenches,
       drafts: this.drafts,
@@ -2301,14 +2557,21 @@ export class SessionApiRoutes {
               projectId: row.projectId,
             } satisfies SessionServiceEvent),
           ),
-        statusOf: (sessionId) => manager.statusOf(sessionId),
+        deleteFailed: ({ projectId, agentId, sessionId }, err) =>
+          this.errors.record({ source: "session", err, ctx: { projectId, agentId, sessionId } }),
+        sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
+        subagentsBelow: (row) => subagentsBelow(deletion, row),
+        deletionUnderWay,
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),
         machines: async (projectId) =>
           (await machines.projectApis(projectId)).map(({ machineId, alias, api }) => ({
             machineId,
             alias,
-            request: api === null ? null : (method, path, body) => api.request(method, path, body),
+            request:
+              api === null
+                ? null
+                : (method, path, body, timeoutMs) => api.request(method, path, body, timeoutMs),
           })),
       }),
     });

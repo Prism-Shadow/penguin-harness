@@ -17,9 +17,10 @@
  *   toast — the cover already says the machine is out of reach; once the cover is gone, the same
  *   failure is said in words: no request path, no raw answer, no machine id.
  */
+import { SquareIcon } from "lucide-react";
 import { createElement as h, useEffect, useSyncExternalStore } from "react";
 import { MemoryRouter } from "react-router";
-import { toastStore } from "@prismshadow/penguin-ui";
+import { hearToasts } from "@prismshadow/penguin-web/test-helpers/toasts";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "@prismshadow/penguin-web/internal";
@@ -172,7 +173,7 @@ const coverWords = () =>
   document.querySelector('[data-slot="covered-pane"] [data-slot="cover"]')!.textContent;
 const draft = () => document.querySelector("textarea")!;
 const bodySays = () => document.querySelector('[data-testid="body-covered"]')!.textContent;
-const headerButton = () => document.querySelector<HTMLElement>('[data-testid="dock-close"]')!;
+const headerButton = () => document.querySelector<HTMLElement>('[data-testid="dock-add"]')!;
 
 const unregister: (() => void)[] = [];
 let scope = 0;
@@ -186,7 +187,7 @@ beforeEach(() => {
     registerDockPanel({
       id: "test-files",
       label: () => "Files",
-      glyph: "M4 4h16v16H4z",
+      icon: SquareIcon,
       order: 1,
       Body: FilesBody,
     }),
@@ -252,7 +253,7 @@ describe("the dock of a conversation on a machine the hub cannot reach", () => {
         { status: 503 },
       );
     });
-    toastStore.setState({ items: [] });
+    const toasts = hearToasts();
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const scope = { projectId: "p", machineId: MACHINE, agentId: "a", sessionId: SESSION };
 
@@ -265,14 +266,14 @@ describe("the dock of a conversation on a machine the hub cannot reach", () => {
     expect(coverWords()).toContain(cover.dockNote);
     expect(await createShell(scope)).toBe(false);
     expect(posts).toHaveLength(1);
-    expect(toastStore.getState().items).toEqual([]);
+    expect(toasts).toEqual([]);
 
     account.machines = [machine({ connection: { pid: 2 } })];
     await ui.rerender(h(ConversationDock));
     await settle();
     expect(coverWords()).toBe("");
     expect(await createShell(scope)).toBe(false);
-    const said = toastStore.getState().items.map((item) => item.text);
+    const said = toasts.map(([, text]) => text);
     expect(said).toEqual([`${S.terminal.createFailed}: ${S.errors.byCode.not_connected}`]);
     expect(said[0]).not.toMatch(/\/api\/|[{}]|box/);
   });

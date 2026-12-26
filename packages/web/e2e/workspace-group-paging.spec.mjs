@@ -2,11 +2,10 @@
  * Workspace groups page INDEPENDENTLY of one another.
  *
  * The session list is fetched per Agent, but the sidebar groups it by Workspace, so one
- * per-Agent cursor used to feed every group: the first page filled them unevenly (whichever
- * group owned the newest rows got most of it), and one group's "show more" consumed the page
- * its siblings were about to read — their rows appeared on screen untouched, their reveal
- * counts moved, and the group that asked could grow by less than a page. Each group now walks
- * its own server stream (`workspaceGroup` on the list endpoint), so:
+ * per-Agent cursor cannot feed every group: its first page fills them unevenly (whichever
+ * group owns the newest rows gets most of it), and opening one group would move its siblings'
+ * rows and counts. Each group walks its own server stream (`workspaceGroup` on the list
+ * endpoint), so:
  *
  *   - every group opens on its OWN first page, whatever the other groups hold;
  *   - revealing one group leaves the others exactly as they were.
@@ -31,9 +30,15 @@ const PAGE = 10; // SIDEBAR_PAGE_SIZE
 const ALPHA = 8; // under one page: this group must open complete
 const BETA = 14; // over one page: this group must open at exactly one page
 
+/** One group's block in the sidebar (the kit's sidebar group), located by its folder row's label. */
+const groupBlock = (sidebar, label) =>
+  sidebar
+    .locator('[data-sidebar="group"]')
+    .filter({ has: sidebar.page().locator("[data-session-group-head]", { hasText: label }) });
+
 /** Conversation rows inside one group's block, located by the group's label. */
 const groupRows = (sidebar, label) =>
-  sidebar.locator('div[class*="relative pt-2.5"]').filter({ hasText: label }).locator("li");
+  groupBlock(sidebar, label).locator('[data-testid="session-row"]');
 
 test("each Workspace group opens on its own page, and revealing one leaves the others alone", async ({
   page,
@@ -91,7 +96,7 @@ test("each Workspace group opens on its own page, and revealing one leaves the o
   await expect(revealBeta).toBeVisible();
   await expect(sidebar.getByRole("button", { name: /展开其余/ })).toHaveCount(1);
 
-  // Revealing beta pulls beta's own next page and leaves alpha untouched.
+  // Revealing beta pulls the rest of beta and leaves alpha untouched.
   await revealBeta.click();
   await expect(groupRows(sidebar, "ws-beta")).toHaveCount(BETA);
   await expect(groupRows(sidebar, "ws-alpha")).toHaveCount(ALPHA);

@@ -243,6 +243,24 @@ describe("the running states", () => {
     expect(store.session(id)?.status).toBe("running");
   });
 
+  it("held still for a picture, the streaming reply is complete from the start and nothing plays", () => {
+    vi.useFakeTimers();
+    const store = resetStore({ lang: "en", signedIn: true, still: true, now: NOW });
+    for (const id of [IDS.sessions.streaming, IDS.sessions.thinking]) {
+      const before = structuredClone(store.transcript(id)!);
+      const sub = collector();
+      store.channel(id)!.subscribe(sub);
+      store.onSubscribe(id, sub);
+      vi.advanceTimersByTime(60_000);
+      expect(sub.messages).toEqual([]);
+      expect(store.transcript(id)).toEqual(before);
+      expect(store.session(id)?.status).toBe("running");
+    }
+    expect(store.transcript(IDS.sessions.streaming)!.history.at(-1)!.payload).toMatchObject({
+      text: streamingAnswer("en"),
+    });
+  });
+
   it("an approval pending: the subscription is told, and a decision runs the command and settles", () => {
     vi.useFakeTimers();
     const store = resetStore({ lang: "en", signedIn: true, now: NOW });

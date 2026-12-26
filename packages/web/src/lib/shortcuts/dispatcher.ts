@@ -85,21 +85,23 @@ export function runCommand(id: CommandId): boolean {
   return false;
 }
 
-let blocker: (() => boolean) | null = null;
+type Blocks = boolean | "menu";
+let blocker: (() => Blocks) | null = null;
 let watchBlocker: ((changed: () => void) => () => void) | null = null;
 
 /**
  * Installs the predicate that suspends global commands: while a dialog or a menu is open (the
- * UI package's Esc-layer stack, `hasEscLayers`), a command must not run behind it — ⌥⌘S would
+ * app's Esc-layer stack, `hasEscLayers`), a command must not run behind it — ⌥⌘S would
  * open the sidebar search under the overlay and pull focus out of the dialog. The store stays free
  * of React and the package cannot import the app, so the entry (main.tsx) installs the predicate
- * at module scope, before the mount.
+ * at module scope, before the mount. `"menu"` holds back every command, the ones that open over a
+ * dialog too: an open menu has the keyboard to itself, as a menu of the system does.
  *
  * `watch` calls its listener whenever the predicate's answer may have changed, and returns how to
  * stop: a dialog that closes may give the focus back to nothing, and then no other event says so.
  */
 export function setShortcutBlocker(
-  fn: (() => boolean) | null,
+  fn: (() => Blocks) | null,
   watch: ((changed: () => void) => () => void) | null = null,
 ): void {
   blocker = fn;
@@ -121,7 +123,8 @@ function takesBold(target: unknown): boolean {
 
 /** Whether an open dialog or menu keeps the command from running behind it. */
 export function heldBack(id: CommandId): boolean {
-  return blocker?.() === true && commandById(id).overDialogs !== true;
+  const blocked = blocker?.() ?? false;
+  return blocked === "menu" || (blocked && commandById(id).overDialogs !== true);
 }
 
 /**

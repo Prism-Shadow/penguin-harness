@@ -8,11 +8,13 @@
  * - With nothing left to offer it says so and points at the other tab, which its button opens;
  *   a search that matches nothing says so.
  * - By hand, it asks for the name, the host, the user name, the port (22 already filled in) and
- *   the key, and says only a wrong value in the danger ink; with password sign-in chosen, the
+ *   the key, the last three marked optional, and says nothing until Add is pressed; then each
+ *   wrong field says what to type; with password sign-in chosen, the
  *   password takes the key's place, and the request carries it and no key.
  * - Add writes the new host first (by hand), then enables the machines when the box is ticked —
  *   it starts ticked — or only adds them to the page when it is not.
- * - Add waits until something is ticked on the first tab.
+ * - Add is always pressable: pressed with nothing ticked on the first tab, it says so under the
+ *   list.
  *
  * vitest runs node-only here: the dialog's pure parts are rendered to static markup and read
  * back (test/helpers/markup.ts), its rows found by `data-host`, its fields by `data-field`, its
@@ -41,6 +43,7 @@ import {
 import {
   NEW_HOST_FORM,
   hostRequest,
+  shownErrors,
   validateHostForm,
 } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -194,7 +197,7 @@ describe("the dialog's tabs", () => {
       "port",
       "password",
     ]);
-    expect(validateHostForm(form).password).toBe(S.common.requiredField);
+    expect(validateHostForm(form).password).toBe(S.machines.host.passwordRequired);
     expect(validateHostForm({ ...form, password: "a\nb" }).password).toBe(
       S.machines.host.passwordOneLine,
     );
@@ -211,6 +214,28 @@ describe("the dialog's tabs", () => {
       identityFile: "~/.ssh/lab",
       password: null,
     });
+  });
+
+  it("checks only on Add: an empty form says nothing, then names each required field's fix", () => {
+    const found = validateHostForm({ ...NEW_HOST_FORM, port: "" });
+    expect(shownErrors(found, false)).toEqual({});
+    expect(shownErrors(found, true)).toEqual({
+      alias: S.machines.host.nameRequired,
+      hostName: S.machines.host.hostNameRequired,
+    });
+    const shown = body({ tab: "manual", errors: shownErrors(found, true) });
+    expect(seenText(shown.markup)).toContain(S.machines.host.nameRequired);
+    expect(seenText(shown.markup)).toContain(S.machines.host.hostNameRequired);
+    // The optional fields say so; the required ones carry no mark.
+    expect(seenText(body({ tab: "manual" }).markup).match(/\(optional\)/g)).toHaveLength(3);
+    expect(seenText(body({ tab: "manual" }).markup)).not.toContain("*");
+  });
+
+  it("says under the list when Add was pressed with nothing ticked", () => {
+    expect(seenText(body().markup)).not.toContain(S.machines.addDialog.pickNone);
+    expect(seenText(body({ pickError: S.machines.addDialog.pickNone }).markup)).toContain(
+      S.machines.addDialog.pickNone,
+    );
   });
 
   it("says why the last Add did not go through", () => {
@@ -238,13 +263,12 @@ describe("Add", () => {
     });
   });
 
-  it("waits until something is ticked, and the box beside it starts ticked", () => {
+  it("is pressable with nothing ticked, held only while adding; the box starts ticked", () => {
     const footer = (over: Partial<AddMachineFooterProps>) => {
       const props: AddMachineFooterProps = {
         installNow: true,
         onInstallNow: vi.fn(),
         submitLabel: S.machines.addDialog.submit,
-        canSubmit: true,
         busy: false,
         onCancel: vi.fn(),
         onSubmit: vi.fn(),
@@ -258,10 +282,12 @@ describe("Add", () => {
         text: seenText(root),
       };
     };
-    expect("disabled" in footer({ canSubmit: false }).add.attrs).toBe(true);
+    expect("disabled" in footer({ busy: true }).add.attrs).toBe(true);
     const ready = footer({});
     expect("disabled" in ready.add.attrs).toBe(false);
-    expect("checked" in ready.box.attrs).toBe(true);
+    // The kit's box says its state to assistive technology.
+    expect(ready.box.attrs["aria-checked"]).toBe("true");
+    expect(footer({ installNow: false }).box.attrs["aria-checked"]).toBe("false");
     expect(ready.text).toContain(S.machines.addDialog.installNow);
   });
 });

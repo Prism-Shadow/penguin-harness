@@ -1,0 +1,937 @@
+/*
+ * PenguinHarness design tokens (see packages/kit/DESIGN.md: "shadcn/ui craft, our brand").
+ *
+ * Neutrals are achromatic (chroma 0). The planes follow Microsoft Fluent 2 (DESIGN.md §Elevation):
+ * light is a white sheet on grey chrome (0.97 / 1.0), lifted by shadow; dark lightens each plane
+ * up (chrome 0.145, recessed 0.191, sheet 0.239, cards and overlays 0.281) and doubles the shadow
+ * opacity. The brand color (emperor gold) belongs to the logo and, at most, one primary
+ * call to action per view; it is never a rule, stripe, marker or outline. Primary is flat ink.
+ *
+ * Names follow shadcn/ui exactly, so every shadcn-trained agent reaches for the right one.
+ * Extensions are added after them: brand, status colors, control-edge and code.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Radius and elevation are emitted on :root whether or not a utility uses them (`static`), so
+ * hand-written CSS and inline styles can read var(--radius-lg) or var(--shadow-16); Tailwind
+ * otherwise drops theme variables that no class references. `inline` keeps the utilities
+ * reading --radius where they are used. The radius scale is shadcn/ui's (with --radius 0.625rem:
+ * sm 6, md 8, lg 10, xl 14, 2xl 18, 4xl 26). Elevation is Microsoft Fluent 2's (DESIGN.md
+ * §Elevation), see the shadow block below.
+ */
+@theme inline static {
+  --radius-xs: calc(var(--radius) * 0.4);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Elevation: Fluent 2's shadow ramp (@fluentui/tokens createShadowTokens). Each step is a key
+ * shadow (sharp, directional: y offset half the blur) over an ambient one (a soft halo on all four
+ * sides, 2px on the low ramp, 8px on the high). The name is the key blur. Only the two colours
+ * change by mode: --shadow-ambient and --shadow-key below, doubled in dark. Tailwind inlines a
+ * shadow's value into its utility, so the colours stay var() references and resolve on the
+ * element (a nested .dark subtree gets dark shadows).
+ *
+ *   shadow-2   a control's thumb or pill (segmented, tabs, switch)
+ *   shadow-4   a small control that floats over content; never a card
+ *   shadow-8   tooltip, toast
+ *   shadow-16  menu, popover, select and combobox list, hover card, a dragged item
+ *   shadow-28  docked sheet or drawer (light)
+ *   shadow-64  dialog, alert dialog, command palette, sheet or drawer in dark
+ *   shadow-lift   what comes a little nearer under the pointer: one wide, faint shadow (a board card)
+ *   shadow-sheet  the main pane: shadow-2's geometry on Fluent's Lighter colours (-soft)
+ *
+ * Steps 4, 16, 28 and 64 read an optional whole-shadow override (--pk-shadow-N) first, so a theme
+ * pack with its own shadow character (doodle's offset drops) can replace them; theme-pack.css sets
+ * those from the pack's --ui-shadow-raised/-overlay/-drawer/-modal. Tailwind's own names alias
+ * the ramp so existing recipes land on Fluent levels; new code names the step.
+ */
+@theme static {
+  --shadow-2: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
+  --shadow-4: var(--pk-shadow-4, 0 0 2px var(--shadow-ambient), 0 2px 4px var(--shadow-key));
+  --shadow-8: 0 0 2px var(--shadow-ambient), 0 4px 8px var(--shadow-key);
+  --shadow-16: var(--pk-shadow-16, 0 0 2px var(--shadow-ambient), 0 8px 16px var(--shadow-key));
+  --shadow-28: var(--pk-shadow-28, 0 0 8px var(--shadow-ambient), 0 14px 28px var(--shadow-key));
+  --shadow-64: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
+  --shadow-lift: 0 4px 20px color-mix(in srgb, var(--shadow-key) 36%, transparent);
+  --shadow-sheet: 0 0 2px var(--shadow-ambient-soft), 0 1px 2px var(--shadow-key-soft);
+  /* Tailwind's names, kept working as aliases (spelled out, not var(--shadow-N), so the colours
+     resolve on the element). xs/2xs = 2, sm = 4, md = 16, lg = 28, xl/2xl = 64. */
+  --shadow-2xs: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
+  --shadow-xs: 0 0 2px var(--shadow-ambient), 0 1px 2px var(--shadow-key);
+  --shadow-sm: var(--pk-shadow-4, 0 0 2px var(--shadow-ambient), 0 2px 4px var(--shadow-key));
+  --shadow-md: var(--pk-shadow-16, 0 0 2px var(--shadow-ambient), 0 8px 16px var(--shadow-key));
+  --shadow-lg: var(--pk-shadow-28, 0 0 8px var(--shadow-ambient), 0 14px 28px var(--shadow-key));
+  --shadow-xl: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
+  --shadow-2xl: var(--pk-shadow-64, 0 0 8px var(--shadow-ambient), 0 32px 64px var(--shadow-key));
+}
+
+@theme inline {
+  /* Dense rows and small controls, between text-xs and text-sm. */
+  --text-13: 0.8125rem;
+  /* Text one reads at length: an answer, a document. */
+  --text-15: 0.9375rem;
+  /* Code in a sentence, by the size of the sentence. */
+  --text-inline-code: 0.875em;
+  /* Under this window a dock at the side lies over the page. */
+  --breakpoint-dock: 38rem;
+  /* The least a mouse and a finger can hit, in pixels: a smaller text size shrinks no target. */
+  --spacing-click: 24px;
+  --spacing-touch: 40px;
+  /* The rim round a control that lies in another: whole pixels at any spacing unit. */
+  --spacing-rim: 3px;
+  /* Lines drawn as shadows, where a border would take room or belong to a neighbour: a table's
+     rules, the handle of the colour picker, a swatch under the pointer and the chosen one. */
+  --shadow-rule-b: inset 0 -1px 0 var(--border);
+  --shadow-rule-t: inset 0 1px 0 var(--border);
+  --shadow-handle: 0 0 0 1px var(--picker-handle-shadow), 0 1px 3px var(--picker-handle-shadow);
+  --shadow-swatch: 0 0 0 2px var(--background), 0 0 0 3px var(--input);
+  --shadow-swatch-checked: 0 0 0 2px var(--background), 0 0 0 4px var(--foreground);
+  /* A box to tick keeps its corner in every theme: a rounder one would look like a radio. */
+  --radius-mark: 4px;
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
+  --font-mono: var(--font-mono);
+
+  --color-control-thumb: var(--control-thumb);
+  --color-control-on: var(--control-on);
+  --color-control-on-foreground: var(--control-on-foreground);
+  --color-picker-handle: var(--picker-handle);
+  --color-lightbox-scrim: var(--lightbox-scrim);
+  --color-lightbox-ink: var(--lightbox-ink);
+  --color-qr-surface: var(--qr-surface);
+  --color-qr-ink: var(--qr-ink);
+  --color-media-surface: var(--media-surface);
+  --color-media-ink: var(--media-ink);
+
+  --color-chrome: var(--chrome);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-pressed: var(--accent-pressed);
+  /* A resting fill a step nearer the ink, on every pack's surface: under the pointer, pressed. */
+  --color-secondary-hover: color-mix(in oklab, var(--secondary), var(--foreground) 5%);
+  --color-secondary-pressed: color-mix(in oklab, var(--secondary), var(--foreground) 10%);
+  --color-muted-hover: color-mix(in oklab, var(--muted), var(--foreground) 5%);
+  /* A quiet button in a dialog's foot; the rule there says how far (--quiet). */
+  --color-popover-quiet: color-mix(in oklab, var(--popover), var(--foreground) var(--quiet));
+  /* The primary hue as a pale fill, at a lightness of its own by mode. */
+  --color-primary-tint: oklch(from var(--primary) var(--primary-tint-lightness) calc(c * 0.4) h);
+  --color-primary-tint-hover: oklch(from var(--primary) var(--primary-tint-hover-lightness) calc(c * 0.5) h);
+  --color-highlight: var(--highlight);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-fill: var(--input-fill);
+  --color-control-edge: var(--control-edge);
+  --color-ring: var(--ring);
+  --color-edge: var(--edge);
+  --color-edge-soft: var(--edge-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-kind-1: var(--kind-1);
+  --color-kind-2: var(--kind-2);
+  --color-kind-3: var(--kind-3);
+  --color-kind-4: var(--kind-4);
+  --color-kind-5: var(--kind-5);
+  --color-kind-6: var(--kind-6);
+  --color-kind-7: var(--kind-7);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-highlight: var(--code-highlight);
+  --color-code-number: var(--code-number);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-overlay: var(--overlay);
+
+  /* Extensions */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-ink: var(--brand-ink);
+  --color-success: var(--success);
+  /* A status hue as text on its own pale ground: pulled 30% toward ink, 4.5:1 and more on the page,
+     the card and a popover in both modes. */
+  --color-success-ink: color-mix(in oklab, var(--success) 70%, var(--foreground));
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-mark: var(--warning-mark);
+  --color-info-ink: color-mix(in oklab, var(--info) 70%, var(--foreground));
+  --color-destructive-ink: color-mix(in oklab, var(--destructive) 70%, var(--foreground));
+  /* The words of a destructive button or badge: the deeper the red under them, the further they
+     step toward ink. The shares differ by mode, further down. */
+  --color-destructive-label: color-mix(in oklab, var(--destructive) var(--destructive-label-share), var(--foreground));
+  --color-destructive-label-hover: color-mix(in oklab, var(--destructive) var(--destructive-label-hover-share), var(--foreground));
+  /* A count on an icon: solid, since the icon's lines run under it. */
+  --color-count: color-mix(in oklab, var(--muted-foreground) 25%, var(--background));
+  --color-count-attention: color-mix(in oklab, var(--warning) 45%, var(--background));
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* A bare `transition-*` utility runs on --ease-out, so state changes share one curve. */
+  --default-transition-timing-function: var(--ease-out);
+  --default-transition-duration: var(--duration-state);
+}
+
+/*
+ * Motion (DESIGN.md §Motion). What answers a tap runs on one curve, --ease-out, in four durations:
+ *   state  150ms  hover, checked, selected, colour and ring changes
+ *   press  100ms  the 0.98 press scale of a pointer press
+ *   enter  200ms  a panel opening on its measured height; an element entering once by keyframe
+ *   exit   150ms  the same leaving: dismissing is a system response, so it is quicker
+ * What travels a distance, and every overlay, runs on a spring (the generated block below, and
+ * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
+ * and the loops have a fixed time each.
+ */
+/* Registered, so script reads its calc() as one resolved time. */
+@property --duration-spring-effects-through {
+  syntax: "<time>";
+  inherits: true;
+  initial-value: 0s;
+}
+@layer components {
+:root {
+  --duration-state: 150ms;
+  --duration-press: 100ms;
+  --duration-enter: 200ms;
+  --duration-exit: 150ms;
+  /* How far a surface that leaves in place shrinks as it fades (a popup, a toast closed behind the
+     front one): a hint of going, smaller than the entrance's --motion-from-scale (0.96). */
+  --motion-exit-scale: 0.99;
+  /* effects.through: the exit of a fade-through, where one text takes another's place. Both fades
+     start on the same frame, so the exit is effects.fast in a third of its time: it is under a
+     fifth of its strength before the entrance (effects.default) passes a fifth, and no frame shows
+     both. Under reduced motion the entrance is effects.fast, so the exit takes a quarter. */
+  --duration-spring-effects-through: calc(var(--duration-spring-effects-fast) / 3);
+  --ease-spring-effects-through: var(--ease-spring-effects-fast);
+  @media (prefers-reduced-motion: reduce) {
+    --duration-spring-effects-through: calc(var(--duration-spring-effects-fast) / 4);
+  }
+  /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
+     the drawer carries on at the finger's pace, scaled by the swipe's strength. */
+  --duration-drawer-exit: 250ms;
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The loops: the OTP caret's blink, one cycle of the loading dots and one sweep of the
+     shimmer over "thinking" text. */
+  --duration-caret-blink: 1s;
+  --duration-loading-dots: 1.2s;
+  --duration-shimmer: 2s;
+}
+
+/* The app icons' tiles (app-icon.tsx), for a third party's picture (white) and its white mark (the
+   hues): a fixed palette, the same in every theme and mode, like the icons themselves. */
+:root {
+  --app-tile-white: linear-gradient(#ffffff, #eceff3);
+  --app-tile-graphite: linear-gradient(#6b727c, #30353c);
+  --app-tile-blue: linear-gradient(#56a6ff, #1c6cf0);
+  --app-tile-sky: linear-gradient(#62d0ff, #169af0);
+  --app-tile-green: linear-gradient(#5fe07e, #16aa3f);
+  --app-tile-teal: linear-gradient(#4adcc8, #0ea38e);
+  --app-tile-orange: linear-gradient(#ffae58, #ff7410);
+  --app-tile-red: linear-gradient(#ff7d70, #ea372b);
+  --app-tile-purple: linear-gradient(#a08dff, #6a4ef0);
+}
+
+/* motion:springs:begin (generated by scripts/gen-motion-tokens.mjs; do not edit) */
+:root {
+  /* spatial fast: stiffness 1400, damping ratio 0.9; settles in 223ms, overshoots 0.1% */
+  --ease-spring-spatial-fast: var(--ease-spring-spatial-default);
+  --duration-spring-spatial-fast: 223ms;
+  /* spatial default: stiffness 700, damping ratio 0.9; settles in 315ms, overshoots 0.1% */
+  --ease-spring-spatial-default: linear(0, 0.003 1%, 0.019 2.5%, 0.045 4%, 0.093 6%, 0.165 8.5%, 0.424 16.5%, 0.529 20%, 0.609 23%, 0.68 26%, 0.741 29%, 0.793 32%, 0.843 35.5%, 0.883 39%, 0.918 43%, 0.95 48%, 0.971 53%, 0.99 61%, 1 72%, 1.001 80%, 1);
+  --duration-spring-spatial-default: 315ms;
+  /* spatial slow: stiffness 300, damping ratio 0.9; settles in 483ms, overshoots 0.1% */
+  --ease-spring-spatial-slow: var(--ease-spring-spatial-default);
+  --duration-spring-spatial-slow: 483ms;
+  /* effects fast: stiffness 3800, damping ratio 1; settles in 153ms */
+  --ease-spring-effects-fast: var(--ease-spring-effects-default);
+  --duration-spring-effects-fast: 153ms;
+  /* effects default: stiffness 1600, damping ratio 1; settles in 232ms */
+  --ease-spring-effects-default: linear(0, 0.004 1%, 0.015 2%, 0.043 3.5%, 0.08 5%, 0.139 7%, 0.407 15%, 0.514 18.5%, 0.607 22%, 0.675 25%, 0.733 28%, 0.783 31%, 0.836 35%, 0.877 39%, 0.915 44%, 0.942 49%, 0.963 55%, 0.981 63%, 0.993 75%, 1);
+  --duration-spring-effects-default: 232ms;
+  /* effects slow: stiffness 800, damping ratio 1; settles in 328ms */
+  --ease-spring-effects-slow: var(--ease-spring-effects-default);
+  --duration-spring-effects-slow: 328ms;
+  /* expressive fast: stiffness 800, damping ratio 0.6; settles in 375ms, overshoots 9.4% */
+  --ease-spring-expressive-fast: linear(0, 0.001 0.5%, 0.012 1.5%, 0.031 2.5%, 0.075 4%, 0.133 5.5%, 0.201 7%, 0.301 9%, 0.46 12%, 0.613 15%, 0.706 17%, 0.79 19%, 0.864 21%, 0.896 22%, 0.953 24%, 0.999 26%, 1.035 28%, 1.06 30%, 1.079 32%, 1.093 35%, 1.094 38.5%, 1.084 42%, 1.028 54%, 1.01 59%, 0.996 65%, 0.991 73%, 1);
+  --duration-spring-expressive-fast: 375ms;
+  /* expressive default: stiffness 380, damping ratio 0.8; settles in 435ms, overshoots 1.5% */
+  --ease-spring-expressive-default: linear(0, 0.003 1%, 0.013 2%, 0.037 3.5%, 0.071 5%, 0.128 7%, 0.193 9%, 0.406 15%, 0.51 18%, 0.604 21%, 0.688 24%, 0.76 27%, 0.802 29%, 0.855 32%, 0.899 35%, 0.932 38%, 0.959 41%, 0.984 45%, 1 49%, 1.012 54.5%, 1.015 62%, 1);
+  --duration-spring-expressive-default: 435ms;
+  /* expressive slow: stiffness 200, damping ratio 0.8; settles in 600ms, overshoots 1.5% */
+  --ease-spring-expressive-slow: var(--ease-spring-expressive-default);
+  --duration-spring-expressive-slow: 600ms;
+}
+/* motion:springs:end */
+}
+
+/*
+ * Keyframe timing on the tap curve for tw-animate's enter/exit keyframes and Tailwind's
+ * `transition-<props>` utilities, which both read --tw-duration and --tw-ease: the exit is quicker
+ * than the enter. The kit's overlays no longer use it (they take the motion-* utilities below);
+ * it stays for an element that enters once with a keyframe. It sets no transition-duration of its
+ * own, which would make the initial `transition-property: all` animate every property.
+ */
+@theme inline {
+  /* What turns or breathes for as long as something runs (Spinner, Skeleton, a live dot, the
+     streaming caret, a blinking one) draws the whole page again in each of its frames: the page costs what the
+     frames cost, whatever their size. So each moves in steps too small to be seen instead of at
+     the screen's own rate: a turn 60 times a second (a mark's rim moves by less than a pixel), a
+     breath 32 times. */
+  --animate-spin: spin 1s steps(60) infinite;
+  --animate-pulse: pk-breathe 2s steps(8) infinite;
+  --animate-caret-blink: caret-blink 1.25s steps(6) infinite;
+
+  /* tw-animate's `animate-in` / `animate-out` with nothing else set ran 150ms on `ease`: the
+     same shorthand, with the fast effects spring as the default instead of a literal. */
+  --animate-in: enter var(--tw-animation-duration, var(--tw-duration, var(--duration-spring-effects-fast))) var(--tw-ease, var(--ease-spring-effects-fast)) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
+  --animate-out: exit var(--tw-animation-duration, var(--tw-duration, var(--duration-spring-effects-fast))) var(--tw-ease, var(--ease-spring-effects-fast)) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
+}
+
+/* A part a narrow container hides (a label, a value or a caret beside an icon) fades out before it
+   leaves the row and fades in when it comes back (DESIGN.md §Motion). Hide it with `hidden` and
+   `opacity-0` under the same container query. In a page that is itself arriving
+   (`data-arriving`, its first frames) it stands there at once: with no transition, not with
+   `:not([data-arriving] *)` on the starting style, which makes the browser style every element of
+   the page again when the mark goes. */
+@utility motion-fit {
+  transition-property: opacity, display;
+  transition-behavior: allow-discrete;
+  transition-duration: var(--duration-spring-effects-fast);
+  transition-timing-function: var(--ease-spring-effects-fast);
+  @starting-style {
+    opacity: 0;
+  }
+  [data-arriving] & {
+    transition-property: none;
+  }
+}
+
+@utility motion-overlay {
+  --tw-duration: var(--duration-enter);
+  --tw-ease: var(--ease-out);
+  &:is([data-closed], [data-ending-style], [data-exiting]) {
+    --tw-duration: var(--duration-exit);
+  }
+}
+
+/*
+ * motion:overlays:begin
+ * How overlays enter and leave (DESIGN.md §Motion, "Overlays"). Each is a CSS transition between
+ * the popup's resting style and its starting/ending style (Base UI's data-starting-style and
+ * data-ending-style, React Aria's data-entering and data-exiting), never a keyframe: a transition
+ * reverses from where it is when the person closes mid-open or reopens mid-close, and it starts
+ * after the frame that mounts the popup, so a slow mount does not eat the first half of the
+ * entrance. Spatial properties (scale, translate) run on a spatial spring, opacity on an effects
+ * spring; the exit takes the fast spring of each, so leaving is quicker than arriving. Base UI's
+ * data-instant (a menu opened from the keyboard, closed with Escape, or switched to from a
+ * neighbour in a menubar; a tooltip whose neighbour was already open) skips the transition.
+ * Under reduced motion nothing scales or slides: the overlay only fades, on effects.fast.
+ *
+ * A host theme pack retimes them (theme-pack.css; DESIGN.md §Theme packs) through three pairs it
+ * may set: --motion-enter-duration/-ease (an overlay arriving), --motion-exit-duration/-ease (an
+ * overlay leaving, a disclosure closing) and --motion-layout-duration/-ease (a disclosure opening,
+ * base.css). Each covers both lanes. The stock theme sets none of them, so every lane falls back
+ * to its own spring below, unchanged.
+ */
+
+/* Anchored popups: popover, menus and submenus, select and combobox lists, hover card, tooltip.
+   They grow from the trigger (--transform-origin, set by Base UI's positioner). */
+/* Opening is the slower half: the fade takes effects.default (232ms) and the growth spatial.fast;
+   closing fades on effects.fast (153ms) and only shrinks to --motion-exit-scale (0.99), never past
+   where it grew from (a popup that does not scale, at 1, stays at 1). */
+@utility motion-popup {
+  transform-origin: var(--transform-origin, center);
+  transition-property: opacity, scale;
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default)), var(--motion-enter-duration, var(--duration-spring-spatial-fast));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default)), var(--motion-enter-ease, var(--ease-spring-spatial-fast));
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    will-change: opacity, scale;
+    opacity: 0;
+    scale: var(--motion-from-scale, 0.96);
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    scale: max(var(--motion-from-scale, 0.96), var(--motion-exit-scale));
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
+  }
+  &[data-instant] {
+    transition-property: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-from-scale: 1;
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+    &[data-instant] {
+      transition-property: none !important;
+    }
+  }
+}
+
+/* Centred modals: dialog, alert dialog, the lightbox. A larger surface, so the default springs in. */
+@utility motion-modal {
+  transition-property: opacity, scale;
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default)), var(--motion-enter-duration, var(--duration-spring-spatial-default));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default)), var(--motion-enter-ease, var(--ease-spring-spatial-default));
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    will-change: opacity, scale;
+    opacity: 0;
+    scale: var(--motion-from-scale, 0.96);
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast)), var(--motion-exit-duration, var(--duration-spring-spatial-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast)), var(--motion-exit-ease, var(--ease-spring-spatial-fast));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-from-scale: 1;
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+}
+
+/* The scrim behind a modal, sheet or drawer: opacity only. */
+@utility motion-scrim {
+  transition-property: opacity;
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-default));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-default));
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    will-change: opacity;
+    opacity: 0;
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+}
+
+/* A sheet slides its whole width (or height) in from the edge it is attached to: an opaque surface
+   travelling, not fading, so the page never shows through it on the way. The component sets
+   --motion-sheet-from per side. */
+@utility motion-sheet {
+  transition-property: translate;
+  transition-duration: var(--motion-enter-duration, var(--duration-spring-spatial-default));
+  transition-timing-function: var(--motion-enter-ease, var(--ease-spring-spatial-default));
+  &:is([data-starting-style], [data-ending-style]) {
+    will-change: translate;
+    translate: var(--motion-sheet-from);
+  }
+  &[data-ending-style] {
+    transition-duration: var(--motion-exit-duration, var(--duration-spring-spatial-fast));
+    transition-timing-function: var(--motion-exit-ease, var(--ease-spring-spatial-fast));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+    &:is([data-starting-style], [data-ending-style]) {
+      translate: none;
+      opacity: 0;
+    }
+  }
+}
+/* motion:overlays:end */
+
+/*
+ * CJK punctuation. Geist has its own glyphs for the ellipsis, the em dash and the curly quotes, so
+ * in Chinese "……" would be drawn as six small Latin dots on the baseline and "——" as a short
+ * Latin dash. In Chinese text these code points come from the platform CJK face instead: this
+ * alias holds only them (unicode-range) and leads the font stack under :lang(zh). English text
+ * keeps Geist's glyphs. The CJK ranges (U+3000-303F, U+FF00-FFEF) are listed so the alias is used
+ * for them too, though Geist has none of them anyway.
+ */
+@font-face {
+  font-family: "PK CJK Punctuation";
+  font-weight: 100 500;
+  src: local("PingFangSC-Regular"), local("PingFang SC Regular"), local("HarmonyOS Sans SC"),
+    local("MiSans Regular"), local("Microsoft YaHei UI"), local("MicrosoftYaHeiUI"),
+    local("Noto Sans CJK SC"), local("NotoSansCJKsc-Regular"), local("Source Han Sans SC");
+  unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
+}
+@font-face {
+  font-family: "PK CJK Punctuation";
+  font-weight: 600 900;
+  src: local("PingFangSC-Semibold"), local("PingFang SC Semibold"), local("HarmonyOS Sans SC Bold"),
+    local("MiSans Semibold"), local("Microsoft YaHei UI Bold"), local("MicrosoftYaHeiUI-Bold"),
+    local("Noto Sans CJK SC Bold"), local("NotoSansCJKsc-Bold"), local("Source Han Sans SC Bold");
+  unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
+}
+
+@layer components {
+:root:lang(zh) {
+  /* Built on --font-sans-latin, so an app that sets its own Latin face there gets it in Chinese
+     pages too (see DESIGN.md, Typography). */
+  --font-sans: "PK CJK Punctuation", var(--font-sans-latin);
+  /* Chinese is never squeezed by tracking (DESIGN.md, Principles): the tracking utilities that
+     tighten Latin headings set no letter-spacing in Chinese text. */
+  --tracking-tighter: 0em;
+  --tracking-tight: 0em;
+}
+}
+
+/* An element marked lang="en" inside a Chinese page inherits the computed CJK-led stack above, so
+   its em dashes and curly quotes would draw as full-width CJK glyphs. English parts take the Latin
+   stack back. In the base layer, not unlayered: an unlayered rule beats every layered one whatever
+   its specificity, so a font-mono on the same element (a code block's file name) would lose to it. */
+@layer base {
+  :where(:root:lang(zh) [lang]:lang(en)) {
+    font-family: var(--font-sans-latin);
+    --tracking-tighter: -0.05em;
+    --tracking-tight: -0.025em;
+  }
+}
+
+@layer components {
+:root {
+  --control-thumb: oklch(1 0 0);
+  /* What lies on a control that is on (a knob, a check, a dot): white, or black where the fill is so
+     light that white falls under 3:1. Read from the fill, so it holds for any accent. */
+  --control-on-foreground: oklch(from var(--control-on) clamp(0.16, (0.65 - l) * 1000, 1) 0 h);
+  --picker-handle: oklch(1 0 0);
+  --picker-handle-shadow: oklch(0 0 0 / 0.3);
+  --picker-hue-gradient: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  /* The lightbox shows one picture and nothing else: an achromatic scrim dark enough that no
+     word of the page behind can be read (black at 96%: black text on a white page is left at
+     1.1:1), the same in light and dark, with a neutral caption (over 12:1 on the scrim). */
+  --lightbox-scrim: oklch(0 0 0 / 0.96);
+  --lightbox-ink: oklch(0.87 0 0);
+  --qr-surface: oklch(1 0 0);
+  --qr-ink: oklch(0.215 0.022 258);
+  --media-surface: oklch(0 0 0);
+  --media-ink: oklch(1 0 0);
+
+  --font-sans-latin: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system,
+    "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font-sans: var(--font-sans-latin);
+  --font-heading: var(--font-sans);
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo,
+    Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+
+  --radius: 0.625rem;
+
+  /* Planes, light (Fluent 2 layering): the window chrome (title bar and sidebar, the base layer)
+     is a step darker than any fill on the page; the main pane sheet (the content layer), cards and
+     every floating surface are white, told apart by shadow. A recessed area (a code well) is
+     grey96. */
+  --chrome: oklch(0.935 0 0);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  /* Flat ink: no inner highlight, no shadow (style-penguin.css). */
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* shadcn's 0.556 is 4.34:1 on its own muted fill; 0.54 keeps secondary text above 4.5:1 on
+     muted, accent, the sidebar and a checked choice card's primary/5 fill (4.56:1), and 5.06:1
+     on white. */
+  --muted-foreground: oklch(0.54 0 0);
+  /* Hover on a quiet item (ghost button, row, menu or sidebar item) and the selected row: a
+     translucent wash, so it reads on every plane (Fluent SubtleBackgroundHover). Black 4% on
+     white is grey96, as the solid fill was. Pressed is a deeper wash for the moment it lasts. */
+  --accent: oklch(0 0 0 / 0.04);
+  --accent-foreground: oklch(0.205 0 0);
+  --accent-pressed: oklch(0 0 0 / 0.08);
+  /* The highlighted row of a menu, select, combobox or command list is the accent fill, as in
+     shadcn/ui. Kept as an alias so existing bg-highlight classes still resolve. */
+  --highlight: var(--accent);
+  --destructive: oklch(0.53 0.205 25);
+  --destructive-label-share: 90%;
+  --destructive-label-hover-share: 80%;
+  --primary-tint-lightness: 0.88;
+  --primary-tint-hover-lightness: 0.84;
+  --destructive-foreground: oklch(0.985 0.005 25);
+  /* The hairline. A field's edge is the same hairline, with no shadow: focus (the ring) and
+     invalid (destructive) carry the contrast (DESIGN.md §Color). */
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  /* Fills derived from the field edge: a disabled field (/50), a dark field well (/30), a track. */
+  --input-fill: var(--input);
+  /* The unchecked edge of a checkbox, a radio and a switch, and the slider thumb's edge: the
+     lightest alpha that keeps 3:1 against white, the card and muted (WCAG 1.4.11; light 3.14/3.14/
+     3.10, dark at /0.35 3.14/3.23/3.14), since nothing else identifies those controls. */
+  --control-edge: oklch(0 0 0 / 0.43);
+  /* A control that is on, and how far a slider or a progress bar is. A theme's or a person's own
+     accent takes its place (theme-pack.css). Deeper than the focus ring, which has a gap besides. */
+  --control-on-l: 0.55;
+  --control-on: oklch(var(--control-on-l) 0.2 260);
+  --ring: oklch(0.6 0.14 248);
+  /* The 1px edge every elevated surface keeps (Windows: "stroke width 1" at every elevation).
+     --edge on overlays and cards (foreground/10 in light, colorNeutralStrokeAlpha white 10% in
+     dark), --edge-soft on the main pane sheet and a composer at rest (WinUI
+     CardStrokeColorDefault, black 6%; white 7% in dark). */
+  --edge: oklch(0 0 0 / 0.1);
+  --edge-soft: oklch(0 0 0 / 0.06);
+  /* A destination card: a step lighter than a card, in every theme and mode. */
+  --tile: oklch(from var(--card) calc(l + 0.08) calc(c * min(1, 2 - 2 * l)) h);
+  /* The light behind an icon on it; an icon whose colour is known sets its own (app-icon.tsx). */
+  --icon-light: rgb(128 128 128 / 0.5);
+
+  /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
+  --brand: oklch(0.815 0.155 82);
+  --brand-foreground: oklch(0.205 0 0);
+  --brand-ink: oklch(0.56 0.12 70);
+
+  --success: oklch(0.52 0.12 162);
+  --success-foreground: oklch(0.985 0.005 162);
+  --warning: oklch(0.66 0.16 52);
+  --warning-foreground: oklch(0.2 0.03 52);
+  /* Warning as text: the hue pulled 30% toward ink. A theme pack has its own ink for it. */
+  --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
+  /* Warning as a mark: an icon or a dot, 3:1 and more on every ground. Livelier than the ink. */
+  --warning-mark: color-mix(in oklab, var(--warning) 85%, var(--foreground));
+  --info: oklch(0.53 0.14 248);
+  --info-foreground: oklch(0.985 0.005 248);
+
+  /* Series colours: one cool ramp on the glacier hue (248, the focus ring's), as ui.shadcn.com
+     draws its charts in one blue. Neighbouring series alternate strong and pale (chart-1 vs
+     chart-2: ΔL 0.25, 2.6:1), so two stacked areas never blur into one; chart-1 is the strong
+     step, 4.8:1 on white, so a single series is readable as a line. The ramp says how much;
+     which kind is the palette below. */
+  --chart-1: oklch(0.55 0.15 248);
+  --chart-2: oklch(0.8 0.08 248);
+  --chart-3: oklch(0.68 0.12 248);
+  --chart-4: oklch(0.45 0.12 248);
+  --chart-5: oklch(0.9 0.04 248);
+
+  /* Which kind: seven hues in a fixed order (blue, orange, teal, violet, olive, pink, green),
+     given to a kind once and kept. Checked with the dataviz validator on the panels of all four
+     theme packs: 3:1 at least, any two of the first six ΔE 8 apart for the red- and green-blind
+     and 16 for everyone else, so they may stand next to each other in any order; the seventh
+     only beside blue, violet and pink. No red, which is destructive; grey is for the rest and for free room.
+     A theme pack cannot change it. */
+  --kind-1: oklch(0.62 0.19 261);
+  --kind-2: oklch(0.66 0.176 41);
+  --kind-3: oklch(0.59 0.102 189);
+  --kind-4: oklch(0.515 0.2 303);
+  --kind-5: oklch(0.505 0.104 101);
+  --kind-6: oklch(0.66 0.21 340);
+  --kind-7: oklch(0.6 0.17 141);
+  /* A part in one of them (`color`): how much of the hue its pale ground takes, and the lightness and
+     the share of the chroma of the words and of the marks on it. One recipe for all seven: words keep
+     4.5:1 and marks 3:1 on a page, a card, a tile, a popup, a muted fill and the sidebar of every
+     built-in theme (packages/theme-pack/test/contrast.test.ts). */
+  --tint-share: 14%;
+  --tint-word: 0.42;
+  --tint-word-chroma: 0.8;
+  --tint-mark: 0.52;
+  --tint-mark-chroma: 0.9;
+
+  /* The sidebar is part of the window chrome: one plane with the title bar. */
+  --sidebar: var(--chrome);
+  /* The chrome's fill over a desktop window's own material (macOS vibrancy), translucent, or
+     `none`: the chrome stays opaque. Read only while the root says the material is there
+     (`data-vibrancy`, AppShell); a theme pack opts in by giving it a colour. */
+  --sidebar-vibrant: none;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  /* The current row's fill: a part of the ink, so it is told from any ground (a pack's, the window's
+     material, a picture). Hover and pressed are parts of it (style-penguin.css). */
+  --sidebar-accent: oklch(0 0 0 / 0.088);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  /* Secondary text on the sidebar's ground, 4.5:1 there. */
+  --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  /* The recessed plane inside the content layer (Fluent Background3): code wells, a dark
+     field's well. */
+  --surface: oklch(0.97 0 0);
+  --surface-foreground: var(--foreground);
+  --code: var(--surface);
+  --code-foreground: var(--foreground);
+  --code-highlight: oklch(0.94 0 0);
+  --code-number: var(--muted-foreground);
+  /* Syntax colours (lib/highlighter.tsx): keywords are ink at 600, strings glacier, tags a cool
+     teal, constants violet, comments muted. No red outside a diff's deleted lines. Each is at
+     least 4.5:1 on --code and on --code-highlight. */
+  --code-keyword: var(--foreground);
+  --code-string: oklch(0.5 0.14 248);
+  --code-comment: var(--muted-foreground);
+  --code-tag: oklch(0.5 0.085 200);
+  --code-constant: oklch(0.5 0.15 292);
+  --code-inserted: oklch(0.49 0.11 162);
+  --code-deleted: var(--destructive);
+  --code-warning: oklch(0.52 0.12 60);
+  --selection: oklch(0.86 0.06 248);
+  --selection-foreground: var(--foreground);
+  /* Scrim behind modal surfaces: Fluent's Smoke, black at 30% in both modes ("not mode aware"),
+     a dim and not a frost. A theme pack cannot change it. */
+  --overlay: oklch(0 0 0 / 0.3);
+
+  /* The shadow ramp's two colours (Fluent colorNeutralShadowAmbient / Key), and their Lighter pair
+     at half for shadow-sheet. Dark doubles all four. */
+  --shadow-ambient: oklch(0 0 0 / 0.12);
+  --shadow-key: oklch(0 0 0 / 0.14);
+  --shadow-ambient-soft: oklch(0 0 0 / 0.06);
+  --shadow-key-soft: oklch(0 0 0 / 0.07);
+  /* Deprecated: the shadow colour where a recipe needs it as a colour (a docked sheet's shade
+     toward the page). Kept as an alias of the key colour so old recipes still resolve. */
+  --shadow-soft: var(--shadow-key);
+}
+
+.dark {
+  /* Planes, dark (Fluent 2): each plane up is lighter, so black shadows still show on the
+     surfaces that float. chrome grey4 0.145 < recessed grey8 0.191 < sheet grey12 0.239 <
+     cards and overlays grey16 0.281. Muted ink is 7.4:1 on the card. */
+  --chrome: oklch(0.145 0 0);
+  --background: oklch(0.239 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.281 0 0);
+  --popover: oklch(0.281 0 0);
+  /* A flyout (menu, list, popover) steps one level above the card and the dialog it opens over. */
+  --flyout: color-mix(in oklab, var(--popover), var(--foreground) 5%);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  /* Filled neutrals (secondary button, track, skeleton) read on every plane: ΔL 0.054 above the
+     card and the dialog, near Fluent's Background1Selected. The inks hold the dark floors on it:
+     foreground 11.5:1, muted ink 6.1:1 (0.785, lifted from shadcn's 0.708 for that). */
+  --secondary: oklch(0.335 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.335 0 0);
+  --muted-foreground: oklch(0.785 0 0);
+  /* Hover goes lighter (white 6%: about 0.33 on a card, muted ink 6.2:1), pressed darker
+     (black 12%), as in Fluent's dark tokens. */
+  --accent: oklch(1 0 0 / 0.06);
+  --accent-foreground: oklch(0.985 0 0);
+  --accent-pressed: oklch(0 0 0 / 0.12);
+  --highlight: var(--accent);
+  --destructive: oklch(0.72 0.185 25);
+  --destructive-label-share: 70%;
+  --destructive-label-hover-share: 60%;
+  --primary-tint-lightness: 0.36;
+  --primary-tint-hover-lightness: 0.41;
+  --destructive-foreground: oklch(0.18 0.03 25);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.15);
+  --input-fill: var(--input);
+  --control-edge: oklch(1 0 0 / 0.35);
+  --control-on-l: 0.62;
+  --ring: oklch(0.7 0.13 248);
+  --edge: oklch(1 0 0 / 0.1);
+  --edge-soft: oklch(1 0 0 / 0.07);
+  --tile: oklch(from var(--card) calc(l + 0.12) calc(c * min(1, 2 - 2 * l)) h);
+
+  --brand: oklch(0.83 0.15 84);
+  --brand-foreground: oklch(0.205 0 0);
+  --brand-ink: oklch(0.83 0.15 84);
+
+  --success: oklch(0.72 0.13 162);
+  --success-foreground: oklch(0.18 0.03 162);
+  --warning: oklch(0.76 0.15 58);
+  --warning-foreground: oklch(0.2 0.03 58);
+  --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
+  --warning-mark: var(--warning);
+  --info: oklch(0.72 0.12 248);
+  --info-foreground: oklch(0.18 0.03 248);
+
+  /* Dark: the same ramp, the strong step lifted (8.9:1 on the canvas), the pale step deepened. */
+  --chart-1: oklch(0.75 0.12 248);
+  --chart-2: oklch(0.5 0.13 248);
+  --chart-3: oklch(0.62 0.14 248);
+  --chart-4: oklch(0.86 0.07 248);
+  --chart-5: oklch(0.4 0.1 248);
+  --kind-1: oklch(0.699 0.16 249);
+  --kind-2: oklch(0.62 0.15 40);
+  --kind-3: oklch(0.62 0.107 181);
+  --kind-4: oklch(0.625 0.2 294);
+  --kind-5: oklch(0.697 0.14 97);
+  --kind-6: oklch(0.69 0.2 350);
+  --kind-7: oklch(0.695 0.17 147);
+  --tint-share: 22%;
+  --tint-word: 0.88;
+  --tint-word-chroma: 0.55;
+  --tint-mark: 0.78;
+  --tint-mark-chroma: 0.9;
+
+  --sidebar: var(--chrome);
+  --sidebar-accent: oklch(1 0 0 / 0.1);
+  --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
+  --sidebar-accent-foreground: var(--accent-foreground);
+
+  --surface: oklch(0.191 0 0);
+  --code-highlight: oklch(0.269 0 0);
+  --code-number: var(--muted-foreground);
+  --code-keyword: var(--foreground);
+  --code-string: var(--info);
+  --code-comment: var(--muted-foreground);
+  --code-tag: oklch(0.78 0.085 195);
+  --code-constant: oklch(0.77 0.11 292);
+  --code-inserted: var(--success);
+  --code-deleted: var(--destructive);
+  --code-warning: var(--warning);
+  --selection: oklch(0.42 0.09 248);
+  --overlay: oklch(0 0 0 / 0.3);
+
+  --shadow-ambient: oklch(0 0 0 / 0.24);
+  --shadow-key: oklch(0 0 0 / 0.28);
+  --shadow-ambient-soft: oklch(0 0 0 / 0.12);
+  --shadow-key-soft: oklch(0 0 0 / 0.14);
+}
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-autospace: normal;
+    text-spacing-trim: trim-start;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  ::selection {
+    @apply bg-selection text-selection-foreground;
+  }
+}
+
+/* Reduced motion: every animation and transition jumps to its end state, once. A transition takes
+   0s, which creates none at all: at 0.01ms every style change (an inherited font-weight or
+   scrollbar colour passing through a revealed subtree included) became a transition object with
+   its own run and end events, hundreds of them on one conversation switch. Code that waits for a
+   transition's end falls back to getAnimations() or a timer. An animation keeps 0.01ms, so its
+   end event still fires. A looping
+   animation compressed to 0.01ms would repaint at a random phase every frame (a jittering
+   spinner, a flickering skeleton), so loops run a single iteration and stop. A spinner is
+   the one loop that carries meaning ("still working"), so it swaps rotation for a slow
+   opacity breath, which signals activity without movement.
+   What fades keeps its fade, on effects.fast: the overlays (the motion-* utilities' own
+   reduced branches) and tw-animate's enter/exit keyframes, which lose their slide, zoom, spin
+   and blur here and keep the opacity. A panel opening on its height opens at once.
+   This block is deliberately unlayered. Among `!important` declarations an earlier cascade
+   layer beats a later one and every layer beats unlayered CSS, so the jump below yields to the
+   reduced branch any utility declares with `!important`, while it still beats every ordinary
+   transition and animation, layered or not. Inside `@layer base` it won over those branches and
+   every overlay vanished at once. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+  }
+  :is([class~="animate-in"], [class~="animate-out"], [class*=":animate-in"], [class*=":animate-out"]) {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-enter-blur: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-exit-rotate: 0 !important;
+    --tw-exit-blur: 0 !important;
+    animation-duration: var(--duration-spring-effects-fast) !important;
+    animation-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+  /* The two overlays that do not take a motion-* utility, because they also follow the finger
+     (the drawer) or move on the stack (the toast), fade the same way: their travel jumps, a
+     swipe still tracks the pointer, and they arrive and leave on opacity alone. */
+  :is(.pk-toast, .pk-drawer-popup, .pk-drawer-overlay:not([data-swiping])) {
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+  :is(.pk-toast, .pk-drawer-popup):is([data-starting-style], [data-ending-style]) {
+    opacity: 0 !important;
+  }
+  /* Each fades where it rests, not from its closed place off the edge. */
+  .pk-toast {
+    --enter-y: 0px !important;
+  }
+  .pk-drawer-popup:is([data-starting-style], [data-ending-style]):not([data-swipe-dismiss]) {
+    transform: translate3d(var(--translate-x, 0px), var(--translate-y, 0px), 0) scale(var(--stack-scale, 1)) !important;
+  }
+  .animate-spin,
+  [data-slot="spinner"],
+  [data-slot="loading-dots"] {
+    animation: pk-reduced-breathe 2s steps(8) infinite !important;
+  }
+}
+
+/* Both breaths ease in and out at their ends; the stops between hold that curve, since each stretch
+   runs in steps. */
+@keyframes pk-breathe {
+  12.5%,
+  87.5% {
+    opacity: 0.935;
+  }
+  25%,
+  75% {
+    opacity: 0.75;
+  }
+  37.5%,
+  62.5% {
+    opacity: 0.565;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+@keyframes pk-reduced-breathe {
+  12.5%,
+  87.5% {
+    opacity: 0.922;
+  }
+  25%,
+  75% {
+    opacity: 0.7;
+  }
+  37.5%,
+  62.5% {
+    opacity: 0.478;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}

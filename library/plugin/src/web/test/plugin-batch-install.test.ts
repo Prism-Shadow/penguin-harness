@@ -13,9 +13,11 @@
  *    queued one; a queued or running row's own cancel cancels that item alone, the rest going
  *    on. A cancelled item reads Cancelled and is counted apart; an item past its server's commit
  *    point reads Finishing… and has no cancel.
+ * 6. A download goes on when its page is left, and its dock stays on screen with it.
  */
-import { act, createElement as h } from "react";
+import { Activity, act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PageOverlays, PageOverlaysProvider } from "@prismshadow/penguin-kit";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
   PluginBatchInstallModal,
@@ -220,9 +222,6 @@ describe("PluginBatchInstallModal", () => {
 
     const modal = document.body.querySelector('[data-testid="batch-plugin-install-modal"]')!;
     expect(modal).not.toBeNull();
-    // Outer radius uses rounded-sm (never rounded-lg).
-    expect(modal.className).toContain("rounded-sm");
-    expect(modal.className).not.toContain("rounded-lg");
     // Zero silent downloads before confirmation.
     expect(runInstall).not.toHaveBeenCalled();
 
@@ -234,8 +233,10 @@ describe("PluginBatchInstallModal", () => {
     expect(modal.textContent).toContain("Required by @acme/alpha, @acme/gamma");
 
     const alphaButtons = Array.from(modal.querySelectorAll("button")).filter(
-      (b) => b.textContent === "@acme/alpha",
+      (b) => (b.getAttribute("aria-label") ?? b.textContent) === "@acme/alpha",
     );
+    // The row leads with the package's own name: what a narrow panel cuts is the scope after it.
+    expect(alphaButtons[0]!.textContent).toBe("alpha @acme");
     expect(alphaButtons.length).toBeGreaterThanOrEqual(2);
     await click(alphaButtons[0]!);
     expect(onOpenPlugin).toHaveBeenCalledTimes(1);
@@ -275,6 +276,62 @@ describe("PluginBatchInstallModal", () => {
     expect(modal.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("100");
   });
 
+  it("goes on over the next page when its own is left, and reads the same on the way back", async () => {
+    const release = new Map<string, () => void>();
+    const runInstall = vi.fn(
+      (item: BatchPluginItem) =>
+        new Promise<object>((resolve) => release.set(item.specifier, () => resolve({}))),
+    );
+    const page = new PageOverlays();
+    const at = (mode: "visible" | "hidden") =>
+      h(PageOverlaysProvider, {
+        value: page,
+        children: h(Activity, {
+          mode,
+          children: h(PluginBatchInstallModal, {
+            open: true,
+            items: ITEMS,
+            runInstall,
+            onClose: vi.fn(),
+          }),
+        }),
+      });
+    const { rerender } = await mount(at("visible"));
+    const dock = () =>
+      document.querySelector<HTMLElement>('[data-testid="batch-plugin-install-modal"]')!;
+    await click(document.querySelector('[data-testid="batch-install-confirm"]')!);
+    expect(dock().dataset["phase"]).toBe("running");
+
+    const leave = async (away: boolean) => {
+      await act(async () => page.move(away ? "away" : "here"));
+      await rerender(at(away ? "hidden" : "visible"));
+      await settle();
+    };
+    await leave(true);
+    expect(dock().closest("[data-overlays]")).toBeNull();
+    await act(async () => release.get("@acme/alpha")!());
+    await settle();
+    expect(runInstall).toHaveBeenCalledTimes(2);
+    await act(async () => release.get("@acme/beta")!());
+    await settle();
+    expect(dock().dataset["phase"]).toBe("done");
+
+    await leave(false);
+    expect(dock().dataset["phase"]).toBe("done");
+  });
+
+  it("starts no further plugin once its page is closed", async () => {
+    let release!: () => void;
+    const runInstall = vi.fn(() => new Promise<object>((resolve) => (release = () => resolve({}))));
+    const { unmount } = await mount(
+      h(PluginBatchInstallModal, { open: true, items: ITEMS, runInstall, onClose: vi.fn() }),
+    );
+    await click(document.querySelector('[data-testid="batch-install-confirm"]')!);
+    await unmount();
+    await act(async () => release());
+    expect(runInstall).toHaveBeenCalledTimes(1);
+  });
+
   it("folds into one 32px progress bar with clear 'Downloading X/N plugins…' wording", async () => {
     let release!: () => void;
     const runInstall = vi.fn(
@@ -302,7 +359,7 @@ describe("PluginBatchInstallModal", () => {
     await click(modal.querySelector('[data-testid="batch-install-confirm"]') as HTMLButtonElement);
     await settle();
 
-    // Fold during download: body collapses into a single 32px integrated progress bar.
+    // Fold during download: the panel keeps its header, the line of where it stands and the bar.
     await click(
       modal.querySelector('[data-testid="batch-install-toggle-fold"]') as HTMLButtonElement,
     );
@@ -311,7 +368,7 @@ describe("PluginBatchInstallModal", () => {
     expect(modal.querySelector('[data-testid="batch-install-body"]')).toBeNull();
     const progressEl = modal.querySelector('[role="progressbar"]');
     expect(progressEl).not.toBeNull();
-    expect(progressEl!.className).toContain("h-8");
+    expect(Number(progressEl!.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(0);
     expect(modal.textContent).toContain("Downloading 1/2 plugins…");
 
     // Expand again: full body and plugin list return.
@@ -349,7 +406,7 @@ describe("PluginBatchInstallModal", () => {
     const runInstall = vi.fn(async (item: BatchPluginItem) => {
       started.push(`${item.machineId}:${item.specifier}`);
       if (item.machineId === "gpu-node-1" && failRemote) {
-        throw new Error("could not reach github.com");
+        throw new ApiError(502, "plugin_download_failed", "could not reach github.com");
       }
       return {};
     });

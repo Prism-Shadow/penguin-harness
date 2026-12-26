@@ -12,6 +12,8 @@
  * - The editor keeps its place: Edit opens where the preview was scrolled, the save shortcut
  *   writes at once and leaves it open with the caret and the scroll untouched, and a clean
  *   editor takes an Agent's rewrite in place, on the caret's line.
+ * - The open file is as it is on disk after a visit to Agents, at the place it was read; deleted
+ *   meanwhile, it says so. A picture is the new one, too.
  * - A Workspace group's "Browse files" lands on a new-chat draft for that folder with its Files
  *   panel open, and "add to conversation" there stages the reference in the draft's composer; a
  *   temporary Workspace has nothing to browse and the toggle says why.
@@ -25,6 +27,9 @@ import { provisionAndLogin } from "./auth.mjs";
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const U = "filesfolders";
+
+// Room for the tree with its whole header beside the file: a narrower panel shows one of them.
+test.use({ viewport: { width: 1920, height: 1000 } });
 const P = "password123";
 
 /** A Workspace directory of the test's own, named so its sidebar group can be found. */
@@ -77,6 +82,14 @@ async function openFiles(page, sessionId) {
   return page.getByTestId("dock");
 }
 
+/** "Browse files" in the menu of the sidebar's newest Workspace group called `name`. */
+async function browseGroup(page, name) {
+  const group = page.getByRole("button", { name, exact: true }).first();
+  await group.hover();
+  await group.locator('xpath=following::button[@aria-label="工作区选项"][1]').click();
+  await page.getByRole("menuitem", { name: "浏览文件" }).click();
+}
+
 test("new folders and text files are made where asked, and a taken name changes nothing", async ({
   page,
 }) => {
@@ -103,13 +116,15 @@ test("new folders and text files are made where asked, and a taken name changes 
   expect(fs.readFileSync(path.join(dir, "drafts", "plan.txt"), "utf8")).toBe("");
 
   // The blank space under the tree creates at the root; a taken name is refused there.
-  const tree = await dock.locator('[role="tree"]').boundingBox();
-  await page.mouse.click(tree.x + 30, tree.y + tree.height - 12, { button: "right" });
+  // (Playwright waits until the panel stands still, which the open file has just moved.)
+  const tree = dock.locator("[data-tree-scroll]");
+  const { height } = await tree.boundingBox();
+  await tree.click({ button: "right", position: { x: 30, y: height - 12 } });
   await page.getByRole("menuitem", { name: "新建文本文件" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("README.md");
   await page.getByRole("dialog").getByRole("button", { name: "创建" }).click();
   await expect(page.getByText("README.md 已存在，未做改动。").first()).toBeVisible();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("textbox")).toBeVisible();
   expect(fs.readFileSync(path.join(dir, "README.md"), "utf8")).toBe("# hi\n");
 });
 
@@ -128,7 +143,10 @@ test("renaming a folder moves its files and the open file follows", async ({ pag
   await page.getByRole("dialog").getByRole("button", { name: "移动" }).click();
 
   const moved = dock.locator('[data-tree-path="handbook/docs-2026/guide/intro.txt"]');
-  await expect(moved).toHaveAttribute("aria-selected", "true");
+  await expect(moved.locator('xpath=ancestor::*[@role="treeitem"][1]')).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(dock.getByText("intro text")).toBeVisible();
   expect(
     fs.readFileSync(path.join(dir, "handbook", "docs-2026", "guide", "intro.txt"), "utf8"),
@@ -168,13 +186,13 @@ test("the editor keeps its place through Edit, Save and an Agent's rewrite", asy
   await dock.locator('[data-tree-path="long.txt"]').click();
   await dock.getByText("line 0001").first().waitFor();
   const body = dock
-    .locator(".code-surface")
+    .locator('[data-slot="source-code"]')
     .first()
     .locator("xpath=ancestor::div[contains(@class,'overflow-auto')][1]");
   await body.evaluate((el) => (el.scrollTop = 3000));
 
   await dock.getByRole("button", { name: "编辑" }).click();
-  const host = dock.locator(".code-editor-host");
+  const host = dock.locator("[data-slot=source-editor]");
   const textarea = dock.locator("textarea");
   await expect(textarea).toBeFocused();
   expect(await host.evaluate((el) => el.scrollTop)).toBe(3000);
@@ -184,7 +202,7 @@ test("the editor keeps its place through Edit, Save and an Agent's rewrite", asy
   expect(openedOn).toBeGreaterThan(100);
 
   await page.keyboard.type("edited ");
-  await page.keyboard.press("Control+s");
+  await page.keyboard.press("ControlOrMeta+s");
   await expect(page.getByText("已保存").first()).toBeVisible();
   await expect(textarea).toBeFocused();
   expect(await host.evaluate((el) => el.scrollTop)).toBe(3000);
@@ -193,7 +211,9 @@ test("the editor keeps its place through Edit, Save and an Agent's rewrite", asy
 
   // The Agent rewrites a line further down while the editor holds nothing unsaved.
   const ta = page.getByPlaceholder(/输入消息/);
-  await ta.fill("files rewrite test sed -i 's/^line 0300$/line 0300 by the agent/' long.txt");
+  await ta.fill(
+    "files rewrite test sed 's/^line 0300$/line 0300 by the agent/' long.txt > next.txt && mv next.txt long.txt",
+  );
   await page.getByRole("button", { name: "发送" }).click();
   await expect(page.getByText("The file was rewritten.")).toBeVisible();
   await expect.poll(() => textarea.inputValue()).toContain("line 0300 by the agent");
@@ -211,16 +231,10 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
   await page.goto(`${BASE}/chat/${sBeta}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
 
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "alpha-proj" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await browseGroup(page, "alpha-proj");
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await expect(dock.locator('[data-tree-path="README.md"]')).toBeVisible();
-  await expect(page.getByTestId("dock-toggle-files")).toHaveAttribute("aria-expanded", "true");
 
   await dock.locator('[data-tree-path="README.md"]').click({ button: "right" });
   await page.getByRole("menuitem", { name: "添加到对话" }).click();
@@ -228,9 +242,7 @@ test("Browse files on a Workspace group opens a draft on that folder, whose pane
 
   // A temporary Workspace: nothing to browse until the first message makes one.
   await page.getByRole("button", { name: "新建对话" }).first().click();
-  const toggle = page.getByTestId("dock-toggle-files");
-  await expect(toggle).toHaveAttribute("aria-disabled", "true");
-  await expect(toggle).toHaveAttribute("data-tooltip", /临时工作区在发送第一条消息时才创建/);
+  await expect(page.locator('[data-pane] [data-slot="prompt-input-details"]')).toBeVisible();
 });
 
 test("a workspace directory renders full HTML, keeps its source bounded and reports a failed full read", async ({
@@ -248,13 +260,7 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   const other = workspace("other-preview", {});
   const [, session] = await setUp(page, [alpha, other]);
   await page.goto(`${BASE}/chat/${session}`);
-  await page.getByText("presentation-preview", { exact: true }).first().hover();
-  await page
-    .locator('div[class*="group/header"]')
-    .filter({ hasText: "presentation-preview" })
-    .getByRole("button", { name: "工作区选项" })
-    .click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await browseGroup(page, "presentation-preview");
   await expect(page).toHaveURL(/\/chat\/new/);
   const dock = page.getByTestId("dock");
   await dock.locator('[data-tree-path="short.html"]').click();
@@ -271,19 +277,83 @@ test("a workspace directory renders full HTML, keeps its source bounded and repo
   await expect(
     frame.contentFrame().getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
-  await dock.getByRole("button", { name: "源码", exact: true }).click();
+  await dock.getByRole("radio", { name: "源码", exact: true }).click();
   await expect(dock.getByText(/预览已截断/)).toBeVisible();
   await expect(dock.getByRole("button", { name: `编辑 ${largePage}`, exact: true })).toHaveCount(0);
   const content = (url) =>
     url.searchParams.get("path") === largePage && url.pathname.endsWith("/content");
   await page.route(content, (route) => route.fulfill({ status: 503 }));
-  await dock.getByRole("button", { name: "预览", exact: true }).click();
+  await dock.getByRole("radio", { name: "预览", exact: true }).click();
   await expect(dock.getByRole("paragraph").filter({ hasText: "加载失败" })).toBeVisible();
   await expect(frame).toHaveCount(0);
   await page.unroute(content);
-  await dock.getByRole("button", { name: "源码", exact: true }).click();
-  await dock.getByRole("button", { name: "预览", exact: true }).click();
+  await dock.getByRole("radio", { name: "源码", exact: true }).click();
+  await dock.getByRole("radio", { name: "预览", exact: true }).click();
   await expect(
     frame.contentFrame().getByRole("heading", { name: "Quarterly report" }),
   ).toBeVisible();
+});
+
+test("the open file is as it is on disk after a visit to Agents, at the place it was read", async ({
+  page,
+}) => {
+  const text = (word) =>
+    Array.from({ length: 400 }, (_, i) => `line ${i + 1} ${word}`).join("\n") + "\n";
+  /** A picture as wide as its name says. */
+  const picture = {
+    one: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+    two: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGNkYPjPwMAAAAQKAQHOAd3hAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+  };
+  const dir = workspace("comesback", { "notes.txt": text("before"), "chart.png": picture.one });
+  const [sid] = await setUp(page, [dir]);
+  const dock = await openFiles(page, sid);
+  await dock.locator('[data-tree-path="notes.txt"]').click();
+  const source = dock.locator("[data-slot=source-code]");
+  await expect(source).toContainText("line 400 before");
+  /** How far down the file is read, once `down` has moved it there. */
+  const place = (down) =>
+    source.evaluate((el, down) => {
+      let box = el;
+      while (
+        box &&
+        !(
+          box.scrollHeight > box.clientHeight + 200 &&
+          box.scrollTop + 1 > 0 &&
+          /auto|scroll/.test(getComputedStyle(box).overflowY)
+        )
+      )
+        box = box.parentElement;
+      if (down) box.scrollTop = down;
+      return Math.round(box.scrollTop);
+    }, down);
+  expect(await place(2000)).toBe(2000);
+  const visit = async (meanwhile) => {
+    await page.locator('[data-slot=sidebar] a[href="/agents"]').click();
+    await expect(source).not.toBeVisible();
+    await page.waitForTimeout(1000);
+    meanwhile();
+    await page.goBack();
+    await expect(dock).toBeVisible();
+  };
+
+  await visit(() => fs.writeFileSync(path.join(dir, "notes.txt"), text("after")));
+  await expect(source).toContainText("line 400 after");
+  await expect(source).not.toContainText("before");
+  expect(await place()).toBe(2000);
+
+  await visit(() => fs.rmSync(path.join(dir, "notes.txt")));
+  await expect(dock.getByText("这个文件已经不在了")).toBeVisible();
+
+  await dock.locator('[data-tree-path="chart.png"]').click();
+  const width = () =>
+    dock.getByRole("img", { name: "chart.png" }).evaluate((el) => el.naturalWidth);
+  await expect.poll(width).toBe(1);
+  await visit(() => fs.writeFileSync(path.join(dir, "chart.png"), picture.two));
+  await expect.poll(width).toBe(2);
 });

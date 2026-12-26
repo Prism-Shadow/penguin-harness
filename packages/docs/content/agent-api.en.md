@@ -3,7 +3,7 @@ title: Agent API
 description: Let a program talk to one agent over HTTP — turn on the agent's API, mint keys, and run it with curl or the @prismshadow/amsp client.
 ---
 
-The Agent API lets a program outside PenguinHarness — a script, a service, a page in a browser — talk to one agent over HTTP. The program sends its input, reads the run as it happens as an [AMSP](/amsp) stream of the conversation's records, and continues the conversation by its Session id. A run uses the Project's models and credentials, is recorded like any other conversation, and is archived by rule: it is listed under [Settings › Archived chats](/settings#archived-chats), and unarchiving it there keeps it in the sidebar.
+The Agent API lets a program outside PenguinHarness — a script, a service, a page in a browser — talk to one agent over HTTP. The program sends its input, reads the run as it happens as an [AMSP](/amsp) stream of the conversation's records, and continues the conversation by its Session id. A run uses the Project's models and credentials, is recorded like any other conversation, and is archived by rule: it is listed under [Settings › Storage & backup › Archived chats](/settings#archived-chats), and unarchiving it there keeps it in the sidebar.
 
 Where to go:
 
@@ -136,10 +136,10 @@ All paths are relative to the Base URL. A path under it that matches no route is
 | GET | `/sessions/:sessionId/stream` | The conversation's records as they are written, across runs; see [The Session stream](/amsp#the-session-stream) |
 | GET | `/sessions/:sessionId/messages` | The history, whole or a window of Tasks; see [History](/amsp#history) |
 | GET | `/sessions/:sessionId/trace-image` | An image a history read or a stream frame references |
-| GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
+| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`: a run that does not hold the connection |
 | POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted (a Task stopped, or a run's wait for background reports ended), `204` when none was running |
-| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny"}`; `204`, or `404` `approval_not_found` when it was already answered |
+| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", id?}`; `204`, or `404` `approval_not_found` when it was already answered. `id` is the approval's own, as the list gives it |
 
 Every `/sessions/:sessionId` route answers only for an API conversation of the agent the key belongs to; any other id is `404` `session_not_found`.
 
@@ -179,7 +179,7 @@ type InputItem =
 ### Conversations
 
 - A new API conversation uses the model, thinking level, workspace and approval mode chosen on the agent's API tab, plus the server's new-chat sandbox. Its title is generated from the first input, and its usage and cost count toward the Project, as for any conversation.
-- API conversations are archived by rule, so they are listed under [Settings › Archived chats](/settings#archived-chats) rather than in the sidebar. Unarchive one to read it, answer its approvals and type into it; it then stays in the sidebar through later runs, marked with the API icon. A program can continue an archived conversation, and it stays archived.
+- API conversations are archived by rule, so they are listed under [Settings › Storage & backup › Archived chats](/settings#archived-chats) rather than in the sidebar. Unarchive one to read it, answer its approvals and type into it; it then stays in the sidebar through later runs, marked with the API icon. A program can continue an archived conversation, and it stays archived.
 - A conversation runs one thing at a time: a run on a conversation that is still working is refused with `409`, and nothing is queued. The owner sets **Maximum concurrent runs** under **Run settings** on the API tab (default: 4, a positive integer). Running conversations, including those started in the Web App, and API conversations still starting count toward it. At the limit, a new API run or a run on an idle conversation is refused with `429` and `Retry-After: 2` before another conversation is created. Saving a new limit takes effect for subsequent requests and does not interrupt running conversations.
 - A run returns the agent's final answer. When the agent ends a Task while work it started in the background is still running, with only a status of what it is waiting for, the run waits: the work's report starts the conversation's next Task on the same stream, and the run ends once nothing is left to report. `client.run()` returns the last Task's text. Work the agent leaves running that never reports, such as a dev server, does not hold the run.
 - Disconnecting from a run stream aborts the run. To stop a run and still receive how it ended, `POST /sessions/:sessionId/abort`: the stream stays open, its records end with `abort` and `task_end`, and it ends with `[DONE]`. An abort while the run waits for background reports stops no Task, because none is running: the stream ends with `[DONE]` at once, the result is the last Task's (`completed`, with its text), and the background work keeps running. Its report starts a Task in the conversation later, outside this run.
@@ -196,6 +196,7 @@ A request refused before the stream starts gets an HTTP status and one envelope,
 | 404 | `agent_not_found` | No such agent, its API is off, or the key belongs to another agent |
 | 404 | `session_not_found` | No such Session, it is not an API conversation, or it belongs to another agent |
 | 404 | `approval_not_found` | The approval was already answered, or never existed |
+| 409 | `approval_ambiguous` | There was more than one approval under this `tool_call_id`, and the answer has no `id`; send that of the one you mean |
 | 404 | `not_found` | No route at this path |
 | 409 | `task_in_progress`, `compacting` | The conversation is busy |
 | 409 | `resync_required` | A Session stream's `Last-Event-ID` (or `lastEventId`) is no longer in the server's buffer; read the history and subscribe without it |
@@ -250,7 +251,7 @@ console.log(second.text, second.usage.total);
 
 ### Approvals
 
-When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval` once, and posts the answer. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
+When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval`, and posts the answer. A call can be asked about again after its answer, when one of its paths leads outside the workspace by then. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";
@@ -266,8 +267,8 @@ const result = await client.run({
 
 - `onApproval(toolCall, origin, { sessionId })` receives the `tool_call` record's payload, the child Session chain for a subagent's call (`undefined` for the main conversation's), and the run's Session id.
 - `parseArguments` turns a tool call's arguments, which a record carries as a JSON string, into an object: `{}` for none, `null` when they do not parse to an object.
-- An approval someone already answered in the Web App is not an error. An answer the server refuses otherwise, such as with a key deleted mid-run, ends the run with that `AmspHttpError`, closing the connection so the server aborts the run rather than wait for good.
-- `client.approvals(sessionId, wait?)` and `client.approve(sessionId, toolCallId, decision)` list and answer by hand, for a program that reads a stream itself.
+- An approval someone already answered in the Web App is not an error. If that happens while your callback is still deciding, or the subagent that asked is stopped, the run goes on and the callback's answer is not sent. An answer the server refuses otherwise, such as with a key deleted mid-run, ends the run with that `AmspHttpError`, closing the connection so the server aborts the run rather than wait for good.
+- `client.approvals(sessionId, wait?)` and `client.approve(sessionId, toolCallId, decision, id)` list and answer by hand, for a program that reads a stream itself.
 
 ### Aborting
 
@@ -358,7 +359,12 @@ class AgentClient {
   messages(sessionId: string, page?: { tailLimit: number } | { before: string; limit?: number }): Promise<MessagesResponse>;
   approvals(sessionId: string, wait?: number): Promise<PendingApproval[]>;
   abort(sessionId: string): Promise<boolean>;
-  approve(sessionId: string, toolCallId: string, decision: "allow" | "deny"): Promise<void>;
+  approve(
+    sessionId: string,
+    toolCallId: string,
+    decision: "allow" | "deny",
+    id?: string,
+  ): Promise<void>;
 }
 
 interface RunOptions {
@@ -477,4 +483,4 @@ The commands that change something (`enable`, `disable`, `set`, `keys create`, `
 
 ## The admin switch
 
-**Settings › Server › Agent API** holds the administrator's **Allow the Agent API** switch, on by default. Turning it off asks first, then refuses every Agent API request with `403` `agent_api_disabled`, the CORS preflight excepted. Agents' switches, approval modes and keys are kept, and every member sees the API tab's switch disabled with a note saying why. See [Agent API](/settings#agent-api) in Settings. The setting is `agentApiEnabled` in `GET`/`PUT /api/admin/settings`, and `penguin agent api server on|off` sets it from a terminal once you have signed in.
+**Settings › Server › Agent API** holds the administrator's **Allow the Agent API** switch, on by default. Turning it off asks first, then refuses every Agent API request with `403` `agent_api_disabled`, the CORS preflight excepted. Agents' switches, approval modes and keys are kept, and every member sees the API tab's switch disabled with a note saying why. See [Agent API](/settings#agent-api). The setting is `agentApiEnabled` in `GET`/`PUT /api/admin/settings`, and `penguin agent api server on|off` sets it from a terminal once you have signed in.

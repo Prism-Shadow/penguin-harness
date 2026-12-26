@@ -1,8 +1,8 @@
 /**
  * The pointer-drag state machine every drag gesture in the app shares — a resize handle, the
- * dock's header move and tab drag, a canvas pan, a gauge's threshold cutter: a movement threshold
- * separating taps from drags, and latest-callback refs so `onEnd` never sees stale state. Spread
- * the returned props on the gesture's surface.
+ * dock's header move and tab drag, a canvas pan: a movement threshold separating taps from drags,
+ * and latest-callback refs so `onEnd` never sees stale state. Spread the returned props on the
+ * gesture's surface.
  *
  * The press is taken on the element; everything after it runs on WINDOW listeners. An
  * element-bound `pointermove` stops arriving the moment pointer capture is lost — a control

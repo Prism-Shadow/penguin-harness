@@ -1,0 +1,46 @@
+---
+title: Covered Pane
+description: "A cover over a pane that can't be used now, such as a panel of an offline machine."
+descriptionZh: "暂时不能用时盖上一层的面板，比如机器离线时的面板。"
+base: base
+component: true
+---
+
+<ComponentPreview name="covered-pane-demo" />
+
+What is under the cover stays mounted and keeps its size, so a scroll position or a half-written file is still there afterwards. It can't be seen, clicked or reached with Tab.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Button, CoveredPane } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment showLineNumbers
+<CoveredPane
+  className="h-64"
+  cover={<Button variant="outline">Reconnect</Button>}
+>
+  <p>3 files changed.</p>
+</CoveredPane>
+```
+
+A screen reader announces the cover when it comes and when its words change. Focus that was in the pane moves to the cover's first control, and goes back when the cover leaves.
+
+For files dragged over a region, use the overlay of [File Upload](/docs/components/file-upload).
+
+## API Reference
+
+### CoveredPane
+
+| Prop             | Type                        | Default  | Description                                                                                       |
+| ---------------- | --------------------------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `cover`          | `React.ReactNode`           | -        | What stands over the pane. Leave it out, or pass `null`, for none.                                |
+| `variant`        | `"fill" \| "fit"`           | `"fill"` | `fill` takes the size `className` gives it. `fit` is as tall as its content or the cover, whichever is taller. |
+| `coverClassName` | `string`                    | -        | Additional classes for the cover, such as its background.                                          |
+| `returnFocus`    | `() => HTMLElement \| null` | -        | Where focus goes when the cover leaves. Default: the control that had it.                          |
+| `className`      | `string`                    | -        | Sets the size.                                                                                    |

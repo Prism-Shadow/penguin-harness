@@ -4,9 +4,12 @@
  *
  * Export of a built-in is the way to start a pack — export Frost, rename it, change a few values,
  * import — so its export is the pack shape an import takes, and the UI package's suite holds every
- * built-in's export form to the same validator an import goes through. Three differences from
+ * built-in's export form to the same validator an import goes through. Four differences from
  * the folder as the build compiles it:
  *
+ * - its token rules also hold inside an element that shows the theme (`[data-theme-scope]`, how
+ *   Settings draws a theme the page does not wear); a pack styles the page, so the export names
+ *   the root alone;
  * - `index.css` is the build's own (it imports each file into its layer) and stays behind, as does
  *   `fonts.json`, the build's map of the pack's fonts to its hashed assets;
  * - `fonts.css` travels only with the pack's own `fonts/`: a pack whose faces are the app's shared
@@ -63,6 +66,9 @@ const quiet = {
   parseCustomProperty: true,
   onParseError: () => {},
 } as const;
+
+/** The root as a built-in's token rules write it: the page, or an element that shows the theme. */
+const SCOPED_ROOT = ":is(:root, [data-theme-scope])";
 
 /** `source` with each top-level selector of the base's bare or base-keyed root scoped to `id`. */
 export function rescopeBase(source: string, id: string): string {
@@ -132,9 +138,9 @@ export function builtinExportFiles(id: string, folder: ReadonlyMap<string, Uint8
   for (const [path, bytes] of [...folder].sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (BUILD_ONLY.has(path) || (path === "fonts.css" && !ownFonts)) continue;
     if (base && path === "recipes.css") continue;
-    if (base && SCOPED_SHEETS.test(path)) {
-      const text = new TextDecoder().decode(bytes);
-      out.set(path, new TextEncoder().encode(rescopeBase(text, id)));
+    if (SCOPED_SHEETS.test(path)) {
+      const text = new TextDecoder().decode(bytes).replaceAll(SCOPED_ROOT, ":root");
+      out.set(path, new TextEncoder().encode(base ? rescopeBase(text, id) : text));
     } else {
       out.set(path, bytes);
     }

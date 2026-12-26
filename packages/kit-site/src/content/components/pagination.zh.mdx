@@ -1,0 +1,152 @@
+---
+title: Pagination
+description: "Page links with previous and next, for a list too long for one screen."
+descriptionZh: "带上一页、下一页的页码链接，用于一屏放不下的列表。"
+base: base
+component: true
+---
+
+{/* en: sha256:8f74d9f842ca */}
+
+<ComponentPreview name="pagination-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Pagination>
+  <PaginationContent>
+    <PaginationItem>
+      <PaginationPrevious href="#" />
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationLink href="#">1</PaginationLink>
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationLink href="#" isActive>
+        2
+      </PaginationLink>
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationLink href="#">3</PaginationLink>
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationEllipsis />
+    </PaginationItem>
+    <PaginationItem>
+      <PaginationNext href="#" />
+    </PaginationItem>
+  </PaginationContent>
+</Pagination>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `Pagination`：
+
+```text
+Pagination
+└── PaginationContent
+    ├── PaginationItem
+    │   └── PaginationPrevious
+    ├── PaginationItem
+    │   └── PaginationLink
+    ├── PaginationItem
+    │   └── PaginationEllipsis
+    ├── PaginationItem
+    │   └── PaginationPageField
+    └── PaginationItem
+        └── PaginationNext
+```
+
+## 简单分页 \{#simple\}
+
+只有页码的简单分页。
+
+<ComponentPreview name="pagination-simple" />
+
+## 仅图标 \{#icons-only\}
+
+只用上一页和下一页按钮，不显示页码。适合带「每页行数」选择器的数据表格。
+
+<ComponentPreview name="pagination-icons-only" />
+
+## 页码输入框 \{#page-field\}
+
+列表很长时，`PaginationPageField` 让用户直接输入页码。按 `Enter` 跳到该页；超出范围时跳到第一页或最后一页。按 `Escape` 或离开输入框会恢复当前页码。
+
+<ComponentPreview name="pagination-page-field" />
+
+页面不对应 URL 时，把翻页按钮渲染成按钮（`render={<button type="button" />}`），这样到首尾时可以设为 `disabled`。
+
+## 紧凑 \{#compact\}
+
+在侧边栏里，页码输入框两侧用纯图标的翻页按钮（`size="icon"`、`text=""`）。它们保留可访问名称，比如「转到上一页」。
+
+<ComponentPreview name="pagination-compact" />
+
+## 配合路由 \{#with-a-router\}
+
+链接渲染为 `<a>`，所以 `href` 可用。客户端导航时，把路由库的链接组件传给 `render`；样式、`isActive` 和 `aria-current` 都会保留。
+
+<ComponentPreview name="pagination-router" />
+
+```tsx
+import { Link } from "react-router"
+
+import { PaginationLink } from "@prismshadow/penguin-kit"
+
+export function PageLink({ page, current }: { page: number; current: number }) {
+  return (
+    <PaginationLink render={<Link to={`?page=${page}`} />} isActive={page === current}>
+      {page}
+    </PaginationLink>
+  )
+}
+```
+
+Next.js 用同样的方式渲染 `next/link`：
+
+```tsx fragment
+import Link from "next/link"
+
+<PaginationLink render={<Link href="?page=2" />}>2</PaginationLink>
+```
+
+## API 参考 \{#api-reference\}
+
+### PaginationLink
+
+| 属性 | 类型 | 默认值 |
+|---|---|---|
+| `isActive` | `boolean` | `false` |
+| `size` | `Button`'s `size` | `"icon"` |
+| `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<a>` |
+
+`PaginationPrevious` 和 `PaginationNext` 还接受 `text`，即 `sm` 及以上宽度显示的文字。`text=""` 只显示图标。
+
+### PaginationPageField
+
+接受 `<input>` 的属性，`value`、`defaultValue`、`onChange` 和 `type` 除外。
+
+| 属性 | 类型 | 默认值 |
+|---|---|---|
+| `page` | `number`（从 1 开始） | - |
+| `pageCount` | `number` | - |
+| `onPageChange` | `(page: number) => void` | - |
+| `aria-label` | `string` | `KitProvider` 中的「页码」 |

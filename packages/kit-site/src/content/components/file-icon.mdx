@@ -1,0 +1,55 @@
+---
+title: File Icon
+description: The icon of a file or folder, picked from its name.
+descriptionZh: "根据名称选出的文件或文件夹图标。"
+base: base
+component: true
+---
+
+<ComponentPreview name="file-icon-demo" />
+
+`FileIcon` is hidden from screen readers. Give an icon shown without its file name an `aria-label`.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { FileIcon } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<>
+  <FileIcon name="src/index.ts" />
+  <FileIcon type="folder" open />
+</>
+```
+
+## Color
+
+Use `variant="color"` to tint each kind, so a long list scans by kind.
+
+<ComponentPreview name="file-icon-color" />
+
+## Kinds
+
+Pass `kind` when the name doesn't say it, such as a file without an extension. `fileKind(name)` returns the kind for a name: `code`, `data`, `config`, `text`, `markdown`, `image`, `video`, `audio`, `archive`, `spreadsheet`, `shell`, `lock`, `key`, `font`, `diff`, `database`, `package`, `folder` or `file`.
+
+## Site Icons
+
+For a website's favicon, use [Icon](/docs/components/icon) with `src` and a `GlobeIcon` fallback.
+
+## API Reference
+
+### FileIcon
+
+| Prop         | Type                     | Default     | Description                                        |
+| ------------ | ------------------------ | ----------- | -------------------------------------------------- |
+| `name`       | `string`                 | -           | The file's name or path.                           |
+| `kind`       | `FileKind`               | -           | The kind, when the name does not say it.           |
+| `type`       | `"file" \| "folder"`     | `"file"`    | A folder ignores `name`.                           |
+| `open`       | `boolean`                | `false`     | Draws a folder open.                               |
+| `variant`    | `"default" \| "color"`   | `"default"` | `color` tints each kind.                           |
+| `aria-label` | `string`                 | -           | Names an icon shown without its file name.         |

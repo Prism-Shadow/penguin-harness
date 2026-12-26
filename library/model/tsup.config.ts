@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 export default defineConfig({
   entry: [
@@ -31,7 +32,6 @@ export default defineConfig({
   ],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations(),
   sourcemap: true,
 });

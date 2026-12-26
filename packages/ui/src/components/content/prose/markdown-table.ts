@@ -18,8 +18,13 @@
  *   - `short` — a cell of at most {@link SHORT_MAX_COLUMNS} display columns with no line break.
  *   - `prose` — anything longer, or with a `<br>`.
  *
- *   A blank cell (empty, a dash, `?`, `n/a`) carries no kind and does not count when a column is
- *   judged, so one missing figure does not turn a column of numbers back into text.
+ *   A blank cell (empty, a dash, `?`, `n/a`) does not count when a column is judged, so one
+ *   missing figure does not turn a column of numbers back into text, and it takes its column's
+ *   kind: a dash in a column of figures is `num` and ends where the figures end.
+ * - **One line once it scrolls** (`data-cell-line`): a prose cell of up to
+ *   {@link LINE_MAX_COLUMNS} display columns. A host whose box marks that it overflows
+ *   (`data-overflow~="x"`, as the kit's Table container does) keeps it on one line, so a table that
+ *   scrolls sideways has rows of one height.
  *
  * It re-parses nothing and only walks the tree, so it is the one rehype stage kept on while a
  * reply streams (markdown-plugins.ts): the box and the kinds are the same before and after the
@@ -43,6 +48,14 @@ export type CellKind = "num" | "short" | "prose";
  * before it wraps, so it is prose and wraps at the sheet's minimum measure.
  */
 export const SHORT_MAX_COLUMNS = 36;
+
+/**
+ * The widest a prose cell may be and still be kept on one line once its table scrolls sideways
+ * anyway (`data-cell-line`): a sentence of a note, about 600px of text. A table that scrolls already
+ * hides columns, so wrapping it only makes its row taller than its neighbours while the cell sits
+ * out of view; a table that fits keeps wrapping it.
+ */
+export const LINE_MAX_COLUMNS = 90;
 
 /** What a cell writes when it has no value. Compared lower-case, after trimming. */
 const BLANKS = new Set(["", "-", "—", "–", "?", "n/a"]);
@@ -156,22 +169,31 @@ function numericColumns(cells: readonly Cell[]): Set<number> {
   return new Set([...figures].filter((column) => !refused.has(column)));
 }
 
-/** A cell's kind, or none for a blank one. */
-function kindOf(cell: Cell, numeric: ReadonlySet<number>): CellKind | undefined {
-  if (isBlank(cell.text)) return undefined;
+/** A cell's kind. A blank cell takes its column's: a dash in a column of figures is a figure. */
+function kindOf(cell: Cell, numeric: ReadonlySet<number>): CellKind {
   if (!cell.spans && numeric.has(cell.column)) return "num";
+  if (isBlank(cell.text)) return "short";
   if (cell.text.includes("\n")) return "prose";
   return displayColumns(cell.text) <= SHORT_MAX_COLUMNS ? "short" : "prose";
 }
 
-/** Writes each cell's kind on it as `data-cell`; a blank cell carries none. */
+/**
+ * Writes each cell's kind on it as `data-cell`, and marks a prose cell that fits on one line of
+ * {@link LINE_MAX_COLUMNS} with `data-cell-line`.
+ */
 export function classifyTable(table: HastNode): void {
   const cells = cellsOf(table);
   const numeric = numericColumns(cells);
   for (const cell of cells) {
-    const { dataCell: _previous, ...properties } = cell.node.properties ?? {};
+    const { dataCell: _previous, dataCellLine: _line, ...properties } = cell.node.properties ?? {};
     const kind = kindOf(cell, numeric);
-    cell.node.properties = kind === undefined ? properties : { ...properties, dataCell: kind };
+    const line =
+      kind === "prose" &&
+      !cell.text.includes("\n") &&
+      displayColumns(cell.text) <= LINE_MAX_COLUMNS;
+    cell.node.properties = line
+      ? { ...properties, dataCell: kind, dataCellLine: "" }
+      : { ...properties, dataCell: kind };
   }
 }
 

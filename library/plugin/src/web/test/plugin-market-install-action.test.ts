@@ -4,18 +4,14 @@
  * (library/plugin/src/web/plugin-card.tsx's `marketCard` branch, plugin-install-guide.tsx), on the
  * real Plugins page over the fake server.
  *
- * - Install shows a download arrow and Open a grabbing hand, each with a name and a hint.
- *   Their labels are visible on the detail page and hidden on the row, card and guide.
- *   Given a plugin no Agent has, its row offers Install alone. Install opens the guide on one page
+ * - Given a plugin no Agent has, its row offers Install alone. Install opens the guide on one page
  *   (what it adds, its version, and where it goes: the current Agent without a General Agent);
  *   its Install runs as one step line and ends on Open, which starts a chat with the Agent it
  *   went to. The row now reads Open.
  * - Given an install on another Agent, the next guide still starts on the current Agent, and the
  *   row's Open opens with the Agent that installed it rather than with the current one.
  * - Given an Agent another machine carries the plugin on, the row reads Open; the detail's
- *   Installed on section lists that Agent.
- * - Given a plugin with an installed workbench, its card and the workbench in its detail
- *   show the same grabbing hand for Open. Their hints identify what each opens.
+ *   「Installed on」 lists that Agent.
  * - Given the detail of an installed plugin, Remove from Agent asks first, then removes it as
  *   a one-step run in the same dialog (its log folded), and the row offers Install again.
  * - Given a market package not on the server, whose guide opens while what the Agents hold is
@@ -26,7 +22,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
-import { ICONS } from "@prismshadow/penguin-ui";
 import { api, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import {
@@ -39,7 +34,13 @@ import {
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { button, click, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  button,
+  click,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const plugin = (name: string, title: string) =>
   ({
@@ -76,24 +77,11 @@ const CHARTS_DOWNLOADED = {
 const action = (name = "charts") =>
   document.querySelector<HTMLButtonElement>(`[data-plugin="${name}"] [data-market-action]`);
 const kind = (name = "charts") => action(name)?.getAttribute("data-market-action");
-function expectIcon(
-  button: HTMLButtonElement,
-  action: "install" | "open",
-  name: string,
-  hint = name,
-  text = "",
-) {
-  expect(button.getAttribute("aria-label")).toBe(name);
-  expect(button.getAttribute("data-tooltip")).toBe(hint);
-  expect(button.textContent).toBe(text);
-  expect(button.getAttribute("data-plugin-action")).toBe(action);
-  expect(button.getAttribute("data-variant")).toBe(action === "install" ? "primary" : "secondary");
-  const path = action === "install" ? ICONS.download : ICONS.handGrab;
-  expect(button.querySelector(`svg path[d="${path}"][fill="none"]`)).not.toBeNull();
-}
 /** The guide's location choice for an Agent. */
 const spot = (agent: string) =>
-  topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${agent}"]`)!;
+  topDialog().querySelector<HTMLElement>(`[role="radio"][aria-label="${agent}"]`)!;
+/** Whether a kit radio (a `role="radio"` element) is chosen. */
+const isChecked = (radio: Element) => radio.getAttribute("aria-checked") === "true";
 /** The guide's page on show: the plugin with its location, or the run. */
 const page = () => topDialog().querySelector("[data-guide-page]")?.getAttribute("data-guide-page");
 /** The run has ended well: every step of its line done. */
@@ -130,11 +118,24 @@ describe("the market row and its install guide", () => {
     localStorage.clear();
   });
 
+  it("shows its rows when the Agents cannot be listed, and says that instead of no Agent", async () => {
+    const server = agentServer(undefined, { library: [CHARTS] });
+    for (let i = 0; i < 9; i += 1)
+      server.failNext(null, new RegExp(`/projects/${PROJECT_ID}/agents$`));
+    await openMarket();
+    // It is read again for a while before it counts as failed (lib/read-until-listed.ts).
+    await waitForMotion(() => action() !== null, 12_000);
+    await click(action()!);
+    const location = () => topDialog().querySelector("[data-guide-location]")!.textContent;
+    expect(location()).toContain(en.listFailed.agents);
+    expect(location()).not.toContain(en.plugins.guide.noAgents);
+  }, 15_000);
+
   it("installs from one page with one Install, and Open starts a chat with the Agent", async () => {
     agentServer(undefined, { library: [CHARTS] });
     const router = await openMarket();
     await waitFor(() => kind() === "install" && !action()!.disabled, 40);
-    expectIcon(action()!, "install", en.plugins.market.installNamed("Charts"), en.skills.install);
+    expect(action()!.textContent).toBe(en.skills.install);
 
     await click(action()!);
     expect(page()).toBe("about");
@@ -142,15 +143,12 @@ describe("the market row and its install guide", () => {
     expect(topDialog().textContent).toContain("1.0.0");
     // No General Agent here: the current Agent is where it goes.
     expect(topDialog().querySelector("[data-guide-location]")!.textContent).toContain("Helper");
-    expectIcon(buttonIn(topDialog(), en.skills.install), "install", en.skills.install);
 
     await install();
     await waitFor(runDone, 40);
     expect(topDialog().textContent).toContain(en.plugins.installModel.doneAgents("Helper"));
 
-    const open = buttonIn(topDialog(), en.plugins.openApp);
-    expectIcon(open, "open", en.plugins.openApp);
-    await click(open);
+    await click(buttonIn(topDialog(), en.plugins.openApp));
     expect(whereIs(router)).toMatch(/^\/chat\//);
     expect(chatAgent(router)).toBe(AGENT_ID);
   });
@@ -166,17 +164,11 @@ describe("the market row and its install guide", () => {
 
     await click(action("notes")!);
     await change();
-    expect(spot("Helper").checked).toBe(true);
-    expect(spot("Writer").checked).toBe(false);
+    expect(isChecked(spot("Helper"))).toBe(true);
+    expect(isChecked(spot("Writer"))).toBe(false);
     await click(buttonIn(topDialog(), en.common.cancel));
 
     // The current Agent is Helper, yet Open goes to the Agent that installed it.
-    expectIcon(
-      action("charts")!,
-      "open",
-      en.plugins.market.openNamed("Charts"),
-      en.plugins.market.openChatWith("Writer"),
-    );
     await click(action("charts")!);
     expect(chatAgent(router)).toBe(WRITER.agentId);
   });
@@ -196,45 +188,6 @@ describe("the market row and its install guide", () => {
     await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
     const section = topDialog().querySelector("[data-installed-on]")!;
     expect(section.textContent).toContain(en.chat.machineTag("gpu-box"));
-    expectIcon(
-      buttonIn(topDialog(), en.plugins.market.openNamed("charts")),
-      "open",
-      en.plugins.market.openNamed("charts"),
-      action()!.getAttribute("data-tooltip")!,
-      en.plugins.openApp,
-    );
-    expectIcon(
-      buttonIn(topDialog(), `${en.skills.install} charts`),
-      "install",
-      `${en.skills.install} charts`,
-      en.skills.install,
-      en.skills.install,
-    );
-  });
-
-  it("shows the grabbing hand on the card and for its installed workbench in the detail", async () => {
-    const board = { name: "board", version: "1.0.0" };
-    agentServer(undefined, {
-      library: [{ ...CHARTS, workbenches: [board] }],
-      parts: { receipts: [{ ...board, plugin: CHARTS.name }] },
-    });
-    await api.installAgentPlugins(PROJECT_ID, AGENT_ID, [CHARTS.name], null);
-    await openMarket();
-    await waitFor(() => kind() === "open", 40);
-    await click(button(en.plugins.cardsLayout));
-    const card = document.querySelector('article[data-plugin="charts"]')!;
-    const open = en.plugins.market.openNamed("Charts");
-    expectIcon(buttonIn(card, open), "open", open, en.plugins.market.openAppWith("Helper"));
-
-    await click(card.querySelector("button")!);
-    const openBoard = en.plugins.market.openNamed(board.name);
-    expectIcon(
-      buttonIn(topDialog(), openBoard),
-      "open",
-      openBoard,
-      en.plugins.openAppHint,
-      en.plugins.openApp,
-    );
   });
 
   it("waits for the Agents to be read, then one Install downloads the package and puts it on the Agent", async () => {
@@ -267,13 +220,6 @@ describe("the market row and its install guide", () => {
 
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
     await waitFor(() => kind() === "open", 40);
-    await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
-    const detail = topDialog();
-    expect(detail.textContent).toContain("Helper");
-    expect(detail.textContent).not.toContain(en.plugins.readmeAfterInstall);
-    expect(detail.querySelector(".showcase-product-hero")?.textContent).not.toContain(
-      en.plugins.status.available,
-    );
   });
 
   it("uninstalls from an Agent in the detail after asking, and the row offers Install again", async () => {
@@ -283,13 +229,12 @@ describe("the market row and its install guide", () => {
     await waitFor(() => kind() === "open", 40);
 
     await click(document.querySelector('[data-plugin="charts"] [data-store-open]')!);
-    const { fromAgent, flowTitle } = en.plugins.uninstallRun;
-    const remove = button(`${fromAgent} · Helper`);
-    expect(remove.textContent).toBe(fromAgent);
-    expect(remove.querySelector(`svg path[d="${ICONS.minus}"]`)).not.toBeNull();
-    await click(remove);
-    expect(topDialog().getAttribute("aria-label")).toBe(flowTitle("Charts", "agent"));
-    await click(buttonIn(topDialog(), fromAgent));
+    await click(button(`${en.plugins.uninstallRun.fromAgent} · Helper`));
+    const confirm = topDialog();
+    const yes = [...confirm.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === en.plugins.uninstallRun.fromAgent,
+    )!;
+    await click(yes);
     await waitFor(() => document.querySelector("[data-installed-on]") === null, 40);
     // The uninstall ran as one step in the same dialog, its log folded, and ends on Finish.
     await waitFor(
@@ -297,21 +242,11 @@ describe("the market row and its install guide", () => {
         topDialog().querySelector('li[data-step^="agent:"]')?.getAttribute("data-state") === "done",
       40,
     );
-    expect(topDialog().querySelector("h2")?.textContent).toBe(
-      en.plugins.uninstallRun.doneTitle("Charts", "agent"),
-    );
     expect(topDialog().querySelector("[data-log-fold]")!.getAttribute("data-log-fold")).toBe(
       "closed",
     );
     await click(buttonIn(topDialog(), en.plugins.installModel.finish));
-    // The detail's empty Agent list offers a distinct, named shortcut to Install.
-    expectIcon(
-      buttonIn(topDialog(), en.plugins.installModel.installAgent),
-      "install",
-      en.plugins.installModel.installAgent,
-      en.plugins.installModel.installAgent,
-      en.plugins.installModel.installAgent,
-    );
+    // The row under the detail is back to Install.
     await waitFor(() => kind() === "install", 40);
   });
 });

@@ -20,9 +20,10 @@
  * (lib/frame-address.ts): it starts there, its moves replace it, and its `penguin:navigate` goes
  * where it says. The exit to the window lands at the place the page is now.
  */
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import type { PaletteAction } from "@prismshadow/penguin-ui";
+import { AlertBanner, AlertDescription } from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
 import {
   useShortcutLabel,
   S,
@@ -39,11 +40,15 @@ import {
   launchApp,
   shortcutOfWorkbench,
   useSafeMode,
+  useEscapeLeaves,
   usePaletteActions,
+  type PaletteAction,
   useDocumentTitle,
   useWorkbenchPaletteActions,
 } from "@prismshadow/penguin-web/internal";
+import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 import { WorkbenchExitBall } from "./exit-ball";
+import { FullPage } from "./full-page";
 import { useAppPageTab } from "./use-app-page-tab";
 import { WorkbenchFrame } from "./workbench-frame";
 import { WorkbenchPageStatus } from "./workbench-page-status";
@@ -59,7 +64,12 @@ export function WorkbenchAppPage() {
   const machineId = useSearchParams()[0].get("machine");
   const navigate = useNavigate();
   const location = useLocation();
-  const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
+  const cameFrom = (location.state as { returnTo?: string } | null)?.returnTo;
+  // The App Center's grid is no place of the app's own: leaving shows the app, not its tile.
+  const returnTo =
+    cameFrom !== undefined && isAppCenterPath(cameFrom) && windowOfPath(cameFrom) === null
+      ? undefined
+      : cameFrom;
   const key = locatedAppKey(agentId, workbenchId, machineId);
   /** The exit lands on the app's window: the one it was opened from, or a new one. */
   const toWindow = typeof returnTo !== "string" || windowOfPath(returnTo) === key;
@@ -99,10 +109,7 @@ export function WorkbenchAppPage() {
     () => [
       {
         id: "exit-full-page",
-        label:
-          toWindow || !isAppCenterPath(returnTo)
-            ? S.workbenches.exitToWindow
-            : S.workbenches.exitToAppCenter,
+        label: S.workbenches.exitToWindow,
         keywords: ["exit", "leave", "window", "full page", "app"],
         run: () => {
           rememberSelection(projectId, agentId);
@@ -134,25 +141,30 @@ export function WorkbenchAppPage() {
   );
 
   usePaletteActions(exit);
+  useEscapeLeaves(() => exit[0]!.run());
+
+  // The status (loading, off, failed) gives way to the app's frame under a fade, not a cut.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useSwapFade(bodyRef, tab ? "frame" : "status");
 
   if (safe) return <div role="status">{S.rescue.marker}</div>;
 
   return (
-    // A window of its own (`isolate`): its layers order only among themselves, under the
-    // palette and every other overlay in the portal root. The theme's canvas shows through a
-    // page that paints no background of its own.
-    <div className="relative isolate flex h-full w-full flex-col bg-canvas pt-[var(--window-band-height,0px)]">
-      {/* A list request that fails after the page is up says so over it, rather than leaving
+    <FullPage className="flex flex-col">
+      {/* The page's heading is the workbench page's name; its own headings are inside the frame
+          (p4-r1-a11y-015). */}
+      {(tab?.title ?? workbench?.name) && (
+        <h1 className="sr-only">{tab?.title ?? workbench?.name}</h1>
+      )}
+      {/* A list request that fails after the page is up says so above it, rather than leaving
           a frame that quietly stopped following the workbench. */}
       {tab && failure !== null && (
-        <div
-          className="absolute inset-x-0 top-[var(--window-band-height,0px)] z-window-overlay bg-amber-50 px-3 py-1 text-center text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-          role="status"
-        >
-          {failure}
-        </div>
+        <AlertBanner variant="warning">
+          <TriangleAlertIcon />
+          <AlertDescription>{failure}</AlertDescription>
+        </AlertBanner>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div ref={bodyRef} className="relative min-h-0 flex-1">
         {tab ? (
           <WorkbenchFrame
             projectId={projectId}
@@ -172,12 +184,14 @@ export function WorkbenchAppPage() {
             off={off}
             failure={failure}
           >
-            <span>{S.workbenches.exitHint(paletteShortcut)}</span>
+            <p className="text-sm text-muted-foreground">
+              {S.workbenches.exitHint(paletteShortcut)}
+            </p>
           </WorkbenchPageStatus>
         )}
       </div>
       <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
       {modals}
-    </div>
+    </FullPage>
   );
 }

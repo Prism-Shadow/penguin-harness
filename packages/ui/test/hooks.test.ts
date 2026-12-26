@@ -99,8 +99,6 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The composer's card and the slash list that opens over it (W6) float with the menus.
   "ui-glass": [
     "ComposerCard",
-    // A separate wallpaper backdrop keeps filtering off the navigation column.
-    "NavigationBackdrop",
     // The public-site header floats above scrolling content; site.css fixes its appearance.
     "SiteHeader",
     "SlashMenu",
@@ -158,17 +156,14 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The page tab bar, and a dock's tab strip (W7).
   "ui-underline-nav": ["Tabs", "TabsList", "DockTabs"],
   // The app window (W7: the package's shell; the web's layout route renders it).
-  "ui-shell": ["AppShell"],
+  "ui-shell": ["AppShell", "FoldingShell"],
   "ui-icon-decor": [
     "GlyphIcon",
     "NavRow",
-    "SettingsDialog",
     "MenuItem",
     "GroupHeader",
     "Tabs",
     "EmptyState",
-    // A Machine dialog fact's label (2026-10-10): its glyph says what the label's words say.
-    "FactLabel",
     // A machine card's line saying why Use waits (2026-10-11; the Machine dialog's verb lines it
     // replaces said their reasons the same way): its mark says the line is a reason, which the
     // words say.
@@ -248,9 +243,9 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
   // The section hooks (2026-11-05): the start page, the model library, a ledger of figures (the
   // usage summary card, the company KPI tile), an empty state and the chat toolbar's run
   // indicator.
-  "ui-start": ["StartDashboard"],
+  "ui-start": ["StartDashboard", "EmptyChatBrand"],
   "ui-library": ["ModelsPage"],
-  "ui-ledger": ["SummaryCard", "StatTile"],
+  "ui-ledger": ["StatTile"],
   "ui-empty": ["EmptyState"],
   "ui-run": ["RunStatus"],
   // An Agent's default avatar in every theme's style (2026-11-04): the one avatar component.
@@ -287,8 +282,8 @@ const RUN_STATES = new Set(["running"]);
 const EMPTY_FORMS = new Set(["page", "slot"]);
 const WAITING_STATES = new Set(["pending", "shown"]);
 const WAITING_FORMS = new Set(["rows", "page", "custom"]);
-/** Glass apart from a floating layer: a plugin tile or the navigation wallpaper backdrop. */
-const GLASS_KINDS = new Set(["tile", "navigation"]);
+/** Glass apart from a floating layer: a plugin tile. */
+const GLASS_KINDS = new Set(["tile"]);
 /** A chart's parts, wherever a chart's children are written (a mark component draws into the frame's svg). */
 const CHART_PARTS = new Set(["grid", "axis", "series", "area", "bar", "point", "label", "swatch"]);
 /** A glyph's one part (the duotone body under its line drawing), and its three sets. */
@@ -475,7 +470,7 @@ describe("style hooks", () => {
         }
         const glass = element.attributes.get("data-glass");
         if (names.has("ui-glass") && typeof glass === "string" && !GLASS_KINDS.has(glass)) {
-          problems.push(`${at} .ui-glass data-glass="${glass}" is not tile or navigation`);
+          problems.push(`${at} .ui-glass data-glass="${glass}" is not tile`);
         }
         if (names.has("ui-frame")) {
           for (const { slot } of childSlots(element)) {

@@ -1,0 +1,62 @@
+/**
+ * Round d4 composer layout pins (W1), each with the earlier state it must keep:
+ *
+ * - The context popover's two lists share one row, which bleeds into the panel's padding, in the
+ *   panel's 12px face: swatch x = title x, and both lists' figures end on the header's edge.
+ * - The permission chip's built-in "workspace-write-ask" preset reads "Write with ask" in
+ *   English (whole beside the model's name at 1440).
+ * - The call graph's node times use the app's duration notation ("1m5s"), not the kit's
+ *   default ("1m 05s" / "1 分 05 秒").
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { BUILTIN_PRESETS } from "@prismshadow/penguin-web/internal";
+
+const source = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+const classOf = (text: string, marker: string) => {
+  const at = text.indexOf(marker);
+  expect(at).toBeGreaterThanOrEqual(0);
+  return text.slice(at, at + 1000);
+};
+
+describe("context popover lists on one grid", () => {
+  const gauge = source("../chat/context-gauge.tsx");
+  it("draws the ranking and the room it waits in with one row", () => {
+    expect(gauge).toContain('const ROW = "-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1');
+    expect(gauge.match(/\bROW\b/g)).toHaveLength(3);
+  });
+  it("draws the parts as the kit's small toggle, on the same edges as those rows", () => {
+    const toggle = gauge.slice(gauge.indexOf("<Toggle"), gauge.indexOf("</Toggle>"));
+    expect(toggle).toContain('size="xs"');
+    expect(toggle).toContain('align="start"');
+    expect(classOf(gauge, "<Toggle")).toContain("-mx-1.5");
+  });
+});
+
+describe("permission chip name", () => {
+  it("names the ask-first workspace preset 'Write with ask' in English, zh unchanged", () => {
+    const preset = BUILTIN_PRESETS.find((p) => p.id === "workspace-write-ask");
+    expect(preset?.name).toBe("Write with ask");
+    expect(preset?.nameZh).toBe("仅工作区可写并询问");
+  });
+  // In the row under the box the level is its shield (shape and tone) and its name. On a narrow row
+  // the name goes and stays the tooltip and the accessible name, so nothing is cut or steps out.
+  it("is a shield and a word whose name is the tooltip and the accessible name", () => {
+    const select = source("../chat/permission-select.tsx");
+    expect(select).toContain('variant="ghost"');
+    expect(select).toContain("aria-label={trigger}");
+    expect(select).toContain("const trigger = `${P.label}: ${levelName}`");
+    expect(select).toContain('data-leave="3"');
+    expect(select).not.toContain("max-w-36");
+    expect(select).not.toMatch(/@max-2xl|@2xl:/);
+  });
+});
+
+describe("call graph node times", () => {
+  it("use the app's formatter, live and settled", () => {
+    const view = source("../chat/agent-topology-view.tsx");
+    expect(view).toContain("format={humanizeDurationLive}");
+    expect(view).toContain("format={humanizeDuration}");
+  });
+});

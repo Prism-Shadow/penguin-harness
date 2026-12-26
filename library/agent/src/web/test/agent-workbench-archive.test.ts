@@ -16,7 +16,6 @@ import { rowOf } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { downloadsStore, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
@@ -37,6 +36,7 @@ import {
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { toasts } from "@prismshadow/penguin-web/test-helpers/agent-plugins";
 
 const info = (id: string, name: string): WorkbenchInfo => ({
   id,
@@ -55,13 +55,6 @@ const ZIP_BASE64 = Buffer.from(ZIP).toString("base64");
 const ARCHIVE = `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/workbenches/archive`;
 
 const GPU: FakeMachine = { machineId: "gpu1", alias: "gpu-box", agents: [AGENT_ID] };
-
-/** The toasts on screen, by kind. */
-const toasts = (kind: "success" | "error") =>
-  toastStore
-    .getState()
-    .items.filter((item) => item.kind === kind)
-    .map((item) => item.text);
 
 /**
  * The tab with Support listed; `imported` is what an upload installs, `machine` where the Agent
@@ -94,16 +87,22 @@ async function importZip(): Promise<void> {
     await click(button(en.workbenches.importTitle));
     await waitFor(() => dialogs().length === 1);
   }
+  // The zip is the dialog's second way: picked there, and sent by Import.
+  const zipWay = [...topDialog().querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (item) => item.textContent === en.agentPlugins.importWayZip,
+  );
+  if (zipWay === undefined) throw new Error("no zip segment in the import dialog");
+  await click(zipWay);
   await pickFile(
     topDialog().querySelector<HTMLInputElement>('input[type="file"]')!,
     new File([ZIP], "todo.zip"),
   );
+  await click(buttonIn(topDialog(), en.agent.importAction));
 }
 
 describe("a workbench's archives on the Workbenches sub-page", () => {
   beforeEach(() => {
     setActiveStrings(en);
-    toastStore.setState({ items: [] });
   });
   afterEach(async () => {
     await unmountAll();

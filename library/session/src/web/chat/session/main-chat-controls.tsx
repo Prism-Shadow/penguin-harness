@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { toast } from "@prismshadow/penguin-kit";
 import { S, api, onPluginConfigSaved, toastApiError } from "@prismshadow/penguin-web/internal";
 import {
   compactionTally,
@@ -16,6 +16,7 @@ import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub
 import { sessionModelPickerDisabled, sessionRowStale, switchContextShape } from "../model-switch";
 
 import type { useMainChatComposer } from "./main-chat-composer";
+import { useResendOnSwitch } from "./use-resend-on-switch";
 
 /** Exact consecutive main ChatPage statements 148..158; called once, in original order. */
 export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer>) {
@@ -35,6 +36,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     syncHealedSessionId,
     applySessionRow,
     applyTurnThinkingLevel,
+    onRetry,
   } = scope;
 
   // The Sandbox card was saved: the open Session's view (switch, presets) is read again, so the
@@ -65,7 +67,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       await syncHealedSessionId(selected.sessionId, res.sessionId);
       return true;
     } catch (e) {
-      toastApiError(e, { modelId: selected.modelId });
+      toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
       return false;
     }
   }, [selected, syncHealedSessionId]);
@@ -114,7 +116,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       baseline: compactionTally(stream.model.items),
     };
     setThinkingSwitch(staged);
-    toastInfo(S.chat.thinkingSwitchCompacting);
+    toast.info(S.chat.thinkingSwitchCompacting);
     void runCompaction().then((ok) => {
       // Refused (the toast already said why, e.g. nothing to compact): no compaction will
       // ever settle, so hand the pick to the watcher below to release — the user asked to
@@ -140,9 +142,9 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     setThinkingSwitch(null);
     applyTurnThinkingLevel(next.level);
     if (next.notice === "compacted") {
-      toastSuccess(S.chat.thinkingSwitchApplied(sessionLevelName(next.level)));
+      toast.success(S.chat.thinkingSwitchApplied(sessionLevelName(next.level)));
     } else if (next.notice === "compaction-failed") {
-      toastError(S.chat.thinkingSwitchCompactFailed);
+      toast.error(S.chat.thinkingSwitchCompactFailed);
     }
     // notice "none": the compaction never started and runCompaction already said why.
     // The items are read from the model per run; `version` is the change signal.
@@ -170,12 +172,12 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
 
   // Session toolbar model picker: switches THIS conversation's model (the `/model` handoff opens
   // a new conversation instead). Re-picking the current model does nothing, and neither does a
-  // pick that raced a Task starting (the picker is disabled then, and the server would refuse
+  // pick that raced a Task starting (the models are off then, and the server would refuse
   // it anyway); any other pick asks first, worded for what the switch will do: compact the
   // context on the current model before moving on, or — right after a compaction or a switch,
   // when there is nothing to compact — continue on the picked model from what is already held.
   const onPickSessionModel = useCallback(
-    (ref: ModelRefDto) => {
+    (ref: ModelRefDto, resend = false) => {
       if (!selected || sameModelRef(ref, selected)) return;
       if (sessionModelPickerDisabled(stream.taskState)) return;
       // Read at pick time: the model's items mutate in place. The live tail decides, behind
@@ -185,10 +187,12 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
         selected,
         models,
       );
-      setModelSwitchAsk({ to: ref, shape });
+      setModelSwitchAsk({ to: ref, shape, resend });
     },
     [selected, stream.taskState, stream.prefixItems, stream.model, models],
   );
+
+  const resendOn = useResendOnSwitch(selected?.sessionId ?? null, stream, onRetry);
 
   // The dialog's confirm. 202 = the switch is streaming: the compaction row (or, right after a
   // compaction, the model-change marker alone) carries it from here, and the effect below moves
@@ -208,15 +212,16 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
         provider: ask.to.provider,
         modelId: ask.to.modelId,
       });
+      if (ask.resend) resendOn(ask.to);
       if ("session" in res) {
         applySessionRow(res.session);
-        toastSuccess(S.chat.modelSwitchInSessionApplied(to));
+        toast.success(S.chat.modelSwitchInSessionApplied(to));
         await syncHealedSessionId(selected.sessionId, res.session.sessionId);
         return;
       }
       // Only a switch that compacts may say so; one that continues from a held summary runs
       // no compaction and must not promise one.
-      toastInfo(
+      toast.info(
         ask.shape === "compact"
           ? S.chat.modelSwitchInSessionStarted(from, to)
           : S.chat.modelSwitchInSessionSwitching(to),
@@ -224,7 +229,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     } catch (e) {
       // The codes that take a model name are about the model the Session is on (its loader's
       // missing credential); a refusal of the target names it in its own message.
-      toastApiError(e, { modelId: selected.modelId });
+      toastApiError(e, { provider: selected.provider, modelId: selected.modelId });
     } finally {
       setModelSwitchPosting(false);
       setModelSwitchAsk(null);
@@ -236,6 +241,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     modelDisplay,
     applySessionRow,
     syncHealedSessionId,
+    resendOn,
   ]);
 
   // The Session row (model badge, context window, window notice, header price) follows the

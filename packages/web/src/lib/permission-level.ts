@@ -12,10 +12,11 @@
  */
 import type {
   ApprovalMode,
+  SessionInfo,
   SessionSandbox,
   SessionSandboxPreset,
+  ShownPermission,
 } from "@prismshadow/penguin-server/api";
-import { ICONS } from "@prismshadow/penguin-ui";
 import type { Tone } from "./tone";
 
 export type PermissionLevel = "all" | "partial" | "read-only" | "off";
@@ -47,17 +48,6 @@ export const PERMISSION_LEVEL_TONE: Record<PermissionLevel, Tone> = {
   partial: "attention",
   "read-only": "success",
   off: "muted",
-};
-
-/**
- * One shield per level, so the level reads without colour: the exclamation (all), the half
- * (partial), the check (read-only) and the struck-through shield (off).
- */
-export const PERMISSION_LEVEL_GLYPH: Record<PermissionLevel, string> = {
-  all: ICONS.shieldAlert,
-  partial: ICONS.shieldHalf,
-  "read-only": ICONS.shieldCheck,
-  off: ICONS.shieldOff,
 };
 
 /**
@@ -130,6 +120,22 @@ export interface PermissionPick {
   sandbox?: Pick<SessionSandbox, "mode" | "network">;
 }
 
+/** `session` with a pick that is still being saved for it: the level its button shows. */
+export const withPick = (session: SessionInfo, pick: PermissionPick): SessionInfo => ({
+  ...session,
+  approvalMode: pick.approvalMode,
+  sandbox: { ...session.sandbox, ...pick.sandbox },
+});
+
+/** What a message says of the button it was sent beside: its Session is not to run looser. */
+export const shownPermission = ({
+  approvalMode,
+  sandbox: { mode, network },
+}: Pick<SessionInfo, "approvalMode" | "sandbox">): ShownPermission => ({
+  approvalMode,
+  sandbox: { mode, network },
+});
+
 /** A preset's pick: its approval mode and its policy together. */
 export function presetPick(p: SessionSandboxPreset): PermissionPick {
   return { approvalMode: p.approvalMode, sandbox: { mode: p.mode, network: p.network } };
@@ -156,7 +162,7 @@ export function draftSandboxAfter(
 export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   {
     id: "full-access",
-    name: "Full Access",
+    name: "Full access",
     nameZh: "完全访问",
     enabled: true,
     mode: "danger-full-access",
@@ -165,7 +171,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "always-ask",
-    name: "Always Ask",
+    name: "Always ask",
     nameZh: "每次询问",
     enabled: true,
     mode: "danger-full-access",
@@ -174,7 +180,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "workspace-write",
-    name: "Workspace Write",
+    name: "Workspace write",
     nameZh: "仅工作区可写",
     enabled: true,
     mode: "workspace-write",
@@ -183,7 +189,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "read-only",
-    name: "Read Only",
+    name: "Read only",
     nameZh: "只读",
     enabled: true,
     mode: "read-only",
@@ -192,7 +198,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "workspace-write-ask",
-    name: "Workspace Write with Ask",
+    name: "Write with ask",
     nameZh: "仅工作区可写并询问",
     enabled: false,
     mode: "workspace-write",
@@ -201,7 +207,7 @@ export const BUILTIN_PRESETS: readonly SessionSandboxPreset[] = [
   },
   {
     id: "denied-all",
-    name: "Denied All",
+    name: "Denied all",
     nameZh: "全部拒绝",
     enabled: false,
     mode: "danger-full-access",

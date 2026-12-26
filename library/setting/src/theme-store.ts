@@ -18,9 +18,10 @@
  *
  * Nothing stored holds a fact of the build. `index.css` is served with the served app sheet's
  * cascade layer order in front (read once per build), so it may load before the app's sheet, as
- * the pre-paint script loads it after a reload; and the version a pack is listed and served at
- * mixes that order into the content's `v` (`servedVersion`), so a build that changes the order
- * moves every pack's address and no browser keeps a sheet cached under the old one. A URL's bytes
+ * the pre-paint script loads it after a reload, and with its floating layers solid and unblurred
+ * (`solidLayers`), whenever the pack was imported. The version a pack is listed and served at
+ * mixes both into the content's `v` (`servedVersion`), so a build that changes either moves every
+ * pack's address and no browser keeps a sheet cached under the old one. A URL's bytes
  * change only with the build, and the list hands out the new URL with it, which is why the files
  * stay `immutable` under their version.
  *
@@ -46,6 +47,7 @@ import {
   layerOrder,
   layerStatement,
   servedVersion,
+  solidLayers,
   parseFontsMap,
   parseManifest,
   readPackArchive,
@@ -340,7 +342,7 @@ export class ThemeStore {
 
   /**
    * A file an imported pack serves, or null: only what its `installed.json` lists. `index.css` is
-   * served with the served build's layer order in front of what is stored.
+   * served with the served build's layer order in front, and with solid layers.
    */
   async served(id: string, rel: string): Promise<Uint8Array | null> {
     const pack = await this.installed(id);
@@ -356,7 +358,7 @@ export class ThemeStore {
     }
     if (rel !== INDEX_FILE) return bytes;
     const statement = layerStatement(this.servedLayers(this.deps.webFiles()));
-    return Buffer.concat([Buffer.from(statement), bytes]);
+    return Buffer.from(statement + solidLayers(new TextDecoder().decode(bytes)));
   }
 
   /**

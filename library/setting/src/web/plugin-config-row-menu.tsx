@@ -2,20 +2,19 @@
  * A table row's "…" menu: the operations a row needs less often than its pin and handle —
  * making it the table's chosen row (the sandbox's default preset) and deleting a row an
  * administrator added. Declared rows have no Delete, and the chosen row cannot be deleted
- * (its item stays, disabled, saying why). The panel is the UI package's portaled `Dropdown` with
- * the `Menu` family's rows, like every other menu in the app: opening focuses the first item,
- * the arrow keys move, Enter picks, Esc closes this menu only.
+ * (its item stays, disabled, saying why). The panel is the kit's portaled `DropdownMenu`, like
+ * every other menu in the app: opening focuses the first item, the arrow keys move, Enter picks,
+ * Esc closes this menu only.
  */
-import { useState } from "react";
-import { Dropdown, GlyphIcon, ICONS, ICON_SIZE, Menu, MenuItem } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
-import { ICON_BUTTON } from "./plugin-config-table-cells";
+import { type ComponentType } from "react";
+import { StarIcon, Trash2Icon } from "lucide-react";
+import { S, MENU_KEY, ThingMenuButton } from "@prismshadow/penguin-web/internal";
 
 /** One item of a row's menu; `blocked` says why it cannot be used now. */
 export interface RowAction {
   id: "choose" | "delete";
   label: string;
-  glyph: string;
+  icon: ComponentType;
   danger?: boolean;
   blocked?: string;
   run: () => void;
@@ -46,7 +45,7 @@ export function rowActions({
     actions.push({
       id: "choose",
       label: S.settings.pluginTableChoose,
-      glyph: ICONS.star,
+      icon: StarIcon,
       ...(chosen ? { blocked: S.settings.pluginTableChosen } : {}),
       run: onChoose,
     });
@@ -55,7 +54,7 @@ export function rowActions({
     actions.push({
       id: "delete",
       label: S.settings.pluginTableDelete,
-      glyph: ICONS.trash,
+      icon: Trash2Icon,
       danger: true,
       ...(chosen ? { blocked: S.settings.pluginTableDeleteChosen } : {}),
       run: onDelete,
@@ -74,45 +73,26 @@ export function RowMenu({
   actions: RowAction[];
   disabled: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   if (actions.length === 0) return null;
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass="w-56"
-      portal={{ direction: "down", align: "right" }}
-      button={
-        <button
-          type="button"
-          aria-label={S.settings.pluginTableRowMenu(row)}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          // No tooltip while the menu is open: it would sit on top of the panel.
-          data-tooltip={open ? undefined : S.settings.pluginTableRowMenuHint}
-          disabled={disabled}
-          onClick={() => setOpen(!open)}
-          className={ICON_BUTTON}
-        >
-          <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.iconButton} filled />
-        </button>
+    <ThingMenuButton
+      label={S.settings.pluginTableRowMenu(row)}
+      disabled={disabled}
+      className="size-7 text-muted-foreground hover:text-foreground"
+      getItems={() =>
+        actions.map(({ id, label, icon: Icon, danger, blocked, run }) => ({
+          id,
+          label,
+          icon: <Icon />,
+          group: danger === true ? "remove" : "change",
+          hotkey: ACTION_KEY[id],
+          ...(danger === true ? { danger } : {}),
+          ...(blocked !== undefined ? { disabled: blocked } : {}),
+          onSelect: run,
+        }))
       }
-    >
-      <Menu label={S.settings.pluginTableRowMenu(row)} density="sm" className="py-1">
-        {actions.map((a) => (
-          <MenuItem
-            key={a.id}
-            glyph={a.glyph}
-            label={a.label}
-            {...(a.danger === true ? { danger: true } : {})}
-            {...(a.blocked !== undefined ? { disabled: true, description: a.blocked } : {})}
-            onSelect={() => {
-              setOpen(false);
-              a.run();
-            }}
-          />
-        ))}
-      </Menu>
-    </Dropdown>
+    />
   );
 }
+
+const ACTION_KEY = { choose: MENU_KEY.select, delete: MENU_KEY.remove } as const;

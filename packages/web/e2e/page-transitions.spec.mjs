@@ -1,103 +1,113 @@
 // Page transitions on a live app.
 //
-// - Given each built-in theme, a page change starts no transition: every one changes page at
-//   once. A pack that gives a page motion (its three page tokens) does start one.
+// - Given each built-in theme, a page change starts no view transition: the page area fades it. A
+//   pack that gives a page motion of its own (its three page tokens) does start one.
 // - Given a transition under way, a second sidebar click and Back still reach the requested page,
-//   the shell stays the same live elements, and with reduced motion (the system's or the app's)
-//   a navigation starts no transition.
+//   and the shell stays the same live elements. With reduced motion (the system's or the app's) the
+//   page only fades, whatever motion the pack gives it.
 // - Given a draft, sending its first message and opening a new chat stay on the chat page, so
 //   neither starts a transition; leaving for another page does.
-// - Given a pack that moves a page, switching the Agent settings tabs and the Plugins tab's
-//   sub-pages starts none: a tab is part of its page, and only a page change moves.
+// - Given a pack that moves a page, opening the parts of an Agent's page and the sub-pages of its
+//   Plugins starts none: a part belongs to its page, and only a page change moves.
 //
 // No built-in theme moves a page, so the scenarios that need one lay a pack's page tokens over the
-// theme: a duration and the neutral fade pair theme.css keeps for packs to name.
+// theme: a duration and a pair of keyframes.
 import { expect, test } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
-const nav = (page, href) => page.locator(`.ui-shell [data-slot="nav"] a[href="${href}"]`).first();
+/** The sidebar's links to a page: "/agents" and "/apps" are always there. */
+const mainNav = (page) => page.getByRole("navigation", { name: "主导航" });
+const nav = (page, href) => mainNav(page).locator(`a[href="${href}"]`);
 
-/** Gives every page change the motion a pack would: `duration` and the neutral fade pair. */
+/** Gives every page change the motion a pack would: `duration` and keyframes of its own. */
 async function givePagesMotion(page, duration = "200ms") {
   await page.addStyleTag({
-    content: `:root { --ui-page-duration: ${duration} !important; --ui-page-enter: ui-page-fade-in !important; --ui-page-exit: ui-page-fade-out !important; }`,
+    content: `@keyframes pack-page-in { from { translate: 40px; } }
+      @keyframes pack-page-out { to { translate: -40px; } }
+      :root { --ui-page-duration: ${duration} !important; --ui-page-enter: pack-page-in !important; --ui-page-exit: pack-page-out !important; }`,
   });
 }
 
-/** Counts the view transitions the page starts, from before the app loads. */
-async function countTransitions(page) {
+/**
+ * Watches the view transitions the page starts, from before the app loads: how many so far, and
+ * the keyframes the last one that was ready plays on the page's two pictures.
+ */
+async function watchTransitions(page) {
   await page.addInitScript(() => {
-    window.startedTransitions = 0;
-    const start = document.startViewTransition?.bind(document);
-    if (!start) return;
+    window.transitions = { started: 0, plays: [] };
+    const start = document.startViewTransition.bind(document);
     document.startViewTransition = (...args) => {
-      window.startedTransitions++;
-      return start(...args);
+      window.transitions.started += 1;
+      window.transitions.plays = [];
+      const transition = start(...args);
+      transition.ready.then(
+        () => {
+          window.transitions.plays = document
+            .getAnimations()
+            .filter((a) =>
+              [
+                "::view-transition-old(penguin-page)",
+                "::view-transition-new(penguin-page)",
+              ].includes(a.effect?.pseudoElement),
+            )
+            .map((a) => a.animationName)
+            .sort();
+        },
+        // Skipped by a later navigation.
+        () => {},
+      );
+      return transition;
     };
   });
-  return () => page.evaluate(() => window.startedTransitions);
+  return {
+    started: () => page.evaluate(() => window.transitions.started),
+    plays: () => page.evaluate(() => window.transitions.plays),
+  };
 }
 
-test("page transitions leave the navigation live and respect reduced motion", async ({ page }) => {
+test("page transitions leave the navigation live, and only fade with reduced motion", async ({
+  page,
+}) => {
   await provisionAndLogin(page.request, "navmotion", "password123");
   await page.request.put("/api/me/prefs", {
     data: { initialPasswordBannerDismissed: true },
   });
+  const transitions = await watchTransitions(page);
   // Not a draft: with no model configured, the draft page opens a dialog over the sidebar.
-  await page.goto("/models");
+  await page.goto("/apps");
   const agents = nav(page, "/agents");
-  const models = nav(page, "/models");
+  const apps = nav(page, "/apps");
   await expect(agents).toBeVisible();
   // Hold the transition long enough to interact during it, independent of machine speed.
-  await givePagesMotion(page, "1s");
-  await page.evaluate(() => {
-    window.firstNavigation = document.querySelector('.ui-shell [data-slot="nav"]');
-    window.firstViewport = document.querySelector("[data-page-viewport]");
-  });
+  await givePagesMotion(page, "2s");
+  const viewport = page.locator("[data-page-viewport]");
+  const kept = { nav: await mainNav(page).elementHandle(), page: await viewport.elementHandle() };
   await agents.click();
   await expect(page).toHaveURL(/\/agents$/);
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        document.getAnimations().some(
-          // A pack may animate either picture, so either counts.
-          (animation) =>
-            animation.effect?.pseudoElement === "::view-transition-old(penguin-page)" ||
-            animation.effect?.pseudoElement === "::view-transition-new(penguin-page)",
-        ),
-      ),
-    )
-    .toBe(true);
+  await expect.poll(transitions.plays).toEqual(["pack-page-in", "pack-page-out"]);
+  expect(
+    await page.evaluate(() => document.documentElement.matches(":active-view-transition")),
+    "the page is still moving",
+  ).toBe(true);
   // The next real click can reach the sidebar before the currently moving picture finishes.
-  await models.click();
-  await expect(page).toHaveURL(/\/models$/);
+  await apps.click();
+  await expect(page).toHaveURL(/\/apps$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/agents$/);
   await expect(agents).toHaveAttribute("aria-current", "page");
-  expect(
-    await page.evaluate(
-      () =>
-        window.firstNavigation === document.querySelector('.ui-shell [data-slot="nav"]') &&
-        window.firstViewport === document.querySelector("[data-page-viewport]"),
-    ),
-  ).toBe(true);
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.matches(":active-view-transition")))
-    .toBe(false);
+  expect(await mainNav(page).evaluate((el, first) => el === first, kept.nav)).toBe(true);
+  expect(await viewport.evaluate((el, first) => el === first, kept.page)).toBe(true);
+  const moving = () =>
+    page.evaluate(() => document.documentElement.matches(":active-view-transition"));
+  await expect.poll(moving).toBe(false);
+
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.evaluate(() => {
-    window.startedTransitions = 0;
-    const start = document.startViewTransition.bind(document);
-    document.startViewTransition = (...args) => {
-      window.startedTransitions++;
-      return start(...args);
-    };
-  });
-  await models.click();
-  await expect(models).toHaveAttribute("aria-current", "page");
-  expect(await page.evaluate(() => window.startedTransitions)).toBe(0);
+  await apps.click();
+  await expect(apps).toHaveAttribute("aria-current", "page");
+  await expect.poll(transitions.plays).toEqual(["ui-page-fade-in", "ui-page-fade-out"]);
+  await expect.poll(moving).toBe(false);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(() => {
@@ -105,7 +115,7 @@ test("page transitions leave the navigation live and respect reduced motion", as
   });
   await agents.click();
   await expect(agents).toHaveAttribute("aria-current", "page");
-  expect(await page.evaluate(() => window.startedTransitions)).toBe(0);
+  await expect.poll(transitions.plays).toEqual(["ui-page-fade-in", "ui-page-fade-out"]);
 });
 
 test("sending from a draft and opening a new chat stay on one page, so nothing transitions", async ({
@@ -132,7 +142,7 @@ test("sending from a draft and opening a new chat stay on one page, so nothing t
     },
   });
   expect(models.ok(), "put models").toBeTruthy();
-  const started = await countTransitions(page);
+  const { started } = await watchTransitions(page);
 
   await page.goto("/chat/new");
   await givePagesMotion(page);
@@ -158,68 +168,68 @@ test("no built-in theme transitions a page change, and a pack that moves pages d
   page,
 }) => {
   await provisionAndLogin(page.request, "navthemes", "password123");
-  const started = await countTransitions(page);
+  const { started } = await watchTransitions(page);
   for (const themeId of ["github", "modern", "geek", "doodle"]) {
     await page.request.put("/api/me/prefs", {
       data: { themeId, initialPasswordBannerDismissed: true },
     });
     await page.goto("/agents");
+    // The account's theme came in on the window's own fade, which is no page's.
     await expect(page.locator("html")).toHaveAttribute("data-theme", themeId);
-    const models = nav(page, "/models");
-    await expect(models).toBeVisible();
-    await models.click();
-    await expect(models).toHaveAttribute("aria-current", "page");
+    const before = await started();
+    const apps = nav(page, "/apps");
+    await apps.click();
+    await expect(apps).toHaveAttribute("aria-current", "page");
     // The next page is on screen; a transition would have been asked for on the click.
     await expect(page.locator("[data-page-viewport]")).toBeVisible();
-    expect(await started(), themeId).toBe(0);
+    expect(await started(), themeId).toBe(before);
   }
 
-  // The same click under a pack's page motion does start one, so the zeros above are not a
+  // The same click under a pack's page motion does start one, so the counts above are not of a
   // transition that could never start.
   await givePagesMotion(page);
+  const before = await started();
   await nav(page, "/agents").click();
   await expect(page).toHaveURL(/\/agents$/);
-  await expect.poll(started).toBe(1);
+  await expect.poll(started).toBe(before + 1);
 });
 
-test("switching Agent settings tabs and Plugins sub-pages starts no transition", async ({
+test("opening the parts of an Agent's page and Plugins sub-pages starts no transition", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "navtabs", "password123");
   await page.request.put("/api/me/prefs", {
     data: { initialPasswordBannerDismissed: true },
   });
-  const started = await countTransitions(page);
+  const { started } = await watchTransitions(page);
   await page.goto("/agents/default_agent");
   await givePagesMotion(page);
-  const tab = (name) => page.getByRole("tab", { name, exact: true });
-  await expect(tab("概览")).toHaveAttribute("aria-selected", "true");
-  for (const name of [
-    "系统提示词",
-    "运行参数",
-    "工具",
-    "记忆",
-    "密钥保险柜",
-    "定时任务",
-    "API",
-    "插件",
+  const title = page.getByRole("heading", { level: 1 });
+  const trail = page.getByRole("navigation", { name: "面包屑" });
+  for (const [part, name] of [
+    ["prompt", "指令"],
+    ["runtime", "运行参数"],
+    ["tools", "工具"],
+    ["memory", "记忆"],
+    ["vault", "密钥"],
+    ["schedules", "定时任务"],
+    ["api", "API"],
+    ["plugins", "插件"],
   ]) {
-    await tab(name).click();
-    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+    await page.locator(`main a[href$="tab=${part}"]`).click();
+    await expect(title).toHaveText(name);
+    if (part !== "plugins") await trail.getByRole("link", { name: "General Agent" }).click();
   }
-  const subPages = page.getByRole("group", { name: "插件的子页面" });
+  const subPages = page.getByRole("radiogroup", { name: "插件的子页面" });
   for (const name of ["技能", "钩子", "工作台", "插件"]) {
-    await subPages.getByRole("button", { name, exact: true }).click();
-    await expect(subPages.getByRole("button", { name, exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await subPages.getByRole("radio", { name, exact: true }).click();
+    await expect(subPages.getByRole("radio", { name, exact: true })).toBeChecked();
   }
   expect(await started()).toBe(0);
 
   // Leaving for another page from the same place does start one, so the zero above is not a
   // transition that could never start.
-  await nav(page, "/models").click();
-  await expect(page).toHaveURL(/\/models$/);
+  await nav(page, "/apps").click();
+  await expect(page).toHaveURL(/\/apps$/);
   await expect.poll(started).toBe(1);
 });

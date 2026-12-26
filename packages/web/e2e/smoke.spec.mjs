@@ -10,9 +10,10 @@
  * - Work starts in Compact. A saved display choice survives reopening the turn in another theme.
  * - Work displays share the count and elapsed time, including after a completed turn is reopened.
  * - A skewed browser clock measures live thinking and resumes it across a mid-thought reload.
- * - Given a Compact run waiting on an approval, its line opens by itself with Allow and Deny.
+ * - Given a Compact run waiting on an approval, Allow and Deny stand under its line, which stays folded.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin, provisionUser } from "./auth.mjs";
 
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -81,19 +82,22 @@ test("a pending tool survives reload and writes only after approval", async ({ p
   const sessionId = await createSession(page, "smokeapproval");
   const fileUrl = `${BASE}/api/sessions/${sessionId}/files/content?path=smoke-approved.txt`;
   await send(page, "files rewrite test printf smoke-approved > smoke-approved.txt");
-  const allow = page.getByRole("button", { name: "允许", exact: true });
+  const allow = page.getByRole("button", { name: "仅本次允许", exact: true });
   await expect(allow).toBeVisible();
-  const pendingGroup = page.locator("[data-step-view]").filter({ has: allow });
-  const header = pendingGroup.locator("[data-group-header]");
-  await expect(pendingGroup).toHaveAttribute("data-step-view", "compact");
-  await expect(header).toHaveAttribute("aria-expanded", "true");
+  // The question stands under the steps, which stay folded.
+  const group = activityRoot(page);
+  const header = group.locator("[data-group-header]");
+  await expect(group).toHaveAttribute("data-step-view", "compact");
+  await expect(group.getByRole("button", { name: "仅本次允许", exact: true })).toHaveCount(0);
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(header).toContainText("等你审批");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
 
   await page.reload();
   await expect(allow).toBeVisible();
-  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
   expect((await page.request.get(fileUrl)).status()).toBe(404);
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("The file was rewritten.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   const file = await page.request.get(fileUrl);
@@ -121,31 +125,32 @@ test("completed history reloads once and a follow-up completes", async ({ page }
   await expect(page.getByText(REPLY, { exact: true })).toHaveCount(2);
 });
 
-async function changeActivityDisplay(page, userId, label) {
+/** Picks the account's display of the work line in Settings, and comes back to the conversation. */
+async function changeActivityDisplay(page, label) {
+  const conversation = page.url();
+  await page.getByRole("complementary").getByRole("button", { name: "设置", exact: true }).click();
   await page
-    .getByRole("complementary")
-    .getByRole("button", { name: new RegExp(userId), expanded: false })
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("link", { name: "对话与通知", exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "外观", exact: true }).click();
-  const option = dialog.getByRole("button", { name: label, exact: true });
-  await option.click();
-  await expect(option).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  // A picture for each display; its name is followed by the line under it.
+  const display = page.getByRole("main").getByRole("radio", { name: new RegExp(`^${label}`) });
+  await display.click();
+  await expect(display).toBeChecked();
+  await page.getByRole("button", { name: "返回应用", exact: true }).click();
+  await expect(page).toHaveURL(conversation);
 }
 
-const activityRoot = (page) => page.locator(".ui-frame[data-step-view]").first();
-const activityRows = (group) => group.locator(".ui-tree > [data-depth]");
+const activityRoot = (page) => page.locator("[data-slot=activity-card][data-step-view]").first();
+const activityRows = (group) => group.locator('[data-slot="rows"] > [data-depth]');
 async function openSteps(group) {
   const toggle = group.locator("[data-group-header]");
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
 }
+/** The steps are rows with what they ran beside their names; none shows its thinking or output. */
 const expectFoldedBodies = async (group) => {
-  await expect(group).not.toContainText(/I will check|I will compare|printf|entry [12]/, {
-    useInnerText: true,
-  });
+  await expect(group).not.toContainText(/I will check|I will compare/, { useInnerText: true });
+  await expect(group.getByText(/^entry [12]$/)).toHaveCount(0);
 };
 
 test("the account's display setting changes saved history and survives a different theme and a reload", async ({
@@ -165,12 +170,15 @@ test("the account's display setting changes saved history and survives a differe
   await expect(rows).toHaveCount(4);
   await expectFoldedBodies(group);
   await expect(group.locator("[data-step-count]")).toHaveText("2 步");
-  await changeActivityDisplay(page, userId, "展开");
+  // What a reader opened in Compact is open again when Compact comes back: folded, it stays folded.
+  await group.locator("[data-group-header]").click();
+  await expect(rows).toHaveCount(0);
+  await changeActivityDisplay(page, "展开");
   await openSteps(group);
   await expect(rows).toHaveCount(4);
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
   await expect(group.getByText("entry 2", { exact: true })).toBeVisible();
-  await changeActivityDisplay(page, userId, "紧凑");
+  await changeActivityDisplay(page, "紧凑");
 
   const count = group.locator("[data-step-count]");
   await expect(count).toHaveText("2 步");
@@ -183,7 +191,7 @@ test("the account's display setting changes saved history and survives a differe
   await rows.last().locator("button[aria-expanded]").first().click();
   await expect(rows.getByText("entry 2", { exact: true })).toBeVisible();
 
-  await changeActivityDisplay(page, userId, "标准");
+  await changeActivityDisplay(page, "标准");
   await expect
     .poll(
       async () =>
@@ -204,46 +212,46 @@ test("compact activity follows two approvals while preserving the first reader's
 }) => {
   const userId = "smokeactivity";
   const sessionId = await createSession(page, userId, "always-ask", "modern");
-  await changeActivityDisplay(page, userId, "紧凑");
+  await changeActivityDisplay(page, "紧凑");
   await send(page, "activity pages test");
   const group = activityRoot(page),
     count = group.locator("[data-step-count]"),
     rows = activityRows(group);
   await expect(count).toHaveText("1 步");
-  // The run waits on an approval: the line opens by itself, so Allow and Deny show at once.
-  await expect(rows).toHaveCount(2);
-  await expect(group.getByRole("button", { name: "允许", exact: true })).toBeVisible();
-  await expect(group.getByRole("button", { name: "拒绝", exact: true })).toBeVisible();
+  // The run waits on an approval: Allow and Deny show at once, under the steps, which stay folded.
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "拒绝", exact: true })).toBeVisible();
+  // What the question says is not a row as well.
+  await openSteps(group);
+  await expect(rows).toHaveCount(1);
   await expect(rows.first()).not.toContainText("I will check");
 
-  const total = group.locator("[data-step-elapsed] .font-mono");
-  const waitingTime = await total.innerText();
+  const total = group.locator("[data-step-elapsed] [data-slot=elapsed-time]");
+  // While it waits, work of a few milliseconds has no figure.
+  const waitingTime = await total.allInnerTexts();
   const reviewer = await context.newPage();
   await reviewer.goto(`/chat/${sessionId}`);
   const reviewing = activityRoot(reviewer);
   await rows.locator("button[aria-expanded]").first().click();
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
 
-  await expect(total).toHaveText(waitingTime);
+  expect(await total.allInnerTexts()).toEqual(waitingTime);
 
   // The second reader approves the same Session while the first keeps the original thinking open.
-  await openSteps(reviewing);
-  const allow = reviewing.getByRole("button", { name: "允许", exact: true });
-  if (!(await allow.isVisible()))
-    await activityRows(reviewing).locator("button[aria-expanded]").first().click();
-  await allow.click();
+  const allow = reviewer.getByRole("button", { name: "仅本次允许", exact: true });
+  await answer(allow);
   await expect(count).toHaveText("2 步");
   await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
   await group.locator("[data-group-header]").click();
   await expect(rows).toHaveCount(0);
-  await openSteps(reviewing);
-  if (!(await allow.isVisible()))
-    await activityRows(reviewing).locator("button[aria-expanded]").first().click();
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
   await expect(count).toHaveText("2 步");
   await expect(rows).toHaveCount(0);
-  await expect(reviewing.locator("[data-step-terminal] [data-slot=label]")).toHaveText("运行完毕");
+  await expect(reviewing.locator("[data-step-terminal] [data-step-summary]")).toHaveText(
+    "运行完毕",
+  );
   await reviewer.close();
 });
 
@@ -262,14 +270,15 @@ for (const mode of ["standard", "expanded", "compact"]) {
       await send(page, `activity clock fixture ${scenario}${reloadThinking ? " reload" : ""}`);
       const group = activityRoot(page);
       const header = group.locator("[data-group-header]");
-      const clock = header.locator("[data-step-elapsed] [data-slot=detail]");
+      const clock = header.locator("[data-step-elapsed] [data-slot=elapsed-time]");
       const count = header.locator("[data-step-count]");
       if (scenario !== "text") {
         await expect(header).toBeVisible();
-        await expect(header.locator("[data-slot=label]")).toHaveText(
-          mode === "compact" ? "思考" : "运行中",
+        // The line names what goes on: thinking while there is nothing else, then the run.
+        await expect(header.locator("[data-step-summary]")).toHaveText(
+          mode === "compact" ? /^思考/ : /^(思考中?|运行中)$/,
         );
-        await expect(count).toHaveCount(0);
+        if (scenario === "thinking") await expect(count).toHaveCount(0);
       }
       if (skew > 0) await expect(clock).toHaveText("0s", { timeout: 650 });
       if (reloadThinking) {
@@ -278,7 +287,7 @@ for (const mode of ["standard", "expanded", "compact"]) {
         await expect(clock).toHaveText(/^[2-4]s$/, { timeout: 1500 });
       }
       const reply = page
-        .locator(".ui-stream.md-body")
+        .locator("[data-slot=markdown]")
         .filter({ hasText: /answer-part-1 / })
         .first();
       await expect(reply).toContainText("answer-part-2 ");
@@ -291,23 +300,26 @@ for (const mode of ["standard", "expanded", "compact"]) {
         await expect(count).toHaveCount(0);
       }
       const frozen = scenario === "text" ? null : await clock.innerText();
+      const settled = scenario === "thinking" ? "思考" : "运行完毕";
       await expect(reply).toContainText("answer-part-10 ");
       if (frozen !== null) await expect(clock).toHaveText(frozen);
       await expect(reply).toContainText("answer-part-16");
-      if (frozen !== null) await expect(header.locator("[data-slot=label]")).toHaveText("运行完毕");
+      if (frozen !== null) await expect(header.locator("[data-step-summary]")).toHaveText(settled);
       await page.reload();
       await expect(reply).toContainText("answer-part-16");
       if (frozen === null) await expect(group).toHaveCount(0);
       else {
         await expect(clock).toHaveText(frozen);
-        await expect(header.locator("[data-slot=label]")).toHaveText("运行完毕");
+        await expect(header.locator("[data-step-summary]")).toHaveText(settled);
         await expect(count).toHaveCount(scenario === "tool" ? 1 : 0);
       }
     });
   }
 }
 
-test("the live tool count and clock follow the caption in each display mode", async ({ page }) => {
+test("the live tool count and clock end the caption's line in each display mode", async ({
+  page,
+}) => {
   const sessionId = await createSession(page, "smokeliveworkalignment", "always-ask", "modern");
   await send(page, "ten-step work history");
   const group = activityRoot(page),
@@ -320,14 +332,15 @@ test("the live tool count and clock follow the caption in each display mode", as
       await expect(header.locator("[data-step-count]")).toHaveText(
         lang === "zh" ? "1 步" : "1 step",
       );
-      await expect(header).not.toHaveAttribute("data-step-terminal", "true");
-      if (activityDisplayMode === "compact") await expect(header).toContainText("起草评审记录");
+      await expect(header).not.toHaveAttribute("data-step-terminal");
+      await expect(header).toContainText(lang === "zh" ? "等你审批" : "Waiting for you");
       for (const width of [1280, 320]) {
         await page.setViewportSize({ width, height: 800 });
         const geometry = await header.evaluate((el) => {
           const summary = el.querySelector("[data-step-summary]").getBoundingClientRect();
           const tally = el.querySelector("[data-step-count]");
-          const timer = el.querySelector("[data-step-elapsed] [data-slot=detail]");
+          // While it waits, work of a few milliseconds has no clock: the count ends the line then.
+          const timer = el.querySelector("[data-step-elapsed] [data-slot=elapsed-time]") ?? tally;
           const styles = (node) => {
             const css = getComputedStyle(node);
             return [
@@ -342,28 +355,39 @@ test("the live tool count and clock follow the caption in each display mode", as
             clock = timer.getBoundingClientRect();
           return {
             afterSummary: count.left - summary.right,
-            afterCount: clock.left - count.right,
+            afterCount: timer === tally ? null : clock.left - count.right,
             baseline: Math.abs(count.bottom - clock.bottom),
             right: clock.right,
+            // The figures end the line, against its chevron.
+            toEnd:
+              el.querySelector('[data-slot="trace-chevron"]').getBoundingClientRect().left -
+              clock.right,
             countStyle: styles(tally),
             clockStyle: styles(timer),
           };
         });
+        // A phone's line has room for the clock alone.
+        if (width < 640) await expect(header.locator("[data-step-count]")).toBeHidden();
+        if (width < 640 && geometry.afterCount === null) continue;
+        expect(geometry.toEnd).toBeGreaterThanOrEqual(0);
+        expect(geometry.toEnd).toBeLessThan(18);
+        expect(geometry.right).toBeLessThanOrEqual(width);
+        if (width < 640) continue;
         expect(geometry.afterSummary).toBeGreaterThanOrEqual(0);
-        expect(geometry.afterSummary).toBeLessThan(18);
-        expect(geometry.afterCount).toBeGreaterThan(0);
-        expect(geometry.afterCount).toBeLessThan(18);
+        if (geometry.afterCount !== null) {
+          expect(geometry.afterCount).toBeGreaterThan(0);
+          expect(geometry.afterCount).toBeLessThan(18);
+        }
         expect(geometry.baseline).toBeLessThanOrEqual(1);
         expect(geometry.countStyle).toEqual(geometry.clockStyle);
         expect(geometry.countStyle).toContain("tabular-nums");
-        expect(geometry.right).toBeLessThanOrEqual(width);
       }
     }
   }
   await expect(await page.request.post(`/api/sessions/${sessionId}/abort`, { data: {} })).toBeOK();
-  await expect(header.locator('[data-slot="label"]')).toHaveText("已停止");
+  await expect(header.locator("[data-step-summary]")).toHaveText("已停止");
   await page.reload();
-  await expect(header.locator('[data-slot="label"]')).toHaveText("已停止");
+  await expect(header.locator("[data-step-summary]")).toHaveText("已停止");
 });
 
 test("reopened ten-step history keeps its compact header together on desktop and narrow screens", async ({
@@ -378,7 +402,9 @@ test("reopened ten-step history keeps its compact header together on desktop and
     head = group.locator("[data-group-header]"),
     count = head.locator("[data-step-count]"),
     elapsed = head.locator("[data-step-elapsed]"),
-    arrow = head.locator('[data-slot="toggle"]'),
+    arrow = head.locator('[data-slot="trace-chevron"]'),
+    // What is drawn: the box around it is higher than wide, and lies on its side once it has turned.
+    drawn = arrow.locator("svg"),
     rows = activityRows(group);
   for (const [lang, n] of [
     ["zh", "10 步"],
@@ -390,34 +416,41 @@ test("reopened ten-step history keeps its compact header together on desktop and
       await setAccountPrefs(page.request, { lang, activityDisplayMode });
       await page.reload();
       await expect(group).toHaveAttribute("data-step-view", activityDisplayMode);
-      await expect(head).toHaveAttribute("data-step-terminal", "true");
-      await expect(head.locator('[data-slot="label"]')).toHaveText(
+      await expect(head).toHaveAttribute("data-step-terminal");
+      await expect(head.locator("[data-step-summary]")).toHaveText(
         lang === "zh" ? "运行完毕" : "Done",
       );
       await expect(head).not.toContainText("read_file");
       await expect(count).toHaveText(n);
       await expect(rows).toHaveCount(activityDisplayMode === "expanded" ? 20 : 0);
-      time ??= await elapsed.locator(".font-mono").innerText();
-      await expect(elapsed.locator(".font-mono")).toHaveText(time);
+      time ??= await elapsed.locator("[data-slot=elapsed-time]").innerText();
+      await expect(elapsed.locator("[data-slot=elapsed-time]")).toHaveText(time);
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 800 });
+        // Measured at rest: a turning arrow's box is wider than the arrow.
+        await expect.poll(() => arrow.evaluate((el) => el.getAnimations().length)).toBe(0);
         const [box, title, tally, clock, toggle] = await Promise.all(
-          [head, head.locator('[data-slot="label"]'), count, elapsed, arrow].map((el) =>
+          [head, head.locator("[data-step-summary]"), count, elapsed, drawn].map((el) =>
             el.boundingBox(),
           ),
         );
-        const offsets = [tally.x - box.x, clock.x - box.x, tally.y - box.y, clock.y - box.y];
+        // A phone's line has room for the clock alone.
+        if (width < 640) expect(tally).toBeNull();
+        const figures = tally === null ? [clock] : [tally, clock];
+        // An open head is padded for when it sticks, and pulled back by as much: its words stay put.
+        const pad = await head.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
+        const offsets = figures.flatMap((part) => [part.x - box.x, part.y - box.y - pad]);
         const reference = positions.get(width) ?? offsets;
         positions.set(width, reference);
         for (const [i, value] of offsets.entries()) {
           expect(Math.abs(value - reference[i])).toBeLessThanOrEqual(1);
         }
-        for (const part of [tally, clock, toggle]) {
+        for (const part of [...figures, toggle]) {
           expect(part.x).toBeGreaterThanOrEqual(box.x);
           expect(part.x + part.width).toBeLessThanOrEqual(Math.min(width, box.x + box.width) + 1);
           expect(Math.abs(part.y + part.height / 2 - (title.y + title.height / 2))).toBeLessThan(5);
         }
-        expect(clock.x - tally.x - tally.width).toBeLessThan(18);
+        if (tally !== null) expect(clock.x - tally.x - tally.width).toBeLessThan(18);
         expect(toggle.x - clock.x - clock.width).toBeLessThan(18);
         await expect(head.locator("button,input")).toHaveCount(0);
       }
@@ -432,7 +465,7 @@ test("reopened ten-step history keeps its compact header together on desktop and
       await expect(rows.first()).toContainText("Reviewing item 1.");
       await firstThinking.click();
     }
-    await expect(elapsed.locator(".font-mono")).toHaveText(time);
+    await expect(elapsed.locator("[data-slot=elapsed-time]")).toHaveText(time);
   }
 });
 
@@ -453,27 +486,38 @@ test("the reply form stays inside the conversation and fills the composer from t
       page.getByText("Review the changes before scheduling the release.", { exact: true }),
     ).toBeVisible();
     await expect(card.getByText("Review request", { exact: true })).toBeVisible();
-    const surface = await card.evaluate((el) => ({
-      border: getComputedStyle(el).borderTopWidth,
-      inset: getComputedStyle(el).paddingInlineStart,
-      fill: getComputedStyle(el).backgroundColor,
-      width: el.clientWidth,
-      content: el.scrollWidth,
-      right: el.getBoundingClientRect().right,
-    }));
-    expect(parseFloat(surface.border)).toBeGreaterThan(0);
-    expect(parseFloat(surface.inset)).toBeGreaterThanOrEqual(8);
+    const surface = await card.evaluate((el) => {
+      const { boxShadow, backgroundColor } = getComputedStyle(el);
+      const { left, right } = el.getBoundingClientRect();
+      return {
+        // The card's edge is a ring, a shadow of one pixel all round: [colour, its width].
+        ring: boxShadow.match(/((?:rgb|oklch|oklab|color)[^)]*\)) 0px 0px 0px ([1-9][\d.]*)px/),
+        inset: el.querySelector("input").getBoundingClientRect().left - left,
+        fill: backgroundColor,
+        width: el.clientWidth,
+        content: el.scrollWidth,
+        right,
+      };
+    });
+    expect(surface.ring, "the card has an edge").not.toBeNull();
+    expect(surface.ring[1], "and it can be seen").not.toMatch(/, 0\)$|\/ 0\)$/);
+    expect(surface.inset).toBeGreaterThanOrEqual(8);
     expect(surface.fill).not.toEqual("rgba(0, 0, 0, 0)");
     expect(surface.content).toBeLessThanOrEqual(surface.width + 1);
     expect(surface.right).toBeLessThanOrEqual(width);
-    await expect(card.getByRole("button", { name: "Use answers" })).toBeDisabled();
   }
+  const composer = page.locator('[data-slot="composer"] textarea:visible');
   const reviewer = card.getByRole("textbox", { name: /Reviewer/ });
+  // Its button always answers: with the needed field empty, the field says so and has the keyboard,
+  // and nothing goes into the message box.
+  await card.getByRole("button", { name: "Use answers" }).click();
+  await expect(card.getByText("请填写这一项", { exact: true })).toBeVisible();
+  await expect(reviewer).toHaveAttribute("aria-invalid", "true");
+  await expect(reviewer).toBeFocused();
+  await expect(composer).toHaveValue("");
   await reviewer.fill("Morgan");
   await reviewer.press("Enter");
-  await expect(page.locator('[data-slot="composer"] textarea:visible')).toHaveValue(
-    /Reviewer.*Morgan/,
-  );
+  await expect(composer).toHaveValue(/Reviewer.*Morgan/);
   await expect(
     page.getByText("Send the review when you are ready.", { exact: true }),
   ).toBeVisible();

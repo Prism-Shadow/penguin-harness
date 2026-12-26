@@ -70,7 +70,7 @@ const DECORATION =
 const IMAGE_VALUE = /\burl\(|image-set\(|gradient\(/;
 const SHAPE_VALUE = /\b(?:shape|path|polygon)\(/;
 /**
- * R1's homes: what floats (the frosted layer, and a toast — a notice in the toast stack's live
+ * R1's homes: what floats (a layer over the page, and a toast — a notice in the toast stack's live
  * region), the edge of what a person presses or wrote (the control edge, and the two controls
  * with hooks of their own: a segmented control and a navigation list's primary action), the
  * start page's brand block, an empty state's art slot, a wait's placeholder blocks (the drawing

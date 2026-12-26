@@ -1,0 +1,78 @@
+---
+title: Citation
+description: A numbered reference in text that shows its source.
+descriptionZh: "正文中的编号引用，可查看其来源。"
+base: base
+component: true
+---
+
+<ComponentPreview name="citation-demo" />
+
+Hover, tap or press Enter on the marker to show its source; the link in the card opens in a new tab. Screen readers read the markers as "Source 1", "Source 2" and so on.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Citation,
+  CitationContent,
+  CitationDescription,
+  CitationSource,
+  CitationTitle,
+  CitationTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Citation index={1} href="https://en.wikipedia.org/wiki/Emperor_penguin">
+  <CitationTrigger />
+  <CitationContent>
+    <CitationSource />
+    <CitationTitle>Emperor penguin</CitationTitle>
+    <CitationDescription>The male incubates the egg for around 65 to 75 days.</CitationDescription>
+  </CitationContent>
+</Citation>
+```
+
+`CitationSource` shows a globe and the host of `href`. Pass children to show the site's name, and `icon` for its favicon. The kit doesn't fetch favicons.
+
+## Source list
+
+Markers also work on their own, such as in a row of sources under an answer. Add `align-baseline` to each `CitationTrigger` there.
+
+<ComponentPreview name="citation-list" />
+
+## API Reference
+
+### Citation
+
+| Prop    | Type     | Default | Description                                  |
+| ------- | -------- | ------- | -------------------------------------------- |
+| `index` | `number` | -       | The number the marker shows, from 1.         |
+| `href`  | `string` | -       | The source's address.                        |
+
+It also accepts the props of the Base UI [Popover](https://base-ui.com/react/components/popover) root, such as `open` and `onOpenChange`.
+
+### CitationTrigger
+
+The marker. Without children it shows `index`.
+
+### CitationContent
+
+The card. It accepts the props of [PopoverContent](/docs/components/popover), such as `side` (`"top"` by default) and `align`.
+
+### CitationSource
+
+| Prop       | Type        | Default         | Description                       |
+| ---------- | ----------- | --------------- | --------------------------------- |
+| `icon`     | `ReactNode` | a globe         | The site's icon.                  |
+| `children` | `ReactNode` | the host        | The site's name.                  |
+| `href`     | `string`    | the citation's  | Overrides the link.               |
+
+### CitationTitle, CitationDescription
+
+The source's title, up to two lines, and an excerpt, up to four.

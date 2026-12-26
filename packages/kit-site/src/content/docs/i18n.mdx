@@ -1,0 +1,56 @@
+---
+title: i18n
+titleZh: 多语言
+description: Built-in labels are English until you set a locale.
+order: 2
+---
+
+A few components have built-in text, such as a dialog's "Close" label or pagination's "Previous" and "Next". `KitProvider` sets the language of that text. Without it, the text is English.
+
+## KitProvider
+
+```tsx
+import { KitProvider, Dialog } from "@prismshadow/penguin-kit"
+
+export function Root({ children }: { children: React.ReactNode }) {
+  return <KitProvider locale="zh">{children}</KitProvider>
+}
+```
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `locale` | `"en" \| "zh"` | `"en"` | The language of the built-in text and of Calendar's dates. |
+| `strings` | `Partial<KitStrings>` | | Your own text for some entries. |
+
+Change single entries with `strings`:
+
+```tsx
+<KitProvider locale="en" strings={{ close: "Dismiss" }}>
+  <Dialog>…</Dialog>
+</KitProvider>
+```
+
+Text you pass yourself always wins, such as `<DialogClose>Cancel</DialogClose>` or an `aria-label`.
+
+A `locale` passed to `Calendar` overrides the provider's. See [Calendar](/docs/components/calendar#language).
+
+One `KitProvider` at the root also covers dialogs, menus and the `<Toaster />`. See [Installation](/docs/installation).
+
+## Reading the strings
+
+`useKitStrings()` returns the current text and `useKitLocale()` the locale, so your own components can match the kit's language:
+
+```tsx
+import { Button, useKitStrings } from "@prismshadow/penguin-kit"
+
+export function CopyLink({ onCopy }: { onCopy: () => void }) {
+  const t = useKitStrings()
+  return <Button onClick={onCopy}>{t.copy}</Button>
+}
+```
+
+For another language, pass a full set to `strings`, starting from `kitStrings.en`: `<KitProvider strings={{ ...kitStrings.en, close: "Fermer" }}>`.
+
+## Every string
+
+<KitStringsTable />

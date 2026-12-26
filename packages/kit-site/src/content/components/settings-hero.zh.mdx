@@ -1,0 +1,79 @@
+---
+title: Settings Hero
+description: The top of a settings page, its large icon beside the page title.
+descriptionZh: "设置页的顶部：页面标题旁放一个大图标。"
+base: base
+component: true
+---
+
+{/* en: sha256:ed8dc8a4adf5 */}
+
+<ComponentPreview name="settings-hero-demo" />
+
+描述写状态，例如静音到几点、登录的是谁；使用前必须先说明用途的页面（例如清理）也写一句。其他情况不加。具体设置放在下方的分组列表 [Inset Group](/docs/components/inset-group) 里。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { BellIcon } from "lucide-react"
+import {
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<SettingsHero>
+  <SettingsHeroMedia>
+    <BellIcon className="size-10" />
+  </SettingsHeroMedia>
+  <SettingsHeroTitle>Notifications</SettingsHeroTitle>
+  <SettingsHeroDescription>Muted until 9:00</SettingsHeroDescription>
+</SettingsHero>
+```
+
+## 组合 \{#composition\}
+
+```text
+SettingsHero
+├── SettingsHeroMedia
+├── SettingsHeroTitle
+├── SettingsHeroDescription
+└── SettingsHeroActions
+```
+
+## 示例 \{#examples\}
+
+### 操作 \{#actions\}
+
+只讲一个对象的页面（例如一个 Agent）在这里放最常做的操作。
+
+<ComponentPreview name="settings-hero-actions" />
+
+## API 参考 \{#api-reference\}
+
+### SettingsHero
+
+接受 `div` 的 props。
+
+### SettingsHeroMedia
+
+标题旁的图标，与标题的第一行居中对齐，因此在每个页面上高度一致。尺寸由调用方决定：设置页用 40px。
+
+### SettingsHeroTitle
+
+页面标题，渲染为 `h1`。
+
+### SettingsHeroDescription
+
+标题下的一行弱化文字。
+
+### SettingsHeroActions
+
+说明下方的小按钮，用于只讲一个对象的页面（一个 Agent、一个 Project）：放最常做的操作，其中一个用主按钮。设置分类页不放。

@@ -24,6 +24,8 @@ export type WorkbenchTab = {
   title: string;
   titleZh?: string;
   pointerLock?: true;
+  /** Its page says what stands on the window's top row (lib/frame-title.ts). */
+  titleRow?: true;
   /** The machine whose server holds the workbench (the Agent's Session runs there); null = this server. */
   machineId: string | null;
   /** The workbench's package name, for the frame's bar. */
@@ -113,9 +115,14 @@ export function workbenchTabsOf(
       };
       const iframe = (tab.renderer as Partial<typeof tab.renderer>).iframe;
       if (iframe === undefined) return [];
-      const { src, pointerLock } = iframe;
+      const { src, pointerLock, titleRow } = iframe;
       return [
-        { ...shared, src: apiUrl(src, machineId), ...(pointerLock ? { pointerLock: true } : {}) },
+        {
+          ...shared,
+          src: apiUrl(src, machineId),
+          ...(pointerLock ? { pointerLock: true } : {}),
+          ...(titleRow ? { titleRow: true } : {}),
+        },
       ];
     }),
   );

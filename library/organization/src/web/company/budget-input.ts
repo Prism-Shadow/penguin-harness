@@ -46,6 +46,34 @@ export function fromStoredUsd(usd: number | null | undefined, currency: Currency
   return String(cents(currency === "CNY" ? usd * USD_TO_CNY : usd));
 }
 
+/**
+ * An organization's money on screen: the reader's currency, digits grouped, always two decimals
+ * (budgets and spend are kept to the cent, so "$0.9400" beside "$1.10" said nothing more), and
+ * "<$0.01" for a charge under a cent rather than a zero it is not. `compact` writes an amount of
+ * a million or more short ("$9.9M"), for a summary card.
+ */
+export function formatOrgMoney(
+  usd: number | null | undefined,
+  currency: Currency,
+  opts?: { compact?: boolean },
+): string {
+  if (usd == null || !Number.isFinite(usd)) return "—";
+  const symbol = CURRENCY_SYMBOL[currency];
+  const v = currency === "CNY" ? usd * USD_TO_CNY : usd;
+  const sign = v < 0 ? "-" : "";
+  const abs = Math.abs(v);
+  if (abs > 0 && abs < 0.005) return `${sign}<${symbol}0.01`;
+  if (opts?.compact === true && abs >= 1_000_000) {
+    const short = abs.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+    return `${sign}${symbol}${short}`;
+  }
+  const figure = abs.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${sign}${symbol}${figure}`;
+}
+
 /** True while a budget box holds something usable: empty (unbounded), or a non-negative number. */
 export function isBudgetText(text: string): boolean {
   const t = text.trim();

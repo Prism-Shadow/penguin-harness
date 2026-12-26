@@ -13,25 +13,21 @@
  * A plugin with nothing this viewer may see has no page. A plugin that only a machine of the
  * Project has (its groups are in that machine's answer, and nothing of it is here) gets a page as
  * well once that machine has answered, whose machine picker opens on the first machine, in the
- * Project's order, that names it. The page's name, icon, version and explanation are the plugin
+ * Project's order, that names it. The page's name, version and explanation are the plugin
  * library's (`GET /api/plugins`), by package; a plugin the library does not list (a server module
  * with no Skill: a sandbox backend) is named by its own card's title as the server sends it with
  * its settings group, else that group's title, else its first contributed page's name, else its
  * package, and drawn with the icon and version the server sends with that group (its icon
- * re-rooted onto the machine that sent it), else that page's glyph or the puzzle piece. Pages sort
- * by name in the interface's language, after the host's own pages.
+ * re-rooted onto the machine that sent it). Pages sort by name in the interface's language, after
+ * the host's own pages.
  *
  * Pure, so the rail and its tests read the same rule: the dialog hands in what it has read and
  * the contributions it was booted with.
  */
-import type {
-  IconRef,
-  PluginConfigEntry,
-  PluginItem,
-} from "@prismshadow/penguin-library-plugin/types";
+import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import type { SettingsSectionData } from "@prismshadow/penguin-web-plugin";
-import { apiUrl, localizedText } from "@prismshadow/penguin-web/internal";
-import type { ContributedSettingsKey } from "@prismshadow/penguin-web/internal";
+import type { IconRef } from "@prismshadow/penguin-server/api";
+import { apiUrl, localizedText, type PluginIconSource } from "@prismshadow/penguin-web/internal";
 
 /** What a plugin page needs of a contributed Settings page: its data, and its name. */
 export interface PluginSectionRef<C extends { label: () => string }> {
@@ -46,10 +42,10 @@ export interface PluginPage<C extends { label: () => string }> {
   package: string;
   /** The page's name, in the interface's language. */
   title: string;
+  /** What the plugin is, in one line, in the interface's language where it has it. */
+  line?: string;
   /** The plugin library's entry for the package, when it lists one (icon, version, description). */
   library?: PluginItem;
-  /** The glyph (an `ICONS` key) of the first contributed page: the icon when the library has none. */
-  glyph?: string;
   /** The plugin's icon and version as its settings group carries them: what the library does not list. */
   icon?: IconRef;
   version?: string;
@@ -63,7 +59,30 @@ export interface PluginPage<C extends { label: () => string }> {
   groups: string[];
 }
 
+/**
+ * A plugin's short description, else its description; in Chinese, either one in Chinese comes before
+ * an English one. The library's entry says it, or, for a plugin it does not list (a sandbox
+ * backend), the plugin's settings group.
+ */
+function lineOf(
+  locale: "en" | "zh",
+  item: PluginItem | undefined,
+  group: PluginConfigEntry | undefined,
+): string | undefined {
+  const inEnglish = item?.shortDescription || item?.description || group?.pluginDescription;
+  const inChinese = item?.shortDescriptionZh || item?.descriptionZh || group?.pluginDescriptionZh;
+  return (locale === "zh" && inChinese) || inEnglish || undefined;
+}
+
+/** A plugin page's key: `plugin:<package>`, what an old request for the page names. */
+type ContributedSettingsKey = string;
+
 export const PLUGIN_PAGE_PREFIX = "plugin:";
+
+/** A sandbox backend's package: one of the sandbox-* plugins, whose page is under the sandbox. */
+export function isSandboxBackend(pkg: string): boolean {
+  return /(^|\/)sandbox-[a-z0-9-]+$/.test(pkg);
+}
 
 export const pluginPageKey = (pkg: string): ContributedSettingsKey =>
   `${PLUGIN_PAGE_PREFIX}${pkg}` as ContributedSettingsKey;
@@ -127,9 +146,8 @@ export function pluginPages<C extends { label: () => string }>(
     if (visibility === "admin" && !isAdmin) continue;
     const page = pageOf(plugin);
     (visibility === "admin" ? page.server : page.personal).push(section);
-    page.glyph ??= section.data.icon;
   }
-  /** The first group naming each package — this server's, else a machine's — and who sent it. */
+  /** The first group naming each package (this server's, else a machine's) and who sent it. */
   const named = new Map<string, { entry: PluginConfigEntry; machine: string | null }>();
   if (isAdmin) {
     for (const entry of input.entries) {
@@ -160,6 +178,8 @@ export function pluginPages<C extends { label: () => string }>(
       page.icon = { ...first.pluginIcon, url: apiUrl(first.pluginIcon.url, source!.machine) };
     }
     if (first?.pluginVersion !== undefined) page.version = first.pluginVersion;
+    const line = lineOf(locale, item, first);
+    if (line !== undefined) page.line = line;
     const group = first?.configuration;
     page.title =
       (item?.title !== undefined ? localizedText(locale, item.title, item.titleZh) : undefined) ??
@@ -175,6 +195,10 @@ export function pluginPages<C extends { label: () => string }>(
   const collator = new Intl.Collator(locale === "zh" ? "zh-Hans-CN" : "en");
   return [...pages.values()].sort((a, b) => collator.compare(a.title, b.title));
 }
+
+/** What a page's plugin is drawn from: the library's entry, else what its settings group carries. */
+export const pluginOf = (page: PluginPage<{ label: () => string }>): PluginIconSource =>
+  page.library ?? { package: page.package, icon: page.icon };
 
 /** Where a request for a Settings page lands among the plugin pages: the page, and a part of it to scroll to. */
 export interface PluginPageTarget {

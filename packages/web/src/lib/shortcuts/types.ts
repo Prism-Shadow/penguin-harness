@@ -24,22 +24,28 @@ export type ShortcutScope = "global" | "terminal" | "editor";
 export type ShortcutGroup = "general" | "panels" | "terminal" | "editor";
 
 /**
- * The rebindable commands. `palette.toggle` is owned by the command palette (src/rescue/palette.tsx).
+ * The rebindable commands. `palette.toggle` and `search.open` open the search palette (src/rescue/palette.tsx).
  */
 export type CommandId =
   | "palette.toggle"
+  | "search.open"
   | "sessions.search"
   | "chat.new"
   | "find.open"
   | "find.all"
+  | "approval.allow"
+  | "approval.deny"
+  | "notice.undo"
   | "sidebar.toggle"
   | "dock.toggleRight"
   | "dock.toggleBottom"
+  | "dock.closeTab"
   | "terminal.toggle"
   | "terminal.new"
   | "terminal.close"
   | "editor.save"
-  | "settings.open";
+  | "settings.open"
+  | "appearance.reset";
 
 /**
  * One key combination. `code` is the `KeyboardEvent.code` of the non-modifier key ("KeyW",
@@ -63,8 +69,13 @@ export interface ShortcutCommand {
   id: CommandId;
   scope: ShortcutScope;
   group: ShortcutGroup;
-  /** Allows the recovery palette to run over an open dialog or menu. */
+  /** Allows the recovery palette to run over an open dialog. */
   overDialogs?: true;
+  /**
+   * Runs only at times and leaves its key alone at others, so it takes nothing over: what the
+   * browser or the desktop menu does with the same chord goes on working.
+   */
+  sharesKey?: true;
   /**
    * Serialized chords ("Mod+Shift+KeyW"); null = unbound by default. `default` covers every
    * platform without an entry of its own.
@@ -75,8 +86,11 @@ export interface ShortcutCommand {
     windows?: string | null;
     linux?: string | null;
   };
-  /** Alternate desktop chord when the browser uses that combination itself. */
-  desktopDefault?: string;
+  /**
+   * Alternate desktop chord when the browser uses that combination itself; by platform where only
+   * some desktops have it.
+   */
+  desktopDefault?: string | Partial<Record<Platform, string>>;
 }
 
 /** id → chord (null = unbound), fully resolved for the current platform. */

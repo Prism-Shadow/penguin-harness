@@ -168,6 +168,8 @@ export interface OrgDeps {
   projects: Projects;
   members: Members;
   sessions: SessionIndex;
+  /** Whether the Session's Trace records that an organization's runtime opened it. */
+  openedByCompany?: (sessionId: string) => boolean;
   runner: OrgTaskRunner;
   sessionCreator: OrgSessionCreator;
   agents: OrgAgentGateway;

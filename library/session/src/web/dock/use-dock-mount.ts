@@ -14,20 +14,55 @@
  * page) through its exit. Changes the store marks instant (scope switches, cross-dock moves —
  * see instantVersion) skip the animation in both directions.
  *
+ * The store holds the docks of the conversation on screen; every conversation still mounted reads
+ * it. One that is not on screen, or not yet, keeps the docks it last had (`live` false): the page
+ * being left stands whole until it is gone, and the one come back to has its docks in its first
+ * frame. A dock that was open when the conversation came on screen did not open there, so nothing
+ * plays for it; only an open or close while it is on screen is a gesture.
+ *
  * The animate/linger decision is frozen AT RENDER TIME of the open/close flip (a ref
  * adjusted during render — deterministic for a given store state, so a re-render replays
  * it identically): an effect would decide only after the flip already painted, which for
  * a close means the transition would start a frame late.
  */
-import { useEffect, useRef, useState } from "react";
-import { type DockView, instantVersion } from "./dock-state";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { readToken } from "../lib/motion-token";
+import { type DockView, dockVersion, instantVersion, subscribeDock } from "./dock-state";
 
 /**
- * The one duration of the dock choreography: the expand and collapse transitions and the
- * exit linger all use it. The `duration-200` Tailwind classes in dock-panel.tsx must
- * match it; CSS cannot read a JS constant.
+ * The one duration of the dock choreography: the kit dock's expand and collapse transitions
+ * (`.pk-dock` runs width and height on the spatial.default spring) and the exit linger here, read
+ * off the same token so the two cannot drift. 0 for a reader who asked for less motion: the kit's
+ * reduced-motion rule lands the size at once, so there is nothing to linger for.
  */
-export const DOCK_TRANSITION_MS = 200;
+export function dockTransitionMs(): number {
+  if (typeof window === "undefined") return 0;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return 0;
+  const value = readToken("--duration-spring-spatial-default");
+  const number = parseFloat(value);
+  if (!Number.isFinite(number)) return 0;
+  return value.endsWith("ms") ? number : number * 1000;
+}
+
+/**
+ * Hears of a change made before it listened. A page kept hidden (`<Activity>`) doesn't listen, and
+ * on its return the docks are pointed at its conversation in a layout effect, before it listens
+ * again. React looks for a missed change only when a component mounts, not when it is shown again.
+ * Telling the listener works only with a snapshot that never comes back to an earlier value, as
+ * `dockVersion`: React compares it with the one from before the page was hidden.
+ */
+const followDock = (listener: () => void) => {
+  const stop = subscribeDock(listener);
+  listener();
+  return stop;
+};
+
+/** Renders a page's docks again on every dock change, those of its own return included. */
+export function useDockChanges(): void {
+  useSyncExternalStore(followDock, dockVersion);
+}
+
+const NOTHING: DockMount = { view: null, open: false, animateEntrance: false };
 
 export interface DockMount {
   /** The view to render — open, collapsing, or collapsed; null = nothing mounted. */
@@ -41,20 +76,32 @@ export interface DockMount {
 /**
  * @param view the store's OPEN view for this position (null when the dock is not open)
  * @param closedView what to keep mounted while it is closed (dock-state's closedDockView)
+ * @param live whether the store's docks are this page's now (dock-state's matchesDockOwner)
  */
-export function useDockMount(view: DockView | null, closedView: DockView | null): DockMount {
+export function useDockMount(
+  view: DockView | null,
+  closedView: DockView | null,
+  live = true,
+): DockMount {
   const open = view !== null;
   const instant = instantVersion();
   // The most recent open view — what a collapse keeps on screen while it slides out.
   const lastView = useRef<DockView | null>(null);
-  if (open) lastView.current = view;
-  /** The current open/close episode and its frozen animate decision. */
-  const episode = useRef({ open, instant, animate: true });
+  if (open && live) lastView.current = view;
+  /** The current open/close episode and its frozen animate decision; null while not live. */
+  const episode = useRef<{ open: boolean; instant: number; animate: boolean } | null>(null);
+  /** What this page drew last while the docks were its own. */
+  const held = useRef(NOTHING);
   /** True while a closed dock lingers for its collapse; a timer ends it. */
   const lingering = useRef(false);
   const [, bumpTick] = useState(0);
 
-  if (open !== episode.current.open) {
+  if (!live) {
+    episode.current = null;
+    lingering.current = false;
+  } else if (episode.current === null) {
+    episode.current = { open, instant, animate: false };
+  } else if (open !== episode.current.open) {
     const animate = instant === episode.current.instant;
     episode.current = { open, instant, animate };
     lingering.current = !open && animate && lastView.current !== null;
@@ -69,12 +116,15 @@ export function useDockMount(view: DockView | null, closedView: DockView | null)
     const timer = window.setTimeout(() => {
       lingering.current = false;
       bumpTick((t) => t + 1); // unmount the lingering node now that the collapse ended
-    }, DOCK_TRANSITION_MS);
+    }, dockTransitionMs());
     return () => window.clearTimeout(timer);
   }, [open]);
 
-  if (open) return { view, open: true, animateEntrance: episode.current.animate };
-  if (lingering.current && lastView.current !== null)
-    return { view: lastView.current, open: false, animateEntrance: true };
-  return { view: closedView, open: false, animateEntrance: episode.current.animate };
+  if (episode.current === null) return { ...held.current, animateEntrance: false };
+  const { animate } = episode.current;
+  if (open) held.current = { view, open: true, animateEntrance: animate };
+  else if (lingering.current && lastView.current !== null)
+    held.current = { view: lastView.current, open: false, animateEntrance: true };
+  else held.current = { view: closedView, open: false, animateEntrance: animate };
+  return held.current;
 }

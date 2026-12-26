@@ -1,5 +1,5 @@
 /**
- * The one spinner (K-redesign §3 rule 11, §5.1).
+ * The one spinner: an arc turning on its track, beside or in place of what is still loading.
  *
  * Every busy indicator is this component: an arc on a track, centred in its own viewBox so the
  * rotation cannot wobble, at three sizes. It lives here because the guard lets `animate-spin`

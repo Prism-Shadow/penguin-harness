@@ -1,0 +1,180 @@
+---
+title: Breadcrumb
+description: The path to the current page, each step a link back up.
+descriptionZh: "当前页面的路径，每一级都是可返回的链接。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="breadcrumb-demo"
+  previewClassName="p-2"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Breadcrumb>
+  <BreadcrumbList>
+    <BreadcrumbItem>
+      <BreadcrumbLink render={<a href="/projects" />}>Projects</BreadcrumbLink>
+    </BreadcrumbItem>
+    <BreadcrumbSeparator />
+    <BreadcrumbItem>
+      <BreadcrumbLink render={<a href="/projects/penguin-harness" />}>
+        penguin-harness
+      </BreadcrumbLink>
+    </BreadcrumbItem>
+    <BreadcrumbSeparator />
+    <BreadcrumbItem>
+      <BreadcrumbPage>Sessions</BreadcrumbPage>
+    </BreadcrumbItem>
+  </BreadcrumbList>
+</Breadcrumb>
+```
+
+## Composition
+
+Use the following composition to build a `Breadcrumb`:
+
+```text
+Breadcrumb
+└── BreadcrumbList
+    ├── BreadcrumbItem
+    │   └── BreadcrumbLink
+    ├── BreadcrumbSeparator
+    ├── BreadcrumbItem
+    │   └── BreadcrumbLink
+    ├── BreadcrumbSeparator
+    └── BreadcrumbItem
+        └── BreadcrumbPage
+```
+
+## Basic
+
+<ComponentPreview name="breadcrumb-basic" />
+
+## Custom separator
+
+Use a custom component as `children` for `<BreadcrumbSeparator />` to create a custom separator.
+
+<ComponentPreview name="breadcrumb-separator" />
+
+## Dropdown
+
+Put a `<DropdownMenu />` in a `<BreadcrumbItem />` to let readers jump to a sibling page.
+
+<ComponentPreview name="breadcrumb-dropdown" />
+
+## Collapsed
+
+When the trail is too long, collapse the middle levels into a `<BreadcrumbEllipsis />`.
+
+<ComponentPreview
+  name="breadcrumb-ellipsis"
+  previewClassName="p-2"
+/>
+
+## Collapse to fit
+
+`BreadcrumbTrail` builds the trail from `items` and keeps it on one row. Crumbs that don't fit fold into a "…" menu; the current page always stays. Give it a width, such as `className="flex-1"` in a toolbar.
+
+<ComponentPreview name="breadcrumb-trail" />
+
+```tsx
+import { Link } from "react-router"
+
+import { BreadcrumbTrail } from "@prismshadow/penguin-kit"
+
+export function FilePath({ parts }: { parts: string[] }) {
+  return (
+    <BreadcrumbTrail
+      className="flex-1"
+      items={parts.map((part, i) => ({
+        label: part,
+        render: <Link to={"/files/" + parts.slice(0, i + 1).join("/")} />,
+      }))}
+    />
+  )
+}
+```
+
+## Link component
+
+To use a custom link component from your routing library, you can use the `render` prop on `<BreadcrumbLink />`.
+
+<ComponentPreview name="breadcrumb-link" />
+
+## API Reference
+
+### Breadcrumb
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### BreadcrumbList
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### BreadcrumbItem
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### BreadcrumbLink
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### BreadcrumbPage
+
+The current page. It is not a link.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### BreadcrumbSeparator
+
+Pass children to replace the default chevron.
+
+| Prop        | Type              | Default |
+| ----------- | ----------------- | ------- |
+| `children`  | `React.ReactNode` | -       |
+| `className` | `string`          | -       |
+
+### BreadcrumbEllipsis
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### BreadcrumbTrail
+
+Accepts the props of a `<nav>` other than `children`.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `items` | `{ label: React.ReactNode; href?: string; render?: React.ReactElement }[]` | - |
+
+The last item is the current page. The others are links: pass `render` for a router link, or `href` for a plain one.

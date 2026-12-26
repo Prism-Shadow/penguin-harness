@@ -1,0 +1,142 @@
+---
+title: Stat
+description: One reading, such as a count, a spend or a duration, with its label and a line of detail.
+descriptionZh: "一个读数，例如数量、花费或时长，带标签和一行说明。"
+base: base
+component: true
+---
+
+<ComponentPreview name="stat-demo" />
+
+A stat is not a control. To link to more detail, put a link or a button in `StatAction` or the description.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Stat,
+  StatAction,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stat>
+  <StatLabel>Spend</StatLabel>
+  <StatValue>
+    $30.62<StatUnit>of $50</StatUnit>
+  </StatValue>
+  <StatDescription>Last 7 days</StatDescription>
+</Stat>
+```
+
+## Composition
+
+```text
+StatGroup
+└── Stat
+    ├── StatLabel
+    ├── StatValue
+    │   └── StatUnit
+    ├── StatAction
+    └── StatDescription
+```
+
+`StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
+
+With `columns`, the stats share the row instead: at most that many equal columns, and fewer once a column would be narrower than `--stat-min`, which is 9rem here. Four tiles then become a 2 by 2 grid on a phone, and six stand in twos.
+
+The gap is `--stat-gap`, 16px by default. Set the variable rather than a `gap-*` class, so the column widths follow it.
+
+## Outline and Action
+
+`variant="outline"` puts the stat in its own tile: a card, with the card’s ring and 16px of padding, so it lines up with the cards around it. `StatAction` puts a trend badge or a link at its top-right. In a trend badge, color only the icon.
+
+<ComponentPreview name="stat-action" />
+
+## Plain
+
+Without a variant, a stat has no box. Use it for a row of readings inside a card or a header.
+
+<ComponentPreview name="stat-plain" />
+
+## Large
+
+`size="lg"` is for the one reading a page is about, such as what the last seven days cost. Use it once on a page. What the number is measured against can follow it as a `StatUnit`.
+
+A `StatAction` here can hold the switches of what the page shows: it stands on the label’s line, or under the label where the two don’t fit. A stat narrower than 28rem has it below the text.
+
+<ComponentPreview name="stat-large" />
+
+## Small
+
+`size="sm"` is for facts about one thing, such as a model’s price and context in its dialog. The value is one step above the text, and its description stands right under it.
+
+<ComponentPreview name="stat-facts" />
+
+## Status Color
+
+To mark a value as good or bad, such as failed runs, add a status color class to `StatValue`, like `text-destructive`. Say it in the description too; color alone is not enough.
+
+<ComponentPreview name="stat-card" />
+
+## Stat Chip
+
+`StatChip` is an icon and a value, for a row of small readings such as a reply's tokens, speed and cost. Its `label` is the tooltip and the accessible name.
+
+<ComponentPreview name="stat-chip" />
+
+## Animated Values
+
+To count up to a new value, put an [Animated Number](/docs/components/animated-number) in `StatValue`.
+
+## API Reference
+
+### Stat
+
+| Prop        | Type                     | Default     | Description                                  |
+| ----------- | ------------------------ | ----------- | -------------------------------------------- |
+| `variant`   | `"default" \| "outline"` | `"default"` | `outline` sets the stat in its own tile.     |
+| `size` | `"default" \| "sm" \| "lg"` | `"default"` | `sm` is for facts about one thing, `lg` for the one reading a page is about. |
+| `className` | `string`                 | -           | Additional classes to apply to the stat.     |
+
+### StatGroup
+
+| Prop        | Type                    | Default | Description                                                  |
+| ----------- | ----------------------- | ------- | ------------------------------------------------------------ |
+| `columns`   | `2 \| 3 \| 4 \| 5 \| 6` | -       | The most columns the row takes; the stats stretch to fill it. |
+| `className` | `string`                | -       | Additional classes to apply to the group.                    |
+
+### StatLabel
+
+What the reading is, with an optional icon. Long text truncates and shows in full in a tooltip.
+
+### StatValue
+
+The value. In a narrow stat it shrinks instead of wrapping, and a `StatUnit` moves to the next line.
+
+### StatUnit
+
+A unit or a suffix after the number, smaller and muted.
+
+### StatAction
+
+A badge or a button at the top-right of the stat. With `size="lg"` it can hold the page’s switches.
+
+### StatDescription
+
+One muted line under the value.
+
+### StatChip
+
+| Prop        | Type     | Default | Description                                               |
+| ----------- | -------- | ------- | --------------------------------------------------------- |
+| `label`     | `string` | -       | What the reading is: the tooltip and the accessible name. |
+| `className` | `string` | -       | Additional classes to apply to the chip.                  |

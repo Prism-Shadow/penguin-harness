@@ -1561,6 +1561,34 @@ describe("command_policy (sandbox command policy block)", () => {
     expect(evaluateCommandPolicy(cmd, loaded.command_policy)?.rule).toBe("rm-recursive-force");
   });
 
+  it("says once which keys it does not know, and changes nothing for them", async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      [
+        "[default_chat]",
+        'aproval_mode = "always-ask"',
+        'workspace = "/srv/app"',
+        "[command_policy]",
+        "enabeld = true",
+        "strictness = 2",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    expect(loaded.default_chat).toEqual({ workspace: "/srv/app" });
+    expect(evaluateCommandPolicy("rm -rf /", loaded.command_policy)).toBeNull();
+    const lines = said.mock.calls.map(([line]) => String(line));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(
+      /\.project_config\.toml: \[default_chat\] .* no effect: aproval_mode$/,
+    );
+    expect(lines[1]).toMatch(/\[command_policy\] .* no effect: enabeld, strictness$/);
+  });
+
   it("an unreadable `rules` alone leaves the switch off, as an absent one does", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);

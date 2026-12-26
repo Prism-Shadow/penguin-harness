@@ -40,6 +40,7 @@ import {
 } from "../src/tokens";
 import type { ThemeId, ThemePackManifest } from "../src/tokens";
 import {
+  SCOPED_ROOT,
   THEMES_DIR,
   accentProblems,
   analyzeFile,
@@ -59,6 +60,13 @@ import {
 } from "../src/testing";
 import type { SourceFile, ThemeFileAnalysis } from "../src/testing";
 import { REPO_ROOT, SRC_DIR, WEB_DIR } from "./helpers/paths";
+
+/**
+ * The design a stack's family belongs to, which is what a manifest names and a person reads:
+ * "MiSans Latin" is the files of MiSans again, declared for Latin alone, so that another Chinese
+ * face can stand behind it.
+ */
+const designFamily = (family: string) => (family === "MiSans Latin" ? "MiSans" : family);
 
 type ThemeState =
   | {
@@ -204,13 +212,27 @@ function manifestProblems(pack: ThemePackManifest): string[] {
     ["cjk", "--ui-font-cjk"],
     ["display", "--ui-font-display"],
   ] as const) {
-    const first = firstFamily(resolveThemeValue(token, "light", theme, base));
+    const first = designFamily(firstFamily(resolveThemeValue(token, "light", theme, base)));
     if (pack.fonts[role] !== first) {
       problems.push(`fonts.${role} is ${pack.fonts[role]}; ${token} names ${first} first`);
     }
   }
   return problems;
 }
+
+describe("a theme inside an element", () => {
+  // Settings draws a small picture of each theme in that theme's own values, on a page that wears
+  // another: a value rule on the page's root alone would leave the picture in the page's colours.
+  it.each(packFolders())("%s: every rule that sets tokens also holds in a scope", (id) => {
+    const onRootOnly = readPackSources(join(THEMES_DIR, id)).flatMap(({ file, css }) =>
+      parseCssRules(css)
+        .filter((rule) => rule.declarations.some(({ name }) => name.startsWith("--ui-")))
+        .filter((rule) => !rule.selector.startsWith(SCOPED_ROOT))
+        .map((rule) => `${file} line ${rule.line}: ${rule.selector}`),
+    );
+    expect(onRootOnly).toEqual([]);
+  });
+});
 
 describe("the contract itself", () => {
   it("lists each name once, every one a --ui-* custom property", () => {
@@ -477,7 +499,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     ]) {
       expect(TOKEN_NAMES).toContain(name);
     }
-    expect(TOKEN_GROUPS.find((group) => group.id === "shell")?.names.length).toBe(7);
+    expect(TOKEN_GROUPS.find((group) => group.id === "shell")?.names.length).toBe(9);
     // 215, plus the integration round's four (the emphasis ink and the switch's three), plus
     // the chart round's nine (two more series, the reference line, six geometry names), plus
     // the bar outline's three, plus the knob's hairline edge (2026-09-30), plus the update
@@ -491,8 +513,10 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     // inks of a mark on a light tile (2026-12-08), less the ink, the tiles and the inks again
     // when an app icon's colours became its own rather than the theme's (2026-12-09), plus the
     // plate a site's icon stands on in the browser's start page (2026-12-11), plus the Agent
-    // cursor's ink, edge and two shadows (2026-12-11).
-    expect(TOKEN_NAMES.length).toBe(261);
+    // cursor's ink, edge and two shadows (2026-12-11), plus the Fluent 2 shadow ramp's ambient
+    // and key colours (2026-12-15), plus the navigation column's fill over the desktop window's
+    // own material (2026-12-21), and the muted ink while that material is on (2026-12-22).
+    expect(TOKEN_NAMES.length).toBe(265);
   });
 
   it("adds the structure group behind the tree and field hooks (round 2)", () => {
@@ -530,7 +554,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     expect(sheet).toMatch(/\bbody\s*\{[^}]*font-family:\s*var\(--ui-font-ui\);/);
   });
 
-  it("keeps Primer at today's rendering: Tailwind's stock unit and rungs, one face, no field", () => {
+  it("keeps Primer at today's rendering: Tailwind's stock unit and rungs, one face, a flat field", () => {
     const primer = THEMES.find((theme) => theme.id === PRIMER);
     if (primer === undefined || primer.status !== "filled") throw new Error("Primer is filled");
     const light = primer.analysis.modes.light;
@@ -540,7 +564,11 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     expect(light.get("--ui-text-small-size")).toBe("0.75rem");
     expect(light.get("--ui-text-small-lh")).toBe("calc(1 / 0.75)");
     expect(light.get("--ui-font-ui")).toBe("var(--ui-font-sans)");
-    expect(light.get("--ui-shell-field")).toBe("var(--ui-canvas)");
+    // The field is the window chrome since the Fluent 2 elevation round (2026-12-15): one flat
+    // grey under the canvas, with the sidebar clear over it; darker since 2026-12-23, so that the
+    // sidebar's current row lights up on it.
+    expect(light.get("--ui-shell-field")).toBe("#dfe2e6");
+    expect(light.get("--ui-shell-nav-bg")).toBe("transparent");
     expect(light.get("--ui-shell-gap")).toBe("0px");
     expect(light.get("--ui-shell-radius")).toBe("0px");
     expect(light.get("--ui-enter-scale")).toBe("1");
@@ -557,7 +585,7 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     const layout = /\[data-layout-motion\]\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
     expect(layout).toMatch(/transition-duration:\s*var\(--ui-dur-layout\)/);
     expect(layout).toMatch(/transition-timing-function:\s*var\(--ui-ease-layout\)/);
-    const reveal = /\[data-reveal\]\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    const reveal = /^ *\[data-reveal\](?::not\([^{]*\))?\s*\{([^}]*)\}/m.exec(sheet)?.[1] ?? "";
     expect(reveal).toMatch(/var\(--ui-dur-reveal\)/);
     const animated = [
       "--ui-enter-shift",
@@ -603,11 +631,13 @@ describe("the integration revision of the contract (2026-09-29)", () => {
     const primer = THEMES.find((theme) => theme.id === PRIMER);
     if (primer === undefined || primer.status !== "filled") throw new Error("Primer is filled");
     const light = primer.analysis.modes.light;
-    // The rungs are the ones the app always drew, on Tailwind's stock gray bridge.
+    // The rungs are the ones the app always drew, on Tailwind's stock gray bridge, but for two that
+    // moved with the page, now a step under white (2026-12-23): the muted surface takes the next
+    // rung, to keep its step from the page, and the muted ink a trace less light, to read on it.
     const rungs: Readonly<Record<string, string>> = {
-      "--ui-surface-muted": "var(--color-gray-50)",
+      "--ui-surface-muted": "var(--color-gray-100)",
       "--ui-fg": "var(--color-gray-900)",
-      "--ui-fg-muted": "var(--color-gray-500)",
+      "--ui-fg-muted": "oklch(54% 0.027 264.364)",
       "--ui-fg-subtle": "var(--color-gray-400)",
       "--ui-line": "var(--color-gray-200)",
       "--ui-line-muted": "var(--color-gray-100)",
@@ -880,7 +910,7 @@ describe("the themes' own faces (round 6)", () => {
       if (theme.status !== "filled") continue;
       for (const [role, token] of Object.entries(STACKS)) {
         const name = THEME_FONTS[theme.id][role as keyof typeof STACKS];
-        const first = firstFamily(theme.values.modes.light.get(token));
+        const first = designFamily(firstFamily(theme.values.modes.light.get(token)));
         if (name === SYSTEM_FONT) {
           expect(bundled.has(first), `${theme.id} ${role}: ${first} is a bundled face`).toBe(false);
         } else {
@@ -888,6 +918,22 @@ describe("the themes' own faces (round 6)", () => {
         }
       }
     }
+  });
+
+  it("draws MiSans Latin from the files of MiSans, and from no others", () => {
+    const faces = [...read("fonts/misans/misans.css").matchAll(/@font-face\s*\{([^}]*)\}/g)].map(
+      ([, face]) => ({
+        family: /font-family:\s*"([^"]+)"/.exec(face!)?.[1],
+        weight: /font-weight:\s*(\d+)/.exec(face!)?.[1],
+        file: /url\(([^)]+)\)/.exec(face!)?.[1],
+      }),
+    );
+    const filesOf = (family: string) =>
+      new Set(faces.filter((f) => f.family === family).map((f) => `${f.weight} ${f.file}`));
+    const whole = filesOf("MiSans");
+    const latin = [...filesOf("MiSans Latin")];
+    expect(latin.length).toBeGreaterThan(0);
+    expect(latin.filter((file) => !whole.has(file))).toEqual([]);
   });
 
   it("sets Console in Plex Sans, and the mono face only on code and technical marks", () => {
@@ -925,6 +971,7 @@ describe("theme import order", () => {
   // Every entry stylesheet compiles every built-in pack into its one sheet: a pack left out is a
   // theme the picker offers and nothing paints. The cascade layers, not the import order, decide
   // which pack's rules win. Nothing is fetched at run time for a built-in.
+  // The app takes them from the kit's folder, the old side from its own.
   const GALLERY = join(REPO_ROOT, "packages", "ui-gallery");
   const entries: Record<string, string> = {
     web: join(WEB_DIR, "src", "styles.css"),
@@ -932,7 +979,7 @@ describe("theme import order", () => {
     ...(existsSync(GALLERY) ? { gallery: join(GALLERY, "src", "styles.css") } : {}),
   };
   const IMPORT =
-    /@import\s+["'](?:@prismshadow\/penguin-ui|\.\.\/src)\/themes\/([\w-]+)\/index\.css["']/g;
+    /@import\s+["'](?:@prismshadow\/penguin-ui|\.\.\/src|\.\.\/\.\.\/kit\/src)\/themes\/([\w-]+)\/index\.css["']/g;
 
   for (const [name, file] of Object.entries(entries)) {
     it(`${name}: imports every built-in pack once`, () => {
@@ -989,8 +1036,16 @@ describe("token reads", () => {
     expect(unscannedRoots(scan)).toEqual([]);
     // A name pattern or a chunk reader that stopped matching would pass the check below over nothing.
     for (const root of Object.keys(roots)) {
-      const reads = scan.files.filter((file) => file.root === root).flatMap(spelled);
-      expect(reads.length, `${root} spells no --ui-* name`).toBeGreaterThan(0);
+      const files = scan.files.filter((file) => file.root === root);
+      const reads = files.flatMap(spelled);
+      if (root === "sessionWeb") {
+        expect(files.length, `${root} scanned no files`).toBeGreaterThan(0);
+        // How the theme reveals a reply that is being written is all it asks a theme by name.
+        const others = reads.filter((read) => !/^--ui-(?:stream-|dur-reveal$)/.test(read.name));
+        expect(others, `${root} has migrated off --ui-* tokens`).toEqual([]);
+      } else {
+        expect(reads.length, `${root} spells no --ui-* name`).toBeGreaterThan(0);
+      }
     }
   });
 

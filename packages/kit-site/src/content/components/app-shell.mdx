@@ -1,0 +1,179 @@
+---
+title: App Shell
+description: The window layout for a desktop app.
+descriptionZh: "桌面应用的窗口布局。"
+base: base
+component: true
+---
+
+<ComponentPreview name="app-shell-demo" type="block" />
+
+`AppShell` lays out a desktop app window around a [Sidebar](/docs/components/sidebar). It adds an optional [TitleBar](/docs/components/title-bar), a main column that scrolls on its own, and room for a [Dock](/docs/components/dock).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  AppShellSkipLink,
+  Sidebar,
+  SidebarContent,
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+  TitleBar,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppShell>
+        <AppShellSkipLink target="main" />
+        <TitleBar platform="mac">
+          <SidebarTrigger />
+          <TitleBarTitle>PenguinHarness</TitleBarTitle>
+        </TitleBar>
+        <AppShellBody>
+          <Sidebar collapsible="icon">
+            <SidebarContent />
+          </Sidebar>
+          <SidebarInset id="main" tabIndex={-1}>
+            <AppShellHeader>Sessions</AppShellHeader>
+            {children}
+          </SidebarInset>
+        </AppShellBody>
+      </AppShell>
+    </SidebarProvider>
+  )
+}
+```
+
+## Composition
+
+`SidebarProvider` goes outside the shell, so a `SidebarTrigger` on the title bar reaches the sidebar.
+
+```text
+SidebarProvider
+└── AppShell
+    ├── AppShellSkipLink
+    ├── TitleBar
+    └── AppShellBody
+        ├── Sidebar
+        │   └── SidebarResizeHandle
+        ├── SidebarInset (its main column: id, tabIndex={-1})
+        │   ├── AppShellHeader
+        │   └── page
+        └── Dock
+```
+
+## Examples
+
+### Resizable Sidebar
+
+Add a [SidebarResizeHandle](/docs/components/sidebar#sidebarresizehandle) inside `Sidebar` to let people resize it. In a window narrower than 768px, as in the demo at the top, the sidebar opens as a sheet from the trigger in `AppShellHeader`.
+
+### Dock
+
+Put a [Dock](/docs/components/dock) last in `AppShellBody` to add a column beside the main one. In a window narrower than 38rem it lies over the main column instead.
+
+<ComponentPreview name="app-shell-dock" type="block" />
+
+### Sheet
+
+With `variant="sheet"` the title bar and the sidebar share one grey, with no rule between them. From 768px up, the main column is a sheet laid on that grey, with `shadow-sheet` and a soft edge.
+
+On a narrower window the column fills the screen. A dock sits inside the sheet.
+
+<ComponentPreview name="app-shell-sheet" type="block" />
+
+The main column paints over the sidebar beside it, so a sheet's shadow falls on the sidebar along its start edge as it does on the chrome around its other three.
+
+### Panes
+
+With `variant="panes"` the sidebar and the page are two surfaces side by side, from the top of the window to its bottom. One line stands between them, and one runs under the page's top row. Collapse the sidebar and the page's surface takes the whole window, icons included.
+
+<ComponentPreview name="app-shell-panes" type="block" />
+
+Put an `AppShellSurface` first in `AppShellBody`, and one with `whole` after the `Sidebar`. Name the height of the top row in `--shell-row` on the shell: the sidebar starts under it. `--shell-line` is the color of the lines, a dock's included.
+
+Give a right [Dock](/docs/components/dock) `topRow` when its header is the end of that row. Name what the window has there, such as its own buttons, in `--dock-end`, and the header ends before it.
+
+Over a person's own picture, mark the shell `data-wallpaper`: the page is then clear, and the picture is its surface.
+
+### Without a title bar
+
+A desktop window can leave out the `TitleBar` and put the page's own bar there instead: one thin row over the whole window with the window's controls, the sidebar button and the page's title and actions, which also drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
+
+Keep that row where it is when the sidebar is hidden: only the main column's start edge moves. Wrap each page in [PageBar](/docs/components/page-header#in-a-top-bar) to put its `PageHeader` on that row.
+
+A row lower than the controls' own sizes names theirs, and every button, field and tab in it follows. `--bar-control` is the size of an icon button, and `--bar-field` the height of anything with a fill or an edge. Add `--bar-inset: 0px` so they give up their padding and least height.
+
+```css
+.window-row {
+  --bar-control: calc(var(--spacing) * 5.75);
+  --bar-field: calc(var(--spacing) * 5.375);
+  --bar-inset: 0px;
+}
+```
+
+### Window material
+
+On a desktop window with a material of its own behind it, such as macOS vibrancy, set `data-vibrancy` on the root once the window reports that the material is there. The page then clears down to the shell, which lays `--sidebar-vibrant` over the material, and the sidebar paints nothing of its own.
+
+The main column, the dock and every overlay keep their opaque fills. Set it only while the theme gives `--sidebar-vibrant` a colour. The rules do not apply under "Reduce transparency" (`prefers-reduced-transparency`).
+
+Under a theme pack, a person can set how much shows through: `--sidebar-clarity` on the root goes from -1, the opaque sidebar, over 0, the pack's own tint and the default, to 1. To change it while the page is up, set `--sidebar-held` on the shell and `--sidebar-clarity` on the sidebar instead: a new value on the root restyles the whole page. The quiet text moves toward the main text's color on the way to 1, so it stays readable over any desktop.
+
+## API Reference
+
+### AppShell
+
+The window, as tall as the viewport. It never scrolls. Takes the props of a `div`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `variant` | `"flat" \| "sheet" \| "panes"` | `"flat"` | `flat` rules the main column off from the sidebar and the title bar. `sheet` lays it on the chrome as a lifted sheet. `panes` stands it beside the sidebar as a surface of its own, up to the window's top. |
+
+With `panes` the shell carries the sidebar's state as `data-sidebar`. Set it to `none` yourself while a page stands alone, without a sidebar or a top row.
+
+### AppShellSurface
+
+The surfaces of a `panes` shell, drawn under its columns. They hold nothing and show from 768px up. Takes the props of a `div`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `whole` | `boolean` | `false` | The surface the whole window has once the sidebar is collapsed. |
+
+### AppShellBody
+
+The row of columns under the title bar. Takes the props of a `div`.
+
+### AppShellHeader
+
+A sticky bar at the top of the main column for a `SidebarTrigger`, a [Breadcrumb](/docs/components/breadcrumb) and the page's tools. Add `md:hidden` to show it on phones only. Takes the props of a `header`.
+
+### AppShellSkipLink
+
+Place the skip link first inside `AppShell`. It stays hidden until keyboard focus reveals it at the top-start corner, and activating it skips past the title bar and sidebar to the main content.
+
+Give the main column an `id` matching `target` and set `tabIndex={-1}` so it can receive focus. The link accepts standard `<a>` props, and `children` replaces the default “Skip to content” text.
+
+| Prop     | Type        | Default             |
+| -------- | ----------- | ------------------- |
+| `target` | `string`    | -                   |
+| `children` | `ReactNode` | “Skip to content” |
+
+```tsx
+<AppShell>
+  <AppShellSkipLink target="main" />
+  …
+  <SidebarInset id="main" tabIndex={-1}>…</SidebarInset>
+</AppShell>
+```

@@ -18,6 +18,7 @@ import {
   toastInfo,
   toastStore,
   toastSuccess,
+  withdrawToast,
 } from "../src/components/overlays/toaster/toaster";
 import type { ToastItem } from "../src/components/overlays/toaster/toaster";
 import type { ErrorReport } from "../src/components/report/error-report";
@@ -70,6 +71,16 @@ describe("the toast store", () => {
     vi.advanceTimersByTime(2000);
     expect(items().map((t) => t.kind)).toEqual(["attention", "error"]);
     expect(items().every((t) => t.leaving)).toBe(true);
+  });
+
+  it("takes a toast back by its words before its time, and leaves the others", () => {
+    toastError("The message was not sent");
+    toastError("Connection failed");
+    withdrawToast("The message was not sent");
+    expect(items().map((t) => [t.text, t.leaving === true])).toEqual([
+      ["The message was not sent", true],
+      ["Connection failed", false],
+    ]);
   });
 
   it("keeps an error toast that offers a report for 10 s, so its Report can be reached", () => {

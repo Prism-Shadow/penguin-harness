@@ -19,13 +19,16 @@
  *   sweep by a machine's prefix leaves a machine whose id merely starts the same.
  * - Given a reader (`useRead`): it reads on mount, not again on a remount within `minAgeMs`, and
  *   again once the answer is older; never while `enabled` is false, and once it turns true; again
- *   when the key is invalidated, the value standing meanwhile.
+ *   when the key is invalidated, the value standing meanwhile — and once more when it is
+ *   invalidated again before that read answered.
+ * - Given a reader on a page kept hidden (`<Activity>`), showing the page again reads as a mount
+ *   does: once its answer is older than `minAgeMs`, or was invalidated meanwhile.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createElement as h } from "react";
+import { Activity, createElement as h } from "react";
 import { ApiError } from "../src/api/client";
 import { createReadStore, readKey, useRead } from "../src/lib/read-store";
-import type { ReadStorage, ReadStore } from "../src/lib/read-store";
+import type { ReadState, ReadStorage, ReadStore } from "../src/lib/read-store";
 import { mount, run, settle, unmountAll } from "./helpers/dom";
 import { blockedStorage, memoryStorage } from "./helpers/storage";
 
@@ -256,5 +259,84 @@ describe("a reader of the store", () => {
     expect(mounted.container.textContent).toBe("helper");
     await far.answer(["helper", "trainer"]);
     expect(mounted.container.textContent).toBe("helper,trainer");
+  });
+
+  it("draws nothing, quiet, when an answer that stands is asked for again and stays the same", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const store = createReadStore<Rows>();
+    const far = farEnd();
+    const drawn = vi.fn((state: ReadState<Rows>) => state.value?.join(",") ?? "—");
+    const Quiet = () => h("p", null, drawn(useRead(store, KEY, far.run, { quiet: true })));
+    const mounted = await mount(h(Quiet));
+    await far.answer(["helper"]);
+
+    drawn.mockClear();
+    await run(() => void store.read(KEY, far.run));
+    await far.answer(["helper"]);
+    expect(far.count).toBe(2);
+    expect(drawn).not.toHaveBeenCalled();
+
+    await run(() => void store.read(KEY, far.run));
+    await far.answer(["helper", "trainer"]);
+    expect(mounted.container.textContent).toBe("helper,trainer");
+
+    // A change made elsewhere, and one more before its answer is there: each is asked for.
+    await run(() => store.invalidate(KEY));
+    await run(() => store.invalidate(KEY));
+    await far.answer(["helper", "trainer"]);
+    expect(far.count).toBe(5);
+    await far.fail(new Error("gone"));
+    expect(drawn.mock.lastCall![0].error).not.toBeNull();
+    await run(() => void store.read(KEY, far.run));
+    expect(drawn.mock.lastCall![0].reading).toBe(true);
+  });
+
+  it("reads once more when the key is invalidated again before the read it caused answered", async () => {
+    const store = createReadStore<Rows>();
+    const far = farEnd();
+    const mounted = await mount(reader(store, far.run));
+    await far.answer(["none"]);
+
+    await run(() => store.invalidate(KEY));
+    await run(() => store.invalidate(KEY));
+    // The first change's answer: the second change is not in it.
+    await far.answer(["first"]);
+    expect(far.count).toBe(3);
+    await far.answer(["first", "second"]);
+    expect(mounted.container.textContent).toBe("first,second");
+    expect(store.get(KEY).stale).toBe(false);
+    expect(far.count).toBe(3);
+  });
+
+  it("reads again when a page kept hidden is shown again, its answer old or outdated by then", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const store = createReadStore<Rows>();
+    const far = farEnd();
+    const page = (mode: "visible" | "hidden") =>
+      h(Activity, { mode, children: reader(store, far.run) });
+    const mounted = await mount(page("visible"));
+    await far.answer(["helper"]);
+
+    await mounted.rerender(page("hidden"));
+    vi.setSystemTime(Date.now() + 1000);
+    await mounted.rerender(page("visible"));
+    await settle();
+    expect(far.count).toBe(1);
+
+    await mounted.rerender(page("hidden"));
+    vi.setSystemTime(Date.now() + 5000);
+    await mounted.rerender(page("visible"));
+    await settle();
+    expect(far.count).toBe(2);
+    await far.answer(["helper", "trainer"]);
+
+    await mounted.rerender(page("hidden"));
+    await run(() => store.invalidate(KEY));
+    expect(far.count).toBe(2);
+    await mounted.rerender(page("visible"));
+    await settle();
+    expect(far.count).toBe(3);
+    await far.answer(["trainer"]);
+    expect(mounted.container.textContent).toBe("trainer");
   });
 });

@@ -1,0 +1,128 @@
+/*
+ * The kit's sheet in a Workbench page (scripts/build-workbench.mjs): the kit as the app has it, the
+ * theme pack's mapping included, since the app's frame stamps `data-theme` and the pack's `--ui-*`
+ * values on the page's root. Opened outside the app a page keeps the kit's own colours.
+ */
+@import "tailwindcss" source(none);
+@import "../styles/index.css";
+@import "../styles/theme-pack.css" layer(components);
+
+@layer base {
+  /* The unit of every size, from the app's theme: with the kit's own a page came out a tenth
+     smaller than the app around it. */
+  :root {
+    --spacing: var(--ui-space-unit, 0.25rem);
+  }
+  html,
+  body {
+    min-height: 100%;
+  }
+  body {
+    margin: 0;
+  }
+  /* Scroll bars as the app has them. Outside the app the values are missing: the browser's own. */
+  * {
+    scrollbar-width: var(--ui-scrollbar-w);
+    scrollbar-color: var(--ui-scrollbar-thumb) var(--ui-scrollbar-track);
+  }
+  /* In the app's frame what lies under the page shows through it, as under the chat. */
+  :where(:root[data-workbench-frame]) body {
+    background-color: transparent;
+  }
+}
+
+/*
+ * A veil covers the whole page, the room of its scroll bar included (page-bar.ts). The page keeps its
+ * width, and the kit's own parts that are fixed to the window keep their place, also as the bar comes
+ * back while they go.
+ */
+@media screen {
+  :root[data-bar-room-kept]:has(:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"], [data-slot="drawer-overlay"], [data-slot="image-lightbox-overlay"])) {
+    scrollbar-gutter: auto !important;
+    padding-right: var(--page-bar);
+
+    /* ui-allow has-around: asked only while a dialog or a menu covers the page and holds its room */
+    & :is([data-slot="toast-viewport"], [data-slot="floating-panel-content"][data-placement$="right"]) {
+      margin-right: var(--page-bar);
+    }
+    /* ui-allow has-around: asked only while a dialog or a menu covers the page and holds its room */
+    & :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+      margin-left: calc(var(--page-bar) / -2);
+    }
+    /* ui-allow has-around: asked only while a dialog or a menu covers the page and holds its room */
+    & [data-slot="image-lightbox-content"] {
+      right: var(--page-bar);
+    }
+  }
+  :root:not([data-bar-room-kept]) [data-slot="sheet-content"][data-side="right"][data-closed] {
+    margin-right: calc(var(--page-bar, 0px) * -1);
+  }
+}
+
+/*
+ * A page on paper. What floats over a page is fixed to the window, and print repeats what is fixed on
+ * every sheet, over the text. So toasts, hints and menus stay off paper, and an open dialog is
+ * printed alone: whoever prints then means what is in front, a receipt or a preview.
+ */
+@media print {
+  :is(
+    [data-slot="toast-viewport"],
+    [data-slot="tooltip-content"],
+    [data-slot="popover-content"],
+    [data-slot="info-popover-content"],
+    [data-slot="hover-card-content"],
+    [data-slot="select-content"],
+    [data-slot="combobox-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"],
+    [data-slot="context-menu-sub-content"],
+    [data-slot="menubar-content"],
+    [data-slot="menubar-sub-content"],
+    .pk-navigation-menu-popup,
+    [data-slot="floating-panel-content"],
+    [data-slot="scroll-area-scrollbar"],
+    [data-slot="dialog-overlay"],
+    [data-slot="alert-dialog-overlay"],
+    [data-slot="sheet-overlay"],
+    [data-slot="drawer-overlay"],
+    [data-slot="image-lightbox-overlay"],
+    [data-slot="image-lightbox-close"],
+    .pk-command-dialog
+  ) {
+    display: none;
+  }
+  /* ui-allow has-around: asked only on paper, where nothing arrives any more */
+  body:has(> * [data-open]:is([data-slot="dialog-content"]:not(.pk-command-dialog), [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"], [data-slot="image-lightbox-content"]))
+    > :not(:has([data-open]:is([data-slot="dialog-content"]:not(.pk-command-dialog), [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"], [data-slot="image-lightbox-content"]))) {
+    display: none;
+  }
+  :is([data-slot="dialog-content"]:not(.pk-command-dialog), [data-slot="alert-dialog-content"], [data-slot="sheet-content"], [data-slot="drawer-popup"], [data-slot="image-lightbox-content"], [data-slot="drawer-viewport"]) {
+    position: static;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    /* Not beside `transform: none`: the minifier folds the two into one `transform`. */
+    translate: none;
+    animation: none;
+    border: 0;
+    box-shadow: none;
+  }
+  [data-slot="drawer-popup"] {
+    transform: none;
+  }
+  /* Its ink is for the dark ground, which stays off paper. */
+  [data-slot="image-lightbox-caption"] {
+    color: inherit;
+  }
+  /* The fade that says "there is more below": on paper nothing is below. */
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot="sheet-content"])::after {
+    display: none;
+  }
+  /* Cut in two at the edge of a sheet, a picture says nothing; a chart keeps its title. */
+  :is([data-slot="chart"], [data-slot="card"]:has([data-slot="chart"]), figure, img, svg, tr) {
+    break-inside: avoid;
+  }
+}

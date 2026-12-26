@@ -230,6 +230,29 @@ describe("resumeTrace", () => {
     expect(textsOf(result.renderMessages)).toEqual(["A", "half"]);
   });
 
+  it("names every recorded call, the uncommitted ones and a closed context's included", () => {
+    // A provider without ids gives each call the function's name: a call that never got into the
+    // history must keep its id all the same.
+    const open = [
+      meta(),
+      userText("run it"),
+      requestBegin(),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "exec_command" }),
+    ];
+    const replayed = resumeTrace(open);
+    expect(replayed.history).toEqual([]);
+    expect(replayed.toolCallIds).toEqual(["exec_command"]);
+
+    const closed = resumeTrace([
+      ...open,
+      requestEnd("completed"),
+      compactionBegin({ reason: "manual", mode: "discard", context: 10, turns: 1 }),
+      compactionEnd({ reason: "manual", mode: "discard", status: "completed" }),
+    ]);
+    expect(closed.contextClosed).toBe(true);
+    expect(closed.toolCallIds).toEqual(["exec_command"]);
+  });
+
   it("backfills placeholder outputs for committed tool_calls with no paired output", () => {
     const result = resumeTrace([
       meta(),

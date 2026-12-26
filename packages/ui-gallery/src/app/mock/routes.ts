@@ -11,6 +11,8 @@
  *
  * Grouped as endpoints.ts groups them, in its order.
  */
+// A theme link bypasses the fetch shim. Serve the same CSS through both paths.
+import THEME_PACK_CSS from "../../../public/api/themes/paper/files/index.css?raw";
 import type {
   AdminUserCreateResponse,
   AdminUsersResponse,
@@ -64,6 +66,7 @@ import type {
   ModelVisionDetectResponse,
   PluginConfigResponse,
   PrefsResponse,
+  UserFontsResponse,
   BackgroundImagePutResponse,
   BackgroundImageResponse,
   DraftsResponse,
@@ -73,6 +76,7 @@ import type {
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
+  SentMessageResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -83,6 +87,7 @@ import type {
   SessionInfo,
   SessionProcessesResponse,
   SessionResponse,
+  SessionsArchiveCount,
   SessionsArchiveResponse,
   SessionsBatchResponse,
   SessionsResponse,
@@ -95,6 +100,7 @@ import type {
   UpdateCheckResponse,
   UpdateJobStatus,
   UpdateProfileResponse,
+  UsageErrorItem,
   UsageErrorsClearResponse,
   UsageErrorsPage,
   UsageGranularity,
@@ -135,7 +141,22 @@ import type {
   MessagingBindingsResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
+  OrganizationDetail,
   OrganizationsResponse,
+  OrgCalendarResponse,
+  OrgChannelDetail,
+  OrgChannelMessage,
+  OrgChannelMessagesResponse,
+  OrgChannelsResponse,
+  OrgChartResponse,
+  OrgDeskResponse,
+  OrgFinanceResponse,
+  OrgHandbookFileResponse,
+  OrgHandbookFilesResponse,
+  OrgHandbookResponse,
+  OrgSessionsResponse,
+  OrgTicketDetail,
+  OrgTicketsResponse,
   SemanticIdSuggestResponse,
 } from "@prismshadow/penguin-library-organization/types";
 import type {
@@ -177,18 +198,33 @@ import { taskRunState } from "@prismshadow/amsp/records";
 import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-catalog.js";
 import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
 import { declaredServerModules } from "../../../../web/src/lib/module-gate";
+// The server's own round label (pure: it reads the marker spellings from amsp).
+import { distinctPromptLabels } from "../../../../../library/trace/src/trace-prompt-label";
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
 import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
-import { amspTryStream, dayKey, effectiveOf } from "./fixtures";
+import {
+  amspTryStream,
+  dayKey,
+  effectiveOf,
+  type UsageDay,
+  type UsageErrorFixture,
+} from "./fixtures";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
 import type { ApprovalsResponse } from "../../../../amsp/src/types";
-import type { UsageDay } from "./fixtures";
 import { IDS } from "./ids";
 import { landInstall } from "./install-stream";
 import { empty, fail, json, raw, Router } from "./router";
 import type { RequestContext } from "./router";
 import type { DemoStore } from "./store";
+import {
+  channelDetail,
+  channelMessages,
+  DEMO_ORG,
+  ticketBoard,
+  ticketDetail,
+  type DemoCompany,
+} from "./company-demo";
 import { registerDemoTerminals } from "./terminal";
 import { workbenchVersions } from "./workbench-revisions";
 import {
@@ -196,6 +232,7 @@ import {
   forgetStorageSession,
   refreshStorage,
   runCleanup,
+  storageFreeable,
   storageSessions,
   storageUsage,
 } from "./storage-demo";
@@ -212,6 +249,7 @@ import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./b
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "@penguinharness/storage/types";
@@ -246,6 +284,21 @@ function costOf(day: Pick<UsageDay, "cacheRead" | "cacheWrite" | "output" | "pro
     (day.cacheRead * rate.cacheRead + day.cacheWrite * rate.cacheWrite + day.output * rate.output) /
     1_000_000
   );
+}
+
+/**
+ * The usage of a conversation that is not among the thirty days: the requests of its own records,
+ * as a server has it. Without it the header's cost is only the page's own estimate, which is there
+ * or not by whether a frame is drawn before the page hears that the conversation is idle.
+ */
+function requestsOf(store: DemoStore, sessionId: string) {
+  const provider = store.session(sessionId)?.provider ?? "";
+  return (store.transcript(sessionId)?.history ?? []).flatMap((record) => {
+    const payload = payloadOf(record);
+    if (payload?.type !== "token_usage") return [];
+    const { cache_read: cacheRead, cache_write: cacheWrite, output } = payload.request;
+    return [{ provider, cacheRead, cacheWrite, output, requests: 1 }];
+  });
 }
 
 export const router = new Router();
@@ -304,7 +357,12 @@ router
   .get("/api/me/drafts", (): DraftsResponse => ({ drafts: {} }))
   .patch("/api/me/drafts", () => empty())
   .get("/api/me/background-image", (): BackgroundImageResponse => ({ image: null, imageId: null }))
-  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }));
+  .put("/api/me/background-image", (): BackgroundImagePutResponse => ({ imageId: null }))
+  // Nor does it hold fonts. A font could not be shown without its file, so adding one is refused.
+  .get("/api/me/fonts", (): UserFontsResponse => ({ fonts: [] }))
+  .post("/api/me/fonts", () => readOnly("add a font"))
+  .get("/api/me/fonts/:id", () => notFound("Font"))
+  .delete("/api/me/fonts/:id", () => empty());
 
 // ---------------------------------------------------------------------------------------------
 // Admin
@@ -515,17 +573,31 @@ function refreshEffective(store: DemoStore): void {
 
 /**
  * The model tools, as the Web App reads them: the platform's tool-model bindings and the
- * multimodal tools plugin's routes. The gallery's server loads no plugin, so no binding is
- * declared — the settings page lists image understanding alone and the chat shows no voice
- * controls — and binding a model, running a tool or reading a reply aloud is refused. Transcript
- * editing's settings are kept in the store, as the plugin keeps them per Project.
+ * multimodal tools plugin's routes. Of its bindings only image generation is declared, for Image
+ * Studio's example, so the chat shows no voice controls; binding a model, running a tool or
+ * reading a reply aloud is refused. Transcript editing's settings are kept in the store, as the
+ * plugin keeps them per Project.
  */
 router
-  .get("/api/projects/:projectId/models/tool-bindings", (): ToolBindingsResponse => ({
-    bindings: [],
-  }))
+  .get("/api/projects/:projectId/models/tool-bindings", ({ store }): ToolBindingsResponse => {
+    const candidates = store.f.models.models
+      .filter((m) => m.provider === "openai" && m.modelId === "gpt-image-2.5-flare")
+      .map(({ provider, modelId }) => ({ provider, modelId }));
+    return {
+      bindings: [
+        {
+          key: "t2i",
+          title: { en: "Image generation", zh: "图像生成" },
+          package: "@penguinharness/multimodal-tools",
+          ...(candidates[0] && { model: candidates[0] }),
+          candidates,
+        },
+      ],
+    };
+  })
   .patch("/api/projects/:projectId/models/tool-bindings", ({ body }) => {
     const { key } = record(body) as Partial<ToolBindingUpdate>;
+    if (key === "t2i") return readOnly("choose the model of a tool");
     return fail(
       404,
       "unknown_binding",
@@ -1266,17 +1338,17 @@ function listPage(store: DemoStore, agentId: string, ask: ListAsk): SessionsResp
     response.workspaceCounts = Object.fromEntries(
       Object.entries(byWorkspace).map(([path, list]) => [path, countsOf(list)]),
     );
-    // The newest CREATION per path, whatever order the page is in: over every row (the
-    // Workspace picker's "recently used"), and over the active ones (the sidebar's order).
-    const newest = (list: readonly SessionInfo[]) =>
-      list.reduce((latest, row) => (row.createdAt > latest ? row.createdAt : latest), "");
+    // Per path, whatever order the page is in: the newest creation over every row (the Workspace
+    // picker's "recently used"), and the last activity of the active ones (the sidebar's order).
+    const newest = (list: readonly SessionInfo[], stamp: "createdAt" | "lastActiveAt") =>
+      list.reduce((latest, row) => (row[stamp] > latest ? row[stamp] : latest), "");
     response.workspaceLatest = Object.fromEntries(
-      Object.entries(byWorkspace).map(([path, list]) => [path, newest(list)]),
+      Object.entries(byWorkspace).map(([path, list]) => [path, newest(list, "createdAt")]),
     );
     response.workspaceLatestActive = Object.fromEntries(
       Object.entries(byWorkspace).flatMap(([path, list]) => {
         const active = list.filter((row) => categoryOf(row) === "active");
-        return active.length > 0 ? [[path, newest(active)] as const] : [];
+        return active.length > 0 ? [[path, newest(active, "lastActiveAt")] as const] : [];
       }),
     );
   }
@@ -1336,6 +1408,23 @@ router
     return { results };
   })
   // The sidebar's "delete workspace": every active, own row of one Workspace group is archived.
+  .get("/api/projects/:projectId/sessions/archive", ({ store, query }): SessionsArchiveCount => {
+    const group = query.get("workspaceGroup") ?? "";
+    const rows = store.f.sessions.filter(
+      (row) =>
+        categoryOf(row) === "active" &&
+        !isOrgRow(row) &&
+        (group === "temp" ? isTemp(row.workspace) : row.workspace === group),
+    );
+    const waiting = rows.filter((row) => row.pendingApprovalCount > 0);
+    const running = rows.filter((row) => row.status !== "idle" && !waiting.includes(row));
+    return {
+      count: rows.length,
+      running: running.length,
+      waiting: waiting.length,
+      asOf: new Date().toISOString(),
+    };
+  })
   .post("/api/projects/:projectId/sessions/archive", ({ store, body }): SessionsArchiveResponse => {
     const group = record(body).workspaceGroup;
     if (typeof group !== "string" || group.trim() === "") {
@@ -1538,6 +1627,7 @@ router
 router
   .get("/api/me/storage", ({ store }): StorageUsage => storageUsage(store))
   .post("/api/me/storage/refresh", ({ store }): StorageUsage => refreshStorage(store))
+  .get("/api/me/storage/freeable", ({ store }): StorageFreeable => storageFreeable(store))
   .get("/api/me/storage/cleanup", ({ store, query }): StorageCleanupReview => {
     const days = Number(query.get("olderThanDays") ?? 7);
     return cleanupReview(store, Number.isInteger(days) && days >= 1 && days <= 3650 ? days : 7);
@@ -1659,6 +1749,11 @@ router
           }
         : {}),
     };
+  })
+  // The demo answers every message at once, so none is ever asked after: it has kept no keys.
+  .get("/api/sessions/:sessionId/sent/:messageKey", ({ store, params }): SentMessageResponse => {
+    if (!store.session(params.sessionId!)) notFound("Session");
+    return { keptMs: 0 };
   })
   .post("/api/sessions/:sessionId/tasks", ({ store, params, body }): unknown => {
     const sessionId = params.sessionId!;
@@ -1804,9 +1899,17 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
+  // Each message to the demo is answered at once, so nobody has to ask what became of one.
+  .get("/api/sessions/:sessionId/sent/:messageKey", () => ({ keptMs: 0 }))
+  // No demo run hands a message back, so there is none to read.
+  .get("/api/sessions/:sessionId/steer/:steerId", () =>
+    fail(409, "not_pending", "This message is no longer waiting for the composer."),
+  )
   .delete("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "Already delivered."),
   )
+  // Every answer of the demo arrives, so no message is ever asked after.
+  .get("/api/sessions/:sessionId/sent/:messageKey", () => ({ keptMs: 0 }))
   .delete("/api/sessions/:sessionId/follow-ups/:followUpId", () =>
     fail(409, "follow_up_started", "Already started."),
   )
@@ -1838,20 +1941,6 @@ router
 // ---------------------------------------------------------------------------------------------
 
 /** What the server derives from a Trace file, derived here from the transcript the same way. */
-/**
- * A round's navigator label, as the server derives it: the first non-empty line of the text that
- * started it, whitespace collapsed, at most 120 characters (the demo's prompts carry no markers).
- */
-function promptLabel(text: string): string | undefined {
-  const line = text
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l !== "");
-  return line === undefined
-    ? undefined
-    : Array.from(line.replace(/\s+/g, " ")).slice(0, 120).join("");
-}
-
 function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
   const ms = (m: AmspRecord) => Date.parse(m.timestamp);
   const requests: TraceAnalysisResponse["requests"] = [];
@@ -1865,6 +1954,8 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
   let previous: AmspRecord | null = null;
   /** A `task_begin` waiting for the turn its input opens: it heads that turn's rows. */
   let heldTaskBegin: number | null = null;
+  /** Each round's starting user text, labelled once all are known (distinctPromptLabels). */
+  const promptTexts: string[] = [];
   const calls = new Map<string, { index: number; span: (typeof toolSpans)[number] }>();
   history.forEach((message, i) => {
     const p = payloadOf(message);
@@ -1886,7 +1977,10 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
     }
     if (p.type === "text" && p.role === "user") {
       taskIndex += 1;
-      const prompt = promptLabel(p.text);
+      // A round's navigator label comes from this text, as the server derives it (marker blocks,
+      // attachment lines and a subagent prompt's caller line skipped, inline Markdown read as
+      // text, equal labels told apart), once every round's text is in.
+      promptTexts.push(p.text);
       tasks.push({
         taskIndex,
         messageFrom: heldTaskBegin ?? i,
@@ -1896,7 +1990,6 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
         tokens: { cacheRead: 0, cacheWrite: 0, output: 0 },
         llmMs: 0,
         toolMs: 0,
-        ...(prompt !== undefined ? { prompt } : {}),
       });
       heldTaskBegin = null;
     }
@@ -1980,6 +2073,9 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
       }
     }
     previous = message;
+  });
+  distinctPromptLabels(promptTexts).forEach((label, i) => {
+    if (label !== null) tasks[i]!.prompt = label;
   });
   const elapsedMs = tasks.reduce(
     (sum, t) => sum + (t.startTs ? Math.max(0, Date.parse(t.endTs) - Date.parse(t.startTs)) : 0),
@@ -2092,6 +2188,32 @@ function filterUsage(store: DemoStore, query: URLSearchParams, withModel: boolea
   );
 }
 
+/**
+ * The error rows a usage read covers, as the server's error filter picks them: the date range
+ * (and a trailing window's instants) and the Agent, never the model (an HTTP or process error
+ * has no model). An Agent filter leaves out the unattributed rows.
+ */
+function filterUsageErrors(store: DemoStore, query: URLSearchParams): UsageErrorFixture[] {
+  const from = query.get("from");
+  const to = query.get("to");
+  const fromTs = query.get("fromTs");
+  const toTs = query.get("toTs");
+  const agentId = query.get("agentId");
+  return store.f.usageErrors.filter((e) => {
+    const date = dayKey(Date.parse(e.ts));
+    return (
+      (!from || date >= from) &&
+      (!to || date <= to) &&
+      (!fromTs || e.ts >= fromTs) &&
+      (!toTs || e.ts <= toTs) &&
+      (!agentId || e.agentId === agentId)
+    );
+  });
+}
+
+/** An error fixture as the wire carries it: the mock-only attribution stays behind. */
+const errorItem = ({ agentId: _agentId, ...item }: UsageErrorFixture): UsageErrorItem => item;
+
 /** A day's Tokens as the Token figures count them: a tool request's are not (see UsageDay.purpose). */
 const chatTokens = (d: UsageDay): number =>
   d.purpose === undefined ? d.cacheRead + d.cacheWrite + d.output : 0;
@@ -2126,6 +2248,36 @@ function toolRows(days: UsageDay[]): UsageResponse["tools"] {
   return [...rows.values()].sort((a, b) => (b.cost ?? 0) - (a.cost ?? 0));
 }
 
+/** A query with its date range taken out: the summary's today / last-7-days cards pick their own dates. */
+function withoutRange(query: URLSearchParams): URLSearchParams {
+  const next = new URLSearchParams(query);
+  for (const key of ["from", "to", "fromTs", "toTs"]) next.delete(key);
+  return next;
+}
+
+/** Descending by total requests (the server's per-entity series order). */
+const byRequests = (a: { requests: number[] }, b: { requests: number[] }) =>
+  b.requests.reduce((s, n) => s + n, 0) - a.requests.reduce((s, n) => s + n, 0);
+
+/** Every model the Project has used, by provider then id, whatever the filters (the server's distinctModels). */
+function projectModels(store: DemoStore): UsageResponse["models"] {
+  const refs = new Map<string, { provider: string; modelId: string }>();
+  for (const d of store.f.usage) refs.set(`${d.provider}\u0000${d.modelId}`, d);
+  return [...refs.values()]
+    .map(({ provider, modelId }) => ({ provider, modelId }))
+    .sort((a, b) =>
+      a.provider === b.provider
+        ? a.modelId < b.modelId
+          ? -1
+          : a.modelId > b.modelId
+            ? 1
+            : 0
+        : a.provider < b.provider
+          ? -1
+          : 1,
+    );
+}
+
 /** The series bucket a day falls in at a granularity: the day, its ISO week's Monday, or its month. */
 function bucketKey(date: string, granularity: UsageGranularity): string {
   if (granularity === "month") return date.slice(0, 7);
@@ -2141,11 +2293,11 @@ function bucketKey(date: string, granularity: UsageGranularity): string {
 router
   .get("/api/projects/:projectId/usage/errors", ({ store, query }): UsageErrorsPage => {
     const kind = query.get("kind");
-    const items = store.f.usageErrors.filter((e) => !kind || e.kind === kind);
+    const items = filterUsageErrors(store, query).filter((e) => !kind || e.kind === kind);
     const offset = Number(query.get("offset")) || 0;
     const limit = Number(query.get("limit")) || items.length;
     return {
-      items: items.slice(offset, offset + limit),
+      items: items.slice(offset, offset + limit).map(errorItem),
       total: items.reduce((n, e) => n + e.count, 0),
       rows: items.length,
     };
@@ -2175,7 +2327,8 @@ router
     "/api/projects/:projectId/usage/sessions/:sessionId",
     ({ store, params }): UsageSessionResponse => {
       const sessionId = params.sessionId ?? "";
-      const days = store.f.usage.filter((day) => day.sessionId === sessionId);
+      const recorded = store.f.usage.filter((day) => day.sessionId === sessionId);
+      const days = recorded.length > 0 ? recorded : requestsOf(store, sessionId);
       if (days.length === 0) return { usage: null };
       const usage: NonNullable<UsageSessionResponse["usage"]> = {
         key: sessionId,
@@ -2202,8 +2355,13 @@ router
     const groupBy = (query.get("groupBy") ?? "date") as UsageGroupBy;
     const granularity = (query.get("granularity") ?? "day") as UsageGranularity;
     const days = filterUsage(store, query, true);
+    // The summary cards honour the Agent and model filters as the server's do (its `win()`):
+    // today and the last 7 days on their own dates, the total over the range.
+    const scoped = filterUsage(store, new URLSearchParams(withoutRange(query)), true);
+    const errorRows = filterUsageErrors(store, query);
     const today = dayKey(store.f.now);
-    const weekAgo = dayKey(store.f.now - 7 * 86_400_000);
+    // Today and the six days before it, as the server's last-7-days card counts them.
+    const weekAgo = dayKey(store.f.now - 6 * 86_400_000);
     const keyOf = (d: UsageDay) =>
       groupBy === "date"
         ? d.date
@@ -2275,10 +2433,15 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       agent.requests[index]! += d.requests;
       agent.completed[index]! += d.completed;
       agent.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) agent.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      agent.cost[index] = (agent.cost[index] ?? 0) + costOf(d);
       perAgent.set(d.agentId, agent);
       const modelKey = `${d.provider}/${d.modelId}`;
       const model = perModel.get(modelKey) ?? {
@@ -2287,42 +2450,66 @@ router
         requests: zeros(),
         completed: zeros(),
         denominator: zeros(),
+        tokens: zeros(),
+        cost: keys.map(() => null),
+        hasUncosted: false,
       };
       model.requests[index]! += d.requests;
       model.completed[index]! += d.completed;
       model.denominator[index]! += d.requests - d.aborted;
+      if (d.purpose === undefined) model.tokens[index]! += d.cacheRead + d.cacheWrite + d.output;
+      model.cost[index] = (model.cost[index] ?? 0) + costOf(d);
       perModel.set(modelKey, model);
     }
-    const unexpected = store.f.usageErrors.filter((e) => e.kind === "unexpected").length;
+    // Counted like the server's error repo (repos/errors.ts): records, not table rows — a row
+    // folds `count` records — and the top code is the source · code · kind with the most.
+    const unexpected = errorRows
+      .filter((e) => e.kind === "unexpected")
+      .reduce((n, e) => n + e.count, 0);
+    const codeCounts = new Map<
+      string,
+      { source: string; code: string; kind: string; count: number }
+    >();
+    for (const e of errorRows) {
+      const key = `${e.source}\u0000${e.code}\u0000${e.kind}`;
+      const entry = codeCounts.get(key) ?? {
+        source: e.source,
+        code: e.code,
+        kind: e.kind,
+        count: 0,
+      };
+      entry.count += e.count;
+      codeCounts.set(key, entry);
+    }
+    const topCode =
+      [...codeCounts.values()].sort(
+        (a, b) => b.count - a.count || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
+      )[0] ?? null;
     return {
       summary: {
-        today: bucket(store.f.usage.filter((d) => d.date === today)),
-        last7d: bucket(store.f.usage.filter((d) => d.date >= weekAgo)),
-        total: bucket(store.f.usage),
+        today: bucket(scoped.filter((d) => d.date === today)),
+        last7d: bucket(scoped.filter((d) => d.date >= weekAgo)),
+        total: bucket(days),
       },
       groupBy,
       groups: [...groups.values()],
       granularity,
       series: keys.map((key) => buckets.get(key)!),
-      byAgentSeries: [...perAgent.values()],
-      byModelSeries: [...perModel.values()],
+      // Sorted by total requests, descending: the server's contract the charts fold by.
+      byAgentSeries: [...perAgent.values()].sort(byRequests),
+      byModelSeries: [...perModel.values()].sort(byRequests),
       tools: toolRows(days),
       errors: {
-        total: store.f.usageErrors.reduce((n, e) => n + e.count, 0),
-        rows: store.f.usageErrors.length,
+        total: errorRows.reduce((n, e) => n + e.count, 0),
+        rows: errorRows.length,
         unexpected,
-        topCode: store.f.usageErrors[0]
-          ? {
-              source: store.f.usageErrors[0].source,
-              code: store.f.usageErrors[0].code,
-              kind: store.f.usageErrors[0].kind,
-              count: 1,
-            }
-          : null,
-        recent: store.f.usageErrors,
+        topCode,
+        recent: errorRows.map(errorItem),
       },
-      agentIds: [...new Set(store.f.usage.map((d) => d.agentId))],
-      models: [...perModel.values()].map(({ provider, modelId }) => ({ provider, modelId })),
+      // Both lists are Project-wide, as the server's are (distinct over the Project, sorted,
+      // never filtered): the filter menus and the charts' colour slots read them.
+      agentIds: [...new Set(store.f.usage.map((d) => d.agentId))].sort(),
+      models: projectModels(store),
     };
   });
 
@@ -2842,14 +3029,9 @@ const THEME_PACK: ThemePackDto = {
     cjk: "MiSans",
     display: "MiSans",
   },
-  href: "/api/themes/paper/files/index.css?v=5e1f0c2a",
+  href: `${import.meta.env.BASE_URL}api/themes/paper/files/index.css?v=5e1f0c2a`,
   v: "5e1f0c2a",
 };
-
-const THEME_PACK_CSS =
-  '@layer ui-theme{:root[data-theme="paper"]{--ui-canvas:#f6f1e7;--ui-fg:#2b2521;--ui-accent:#2b2521}' +
-  ':root[data-theme="paper"].dark{--ui-canvas:#1c1a17;--ui-fg:#ece4d6;--ui-accent:#ece4d6}}' +
-  '@layer ui-accent{:root[data-theme="paper"][data-accent="ink-blue"]{--ui-accent:#2c4f9e}}';
 
 /** The server's refusal of a write a member may not make. */
 function adminOnly(store: DemoStore): void {
@@ -3119,18 +3301,41 @@ router
   .post("/api/builtin-browser/clear-data", browserUnavailable);
 
 // ---------------------------------------------------------------------------------------------
-// Company mode: off in the demo, so every organization route answers as the server does then
+// Company mode: off in the demo unless the frame asks for it (`company=1`, company-demo.ts), so
+// every organization route answers as the server does then
 // ---------------------------------------------------------------------------------------------
 
 function companyOff(): never {
   return fail(404, "company_mode_off", "Company mode is off.");
 }
 
+/** The demo's organization when the route names it, else the answer a server without it gives. */
+function demoOrg({ store, params }: RequestContext): DemoCompany {
+  const company = store.company;
+  if (!company) companyOff();
+  if (params.orgId !== undefined && params.orgId !== DEMO_ORG) notFound("Organization");
+  return company;
+}
+
+/** A company read: the demo organization's, or company mode off. */
+const orgRead =
+  <T>(read: (company: DemoCompany, ctx: RequestContext) => T) =>
+  (ctx: RequestContext): T =>
+    read(demoOrg(ctx), ctx);
+
+/** A company write the demo cannot make. */
+const orgWrite = (what: string) => (ctx: RequestContext) => {
+  demoOrg(ctx);
+  return readOnly(what);
+};
+
 router
-  .get("/api/projects/:projectId/organizations", (): OrganizationsResponse => ({
-    organizations: [],
+  .get("/api/projects/:projectId/organizations", ({ store }): OrganizationsResponse => ({
+    organizations: store.company ? [store.company.summary] : [],
   }))
-  .post("/api/projects/:projectId/organizations", companyOff)
+  .post("/api/projects/:projectId/organizations", (ctx) =>
+    ctx.store.company ? readOnly("create an organization") : companyOff(),
+  )
   .post("/api/projects/:projectId/suggest-id", ({ body }): SemanticIdSuggestResponse => {
     const name = str(record(body).name, "untitled");
     const id = name
@@ -3141,47 +3346,167 @@ router
       ? { id: `untitled-${dayKey(Date.now())}`, source: "placeholder", reason: "no_ascii" }
       : { id, source: "fallback", reason: "no_default_model" };
   })
-  .get("/api/projects/:projectId/organizations/:orgId", companyOff)
-  .patch("/api/projects/:projectId/organizations/:orgId", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/chart", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/employees", companyOff)
-  .patch("/api/projects/:projectId/organizations/:orgId/employees/:agentId", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId/employees/:agentId", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/handbook", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/file", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/handbook/files", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId/handbook/files/*", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/calendar", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/calendar", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name", companyOff)
-  .delete("/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/tickets", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/tickets/:ticketId", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/tickets", companyOff)
-  .put("/api/projects/:projectId/organizations/:orgId/tickets/:ticketId", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/tickets/:ticketId/:action", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/channels", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/channels/:channelId", companyOff)
-  .patch("/api/projects/:projectId/organizations/:orgId/channels/:channelId", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels/:channelId/members", companyOff)
+  .get(
+    "/api/projects/:projectId/organizations/:orgId",
+    orgRead((c): OrganizationDetail => c.detail),
+  )
+  .patch("/api/projects/:projectId/organizations/:orgId", orgWrite("change an organization"))
+  .delete("/api/projects/:projectId/organizations/:orgId", orgWrite("delete an organization"))
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/chart",
+    orgRead((c): OrgChartResponse => c.chart),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/employees", orgWrite("hire an employee"))
+  .patch(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId",
+    orgWrite("change an employee"),
+  )
+  .delete(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId",
+    orgWrite("let an employee go"),
+  )
+  .get("/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar", (ctx) => {
+    demoOrg(ctx);
+    return notFound("Avatar");
+  })
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId/avatar",
+    orgWrite("change an avatar"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk",
+    orgRead((c, { params }): OrgDeskResponse => {
+      const desk = c.chart.employees.find((e) => e.agentId === params.agentId)?.desk;
+      if (!desk) return readOnly("open a desk");
+      return { agentId: params.agentId!, ...desk, created: false };
+    }),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/employees/:agentId/desk",
+    orgWrite("open a new desk"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/handbook",
+    orgRead((c): OrgHandbookResponse => ({
+      content: c.lang === "zh" ? "# 文档团队手册\n" : "# Docs team handbook\n",
+    })),
+  )
+  .put("/api/projects/:projectId/organizations/:orgId/handbook", orgWrite("edit the handbook"))
+  .get("/api/projects/:projectId/organizations/:orgId/file", (ctx) => {
+    demoOrg(ctx);
+    return notFound("File");
+  })
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files",
+    orgRead((c): OrgHandbookFilesResponse => c.handbook),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files/*",
+    orgRead((): OrgHandbookFileResponse => ({ path: "README.md", content: "" })),
+  )
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files/*",
+    orgWrite("edit the handbook"),
+  )
+  .delete(
+    "/api/projects/:projectId/organizations/:orgId/handbook/files/*",
+    orgWrite("edit the handbook"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/calendar",
+    orgRead((c): OrgCalendarResponse => c.calendar),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/calendar", orgWrite("add an event"))
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name",
+    orgWrite("change an event"),
+  )
+  .delete(
+    "/api/projects/:projectId/organizations/:orgId/calendar/:agentId/:name",
+    orgWrite("delete an event"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/tickets",
+    orgRead((c): OrgTicketsResponse => ticketBoard(c)),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/tickets/:ticketId",
+    orgRead(
+      (c, { params }): OrgTicketDetail => ticketDetail(c, params.ticketId!) ?? notFound("Ticket"),
+    ),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/tickets", orgWrite("file a ticket"))
+  .put(
+    "/api/projects/:projectId/organizations/:orgId/tickets/:ticketId",
+    orgWrite("change a ticket"),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/tickets/:ticketId/:action",
+    orgWrite("move a ticket"),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/channels",
+    orgRead((c): OrgChannelsResponse => ({ channels: c.channels })),
+  )
+  .post("/api/projects/:projectId/organizations/:orgId/channels", orgWrite("create a channel"))
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId",
+    orgRead(
+      (c, { params }): OrgChannelDetail =>
+        channelDetail(c, params.channelId!) ?? notFound("Channel"),
+    ),
+  )
+  .patch(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId",
+    orgWrite("change a channel"),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/members",
+    orgWrite("add a member"),
+  )
   .delete(
     "/api/projects/:projectId/organizations/:orgId/channels/:channelId/members/:principal",
-    companyOff,
+    orgWrite("remove a member"),
   )
-  .get("/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages", companyOff)
-  .post("/api/projects/:projectId/organizations/:orgId/channels/:channelId/read", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/finance", companyOff)
-  .get("/api/projects/:projectId/organizations/:orgId/sessions", companyOff);
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages",
+    orgRead((c, { params }): OrgChannelMessagesResponse => channelMessages(c, params.channelId!)),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/messages",
+    orgRead((c, { params, body }): OrgChannelMessage => {
+      const list = (c.messages[params.channelId!] ??= []);
+      const message: OrgChannelMessage = {
+        id: `m-demo-${list.length + 1}`,
+        time: new Date().toISOString(),
+        sender: `user:${IDS.users.admin}`,
+        hop: 0,
+        text: str(record(body).text, ""),
+        mentions: [],
+      };
+      list.push(message);
+      return message;
+    }),
+  )
+  .post(
+    "/api/projects/:projectId/organizations/:orgId/channels/:channelId/read",
+    orgRead((c, { params }) => {
+      const channel = c.channels.find((ch) => ch.channelId === params.channelId);
+      if (channel) {
+        channel.unread = 0;
+        channel.mentionsMe = 0;
+      }
+      return empty();
+    }),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/finance",
+    orgRead((c): OrgFinanceResponse => c.finance),
+  )
+  .get(
+    "/api/projects/:projectId/organizations/:orgId/sessions",
+    orgRead((c): OrgSessionsResponse => c.sessions),
+  );
 
 // ---------------------------------------------------------------------------------------------
 // Workbenches and the Project's plugin list
@@ -3207,6 +3532,7 @@ const sidebarApps = (ctx: Ctx): AppCenterShortcut[] => {
         title: w.appCenter?.title ?? first.title,
         ...(titleZh !== undefined ? { titleZh } : {}),
         ...(w.icon !== undefined ? { icon: w.icon } : {}),
+        ...(w.lucide !== undefined ? { lucide: w.lucide } : {}),
         path: `/app/${ctx.params.projectId!}/${agent.agentId}/${w.id}`,
         tab: first.key,
         build: w.error === null ? "ready" : "failed",
@@ -3216,9 +3542,11 @@ const sidebarApps = (ctx: Ctx): AppCenterShortcut[] => {
   });
 };
 
-const appCenterListing = ({ store }: Ctx, hidden: boolean): AppCenterResponse => ({
+/** The App Center listing; build-runner, on the Machines page for its older build, lists no apps. */
+const appCenterListing = ({ store, machineId }: Ctx, hidden: boolean): AppCenterResponse => ({
   layout: store.f.appCenter.layout,
   shortcuts: store.f.appCenter.shortcuts.filter((app) => {
+    if (machineId === IDS.behind.machineId) return false;
     const source = store.f.installed[app.agentId]?.workbenches?.find(
       (w) => w.id === app.workbenchId,
     );

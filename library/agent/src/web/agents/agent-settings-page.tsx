@@ -1,78 +1,61 @@
 /**
- * Agent settings page: nine tabs —
- * Overview (avatar field, name/description form + two ruled sections in the skills import modal's
- * family: Agent State — State version, export / replace from file and the copyable State
- * path — and Kernel — the defaults generation with its update / restore-defaults
- * actions), System Prompt (AGENTS.md and system_prompt editors + placeholder
- * reference), Runtime (max_turns, model.*, compaction.*), Tools (editable built-in
- * tools table + the MCP Server form, mcp-servers-section.tsx), Plugins (plugins-tab.tsx: four
- * sub-pages — the Agent's plugins, its Skills, its hook packages and its workbenches),
- * Memory (memory-tab.tsx), Vault (vault-tab.tsx), Schedule (schedules-tab.tsx), API (api-tab.tsx:
- * the Agent's public API, kept by this server). The system Agent's page has only a read-only
- * Overview and the Plugins tab's system apps (system-agent-settings.tsx).
- * Save = PUT config (sends only the changed keys; YAML comments are preserved
- * server-side).
+ * An Agent's page. Its own page (`?tab=overview`, or none) is about the Agent and leads to its parts
+ * (agent-home.tsx); a part is a value of the same `?tab=` key: Instructions (`prompt`), Tools,
+ * Plugins with its sub-pages (plugins-tab.tsx: `plugins`, `skills`, `hooks`, `workbenches`), Runtime,
+ * Memory, Keys (`vault`), Schedules, API and its conversations. The trail in the top bar leads back.
+ * The system Agent has only its own page and the Plugins part (system-agent-settings.tsx).
  *
- * Every form tab follows the settings commit model: its typed fields are a draft
- * (`useFormDraft`) that only Save writes, Save is live only while the draft changed and is
- * valid, and Reset puts the stored values back. The open tab lives in `?tab=` alone, so a tab
- * switch, Back, a sidebar link and the browser's back button are all navigations that the
- * app's leave guard holds while a tab has unsaved edits. Switches write at once, alone — the
- * tools table's `call_description` included. A replace from file asks before it replaces the
- * Agent State.
+ * The open part lives in the address alone, so going to one, Back, a sidebar link and the browser's
+ * back button are all navigations, which the app's leave guard holds while a part has unsaved
+ * edits. A typed form is a draft that only its Save writes; a lone switch or choice writes at once.
+ * A write sends only the changed keys, and the server keeps the file's comments.
  *
  * A machine's Agent has the same page at `?machine=<id>` (lib/agent-location.ts): every read and
- * write goes to that machine, which the page hands every tab through `AgentLocationContext`.
+ * write goes to that machine, which the page hands every part through `AgentLocationContext`.
  * While the machine cannot be asked, the page says why instead of showing anything stale.
- *
- * The header leads with the Agent's avatar — its own picture, or the default — and only shows it:
- * the Overview tab's first field changes it (agent-avatar-field.tsx), saved on its own the moment
- * a crop is confirmed rather than with the tab's Save.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import type {
-  AgentConfigDto,
   AgentConfigResponse,
+  AgentSummary,
   AgentConfigUpdateRequest,
   AgentKernelUpdateResponse,
 } from "@prismshadow/penguin-library-agent/types";
-import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
-import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
+
 import {
-  AgentAvatar,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  SettingsHero,
+  SettingsHeroTitle,
   Button,
-  Card,
-  ConfirmModal,
-  GlyphIcon,
-  FieldLabel,
-  ICON_SIZE,
-  ICONS,
-  InfoPopover,
-  Input,
-  OptionMenu,
-  PageFrame,
   PageHeader,
-  Select,
-  Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
-  Tabs,
-  Textarea,
-  UpdateDot,
-  Waiting,
-  toastSuccess,
-  useFormDraft,
-  type OptionMenuChoice,
-} from "@prismshadow/penguin-ui";
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+  Skeleton,
+  Spinner,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  cn,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { BotOffIcon } from "lucide-react";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
+  ApiError,
+  DRAFT_SESSION_ID,
+  useAuth,
   S,
   useDocumentTitle,
   scopeKey,
@@ -80,6 +63,7 @@ import {
   scopedValue,
   type Scoped,
   useLeaveOnProjectSwitch,
+  NoProjectState,
   useProject,
   useMachines,
   AgentLocationContext,
@@ -87,30 +71,25 @@ import {
   useAgentLocation,
   machineLink,
   remoteAgentsEmpty,
-  publishMachineAgentsChanged,
   readMachineAgents,
+  useHeldMachineAgents,
   useAgentAvatarSrc,
   toastApiError,
   failureNode,
-  ThinkingLevelSelect,
-  effectiveThinkingLevel,
 } from "@prismshadow/penguin-web/internal";
-import { AGENT_AVATAR_PREVIEW_PX, AgentAvatarField } from "./agent-avatar-field";
-import { normalizeRuntime, runtimeDraftOf, runtimeErrors, runtimeUpdateOf } from "./runtime-form";
-import type { RuntimeDraft, RuntimeNumberField } from "./runtime-form";
-import {
-  hasDescriptionProperty,
-  normalizeTools,
-  toolsDraftOf,
-  toolsErrors,
-  toolsUpdateOf,
-  withCallDescription,
-  type ToolNumberField,
-  type ToolRowDraft,
-} from "./tools-form";
+import { prepareNewChatDraft } from "@prismshadow/penguin-web/internal-hub";
 
+import { ConfirmDialog, Loading, PageColumn } from "./kit-parts";
+
+import { PartActionPlace } from "./part-action";
 import { PluginsTab } from "./plugins-tab";
-import { AgentStateSection } from "./agent-overview-fields";
+
+import { AgentConversations } from "./agent-conversations";
+import { AgentProfileDialog } from "./agent-profile-dialog";
+import { AgentHome } from "./agent-home";
+import { AgentInstructions } from "./agent-instructions";
+import { AgentRuntime } from "./agent-runtime";
+import { AgentTools } from "./agent-tools";
 import { SystemAgentOverview } from "./system-agent-settings";
 import {
   PLUGIN_PARAM,
@@ -119,14 +98,15 @@ import {
   type PluginsSubPage,
 } from "./plugins-subpages";
 import { MemoryTab } from "./memory-tab";
-import { kernelTabLabel } from "./kernel-labels";
-import { AGENT_AUTHORS } from "./agent-groups";
+
 import { VaultTab } from "./vault-tab";
 import { SchedulesTab } from "./schedules-tab";
 import { ApiTab } from "./api-tab";
 import { McpServersSection } from "./mcp-servers-section";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
+import { useAgentListReload } from "./use-agent-list-reload";
+import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 type TabKey =
   | "overview"
   | "prompt"
@@ -136,7 +116,8 @@ type TabKey =
   | "memory"
   | "vault"
   | "schedules"
-  | "api";
+  | "api"
+  | "conversations";
 
 /**
  * Narrow an untrusted `?tab=` query value to a known tab key (exported for unit tests):
@@ -166,12 +147,14 @@ export function AgentSettingsPage() {
     { key: "vault", label: S.agent.tabVault },
     { key: "schedules", label: S.agent.tabSchedules },
     { key: "api", label: S.agent.tabApi },
+    { key: "conversations", label: S.agent.home.conversations },
   ] as const;
   const navigate = useNavigate();
   const params = useParams<{ agentId: string }>();
   const agentId = params.agentId ?? "";
   useDocumentTitle(S.agent.settings);
-  const { currentProject, reloadAgents: reloadHere } = useProject();
+  const { currentProject, noProjects, agents, setCurrentAgentId } = useProject();
+  const { user } = useAuth();
   const projectId = currentProject?.projectId ?? null;
   // The route's Agent is one of the Project the page was opened in: a Project switch leaves for
   // the new Project's Agents, where every tab would otherwise answer "This agent no longer exists."
@@ -194,8 +177,13 @@ export function AgentSettingsPage() {
   const pageScope = scopeKey(projectId, agentId, machineId);
   const [dataRead, setDataRead] = useState<Scoped<AgentConfigResponse> | null>(null);
   const data = scopedValue(dataRead, pageScope);
+  const onMachines = useHeldMachineAgents(projectId);
+  /** What the list of the Agent's server says of it: its counts, and its name until the config is read. */
+  const listed = (machineId === null ? agents : onMachines.get(machineId))?.find(
+    (a) => a.agentId === agentId,
+  );
   /** The system Agent has only its read-only overview and its system apps (system-agent-settings.tsx). */
-  const system = data?.config.system === true;
+  const system = (data?.config ?? listed)?.system === true;
   const tabs = system ? TABS.filter((t) => t.key === "overview" || t.key === "plugins") : TABS;
   const tab: TabKey = resolveTabKey(searchParams.get("tab"), tabs, "overview", SUBPAGE_TABS);
   const machines = useMachines();
@@ -209,11 +197,7 @@ export function AgentSettingsPage() {
         machineId);
   /** The page can read the Agent: on this server, or on a connected machine. */
   const reachable = link === null || link === "connected";
-  /** This server's Agent list moves with a write here; a machine's is read when its page is next shown. */
-  const reloadAgents = useCallback(
-    () => (machineId === null ? reloadHere() : Promise.resolve()),
-    [machineId, reloadHere],
-  );
+  const reloadAgents = useAgentListReload(machineId);
   const avatarSrc = useAgentAvatarSrc();
   /** The Agent's own picture, from the list that names it; undefined draws the default. */
   const picture = avatarSrc(agentId, machineId);
@@ -223,16 +207,6 @@ export function AgentSettingsPage() {
     if (projectId === null || machineId === null || !reachable) return;
     readMachineAgents(projectId, machineId).catch(() => undefined);
   }, [projectId, machineId, reachable]);
-  /** After the picture changed: the list it is looked up in is read again, here or on the machine. */
-  const avatarChanged = useCallback(async () => {
-    if (projectId === null) return;
-    if (machineId === null) {
-      await reloadHere();
-      return;
-    }
-    publishMachineAgentsChanged(machineId);
-    await readMachineAgents(projectId, machineId).catch(() => undefined);
-  }, [projectId, machineId, reloadHere]);
   /**
    * Writes the tab, or the Plugins tab's sub-page, into `?tab=` (replacing the history entry,
    * keeping the other params but the open plugin detail, which belongs to the page it was on).
@@ -254,9 +228,23 @@ export function AgentSettingsPage() {
   // Only the initial config load failure renders inline (the page can't show without it); saves/imports report via toast.
   const [errorRead, setErrorRead] = useState<Scoped<ReactNode> | null>(null);
   const error = scopedValue(errorRead, pageScope);
+  /** The failed read was a 404: the Agent does not exist here (or was deleted while open). */
+  const [missing, setMissing] = useState(false);
 
+  /** Which Agent the last write was stored for: a new object with every write. */
+  const lastStored = useRef<{ scope: string } | null>(null);
+  /** The server's answer to a write is the page's copy: what a part starts from when it is opened again. */
+  const adopt = useCallback(
+    (stored: AgentConfigResponse) => {
+      const scope = scopeKey(projectId, agentId, machineId);
+      if (scope === null) return;
+      lastStored.current = { scope };
+      setDataRead(scoped(scope, stored));
+    },
+    [projectId, agentId, machineId],
+  );
   const load = useCallback(
-    (opts?: { keepStale?: boolean }) => {
+    async (opts?: { keepStale?: boolean; keepError?: boolean }) => {
       const scope = scopeKey(projectId, agentId, machineId);
       if (!projectId || !agentId || scope === null || !reachable) return;
       // keepStale refreshes in place: dropping data would skeleton the page, unmount the tab
@@ -265,44 +253,72 @@ export function AgentSettingsPage() {
       // answer is tagged with the Agent it was asked about, so a late one for the Agent just
       // left is never read as this one's.
       if (!opts?.keepStale) setDataRead(null);
-      setErrorRead(null);
-      api
+      // keepError: Retry stands beside the message until the answer is there.
+      if (!opts?.keepError) setErrorRead(null);
+      const before = lastStored.current;
+      await api
         .getAgentConfig(projectId, agentId, machineId)
-        .then((res) => setDataRead(scoped(scope, res)))
-        .catch((e: unknown) =>
+        .then((res) => {
+          // Asked before a write and answered after it: the write's own answer is the newer one.
+          const now = lastStored.current;
+          if (opts?.keepStale && now !== before && now?.scope === scope) return;
+          setDataRead(scoped(scope, res));
+        })
+        .catch((e: unknown) => {
+          setMissing(e instanceof ApiError && e.status === 404);
           setErrorRead(
             scoped(scope, failureNode(e, { what: "an Agent's settings could not be loaded" })),
-          ),
-        );
+          );
+        });
     },
     [projectId, agentId, machineId, reachable],
   );
 
   useEffect(() => {
-    if (!switchedAway) load();
+    if (!switchedAway) void load();
   }, [load, switchedAway]);
 
+  const [asking, setAsking] = useState(false);
+  /** Where the part on screen puts the button that adds to it. */
+  const [actionPlace, setActionPlace] = useState<HTMLElement | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const retried = useRef(false);
+  const retry = async () => {
+    retried.current = true;
+    setAsking(true);
+    // The same answer may come back within a frame or two: it is seen to have been asked for.
+    await Promise.all([load({ keepError: true }), new Promise((done) => setTimeout(done, 400))]);
+    setAsking(false);
+  };
+  // Retry goes as the answer comes, the Agent or that there is none: the focus it leaves on nothing
+  // goes to the page's header.
+  useLayoutEffect(() => {
+    if (data === null && !missing) return;
+    if (retried.current && document.activeElement === document.body)
+      top.current?.focus({ preventScroll: true });
+    retried.current = false;
+  }, [data, missing]);
+
   /** Memory-tab config writes (switch, placeholder insert, prompt save): refresh the page's config copy without unmounting the tabs. */
-  const refreshConfig = useCallback(() => load({ keepStale: true }), [load]);
+  const refreshConfig = useCallback(() => void load({ keepStale: true }), [load]);
 
   /** A replace from file landed (the dialog said so): it overwrote the entire Agent State, so every tab's data needs a refresh. */
-  const onImported = useCallback(() => load(), [load]);
+  const onImported = useCallback(() => void load(), [load]);
 
   /** Config reset succeeded: the whole system_config.yaml was replaced, so reload every tab's data (and the list's tool counts). */
   const onConfigReset = useCallback(() => {
-    toastSuccess(S.agent.resetConfigDone);
-    load();
+    toast.success(S.agent.resetConfigDone);
+    void load();
     void reloadAgents();
   }, [load, reloadAgents]);
 
   /**
-   * Kernel update succeeded: refresh in place (keepStale keeps the Overview mounted so its
-   * kept-fields report stays visible; the other tabs re-seed on their next mount) and reload
-   * the list for its outdated markers. The toast comes from the Overview tab, which holds
-   * the merge report.
+   * The update of the default configuration landed: refresh in place (keepStale keeps the Agent's own
+   * page mounted, which holds the list of parts the update left alone) and reload the list for its
+   * update marks.
    */
   const onKernelUpdated = useCallback(() => {
-    load({ keepStale: true });
+    void load({ keepStale: true });
     void reloadAgents();
   }, [load, reloadAgents]);
 
@@ -317,7 +333,7 @@ export function AgentSettingsPage() {
       if (!projectId || !agentId || scope === null) return null;
       try {
         const res = await api.putAgentConfig(projectId, agentId, update, machineId);
-        setDataRead(scoped(scope, res));
+        adopt(res);
         // Compaction is the one section core re-reads at every compaction checkpoint, so a save
         // that changed nothing else lands on a running conversation right away; everything else
         // still waits for that conversation's next context. The test is "only compaction", not
@@ -327,7 +343,7 @@ export function AgentSettingsPage() {
           update.agentsMd === undefined &&
           Object.keys(changed).length === 1 &&
           changed.compaction !== undefined;
-        toastSuccess(compactionOnly ? S.agent.savedTakesEffectNow : S.agent.savedTakesEffect);
+        toast.success(compactionOnly ? S.agent.savedTakesEffectNow : S.agent.savedTakesEffect);
         // Name/description changes affect the breadcrumb and list display, an author change
         // moves the card to another group, and a builtin-tools change moves its tool count.
         if (
@@ -344,198 +360,240 @@ export function AgentSettingsPage() {
         return null;
       }
     },
-    [projectId, agentId, machineId, reloadAgents],
+    [projectId, agentId, machineId, reloadAgents, adopt],
   );
 
   // Switched away: nothing of the Agent renders, so no tab asks the new Project about it while
   // the navigation above takes the page to the Agents list.
-  if (!projectId || switchedAway) return null;
+  if (switchedAway) return null;
+  if (noProjects) return <NoProjectState />;
+  const partPath = (part: string) => {
+    const p = new URLSearchParams(searchParams);
+    p.set("tab", part);
+    return `/agents/${encodeURIComponent(agentId)}?${p}`;
+  };
+  /** The part on screen; null on the Agent's own page. */
+  const part = tab === "overview" ? null : (tabs.find((t) => t.key === tab)?.label ?? null);
+  const newChat = () => {
+    if (user && projectId) prepareNewChatDraft(user.userId, projectId);
+    if (machineId === null) setCurrentAgentId(agentId);
+    navigate(`/chat/${DRAFT_SESSION_ID}`, {
+      state: machineId === null ? { agentId } : { agentId, workspace: "", machineId },
+    });
+  };
+  // One frame, whatever stands in it: a header that was made anew as the config came would lose the
+  // focus, and one that came only then would push the page down.
+  const frame = (title: ReactNode, content: ReactNode) => (
+    <PageColumn width="sm" className="no-scrollbar">
+      {/* Named: at this width the trail stands in the top bar, and the focus may come here. */}
+      <div ref={top} tabIndex={-1} role="group" aria-label={part ?? name} className="outline-none">
+        <PageHeader>
+          <PageHeaderContent>
+            {/* The trail; the page's heading is the title under it. */}
+            <PageHeaderTitle render={<div />}>
+              <Breadcrumb>
+                <BreadcrumbList>
+                  <BreadcrumbItem>
+                    <BreadcrumbLink render={<Link to="/agents" />}>
+                      {S.agent.listTitle}
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    {part === null ? (
+                      <BreadcrumbPage>{title}</BreadcrumbPage>
+                    ) : (
+                      <BreadcrumbLink render={<Link to={partPath("overview")} />}>
+                        {title}
+                      </BreadcrumbLink>
+                    )}
+                  </BreadcrumbItem>
+                  {part !== null && (
+                    <>
+                      <BreadcrumbSeparator />
+                      <BreadcrumbItem>
+                        <BreadcrumbPage>{part}</BreadcrumbPage>
+                      </BreadcrumbItem>
+                    </>
+                  )}
+                </BreadcrumbList>
+              </Breadcrumb>
+            </PageHeaderTitle>
+            {/* An Agent that can't be opened may have no name to show: its id says which one. */}
+            {(machineLabel !== null || (error && !data)) && (
+              <PageHeaderDescription>
+                {[error && !data && agentId, machineLabel && S.chat.machineTag(machineLabel)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </PageHeaderDescription>
+            )}
+          </PageHeaderContent>
+        </PageHeader>
+        {part !== null ? (
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-x-4 gap-y-2 pb-1 max-md:pt-3",
+              machineLabel !== null && "pt-2",
+            )}
+          >
+            <SettingsHero className="min-w-0 grow">
+              <SettingsHeroTitle>{part}</SettingsHeroTitle>
+            </SettingsHero>
+            {/* As high as a button, so that every part's title stands at the same height. Under the
+                title where both don't fit: a title is never broken in a word for it. */}
+            <div ref={setActionPlace} className="ms-auto min-h-7 shrink-0" />
+          </div>
+        ) : (
+          data === null && <h1 className="sr-only">{title}</h1>
+        )}
+      </div>
+      <PartActionPlace value={actionPlace}>{content}</PartActionPlace>
+    </PageColumn>
+  );
+  const facts = data?.config ?? listed;
+  /** Neither the list nor the config is read: its name and its tabs (the system Agent has few) are not known. */
+  const unknown = facts === undefined;
+  const name = unknown ? S.agent.settings : system ? S.agent.systemName : (facts.name ?? agentId);
+  /** The title's place, without a word, while something can still say the name. */
+  const unnamed = (
+    <>
+      <span className="sr-only">{S.common.loading}</span>
+      <Skeleton aria-hidden className="w-32">
+        A
+      </Skeleton>
+    </>
+  );
   // A machine that cannot be asked: say why, under the page's own header, rather than show a
   // copy of the Agent that may no longer be what that machine holds.
   if (link !== null && link !== "connected" && link !== "unknown") {
-    return (
-      <PageFrame width="sm">
-        <PageHeader
-          title={agentId}
-          back={{ label: S.agent.backToList, onClick: () => navigate("/agents") }}
-          description={
-            <span className="block font-mono text-xs text-gray-400">
-              {agentId} {S.chat.machineTag(machineLabel ?? "")}
-            </span>
-          }
-        />
-        <p className="py-4 text-sm text-gray-500 dark:text-gray-400">
-          {remoteAgentsEmpty(link, null)}
-        </p>
-      </PageFrame>
+    return frame(
+      name,
+      <p className="text-sm text-muted-foreground">{remoteAgentsEmpty(link, null)}</p>,
     );
   }
   if (error && !data) {
-    return <p className="p-6 text-sm text-red-600 dark:text-red-400">{error}</p>;
-  }
-  if (!data) {
-    // The page's own frame around the wait, so the header and the tabs land where it stood.
-    return (
-      <PageFrame width="sm">
-        <Waiting form="page" />
-      </PageFrame>
+    // The page cannot show without the Agent: say so in the page's frame, whose way back stays.
+    return frame(
+      name,
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <BotOffIcon aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>{missing ? S.agent.notFoundTitle : S.agent.openFailedTitle}</EmptyTitle>
+          <EmptyDescription className="text-foreground">{error}</EmptyDescription>
+        </EmptyHeader>
+        {!missing && (
+          <EmptyContent>
+            <Button
+              variant="outline"
+              disabled={asking}
+              focusableWhenDisabled
+              onClick={() => void retry()}
+            >
+              {/* The spinner stands over the word, so the button keeps its width. */}
+              <span className={asking ? "opacity-0" : undefined}>{S.common.retry}</span>
+              {asking && <Spinner className="absolute" />}
+            </Button>
+          </EmptyContent>
+        )}
+      </Empty>,
     );
   }
 
-  return (
-    /* relative: a scroller is its own containing block (see the invariant in styles.css) —
-       this page's snapshot-import control used to grow the document from below the fold. */
-    <PageFrame width="sm" className="no-scrollbar relative">
-      <PageHeader
-        title={system ? S.agent.systemName : (data.config.name ?? agentId)}
-        media={<AgentAvatar id={agentId} size={AGENT_AVATAR_PREVIEW_PX} src={picture} />}
-        back={{ label: S.agent.backToList, onClick: () => navigate("/agents") }}
-        // The id is data: mono on the small rung. A block keeps its line box at its own
-        // 16px rather than the description line's body height. A machine's Agent names the
-        // machine after it, the way a machine's Workspace group does.
-        description={
-          <span className="block font-mono text-xs text-gray-400">
-            {agentId}
-            {machineLabel !== null && ` ${S.chat.machineTag(machineLabel)}`}
-          </span>
-        }
-      />
-      {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
-          from the Agents list has to cross the tab strip to reach it. */}
-      <Tabs
-        items={tabs.map((t) =>
-          t.key === "overview" && data.config.kernelOutdated && !system
-            ? { ...t, badge: S.agent.kernelOutdatedHint }
-            : t,
-        )}
-        active={tab}
-        onChange={(next) => {
-          if (next !== tab) switchTab(next);
-        }}
-      />
-      <AgentLocationContext.Provider value={machineId}>
-        <div className="py-4">
-          {tab === "overview" && system && <SystemAgentOverview data={data} />}
-          {tab === "overview" && !system && (
-            <OverviewTab
-              data={data}
-              agentId={agentId}
-              picture={picture}
-              onAvatarChanged={avatarChanged}
-              onSave={save}
-              onImported={onImported}
-              onConfigReset={onConfigReset}
-              onKernelUpdated={onKernelUpdated}
-            />
-          )}
-          {tab === "prompt" && <PromptTab data={data} onSave={save} />}
-          {tab === "memory" && <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />}
-          {tab === "runtime" && <RuntimeTab data={data} onSave={save} projectId={projectId} />}
-          {tab === "tools" && (
-            <div className="space-y-6">
-              <ToolsTab data={data} onSave={save} />
-              {/* MCP Servers persist vault-style (immediately, own modals) — separate from the
-                builtin table's Save button, so it lives beside ToolsTab, not inside it. */}
-              <McpServersSection agentId={agentId} initial={data.config.mcpServers} />
+  return frame(
+    unknown ? unnamed : name,
+    <>
+      <div className="flex flex-col gap-4">
+        {!data || !projectId ? (
+          <Loading>
+            <Skeleton className="h-6 w-64 max-w-full" />
+            <Skeleton className="h-32 w-full" />
+          </Loading>
+        ) : (
+          <AgentLocationContext.Provider value={machineId}>
+            <div>
+              {tab === "overview" && system && (
+                <SystemAgentOverview
+                  data={data}
+                  agentId={agentId}
+                  picture={picture}
+                  summary={listed}
+                  partPath={partPath}
+                />
+              )}
+              {tab === "overview" && !system && (
+                <OverviewTab
+                  data={data}
+                  summary={listed}
+                  partPath={partPath}
+                  onNewChat={newChat}
+                  agentId={agentId}
+                  picture={picture}
+                  onAvatarChanged={reloadAgents}
+                  onSave={save}
+                  onImported={onImported}
+                  onConfigReset={onConfigReset}
+                  onKernelUpdated={onKernelUpdated}
+                />
+              )}
+              {tab === "prompt" && <AgentInstructions data={data} onSave={save} />}
+              {tab === "memory" && <MemoryTab agentId={agentId} onConfigChanged={refreshConfig} />}
+              {tab === "runtime" && (
+                <AgentRuntime data={data} onSave={save} projectId={projectId} />
+              )}
+              {tab === "tools" && (
+                <div className="flex flex-col gap-6">
+                  <AgentTools data={data} onSave={save} />
+                  {/* MCP Servers persist vault-style (immediately, own dialogs) — separate from the
+                    builtin table's Save button, so it lives beside AgentTools, not inside it. */}
+                  <McpServersSection
+                    agentId={agentId}
+                    servers={data.config.mcpServers}
+                    onStored={adopt}
+                  />
+                </div>
+              )}
+              {tab === "plugins" && (
+                <PluginsTab
+                  key={`${projectId}:${machineId ?? ""}:${agentId}`}
+                  agentId={agentId}
+                  system={system}
+                  subPage={system && subPage === "hooks" ? "plugins" : subPage}
+                  onSubPage={switchTab}
+                  onConfigChanged={refreshConfig}
+                />
+              )}
+              {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
+              {tab === "schedules" && (
+                <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
+              )}
+              {tab === "conversations" && (
+                <AgentConversations projectId={projectId} agentId={agentId} />
+              )}
+              {tab === "api" && (
+                <ApiTab
+                  projectId={projectId}
+                  agentId={agentId}
+                  isOwner={currentProject?.role === "owner"}
+                />
+              )}
             </div>
-          )}
-          {tab === "plugins" && (
-            <PluginsTab
-              key={`${projectId}:${machineId ?? ""}:${agentId}`}
-              agentId={agentId}
-              system={system}
-              subPage={system && subPage === "hooks" ? "plugins" : subPage}
-              onSubPage={switchTab}
-              onConfigChanged={refreshConfig}
-            />
-          )}
-          {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
-          {tab === "schedules" && (
-            <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
-          )}
-          {tab === "api" && (
-            <ApiTab
-              projectId={projectId}
-              agentId={agentId}
-              isOwner={currentProject?.role === "owner"}
-            />
-          )}
-        </div>
-      </AgentLocationContext.Provider>
-    </PageFrame>
+          </AgentLocationContext.Provider>
+        )}
+      </div>
+    </>,
   );
 }
 
 /** The page's config write: the stored config on success, null once a refusal has been toasted. */
 type SaveFn = (update: AgentConfigUpdateRequest) => Promise<AgentConfigResponse | null>;
 
-/**
- * A form tab's Save and Reset. Save is live only while the draft differs from the stored values
- * and is valid; Reset puts the stored values back without asking, and is live only while there
- * is something to put back.
- */
-function SaveRow({
-  dirty,
-  valid,
-  busy,
-  onSave,
-  onReset,
-}: {
-  dirty: boolean;
-  valid: boolean;
-  busy: boolean;
-  onSave: () => void;
-  onReset: () => void;
-}) {
-  return (
-    <div className="flex items-center gap-2">
-      <Button size="sm" variant="primary" disabled={!dirty || !valid || busy} onClick={onSave}>
-        {S.common.save}
-      </Button>
-      <Button size="sm" disabled={!dirty || busy} onClick={onReset}>
-        {S.common.reset}
-      </Button>
-    </div>
-  );
-}
-
-/** Runs one tab save with its busy flag, adopting the stored answer when there is one. */
-async function saveWith(
-  setBusy: (busy: boolean) => void,
-  run: () => Promise<AgentConfigResponse | null>,
-  adopt: (res: AgentConfigResponse) => void,
-): Promise<void> {
-  setBusy(true);
-  try {
-    const res = await run();
-    if (res !== null) adopt(res);
-  } finally {
-    setBusy(false);
-  }
-}
-
-interface OverviewDraft {
-  name: string;
-  description: string;
-  author: AgentAuthor;
-}
-
-const overviewDraftOf = (config: AgentConfigDto): OverviewDraft => ({
-  name: config.name ?? "",
-  description: config.description ?? "",
-  // An older server reports no author; its Agents read as made by a person.
-  author: config.author ?? "user",
-});
-
-/** What Save sends: the two text fields trimmed. */
-const trimOverview = (draft: OverviewDraft): OverviewDraft => ({
-  ...draft,
-  name: draft.name.trim(),
-  description: draft.description.trim(),
-});
-
 function OverviewTab({
   data,
+  summary,
+  partPath,
+  onNewChat,
   agentId,
   picture,
   onAvatarChanged,
@@ -545,6 +603,9 @@ function OverviewTab({
   onKernelUpdated,
 }: {
   data: AgentConfigResponse;
+  summary: AgentSummary | undefined;
+  partPath: (tab: string) => string;
+  onNewChat: () => void;
   agentId: string;
   /** The Agent's own picture; undefined draws the default. */
   picture: string | undefined;
@@ -559,15 +620,14 @@ function OverviewTab({
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   const machineId = useAgentLocation();
-  const form = useFormDraft(overviewDraftOf(data.config), { normalize: trimOverview });
-  const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [kernelOpen, setKernelOpen] = useState(false);
   const [kernelUpdating, setKernelUpdating] = useState(false);
-  /** Last kernel update's merge report (kept fields listed under the section until the next full reload). */
+  /** What the last update answered: the parts it left alone are listed until the next full reload. */
   const [kernelResult, setKernelResult] = useState<AgentKernelUpdateResponse | null>(null);
 
   const runReset = async () => {
@@ -591,7 +651,7 @@ function OverviewTab({
       const res = await api.kernelUpdateAgentConfig(projectId, agentId, machineId);
       setKernelOpen(false);
       setKernelResult(res);
-      toastSuccess(S.agent.kernelUpdateDone(res.kernelVersion, res.advanced.length));
+      toast.success(S.agent.kernelUpdateDone(res.kernelVersion, res.advanced.length));
       onKernelUpdated();
     } catch (e) {
       toastApiError(e);
@@ -600,183 +660,71 @@ function OverviewTab({
     }
   };
 
-  /** Sends the trimmed fields that differ from the stored ones. */
-  const submit = () => {
-    const draft = trimOverview(form.draft);
-    const stored = trimOverview(form.baseline);
-    const config: NonNullable<AgentConfigUpdateRequest["config"]> = {};
-    if (draft.name !== stored.name) config.name = draft.name;
-    if (draft.description !== stored.description) config.description = draft.description;
-    if (draft.author !== stored.author) config.author = draft.author;
-    void saveWith(
-      setSaving,
-      () => onSave({ config }),
-      (res) => form.adopt(overviewDraftOf(res.config)),
-    );
-  };
-
   return (
-    <div className="space-y-4">
-      {/* The avatar is outside the draft below: it saves on crop confirm, and the Save row
-          answers only for the name and the description. */}
+    <div className="flex flex-col gap-6">
       {projectId && (
-        <AgentAvatarField
+        <AgentHome
+          data={data}
+          summary={summary}
           projectId={projectId}
           agentId={agentId}
-          machineId={machineId}
+          partPath={partPath}
           picture={picture}
-          onChanged={onAvatarChanged}
+          onNewChat={onNewChat}
+          kept={kernelResult?.kept ?? []}
+          onEdit={() => setEditing(true)}
+          isOwner={isOwner}
+          onAuthor={(author) => void onSave({ config: { author } })}
+          onKernelUpdate={() => setKernelOpen(true)}
+          onExport={() => setExportOpen(true)}
+          onReplace={() => setReplaceOpen(true)}
+          onReset={() => setResetOpen(true)}
         />
       )}
-      <Input
-        size="sm"
-        label={S.common.name}
-        value={form.draft.name}
-        onChange={(e) => form.patch({ name: e.target.value })}
-      />
-      <Textarea
-        label={S.agent.description}
-        size="sm"
-        rows={3}
-        value={form.draft.description}
-        onChange={(e) => form.patch({ description: e.target.value })}
-      />
-      {/* A field of the overview form like the two above: Save writes it, Reset puts it back. */}
-      <Select
-        size="sm"
-        label={S.agent.authorLabel}
-        info={S.agent.authorInfo}
-        value={form.draft.author}
-        onChange={(e) => form.patch({ author: e.target.value as AgentAuthor })}
-      >
-        {AGENT_AUTHORS.map((author) => (
-          <option key={author} value={author}>
-            {S.agent.authors[author]}
-          </option>
-        ))}
-      </Select>
-      <SaveRow dirty={form.dirty} valid busy={saving} onSave={submit} onReset={form.reset} />
-
-      <AgentStateSection data={data}>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button size="sm" onClick={() => setExportOpen(true)}>
-            {S.agent.exportOpen}
-          </Button>
-          {isOwner && (
-            <Button size="sm" onClick={() => setReplaceOpen(true)}>
-              {S.agent.replaceOpen}
-            </Button>
-          )}
-        </div>
-      </AgentStateSection>
-
-      {/* Kernel section (same ruled family as Agent State — no lone card): the defaults
-          generation the config is based on, with its two maintenance actions in the title
-          row — update (smart merge, enabled only when outdated) and restore defaults
-          (destructive, danger tone). Both keep their confirm-first modals below. The value
-          line renders the generation dates dark and semibold with the connector words kept
-          light, mirroring the State rows' label/value contrast. */}
-      <section className="border-t border-gray-200 pt-4 dark:border-gray-800">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {/* Last stop on the kernel trail: the dot sits on the update control itself, straddling
-              the top-right corner of the enabled button's border (the anchoring rule in
-              update-dot.tsx), not hung off the section title's text, whose flex item is only
-              as wide as its glyphs. The dot is decorative — the sr-only sentence folds what is
-              waiting into the button's accessible name, in the same wording the trail carried
-              all the way down. */}
-          <p className="text-sm font-medium">{S.agent.kernelTitle}</p>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              size="sm"
-              className="relative"
-              disabled={kernelUpdating || !data.config.kernelOutdated}
-              onClick={() => setKernelOpen(true)}
-            >
-              {S.agent.kernelUpdateAction}
-              {data.config.kernelOutdated && (
-                <>
-                  <UpdateDot
-                    size="inline"
-                    position="right-0.5 top-0.5 -translate-y-1/2 translate-x-1/2"
-                  />
-                  <span className="sr-only"> · {S.agent.kernelOutdatedHint}</span>
-                </>
-              )}
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={resetting}
-              onClick={() => setResetOpen(true)}
-            >
-              {S.agent.resetConfigAction}
-            </Button>
-          </div>
-        </div>
-        <p className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm">
-          {data.config.kernelOutdated ? (
-            <>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                {S.agent.kernelCurrent}
-              </span>
-              <span className="font-mono font-semibold">
-                {data.config.kernelVersion ?? S.agent.kernelLegacy}
-              </span>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                · {S.agent.kernelLatest}
-              </span>
-              <span className="font-mono font-semibold">{data.config.kernelLatest}</span>
-              {/* Minimal outdated hint: icon + tooltip only (no textual alarm). */}
-              <span
-                role="img"
-                data-tooltip={S.agent.kernelOutdatedHint}
-                aria-label={S.agent.kernelOutdatedHint}
-                className="self-center text-gray-500 dark:text-gray-400"
-              >
-                <GlyphIcon d={ICONS.rotateCw} size={12} />
-              </span>
-            </>
-          ) : (
-            <>
-              <span className="font-mono font-semibold">{data.config.kernelVersion}</span>
-              <span className="text-xs text-gray-500 dark:text-gray-400">
-                · {S.agent.kernelUpToDate}
-              </span>
-            </>
-          )}
-        </p>
-        {/* Merge report: which fields the last update kept because customized (lightweight inline note). */}
-        {kernelResult !== null && kernelResult.kept.length > 0 && (
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            {S.agent.kernelUpdateKeptIntro}
-            {kernelResult.kept.map(kernelTabLabel).join(S.agent.kernelListSeparator)}
-          </p>
+      <DialogPresence when={projectId && editing ? projectId : null}>
+        {(projectId, presence) => (
+          <AgentProfileDialog
+            {...presence}
+            config={data.config}
+            projectId={projectId}
+            agentId={agentId}
+            machineId={machineId}
+            picture={picture}
+            onAvatarChanged={onAvatarChanged}
+            onSave={onSave}
+            onClose={() => setEditing(false)}
+          />
         )}
-      </section>
+      </DialogPresence>
 
-      {projectId && exportOpen && (
-        <AgentExportDialog
-          projectId={projectId}
-          agentId={agentId}
-          agentName={data.config.name || agentId}
-          machineId={machineId}
-          onClose={() => setExportOpen(false)}
-        />
-      )}
-      {projectId && replaceOpen && (
-        <AgentImportDialog
-          projectId={projectId}
-          replace={{ agentId, name: data.config.name || agentId }}
-          machineId={machineId}
-          onClose={() => setReplaceOpen(false)}
-          onImported={onImported}
-        />
-      )}
+      <DialogPresence when={projectId && exportOpen ? projectId : null}>
+        {(projectId, presence) => (
+          <AgentExportDialog
+            {...presence}
+            projectId={projectId}
+            agentId={agentId}
+            agentName={data.config.name || agentId}
+            machineId={machineId}
+            onClose={() => setExportOpen(false)}
+          />
+        )}
+      </DialogPresence>
+      <DialogPresence when={projectId && replaceOpen ? projectId : null}>
+        {(projectId, presence) => (
+          <AgentImportDialog
+            {...presence}
+            projectId={projectId}
+            replace={{ agentId, name: data.config.name || agentId }}
+            machineId={machineId}
+            onClose={() => setReplaceOpen(false)}
+            onImported={onImported}
+          />
+        )}
+      </DialogPresence>
 
       {/* Kernel update confirmation: lossless by design, but it still rewrites config fields —
-          confirm-first like the sibling reset, with the primary (overwrite) tone rather than
-          the reset's danger tone. */}
-      <ConfirmModal
+          confirm-first like the sibling reset, with the primary (overwrite) tone. */}
+      <ConfirmDialog
         open={kernelOpen}
         title={S.agent.kernelUpdateTitle}
         busy={kernelUpdating}
@@ -784,570 +732,21 @@ function OverviewTab({
         onClose={() => setKernelOpen(false)}
         onConfirm={() => void runKernelUpdate()}
         confirmLabel={S.agent.kernelUpdateAction}
-        cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.agent.kernelUpdateConfirmBody}
-        </p>
-      </ConfirmModal>
+        {S.agent.kernelUpdateConfirmBody}
+      </ConfirmDialog>
 
-      {/* Reset confirmation: overwriting customizations with the defaults is destructive, so it keeps the danger tone. */}
-      <ConfirmModal
+      {/* Reset confirmation: overwriting customizations with the defaults is destructive. */}
+      <ConfirmDialog
         open={resetOpen}
         title={S.agent.resetConfigTitle}
         busy={resetting}
         onClose={() => setResetOpen(false)}
         onConfirm={() => void runReset()}
         confirmLabel={S.agent.resetConfigAction}
-        cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.agent.resetConfigConfirmBody}</p>
-      </ConfirmModal>
-    </div>
-  );
-}
-
-/** The props every form tab takes: the loaded config and the page's save. */
-interface FormTabProps {
-  data: AgentConfigResponse;
-  onSave: SaveFn;
-}
-
-interface PromptDraft {
-  agentsMd: string;
-  systemPrompt: string;
-}
-
-const promptDraftOf = (res: AgentConfigResponse): PromptDraft => ({
-  agentsMd: res.agentsMd,
-  systemPrompt: res.config.systemPrompt,
-});
-
-function PromptTab({ data, onSave }: FormTabProps) {
-  // Both editors compare exactly: whitespace is part of a prompt.
-  const form = useFormDraft(promptDraftOf(data));
-  const [saving, setSaving] = useState(false);
-  const promptRef = useRef<HTMLTextAreaElement>(null);
-
-  const submit = () => {
-    const update: AgentConfigUpdateRequest = {};
-    if (form.draft.agentsMd !== form.baseline.agentsMd) update.agentsMd = form.draft.agentsMd;
-    if (form.draft.systemPrompt !== form.baseline.systemPrompt) {
-      update.config = { systemPrompt: form.draft.systemPrompt };
-    }
-    void saveWith(
-      setSaving,
-      () => onSave(update),
-      (res) => form.adopt(promptDraftOf(res)),
-    );
-  };
-
-  /**
-   * Quickly insert a placeholder at the system_prompt cursor position (appends to the
-   * end when unfocused). Prefers execCommand insertText — it writes to the browser's
-   * undo stack (undoable with Ctrl/⌘+Z) and fires an input event, which the
-   * controlled onChange syncs into the draft; falls back to directly editing the draft when
-   * unsupported (no undo).
-   */
-  const insertPlaceholder = (ph: string) => {
-    const el = promptRef.current;
-    if (el) {
-      el.focus();
-      // execCommand is deprecated but still the only available way to preserve the textarea's native undo stack.
-      const inserted = document.execCommand?.("insertText", false, ph);
-      if (inserted) return; // onChange will update the draft from e.target.value
-    }
-    const value = form.draft.systemPrompt;
-    const start = el ? el.selectionStart : value.length;
-    const end = el ? el.selectionEnd : value.length;
-    form.patch({ systemPrompt: value.slice(0, start) + ph + value.slice(end) });
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.focus();
-      const caret = start + ph.length;
-      el.setSelectionRange(caret, caret);
-    });
-  };
-
-  return (
-    <div className="space-y-4">
-      <Textarea
-        label={S.agent.agentsMd}
-        mono
-        size="sm"
-        rows={14}
-        value={form.draft.agentsMd}
-        onChange={(e) => form.patch({ agentsMd: e.target.value })}
-      />
-      <Textarea
-        ref={promptRef}
-        label={S.agent.systemPrompt}
-        mono
-        size="sm"
-        rows={12}
-        value={form.draft.systemPrompt}
-        onChange={(e) => form.patch({ systemPrompt: e.target.value })}
-      />
-      <div className="rounded-md border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-900">
-        <p className="mb-2 text-xs font-semibold text-gray-500">{S.agent.placeholdersTitle}</p>
-        <ul className="space-y-1">
-          {S.agent.placeholders.map(([ph, desc]) => (
-            <li key={ph} className="flex items-center gap-3 text-xs">
-              <button
-                type="button"
-                onClick={() => insertPlaceholder(ph)}
-                data-tooltip={S.agent.insertPlaceholder}
-                className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-0.5 font-mono font-semibold text-gray-800 transition-colors duration-150 hover:border-gray-400 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-gray-500 dark:hover:bg-gray-700"
-              >
-                {ph}
-              </button>
-              <span className="text-gray-500 dark:text-gray-400">{desc}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <SaveRow dirty={form.dirty} valid busy={saving} onSave={submit} onReset={form.reset} />
-    </div>
-  );
-}
-
-/** The bar that titles each section of the Runtime tab's card. */
-const runtimeSectionHeadClass =
-  "border-t border-b border-gray-200 bg-gray-50/80 px-3 py-2 text-xs font-semibold text-gray-500 dark:border-gray-800 dark:bg-gray-900";
-
-function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: string }) {
-  const machineId = useAgentLocation();
-  const [projectThinking, setProjectThinking] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    setProjectThinking(null);
-    void api.getChatDefaults(projectId, machineId).then(
-      (res) => {
-        if (!cancelled) setProjectThinking(effectiveThinkingLevel("", res.thinkingLevel));
-      },
-      (error: unknown) => {
-        if (!cancelled) toastApiError(error);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, machineId]);
-  const cfg = data.config;
-  // A server that predates the tool rounds and the two texts reports none of them (a machine on
-  // an older server): their fields stay off rather than offering an edit it would drop.
-  const reported = {
-    maxRounds: cfg.compaction?.maxRounds !== undefined,
-    reminder: cfg.compaction?.reminder !== undefined,
-    handoffNote: cfg.compaction?.handoffNote !== undefined,
-  };
-  // The six numbers, the two menus and the three texts are one form: the menus sit inside it,
-  // so they save with it (a menu that stood alone in its row would write at once instead).
-  const form = useFormDraft(runtimeDraftOf(cfg), { normalize: normalizeRuntime });
-  const errors = runtimeErrors(form.draft, form.baseline);
-  const [saving, setSaving] = useState(false);
-
-  /** A number box's inline error, judged only once it differs from the stored value. */
-  const errorOf = (field: RuntimeNumberField): string | undefined => {
-    const error = errors?.[field];
-    if (error === "invalid") {
-      return field === "maxRounds" ? S.agent.maxRoundsInvalid : S.agent.numberInvalid;
-    }
-    if (error === "cannotClear") return S.agent.numberCannotClear;
-    return undefined;
-  };
-  const setNumber = (field: RuntimeNumberField, value: string) =>
-    form.patch({ [field]: value } as Partial<RuntimeDraft>);
-
-  /** Sends the keys that differ from the stored config, and nothing else. */
-  const submit = () => {
-    if (errors !== null) return;
-    const config = runtimeUpdateOf(form.draft, form.baseline);
-    void saveWith(
-      setSaving,
-      () => onSave({ config }),
-      (res) => form.adopt(runtimeDraftOf(res.config)),
-    );
-  };
-
-  const thinkingLevel = form.draft.thinkingLevel || projectThinking;
-  const compactionModeOptions = S.agent.compactionModeOptions.map(([value, description]) => ({
-    value,
-    triggerLabel: S.agent.compactionModeNames[value] ?? value,
-    label: S.agent.compactionModeNames[value] ?? value,
-    description,
-  }));
-
-  return (
-    <div className="space-y-4">
-      <Card padding="none">
-        <div className="p-3">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Input
-              label={S.agent.maxTurns}
-              hint={S.agent.maxTurnsHint}
-              size="sm"
-              value={form.draft.maxTurns}
-              error={errorOf("maxTurns")}
-              onChange={(e) => setNumber("maxTurns", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-            <Input
-              label={S.agent.maxTokens}
-              hint={S.agent.maxTokensHint}
-              size="sm"
-              value={form.draft.maxTokens}
-              error={errorOf("maxTokens")}
-              onChange={(e) => setNumber("maxTokens", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-            <div className="min-w-0">
-              <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
-              <ThinkingLevelSelect
-                variant="form"
-                value={thinkingLevel}
-                onChange={(thinkingLevel) => form.patch({ thinkingLevel })}
-                disabled={saving}
-                {...(cfg.model?.thinkingLevel !== undefined
-                  ? { storedLevel: cfg.model.thinkingLevel }
-                  : {})}
-              />
-            </div>
-            <Input
-              label={S.agent.timeoutMs}
-              info={S.agent.timeoutMsHint}
-              infoLabel={S.agent.timeoutMs}
-              size="sm"
-              value={form.draft.timeoutMs}
-              error={errorOf("timeoutMs")}
-              onChange={(e) => setNumber("timeoutMs", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-          </div>
-        </div>
-
-        <div className={runtimeSectionHeadClass}>{S.agent.compaction}</div>
-        <div className="p-3">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Input
-              label={S.agent.maxContextLength}
-              info={S.agent.maxContextLengthHint}
-              infoLabel={S.agent.maxContextLength}
-              size="sm"
-              value={form.draft.maxContextLength}
-              error={errorOf("maxContextLength")}
-              onChange={(e) => setNumber("maxContextLength", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-            <Input
-              label={S.agent.maxSessionTurns}
-              info={S.agent.maxSessionTurnsHint}
-              infoLabel={S.agent.maxSessionTurns}
-              size="sm"
-              value={form.draft.maxSessionTurns}
-              error={errorOf("maxSessionTurns")}
-              onChange={(e) => setNumber("maxSessionTurns", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
-            <OptionMenu
-              label={S.agent.compactionMode}
-              fullWidth
-              size="sm"
-              placeholder={S.agent.defaultValue}
-              value={form.draft.mode || "summarize"}
-              onChange={(mode) => form.patch({ mode })}
-              options={compactionModeOptions}
-            />
-            {reported.maxRounds && (
-              <Input
-                label={S.agent.maxRounds}
-                info={S.agent.maxRoundsInfo}
-                infoLabel={S.agent.maxRounds}
-                hint={S.agent.maxRoundsHint}
-                size="sm"
-                value={form.draft.maxRounds}
-                error={errorOf("maxRounds")}
-                onChange={(e) => setNumber("maxRounds", e.target.value)}
-                inputMode="numeric"
-                className="font-mono"
-              />
-            )}
-          </div>
-        </div>
-
-        <div className={runtimeSectionHeadClass}>{S.agent.compactionPrompt}</div>
-        <div className="p-3">
-          <Textarea
-            aria-label={S.agent.compactionPrompt}
-            mono
-            size="sm"
-            rows={4}
-            value={form.draft.prompt}
-            onChange={(e) => form.patch({ prompt: e.target.value })}
-          />
-        </div>
-
-        {reported.reminder && (
-          <>
-            <div className={`flex items-center gap-1.5 ${runtimeSectionHeadClass}`}>
-              {S.agent.compactionReminder}
-              <InfoPopover label={S.agent.compactionReminder}>
-                {S.agent.compactionReminderInfo}
-              </InfoPopover>
-            </div>
-            <div className="p-3">
-              <Textarea
-                aria-label={S.agent.compactionReminder}
-                hint={S.agent.compactionReminderHint}
-                mono
-                size="sm"
-                rows={2}
-                value={form.draft.reminder}
-                onChange={(e) => form.patch({ reminder: e.target.value })}
-              />
-            </div>
-          </>
-        )}
-
-        {reported.handoffNote && (
-          <>
-            <div className={`flex items-center gap-1.5 ${runtimeSectionHeadClass}`}>
-              {S.agent.compactionHandoffNote}
-              <InfoPopover label={S.agent.compactionHandoffNote}>
-                {S.agent.compactionHandoffNoteInfo}
-              </InfoPopover>
-            </div>
-            <div className="p-3">
-              <Textarea
-                aria-label={S.agent.compactionHandoffNote}
-                hint={S.agent.compactionHandoffNoteHint}
-                mono
-                size="sm"
-                rows={4}
-                value={form.draft.handoffNote}
-                onChange={(e) => form.patch({ handoffNote: e.target.value })}
-              />
-            </div>
-          </>
-        )}
-      </Card>
-
-      <SaveRow
-        dirty={form.dirty}
-        valid={errors === null}
-        busy={saving}
-        onSave={submit}
-        onReset={form.reset}
-      />
-    </div>
-  );
-}
-
-function ToolsTab({ data, onSave }: FormTabProps) {
-  // S is reassigned on language switch (live binding), so read it during render rather than hoisting to a module-level constant.
-  const permissionOptions: ReadonlyArray<OptionMenuChoice<ToolPermission>> = [
-    {
-      value: "r",
-      triggerLabel: S.agent.permissionReadLabel,
-      label: S.agent.permissionReadLabel,
-      description: S.agent.permissionReadDescription,
-    },
-    {
-      value: "rw",
-      triggerLabel: S.agent.permissionReadWriteLabel,
-      label: S.agent.permissionReadWriteLabel,
-      description: S.agent.permissionReadWriteDescription,
-    },
-  ];
-  const stored = data.config.toolsBuiltin;
-  // The permission menus and the two number columns are the table's draft (see tools-form.ts);
-  // the call_description switches are not — each writes at once, alone.
-  const form = useFormDraft(toolsDraftOf(stored), { normalize: normalizeTools });
-  const errors = toolsErrors(form.draft, form.baseline);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
-  const [removing, setRemoving] = useState(false);
-  /** A call_description write in flight: the row it flips and the value it shows meanwhile. */
-  const [flip, setFlip] = useState<{ name: string; on: boolean } | null>(null);
-  // One write at a time: a flip and a table Save both PUT the whole table, so one landing
-  // after the other must not carry the other's stale copy.
-  const writing = saving || flip !== null || removing;
-
-  const setRow = (name: string, patch: Partial<ToolRowDraft>) =>
-    form.setDraft((rows) => rows.map((r) => (r.name === name ? { ...r, ...patch } : r)));
-
-  /**
-   * The switch: the stored table with this one row flipped, written at once. The table's draft
-   * beside it stays as typed; a refused write toasts (the page's save) and the switch shows the
-   * stored value again.
-   */
-  const flipCallDescription = async (name: string, on: boolean) => {
-    if (writing) return;
-    setFlip({ name, on });
-    try {
-      await onSave({ config: { toolsBuiltin: withCallDescription(stored, name, on) } });
-    } finally {
-      setFlip(null);
-    }
-  };
-
-  /** The whole table: the draft laid over the stored rows (a blank cell drops its override). */
-  const submit = () => {
-    if (errors !== null || writing) return;
-    void saveWith(
-      setSaving,
-      () => onSave({ config: { toolsBuiltin: toolsUpdateOf(stored, form.draft) } }),
-      (res) => form.adopt(toolsDraftOf(res.config.toolsBuiltin)),
-    );
-  };
-
-  const removeTool = async () => {
-    if (deleting === null || writing) return;
-    const name = deleting;
-    const remainingDraft = form.draft.filter((row) => row.name !== name);
-    setRemoving(true);
-    try {
-      const result = await onSave({
-        config: { toolsBuiltin: stored.filter((tool) => tool.name !== name) },
-      });
-      if (result !== null) {
-        form.adopt(toolsDraftOf(result.config.toolsBuiltin));
-        form.setDraft(remainingDraft);
-        setDeleting(null);
-      }
-    } finally {
-      setRemoving(false);
-    }
-  };
-
-  const cellError = (row: ToolRowDraft, field: ToolNumberField): string | undefined =>
-    errors?.has(`${row.name}/${field}`) === true
-      ? S.agent.toolFieldInvalid(
-          row.name,
-          field === "timeoutMs" ? S.agent.toolTimeout : S.agent.toolMaxOutput,
-        )
-      : undefined;
-
-  return (
-    <div className="space-y-4">
-      <Table tableClassName="min-w-[640px]">
-        <TableHead>
-          <TableHeaderCell>{S.common.name}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolPermission}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolTimeout}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolMaxOutput}</TableHeaderCell>
-          <TableHeaderCell>
-            <span className="flex items-center gap-1.5">
-              {S.agent.toolCallDescription}
-              <InfoPopover label={S.agent.toolCallDescription}>
-                {S.agent.callDescriptionHint}
-              </InfoPopover>
-            </span>
-          </TableHeaderCell>
-          <TableHeaderCell>
-            <span className="sr-only">{S.common.actions}</span>
-          </TableHeaderCell>
-        </TableHead>
-        <TableBody>
-          {form.draft.map((row) => {
-            const tool = stored.find((t) => t.name === row.name);
-            return (
-              <TableRow key={row.name}>
-                <TableCell className="align-top font-mono text-xs">{row.name}</TableCell>
-                <TableCell className="align-top">
-                  <OptionMenu
-                    size="sm"
-                    aria-label={`${row.name} ${S.agent.toolPermission}`}
-                    placeholder={S.agent.defaultValue}
-                    options={permissionOptions}
-                    disabled={writing}
-                    value={row.permission ?? "rw"}
-                    onChange={(permission) => setRow(row.name, { permission })}
-                  />
-                </TableCell>
-                <TableCell className="align-top">
-                  <Input
-                    size="sm"
-                    disabled={writing}
-                    aria-label={`${row.name} ${S.agent.toolTimeout}`}
-                    value={row.timeoutMs}
-                    error={cellError(row, "timeoutMs")}
-                    inputMode="numeric"
-                    className="font-mono"
-                    onChange={(e) => setRow(row.name, { timeoutMs: e.target.value })}
-                  />
-                </TableCell>
-                <TableCell className="align-top">
-                  <Input
-                    size="sm"
-                    disabled={writing}
-                    aria-label={`${row.name} ${S.agent.toolMaxOutput}`}
-                    value={row.maxOutputLength}
-                    error={cellError(row, "maxOutputLength")}
-                    inputMode="numeric"
-                    className="font-mono"
-                    onChange={(e) => setRow(row.name, { maxOutputLength: e.target.value })}
-                  />
-                </TableCell>
-                <TableCell className="align-top">
-                  {/* Per-tool call_description switch (missing = on): shown only for tools whose
-                      config schema actually declares the description argument. */}
-                  {tool !== undefined && hasDescriptionProperty(tool) ? (
-                    <Switch
-                      checked={flip?.name === row.name ? flip.on : tool.call_description !== false}
-                      disabled={writing}
-                      onChange={(on) => void flipCallDescription(row.name, on)}
-                      aria-label={`${row.name} ${S.agent.toolCallDescription}`}
-                    />
-                  ) : (
-                    <span className="text-xs text-gray-300 dark:text-gray-600">—</span>
-                  )}
-                </TableCell>
-                <TableCell className="align-top">
-                  <button
-                    type="button"
-                    aria-label={S.agent.deleteToolNamed(row.name)}
-                    data-tooltip={S.agent.deleteToolNamed(row.name)}
-                    disabled={writing}
-                    onClick={() => setDeleting(row.name)}
-                    className="inline-flex size-7 items-center justify-center text-fg-subtle hover:text-tone-danger-fg disabled:opacity-50"
-                  >
-                    <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
-                  </button>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-
-      <ConfirmModal
-        open={deleting !== null}
-        title={S.agent.deleteTool}
-        onClose={() => {
-          if (!removing) setDeleting(null);
-        }}
-        onConfirm={() => void removeTool()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={removing}
-      >
-        <p className="text-sm text-fg-muted">
-          {deleting !== null ? S.agent.deleteToolBody(deleting) : ""}
-        </p>
-      </ConfirmModal>
-      <SaveRow
-        dirty={form.dirty}
-        valid={errors === null}
-        busy={writing}
-        onSave={submit}
-        onReset={form.reset}
-      />
+        {S.agent.resetConfigConfirmBody}
+      </ConfirmDialog>
     </div>
   );
 }

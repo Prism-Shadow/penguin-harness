@@ -1,5 +1,5 @@
 /**
- * Following a delete's background removal on a progress card (the UI package's
+ * Following a delete's background removal on a progress card (the kit's
  * `startProgress`). By the time this starts the Agent is already off every list; what is left is
  * the removal of its files, which on a large folder takes a while. The card appears only when it
  * does take a while, and it is driven from here rather than from the Agents page, so it stays on
@@ -13,8 +13,8 @@
  * reads; nothing on the server depends on them.
  */
 import type { AgentDeletionInfo } from "@prismshadow/penguin-server/api";
-import { startProgress } from "@prismshadow/penguin-ui";
-import type { ProgressHandle, ProgressPatch } from "@prismshadow/penguin-ui";
+import { startProgress } from "@prismshadow/penguin-kit";
+import type { ProgressHandle, ProgressPatch } from "@prismshadow/penguin-kit";
 import { ApiError } from "../api/client";
 import * as api from "../api/endpoints";
 import { S } from "./strings";

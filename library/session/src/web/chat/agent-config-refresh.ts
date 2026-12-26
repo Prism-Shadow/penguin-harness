@@ -24,6 +24,8 @@ export interface AgentConfigRefresher {
 export function createAgentConfigRefresher<T>(
   read: () => Promise<T>,
   apply: (value: T) => void,
+  /** A read that failed. The values stay as they are; the next focus tries again. */
+  failed?: () => void,
 ): AgentConfigRefresher {
   let disposed = false;
   let latest = 0;
@@ -40,8 +42,9 @@ export function createAgentConfigRefresher<T>(
           if (!disposed) apply(value);
         },
         () => {
-          // A failed read leaves the values as they are; the next focus tries again.
-          if (mine === latest) inFlight = false;
+          if (mine !== latest) return;
+          inFlight = false;
+          if (!disposed) failed?.();
         },
       );
     },

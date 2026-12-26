@@ -2,7 +2,7 @@
 /**
  * The composer's permission button (`PermissionSelect`) when `approvalMode === "read-only"`:
  *
- * - Explains in both English and Chinese that `Approve read-only` auto-approves read-only tools
+ * - Explains in both English and Chinese that `Allow reads` (`read-only`) auto-approves read-only tools
  *   only while `exec_command` still requires approval, gives admin-only sandbox enablement hints
  *   only to admins when `confinementSupported === true`, and omits unreachable instructions for
  *   non-admins.
@@ -24,7 +24,7 @@ import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
 import { LANG_KEY } from "../src/state/locale-pref";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { click, menuItem, mount, settle, unmountAll } from "./helpers/dom";
+import { click, menuItem, mount, run, settle, unmountAll } from "./helpers/dom";
 import { json, stubFetch } from "./helpers/fetch";
 import { SignedIn } from "./helpers/signed-in";
 import { stubLocalStorage } from "./helpers/storage";
@@ -96,13 +96,13 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
       "shell commands (exec_command) still need approval",
     );
     expect(document.getElementById(triggerDescId)?.textContent).toContain(
-      "Admins can enable Agent Sandbox",
+      "Admins can turn on Sandbox",
     );
 
     await click(triggerEn);
     const menuEn = document.querySelector('[role="menu"]')!;
-    expect(menuEn.textContent).toContain("Shell commands require approval in Approve read-only");
-    const roItemEn = menuItem("Approve read-only");
+    expect(menuEn.textContent).toContain("Shell commands require approval in Allow reads");
+    const roItemEn = menuItem("Allow reads");
     const itemDescId = roItemEn.getAttribute("aria-describedby")!;
     expect(document.getElementById(itemDescId)?.textContent).toContain(
       "shell commands (exec_command) still need approval",
@@ -111,8 +111,10 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
     // Arrow navigation moves across `[role="menuitemradio"]` items only, skipping presentation notes.
     const radios = [...menuEn.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
     expect(radios.length).toBeGreaterThanOrEqual(3);
-    radios[0]!.focus();
-    radios[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await run(() => radios[0]!.focus());
+    await run(() =>
+      radios[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })),
+    );
     expect(document.activeElement).toBe(radios[1]);
 
     await unmountAll();
@@ -126,11 +128,12 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
     });
     await settle();
 
+    // The trigger's hover tip opens on hover only; its read-only lines are also the text the
+    // trigger names through aria-describedby, which is what is checked here.
     const triggerZh = document.querySelector("button")!;
-    expect(triggerZh.getAttribute("data-tooltip")).toContain(
-      "运行命令（exec_command）仍需手动批准",
-    );
-    expect(triggerZh.getAttribute("data-tooltip")).not.toContain("管理员");
+    const triggerZhDesc = document.getElementById(triggerZh.getAttribute("aria-describedby")!);
+    expect(triggerZhDesc?.textContent).toContain("运行命令（exec_command）仍需手动批准");
+    expect(triggerZhDesc?.textContent).not.toContain("管理员");
 
     await click(triggerZh);
     const menuZh = document.querySelector('[role="menu"]')!;
@@ -171,8 +174,9 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
     const offlineRow = menuItem("Offline Ask Writes");
     const rowDescId = offlineRow.getAttribute("aria-describedby")!;
     expect(rowDescId).toBeTruthy();
-    expect(offlineRow.getAttribute("data-tooltip")).toContain('Pick "Locked Search"');
-    expect(offlineRow.getAttribute("data-tooltip")).toContain("also opens network access");
+    // The row shows the guidance as its own second line (no hover needed) and names it.
+    expect(offlineRow.textContent).toContain('Pick "Locked Search"');
+    expect(offlineRow.textContent).toContain("also opens network access");
     expect(document.getElementById(rowDescId)?.textContent).toContain('Pick "Locked Search"');
     expect(document.getElementById(rowDescId)?.textContent).toContain("also opens network access");
   });
@@ -187,7 +191,7 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
 
     const trigger = document.querySelector("button")!;
     expect(trigger.getAttribute("aria-describedby")).toBeNull();
-    expect(trigger.getAttribute("data-tooltip")).not.toContain(
+    expect(document.body.textContent).not.toContain(
       "shell commands (exec_command) still need approval",
     );
 

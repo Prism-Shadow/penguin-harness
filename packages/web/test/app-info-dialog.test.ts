@@ -1,28 +1,21 @@
 /**
- * The App info dialog's Tab ring (components/account/app-info-dialog.tsx), built the way the
- * dialog's focus trap builds it. The trap (`useDialogLayer` in the UI package's esc-layers) takes
- * every element in the panel that matches `FOCUSABLE_SELECTOR`, in document order, starting with
- * the header's close button. It does not check whether an element is hidden. A Tab stop inside a
- * folded panel cannot take focus, so Tab stalls on it instead of moving.
+ * Settings › General's Tab order (components/account/app-info-dialog.tsx): every element in the body
+ * that a Tab stops on, in document order. A Tab stop inside a folded panel cannot take focus, so
+ * a folded panel must hold none.
  *
- * - With both folds closed, the folded panels are mounted (`aria-controls` resolves) but empty.
- *   The last stop is the licences fold, so Tab from it wraps to the close button, and Shift+Tab
- *   from the close button comes back to it.
- * - Opened, the licences fold's links and buttons join the ring after its toggle, and Tab from
- *   the last of them still wraps to the close button.
- * - In the desktop window with no desktop app linked, the update section is one line saying so
- *   with a Retry text action, and offers no check button.
+ * - With both folds closed, the folded panels are mounted (`aria-controls` resolves) but empty,
+ *   and the last stop is the licences fold's toggle.
+ * - Opened, the licences fold's links and buttons follow its toggle.
+ * - In the desktop window with no desktop app linked, the update card is one line saying so
+ *   with a Retry action, and offers no check button.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { nextFocusIndex } from "@prismshadow/penguin-ui";
 import { AppInfoBody, type AppInfoBodyProps } from "../src/components/account/app-info-dialog";
 
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-
-const CLOSE = "<the header's close button>";
 
 const props = (over: Partial<AppInfoBodyProps> = {}): AppInfoBodyProps => ({
   mode: "release",
@@ -43,9 +36,9 @@ const render = (over: Partial<AppInfoBodyProps> = {}): string =>
   renderToStaticMarkup(createElement(AppInfoBody, props(over)));
 
 /**
- * The trap's ring as text names: the close button, then every opening tag in the body that
- * `FOCUSABLE_SELECTOR` matches (an enabled button, a link with an href, an enabled form control,
- * a tabindex other than -1), named by its text with tags stripped.
+ * The Tab stops as text names: every opening tag in the body that `FOCUSABLE_SELECTOR` matches
+ * (an enabled button, a link with an href, an enabled form control, a tabindex other than -1),
+ * named by its text with tags stripped.
  */
 function tabRing(html: string): string[] {
   const stops: string[] = [];
@@ -63,7 +56,7 @@ function tabRing(html: string): string[] {
     const inner = end < 0 ? "" : html.slice(m.index + m[0].length, end);
     stops.push(inner.replace(/<[^>]*>/g, "").trim());
   }
-  return [CLOSE, ...stops];
+  return stops;
 }
 
 /** What a panel element (by id) holds, or null when no element carries the id. */
@@ -78,8 +71,8 @@ afterEach(() => {
   setActiveStrings(zh);
 });
 
-describe("the App info dialog's Tab ring", () => {
-  it("with both folds closed, Tab wraps from the licences fold to the close button and back", () => {
+describe("Settings › General's Tab order", () => {
+  it("with both folds closed, holds nothing folded away and ends on the licences fold", () => {
     const html = render();
     const ring = tabRing(html);
     const licenses = ring.indexOf(S.appInfo.licenses);
@@ -88,11 +81,9 @@ describe("the App info dialog's Tab ring", () => {
     expect(panelContent(html, "notes-panel")).toBe("");
     expect(panelContent(html, "licenses-panel")).toBe("");
     expect(licenses).toBe(ring.length - 1);
-    expect(ring[nextFocusIndex(ring.length, licenses, false)]).toBe(CLOSE);
-    expect(ring[nextFocusIndex(ring.length, 0, true)]).toBe(S.appInfo.licenses);
   });
 
-  it("opened, the licences join the ring after their toggle, and Tab still wraps to the close button", () => {
+  it("opened, the licences follow their toggle", () => {
     const html = render({ licensesExpanded: true, notesExpanded: true });
     const ring = tabRing(html);
     const licenses = ring.indexOf(S.appInfo.licenses);
@@ -100,19 +91,17 @@ describe("the App info dialog's Tab ring", () => {
     expect(licenses).toBeGreaterThan(0);
     expect(ring.length - 1).toBeGreaterThan(licenses);
     expect(ring.at(-1)).toBe(S.appInfo.creditsLicenseText);
-    expect(ring[nextFocusIndex(ring.length, ring.length - 1, false)]).toBe(CLOSE);
   });
 });
 
-describe("the update section while the desktop app is not connected", () => {
-  it("says so on one line with a Retry text action, and offers no check", () => {
+describe("the update card while the desktop app is not connected", () => {
+  it("says so on one line with a Retry action, and offers no check", () => {
     for (const strings of [zh, en]) {
       setActiveStrings(strings);
       const html = render({ mode: "client", flow: { kind: "unlinked" } });
       expect(html).toContain(S.update.unlinked);
-      // The text action reads as the bracketed word.
-      expect(tabRing(html)).toContain(`[${S.update.retry}]`);
-      expect(html).toContain("data-text-action");
+      // Retry is the line's one action, a link-style kit button after the sentence.
+      expect(tabRing(html)).toContain(S.update.retry);
       expect(tabRing(html)).not.toContain(S.update.checkNow);
     }
   });

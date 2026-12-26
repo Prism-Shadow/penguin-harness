@@ -2,11 +2,11 @@
  * The compaction-threshold confirmation opened from the context panel can be used where the
  * panel meets it.
  *
- * The panel behind the composer's context ring stays open while the confirmation its threshold
- * cutter opens is up, so it can return to the new threshold once the value is saved. The two
+ * The panel behind the composer's context ring stays open while the confirmation its threshold's
+ * menu opens is up, so it can return to the new threshold once the value is saved. The two
  * overlap wherever the window is narrow: the panel hangs up from the composer's right end and the
  * dialog sits in the middle (or, on a phone, rises as a bottom sheet under the panel). Each case
- * below drags the cutter in such a window and then works the dialog where the panel would be —
+ * below picks a size in such a window and then works the dialog where the panel would be —
  * Save's right edge on a 1024-wide desktop, the threshold field on a phone — and checks that the
  * Agent's threshold changed to the saved value. While the panel painted above dialogs, the click
  * landed on the panel and nothing was saved.
@@ -59,37 +59,30 @@ async function openConversation(page, user, lang) {
   };
 }
 
-/** Opens the panel from the ring and drags its cutter left until the confirmation opens. */
-async function proposeFromCutter(page, ring, title) {
+/** Opens the panel from the ring and picks 64k in its threshold's menu, which asks to confirm. */
+async function proposeFromMenu(page, ring, words) {
   await page.getByRole("button", { name: ring }).click();
-  const cutter = page.getByRole("slider");
-  await expect(cutter).toHaveAttribute("aria-valuenow", String(START));
-  const box = await cutter.boundingBox();
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 6; i++) await page.mouse.move(x - i * 10, y);
-  await page.mouse.up();
-  const dialog = page.getByRole("dialog", { name: title });
+  const threshold = (size) =>
+    page.getByRole("button", { name: `${words.threshold} ${size}`, exact: true });
+  await threshold("100k").click();
+  await page.getByRole("menuitemradio", { name: "64k", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: words.title });
   await expect(dialog).toBeVisible();
-  return { dialog, cutter };
+  await expect(dialog.getByRole("textbox")).toHaveValue("64000");
+  return { dialog, threshold };
 }
 
 test.describe("desktop, 1024 wide", () => {
   test.use({ viewport: { width: 1024, height: 768 } });
 
-  test("Save takes a click on its edge next to the panel and writes the dragged threshold", async ({
+  test("Save takes a click on its edge next to the panel and writes the picked threshold", async ({
     page,
   }) => {
-    const threshold = await openConversation(page, "ctdesktop", "en");
-    const { dialog, cutter } = await proposeFromCutter(
-      page,
-      /^Context usage/,
-      "Change the compaction threshold",
-    );
-    const proposed = Number(await dialog.getByRole("textbox").inputValue());
-    expect(proposed).toBeLessThan(START);
+    const saved = await openConversation(page, "ctdesktop", "en");
+    const { dialog, threshold } = await proposeFromMenu(page, /^Context usage/, {
+      threshold: "Compaction threshold",
+      title: "Change the compaction threshold",
+    });
 
     const save = dialog.getByRole("button", { name: "Save" });
     const box = await save.boundingBox();
@@ -97,8 +90,8 @@ test.describe("desktop, 1024 wide", () => {
     await save.click({ position: { x: box.width - 4, y: box.height / 2 }, timeout: 5000 });
 
     await expect(dialog).toBeHidden();
-    await expect.poll(threshold).toBe(proposed);
-    await expect(cutter).toHaveAttribute("aria-valuenow", String(proposed));
+    await expect.poll(saved).toBe(64000);
+    await expect(threshold("64k")).toBeVisible();
   });
 });
 
@@ -108,16 +101,19 @@ test.describe("phone", () => {
   test("the bottom sheet's field takes a typed threshold over the panel and saves it", async ({
     page,
   }) => {
-    const threshold = await openConversation(page, "ctphone", "zh");
-    const { dialog } = await proposeFromCutter(page, /^上下文占用/, "修改压缩阈值");
+    const saved = await openConversation(page, "ctphone", "zh");
+    const { dialog } = await proposeFromMenu(page, /^上下文占用/, {
+      threshold: "压缩阈值",
+      title: "修改压缩阈值",
+    });
 
     const field = dialog.getByRole("textbox");
     // The field's centre: on a phone the panel stands over the top of the sheet.
     await field.click({ timeout: 5000 });
-    await field.fill("64000");
+    await field.fill("72000");
     await dialog.getByRole("button", { name: "保存" }).click({ timeout: 5000 });
 
     await expect(dialog).toBeHidden();
-    await expect.poll(threshold).toBe(64000);
+    await expect.poll(saved).toBe(72000);
   });
 });

@@ -73,6 +73,7 @@ import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
+import type { UnsavedTrace } from "./trace/unsaved.js";
 import { reportLabel, tailForReport } from "./environment/tools/background/limits.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
@@ -113,6 +114,16 @@ export interface SessionOpenContextOptions extends OpenContextOptions {
   modelRef?: ModelRef;
 }
 
+/** The Traces of a Session's subagents, as far as the disk refuses them. */
+export interface ChildTraces {
+  /** What it refuses of one of them; null when all are saved. */
+  unsaved(): UnsavedTrace | null;
+  /** Attaches the single listener; `filled` as for Session.onUnsavedTrace. */
+  onChange(listener: (filled: boolean) => void): void;
+  /** Ends the released ones that are still being saved, after a last attempt. */
+  end(): Promise<void>;
+}
+
 export interface SessionConfig {
   /** Session metadata: the first context's runtime configuration (session_id / provider / model_id / model_context_window / system_prompt / agent_state / workspace / source) — a context a compaction or a model switch opens brings its own through `openNextContext`; the toolset travels separately as the first run's tool_list_ready event. */
   meta: SessionMetaPayload;
@@ -133,6 +144,8 @@ export interface SessionConfig {
   cancelBootstrap?: () => void;
   environment: EnvironmentInterface;
   trace?: TraceSink;
+  /** What the disk refuses of the Traces of the subagents this Session runs or ran. */
+  childTraces?: ChildTraces;
   /** Maximum LLM turns per Task in the first context; -1 removes the cap. Omitted means -1 too — the agent-config default and the SDK fallback agree (unlimited). A context `openNextContext` opens brings its own. */
   maxTurns?: number;
   /**
@@ -432,6 +445,7 @@ export class Session {
   >;
   private readonly environment: EnvironmentInterface;
   private readonly trace?: TraceSink;
+  private readonly childTraces?: ChildTraces;
   /** session_meta of the context that is running: the first context's at construction, re-stamped by each context `openNextContext` opens (see `metaMessage`); `provider` / `modelId` read from it. */
   private meta: SessionMetaMessage;
   private readonly createBareLLM?: () => LLMInterface;
@@ -502,6 +516,7 @@ export class Session {
     this.workspaceDir = config.meta.workspace;
     this.environment = config.environment;
     this.trace = config.trace;
+    this.childTraces = config.childTraces;
     this.meta = sessionMeta(config.meta);
     this.metaWritten = config.metaAlreadyWritten ?? false;
     if (config.resumedHistory) this.resumedHistory = config.resumedHistory;
@@ -887,7 +902,9 @@ export class Session {
       if (cutoff !== null || opts?.signal?.aborted) return cutoff;
       const wait = new QuiescenceWait({
         takeNotices: () => this.takeBackgroundNotices(),
-        outstanding: () => this.hasOutstandingBackgroundWork(),
+        // Not for a round it sent to another Session's subagent: that subagent may in turn wait
+        // for this one, and the two would wait for good.
+        outstanding: () => this.hasOutstandingBackgroundWork({ hosted: false }),
       });
       this.quiescenceWait = wait;
       let outcome: QuiescenceOutcome;
@@ -1136,10 +1153,10 @@ export class Session {
    * that turn's tool outputs, or alone as the continuation input when the turn produced no
    * tool calls — so the model sees it without the loop being interrupted. `input` is an
    * AmspRecord list, the same shape `run` takes a Prompt in: its user text becomes the
-   * block's body, and its images are folded just as a Prompt's are: written to the scratchpad
-   * and named by `[attached image: …]` path lines inside the block, and on a vision model also
-   * sent behind that message as `penguin-file:` references (see the engine's
-   * steeringMessages). Returns false when no Task is running — the host should
+   * block's body, and its images and audio clips are folded just as a Prompt's are: written to
+   * the scratchpad and named by `[attached image: …]` or `[attached file: …]` path lines inside
+   * the block, and on a model that takes them also sent behind that message as `penguin-file:`
+   * references (see the engine's steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
    * mode; anything still queued when the run exits (abort included) is discarded. A subagent
    * round waiting for its own background work between two Tasks also takes the message, as
@@ -1353,7 +1370,8 @@ export class Session {
    * The hand-off note (see ContextEngineDeps.buildHandoff), built from the running Trace file —
    * the one being closed, since the rotation comes after it — with `closing`, the
    * `compaction_end` the engine writes next, behind its records: the note reads the file as a
-   * restart will find it. An unreadable file gives the note without its digest.
+   * restart will find it. Records the disk keeps out of the file are read from memory. An
+   * unreadable file gives the note without its digest.
    */
   private async compactionHandoff(
     template: string | undefined,
@@ -1361,7 +1379,9 @@ export class Session {
   ): Promise<AmspRecord> {
     const tracePath = this.trace?.currentPath?.();
     const written =
-      tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
+      tracePath !== undefined
+        ? await readTraceTolerant(tracePath, this.trace?.contents?.()).catch(() => [])
+        : [];
     return userText(
       buildCompactionHandoff([...written, closing], {
         ...(tracePath !== undefined ? { tracePath } : {}),
@@ -1454,6 +1474,17 @@ export class Session {
     if (this.engine) return this.engine.hasPendingInput();
     const init = this.engineDeps.initialState;
     return (init?.carryOver?.length ?? 0) > 0 || init?.pendingSummary !== undefined;
+  }
+
+  /**
+   * Saves the audio clips of `input` to this Session's scratchpad and returns the input as a run
+   * records it: each clip named by an `[attached file: …]` line and kept by reference. `run` does
+   * the same by itself; a host that shows the input while the run starts calls this first and
+   * hands the result to `run`, which then saves nothing twice. Rejects when the scratchpad cannot
+   * be written to.
+   */
+  saveAudioInput(input: AmspRecord[]): Promise<AmspRecord[]> {
+    return audioToScratchpadPaths(input, this.imagesDir, true);
   }
 
   /**
@@ -1680,6 +1711,26 @@ export class Session {
     this.backgroundStateListener = listener;
   }
 
+  /**
+   * The Trace records the disk refused so far, held in memory and tried again until it takes them;
+   * null when all of the Session, its subagents included, is saved. They are gone if the Session
+   * is disposed or the process ends before that, so a host keeps the Session loaded and tells
+   * whoever is about to quit.
+   */
+  unsavedTrace(): UnsavedTrace | null {
+    return this.trace?.unsaved?.() ?? this.childTraces?.unsaved() ?? null;
+  }
+
+  /**
+   * Attaches the single listener for the moments {@link unsavedTrace} begins, changes its reason
+   * and ends. `filled`: records that were missing are in their places now, so a history read
+   * before is out of date.
+   */
+  onUnsavedTrace(listener: (filled: boolean) => void): void {
+    this.trace?.onUnsavedChange?.(listener);
+    this.childTraces?.onChange(listener);
+  }
+
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
   private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
     this.pendingNotices.push(event);
@@ -1747,9 +1798,10 @@ export class Session {
    * port (`RuntimeSession.hasOutstandingBackgroundWork`), and the method is stripped from the
    * published declarations.
    */
-  hasOutstandingBackgroundWork(): boolean {
+  hasOutstandingBackgroundWork(opts?: { hosted?: boolean }): boolean {
     return (
-      this.pendingNotices.length > 0 || (this.environment.hasReportingBackgroundWork?.() ?? false)
+      this.pendingNotices.length > 0 ||
+      (this.environment.hasReportingBackgroundWork?.(opts) ?? false)
     );
   }
 
@@ -1769,8 +1821,17 @@ export class Session {
    * session close) to avoid leaking background processes into the host process's lifetime.
    * Idempotent. Await the result before deleting the Session's files: background children
    * may still be writing their cancellation records after receiving the abort signal.
+   * Trace records the disk refused are tried one last time; with `keepSaving` they go on being
+   * tried until they are written or a `dispose` without it (a subagent's release, whose parent
+   * Session stays).
    */
-  dispose(): void | Promise<void> {
-    return this.environment.dispose?.();
+  async dispose(opts: { keepSaving?: boolean } = {}): Promise<void> {
+    try {
+      await this.environment.dispose?.();
+      await this.childTraces?.end();
+    } finally {
+      // Last, so that what the environment's end still recorded is tried once more too.
+      await (opts.keepSaving ? this.trace?.saveUnsaved?.() : this.trace?.close?.());
+    }
   }
 }

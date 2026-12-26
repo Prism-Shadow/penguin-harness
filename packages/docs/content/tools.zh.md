@@ -190,13 +190,13 @@ exec_command(cmd)
 
 `read_file` / `edit_file` / `write_file` 是 harness 自己的代码，但它们的每一次文件系统效果——stat、读取、原子写入、列目录、解析符号链接，以及 `read_file` 下载图片 URL——都经一个文件系统端口执行。相对路径以 Workspace 为基准解析，也允许绝对路径。符号链接会解析到它指向的文件：读取、编辑和写入都作用于目标文件，链接本身仍是链接。`read_file` 拒绝读取机密存储 `.vault.toml` 和 `.project_config.toml`：无论文件位于哪个目录、路径是否经过符号链接，都按文件名匹配。
 
-在被[沙盒](/settings#沙盒)封禁的 Session 里，这个端口是一个助手进程，由包裹命令的同一个 confiner 包裹：harness 以内联程序启动一个 Node 进程（`node -e …`，只用内置模块，因此无需随 bundle 分发任何文件），策略与范围（Workspace 与 Session 的 scratchpad）与命令相同，工具的各项操作以 JSON 行经它的 stdin / stdout 往返。文件工具能做的于是与命令完全一致：约束 Session 命令的后端同样约束它们，屏蔽路径也不例外，下载遵守网络档位。每个 Session 一个助手：在第一次受封禁的文件操作时启动、此后复用，Session 的策略改变或助手崩溃后重新启动，调用被中止时被杀掉（沙盒可能正卡住这次操作），随 Session 一起结束。被拒绝的写入以内核的权限错误返回，工具点明是沙盒所为，让模型换一条路再试：
+在被[沙箱](/settings#沙箱)封禁的 Session 里，这个端口是一个助手进程，由包裹命令的同一个 confiner 包裹：harness 以内联程序启动一个 Node 进程（`node -e …`，只用内置模块，因此无需随 bundle 分发任何文件），策略与范围（Workspace 与 Session 的 scratchpad）与命令相同，工具的各项操作以 JSON 行经它的 stdin / stdout 往返。文件工具能做的于是与命令完全一致：约束 Session 命令的后端同样约束它们，屏蔽路径也不例外，下载遵守网络档位。每个 Session 一个助手：在第一次受封禁的文件操作时启动、此后复用，Session 的策略改变或助手崩溃后重新启动，调用被中止时被杀掉（沙箱可能正卡住这次操作），随 Session 一起结束。被拒绝的写入以内核的权限错误返回，工具点明是沙箱所为，让模型换一条路再试：
 
 ```text
 Failed to write "/etc/hosts": EROFS: read-only file system, open '/etc/hosts' — refused by this session's sandbox, which does not allow that here.
 ```
 
-WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进发行版：Windows 盘符路径在进入时映射为 `/mnt/<盘符>` 的写法，返回时还原。在 `nodejs` 加入软件包列表之前初始化的发行版需要重新初始化。没有沙盒时（SDK 或 CLI 独立运行，或沙盒关闭），端口就是 harness 进程本身，文件工具与 shell 工具一样以用户的完整权限运行。
+WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进发行版：Windows 盘符路径在进入时映射为 `/mnt/<盘符>` 的写法，返回时还原。在 `nodejs` 加入软件包列表之前初始化的发行版需要重新初始化。没有沙箱时（SDK 或 CLI 独立运行，或沙箱关闭），端口就是 harness 进程本身，文件工具与 shell 工具一样以用户的完整权限运行。
 
 `edit_file` 和 `write_file` 在服务器进程内按文件串行执行，串行键取文件的真实路径，因此符号链接与其目标算作同一个文件。并行编辑同一文件时，会依次应用各次修改；如果前一次编辑已经移除了某个 `old_string`，后续编辑将匹配失败，而不是覆盖前面的修改。其他进程的写入不受这把锁约束。
 
@@ -252,7 +252,7 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 3. 子 Agent 空闲时发送的 `prompt`，会在同一 Session 中开启一轮后续对话。
 4. `abort: true` 只停止子 Agent **当前这次运行**。Session 保留下来，仍可插话和继续对话；配合 `prompt` 使用，则中断当前运行并把它引向新的方向。
 
-**发消息从不等待子 Agent 的工作。** 带 `prompt` 的调用在消息送达后立即返回，并用一行说明发生了什么：已作为插话排队、已开始后续一轮，或已中断并改道。消息所在的这一轮结束时，会以一条自动用户消息送达完成通知；这一轮里子 Agent 的审批请求直接交给用户。只有 `prompt` 为空的轮询会等待，因此 `yield_time_ms` 只对轮询生效。等待较久的轮询可以像其他耗时调用一样[转入后台](/chat#把工具调用转入后台)。
+**发消息从不等待子 Agent 的工作。** 带 `prompt` 的调用在消息送达后立即返回，并用一行说明发生了什么：已作为插话排队、已开始后续一轮，或已中断并改道。消息所在的这一轮结束时，会以一条自动用户消息送达完成通知；这一轮里子 Agent 的审批请求直接交给用户。只有 `prompt` 为空的轮询会等待，因此 `yield_time_ms` 只对轮询生效。等待较久的轮询可以像其他耗时调用一样[转入后台](/chat#把工具调用转入后台)。属于另一个 Session 的子 Agent 在它自己的 Session 上请求审批，不会问到调用方：它的调用需要有人批准时，`input_subagent` 立即返回并指出是哪个 Session。这一轮之后如何结束，会通知调用方，与它发起的其他轮次相同。
 
 设置 `run_in_background: true` 后，启动调用跳过前台窗口，立即返回 `subagent_id`；与窗口结束后一样，模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
 
@@ -315,7 +315,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 以下情况不发送报告：
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
-- 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
+- 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局。对另一个 Session 的子 Agent 发起的轮次，如果被别人停止，则会报告 `status: stopped`；
 - 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_subagent` 的那一轮（直接在后台启动，或窗口结束时转入后台），以及 `input_subagent` 的消息开启或插话的轮次。
 
 **停止不等于失败。** 有意终止的命令报告 `status: stopped`，标记块里会直白地写明：没人要求就不要重启它。有意为之的停止包括：
@@ -355,7 +355,7 @@ type ApproveFn = (
 | 入口 | 行为 |
 | --- | --- |
 | SDK | 每次调用 `session.run` 时传入 `approve`。若不注入，引擎默认拒绝所有调用，因此无人值守时不会有任何操作获得批准。带着 `context.reason` 到来的调用命中了 `ask` 规则，应交给人决定，而不是按模式作答；忽略第二个参数的回调会像对待其他调用一样决定它 |
-| CLI | `--approve` 有四种模式：`allow-all`（默认）、`deny-all`、`read-only`、`always-ask`。`read-only` 自动批准 `permission: "r"` 的工具，其余交给人工处理。这个标志设置 CLI 所驱动的服务器端 Session 的审批模式；不设置时，运行在 Agent 命令里的 CLI 会继承调用方 Session 的模式 |
+| CLI | `--approve` 有四种模式：`allow-all`、`deny-all`、`read-only`、`always-ask`。`read-only` 自动批准 `permission: "r"` 的工具，其余交给人工处理。这个标志设置 CLI 所驱动的服务器端 Session 的审批模式；不设置时，Session 采用 Project 的[默认审批模式](/configuration#新对话默认值)，没有则为 `allow-all`；运行在 Agent 命令里的 CLI 会继承调用方 Session 的模式 |
 | Web / Server | 同样四种模式，按 Session 各自设置。每次决策都从数据库重新读取模式，因此改动立即生效。工具的 `r` / `rw` 取自运行上下文的工具集，因此权限改动在下一次轮换（压缩）时生效。人工决策通过 API 传入 |
 
 [命令策略](/configuration#命令策略)打开后位于审批模式之上；Project 配置里没写 `enabled = true` 时它是关闭的。`action: deny` 的规则把命中的调用当场以 `forbidden` 拒绝，不询问任何人；`action: ask` 的规则把命中的调用带着策略原因交给审批回调，服务端在 `deny-all` 以外的所有模式下都把它交给人决定（`deny-all` 下仍拒绝），所以即使在 `allow-all` 下，`gh pr merge` 也会停下来等人点一下。服务端把这样的调用作为普通的 `approval_request` 推送，附带 `reason: { kind: "policy", rule }`，Web App 的审批卡片会以一行弱化文字写明是哪条规则。无人值守的 Session（组织的工位与工单）无人可问，会当场拒绝这类调用。
@@ -372,7 +372,9 @@ type ApproveFn = (
 
 因此，命中策略绝不会在文案上显得像人工取消。参见 [ApproveFn](/interfaces#approvefn)。每次决策都会以 `approval_decision` 事件写入 Trace，策略否决记录为 `forbidden`，因此 Trace 就是一份完整的审计记录。审批发生在 [Agent 运行循环](/agent-loop)的工具执行阶段。
 
-**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有让它留在后台运行的那次调用挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。父任务结束或停止时，只处理**主** Session 的待审批请求；带 `origin` 标记的子 Agent 审批会一直待定，卡片也一直留在屏幕上，直到用户作出决定。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
+**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有让它留在后台运行的那次调用挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。已经向用户提出的问题不会再提一次：父 Agent 的调用不再等待子 Agent 时（被转入后台，或前台窗口到时），问题原样保持打开。父任务结束或停止时，**主** Session 的待审批请求随之结束。后台的子 Agent 继续运行，它带 `origin` 标记的问题保持待定，卡片留在屏幕上，直到用户作出决定。子 Agent 被停止时（父任务正等待它时被停止，或单独停止它），它的问题会在各处撤回，记录显示为中断，而不是拒绝。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
+
+在服务器上，子 Agent 的 Session 不会比派生它的 Session 更宽松，后者改模式时它跟着改。不论从哪里用到这个 Session 都是如此：由父 Session 调用、直接向它发送任务，或在它里面运行 `penguin run`、`penguin chat`（新 Session 采用调用方的模式）。为子 Agent 的 Session 单独设的更严格的模式会保留。服务器已无从得知是谁派生了它时，它在每次工具调用前询问，直到有人为它设定模式。
 
 ## 自定义工具集
 
@@ -404,7 +406,7 @@ tools:
 
 `tools.mcpServers` 的每一项都是 `{ name, config }`，插件安装的条目另带 `plugin`（见[技能与插件](/skills#插件中的-mcp-server)）。`name` 会成为工具名的前缀：必须以字母或数字开头，且只能包含字母、数字、`_` 和 `-`；名称重复的条目直接跳过。`config` 描述传输方式，支持三种：
 
-- `stdio`：本地进程（`command` / `args` / `env` / `cwd`）。进程环境变量由 SDK 的安全继承默认值和条目的 `env` 合并而成，`env` 优先。与命令子进程不同，MCP Server 进程**不会**拿到 Agent 的整个 Vault：Server 需要的任何变量都要列在条目的 `env` 里，其中的机密写成 [Vault 引用](#vault-引用)。`cwd` 默认为当前 Session 的 Workspace。该进程与命令一样在 Session 的[沙盒](/settings#沙盒)下启动：同一个 confiner 改写它的 argv，没有后端能实施的策略会让该 Server 连接失败，而不是脱离封禁启动。
+- `stdio`：本地进程（`command` / `args` / `env` / `cwd`）。进程环境变量由 SDK 的安全继承默认值和条目的 `env` 合并而成，`env` 优先。与命令子进程不同，MCP Server 进程**不会**拿到 Agent 的整个 Vault：Server 需要的任何变量都要列在条目的 `env` 里，其中的机密写成 [Vault 引用](#vault-引用)。`cwd` 默认为当前 Session 的 Workspace。该进程与命令一样在 Session 的[沙箱](/settings#沙箱)下启动：同一个 confiner 改写它的 argv，没有后端能实施的策略会让该 Server 连接失败，而不是脱离封禁启动。
 - `http`：Streamable HTTP，当前规范的远程传输方式（`url` / `headers`）。
 - `sse`：旧式 HTTP+SSE 传输方式，为尚未迁移的 Server 保留（`url` / `headers`）。
 

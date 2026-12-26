@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A numbered code surface (the UI package's CodeSurface, as the Files panel draws it) coloured by
+ * A numbered code surface (the Files panel's FileSource) coloured by
  * the app's own highlighter — the real Shiki engine, which jsdom runs on the main thread.
  *
  * - Given a file with LF or with CRLF line endings, every line with code on it is coloured. Shiki
@@ -8,7 +8,8 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
-import { CodeSurface } from "@prismshadow/penguin-ui";
+import { CodeHighlighterProvider } from "../src/lib/highlight/use-code-layout";
+import { FileSource } from "@prismshadow/penguin-library-workspace/web/files/source";
 import { highlightCode } from "../src/lib/highlight/code-highlight";
 import { mount, unmountAll, waitFor } from "./helpers/dom";
 
@@ -22,7 +23,9 @@ const LINES = [
   "export const LIMIT = 42;",
 ];
 
-const lineElements = () => [...document.querySelectorAll<HTMLElement>(".code-surface .line")];
+const lineElements = () => [
+  ...document.querySelectorAll<HTMLElement>("[data-slot=source-code] .line"),
+];
 const coloured = (line: HTMLElement) => line.querySelector("span[style]") !== null;
 
 afterEach(async () => {
@@ -39,7 +42,10 @@ describe("a numbered surface's colours", () => {
     await highlightCode(code, "ts", { blockLines: true });
 
     await mount(
-      h(CodeSurface, { language: "ts", code, lineNumbers: true, highlight: highlightCode }),
+      h(CodeHighlighterProvider, {
+        highlight: highlightCode,
+        children: h(FileSource, { language: "ts", code, wrap: false }),
+      }),
     );
     await waitFor(() => lineElements().some(coloured), 50);
 

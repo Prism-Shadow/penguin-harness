@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 export default defineConfig({
   entry: [
@@ -24,13 +25,14 @@ export default defineConfig({
     "src/service.ts",
     "src/repos/auth-sessions.ts",
     "src/repos/background-images.ts",
+    "src/font-facts.ts",
     "src/repos/index.ts",
     "src/repos/user-drafts.ts",
+    "src/repos/user-fonts.ts",
     "src/repos/users.ts",
   ],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations(),
   sourcemap: true,
 });

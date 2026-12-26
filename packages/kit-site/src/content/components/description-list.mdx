@@ -1,0 +1,103 @@
+---
+title: Description List
+description: Label and value pairs, such as the details of a session, a machine or a release.
+descriptionZh: "成对的标签与值，例如一个会话、一台机器或一个版本的详情。"
+base: base
+component: true
+---
+
+<ComponentPreview name="description-list-demo" />
+
+Labels line up in one column. A long value, such as a path or a hash, wraps instead of widening the list.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<DescriptionList>
+  <DescriptionListItem>
+    <DescriptionListTerm>Model</DescriptionListTerm>
+    <DescriptionListDetails>Claude Opus 5.5</DescriptionListDetails>
+  </DescriptionListItem>
+</DescriptionList>
+```
+
+## Composition
+
+```text
+DescriptionList
+└── DescriptionListItem
+    ├── DescriptionListTerm
+    └── DescriptionListDetails
+```
+
+## Vertical
+
+Use `orientation="vertical"` to put each label above its value, for a narrow column or long values.
+
+<ComponentPreview name="description-list-vertical" />
+
+## Bordered
+
+Use `variant="outline"` for a bordered list, such as on a details page.
+
+<ComponentPreview name="description-list-outline" />
+
+## Size
+
+Use `size="sm"` in a small card or a popover.
+
+<ComponentPreview name="description-list-card" />
+
+## Facts on one line
+
+To show a few facts on one line under a title instead, use [Meta Line](/docs/components/meta-line).
+
+## API Reference
+
+### DescriptionList
+
+The list. Renders a `<dl>`.
+
+| Prop          | Type                         | Default        | Description                                           |
+| ------------- | ---------------------------- | -------------- | ----------------------------------------------------- |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | Labels beside or above their values.                  |
+| `variant`     | `"default" \| "outline"`     | `"default"`    | `outline` adds a border around and between rows.      |
+| `size`        | `"default" \| "sm"`          | `"default"`    | `sm` uses smaller text and tighter rows.              |
+| `className`   | `string`                     | -              | Additional classes to apply to the list.              |
+
+### DescriptionListItem
+
+One pair. Renders a `<div>`.
+
+| Prop        | Type     | Default | Description                              |
+| ----------- | -------- | ------- | ---------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the row.  |
+
+### DescriptionListTerm
+
+The label. Renders a `<dt>`.
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the label. |
+
+### DescriptionListDetails
+
+The value. Renders a `<dd>`.
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the value. |

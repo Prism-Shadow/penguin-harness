@@ -92,7 +92,6 @@ export function useAppPageTab({
         if (alive) {
           setFailure(
             failureNode(err, {
-              text: err instanceof Error ? err.message : String(err),
               what: "an app's page could not be read",
             }),
           );

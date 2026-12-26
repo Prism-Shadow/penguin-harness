@@ -155,6 +155,11 @@ function ownedSessions(
  * after the organization is deleted or company mode is switched off. It also backfills the
  * sessions of organizations that already existed before the marker did — one pass marks them
  * all. Sessions of organizations deleted before then are never seen again and stay unmarked.
+ *
+ * A row without the stamp that is a desk's, or whose Trace says an organization opened it, was not
+ * opened by this runtime on this database: it was adopted or imported from its Trace, which does
+ * not record the approval mode, so it takes the organization's here. A person's conversation on a
+ * ticket keeps its own.
  */
 export function syncCaches(deps: OrgDeps, org: LoadedOrg, tickets: readonly LoadedTicket[]): void {
   syncDeskCache(deps, org);
@@ -168,9 +173,13 @@ export function syncCaches(deps: OrgDeps, org: LoadedOrg, tickets: readonly Load
       agentId: row.agentId,
     })),
   );
-  deps.sessions.markOrgClient(
-    [...owned.desks, ...owned.tickets.map((t) => t.row)].map((row) => row.sessionId),
-  );
+  const desks = new Set(owned.desks.map((row) => row.sessionId));
+  const rows = [...owned.desks, ...owned.tickets.map((t) => t.row)];
+  for (const { sessionId, client } of rows) {
+    if (client === "org" || !(desks.has(sessionId) || deps.openedByCompany?.(sessionId))) continue;
+    deps.sessions.updateApprovalMode(sessionId, org.config.approvalMode);
+  }
+  deps.sessions.markOrgClient(rows.map((row) => row.sessionId));
 }
 
 /**
@@ -433,6 +442,32 @@ function notifyTicket(
   }
 }
 
+/** Whom a ticket's closing is told to, and as what: what a move queues and what undoing it takes back. */
+export function closureNotices(
+  tickets: readonly LoadedTicket[],
+  t: LoadedTicket,
+): Array<{ ticket: LoadedTicket; change: OrgTicketChange; to: string[] }> {
+  const { status } = t.doc;
+  if (status !== "done" && status !== "rejected") return [];
+  // An employee owner hears about its own ticket in its next sweep; a person reads the
+  // closure on the board and in the overview's inbox.
+  const agents = [...new Set([...t.doc.notify, t.doc.owner])].flatMap(
+    (p) => principalAgentId(p) ?? [],
+  );
+  return [
+    { ticket: t, change: status, to: agents },
+    // Tickets waiting on this one: their owners are told in their own next sweep, which is
+    // where they decide whether to verify and unblock.
+    ...tickets
+      .filter((waiting) => waiting.doc.blockedBy === t.ticketId)
+      .map((waiting) => ({
+        ticket: waiting,
+        change: "blocker_closed" as const,
+        to: [principalAgentId(waiting.doc.owner) ?? []].flat(),
+      })),
+  ];
+}
+
 async function reconcileTickets(
   deps: OrgDeps,
   org: LoadedOrg,
@@ -489,23 +524,7 @@ async function reconcileTickets(
       notifyTicket(deps, org, t, "blocked", agents);
     }
     if (prev.status !== cur.status && (cur.status === "done" || cur.status === "rejected")) {
-      // An employee owner hears about its own ticket in its next sweep; a person reads the
-      // closure on the board and in the overview's inbox.
-      const agents: string[] = [];
-      for (const p of new Set([...t.doc.notify, t.doc.owner])) {
-        const parsed = parsePrincipal(p);
-        if (parsed?.kind === "agent") agents.push(parsed.id);
-      }
-      notifyTicket(deps, org, t, cur.status, agents);
-      // Tickets waiting on this one: their owners are told in their own next sweep, which is
-      // where they decide whether to verify and unblock.
-      for (const waiting of tickets) {
-        if (waiting.doc.blockedBy !== t.ticketId) continue;
-        const waitingOwner = principalAgentId(waiting.doc.owner);
-        if (waitingOwner !== null) {
-          notifyTicket(deps, org, waiting, "blocker_closed", [waitingOwner]);
-        }
-      }
+      for (const n of closureNotices(tickets, t)) notifyTicket(deps, org, n.ticket, n.change, n.to);
     }
   }
   deps.cache.deleteMissingTicketState(

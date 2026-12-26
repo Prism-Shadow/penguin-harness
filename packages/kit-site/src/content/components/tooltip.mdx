@@ -1,0 +1,124 @@
+---
+title: Tooltip
+description: A short label for a control, shown on hover or keyboard focus.
+descriptionZh: "控件的简短说明，悬停或键盘聚焦时显示。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/tooltip
+  api: https://base-ui.com/react/components/tooltip#api-reference
+---
+
+<ComponentPreview name="tooltip-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { CopyIcon } from "lucide-react"
+
+import {
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tooltip>
+  <TooltipTrigger
+    render={<Button variant="outline" size="icon" aria-label="Copy chat link" />}
+  >
+    <CopyIcon />
+  </TooltipTrigger>
+  <TooltipContent>Copy chat link</TooltipContent>
+</Tooltip>
+```
+
+## Composition
+
+Use the following composition to build a `Tooltip`:
+
+```text
+Tooltip
+├── TooltipTrigger
+└── TooltipContent
+```
+
+## Provider
+
+`TooltipProvider` shares the delay: once one tooltip is open, the next opens at once. Mount it once at the root, as [Installation](/docs/installation#wrap-the-app) shows.
+
+**The default delay differs from shadcn/ui.** Tooltips wait 500 ms instead of 0, so they don't flash as the pointer crosses the page. Pass `delay` to change it:
+
+```tsx
+import * as React from "react"
+
+import { TooltipProvider } from "@prismshadow/penguin-kit"
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return <TooltipProvider delay={0}>{children}</TooltipProvider>
+}
+```
+
+## Side
+
+Use the `side` prop to change the position of the tooltip.
+
+<ComponentPreview name="tooltip-sides" />
+
+A tooltip never blocks what it lies over: a press goes through it and closes it. It stays while the pointer rests on it, so its text can be read.
+
+## With Keyboard Shortcut
+
+<ComponentPreview name="tooltip-keyboard" />
+
+## Disabled Button
+
+Show a tooltip on a disabled button by wrapping it with a span.
+
+<ComponentPreview name="tooltip-disabled" />
+
+## Word or Mark
+
+A word, a cut line or an icon is no control, so the keyboard passes it by. `Hinted` takes the focus itself and shows its hint there and under the pointer. Say `mark` for an icon: the hint is then its accessible name as well.
+
+<ComponentPreview name="tooltip-hinted" />
+
+## API Reference
+
+See the [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-reference) documentation.
+
+### Hinted
+
+| Prop     | Type        | Default | Description                                                           |
+| -------- | ----------- | ------- | --------------------------------------------------------------------- |
+| `hint`   | `ReactNode` | -       | What it says more; a string with `mark`.                              |
+| `mark`   | `boolean`   | `false` | Its content is a picture, which the hint names.                       |
+| `dotted` | `boolean`   | `false` | A dotted line under a word in running text, which promises the hint.  |
+| `side`   | `string`    | `"top"` | Where the hint opens.                                                 |
+
+### TooltipHints
+
+Mount `TooltipHints` once for clipped labels or content drawn outside React. After `delay` (500 ms by default), `resolve(element)` returns an anchor and label, or `null` to stay closed.
+
+Set `side` to place the hint and `code` for monospace text. Elements with their own `TooltipTrigger` or title keep their own hint.
+
+### useTooltipArea
+
+One tooltip for a whole list, where a `Tooltip` around each row would cost too much. Spread `area` on the list and render `tooltip` beside its rows.
+
+```tsx
+import { useTooltipArea } from "@prismshadow/penguin-kit"
+
+const { area, tooltip } = useTooltipArea(
+  (target) => target.closest<HTMLElement>("[data-hint]"),
+  (row) => row.dataset.hint
+)
+```
+
+The first function finds the control under the pointer or the focus. The second returns what to say of it, or `null` for nothing. A control with its own `TooltipTrigger` keeps its own hint.
