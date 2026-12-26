@@ -182,7 +182,9 @@ function App() {
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{ticket.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span
+                      className={`block truncate text-xs ${ticket.id === chosen ? "" : "text-muted-foreground"}`}
+                    >
                       {ticket.done ? `${t.done} · ${ticket.from}` : ticket.from}
                     </span>
                   </span>
