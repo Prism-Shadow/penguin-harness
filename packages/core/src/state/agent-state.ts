@@ -665,12 +665,22 @@ async function removeDirectoryEntries(trash: string[]): Promise<void> {
 
 async function removeDirectoryAside(dir: string): Promise<void> {
   const trash: string[] = [];
+  for (let attempt = 0; ; attempt++) {
+    if (await moveAsideDirectory(dir, trash, attempt)) break;
+  }
+  const aside = trash[0];
+  if (aside === undefined) return;
   try {
-    for (let attempt = 0; ; attempt++) {
-      if (await moveAsideDirectory(dir, trash, attempt)) break;
-    }
-  } finally {
-    await removeDirectoryEntries(trash);
+    await fs.rm(aside, RM_PRIVATE_OPTS);
+  } catch (err) {
+    // Keep failed uninstalls visible and erroring (e.g. a read-only directory) without overwriting
+    // a newer entry that may have landed at `dir`.
+    const occupied = await fs.lstat(dir).then(
+      () => true,
+      (e: NodeJS.ErrnoException) => e.code !== "ENOENT" && e.code !== "ENOTDIR",
+    );
+    if (!occupied) await fs.rename(aside, dir).catch(() => undefined);
+    throw err;
   }
 }
 
