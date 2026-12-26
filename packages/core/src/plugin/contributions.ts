@@ -177,11 +177,16 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
     "preinstallExistingProjects",
     "defaultInstall",
     "composerMode",
+    "composerButton",
   ] as const) {
     const value = entry[key];
     if (value === undefined) continue;
     if (typeof value === "boolean") card[key] = value;
     else warnings.push(`${at}.${key} must be true or false; ignored`);
+  }
+  if (card.composerButton === true && card.composerMode !== true) {
+    delete card.composerButton;
+    warnings.push(`${at}.composerButton needs composerMode; ignored`);
   }
   if (entry.composerCommand !== undefined) {
     if (

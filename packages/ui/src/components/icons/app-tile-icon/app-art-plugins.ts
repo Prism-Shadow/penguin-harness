@@ -113,6 +113,19 @@ const GOAL_ART: AppArt = {
   ],
 };
 
+/** Self-Evolution Mode — steps that go up: three rising blocks and an arrow over them. */
+const EVOLVE_ART: AppArt = {
+  tile: "white",
+  hue: "green",
+  layers: [
+    { d: rect(6, 32, 11, 10, 2.5), fill: t("green", 200) },
+    { d: rect(18.5, 25, 11, 17, 2.5), fill: lit("green") },
+    { d: rect(31, 17, 11, 25, 2.5), fill: deep("green") },
+    { d: polyline(8, 24, 24, 10), fill: t("graphite", 700), stroke: 3 },
+    { d: poly(18, 6.5, 28.5, 6, 27, 16.5), fill: t("graphite", 700) },
+  ],
+};
+
 /**
  * Model development — training and evaluating models: a small neural network, two inputs, three
  * hidden nodes and one output, joined by its links, in orange.
@@ -370,6 +383,7 @@ export const PLUGIN_ART: ReadonlyMap<string, AppArt> = new Map<string, AppArt>([
   ["browser-automation", BROWSER_ART],
   ["computer-use", COMPUTER_USE_ART],
   ["data-analysis", DATA_ANALYSIS_ART],
+  ["evolve", EVOLVE_ART],
   ["goal", GOAL_ART],
   ["model-development", MODEL_DEVELOPMENT_ART],
   ["multimodal-tools", MULTIMODAL_ART],

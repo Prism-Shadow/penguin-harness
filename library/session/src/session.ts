@@ -560,6 +560,10 @@ export interface RuntimeSession {
   takeBackgroundNotices?(): AmspRecord[];
   /** Whether completion notices are still queued (core `Session.hasPendingBackgroundNotices`); pins the entry against idle eviction. Optional, like onBackgroundNotice. */
   hasPendingBackgroundNotices?(): boolean;
+  /** Whether a stop hook that wanted to be asked again is to be asked now (core `Session.hookWakeDue`); `onBackgroundNotice` signals it. Optional, like onBackgroundNotice. */
+  hookWakeDue?(): boolean;
+  /** Asks it, and runs what it hands back; yields nothing when there is nothing to do (core `Session.runHookWake`). Optional, like onBackgroundNotice. */
+  runHookWake?(opts: RunOpts): AsyncGenerator<AmspRecord>;
   /** Queues completion reports rebuilt from Traces after the runtime that owed them is gone (core `Session.recoverBackgroundNotices`). Optional, like onBackgroundNotice. */
   recoverBackgroundNotices?(events: readonly BackgroundTaskDoneEvent[]): void;
   /** Whether background results are still owed — a queued notice, or reporting work still running (core `Session.hasOutstandingBackgroundWork`); an idle Session without them is quiescent. Optional: a fake without it reads as quiescent. */
@@ -600,7 +604,7 @@ export interface RuntimeSession {
   /** Subscribes the host's session-lifetime fallback approval sink for child sessions (core `Session.setSubagentApprovalFallback`, which wraps it with the command policy). Optional. */
   setSubagentApprovalFallback?(approve: ApproveFn): void;
   /** Aborts one child session's current run, keeping the session (core `Session.abortBackgroundSubagentRun`); false when unknown or idle. Optional. */
-  abortBackgroundSubagentRun?(childSessionId: string): boolean;
+  abortBackgroundSubagentRun?(childSessionId: string, options?: { goesOn?: boolean }): boolean;
   /** Pins one live child session's thinking level (core `Session.setBackgroundSubagentThinkingLevel`); false when the child is not live. Optional. */
   setBackgroundSubagentThinkingLevel?(childSessionId: string, level: ThinkingLevelName): boolean;
   /** Subscribes subagent run-state changes (core `Session.onSubagentState`): the manager republishes `task_state` with the fresh live listing. Optional. */

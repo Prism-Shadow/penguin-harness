@@ -88,6 +88,27 @@ describe("runStopHooks", () => {
     expect(JSON.stringify(events)).not.toContain("again");
   });
 
+  it("says on the event which Task ends with its calls, for the one that is carried out", async () => {
+    const starts = async () => ({
+      decision: "continue" as const,
+      input: "start it",
+      callsOnly: true as const,
+      output: { round: 2 },
+    });
+    const { events, ending } = await runStopHooks(
+      [
+        { name: "flow", run: starts },
+        { name: "late", run: starts },
+      ],
+      stopInput(),
+    );
+    expect(ending).toEqual({ callsOnly: true });
+    expect(events.map((e) => (e.payload as HookPayload).output)).toEqual([
+      { round: 2, calls_only: true },
+      { round: 2 },
+    ]);
+  });
+
   it("hands a subagent request to the spawner and records the child's session id; a missing or failing spawner is recorded", async () => {
     const asks: HookSubagentRequest[] = [];
     const hook: StopHook = {
@@ -184,6 +205,19 @@ describe("script hooks", () => {
     await expect(runHookScript(hang, {}, { timeoutS: 0.2 })).rejects.toThrow(/timed out/);
   });
 
+  it("records no event for an answer that only holds notices back", async () => {
+    const holds = [{ notices: ["a", "b"], until: ["a"] }];
+    const outcome = await runStopHooks(
+      [
+        { name: "waiting", run: async () => ({ holds }) },
+        { name: "both", run: async () => ({ holds, reason: "said something, too" }) },
+      ],
+      stopInput(),
+    );
+    expect(outcome.holds).toMatchObject([...holds, ...holds]);
+    expect(outcome.events.map((e) => (e.payload as HookPayload).name)).toEqual(["both"]);
+  });
+
   it("parseStopHookResult keeps the contract's fields only, and scalars only in output", () => {
     expect(
       parseStopHookResult({
@@ -204,6 +238,15 @@ describe("script hooks", () => {
     expect(parseStopHookResult({ decision: "maybe", input: 5, subagent: { prompt: " " } })).toEqual(
       {},
     );
+    const groups = [{ notices: ["a", 1, "b"], until: ["a"] }, { notices: ["c"], until: [] }, null];
+    expect(parseStopHookResult({ hold_notices: groups })).toEqual({
+      holds: [{ notices: ["a", "b"], until: ["a"] }],
+    });
+    expect(parseStopHookResult({ decision: "continue", input: "x", calls_only: true })).toEqual({
+      decision: "continue",
+      input: "x",
+      callsOnly: true,
+    });
     expect(parseStopHookResult("nope")).toBeUndefined();
     expect(parseStopHookResult(null)).toBeUndefined();
   });

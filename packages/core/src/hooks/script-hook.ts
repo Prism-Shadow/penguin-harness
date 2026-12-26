@@ -6,13 +6,16 @@
  * something that is not JSON is recorded as a failed hook, and neither touches the run.
  *
  * stdin:  `{ "hook": "stop", "session_id": "…", "trace_path": "/abs/…_001.jsonl" }` for a
- *         stop hook (`trace_path` absent for a Trace-less Session); a pre_tool_use hook
+ *         stop hook (`trace_path` absent for a Trace-less Session; `"notices": true` when it is
+ *         asked before the model about notices it kept back, `"wake": true` when it is asked again
+ *         because it wanted to be); a pre_tool_use hook
  *         additionally gets `tool_name`, `tool_call_id` and `arguments` (the raw argument
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
- *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`), a
- *         PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
+ *         (`decision` continue/stop, `input`, `calls_only`, `reason`, `output`, `subagent`,
+ *         `subagent_workspace`, `wake_after_s`, `hold_notices`: a list of `{ notices, until }`),
+ *         a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
  *
@@ -181,7 +184,9 @@ function scalarRecord(value: unknown): Record<string, string | number | boolean>
 
 /**
  * Narrows a script's answer to a StopHookResult: unknown fields are dropped, wrong-typed
- * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`.
+ * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`,
+ * `calls_only` to `callsOnly`, and
+ * `hold_notices` read as a list of {@link NoticeHold}, an entry without either list left out.
  */
 export function parseStopHookResult(value: unknown): StopHookResult | undefined {
   const v = objectAnswer(value);
@@ -189,6 +194,7 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   const result: StopHookResult = {};
   if (v.decision === "continue" || v.decision === "stop") result.decision = v.decision;
   if (typeof v.input === "string") result.input = v.input;
+  if (v.calls_only === true) result.callsOnly = true;
   if (typeof v.reason === "string") result.reason = v.reason;
   const output = scalarRecord(v.output);
   if (output) result.output = output;
@@ -199,8 +205,18 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
     };
   }
+  const holds = (Array.isArray(v.hold_notices) ? v.hold_notices : [])
+    .map((h) => ({ notices: stringList(h?.notices), until: stringList(h?.until) }))
+    .filter((h) => h.notices.length > 0 && h.until.length > 0);
+  if (holds.length > 0) result.holds = holds;
+  if (typeof v.subagent_workspace === "string") result.subagentWorkspace = v.subagent_workspace;
+  if (typeof v.wake_after_s === "number" && Number.isFinite(v.wake_after_s))
+    result.wakeAfterS = v.wake_after_s;
   return result;
 }
+
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 
 /** Narrows a script's answer to a PreToolUseHookResult: unknown decisions and non-scalar output values are dropped. */
 export function parsePreToolUseResult(value: unknown): PreToolUseHookResult | undefined {
@@ -344,7 +360,13 @@ export function scriptStopHook(
     async run(input: StopHookInput): Promise<StopHookResult | undefined> {
       return parseStopHookResult(
         await run(
-          { hook: "stop", session_id: input.sessionId, trace_path: input.tracePath },
+          {
+            hook: "stop",
+            session_id: input.sessionId,
+            trace_path: input.tracePath,
+            ...(input.notices ? { notices: true } : {}),
+            ...(input.wake ? { wake: true } : {}),
+          },
           input.signal,
         ),
       );

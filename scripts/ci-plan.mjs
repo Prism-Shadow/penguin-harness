@@ -21,6 +21,8 @@ const prefix = "@prismshadow/penguin-";
  * which left one shard carrying the heaviest files.
  */
 const WINDOWS_SERVER_SHARDS = 3;
+/** The same for the evolve plugin, whose tests start some thousands of short processes. */
+const WINDOWS_EVOLVE_SHARDS = 6;
 /**
  * The Linux library suite runs in its own shard, split in two halves above this many tested
  * packages — the halves mechanism the web and server suites already use.
@@ -1034,8 +1036,11 @@ export function planCI({
    * One shard as two jobs, each running half of every package's files: the halves come out
    * even whatever the packages weigh, and each job pays its own checkout, install and build.
    */
-  const halves = (name, names, extra = {}) =>
-    [1, 2].map((i) => shard(`${name}-${i}`, names, { ...extra, split: `${i}/2` }));
+  const halves = (name, names, extra = {}) => split(name, names, 2, extra);
+  const split = (name, names, parts, extra = {}) =>
+    Array.from({ length: parts }, (_, i) =>
+      shard(`${name}-${i + 1}`, names, { ...extra, split: `${i + 1}/${parts}` }),
+    );
   const tests = selected.filter((p) => p.scripts.test).map((p) => p.name);
   const core = tests.filter((name) => name === `${prefix}core`);
   const server = tests.filter((name) => name === `${prefix}server`);
@@ -1050,7 +1055,12 @@ export function planCI({
   // small and carry none of the sandbox must-runs the rest shard keeps.
   const isLibraryPackage = (name) => Boolean(byName.get(name)?.dir?.startsWith("library/"));
   const libraryTests = rest.filter((name) => !webCli.includes(name) && isLibraryPackage(name));
-  const linuxRest = rest.filter((name) => !webCli.includes(name) && !isLibraryPackage(name));
+  // The evolve plugin plays whole runs, each some hundred short processes: beside the rest it more
+  // than doubled that job (10 to 25 min on Linux, over an hour on Windows).
+  const evolve = rest.filter((name) => name === "@penguinharness/evolve");
+  const linuxRest = rest.filter(
+    (name) => !webCli.includes(name) && !isLibraryPackage(name) && !evolve.includes(name),
+  );
   // Browser/static-site behavior is covered once on Linux. Native runtime packages
   // still run on every OS; release validation retains the complete three-OS suite, with the
   // sites in a shard of their own there: beside the native packages they made the longest job
@@ -1071,6 +1081,7 @@ export function planCI({
     ...(libraryTests.length > LIBRARY_HALVES_ABOVE
       ? halves("library", libraryTests)
       : [shard("library", libraryTests)]),
+    ...halves("evolve", evolve),
     // `gallery`: the component library's browser layout checks run in the job that tests the
     // gallery, beside its unit suite, rather than lengthening browser-smoke.
     shard("rest", linuxRest, {
@@ -1119,7 +1130,16 @@ export function planCI({
         tests: command(server, `exec vitest run --shard=${i + 1}/${WINDOWS_SERVER_SHARDS}`),
       }),
     ),
-    shard("rest", nativeRest, { must_run: "sandbox-dsh" }),
+    shard(
+      "rest",
+      nativeRest.filter((name) => !evolve.includes(name)),
+      { must_run: "sandbox-dsh" },
+    ),
+    ...split(
+      "evolve",
+      nativeRest.filter((name) => evolve.includes(name)),
+      WINDOWS_EVOLVE_SHARDS,
+    ),
     ...halves("sites", sites),
   ].filter((s) => s.packages.length);
   const types = selected.filter((p) => p.scripts.typecheck).map((p) => p.name);

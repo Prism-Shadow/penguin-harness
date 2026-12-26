@@ -7,6 +7,8 @@
  *   Install; picking it installs the plugin on that Agent and turns the mode on, and the first
  *   send carries it.
  * - Given an Agent that has it, the menu lists it as a switch and offers no install.
+ * - Given a mode whose card asks for a button, the button stands under the text box, off; pressed
+ *   it is on, shows no chip, and the first send carries the mode; pressed again it is off.
  * - Given the install refused, the reason is toasted, the mode stays off and is still offered.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +70,29 @@ describe("a composer mode the Agent lacks", () => {
 
     await waitFor(() => hasButton(planChip()), 40);
     expect(world.installs().map((r) => [r.machine, r.body])).toEqual([[null, { names: ["plan"] }]]);
+
+    await type(composer(), "Plan the migration");
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+    await click(button(S.chat.send));
+    await waitFor(() => world.tasks().length === 1, 40);
+    expect(world.tasks()[0]!.body).toMatchObject({ promptHooks: ["plan"] });
+  });
+
+  it("with a button of its own is turned on and off there, and sent while on", async () => {
+    const world = draftWorld({
+      plugins: { library: [{ ...PLAN, composerButton: true }], hooks: ["plan"] },
+    });
+    await mountDraft();
+    await waitFor(() => composer() !== null);
+    await waitFor(() => hasButton("Plan mode"), 40);
+    const pressed = () => button("Plan mode").getAttribute("aria-pressed");
+    expect(pressed()).toBe("false");
+    await click(button("Plan mode"));
+    expect(pressed()).toBe("true");
+    expect(hasButton(planChip())).toBe(false);
+    await click(button("Plan mode"));
+    expect(pressed()).toBe("false");
+    await click(button("Plan mode"));
 
     await type(composer(), "Plan the migration");
     await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);

@@ -79,6 +79,11 @@ export interface PluginCard {
    * command and its `context` follows the message. Needs such a command; ignored without one.
    */
   composerMode?: boolean;
+  /**
+   * Show that switch as a button under the text box as well, always in sight: for a mode people
+   * should find without opening the "+" menu. Needs `composerMode`; ignored without it.
+   */
+  composerButton?: boolean;
   /** Optional slash name for this composer mode, without the leading slash. */
   composerCommand?: string;
   quickStart?: QuickStart;

@@ -11,6 +11,7 @@ export type {
   HookSubagentRequest,
   HookSubagentSpawned,
   HookSubagentSpawner,
+  NoticeHold,
   SessionHooks,
   StopHook,
   StopHookInput,

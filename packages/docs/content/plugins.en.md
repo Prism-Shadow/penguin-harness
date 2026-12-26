@@ -88,6 +88,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | Model Development | `@penguinharness/model-development` | Yes |
 | Multimodal tools | `@penguinharness/multimodal-tools` | Yes |
 | Plan mode | `@penguinharness/plan` | Yes |
+| Self-Evolution Mode | `@penguinharness/evolve` | Yes |
 | Self-Evolution Workbench | `@penguinharness/rsi-workbench` | Yes |
 | External Plugin Porting | `@penguinharness/skill-porting` | Yes |
 | Software Development | `@penguinharness/software-development` | Yes |
@@ -100,7 +101,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | Firecrawl Search | `@penguinharness/use-firecrawl` | No |
 
 - `default_agent` gets its plugins once, when it is created; updating PenguinHarness later adds or removes none. Multimodal tools arrived in 0.2.19, so a `default_agent` created before that does not have it: install it from the **Plugins** page. A plugin that is no longer preinstalled, such as Firecrawl Search, stays on an older `default_agent` until you uninstall it.
-- An agent you create starts with no plugins. Pick the ones it needs in the **Plugins** field of the **Create agent** dialog, or install them later.
+- An agent you create in the Web App starts with [Self-Evolution Mode](/self-evolution-mode) and no other plugin. Pick the ones it needs in the **Plugins** field of the **Create agent** dialog, or install them later.
 - In the default Project, the support agent PenguinHarness Support comes with PenguinHarness Q&A Assistant.
 - Server plugins, such as the Agent Sandbox backends, run on the server rather than on an agent and are not listed here. See [Server plugins](/skills#server-plugins).
 

@@ -1218,6 +1218,93 @@ describe("Session background notices", () => {
     expect(command).not.toContain("input_subagent");
   });
 
+  describe("held back by a stop hook", () => {
+    /** A Session whose stop hook, after a first Task, waits for `until` with the notices of a, b and c. */
+    const waiting = async (until: string[]) => {
+      const { environment, fire } = listenerEnvironment();
+      let working = true;
+      let pinged: () => void = () => {};
+      const llm = new ReplyLLM();
+      const session = new Session({
+        meta: META,
+        ...IMAGES,
+        bootstrap: async () => ({ llm }),
+        environment: {
+          ...environment,
+          hasReportingBackgroundWork: () => working,
+          setBackgroundStateListener: (listener) => (pinged = listener),
+        },
+        hooks: {
+          stop: [
+            { name: "flow", run: async () => ({ holds: [{ notices: ["a", "b", "c"], until }] }) },
+          ],
+        },
+      });
+      let signals = 0;
+      session.onBackgroundNotice(() => (signals += 1));
+      const run = async (text: string) => {
+        for await (const msg of session.run([userText(text)])) void msg;
+      };
+      await run("start them");
+      return {
+        session,
+        llm,
+        run,
+        signals: () => signals,
+        settle: (id: string) => fire({ ...DONE_EVENT, id }),
+        nothingLeftToWaitFor: async () => {
+          working = false;
+          pinged();
+          await Promise.resolve();
+        },
+        take: () =>
+          session
+            .takeBackgroundNotices()
+            .map((m) => parseBackgroundTaskDoneMessage((m.payload as TextPayload).text)!.done.id),
+      };
+    };
+
+    it("opens no turn until every task it waits for is over, and then delivers all of them", async () => {
+      const flow = await waiting(["a", "b"]);
+      flow.settle("c");
+      flow.settle("a");
+      expect(flow.signals()).toBe(0);
+      expect(flow.take()).toEqual([]);
+      expect(flow.session.hasPendingBackgroundNotices()).toBe(true);
+      flow.settle("b");
+      expect(flow.signals()).toBe(1);
+      expect(flow.take()).toEqual(["c", "a", "b"]);
+    });
+
+    it("lets another task's notice through at once", async () => {
+      const flow = await waiting(["a", "b"]);
+      flow.settle("a");
+      flow.settle("somebody else's");
+      expect(flow.signals()).toBe(1);
+      expect(flow.take()).toEqual(["somebody else's"]);
+      flow.settle("b");
+      expect(flow.take()).toEqual(["a", "b"]);
+    });
+
+    it("keeps them out of a Task the user starts meanwhile", async () => {
+      const flow = await waiting(["a", "b"]);
+      flow.settle("a");
+      await flow.run("something else");
+      const sent = flow.llm.inputs.flat().map((m) => (m.payload as { text?: string }).text);
+      expect(sent).toEqual(["start them", "something else"]);
+      flow.settle("b");
+      expect(flow.take()).toEqual(["a", "b"]);
+    });
+
+    it("lets them go when no work is left that could still report", async () => {
+      const flow = await waiting(["a", "b"]);
+      flow.settle("a");
+      await flow.nothingLeftToWaitFor();
+      expect(flow.signals()).toBe(1);
+      expect(flow.take()).toEqual(["a"]);
+    });
+  });
+
   it("delivers a queued notice on the next run without a host signal for running tasks", async () => {
     const { environment, fire } = listenerEnvironment();
     const llm = new ReplyLLM();
