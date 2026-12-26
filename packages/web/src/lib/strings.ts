@@ -548,6 +548,7 @@ export const zh = {
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
       "editor.save": "保存",
+      "settings.open": "打开设置",
     },
     groups: {
       general: "通用",
@@ -2054,6 +2055,9 @@ export const zh = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "未设置",
     chatDefaultsApprovalNotSet: "未设置（默认全部放行）",
+    /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
+    chatDefaultsApprovalUnread: (setting: string): string =>
+      `无法识别 Project 配置文件中的审批模式（${setting}），新对话会总是询问。`,
     chatDefaultsThinkingNotSet: "未设置（跟随智能体配置）",
     /** The model default shares its source with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "与模型页的默认模型同步",
@@ -2071,6 +2075,13 @@ export const zh = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+    /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
+    commandPolicySwitchUnread: (setting: string): string =>
+      `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
+    commandPolicyRulesUnread: (setting: string): string =>
+      `Project 配置文件中的规则不是列表（${setting}），改用默认规则。`,
+    commandPolicyRulesNoPattern: (names: readonly string[]): string =>
+      `Project 配置文件中的这些规则没有正则表达式，不拦截任何命令：${names.join("、")}。`,
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -5785,6 +5796,15 @@ export const zh = {
     dropFilesDesc: "图片与文件将添加到输入框",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "复制的内容无法作为文件读取，未添加。"
+        : `不能添加文件夹：${named.join("、")}。请复制里面的文件。`;
+    },
+    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
+    pasteTextOnly: "发给子 Agent 的消息仅支持文本，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     /** Toast: a picked batch went past the per-message image count; the rest were not added. */
@@ -5793,6 +5813,10 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Composer's top band after Send, while the Project's new-chat defaults are still being read. */
+    newChatDefaultsWaiting: "正在读取 Project 的新对话默认值，读到后自动发送。",
+    /** Composer's top band once they could not be read; with a Retry button. */
+    newChatDefaultsFailed: "无法读取 Project 的新对话默认值，读到之前不会发送消息。",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "附件还在处理或上传，完成后再发送。",
     /** Toast on send while an attachment stopped on an error. */
