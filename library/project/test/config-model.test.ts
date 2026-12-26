@@ -18,8 +18,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { parse as parseToml } from "smol-toml";
 import { DEFAULT_PROJECT_ID, projectConfigPath } from "@prismshadow/penguin-core";
+import { wire } from "@prismshadow/penguin-core/kernel";
 import { registerConfigCommand } from "../src/cli/config.js";
 import { configEn, type ConfigMessages } from "../src/cli/config.messages.js";
+import { ProjectConfigService } from "../src/project-config-service.js";
 import { seedProject } from "./seeded-project.js";
 
 /** The config command's bundle in English: the locale, the shared options it registers, and its own groups. */
@@ -989,5 +991,119 @@ describe("penguin config model remove", () => {
     expect(
       parsed.models.find((m) => m.provider === "custom" && m.model_id === "guard-me"),
     ).toBeDefined();
+  });
+});
+
+describe("CLI config model vs ProjectConfigService", () => {
+  const prev = { provider: "deepseek", modelId: "deepseek-flash" };
+  const flash = { provider: "tokendance", modelId: "deepseek-flash-latest" };
+  const initialTools = {
+    search: { provider: "penguin-go", model_id: "deepseek-search" },
+    t2t: { provider: "deepseek", model_id: "deepseek-flash" },
+  };
+  const readRaw = async () =>
+    parseToml(await fs.readFile(projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), "utf8")) as Record<
+      string,
+      unknown
+    >;
+
+  async function setupSharedProject(): Promise<ProjectConfigService> {
+    const svc = wire(ProjectConfigService, { paths: { root: tmpRoot } });
+    svc.setConnectToolBindings({
+      declared: () => [
+        {
+          key: "search",
+          title: { en: "search", zh: "search" },
+          package: "@penguinharness/multimodal-tools",
+          code: { accepts: (m: { clientType?: string }) => m.clientType === "deepseek-webtool" },
+        },
+      ],
+      changed: () => {},
+    });
+    await svc.writeRaw(DEFAULT_PROJECT_ID, {
+      name: "Shared Workspace",
+      account_note: "keep-account-metadata",
+      default_model: { provider: prev.provider, model_id: prev.modelId },
+      tools: initialTools,
+      providers: {
+        tokendance: { api_key: "sk-td-0001" },
+        "penguin-go": { api_key: "ep_legacy_key", base_url: "https://token.penguin.ooo/api" },
+      },
+      models: [
+        { provider: prev.provider, model_id: prev.modelId },
+        { provider: flash.provider, model_id: flash.modelId },
+        {
+          provider: "penguin-go",
+          model_id: "deepseek-flash",
+          client_type: "deepseek-responses",
+          base_url: "https://token.penguin.ooo/api",
+        },
+        { provider: "penguin-go", model_id: "deepseek-search" },
+        { provider: flash.provider, model_id: "deepseek-search", client_type: "deepseek-webtool" },
+      ],
+    });
+    return svc;
+  }
+
+  it("CLI default/vision and concurrent server [tools] writes preserve each other", async () => {
+    const svc = await setupSharedProject();
+    // CLI-only writes keep [tools], account_note, and pre-MMSP routes untouched.
+    const cliDef = await runModel([
+      "default",
+      "--provider",
+      flash.provider,
+      "--model-id",
+      flash.modelId,
+      "--root",
+      tmpRoot,
+    ]);
+    expect(cliDef.code, cliDef.err).toBe(0);
+    expect(
+      ((await readRaw()).models as Array<Record<string, unknown>>).find(
+        (m) => m.provider === "penguin-go" && m.model_id === "deepseek-flash",
+      ),
+    ).toMatchObject({
+      client_type: "deepseek-responses",
+      base_url: "https://token.penguin.ooo/api",
+    });
+
+    // Concurrent CLI vision/default + server [tools] / useConnectDefaults keep all updates.
+    const [vis] = await Promise.all([
+      runModel([
+        "vision",
+        "--provider",
+        flash.provider,
+        "--model-id",
+        flash.modelId,
+        "--root",
+        tmpRoot,
+      ]),
+      svc.setToolModel(DEFAULT_PROJECT_ID, "search", {
+        provider: flash.provider,
+        modelId: "deepseek-search",
+      }),
+    ]);
+    expect(vis.code, vis.err).toBe(0);
+    const [def] = await Promise.all([
+      runModel([
+        "default",
+        "--provider",
+        prev.provider,
+        "--model-id",
+        prev.modelId,
+        "--root",
+        tmpRoot,
+      ]),
+      svc.setDefaultModelRef(DEFAULT_PROJECT_ID, flash, true),
+    ]);
+    expect(def.code, def.err).toBe(0);
+
+    const raw = await readRaw();
+    expect(raw.vision_model).toEqual({ provider: flash.provider, model_id: flash.modelId });
+    expect(raw.tools).toEqual({
+      ...initialTools,
+      search: { provider: flash.provider, model_id: "deepseek-search" },
+    });
+    expect(raw.account_note).toBe("keep-account-metadata");
   });
 });

@@ -93,6 +93,7 @@ import type {
   SshHostsResponse,
   ModelRefDto,
   ModelsResponse,
+  ModelsPatchRequest,
   ModelsUpdateRequest,
   PresetSyncRequest,
   PresetSyncResponse,
@@ -497,9 +498,20 @@ export const getModels = (projectId: string, machineId: string | null) =>
     server: machineId,
   });
 
+/** COMPAT(0.3.0): Legacy full-table replace; `/models` moves to scoped updates in v0.3.0. */
 export const putModels = (projectId: string, body: ModelsUpdateRequest) =>
   apiFetch<ModelsResponse>(`/api/projects/${encodeURIComponent(projectId)}/models`, {
     method: "PUT",
+    body,
+  });
+
+/**
+ * Scoped model mutation (owner): changed-fields-only row update, add, remove, or pointer change.
+ * COMPAT(0.3.0): Migrate onto `/models` (`PUT`). COMPAT(0.4.0): Remove `PATCH /models`.
+ */
+export const patchModels = (projectId: string, body: ModelsPatchRequest) =>
+  apiFetch<ModelsResponse>(`/api/projects/${encodeURIComponent(projectId)}/models`, {
+    method: "PATCH",
     body,
   });
 

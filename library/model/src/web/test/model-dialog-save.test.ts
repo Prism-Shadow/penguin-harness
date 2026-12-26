@@ -67,7 +67,8 @@ import type {
   ModelProtocolDetectResponse,
   ModelTestRequest,
   ModelsResponse,
-  ModelsUpdateRequest,
+  ModelsPatchRequest,
+  ModelUpdateEntry,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
@@ -85,7 +86,11 @@ import {
   ProjectProvider,
   ThemeProvider,
 } from "@prismshadow/penguin-web/internal";
-import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
+import {
+  ModelsPage,
+  buildModelFieldPatch,
+  toRow,
+} from "@prismshadow/penguin-library-model/web/models/models-page";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
@@ -158,7 +163,7 @@ function modelsServer(
 ) {
   let table: ModelsResponse = { providers: {}, models };
   let refuse = false;
-  const puts: ModelsUpdateRequest[] = [];
+  const puts: ModelsPatchRequest[] = [];
   /** Every binding change asked for (PATCH models/tool-bindings), as sent. */
   const patches: ToolBindingUpdate[] = [];
   /** Every connection or speed test asked for (POST models/test), by model id. */
@@ -169,12 +174,14 @@ function modelsServer(
   const lists: EndpointModelListRequest[] = [];
   /** While set, a listing's answer waits for it. */
   let listGate: Promise<void> | null = null;
+  let detectGate: Promise<void> | null = null;
   const inputProbes: { path: string; body: unknown }[] = [];
   const inputAnswers: (Response | Promise<Response>)[] = [];
   let detection: ModelProtocolDetectResponse = { probes: [] };
   stubFetch((req) => {
     if (req.path === "/api/projects/p1/models/detect" && req.method === "POST") {
-      return json(detection);
+      const answer = json(detection);
+      return detectGate === null ? answer : detectGate.then(() => answer);
     }
     if (req.method === "POST" && req.path.startsWith("/api/projects/p1/models/detect-")) {
       inputProbes.push({ path: req.path, body: req.body });
@@ -208,38 +215,64 @@ function modelsServer(
       }
       return json({ bindings });
     }
-    if (req.path === "/api/projects/p1/models" && req.method === "PUT") {
-      const body = req.body as ModelsUpdateRequest;
+    if (req.path === "/api/projects/p1/models" && req.method === "PATCH") {
+      const body = req.body as ModelsPatchRequest;
       puts.push(body);
       if (refuse) {
         refuse = false;
         return apiError(400, "invalid_models", "refused by the test");
       }
+      const toModel = (e: Omit<ModelUpdateEntry, "renamedFrom">) =>
+        model({
+          provider: e.provider,
+          modelId: e.modelId,
+          ...(e.displayName !== undefined ? { displayName: e.displayName } : {}),
+          ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {}),
+          ...(e.clientType !== undefined ? { clientType: e.clientType } : {}),
+          ...(e.pricing !== undefined ? { pricing: e.pricing } : {}),
+          ...(typeof e.baseUrl === "string" ? { credential: { baseUrl: e.baseUrl } } : {}),
+        });
+      const next = [...table.models];
+      let defaultModel = table.defaultModel;
+      if (body.op === "remove") {
+        const i = next.findIndex(
+          (m) => m.provider === body.ref.provider && m.modelId === body.ref.modelId,
+        );
+        if (i >= 0) next.splice(i, 1);
+      } else if (body.op === "removeGroup") {
+        for (let i = next.length - 1; i >= 0; i--) {
+          if (next[i]!.provider === body.provider) next.splice(i, 1);
+        }
+      } else if (body.op === "add") {
+        next.push(toModel(body.model));
+        if (body.defaultMode === "set" || (body.defaultMode === "ifUnset" && !defaultModel)) {
+          defaultModel = { provider: body.model.provider, modelId: body.model.modelId };
+        }
+      } else if (body.op === "createGroup") {
+        next.push(...body.models.map(toModel));
+      } else if (body.op === "update") {
+        const i = next.findIndex(
+          (m) => m.provider === body.ref.provider && m.modelId === body.ref.modelId,
+        );
+        if (i >= 0) {
+          const prev = next[i]!;
+          const p = body.patch;
+          next[i] = {
+            ...prev,
+            provider: p.provider ?? prev.provider,
+            modelId: p.modelId ?? prev.modelId,
+            ...(typeof p.displayName === "string" ? { displayName: p.displayName } : {}),
+            ...(typeof p.clientType === "string" ? { clientType: p.clientType } : {}),
+          };
+          if (body.setDefault) {
+            defaultModel = { provider: next[i]!.provider, modelId: next[i]!.modelId };
+          }
+        }
+      }
       table = {
         providers: table.providers,
-        models: body.models.map((entry) => {
-          const before = table.models.find(
-            (m) => m.provider === entry.provider && m.modelId === entry.modelId,
-          );
-          const keepsPromotion =
-            before?.discount !== undefined &&
-            entry.renamedFrom === undefined &&
-            JSON.stringify(entry.pricing) === JSON.stringify(before.pricing);
-          return model({
-            provider: entry.provider,
-            modelId: entry.modelId,
-            ...(entry.displayName !== undefined ? { displayName: entry.displayName } : {}),
-            ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {}),
-            ...(entry.clientType !== undefined ? { clientType: entry.clientType } : {}),
-            ...(entry.pricing !== undefined ? { pricing: entry.pricing } : {}),
-            ...(keepsPromotion ? { discount: before.discount } : {}),
-            ...(typeof entry.baseUrl === "string"
-              ? { credential: { baseUrl: entry.baseUrl } }
-              : before?.credential !== undefined
-                ? { credential: before.credential }
-                : {}),
-          });
-        }),
+        models: next,
+        ...(defaultModel !== undefined ? { defaultModel } : {}),
       };
       return json(table);
     }
@@ -255,6 +288,16 @@ function modelsServer(
     inputAnswers,
     respondToDetection: (response: ModelProtocolDetectResponse) => {
       detection = response;
+    },
+    holdDetection: () => {
+      let release!: () => void;
+      detectGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        detectGate = null;
+        release();
+      };
     },
     refuseNext: () => {
       refuse = true;
@@ -362,9 +405,11 @@ async function fetchList(firstId: string) {
   await waitFor(() => pickBox(firstId) !== undefined);
 }
 
-/** The model ids a PUT wrote under `group`, in the order sent. */
-const idsIn = (put: ModelsUpdateRequest, group: string) =>
-  put.models.filter((m) => m.provider === group).map((m) => m.modelId);
+/** The model ids a PATCH wrote under `group`, in the order sent. */
+const idsIn = (put: ModelsPatchRequest, group: string) => {
+  const entries = put.op === "createGroup" ? put.models : put.op === "add" ? [put.model] : [];
+  return entries.filter((m) => m.provider === group).map((m) => m.modelId);
+};
 
 const promptOpen = () => hasButton(en.common.discard);
 
@@ -429,9 +474,9 @@ describe("the model config dialog", () => {
     expect(field(en.models.modelId).value).toBe("nova-2");
     expect(card("nova-2")).toBeUndefined();
     expect(server.inputProbes).toEqual([]);
-    expect(server.puts[0]!.models.find((m) => m.modelId === "nova-2")).not.toHaveProperty(
-      "audioInput",
-    );
+    const put = server.puts[0]!;
+    expect(put.op).toBe("add");
+    if (put.op === "add") expect(put.model).not.toHaveProperty("audioInput");
   });
 
   it("shows only badges for saved custom inputs and keeps fast mode editable", async () => {
@@ -450,7 +495,11 @@ describe("the model config dialog", () => {
     await type(field(en.models.displayName), "Atlas Prime");
     await click(button(en.common.save));
     await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
+    expect(server.puts[0]).toEqual({
+      op: "update",
+      ref: { provider: "custom", modelId: "atlas-1" },
+      patch: { displayName: "Atlas Prime" },
+    });
     expect(server.inputProbes).toEqual([]);
   });
 
@@ -471,9 +520,10 @@ describe("the model config dialog", () => {
     await click(button(en.models.addAction));
     await waitFor(() => server.puts.length === 1);
     expect(server.inputProbes).toEqual([]);
-    expect(server.puts[0]!.models).toContainEqual(
-      expect.objectContaining({ modelId: "nova-2", audioInput: false }),
-    );
+    expect(server.puts[0]).toMatchObject({
+      op: "add",
+      model: expect.objectContaining({ modelId: "nova-2", audioInput: false }),
+    });
   });
 
   it("probes and adds an unknown custom id on the same compatible route", async () => {
@@ -500,15 +550,15 @@ describe("the model config dialog", () => {
       { path: "/api/projects/p1/models/detect-audio", body },
       { path: "/api/projects/p1/models/detect-vision", body },
     ]);
-    expect(server.puts[0]!.models[0]).not.toHaveProperty("audioInput");
-    expect(server.puts[0]!.models).toContainEqual(
-      expect.objectContaining({
+    expect(server.puts[0]).toMatchObject({
+      op: "add",
+      model: expect.objectContaining({
         modelId: "nova-2",
         clientType: "openai-responses",
         vision: false,
         audioInput: true,
       }),
-    );
+    });
   });
 
   it("drops a detected answer on a protocol change but preserves a manual choice", async () => {
@@ -522,9 +572,12 @@ describe("the model config dialog", () => {
     expect(switchNamed(en.models.vision).getAttribute("aria-checked")).toBe("true");
     await click(button(en.models.addAction));
     await waitFor(() => server.puts.length === 1);
-    const added = server.puts[0]!.models.find((m) => m.modelId === "nova-2")!;
-    expect(added.clientType).toBe("openai-responses");
-    expect(added).not.toHaveProperty("audioInput");
+    const put = server.puts[0]!;
+    expect(put.op).toBe("add");
+    if (put.op === "add") {
+      expect(put.model.clientType).toBe("openai-responses");
+      expect(put.model).not.toHaveProperty("audioInput");
+    }
   });
 
   it("keeps manual input choices when detection fails or the request is refused", async () => {
@@ -608,10 +661,10 @@ describe("the model config dialog", () => {
     await type(field(en.models.displayName), "Atlas Prime");
     await click(button(en.common.save));
     await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.models[0]!.pricing).toEqual({
-      cacheRead: 0.1,
-      cacheWrite: 0.2,
-      output: 1,
+    expect(server.puts[0]).toEqual({
+      op: "update",
+      ref: { provider: "custom", modelId: "atlas-1" },
+      patch: { displayName: "Atlas Prime" },
     });
   });
   it("says a taken group name as it is typed, and asks before Esc drops a typed one", async () => {
@@ -716,7 +769,16 @@ describe("the model config dialog", () => {
     await click(button(en.common.confirm));
     await waitFor(() => dialogs().length === 0);
     expect(server.patches).toEqual([{ key: "s2t", model: ref(parakeet) }]);
+    expect(server.puts).toEqual([]);
     expect(tagsOf("Parakeet")).toContain(en.models.inUse);
+
+    // Changing a search-tool binding also sends only PATCH tool-bindings, never PUT /models.
+    await click(card("Seeker Search")!);
+    await waitFor(() => hasButton(en.models.stopUsing));
+    await click(button(en.models.stopUsing));
+    await waitFor(() => dialogs().length === 0);
+    expect(server.patches.at(-1)).toEqual({ key: "search", model: null });
+    expect(server.puts).toEqual([]);
 
     // Chosen for every job it can do, it offers to stop instead.
     await click(card("Parakeet")!);
@@ -731,8 +793,13 @@ describe("the model config dialog", () => {
     await click(button(en.models.setDefault));
     await click(button(en.common.confirm));
     await waitFor(() => server.puts.length === 1);
-    expect(server.puts[0]!.defaultModel).toEqual(ref(ATLAS));
-    expect(server.patches).toHaveLength(1);
+    expect(server.puts[0]).toEqual({
+      op: "update",
+      ref: ref(ATLAS),
+      patch: {},
+      setDefault: true,
+    });
+    expect(server.patches).toHaveLength(2);
   });
 
   it("reads a tool model's latency in the group speed test and leaves a video model out", async () => {
@@ -823,13 +890,17 @@ describe("the model config dialog", () => {
     await waitFor(() => server.puts.length === 1);
 
     const put = server.puts[0]!;
+    expect(put.op).toBe("createGroup");
     expect(idsIn(put, "acme")).toEqual(["m-a", "m-c"]);
-    // The rows already configured are sent once, as they were.
-    expect(idsIn(put, "custom")).toEqual(["atlas-1"]);
-    expect(put.models).toHaveLength(3);
-    expect(put.providers).toEqual({
-      acme: { baseUrl: "https://acme.example/v1", clientType: "openai-chat", apiKey: "sk-acme" },
-    });
+    expect(idsIn(put, "custom")).toEqual([]);
+    if (put.op === "createGroup") {
+      expect(put.models).toHaveLength(2);
+      expect(put.connection).toEqual({
+        baseUrl: "https://acme.example/v1",
+        clientType: "openai-chat",
+        apiKey: "sk-acme",
+      });
+    }
     await waitFor(() => dialogs().length === 0);
     // Two imported; the repeated m-b is skipped, the unticked m-b is not counted.
     expect(toastStore.getState().items.map((t) => t.text)).toContain(en.models.groupImported(2, 1));
@@ -1001,15 +1072,20 @@ describe("the model config dialog", () => {
     await waitFor(() => server.puts.length === 1);
 
     const put = server.puts[0]!;
+    expect(put.op).toBe("createGroup");
     expect(idsIn(put, "acme")).toEqual(["m-x", "m-y"]);
-    expect(idsIn(put, "custom")).toEqual(["atlas-1"]);
-    expect(put.providers).toEqual({
-      acme: { baseUrl: "https://acme.example/v1", clientType: "openai-chat", apiKey: "sk-acme" },
-    });
-    // Bare rows that follow the group, like imported ones.
-    const added = put.models.find((m) => m.modelId === "m-x")!;
-    expect(added.baseUrl).toBeUndefined();
-    expect(added.clientType).toBeUndefined();
+    expect(idsIn(put, "custom")).toEqual([]);
+    if (put.op === "createGroup") {
+      expect(put.connection).toEqual({
+        baseUrl: "https://acme.example/v1",
+        clientType: "openai-chat",
+        apiKey: "sk-acme",
+      });
+      // Bare rows that follow the group, like imported ones.
+      const added = put.models.find((m) => m.modelId === "m-x")!;
+      expect(added.baseUrl).toBeUndefined();
+      expect(added.clientType).toBeUndefined();
+    }
     await waitFor(() => dialogs().length === 0);
     expect(toastStore.getState().items.map((t) => t.text)).toContain(
       en.models.groupManualAdded(2, 1),
@@ -1047,5 +1123,104 @@ describe("the model config dialog", () => {
     expect(document.querySelector("textarea")).toBeNull();
     expect(hasButton(en.models.groupImportPicked(1))).toBe(true);
     expect(server.puts).toHaveLength(0);
+  });
+
+  it("buildModelFieldPatch emits only explicitly dirty fields without creation-default leaks", () => {
+    const base = toRow(
+      model({
+        provider: "custom",
+        modelId: "m-blank",
+        clientType: undefined,
+        contextWindow: undefined,
+      }),
+    );
+    expect(
+      buildModelFieldPatch(base, { ...base, displayName: "Renamed" }, new Set(["displayName"])),
+    ).toEqual({ displayName: "Renamed" });
+    expect(
+      buildModelFieldPatch(base, { ...base, clientType: "openai-chat" }, new Set(["clientType"])),
+    ).toEqual({ clientType: "openai-chat" });
+    expect(buildModelFieldPatch(base, { ...base }, new Set(["provider", "clientType"]))).toEqual(
+      {},
+    );
+    const withCtx = toRow(
+      model({ provider: "custom", modelId: "m-ctx", contextWindow: 128000, maxTokens: 4096 }),
+    );
+    expect(
+      buildModelFieldPatch(withCtx, { ...withCtx, contextWindow: "" }, new Set(["contextWindow"])),
+    ).toEqual({ contextWindow: null });
+    expect(
+      buildModelFieldPatch(withCtx, { ...withCtx, maxTokens: "04096" }, new Set(["maxTokens"])),
+    ).toEqual({});
+  });
+
+  it("rotating only the API key on a custom row without protocol (even with trailing-space ID) does not trigger protocol detection or send clientType", async () => {
+    const server = await openModelsPage([
+      model({
+        provider: "custom",
+        modelId: "atlas-noproto ",
+        displayName: "Atlas",
+        clientType: undefined,
+        credential: { baseUrl: "https://gw.example/v1" },
+      }),
+    ]);
+    await editAtlas();
+    await type(field(en.models.apiKey), "sk-rotated-only");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    const req = server.puts[0]!;
+    expect(req.op).toBe("update");
+    if (req.op === "update") {
+      expect(req.patch).toEqual({ apiKey: "sk-rotated-only" });
+    }
+  });
+
+  it("ignores a late protocol probe started under another provider after reverting to the opening provider", async () => {
+    const server = await openModelsPage([
+      model({
+        provider: "openrouter",
+        modelId: "or-atlas",
+        displayName: "Atlas",
+        clientType: undefined,
+        credential: { baseUrl: "https://gw.example/v1" },
+      }),
+    ]);
+    server.respondToDetection({
+      detected: "anthropic-messages",
+      baseUrl: "https://other.example/v1",
+      probes: [],
+    });
+    const releaseDetect = server.holdDetection();
+    await editAtlas();
+    const pickProvider = async (label: string) => {
+      await click(
+        document.querySelector<HTMLButtonElement>(
+          '[role="dialog"] button[aria-haspopup="listbox"]',
+        )!,
+      );
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (o) => o.textContent?.trim() === label,
+      )!;
+      await click(option);
+    };
+    // Switch to custom, start a slow Detect probe, then revert back to OpenRouter before it lands.
+    await pickProvider(providerInfo("custom")!.label);
+    await waitFor(() => hasButton(en.models.detectProtocol));
+    await click(button(en.models.detectProtocol));
+    await pickProvider(providerInfo("openrouter")!.label);
+    await run(async () => {
+      releaseDetect();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await type(field(en.models.displayName), "Atlas Renamed");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    const req = server.puts[0]!;
+    expect(req.op).toBe("update");
+    if (req.op === "update") {
+      expect(req.patch).toEqual({ displayName: "Atlas Renamed" });
+    }
   });
 });

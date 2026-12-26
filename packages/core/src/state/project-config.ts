@@ -38,6 +38,7 @@ import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
 import { projectConfigPath } from "./paths.js";
+import { pricingRatesOf } from "./pricing-table.js";
 import { reportUnreadSetting, settingAsWritten } from "./unread-setting.js";
 import {
   PLUGIN_MACHINE_ID,
@@ -892,22 +893,11 @@ export async function loadProjectConfig(root: string, projectId: string): Promis
   return projectConfigFromTable(file, table);
 }
 
-/** A TOML inline table for a paired reference (reuses smol-toml's string serialization, guaranteeing correct escaping). */
-function tomlInlineRef(ref: ModelRef): string {
-  const kv = (obj: Record<string, string>): string => stringifyToml(obj).trim();
-  return `{ ${kv({ provider: ref.provider })}, ${kv({ model_id: ref.model_id })} }`;
-}
-
-/** Whether a value has the paired-reference shape ({ provider, model_id }, two string fields). */
+/** Whether a value has the paired-reference shape ({ provider, model_id } strings, allowing extra keys). */
 function isModelRefShape(v: unknown): v is ModelRef {
   if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
   return typeof o.provider === "string" && typeof o.model_id === "string";
-}
-
-/** A non-empty table whose every member is a paired reference (the `[tools]` shape). */
-function isRefTable(v: unknown): v is Record<string, ModelRef> {
-  return isTable(v) && Object.keys(v).length > 0 && Object.values(v).every(isModelRefShape);
 }
 
 /** A key as TOML writes it: bare when it can be, quoted otherwise (smol-toml's own rule). */
@@ -920,13 +910,13 @@ function tomlKey(key: string): string {
 function tomlInlineValue(v: unknown): string {
   if (Array.isArray(v)) {
     return `[${v
-      .filter((item) => item !== undefined)
+      .filter((item) => item !== undefined && item !== null)
       .map(tomlInlineValue)
       .join(", ")}]`;
   }
   if (isTable(v) && !(v instanceof Date)) {
     const pairs = Object.entries(v)
-      .filter(([, val]) => val !== undefined)
+      .filter(([, val]) => val !== undefined && val !== null)
       .map(([k, val]) => `${tomlKey(k)} = ${tomlInlineValue(val)}`);
     return pairs.length === 0 ? "{}" : `{ ${pairs.join(", ")} }`;
   }
@@ -943,10 +933,10 @@ function renderPluginsToml(plugins: Record<string, unknown>): string {
   const sharedLines: string[] = [];
   const machineBlocks: string[] = [];
   for (const [key, val] of Object.entries(plugins)) {
-    if (val === undefined) continue;
+    if (val === undefined || val === null) continue;
     if (isMachineTable(key, val)) {
       const members = Object.entries(val as Record<string, unknown>)
-        .filter(([, v]) => v !== undefined)
+        .filter(([, v]) => v !== undefined && v !== null)
         .map(([k, v]) => `${tomlKey(k)} = ${tomlInlineValue(v)}`);
       machineBlocks.push([`[plugins.${tomlKey(key)}]`, ...members].join("\n"));
     } else {
@@ -993,17 +983,22 @@ export function renderProjectConfigToml(data: Record<string, unknown>): string {
     if (value === undefined || key === "models") continue;
     if (key === "providers" && noProviders) continue;
     if ((key === "default_model" || key === "vision_model") && isModelRefShape(value)) {
-      head.push(`${key} = ${tomlInlineRef(value)}`);
+      head.push(`${key} = ${tomlInlineValue(value)}`);
       continue;
     }
-    if (key === "tools" && isRefTable(value)) {
-      tables.push(
-        [
-          `[${tomlKey(key)}]`,
-          ...Object.entries(value).map(([k, ref]) => `${tomlKey(k)} = ${tomlInlineRef(ref)}`),
-        ].join("\n"),
+    if (key === "tools" && isTable(value)) {
+      const entries = Object.entries(value).filter(
+        ([, entry]) => entry !== undefined && entry !== null,
       );
-      continue;
+      if (entries.length > 0) {
+        tables.push(
+          [
+            `[${tomlKey(key)}]`,
+            ...entries.map(([k, entry]) => `${tomlKey(k)} = ${tomlInlineValue(entry)}`),
+          ].join("\n"),
+        );
+        continue;
+      }
     }
     if (key === "plugins" && isTable(value)) {
       tables.push(renderPluginsToml(value));
@@ -1042,12 +1037,28 @@ export async function saveProjectConfig(
   }));
 }
 
-/** One of addModel's connection fields: omitted keeps the row's value, `null` or blank clears it. */
-function ownField(
-  value: string | null | undefined,
-  existing: string | undefined,
-): string | undefined {
-  return value === undefined ? existing : presentString(value);
+/**
+ * Runs one locked read-modify-write against the raw `.project_config.toml` table.
+ * `updateTable` parses fresh on-disk data under the shared OS lock; `projectConfigFromTable`
+ * validates before and narrows the mutated table on return, so callers edit only the addressed
+ * fields once while unknown sections/keys and concurrent `[tools]` updates survive intact.
+ */
+async function mutateProjectConfig(
+  root: string,
+  projectId: string,
+  patch: (table: Record<string, unknown>, cfg: ProjectConfig) => boolean | void,
+): Promise<ProjectConfig> {
+  const file = projectConfigPath(root, projectId);
+  return createProjectConfigFile(root, projectId).updateTable((current) => {
+    const table: Record<string, unknown> =
+      current ?? (defaultProjectConfig() as unknown as Record<string, unknown>);
+    migrateProjectConfigTable(table);
+    const cfg = projectConfigFromTable(file, table);
+    if (patch(table, cfg) === false) {
+      return { table, result: cfg, changed: false };
+    }
+    return { table, result: projectConfigFromTable(file, table) };
+  });
 }
 
 /**
@@ -1063,8 +1074,8 @@ function ownField(
  *   `api_key` drops its `created_at` with it. Nothing is filled in from the catalog: a new
  *   row stores exactly what the caller gave;
  * - Set as the default Model (a paired reference) when `opts.setDefault` is true.
- * Reads the existing config (or the default), saves after the change, and returns the updated
- * config.
+ * Runs against the fresh locked raw table so concurrent `[tools]` bindings and unknown keys
+ * survive intact, and returns the updated config.
  */
 export async function addModel(
   root: string,
@@ -1092,112 +1103,80 @@ export async function addModel(
   },
   opts?: { setDefault?: boolean },
 ): Promise<ProjectConfig> {
-  const cfg = await loadProjectConfig(root, projectId);
   const { provider } = entry;
+  return mutateProjectConfig(root, projectId, (table, cfg) => {
+    const idx = cfg.models.findIndex(
+      (m) => m.provider === provider && m.model_id === entry.model_id,
+    );
+    const existing = idx >= 0 ? cfg.models[idx] : undefined;
+    // Capture before mutating `row` in place (assertModelEntry may return the same object ref).
+    const prevClientType = existing?.client_type;
+    const prevBaseUrl = existing?.base_url;
+    const rawModels = Array.isArray(table.models) ? table.models : (table.models = []);
+    const row: Record<string, unknown> =
+      idx >= 0 && isTable(rawModels[idx]) ? rawModels[idx] : { provider, model_id: entry.model_id };
 
-  // upsert: layers new fields on top of the existing entry; fields not explicitly provided
-  // (e.g. context_window) keep their existing value, so a call like "just add an api_key"
-  // doesn't wipe out the prior config.
-  const idx = cfg.models.findIndex((m) => m.provider === provider && m.model_id === entry.model_id);
-  const existing = idx >= 0 ? cfg.models[idx] : undefined;
-  const modelEntry: ModelEntry = {
-    provider,
-    model_id: entry.model_id,
-  };
-  const contextWindow = entry.context_window ?? existing?.context_window;
-  if (contextWindow !== undefined) {
-    modelEntry.context_window = contextWindow;
-  }
-  // Normalized on write as well as on read (canonicalClientType), so a caller passing the
-  // pre-0.4.2 "openai" spelling still persists the canonical "openai-chat".
-  const clientType = canonicalClientType(ownField(entry.client_type, existing?.client_type));
-  if (clientType !== undefined) {
-    modelEntry.client_type = clientType;
-  }
-  // The display name and api_key write timestamp are not set by this function; kept as-is on upsert.
-  if (existing?.display_name !== undefined) {
-    modelEntry.display_name = existing.display_name;
-  }
-  const vision = entry.vision ?? existing?.vision;
-  if (vision !== undefined) {
-    modelEntry.vision = vision;
-  }
-  const maxTokens = entry.max_tokens ?? existing?.max_tokens;
-  if (maxTokens !== undefined) {
-    modelEntry.max_tokens = maxTokens;
-  }
-  // A provider fact the catalog wrote, not something this call sets: kept as-is on upsert.
-  if (existing?.max_output_tokens !== undefined) {
-    modelEntry.max_output_tokens = existing.max_output_tokens;
-  }
-  // Only `true` is persisted (absent = off): an explicit `false` clears the stored annotation
-  // instead of writing `fast_mode = false`, and a hand-edited `false` normalizes to absent.
-  const fastMode = entry.fast_mode ?? existing?.fast_mode;
-  if (fastMode === true) {
-    modelEntry.fast_mode = true;
-  }
-  // The selectors' override: no caller of this function sets it, so it is kept as-is.
-  if (existing?.thinking_levels !== undefined) {
-    modelEntry.thinking_levels = existing.thinking_levels;
-  }
-  // The three price buckets are merged field by field: an unspecified bucket keeps its existing
-  // value (the same policy as context_window/credential); the unit is fixed to usd_per_mtok, and
-  // the complete pricing is written as long as any bucket is present.
-  const mergedPricing: Partial<ModelPricing> = {
-    ...existing?.pricing,
-    ...entry.pricing,
-  };
-  if (
-    mergedPricing.cache_read !== undefined ||
-    mergedPricing.cache_write !== undefined ||
-    mergedPricing.output !== undefined
-  ) {
-    // The modality tables ride along untouched: the CLI writes text prices only.
-    const { image, video, audio, tool } = mergedPricing;
-    modelEntry.pricing = {
-      unit: "usd_per_mtok",
-      cache_read: mergedPricing.cache_read ?? 0,
-      cache_write: mergedPricing.cache_write ?? 0,
-      output: mergedPricing.output ?? 0,
-      ...(image !== undefined ? { image } : {}),
-      ...(video !== undefined ? { video } : {}),
-      ...(audio !== undefined ? { audio } : {}),
-      ...(tool !== undefined ? { tool } : {}),
-    };
-  }
-  // Inline credential entry: fields not provided keep their existing value, cleared ones go.
-  const apiKey = ownField(entry.api_key, existing?.api_key);
-  if (apiKey !== undefined) {
-    modelEntry.api_key = apiKey;
-  }
-  const baseUrl = ownField(entry.base_url, existing?.base_url);
-  if (baseUrl !== undefined) {
-    modelEntry.base_url = baseUrl;
-  }
-  if (
-    typeof existing?.audio_input === "boolean" &&
-    existing.client_type === clientType &&
-    existing.base_url === baseUrl
-  ) {
-    modelEntry.audio_input = existing.audio_input;
-  }
-  // The key's write time goes with a key the caller cleared, and stays otherwise.
-  const keyCleared = entry.api_key !== undefined && apiKey === undefined;
-  if (existing?.created_at !== undefined && !keyCleared) {
-    modelEntry.created_at = existing.created_at;
-  }
-  if (idx >= 0) {
-    cfg.models[idx] = modelEntry;
-  } else {
-    cfg.models.push(modelEntry);
-  }
+    if (entry.context_window !== undefined) row.context_window = entry.context_window;
+    if (entry.client_type !== undefined) {
+      const clientType = canonicalClientType(presentString(entry.client_type));
+      if (clientType !== undefined) row.client_type = clientType;
+      else delete row.client_type;
+    }
+    if (entry.vision !== undefined) row.vision = entry.vision;
+    if (entry.max_tokens !== undefined) row.max_tokens = entry.max_tokens;
+    // Only `true` is persisted (absent = off): an explicit `false` or hand-edited `false` clears it.
+    if (entry.fast_mode === true) row.fast_mode = true;
+    else if (entry.fast_mode === false || row.fast_mode === false) delete row.fast_mode;
+    if (entry.pricing !== undefined) {
+      const rawPricing = isTable(row.pricing) ? row.pricing : {};
+      const nextPricing: Record<string, unknown> = { ...rawPricing, unit: "usd_per_mtok" };
+      if (entry.pricing.cache_read !== undefined) nextPricing.cache_read = entry.pricing.cache_read;
+      if (entry.pricing.cache_write !== undefined) {
+        nextPricing.cache_write = entry.pricing.cache_write;
+      }
+      if (entry.pricing.output !== undefined) nextPricing.output = entry.pricing.output;
+      for (const key of ["image", "video", "audio", "tool"] as const) {
+        const incoming = entry.pricing[key];
+        if (incoming === undefined) continue;
+        const defined = Object.fromEntries(
+          Object.entries(incoming).filter(([, v]) => v !== undefined),
+        );
+        const combined = { ...(isTable(rawPricing[key]) ? rawPricing[key] : {}), ...defined };
+        if (Object.keys(combined).length > 0) nextPricing[key] = combined;
+      }
+      if (pricingRatesOf(nextPricing) !== undefined) {
+        nextPricing.cache_read ??= 0;
+        nextPricing.cache_write ??= 0;
+        nextPricing.output ??= 0;
+        row.pricing = nextPricing;
+      }
+    }
+    if (entry.api_key !== undefined) {
+      const apiKey = presentString(entry.api_key);
+      if (apiKey !== undefined) {
+        row.api_key = apiKey;
+      } else {
+        delete row.api_key;
+        delete row.created_at;
+      }
+    }
+    if (entry.base_url !== undefined) {
+      const baseUrl = presentString(entry.base_url);
+      if (baseUrl !== undefined) row.base_url = baseUrl;
+      else delete row.base_url;
+    }
+    const nextClientType =
+      entry.client_type !== undefined
+        ? canonicalClientType(presentString(entry.client_type))
+        : prevClientType;
+    const nextBaseUrl = entry.base_url !== undefined ? presentString(entry.base_url) : prevBaseUrl;
+    if (existing && (prevClientType !== nextClientType || prevBaseUrl !== nextBaseUrl)) {
+      delete row.audio_input;
+    }
 
-  if (opts?.setDefault) {
-    cfg.default_model = { provider, model_id: entry.model_id };
-  }
-
-  await saveProjectConfig(root, projectId, cfg);
-  return cfg;
+    if (idx < 0) rawModels.push(row);
+    if (opts?.setDefault) table.default_model = { provider, model_id: entry.model_id };
+  });
 }
 
 /**
@@ -1212,12 +1191,12 @@ export interface ProviderConnectionPatch {
 }
 
 /**
- * Applies a patch to one group's connection defaults and saves (load -> patch -> save; the
- * CLI's `config model add --provider <group>` without `--model-id`). A table left with no
- * field is dropped. Any group takes any field — Penguin Go's and OpenCode Go's included: a
- * row's own protocol always wins over its group's (effectiveConnection), so a group protocol
- * reaches only the rows that store none. Row overrides are never touched: a model with its
- * own value keeps it. Returns the saved config.
+ * Applies a patch to one group's connection defaults under the shared OS lock (the CLI's
+ * `config model add --provider <group>` without `--model-id`). A table left with no field is
+ * dropped. Any group takes any field — Penguin Go's and OpenCode Go's included: a row's own
+ * protocol always wins over its group's (effectiveConnection), so a group protocol reaches only
+ * the rows that store none. Row overrides are never touched: a model with its own value keeps it.
+ * Unrelated `[tools]` and unknown keys survive intact. Returns the saved config.
  */
 export async function setProviderConnection(
   root: string,
@@ -1227,92 +1206,95 @@ export async function setProviderConnection(
 ): Promise<ProjectConfig> {
   const id = provider.trim();
   if (id === "") throw new Error("A provider id is required.");
-  const cfg = await loadProjectConfig(root, projectId);
-  const next: ProviderConnection = { ...cfg.providers?.[id] };
-  if (patch.base_url !== undefined) {
-    const value = presentString(patch.base_url);
-    if (value === undefined) delete next.base_url;
-    else next.base_url = value.trim();
-  }
-  if (patch.client_type !== undefined) {
-    const value = presentString(patch.client_type);
-    if (value === undefined) delete next.client_type;
-    else next.client_type = canonicalClientType(value.trim())!;
-  }
-  if (patch.api_key !== undefined) {
-    const value = presentString(patch.api_key);
-    if (value === undefined) {
-      delete next.api_key;
-      delete next.created_at;
-    } else {
-      next.api_key = value.trim();
-      next.created_at = new Date().toISOString();
+  return mutateProjectConfig(root, projectId, (table, cfg) => {
+    const previous = cfg.providers?.[id];
+    const providers: Record<string, unknown> = isTable(table.providers) ? table.providers : {};
+    const next: Record<string, unknown> = isTable(providers[id]) ? { ...providers[id] } : {};
+    if (patch.base_url !== undefined) {
+      const value = presentString(patch.base_url);
+      if (value === undefined) delete next.base_url;
+      else next.base_url = value.trim();
     }
-  }
-  const previous = cfg.providers?.[id];
-  for (const model of cfg.models) {
-    if (model.provider !== id || model.audio_input === undefined) continue;
-    if (
-      (!model.base_url && previous?.base_url !== next.base_url) ||
-      (!model.client_type && previous?.client_type !== next.client_type)
-    ) {
-      delete model.audio_input;
+    if (patch.client_type !== undefined) {
+      const value = presentString(patch.client_type);
+      if (value === undefined) delete next.client_type;
+      else next.client_type = canonicalClientType(value.trim())!;
     }
-  }
-  const providers: ProviderTable = { ...cfg.providers };
-  if (Object.keys(next).length > 0) providers[id] = next;
-  else delete providers[id];
-  if (Object.keys(providers).length > 0) cfg.providers = providers;
-  else delete cfg.providers;
-  await saveProjectConfig(root, projectId, cfg);
-  return cfg;
+    if (patch.api_key !== undefined) {
+      const value = presentString(patch.api_key);
+      if (value === undefined) {
+        delete next.api_key;
+        delete next.created_at;
+      } else {
+        next.api_key = value.trim();
+        next.created_at = new Date().toISOString();
+      }
+    }
+    const nextBaseUrl = presentString(next.base_url);
+    const nextClientType = canonicalClientType(presentString(next.client_type));
+    const rawModels = Array.isArray(table.models) ? table.models : [];
+    for (let i = 0; i < cfg.models.length; i++) {
+      const model = cfg.models[i]!;
+      if (model.provider !== id || model.audio_input === undefined) continue;
+      if (
+        (!model.base_url && previous?.base_url !== nextBaseUrl) ||
+        (!model.client_type && previous?.client_type !== nextClientType)
+      ) {
+        const rawRow = rawModels[i];
+        if (isTable(rawRow)) delete rawRow.audio_input;
+      }
+    }
+    if (Object.keys(next).length > 0) providers[id] = next;
+    else delete providers[id];
+    if (Object.keys(providers).length > 0) table.providers = providers;
+    else delete table.providers;
+  });
 }
 
 /**
- * Sets the default Model and saves. The target reference must exist in `models` (a reference
- * pointing outside the config would make createSession error immediately); throws otherwise.
+ * Sets the default Model and saves. Runs validation and patching against the fresh locked raw
+ * table so concurrent `[tools]` bindings and unknown keys survive intact.
  */
 export async function setDefaultModel(
   root: string,
   projectId: string,
   ref: ModelRef,
 ): Promise<ProjectConfig> {
-  const cfg = await loadProjectConfig(root, projectId);
-  if (!getModel(cfg, ref)) {
-    throw new Error(
-      `default_model must point to a configured model: ${formatModelRef(ref)} is not in models. Use \`penguin config model list\` to see the configured models.`,
-    );
-  }
-  cfg.default_model = { provider: ref.provider, model_id: ref.model_id };
-  await saveProjectConfig(root, projectId, cfg);
-  return cfg;
+  return mutateProjectConfig(root, projectId, (table, cfg) => {
+    if (!getModel(cfg, ref)) {
+      throw new Error(
+        `default_model must point to a configured model: ${formatModelRef(ref)} is not in models. Use \`penguin config model list\` to see the configured models.`,
+      );
+    }
+    table.default_model = { provider: ref.provider, model_id: ref.model_id };
+  });
 }
 
 /**
- * Sets the vision model used to read images on behalf of read_file, and saves. The target
- * reference must exist in `models` and not be tagged `vision=false` (a model that doesn't support
- * images can't read on someone's behalf); throws otherwise.
+ * Sets the vision model used to read images on behalf of read_file, and saves. Runs validation
+ * and patching against the fresh locked raw table so concurrent `[tools]` bindings and unknown
+ * keys survive intact. The target reference must exist in `models` and not be tagged
+ * `vision=false`; throws otherwise.
  */
 export async function setVisionModel(
   root: string,
   projectId: string,
   ref: ModelRef,
 ): Promise<ProjectConfig> {
-  const cfg = await loadProjectConfig(root, projectId);
-  const entry = getModel(cfg, ref);
-  if (!entry) {
-    throw new Error(
-      `vision_model must point to a configured model: ${formatModelRef(ref)} is not in models. Use \`penguin config model list\` to see the configured models.`,
-    );
-  }
-  if (entry.vision === false) {
-    throw new Error(
-      `vision_model cannot point to a model tagged as not supporting images: ${formatModelRef(ref)}.`,
-    );
-  }
-  cfg.vision_model = { provider: ref.provider, model_id: ref.model_id };
-  await saveProjectConfig(root, projectId, cfg);
-  return cfg;
+  return mutateProjectConfig(root, projectId, (table, cfg) => {
+    const entry = getModel(cfg, ref);
+    if (!entry) {
+      throw new Error(
+        `vision_model must point to a configured model: ${formatModelRef(ref)} is not in models. Use \`penguin config model list\` to see the configured models.`,
+      );
+    }
+    if (entry.vision === false) {
+      throw new Error(
+        `vision_model cannot point to a model tagged as not supporting images: ${formatModelRef(ref)}.`,
+      );
+    }
+    table.vision_model = { provider: ref.provider, model_id: ref.model_id };
+  });
 }
 
 /**
@@ -1321,33 +1303,32 @@ export async function setVisionModel(
  * deserves a message.
  *
  * `default_model` / `vision_model`, and every `[tools]` binding, are cleared when they named the
- * removed entry. Leaving a pointer behind would name a model that is no longer configured, which
- * createSession rejects outright — the same rule the models page applies when a row is deleted,
- * kept on one behavior so the CLI and the Web App never disagree about what a deletion leaves
- * behind.
+ * removed entry; unrelated bindings and unknown keys survive intact under the shared OS lock.
  */
 export async function removeModel(
   root: string,
   projectId: string,
   ref: ModelRef,
 ): Promise<ProjectConfig> {
-  const cfg = await loadProjectConfig(root, projectId);
-  const idx = cfg.models.findIndex((m) => sameModelRef(m, ref));
-  if (idx < 0) return cfg;
-  cfg.models.splice(idx, 1);
-  if (cfg.default_model && sameModelRef(cfg.default_model, ref)) {
-    delete cfg.default_model;
-  }
-  if (cfg.vision_model && sameModelRef(cfg.vision_model, ref)) {
-    delete cfg.vision_model;
-  }
-  if (cfg.tools !== undefined) {
-    const kept = Object.entries(cfg.tools).filter(([, bound]) => !sameModelRef(bound, ref));
-    if (kept.length > 0) cfg.tools = Object.fromEntries(kept);
-    else delete cfg.tools;
-  }
-  await saveProjectConfig(root, projectId, cfg);
-  return cfg;
+  return mutateProjectConfig(root, projectId, (table, cfg) => {
+    const idx = cfg.models.findIndex((m) => sameModelRef(m, ref));
+    if (idx < 0) return false;
+    (table.models as unknown[]).splice(idx, 1);
+    if (cfg.default_model && sameModelRef(cfg.default_model, ref)) {
+      delete table.default_model;
+    }
+    if (cfg.vision_model && sameModelRef(cfg.vision_model, ref)) {
+      delete table.vision_model;
+    }
+    if (isTable(table.tools)) {
+      for (const [key, value] of Object.entries(table.tools)) {
+        if (isModelRefShape(value) && sameModelRef(value, ref)) {
+          delete table.tools[key];
+        }
+      }
+      if (Object.keys(table.tools).length === 0) delete table.tools;
+    }
+  });
 }
 
 /** Whether two paired references name the same entry. Both halves must match — the pair is the config's unique key. */

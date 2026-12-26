@@ -307,6 +307,11 @@ export interface ModelUpdateEntry {
   baseUrl?: string | null;
 }
 
+/**
+ * COMPAT(0.3.0): Legacy full-table replacement body for `PUT /api/projects/:p/models` (kept in
+ * 0.2.x for cross-version safety and `models-sync.ts`). In v0.3.0, `/models` moves to scoped
+ * update semantics; in v0.4.0, `PATCH /models` is removed.
+ */
 export interface ModelsUpdateRequest {
   /** Must be included in models (matched by paired reference). */
   defaultModel?: ModelRefDto;
@@ -322,6 +327,86 @@ export interface ModelsUpdateRequest {
   providers?: Record<string, ProviderConnectionUpdate>;
   models: ModelUpdateEntry[];
 }
+
+/**
+ * Per-field patch for one existing model row (`PATCH /api/projects/:p/models`):
+ * omitted keeps the on-disk value, `null` clears an optional field, a value sets it.
+ * Mirrors `ProviderConnectionUpdate` so concurrent edits to other fields of the same row survive.
+ */
+export interface ModelFieldPatch {
+  provider?: string;
+  modelId?: string;
+  /** Empty string clears a catalog display name (persists `""`); `null` reverts to catalog/unset. */
+  displayName?: string | null;
+  contextWindow?: number | null;
+  clientType?: string | null;
+  vision?: boolean | null;
+  maxTokens?: number | null;
+  fastMode?: boolean;
+  thinkingLevels?: ThinkingLevelName[] | null;
+  pricing?: ModelPricingDto | null;
+  discount?: number | null;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  baseUrl?: string | null;
+}
+
+/**
+ * Scoped single-operation mutation on `PATCH /api/projects/:p/models` (owner): each request
+ * performs one atomic operation against fresh on-disk rows under lock, leaving unrelated rows,
+ * untouched fields, staged groups, `[tools]` bindings, and unknown keys intact. Older 0.2.x
+ * servers that do not support `PATCH /models` answer 404 instead of silently replacing the table.
+ *
+ * COMPAT(0.3.0): Move scoped updates onto `/models` (`PUT`) and migrate callers off `PATCH /models`.
+ * COMPAT(0.4.0): Remove `PATCH /models` and `ModelsPatchRequest`.
+ */
+export type ModelsPatchRequest =
+  | {
+      op: "setVisionModel";
+      /** Target configured model (`vision !== false`), or `null` to clear. */
+      visionModel: ModelRefDto | null;
+    }
+  | {
+      op: "update";
+      /** Loaded identity of the row to update (409 if removed, renamed, or duplicated on disk). */
+      ref: ModelRefDto;
+      /** Changed fields only; omitted fields stay untouched. */
+      patch: ModelFieldPatch;
+      /** Also set the updated (or renamed) row as `default_model`. */
+      setDefault?: boolean;
+      /** Also set the updated (or renamed) row as `vision_model`. */
+      setVisionModel?: boolean;
+    }
+  | {
+      op: "add";
+      /** New model entry (409 if the pair already exists on disk). */
+      model: Omit<ModelUpdateEntry, "renamedFrom">;
+      /** Require `model.provider` to be a brand-new user-defined group (409 if already exists). */
+      createGroup?: boolean;
+      /** `"set"` sets `default_model` unconditionally; `"ifUnset"` promotes only if unset and chat-eligible. */
+      defaultMode?: "set" | "ifUnset";
+      /** Also set the added row as `vision_model`. */
+      setVisionModel?: boolean;
+    }
+  | {
+      op: "remove";
+      /** Identity of the single row to delete. */
+      ref: ModelRefDto;
+    }
+  | {
+      op: "removeGroup";
+      /** Provider group whose rows (and custom `[providers.<id>]` table) are deleted. */
+      provider: string;
+    }
+  | {
+      op: "createGroup";
+      /** Brand-new user-defined group name (409 if already exists in rows or `[providers]`). */
+      provider: string;
+      /** Group connection written once to `[providers.<provider>]`. */
+      connection: ProviderConnectionUpdate;
+      /** Rows imported under `provider`. */
+      models: Omit<ModelUpdateEntry, "renamedFrom">[];
+    };
 
 /**
  * One tool-model binding as `GET …/models/tool-bindings` lists it: a plugin's declaration

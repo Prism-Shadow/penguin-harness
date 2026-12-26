@@ -133,6 +133,10 @@ export function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) 
         ? overrides.updateModels(...args)
         : { models: [], providers: {} };
     },
+    patchModels: async (...args) => {
+      calls.push({ method: "patchModels", args });
+      return overrides.patchModels ? overrides.patchModels(...args) : { models: [], providers: {} };
+    },
     setProviderConnection: async (...args) => {
       calls.push({ method: "setProviderConnection", args });
       return overrides.setProviderConnection

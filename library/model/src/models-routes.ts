@@ -14,9 +14,12 @@ import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 import type {
   ModelUpdateEntry,
   EndpointModelListRequest,
+  ModelPricingDto,
   ModelProtocolDetectRequest,
   ModelTestRequest,
   ModelVisionDetectRequest,
+  ModelFieldPatch,
+  ModelsPatchRequest,
   ModelsUpdateRequest,
   PresetSyncMode,
   ProviderConnectionUpdate,
@@ -196,160 +199,333 @@ function parseProviderUpdate(value: unknown, label: string): ProviderConnectionU
   return update;
 }
 
+function parsePricingDto(raw: unknown, label: string): ModelPricingDto {
+  const p = raw as Record<string, unknown>;
+  if (p === null || typeof p !== "object" || Array.isArray(p)) {
+    throw badRequest(`${label} must be an object.`);
+  }
+  for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
+    const v = p[key];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+      throw badRequest(`${label}.${key} must be a non-negative number.`);
+    }
+  }
+  const pricing: ModelPricingDto = {
+    cacheRead: p.cacheRead as number,
+    cacheWrite: p.cacheWrite as number,
+    output: p.output as number,
+  };
+  const price = (v: unknown, at: string): number => {
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+      throw badRequest(`${label}.${at} must be a non-negative number.`);
+    }
+    return v;
+  };
+  const table = (v: unknown, at: string): Record<string, unknown> => {
+    if (v === null || typeof v !== "object" || Array.isArray(v)) {
+      throw badRequest(`${label}.${at} must be an object.`);
+    }
+    return v as Record<string, unknown>;
+  };
+  for (const m of ["image", "video", "audio"] as const) {
+    if (p[m] === undefined) continue;
+    const t = table(p[m], m);
+    const rates: BucketRates = {};
+    for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
+      if (t[key] !== undefined) rates[key] = price(t[key], `${m}.${key}`);
+    }
+    pricing[m] = rates;
+  }
+  if (p.tool !== undefined) {
+    const t = table(p.tool, "tool");
+    pricing.tool = t.output === undefined ? {} : { output: price(t.output, "tool.output") };
+  }
+  return pricing;
+}
+
+function parseProvidersMap(value: unknown): Record<string, ProviderConnectionUpdate> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw badRequest("providers must be an object keyed by model group.");
+  }
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([id, update]) => [
+      requireProviderId(id, "providers"),
+      parseProviderUpdate(update, `providers.${id}`),
+    ]),
+  );
+}
+
+/** Validate shared optional row fields for both full entries (`nullable = false`) and field patches (`nullable = true`). */
+function parseModelFields(
+  m: Record<string, unknown>,
+  label: string,
+  nullable: true,
+): ModelFieldPatch;
+function parseModelFields(
+  m: Record<string, unknown>,
+  label: string,
+  nullable: false,
+): Omit<ModelUpdateEntry, "provider" | "modelId" | "renamedFrom" | "audioInput">;
+function parseModelFields(
+  m: Record<string, unknown>,
+  label: string,
+  nullable: boolean,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const orNull = nullable ? "null or " : "";
+  if (m.displayName !== undefined) {
+    if (m.displayName === null && nullable) {
+      out.displayName = null;
+    } else if (typeof m.displayName !== "string" || m.displayName.length > 100) {
+      throw badRequest(`${label}.displayName must be ${orNull}a string of at most 100 characters.`);
+    } else {
+      out.displayName = m.displayName;
+    }
+  }
+  if (m.contextWindow !== undefined) {
+    if (m.contextWindow === null && nullable) {
+      out.contextWindow = null;
+    } else if (
+      typeof m.contextWindow !== "number" ||
+      !Number.isFinite(m.contextWindow) ||
+      !(m.contextWindow > 0)
+    ) {
+      throw badRequest(`${label}.contextWindow must be ${orNull}a positive number.`);
+    } else {
+      out.contextWindow = m.contextWindow;
+    }
+  }
+  if (m.clientType !== undefined) {
+    if (m.clientType === null && nullable) {
+      out.clientType = null;
+    } else if (typeof m.clientType !== "string" || m.clientType.length > 64) {
+      throw badRequest(`${label}.clientType must be ${orNull}a string of at most 64 characters.`);
+    } else if (m.clientType) {
+      out.clientType = m.clientType;
+    } else if (nullable) {
+      out.clientType = null;
+    }
+  }
+  if (m.vision !== undefined) {
+    if (m.vision === null && nullable) out.vision = null;
+    else if (typeof m.vision !== "boolean") {
+      throw badRequest(`${label}.vision must be ${orNull}a boolean.`);
+    } else out.vision = m.vision;
+  }
+  if (m.maxTokens !== undefined) {
+    if (m.maxTokens === null && nullable) {
+      out.maxTokens = null;
+    } else if (
+      typeof m.maxTokens !== "number" ||
+      !Number.isInteger(m.maxTokens) ||
+      m.maxTokens <= 0
+    ) {
+      throw badRequest(`${label}.maxTokens must be ${orNull}a positive integer.`);
+    } else {
+      out.maxTokens = m.maxTokens;
+    }
+  }
+  if (m.fastMode !== undefined) {
+    if (typeof m.fastMode !== "boolean") throw badRequest(`${label}.fastMode must be a boolean.`);
+    out.fastMode = m.fastMode;
+  }
+  if (m.thinkingLevels !== undefined) {
+    if (m.thinkingLevels === null && nullable) {
+      out.thinkingLevels = null;
+    } else if (
+      !Array.isArray(m.thinkingLevels) ||
+      !m.thinkingLevels.every((l) => (THINKING_LEVEL_NAMES as readonly unknown[]).includes(l))
+    ) {
+      throw badRequest(
+        `${label}.thinkingLevels must be ${orNull}a list of thinking levels (${THINKING_LEVEL_NAMES.join(", ")}).`,
+      );
+    } else {
+      out.thinkingLevels = m.thinkingLevels as ThinkingLevelName[];
+    }
+  }
+  if (m.pricing !== undefined) {
+    out.pricing =
+      m.pricing === null && nullable ? null : parsePricingDto(m.pricing, `${label}.pricing`);
+  }
+  if (m.discount !== undefined) {
+    if (m.discount !== null && typeof m.discount !== "number") {
+      throw badRequest(`${label}.discount must be null or a number above 0 and below 1.`);
+    }
+    out.discount = m.discount;
+  }
+  if (m.apiKey !== undefined) {
+    if (typeof m.apiKey !== "string" || m.apiKey.length === 0) {
+      throw badRequest(`${label}.apiKey must be a non-empty string.`);
+    }
+    out.apiKey = m.apiKey;
+  }
+  if (m.clearApiKey !== undefined) {
+    if (typeof m.clearApiKey !== "boolean") {
+      throw badRequest(`${label}.clearApiKey must be a boolean.`);
+    }
+    out.clearApiKey = m.clearApiKey;
+  }
+  if (m.baseUrl !== undefined) {
+    if (m.baseUrl !== null && typeof m.baseUrl !== "string") {
+      throw badRequest(`${label}.baseUrl must be a string or null.`);
+    }
+    out.baseUrl = m.baseUrl as string | null;
+  }
+  return out;
+}
+
+function parseModelUpdateEntry(
+  item: unknown,
+  label: string,
+  allowRenamedFrom = true,
+): ModelUpdateEntry {
+  if (item === null || typeof item !== "object" || Array.isArray(item)) {
+    throw badRequest(`${label} must be an object.`);
+  }
+  const m = item as Record<string, unknown>;
+  const entry: ModelUpdateEntry = {
+    provider: requireString(m, "provider", { minLen: 1, maxLen: 64, label: `${label}.provider` }),
+    modelId: requireString(m, "modelId", { minLen: 1, maxLen: 200, label: `${label}.modelId` }),
+    ...parseModelFields(m, label, false),
+  };
+  if (m.renamedFrom !== undefined) {
+    if (!allowRenamedFrom) {
+      throw badRequest(`${label}.renamedFrom is not allowed on PATCH add.`);
+    }
+    entry.renamedFrom = parseRef(m.renamedFrom, `${label}.renamedFrom`);
+  }
+  if (m.audioInput !== undefined) {
+    if (typeof m.audioInput !== "boolean") {
+      throw badRequest(`${label}.audioInput must be a boolean.`);
+    }
+    entry.audioInput = m.audioInput;
+  }
+  return entry;
+}
+
+function parseModelFieldPatch(raw: unknown, label: string): ModelFieldPatch {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw badRequest(`${label} must be an object.`);
+  }
+  const m = raw as Record<string, unknown>;
+  const patch: ModelFieldPatch = parseModelFields(m, label, true);
+  if (m.provider !== undefined) {
+    patch.provider = requireString(m, "provider", {
+      minLen: 1,
+      maxLen: 64,
+      label: `${label}.provider`,
+    });
+  }
+  if (m.modelId !== undefined) {
+    patch.modelId = requireString(m, "modelId", {
+      minLen: 1,
+      maxLen: 200,
+      label: `${label}.modelId`,
+    });
+  }
+  return patch;
+}
+
+function parseOptionalBool(value: unknown, label: string): boolean | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "boolean") throw badRequest(`${label} must be a boolean.`);
+  return value;
+}
+
+function parseModelsPatch(body: Record<string, unknown>): ModelsPatchRequest {
+  switch (body.op) {
+    case "setVisionModel": {
+      if (body.visionModel === undefined) {
+        throw badRequest("visionModel must be null or a { provider, modelId } object.");
+      }
+      return {
+        op: "setVisionModel",
+        visionModel: body.visionModel === null ? null : parseRef(body.visionModel, "visionModel"),
+      };
+    }
+    case "update": {
+      const setDefault = parseOptionalBool(body.setDefault, "setDefault");
+      const setVisionModel = parseOptionalBool(body.setVisionModel, "setVisionModel");
+      return {
+        op: "update",
+        ref: parseRef(body.ref, "ref"),
+        patch: parseModelFieldPatch(body.patch, "patch"),
+        ...(setDefault !== undefined ? { setDefault } : {}),
+        ...(setVisionModel !== undefined ? { setVisionModel } : {}),
+      };
+    }
+    case "add": {
+      const createGroup = parseOptionalBool(body.createGroup, "createGroup");
+      const setVisionModel = parseOptionalBool(body.setVisionModel, "setVisionModel");
+      let defaultMode: "set" | "ifUnset" | undefined;
+      if (body.defaultMode !== undefined) {
+        if (body.defaultMode !== "set" && body.defaultMode !== "ifUnset") {
+          throw badRequest('defaultMode must be "set" or "ifUnset".');
+        }
+        defaultMode = body.defaultMode;
+      }
+      const model = parseModelUpdateEntry(body.model, "model", false);
+      if (createGroup === true) requireProviderId(model.provider, "model.provider");
+      return {
+        op: "add",
+        model,
+        ...(createGroup !== undefined ? { createGroup } : {}),
+        ...(defaultMode !== undefined ? { defaultMode } : {}),
+        ...(setVisionModel !== undefined ? { setVisionModel } : {}),
+      };
+    }
+    case "remove":
+      return { op: "remove", ref: parseRef(body.ref, "ref") };
+    case "removeGroup":
+      return {
+        op: "removeGroup",
+        provider: requireString(body, "provider", { minLen: 1, maxLen: 64, label: "provider" }),
+      };
+    case "createGroup": {
+      const provider = requireProviderId(
+        requireString(body, "provider", { minLen: 1, maxLen: 64, label: "provider" }),
+        "provider",
+      );
+      if (!Array.isArray(body.models)) throw badRequest("models must be an array.");
+      const models = body.models.map((item, i) =>
+        parseModelUpdateEntry(item, `models[${i}]`, false),
+      );
+      for (let i = 0; i < models.length; i++) {
+        if (models[i]!.provider !== provider) {
+          throw badRequest(
+            `models[${i}].provider must match provider ${JSON.stringify(provider)}.`,
+          );
+        }
+      }
+      const connection = parseProviderUpdate(body.connection, "connection");
+      if (
+        models.length === 0 &&
+        !connection.baseUrl?.trim() &&
+        !connection.clientType?.trim() &&
+        !connection.apiKey?.trim()
+      ) {
+        throw badRequest("createGroup requires at least one model or connection field.");
+      }
+      return {
+        op: "createGroup",
+        provider,
+        connection,
+        models,
+      };
+    }
+    default:
+      throw badRequest(
+        'op must be one of "setVisionModel", "update", "add", "remove", "removeGroup", or "createGroup".',
+      );
+  }
+}
+
 /** Validate the PUT request body and shape it into a ModelsUpdateRequest (rejects any shape errors). */
 function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
   if (!Array.isArray(body.models)) throw badRequest("models must be an array.");
-  const models: ModelUpdateEntry[] = body.models.map((item, i) => {
-    if (item === null || typeof item !== "object" || Array.isArray(item)) {
-      throw badRequest(`models[${i}] must be an object.`);
-    }
-    const m = item as Record<string, unknown>;
-    const entry: ModelUpdateEntry = {
-      provider: requireString(m, "provider", {
-        minLen: 1,
-        maxLen: 64,
-        label: `models[${i}].provider`,
-      }),
-      modelId: requireString(m, "modelId", {
-        minLen: 1,
-        maxLen: 200,
-        label: `models[${i}].modelId`,
-      }),
-    };
-    if (m.displayName !== undefined) {
-      if (typeof m.displayName !== "string" || m.displayName.length > 100) {
-        throw badRequest(`models[${i}].displayName must be a string of at most 100 characters.`);
-      }
-      // The empty string is carried through rather than dropped: an absent field means
-      // "inherit the built-in catalog's name" and an empty one means "the user cleared it",
-      // and the service cannot tell those apart if the validator collapses them here.
-      entry.displayName = m.displayName;
-    }
-    // A key change (either the provider group or the upstream id) goes through renamedFrom's paired old reference; unknown fields are ignored.
-    if (m.renamedFrom !== undefined) {
-      entry.renamedFrom = parseRef(m.renamedFrom, `models[${i}].renamedFrom`);
-    }
-    if (m.contextWindow !== undefined) {
-      if (typeof m.contextWindow !== "number" || !(m.contextWindow > 0)) {
-        throw badRequest(`models[${i}].contextWindow must be a positive number.`);
-      }
-      entry.contextWindow = m.contextWindow;
-    }
-    if (m.clientType !== undefined) {
-      if (typeof m.clientType !== "string" || m.clientType.length > 64) {
-        throw badRequest(`models[${i}].clientType must be a string of at most 64 characters.`);
-      }
-      // An empty string is treated as "unspecified", leaving MMSP to route by the vendor
-      // family the modelId begins with.
-      if (m.clientType) entry.clientType = m.clientType;
-    }
-    if (m.vision !== undefined) {
-      if (typeof m.vision !== "boolean") {
-        throw badRequest(`models[${i}].vision must be a boolean.`);
-      }
-      entry.vision = m.vision;
-    }
-    if (m.audioInput !== undefined) {
-      if (typeof m.audioInput !== "boolean") {
-        throw badRequest(`models[${i}].audioInput must be a boolean.`);
-      }
-      entry.audioInput = m.audioInput;
-    }
-    if (m.maxTokens !== undefined) {
-      if (typeof m.maxTokens !== "number" || !Number.isInteger(m.maxTokens) || m.maxTokens <= 0) {
-        throw badRequest(`models[${i}].maxTokens must be a positive integer.`);
-      }
-      entry.maxTokens = m.maxTokens;
-    }
-    if (m.fastMode !== undefined) {
-      if (typeof m.fastMode !== "boolean") {
-        throw badRequest(`models[${i}].fastMode must be a boolean.`);
-      }
-      entry.fastMode = m.fastMode;
-    }
-    if (m.thinkingLevels !== undefined) {
-      if (
-        !Array.isArray(m.thinkingLevels) ||
-        !m.thinkingLevels.every((l) => (THINKING_LEVEL_NAMES as readonly unknown[]).includes(l))
-      ) {
-        throw badRequest(
-          `models[${i}].thinkingLevels must be a list of thinking levels (${THINKING_LEVEL_NAMES.join(", ")}).`,
-        );
-      }
-      entry.thinkingLevels = m.thinkingLevels as ThinkingLevelName[];
-    }
-    if (m.pricing !== undefined) {
-      const p = m.pricing as Record<string, unknown>;
-      if (p === null || typeof p !== "object" || Array.isArray(p)) {
-        throw badRequest(`models[${i}].pricing must be an object.`);
-      }
-      for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
-        const v = p[key];
-        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
-          throw badRequest(`models[${i}].pricing.${key} must be a non-negative number.`);
-        }
-      }
-      entry.pricing = {
-        cacheRead: p.cacheRead as number,
-        cacheWrite: p.cacheWrite as number,
-        output: p.output as number,
-      };
-      // The per-modality tables (image / video / audio: any of the three buckets) and the
-      // per-call tool price: each optional, each key a non-negative number.
-      const price = (v: unknown, at: string): number => {
-        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
-          throw badRequest(`models[${i}].pricing.${at} must be a non-negative number.`);
-        }
-        return v;
-      };
-      const table = (v: unknown, at: string): Record<string, unknown> => {
-        if (v === null || typeof v !== "object" || Array.isArray(v)) {
-          throw badRequest(`models[${i}].pricing.${at} must be an object.`);
-        }
-        return v as Record<string, unknown>;
-      };
-      for (const m of ["image", "video", "audio"] as const) {
-        if (p[m] === undefined) continue;
-        const t = table(p[m], m);
-        const rates: BucketRates = {};
-        for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
-          if (t[key] !== undefined) rates[key] = price(t[key], `${m}.${key}`);
-        }
-        entry.pricing[m] = rates;
-      }
-      if (p.tool !== undefined) {
-        const t = table(p.tool, "tool");
-        entry.pricing.tool =
-          t.output === undefined ? {} : { output: price(t.output, "tool.output") };
-      }
-    }
-    // The promotion stored for this row (null clears it); the service checks the range.
-    if (m.discount !== undefined) {
-      if (m.discount !== null && typeof m.discount !== "number") {
-        throw badRequest(`models[${i}].discount must be null or a number above 0 and below 1.`);
-      }
-      entry.discount = m.discount;
-    }
-    if (m.apiKey !== undefined) {
-      if (typeof m.apiKey !== "string" || m.apiKey.length === 0) {
-        throw badRequest(`models[${i}].apiKey must be a non-empty string.`);
-      }
-      entry.apiKey = m.apiKey;
-    }
-    if (m.clearApiKey !== undefined) {
-      if (typeof m.clearApiKey !== "boolean") {
-        throw badRequest(`models[${i}].clearApiKey must be a boolean.`);
-      }
-      entry.clearApiKey = m.clearApiKey;
-    }
-    if (m.baseUrl !== undefined) {
-      if (m.baseUrl !== null && typeof m.baseUrl !== "string") {
-        throw badRequest(`models[${i}].baseUrl must be a string or null.`);
-      }
-      entry.baseUrl = m.baseUrl as string | null;
-    }
-    return entry;
-  });
+  const models: ModelUpdateEntry[] = body.models.map((item, i) =>
+    parseModelUpdateEntry(item, `models[${i}]`),
+  );
   const req: ModelsUpdateRequest = { models };
   if (body.defaultModel !== undefined) {
     req.defaultModel = parseRef(body.defaultModel, "defaultModel");
@@ -371,18 +547,7 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       }),
     );
   }
-  if (body.providers !== undefined) {
-    const providers = body.providers;
-    if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
-      throw badRequest("providers must be an object keyed by model group.");
-    }
-    req.providers = Object.fromEntries(
-      Object.entries(providers as Record<string, unknown>).map(([id, update]) => [
-        requireProviderId(id, "providers"),
-        parseProviderUpdate(update, `providers.${id}`),
-      ]),
-    );
-  }
+  if (body.providers !== undefined) req.providers = parseProvidersMap(body.providers);
   return req;
 }
 
@@ -434,11 +599,24 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     return c.json(await deps.projectConfigService.getModels(projectId));
   });
 
+  // COMPAT(0.3.0): Legacy whole-table replace (kept in 0.2.x for cross-version safety and
+  // `models-sync.ts`); in v0.3.0 move `/models` to scoped updates and deprecate `PATCH /models`.
   app.put("/", async (c) => {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const req = parseModelsUpdate(await readJson(c));
     const res = await deps.projectConfigService.updateModels(projectId, req);
+    modelConfigChanged(deps, projectId);
+    return c.json(res);
+  });
+
+  // COMPAT(0.4.0): Introduced in 0.2.x so older servers reject with 404 instead of silently
+  // wiping tables on partial payloads; consolidated onto `/models` in v0.3.0 and removed in v0.4.0.
+  app.patch("/", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    deps.access.requireProjectOwner(c.var.user.userId, projectId);
+    const req = parseModelsPatch(await readJson(c));
+    const res = await deps.projectConfigService.patchModels(projectId, req);
     modelConfigChanged(deps, projectId);
     return c.json(res);
   });

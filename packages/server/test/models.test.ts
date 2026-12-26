@@ -73,6 +73,9 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addModel,
+  parseProjectConfigToml,
+  projectConfigPath,
+  removeModel,
   renderProjectConfigToml,
   setProviderConnection,
   userText,
@@ -3220,5 +3223,203 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
       apiKey: "sk-test",
     });
     expect(forbidden.status).toBe(403);
+  });
+
+  it("PATCH /models merges field edits, enforces conflicts, and preserves concurrent/staged metadata", async () => {
+    const pid = projectId;
+    const url = `/api/projects/${pid}/models`;
+    const cfgFile = projectConfigPath(t.root, pid);
+    const base = {
+      provider: "custom",
+      clientType: "openai-chat",
+      baseUrl: "https://sample.invalid/v1",
+      contextWindow: 128000,
+    };
+
+    expect(
+      (
+        await api.put(url, {
+          models: [
+            { ...base, modelId: "atlas-1", displayName: "Atlas" },
+            { ...base, modelId: "beta-2", displayName: "Beta", vision: false },
+          ],
+          defaultModel: { provider: "custom", modelId: "atlas-1" },
+        })
+      ).status,
+    ).toBe(200);
+    await api.put(`${url}/providers/staged-grp`, { apiKey: "sk-staged" });
+    await writeFile(
+      cfgFile,
+      `account_note = "keep-note"\n${await readFile(cfgFile, "utf8")}\n[tools]\nsearch = { provider = "custom", model_id = "atlas-1", timeout = 30 }\nfuture = { provider = "custom", model_id = "future-1" }\nflag = "keep"\n`,
+    );
+
+    // Concurrent SDK adds cedar-3 as default AND raises atlas-1's context_window on the same row.
+    await addModel(
+      t.root,
+      pid,
+      {
+        provider: "custom",
+        model_id: "cedar-3",
+        client_type: "openai-chat",
+        base_url: "https://sample.invalid/v1",
+        context_window: 128000,
+      },
+      { setDefault: true },
+    );
+    await addModel(t.root, pid, {
+      provider: "custom",
+      model_id: "atlas-1",
+      context_window: 256000,
+    });
+
+    // Display-name-only PATCH preserves cedar-3, its default, atlas-1's contextWindow, staged-grp, account_note, and [tools].
+    const renamed = await api.patch(url, {
+      op: "update",
+      ref: { provider: "custom", modelId: "atlas-1" },
+      patch: { displayName: "Atlas Prime" },
+    });
+    expect(renamed.status, await renamed.clone().text()).toBe(200);
+    const afterRename = (await renamed.json()) as ModelsResponse;
+    expect(afterRename.models.map((m) => m.modelId)).toEqual(["atlas-1", "beta-2", "cedar-3"]);
+    expect(afterRename.models[0]).toMatchObject({
+      displayName: "Atlas Prime",
+      contextWindow: 256000,
+    });
+    expect(afterRename.defaultModel).toEqual({ provider: "custom", modelId: "cedar-3" });
+    expect(afterRename.providers["staged-grp"]?.apiKeyMasked).toBeTruthy();
+
+    // setVisionModel validates vision=false (400) and sets valid target (200) without touching [tools].
+    expect(
+      (
+        await api.patch(url, {
+          op: "setVisionModel",
+          visionModel: { provider: "custom", modelId: "beta-2" },
+        })
+      ).status,
+    ).toBe(400);
+    const goodVision = await api.patch(url, {
+      op: "setVisionModel",
+      visionModel: { provider: "custom", modelId: "cedar-3" },
+    });
+    expect(goodVision.status).toBe(200);
+    expect(((await goodVision.json()) as ModelsResponse).visionModel).toEqual({
+      provider: "custom",
+      modelId: "cedar-3",
+    });
+
+    // Conflict guards (409) & invalid shapes (400).
+    expect((await api.patch(url, {})).status).toBe(400);
+    expect(
+      (
+        await api.patch(url, {
+          op: "add",
+          model: { ...base, modelId: "x", renamedFrom: { provider: "custom", modelId: "atlas-1" } },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (await api.patch(url, { op: "add", model: { ...base, modelId: "cedar-3" } })).status,
+    ).toBe(409);
+    expect(
+      (
+        await api.patch(url, {
+          op: "createGroup",
+          provider: "staged-grp",
+          connection: { baseUrl: "https://evil.invalid/v1", clientType: "openai-chat" },
+          models: [{ provider: "staged-grp", modelId: "m-2" }],
+        })
+      ).status,
+    ).toBe(409);
+
+    await removeModel(t.root, pid, { provider: "custom", model_id: "beta-2" });
+    const staleEdit = await api.patch(url, {
+      op: "update",
+      ref: { provider: "custom", modelId: "beta-2" },
+      patch: { displayName: "Beta Ghost" },
+    });
+    expect(staleEdit.status).toBe(409);
+    expect(((await staleEdit.json()) as ErrorBody).error.code).toBe("model_conflict");
+
+    // defaultMode=ifUnset keeps existing default; no-op remove keeps staged [tools].future.
+    const added = await api.patch(url, {
+      op: "add",
+      model: { ...base, modelId: "delta-4" },
+      defaultMode: "ifUnset",
+    });
+    expect(((await added.json()) as ModelsResponse).defaultModel).toEqual({
+      provider: "custom",
+      modelId: "cedar-3",
+    });
+    expect(
+      (await api.patch(url, { op: "remove", ref: { provider: "custom", modelId: "future-1" } }))
+        .status,
+    ).toBe(200);
+    const parsed = parseProjectConfigToml(await readFile(cfgFile, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(parsed.account_note).toBe("keep-note");
+    expect(parsed.tools).toEqual({
+      search: { provider: "custom", model_id: "atlas-1", timeout: 30 },
+      future: { provider: "custom", model_id: "future-1" },
+      flag: "keep",
+    });
+
+    // Explicit remove deletes only atlas-1 (and its [tools].search binding) while keeping cedar-3.
+    const removed = await api.patch(url, {
+      op: "remove",
+      ref: { provider: "custom", modelId: "atlas-1" },
+    });
+    expect(removed.status).toBe(200);
+    expect(((await removed.json()) as ModelsResponse).models.map((m) => m.modelId)).toEqual([
+      "cedar-3",
+      "delta-4",
+    ]);
+
+    // Reusing an identity after CLI removal clears stale SQLite promotions instead of reviving them.
+    expect(
+      (
+        await api.patch(url, {
+          op: "update",
+          ref: { provider: "custom", modelId: "cedar-3" },
+          patch: { pricing: { cacheRead: 1, cacheWrite: 2, output: 10 }, discount: 0.5 },
+        })
+      ).status,
+    ).toBe(200);
+    await removeModel(t.root, pid, { provider: "custom", model_id: "cedar-3" });
+    const readded = await api.patch(url, {
+      op: "add",
+      model: {
+        ...base,
+        modelId: "cedar-3",
+        pricing: { cacheRead: 1, cacheWrite: 2, output: 10 },
+      },
+    });
+    expect(readded.status).toBe(200);
+    expect(
+      ((await readded.json()) as ModelsResponse).models.find((m) => m.modelId === "cedar-3")
+        ?.discount,
+    ).toBeUndefined();
+
+    // Validation guards on createGroup and add(createGroup=true).
+    expect(
+      (
+        await api.patch(url, {
+          op: "add",
+          createGroup: true,
+          model: { ...base, provider: "My Group", modelId: "bad-grp-1" },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await api.patch(url, {
+          op: "createGroup",
+          provider: "empty-grp",
+          connection: { clientType: "   " },
+          models: [],
+        })
+      ).status,
+    ).toBe(400);
   });
 });
