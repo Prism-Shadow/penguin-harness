@@ -4,11 +4,12 @@
  * settings added after a web.db was formed need no migration.
  */
 import {
+  bodyLimitBytes,
   clampAttachmentMb,
   DEFAULT_ATTACHMENT_MAX_MB,
   DEFAULT_ATTACHMENT_TOTAL_MB,
 } from "../attachment-limits.js";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { Settings } from "../setting.js";
 
@@ -41,10 +42,19 @@ export const BROWSER_EXTENSIONS_KEY = "browserExtensionsEnabled";
 /** Key of the Agent API switch; default on (see getAgentApiEnabled). */
 const AGENT_API_KEY = "agentApiEnabled";
 
-@Component()
+@Component({
+  contributes: {
+    "HttpModule.bodyLimit": [{ id: "ServerSettingsRepo.httpBodyLimit" }],
+  },
+})
 export class ServerSettingsRepo implements Settings {
   @Use() private readonly db!: Db;
+  @Bind("ServerSettingsRepo.httpBodyLimit") httpBodyLimit!: () => number;
   private readonly watchers = new Set<(key: string) => void>();
+
+  setup(): void {
+    this.httpBodyLimit = () => bodyLimitBytes(this.getAttachmentLimitsMb());
+  }
 
   /** Returns the raw JSON-encoded value; null if never set. */
   get(key: string): string | null {

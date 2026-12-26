@@ -18,10 +18,6 @@ import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { HttpModule, type HttpErrorSink } from "../src/http/app.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { WebModule } from "../src/http/routes/contributions.js";
-import {
-  DEFAULT_ATTACHMENT_MAX_MB,
-  DEFAULT_ATTACHMENT_TOTAL_MB,
-} from "@prismshadow/penguin-library-setting/attachment-limits";
 
 const TOKEN = "good-token";
 const USER: UserRow = {
@@ -90,7 +86,7 @@ function assemble(
   groups: Group[],
   extra: { contributions?: ClassCtx["contributions"]; authenticator?: Authenticator } = {},
 ): {
-  fetch(path: string, token?: string, cookie?: string): Promise<Response>;
+  fetch(path: string, token?: string, cookie?: string, init?: RequestInit): Promise<Response>;
   authentications(): number;
 } {
   let authentications = 0;
@@ -103,12 +99,6 @@ function assemble(
         authentications += 1;
       }),
     users: { findById: (id: string) => (id === USER.userId ? USER : null) } as never,
-    settings: {
-      getAttachmentLimitsMb: () => ({
-        attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
-        attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
-      }),
-    },
   });
   http.setup({
     contributions: {
@@ -119,12 +109,14 @@ function assemble(
     },
   } as unknown as ClassCtx);
   return {
-    fetch: (path, token, cookie) =>
+    fetch: (path, token, cookie, init) =>
       http.http.fetch(
         new Request(`http://localhost${path}`, {
+          ...init,
           headers: {
             ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
             ...(cookie === undefined ? {} : { cookie: `penguin_session=${cookie}` }),
+            ...(init?.headers as Record<string, string> | undefined),
           },
         }),
       ),
@@ -320,5 +312,30 @@ describe("the HTTP core's error sink and access probe slots", () => {
     expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
       "broken group",
     );
+  });
+});
+
+describe("the HTTP core's body limit slot", () => {
+  it("falls back to the default cap with no contribution and enforces a contributed cap", async () => {
+    const fallback = assemble([{ id: "echo", prefix: "/api/echo", auth: "none", order: 10 }]);
+    const ok = await fallback.fetch("/api/echo", undefined, undefined, {
+      method: "POST",
+      headers: { origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ hello: "world" }),
+    });
+    expect(ok.status).toBe(200);
+
+    const capped = assemble([{ id: "echo", prefix: "/api/echo", auth: "none", order: 10 }], {
+      contributions: {
+        bodyLimit: [{ id: "test.bodyLimit", from: "test", data: {}, code: () => 16 }],
+      },
+    });
+    const rejected = await capped.fetch("/api/echo", undefined, undefined, {
+      method: "POST",
+      headers: { origin: "http://localhost", "content-type": "application/json" },
+      body: JSON.stringify({ message: "this payload exceeds sixteen bytes" }),
+    });
+    expect(rejected.status).toBe(413);
+    expect(await rejected.json()).toMatchObject({ error: { code: "payload_too_large" } });
   });
 });
