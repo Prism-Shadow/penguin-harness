@@ -153,6 +153,13 @@ describe("a run in which nothing happens any more", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
+  it("is not over while somebody gets on, though the next task hangs time and again", () => {
+    const times = { base: 100, "review-1": 60, "review-2": 60, "round-1": 1800 };
+    const chat = play({ seed: 1, times, hangsAt: "case-1" }, BETTER, judged);
+    expect(chat.event).toMatchObject({ status: "done" });
+    expect(chat.said.join()).toContain("quality 12 improved");
+  });
+
   it("has a try at a harder task made once more when it comes to nothing", () => {
     const chat = stage.session();
     let lost = 0;
