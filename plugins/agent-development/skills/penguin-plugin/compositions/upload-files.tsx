@@ -16,8 +16,9 @@ const ACCEPT = "image/*,.pdf,.csv,.xlsx,.docx";
 const MOST = 20 * 1024 * 1024;
 
 type Stored = { id: string; name: string; size: number; at: string };
-/** A file on its way. `done` goes from 0 to 1; `failed` until somebody tries again or drops it. */
-type Sending = { id: string; file: File; done: number; failed: boolean; stop: AbortController };
+/** A file on its way. `done` goes from 0 to 1; `failed` until somebody tries `again` or drops it. */
+// prettier-ignore
+type Sending = { id: string; file: File; done: number; failed: boolean; again?: boolean; stop: AbortController };
 
 const en = {
   sending: (share: string, size: string) => `${share} of ${size}`,
@@ -81,7 +82,12 @@ export function Files({ files, failed, refresh, send = sendFile }: Props) {
   const count = useRef(0);
   const set = (id: string, part: Partial<Sending>) =>
     setSending((now) => now.map((one) => (one.id === id ? { ...one, ...part } : one)));
-  const drop = (id: string) => setSending((now) => now.filter((one) => one.id !== id));
+  const zone = useRef<HTMLDivElement>(null);
+  const drop = (id: string) => {
+    // The keyboard doesn't get lost with a row it stands on.
+    if (document.getElementById(id)?.contains(document.activeElement)) zone.current?.focus();
+    setSending((now) => now.filter((one) => one.id !== id));
+  };
   const size = (bytes: number) => {
     const large = bytes >= 1_000_000;
     return new Intl.NumberFormat(locale, {
@@ -104,7 +110,7 @@ export function Files({ files, failed, refresh, send = sendFile }: Props) {
   }
   function take(chosen: File[]) {
     const added = chosen.map((file) => ({
-      id: `${count.current++}`,
+      id: `sending-${count.current++}`,
       file,
       done: 0,
       failed: false,
@@ -124,11 +130,11 @@ export function Files({ files, failed, refresh, send = sendFile }: Props) {
         onValueChange={take}
         onFileReject={(file, why) => toast.add({ title: t.refused[why](file.name) })}
       >
-        <FileUploadDropzone />
+        <FileUploadDropzone ref={zone} />
       </FileUpload>
       <ItemGroup flush className="gap-1">
         {sending.map((one) => (
-          <Item key={one.id} size="sm">
+          <Item key={one.id} id={one.id} size="sm">
             <ItemMedia variant="icon">
               <FileIcon variant="color" name={one.file.name} />
             </ItemMedia>
@@ -146,12 +152,17 @@ export function Files({ files, failed, refresh, send = sendFile }: Props) {
               )}
             </ItemContent>
             <ItemActions>
-              {one.failed ? (
+              {one.failed || one.again ? (
                 <Button
                   variant="ghost"
                   size="icon"
                   aria-label={t.retry(one.file.name)}
-                  onClick={() => void start(one)}
+                  disabled={!one.failed}
+                  focusableWhenDisabled
+                  onClick={() => {
+                    set(one.id, { again: true });
+                    void start(one);
+                  }}
                 >
                   <RotateCwIcon />
                 </Button>

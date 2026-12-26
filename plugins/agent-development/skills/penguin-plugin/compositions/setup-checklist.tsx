@@ -2,7 +2,7 @@
 // Take it where an app is of no use before something is set up. One missing thing alone is an Empty.
 // Replace STEPS, what each button opens and TEXT; delete `Example`. Three or four steps, no more.
 // What to say to somebody new: kit/flows/onboarding.md, kit/flows/empty-states.md.
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CircleAlertIcon, ReceiptTextIcon } from "lucide-react";
 // prettier-ignore
 import {
@@ -61,6 +61,17 @@ type Props = {
 
 export function Setup({ done, failed, again, open, children }: Props) {
   const t = TEXT[useKitLocale()];
+  const next = STEPS.find((step) => !done?.includes(step));
+  // The button of a finished step is gone: the keyboard goes on to the next one, or to the app.
+  const count = done?.length;
+  const before = useRef(count);
+  useEffect(() => {
+    const more = before.current !== undefined && (count ?? 0) > before.current;
+    before.current = count;
+    if (more && document.activeElement === document.body)
+      document.getElementById("next-step")?.focus();
+  }, [count]);
+
   if (!done)
     return failed ? (
       <Alert variant="destructive">
@@ -81,8 +92,12 @@ export function Setup({ done, failed, again, open, children }: Props) {
         <Skeleton className="h-40 w-full" />
       </div>
     );
-  const next = STEPS.find((step) => !done.includes(step));
-  if (!next) return children;
+  if (!next)
+    return (
+      <div id="next-step" tabIndex={-1} className="outline-none">
+        {children}
+      </div>
+    );
 
   return (
     <Empty>
@@ -106,7 +121,7 @@ export function Setup({ done, failed, again, open, children }: Props) {
                 {step === next ? (
                   <>
                     <StepperDescription>{t.steps[step].hint}</StepperDescription>
-                    <Button className="mt-2 self-start" onClick={() => open(step)}>
+                    <Button id="next-step" className="mt-2 self-start" onClick={() => open(step)}>
                       {t.steps[step].do}
                     </Button>
                   </>
