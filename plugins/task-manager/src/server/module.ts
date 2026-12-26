@@ -117,9 +117,7 @@ export class TaskManagerModule {
      */
     const agentsOf = async (projectId: string): Promise<AgentSeed[]> => {
       const listed = await agents.listAgents(projectId).catch((err: unknown) => {
-        log.warn(
-          `[task-manager] ${projectId}: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        log.warn(`${projectId}: ${err instanceof Error ? err.message : String(err)}`);
         return [];
       });
       return listed.map((row) => {
@@ -139,9 +137,7 @@ export class TaskManagerModule {
       // Each workbench listed by the server carries its in-memory page id (`WorkbenchInfo.pageId`).
       pagesOf: async (projectId, agentId) => {
         const infos = await workbenches.list(projectId, agentId).catch((err: unknown) => {
-          log.warn(
-            `[task-manager] ${projectId}/${agentId}: ${err instanceof Error ? err.message : String(err)}`,
-          );
+          log.warn(`${projectId}/${agentId}: ${err instanceof Error ? err.message : String(err)}`);
           return [];
         });
         const out: PageSeed[] = [];
@@ -166,7 +162,7 @@ export class TaskManagerModule {
           .listSessions(projectId, agentId, { order: "activity" })
           .catch((err: unknown) => {
             log.warn(
-              `[task-manager] ${projectId}/${agentId}: ${err instanceof Error ? err.message : String(err)}`,
+              `${projectId}/${agentId}: ${err instanceof Error ? err.message : String(err)}`,
             );
             return null;
           });
@@ -299,7 +295,7 @@ export class TaskManagerModule {
       sampler,
       onSampleError: (err) =>
         log.warn(
-          `[task-manager] could not read CPU and memory: ${err instanceof Error ? err.message : String(err)}`,
+          `could not read CPU and memory: ${err instanceof Error ? err.message : String(err)}`,
         ),
     };
     this.routes = taskRoutes(deps);

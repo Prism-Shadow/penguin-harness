@@ -447,6 +447,17 @@ export async function readPluginDeclaration(
  * listed; the table is its MODULE payload, and a package without one ships no modules
  * (`manifests` empty). Null only when no `package.json` is above the file at all.
  */
+/** The nearest `package.json` above `file`, or null when none exists. */
+function packageJsonAbove(file: string): string | null {
+  for (let dir = path.dirname(file); ;) {
+    const where = path.join(dir, "package.json");
+    if (existsSync(where)) return where;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
 async function readPackageTable(file: string | null): Promise<{
   where: string;
   ifaces: IfaceTable;
@@ -455,23 +466,28 @@ async function readPackageTable(file: string | null): Promise<{
   plugin: PluginDeclaration;
 } | null> {
   if (file === null) return null;
-  for (let dir = path.dirname(file); ;) {
-    const where = path.join(dir, "package.json");
-    if (existsSync(where)) {
-      const table = readPluginTable(dir);
-      return table === null
-        ? {
-            where,
-            ifaces: { ifaces: {}, types: {} },
-            manifests: {},
-            plugin: { modules: [], replaces: [] },
-          }
-        : { where, ifaces: table.ifaces, manifests: table.manifests, plugin: table.plugin };
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
+  const where = packageJsonAbove(file);
+  if (where === null) return null;
+  const table = readPluginTable(path.dirname(where));
+  return table === null
+    ? {
+        where,
+        ifaces: { ifaces: {}, types: {} },
+        manifests: {},
+        plugin: { modules: [], replaces: [] },
+      }
+    : { where, ifaces: table.ifaces, manifests: table.manifests, plugin: table.plugin };
+}
+
+/** Walks root definitions and all nested child definitions to collect every manifest for interface checks. */
+function collectManifests(defs: readonly ModuleDef[]): ModuleDef["manifest"][] {
+  const out: ModuleDef["manifest"][] = [];
+  const visit = (def: ModuleDef) => {
+    out.push(def.manifest);
+    for (const child of def.children ?? []) visit(child);
+  };
+  for (const def of defs) visit(def);
+  return out;
 }
 
 /**
@@ -498,7 +514,7 @@ async function interfaceMisfits(
   /** The package's own name: an interface it declares itself is no host interface to compare. */
   ownPackage: string | null,
 ): Promise<string[]> {
-  const questions = ifaceQuestions(defs.map((d) => d.manifest)).filter(
+  const questions = ifaceQuestions(collectManifests(defs)).filter(
     (q) => ownPackage === null || packageOf(q.key) !== ownPackage,
   );
   if (questions.length === 0) return [];
@@ -520,14 +536,29 @@ async function interfaceMisfits(
   return fit.problems;
 }
 
-/** The `name` in a package.json, or null when it has none or cannot be read. */
+/** The non-empty `name` in a package.json, or null when it has none or cannot be read. */
 function packageNameOf(manifest: string): string | null {
   try {
     const name = (JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown }).name;
-    return typeof name === "string" ? name : null;
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : null;
   } catch {
     return null;
   }
+}
+
+/** Derives the runtime plugin attribution name from package metadata, falling back to package dir basename for local paths. */
+function pluginNameFor(
+  specifier: string,
+  where: string | null,
+  file: string,
+  pkgName: string | null,
+): string {
+  if (pkgName !== null) return unscopedPackageName(pkgName);
+  if (path.isAbsolute(specifier)) {
+    const dir = where !== null ? path.dirname(where) : path.dirname(file);
+    return path.basename(dir) || unscopedPackageName(specifier);
+  }
+  return unscopedPackageName(specifier);
 }
 
 /** The package's default export as a Plugin, or null when it is not one. */
@@ -594,7 +625,35 @@ export async function loadPluginSpecifiers(
       heldFile === resolvePlugin(specifier, bases)?.file &&
       held.stamp === entryStamp(heldFile)
     ) {
-      loaded.push(held);
+      try {
+        const where = packageJsonAbove(heldFile);
+        const pkgName = where === null ? null : packageNameOf(where);
+        const defs = [...held.modules, ...held.replaces];
+        if (held.ifaces !== undefined) {
+          const misfits = await interfaceMisfits(
+            specifier,
+            held.ifaces,
+            defs,
+            pushedAssets,
+            pkgName,
+          );
+          if (misfits.length > 0) throw new Error(misfits.join("\n"));
+        }
+        if (defs.some((d) => d.plugin === undefined)) {
+          const pluginName = pluginNameFor(specifier, where, heldFile, pkgName);
+          const tag = (list: readonly ModuleDef[]): ModuleDef[] =>
+            list.map((d) => (d.plugin !== undefined ? d : { ...d, plugin: pluginName }));
+          loaded.push({
+            ...held,
+            modules: tag(held.modules),
+            replaces: tag(held.replaces),
+          });
+        } else {
+          loaded.push(held);
+        }
+      } catch (err) {
+        failed.set(specifier, err instanceof Error ? err.message : String(err));
+      }
       continue;
     }
     try {
@@ -622,7 +681,8 @@ export async function loadPluginSpecifiers(
       // Each class is checked against its generated manifest here (a stale table is a
       // named error); the manifest is checked against the tree at boot.
       const seen = new Set<string>();
-      const pluginName = unscopedPackageName(packageNameOf(read.where) ?? specifier);
+      const pkgName = packageNameOf(read.where);
+      const pluginName = pluginNameFor(specifier, read.where, file ?? read.where, pkgName);
       const pair = (classes: readonly ModuleClass[] | undefined): ModuleDef[] =>
         (classes ?? []).map((cls) => {
           const def = moduleDefOf(cls, { manifests: read.manifests, plugin: pluginName });
@@ -639,7 +699,7 @@ export async function loadPluginSpecifiers(
         read.ifaces,
         [...modules, ...replaces],
         pushedAssets,
-        packageNameOf(read.where),
+        pkgName,
       );
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
       loaded.push({ specifier, file, stamp, modules, replaces, ifaces: read.ifaces });

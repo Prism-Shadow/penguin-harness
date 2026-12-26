@@ -365,8 +365,8 @@ export class BuiltinBrowserRoutes {
       connect: (token, socket) => browser.connect(token, socket as ExtensionSocket),
     };
     const gate = this.gate;
-    this.extensionSocket = extensionUpgrade({ gate: () => gate, log: (line) => log.info(line) });
-    this.hubSocket = hubUpgrade({ gate: () => browser, log: (line) => log.info(line) });
+    this.extensionSocket = extensionUpgrade({ gate: () => gate, log: (line) => log.warn(line) });
+    this.hubSocket = hubUpgrade({ gate: () => browser, log: (line) => log.warn(line) });
     // The admin's switch acts at once: off closes every connected Chrome (4009).
     const unwatch = settings.watch((key) => {
       if (key === BROWSER_EXTENSIONS_KEY && !settings.getBrowserExtensionsEnabled()) {

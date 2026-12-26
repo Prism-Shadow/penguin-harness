@@ -107,6 +107,8 @@ function spyConsole() {
 
 describe("ConsoleLog", () => {
   it("routes info, warn, and error to formatted console streams while suppressing debug by default", () => {
+    const prev = process.env.PENGUIN_LOG;
+    delete process.env.PENGUIN_LOG;
     const spies = spyConsole();
     try {
       const logger = new ConsoleLog();
@@ -120,6 +122,8 @@ describe("ConsoleLog", () => {
       expect(spies.warn).toHaveBeenCalledWith("WARN  degraded");
       expect(spies.error).toHaveBeenCalledWith("ERROR failed");
     } finally {
+      if (prev === undefined) delete process.env.PENGUIN_LOG;
+      else process.env.PENGUIN_LOG = prev;
       spies.restore();
     }
   });
@@ -168,6 +172,7 @@ describe("ConsoleLog", () => {
       },
     );
 
+    const consoleLog = new ConsoleLog({ filter: "info" });
     const rootDef = defineModule(
       parseManifest({
         name: "PlatformRoot",
@@ -176,7 +181,10 @@ describe("ConsoleLog", () => {
       {
         create: () => ({ api: {} }),
         children: [
-          moduleDefOf(LogModule, { manifests: logManifests }),
+          moduleDefOf(LogModule, {
+            manifests: logManifests,
+            instances: new Map([[ConsoleLog, consoleLog]]),
+          }),
           workbenchesGroup,
           backupPluginRoot,
         ],
@@ -184,8 +192,9 @@ describe("ConsoleLog", () => {
     );
 
     const spies = spyConsole();
-    const tree = await bootModules(rootDef, { ifaces: baseIfaces, resources });
+    let tree: Awaited<ReturnType<typeof bootModules>> | undefined;
     try {
+      tree = await bootModules(rootDef, { ifaces: baseIfaces, resources });
       tree.api<{ run(): void }>("BackupWorker", "runner").run();
       tree.api<{ run(): void }>("WorkbenchWorker", "runner").run();
 
@@ -193,7 +202,7 @@ describe("ConsoleLog", () => {
       expect(spies.warn).toHaveBeenCalledWith("WARN  [backup] skipped symlink");
       expect(spies.error).toHaveBeenCalledWith("ERROR [WorkbenchWorker] reload failed");
     } finally {
-      tree.dispose();
+      tree?.dispose();
       spies.restore();
     }
   });
@@ -252,8 +261,9 @@ describe("ConsoleLog", () => {
     );
 
     const spies = spyConsole();
-    const tree = await bootModules(rootDef, { ifaces: baseIfaces, resources });
+    let tree: Awaited<ReturnType<typeof bootModules>> | undefined;
     try {
+      tree = await bootModules(rootDef, { ifaces: baseIfaces, resources });
       tree.api<{ run(): void }>("BackupWorker", "runner").run();
       tree.api<{ run(): void }>("WorkbenchSibling", "runner").run();
       tree.api<{ run(): void }>("WorkbenchWorker", "runner").run();
@@ -263,7 +273,7 @@ describe("ConsoleLog", () => {
         "DEBUG [WorkbenchWorker] trace enabled for one component",
       );
     } finally {
-      tree.dispose();
+      tree?.dispose();
       spies.restore();
     }
   });
@@ -271,7 +281,7 @@ describe("ConsoleLog", () => {
   it("keeps every distinct error from the same consumer visible after a burst", () => {
     const spies = spyConsole();
     try {
-      const bound = new ConsoleLog().resolveFor("Log", {
+      const bound = new ConsoleLog({ filter: "info" }).resolveFor("Log", {
         name: "HttpModule",
         path: ["PlatformModule", "HttpModule"],
       })!;
@@ -283,6 +293,11 @@ describe("ConsoleLog", () => {
     } finally {
       spies.restore();
     }
+  });
+
+  it("leaves concrete ConsoleLog injection unmodified", () => {
+    const logger = new ConsoleLog({ filter: "info" });
+    expect(logger.resolveFor("ConsoleLog", { name: "Host", path: ["Host"] })).toBeUndefined();
   });
 });
 

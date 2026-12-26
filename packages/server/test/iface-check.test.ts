@@ -77,7 +77,10 @@ describe("interface check", () => {
     const own = compiledAgainst((t) => {
       t.ifaces[LOG]!.methods = { info: t.ifaces[LOG]!.methods["info"]! };
     });
-    expect(checkIfaces(ts, platform, own, ifaceQuestions([manifest])).problems).toEqual([]);
+    expect(checkIfaces(ts, platform, own, ifaceQuestions([manifest]))).toEqual({
+      problems: [],
+      uncompared: [],
+    });
   });
 
   it("never answers from the platform's entry when the package's table lacks one", () => {

@@ -193,7 +193,7 @@ export class ConsoleLog implements Log {
 
   /** Kernel boot hook: returns a formatted, filtered view bound to the consuming plugin or component. */
   resolveFor(alias: string, consumer: UseConsumer): Log | undefined {
-    if (alias !== "Log" && alias !== "ConsoleLog") return undefined;
+    if (alias !== "Log") return undefined;
     const target = consumer.plugin ?? consumer.name;
     return createBoundLog(thresholdFor(this.filter, consumer), target);
   }
