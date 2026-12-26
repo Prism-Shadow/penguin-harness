@@ -65,8 +65,15 @@ function notices(records: readonly AmspRecord[]) {
  * `STALL_AFTER_LAUNCH` never answers its next request (its run stays in flight); a completion
  * notice is acknowledged; everything else answers "Done".
  */
-async function startModel(pending: Map<string, { name: string; args: Record<string, unknown> }>) {
-  return startMmspServer((request) => {
+async function startModel(
+  pending: Map<string, { name: string; args: Record<string, unknown> }>,
+  opts?: { gateEchoUntilStalled?: boolean },
+) {
+  let releaseEcho: (() => void) | null = null;
+  const stalled = new Promise<void>((resolve) => {
+    releaseEcho = resolve;
+  });
+  const server = await startMmspServer(async (request) => {
     const last = request.messages.at(-1);
     const texts = (last?.content_items.map((item) => item.text ?? "").join(" ") ?? "").trim();
     if (texts.includes("background_task_done")) return textReply("Noted the report", usage);
@@ -100,10 +107,23 @@ async function startModel(pending: Map<string, { name: string; args: Record<stri
       };
     }
     if (texts.startsWith("HOLD_")) return { hang: true };
-    if (texts.startsWith("ECHO_")) return textReply("Child says " + texts, usage);
-    if (JSON.stringify(request.messages).includes("STALL_AFTER_LAUNCH")) return { hang: true };
+    if (texts.startsWith("ECHO_")) {
+      if (opts?.gateEchoUntilStalled) await stalled;
+      return textReply("Child says " + texts, usage);
+    }
+    if (JSON.stringify(request.messages).includes("STALL_AFTER_LAUNCH")) {
+      releaseEcho?.();
+      return { hang: true };
+    }
     return textReply("Done", usage);
   });
+  return {
+    ...server,
+    close: async () => {
+      releaseEcho?.();
+      await server.close();
+    },
+  };
 }
 
 /** One App on a durable database, with the model configured and helpers that survive restarts. */
@@ -270,32 +290,47 @@ it("lists a child running while its own Task is open, and closes a crash-left Ta
     // A background child appears in the listing as soon as its launch pointer lands, before its
     // own Trace writes `task_begin` (`running: false, lastTaskEnd: undefined`) and before the
     // parent's `tool_call_output` attaches `subagentId`; wait until both children are named and
-    // the echo child has actually finished its Task.
+    // the echo child has actually finished its Task, then assert on that exact snapshot.
+    let listed: Awaited<ReturnType<typeof s.listed>> = [];
     await expect
       .poll(
-        async () =>
-          (await s.listed(parent)).map((c) => ({
+        async () => {
+          listed = await s.listed(parent);
+          return listed.map((c) => ({
             running: c.running,
-            ended: c.lastTaskEnd !== undefined,
-            named: c.subagentId !== undefined,
-          })),
+            ended: typeof c.lastTaskEnd === "string",
+            named: typeof c.subagentId === "string",
+          }));
+        },
         { timeout: 10000 },
       )
       .toEqual([
         { running: false, ended: true, named: true },
         { running: true, ended: false, named: true },
       ]);
-    const [finished, held] = await s.listed(parent);
+    const [finished, held] = listed;
     // Each child is listed under the exact subagent_id its launch handed the parent's model.
     const handed = payloads(await s.trace(parent))
       .filter((p) => p.type === "tool_call_output")
-      .map((p) => /with subagent_id ([\w-]+);/.exec(p.output ?? "")?.[1])
-      .filter((h): h is string => !!h);
-    expect([finished!.subagentId, held!.subagentId].sort()).toEqual([...handed].sort());
+      .map((p) => {
+        const match = /with subagent_id ([\w-]+);.*Session ID: ([\w-]+)/.exec(p.output ?? "");
+        return match ? ([match[2]!, match[1]!] as const) : null;
+      })
+      .filter((pair): pair is readonly [string, string] => pair !== null);
     expect(handed).toHaveLength(2);
-    expect(finished!.lastTaskEnd).toBeDefined();
-    expect(held!.taskBeganAt).toBeDefined();
+    expect([
+      [held!.sessionId, held!.subagentId],
+      [finished!.sessionId, finished!.subagentId],
+    ]).toEqual(handed);
+    expect(typeof finished!.lastTaskEnd).toBe("string");
+    expect(typeof held!.taskBeganAt).toBe("string");
     expect(held!.lastTaskEnd).toBeUndefined();
+    expect(abortCodes(await s.trace(finished!.sessionId))).toEqual([]);
+    expect(
+      payloads(await s.trace(finished!.sessionId)).some(
+        (p) => p.role === "assistant" && p.text === "Child says ECHO_LISTED",
+      ),
+    ).toBe(true);
 
     // A crash: the process exits with the held child mid-Task, and nothing closes it. (The
     // graceful restart writes the close; removing it leaves the Trace a kill -9 leaves.)
@@ -308,9 +343,9 @@ it("lists a child running while its own Task is open, and closes a crash-left Ta
     expect(abortCodes(await s.trace(held!.sessionId))).toEqual([]);
 
     const afterCrash = await s.listed(parent);
-    expect(afterCrash.map((c) => [c.sessionId, c.running])).toEqual([
-      [finished!.sessionId, false],
-      [held!.sessionId, false],
+    expect(afterCrash.map((c) => [c.sessionId, c.subagentId, c.running])).toEqual([
+      [finished!.sessionId, finished!.subagentId, false],
+      [held!.sessionId, held!.subagentId, false],
     ]);
     expect(abortCodes(await s.trace(held!.sessionId))).toEqual(["server_shutdown"]);
     // Written once: another listing, the parent's load and its recovered report add none.
@@ -318,7 +353,11 @@ it("lists a child running while its own Task is open, and closes a crash-left Ta
     await s.host.deps.manager.preload(parent);
     const interrupted = async () =>
       notices(await s.trace(parent)).filter((n) => n.done.status === "failed");
-    await expect.poll(async () => (await interrupted()).length, { timeout: 10000 }).toBe(1);
+    await expect
+      .poll(async () => (await interrupted()).map((n) => n.done.id), { timeout: 10000 })
+      .toEqual([held!.subagentId]);
+    await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+    expect((await interrupted()).map((n) => n.done.id)).toEqual([held!.subagentId]);
     expect(abortCodes(await s.trace(held!.sessionId))).toEqual(["server_shutdown"]);
     expect((await interrupted())[0]!.done.detail).toContain(
       "the server restarted before it finished",
@@ -331,7 +370,9 @@ it("lists a child running while its own Task is open, and closes a crash-left Ta
 
 it("delivers after a restart the report of a background subagent that finished before it", async () => {
   const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
-  const provider = await startModel(pending);
+  // Release the echo child only once the parent's post-launch request has entered the stall branch
+  // so the child cannot finish before the parent's post-tool boundary and get delivered pre-restart.
+  const provider = await startModel(pending, { gateEchoUntilStalled: true });
   const s = await scenario(provider);
   try {
     const parent = await s.newSession();
