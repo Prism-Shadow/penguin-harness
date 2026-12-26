@@ -22,10 +22,17 @@
  * - Once the Session is deleted, the next boot removes its files.
  */
 import { existsSync, readFileSync } from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { projectDir, readPluginTable } from "@prismshadow/penguin-core";
+import {
+  parseProjectConfigToml,
+  projectConfigPath,
+  projectDir,
+  readPluginTable,
+  setDefaultModel,
+} from "@prismshadow/penguin-core";
 import { moduleDefOf, type ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { ToolModelBindingsResponse } from "@prismshadow/penguin-library-model";
 import type {
@@ -306,6 +313,79 @@ describe("the shipped multimodal tools plugin", () => {
       s2t: { provider: flash.provider, modelId: "deepseek-asr" },
       t2s: { provider: flash.provider, modelId: "deepseek-tts" },
     });
+  });
+
+  it("keeps CLI default_model on refresh and stale-tab search-only save", async () => {
+    const projectId = "stale_tab_search_only";
+    expect((await admin.post("/api/projects", { projectId })).status).toBe(201);
+    const url = `/api/projects/${projectId}/models`;
+    const bindingsUrl = `${url}/tool-bindings`;
+    const readModels = async () => (await (await admin.get(url)).json()) as ModelsResponse;
+    const readSearch = async () =>
+      ((await (await admin.get(bindingsUrl)).json()) as ToolModelBindingsResponse).bindings.find(
+        (b) => b.key === "search" && b.package === PACKAGE,
+      )?.model;
+
+    const chatA = { provider: "fixture_vendor", modelId: "fixture-chat-a" };
+    const chatB = { provider: "fixture_vendor", modelId: "fixture-chat-b" };
+    const searchA = { provider: "fixture_vendor", modelId: "fixture-search-a" };
+    const searchB = { provider: "fixture_vendor", modelId: "fixture-search-b" };
+
+    expect(
+      (
+        await admin.put(url, {
+          providers: {
+            fixture_vendor: {
+              clientType: "openai-chat",
+              baseUrl: "https://fixture.invalid/v1",
+              apiKey: "sk-fixture-0001",
+            },
+          },
+          models: [
+            chatA,
+            chatB,
+            { ...searchA, clientType: "deepseek-webtool" },
+            { ...searchB, clientType: "deepseek-webtool" },
+          ],
+          defaultModel: chatA,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await admin.patch(bindingsUrl, { key: "search", model: searchA })).status).toBe(200);
+
+    // Seed account_note and backdate past FRESH_MS to warm ProjectConfigService's mtime cache.
+    const cfgFile = projectConfigPath(t.root, projectId);
+    await fs.writeFile(
+      cfgFile,
+      `account_note = "preserve-me"\n${await fs.readFile(cfgFile, "utf-8")}`,
+      "utf-8",
+    );
+    const quietAt = new Date("2026-01-01T00:00:00Z");
+    await fs.utimes(cfgFile, quietAt, quietAt);
+    expect((await readModels()).defaultModel).toEqual(chatA);
+    expect(await readSearch()).toEqual(searchA);
+
+    // Offline CLI changes default_model; warm-cache read immediately sees it without restart.
+    await setDefaultModel(t.root, projectId, {
+      provider: chatB.provider,
+      model_id: chatB.modelId,
+    });
+    expect((await readModels()).defaultModel).toEqual(chatB);
+    expect(await readSearch()).toEqual(searchA);
+
+    // Stale tab saves only a search-tool binding via PATCH /models/tool-bindings.
+    expect((await admin.patch(bindingsUrl, { key: "search", model: searchB })).status).toBe(200);
+    const afterSave = await readModels();
+    expect(afterSave.defaultModel).toEqual(chatB);
+    expect(afterSave.toolModels?.search).toEqual(searchB);
+    expect(await readSearch()).toEqual(searchB);
+
+    const persisted = parseProjectConfigToml(await fs.readFile(cfgFile, "utf-8"));
+    expect(persisted.default_model).toEqual({ provider: chatB.provider, model_id: chatB.modelId });
+    expect(persisted.tools).toEqual({
+      search: { provider: searchB.provider, model_id: searchB.modelId },
+    });
+    expect(persisted.account_note).toBe("preserve-me");
   });
 
   it("boots with its seven bindings, each offering the models that can serve it", async () => {

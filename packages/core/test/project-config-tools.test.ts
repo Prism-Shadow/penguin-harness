@@ -15,9 +15,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addModel,
   loadProjectConfig,
+  parseProjectConfigToml,
   projectConfigPath,
   removeModel,
   saveProjectConfig,
+  setDefaultModel,
+  setProviderConnection,
+  setVisionModel,
 } from "../src/index.js";
 
 const PROJECT = "p1";
@@ -80,5 +84,68 @@ describe("the [tools] table", () => {
     expect((await loadProjectConfig(root, PROJECT)).tools).toEqual({
       t2s: { provider: "custom", model_id: "voice-model" },
     });
+  });
+
+  it("mutators keep [tools], unknown keys, and explicit credential clears", async () => {
+    const file = projectConfigPath(root, PROJECT);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      [
+        'name = "Project Alpha"',
+        'account_note = "keep-account-metadata"',
+        'default_model = { provider = "custom", model_id = "m1" }',
+        "",
+        "[tools]",
+        't2i = { provider = "custom", model_id = "image-model" }',
+        "",
+        "[providers.custom]",
+        'api_key = "sk-group"',
+        'created_at = "2026-01-01T00:00:00Z"',
+        "",
+        "[[models]]",
+        'provider = "custom"',
+        'model_id = "m1"',
+        'api_key = "sk-row"',
+        'created_at = "2026-01-01T00:00:00Z"',
+        'custom_row_tag = "keep-me"',
+        "",
+        "[[models]]",
+        'provider = "custom"',
+        'model_id = "m2"',
+        "",
+        "[[models]]",
+        'provider = "custom"',
+        'model_id = "m3"',
+        "vision = false",
+        "",
+      ].join("\n"),
+    );
+
+    await expect(
+      setVisionModel(root, PROJECT, { provider: "custom", model_id: "m3" }),
+    ).rejects.toThrow(/not supporting images/);
+
+    expect(
+      (await setDefaultModel(root, PROJECT, { provider: "custom", model_id: "m2" })).default_model,
+    ).toEqual({ provider: "custom", model_id: "m2" });
+    expect(
+      (await setVisionModel(root, PROJECT, { provider: "custom", model_id: "m1" })).vision_model,
+    ).toEqual({ provider: "custom", model_id: "m1" });
+    await addModel(root, PROJECT, { provider: "custom", model_id: "m1", api_key: null });
+    await setProviderConnection(root, PROJECT, "custom", { api_key: null });
+    await removeModel(root, PROJECT, { provider: "custom", model_id: "m3" });
+
+    const raw = parseProjectConfigToml(await fs.readFile(file, "utf8"));
+    expect(raw.account_note).toBe("keep-account-metadata");
+    expect(raw.default_model).toEqual({ provider: "custom", model_id: "m2" });
+    expect(raw.vision_model).toEqual({ provider: "custom", model_id: "m1" });
+    expect(raw.tools).toEqual({ t2i: { provider: "custom", model_id: "image-model" } });
+    expect(raw.providers).toEqual({});
+    const rows = raw.models as Array<Record<string, unknown>>;
+    expect(rows.map((m) => m.model_id)).toEqual(["m1", "m2"]);
+    expect(rows[0]).toMatchObject({ custom_row_tag: "keep-me" });
+    expect(rows[0]?.api_key).toBeUndefined();
+    expect(rows[0]?.created_at).toBeUndefined();
   });
 });

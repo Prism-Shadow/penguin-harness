@@ -307,6 +307,11 @@ export interface ModelUpdateEntry {
   baseUrl?: string | null;
 }
 
+/**
+ * COMPAT(0.3.0): Legacy full-table replacement body for `PUT /api/projects/:p/models` (kept in
+ * 0.2.x for cross-version safety and `models-sync.ts`). In v0.3.0, `/models` moves to scoped
+ * update semantics; in v0.4.0, `PATCH /models` is removed.
+ */
 export interface ModelsUpdateRequest {
   /** Must be included in models (matched by paired reference). */
   defaultModel?: ModelRefDto;
@@ -321,6 +326,55 @@ export interface ModelsUpdateRequest {
   /** Group connection changes, merged per provider; a provider absent here keeps its table. */
   providers?: Record<string, ProviderConnectionUpdate>;
   models: ModelUpdateEntry[];
+}
+
+/**
+ * Per-field patch for one existing model row (`PATCH /api/projects/:p/models`):
+ * omitted keeps the on-disk value, `null` clears an optional field, a value sets it.
+ * Mirrors `ProviderConnectionUpdate` so concurrent edits to other fields of the same row survive.
+ */
+export interface ModelFieldPatch {
+  provider?: string;
+  modelId?: string;
+  /** Empty string clears a catalog display name (persists `""`); `null` reverts to catalog/unset. */
+  displayName?: string | null;
+  contextWindow?: number | null;
+  clientType?: string | null;
+  vision?: boolean | null;
+  maxTokens?: number | null;
+  fastMode?: boolean;
+  thinkingLevels?: ThinkingLevelName[] | null;
+  pricing?: ModelPricingDto | null;
+  discount?: number | null;
+  apiKey?: string;
+  clearApiKey?: boolean;
+  baseUrl?: string | null;
+}
+
+/**
+ * Scoped mutation on `PATCH /api/projects/:p/models` (owner): every field is optional and applied
+ * atomically against fresh on-disk rows under lock, leaving untouched rows, untouched fields of an
+ * edited row, unrelated pointers, `[tools]`, and unknown keys intact. Older 0.2.x servers that do
+ * not support `PATCH /models` answer 404 instead of silently replacing the table.
+ *
+ * COMPAT(0.3.0): Move scoped updates onto `/models` (`PUT`) and migrate callers off `PATCH /models`.
+ * COMPAT(0.4.0): Remove `PATCH /models` and `ModelsPatchRequest`.
+ */
+export interface ModelsPatchRequest {
+  /** Update one existing row by its loaded identity with changed fields only (409 on conflict). */
+  update?: { ref: ModelRefDto; patch: ModelFieldPatch };
+  /** Add one or more new rows (409 if any target pair already exists on disk). */
+  add?: ModelUpdateEntry[];
+  /** Explicit row removals (only those named rows are deleted). */
+  remove?: ModelRefDto[];
+  /** Explicit group removals: deletes every row in each named provider. */
+  removeProviders?: string[];
+  /** Group connection changes, merged per provider. */
+  providers?: Record<string, ProviderConnectionUpdate>;
+  /** Explicit default-model change (omitted keeps on-disk default, following renames / clearing if deleted). */
+  defaultModel?: ModelRefDto;
+  /** Explicit vision-model change (omitted keeps on-disk vision model, `null` clears it). */
+  visionModel?: ModelRefDto | null;
 }
 
 /**

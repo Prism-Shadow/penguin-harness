@@ -73,6 +73,9 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addModel,
+  parseProjectConfigToml,
+  projectConfigPath,
+  removeModel,
   renderProjectConfigToml,
   setProviderConnection,
   userText,
@@ -3220,5 +3223,110 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
       apiKey: "sk-test",
     });
     expect(forbidden.status).toBe(403);
+  });
+
+  it("PATCH /models merges field edits, keeps concurrent updates, and guards conflicts", async () => {
+    const pid = projectId;
+    const url = `/api/projects/${pid}/models`;
+    const cfgFile = projectConfigPath(t.root, pid);
+
+    const atlas = {
+      provider: "custom",
+      modelId: "atlas-1",
+      displayName: "Atlas",
+      clientType: "openai-chat",
+      baseUrl: "https://sample.invalid/v1",
+      contextWindow: 128000,
+    };
+    const beta = {
+      provider: "custom",
+      modelId: "beta-2",
+      displayName: "Beta",
+      clientType: "openai-chat",
+      baseUrl: "https://sample.invalid/v1",
+      contextWindow: 128000,
+      vision: false,
+    };
+    const seeded = await api.put(url, {
+      models: [atlas, beta],
+      defaultModel: { provider: "custom", modelId: "atlas-1" },
+    });
+    expect(seeded.status).toBe(200);
+    await writeFile(cfgFile, `account_note = "keep-note"\n${await readFile(cfgFile, "utf8")}`);
+
+    // Concurrent SDK adds cedar-3 as default AND raises atlas-1's context_window on the same row.
+    await addModel(
+      t.root,
+      pid,
+      {
+        provider: "custom",
+        model_id: "cedar-3",
+        client_type: "openai-chat",
+        base_url: "https://sample.invalid/v1",
+        context_window: 128000,
+      },
+      { setDefault: true },
+    );
+    await addModel(t.root, pid, {
+      provider: "custom",
+      model_id: "atlas-1",
+      context_window: 256000,
+    });
+
+    // 1. Display-name-only PATCH keeps cedar-3, its default, atlas-1's new contextWindow, and account_note.
+    const renamed = await api.patch(url, {
+      update: {
+        ref: { provider: "custom", modelId: "atlas-1" },
+        patch: { displayName: "Atlas Prime" },
+      },
+    });
+    expect(renamed.status, await renamed.clone().text()).toBe(200);
+    const afterRename = (await renamed.json()) as ModelsResponse;
+    expect(afterRename.models.map((m) => m.modelId)).toEqual(["atlas-1", "beta-2", "cedar-3"]);
+    expect(afterRename.models[0]).toMatchObject({
+      displayName: "Atlas Prime",
+      contextWindow: 256000,
+    });
+    expect(afterRename.defaultModel).toEqual({ provider: "custom", modelId: "cedar-3" });
+    expect(parseProjectConfigToml(await readFile(cfgFile, "utf8")).account_note).toBe("keep-note");
+
+    // 2. visionModel-only PATCH validates vision=false (400) and sets a valid vision model (200).
+    expect(
+      (await api.patch(url, { visionModel: { provider: "custom", modelId: "beta-2" } })).status,
+    ).toBe(400);
+    const goodVision = await api.patch(url, {
+      visionModel: { provider: "custom", modelId: "cedar-3" },
+    });
+    expect(goodVision.status).toBe(200);
+    expect(((await goodVision.json()) as ModelsResponse).visionModel).toEqual({
+      provider: "custom",
+      modelId: "cedar-3",
+    });
+
+    // 3. Conflict guards: add existing or update deleted returns 409 model_conflict.
+    const dupAdd = await api.patch(url, { add: [{ ...atlas, modelId: "cedar-3" }] });
+    expect(dupAdd.status).toBe(409);
+    expect(((await dupAdd.json()) as ErrorBody).error.code).toBe("model_conflict");
+
+    await removeModel(t.root, pid, { provider: "custom", model_id: "beta-2" });
+    const staleEdit = await api.patch(url, {
+      update: {
+        ref: { provider: "custom", modelId: "beta-2" },
+        patch: { displayName: "Beta Ghost" },
+      },
+    });
+    expect(staleEdit.status).toBe(409);
+    expect(((await staleEdit.json()) as ErrorBody).error.code).toBe("model_conflict");
+    const afterConflict = (await (await api.get(url)).json()) as ModelsResponse;
+    expect(afterConflict.models.map((m) => m.modelId)).toEqual(["atlas-1", "cedar-3"]);
+
+    // 4. Explicit remove deletes only the named row while keeping cedar-3 and its default.
+    const removed = await api.patch(url, {
+      remove: [{ provider: "custom", modelId: "atlas-1" }],
+    });
+    expect(removed.status).toBe(200);
+    const afterRemove = (await removed.json()) as ModelsResponse;
+    expect(afterRemove.models.map((m) => m.modelId)).toEqual(["cedar-3"]);
+    expect(afterRemove.defaultModel).toEqual({ provider: "custom", modelId: "cedar-3" });
   });
 });

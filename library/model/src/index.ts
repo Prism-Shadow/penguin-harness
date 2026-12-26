@@ -29,6 +29,8 @@ export type {
   ModelThinkingDto,
   ModelsResponse,
   ModelUpdateEntry,
+  ModelFieldPatch,
+  ModelsPatchRequest,
   ModelsUpdateRequest,
   ProviderConnectionUpdate,
   ToolModelBindingView,

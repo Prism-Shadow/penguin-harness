@@ -76,7 +76,8 @@ import type {
   ModelRefDto,
   ModelsResponse,
   ModelOAuthErrorCode,
-  ModelsUpdateRequest,
+  ModelFieldPatch,
+  ModelsPatchRequest,
   ModelTestRequest,
   ModelUpdateEntry,
   ModelThinkingDto,
@@ -923,6 +924,43 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
 }
 
 /**
+ * Computes the changed-fields-only patch between the loaded row (`before`) and the submitted
+ * draft (`after`), mirroring `providerSettingsUpdate`: untouched fields are omitted so concurrent
+ * edits to other fields of the same row survive; explicitly cleared optional fields travel as
+ * `null` (or `fastMode: false` / `clearApiKey: true`).
+ */
+export function diffModelRow(
+  before: RowState,
+  after: RowState,
+  beforeGroup?: ProviderConnectionDto,
+  afterGroup: ProviderConnectionDto | undefined = beforeGroup,
+): ModelFieldPatch {
+  const prev = rowToEntry(before, beforeGroup);
+  const next = rowToEntry(after, afterGroup);
+  const patch: ModelFieldPatch = {};
+  if (next.provider !== prev.provider) patch.provider = next.provider;
+  if (next.modelId !== prev.modelId) patch.modelId = next.modelId;
+  if (next.displayName !== prev.displayName) patch.displayName = next.displayName ?? null;
+  if (next.contextWindow !== prev.contextWindow) {
+    patch.contextWindow = next.contextWindow ?? null;
+  }
+  if (next.clientType !== prev.clientType) patch.clientType = next.clientType ?? null;
+  if (next.vision !== prev.vision) patch.vision = next.vision ?? null;
+  if (next.maxTokens !== prev.maxTokens) patch.maxTokens = next.maxTokens ?? null;
+  if (Boolean(next.fastMode) !== Boolean(prev.fastMode)) patch.fastMode = Boolean(next.fastMode);
+  if (JSON.stringify(next.thinkingLevels) !== JSON.stringify(prev.thinkingLevels)) {
+    patch.thinkingLevels = next.thinkingLevels ?? null;
+  }
+  if (JSON.stringify(next.pricing) !== JSON.stringify(prev.pricing)) {
+    patch.pricing = next.pricing ?? null;
+  }
+  if (next.apiKey !== undefined) patch.apiKey = next.apiKey;
+  if (next.clearApiKey) patch.clearApiKey = true;
+  if (next.baseUrl !== undefined) patch.baseUrl = next.baseUrl;
+  return patch;
+}
+
+/**
  * Private drag payload type of a provider-group reorder. Deliberately NOT the sidebar's
  * group MIME: the sidebar renders alongside this page, so one shared type would let a
  * group dragged out of the conversation list paint a drop line here (and vice versa) —
@@ -1163,46 +1201,19 @@ export function ModelsPage() {
   };
 
   /**
-   * Writes the whole table (the dialog's Save / Add, set default, set vision model, delete).
-   * Resolves with whether it landed. On failure the table on screen stays as the server last
-   * answered — nothing that was not written shows as if it had been — and the error is a toast;
-   * a dialog that asked keeps its draft open for a retry.
+   * Applies a scoped patch via `PATCH /models` (the dialog's Save / Add, set default, set vision
+   * model, delete, group import/delete). Resolves with whether it landed. On failure the table on
+   * screen stays as the server last answered — nothing that was not written shows as if it had
+   * been — and the error is a toast; a dialog that asked keeps its draft open for a retry.
    */
-  const persist = async (
-    nextRows: RowState[],
-    nextDefault: ModelRefDto | undefined,
-    /** The vision model to store; undefined keeps the stored one (if its row is still there), null clears it. */
-    nextVision: ModelRefDto | null | undefined,
-    /**
-     * Success toast text (defaults to "saved"; null shows none, for a caller that reports the
-     * outcome itself); on failure this function shows an error toast instead.
-     */
+  const persistPatch = async (
+    body: ModelsPatchRequest,
     successText?: string | null,
-    /** Group connections written in the same request (an import writes its group's once). */
-    providerUpdates?: Record<string, ProviderConnectionUpdate>,
   ): Promise<boolean> => {
     if (!projectId) return false;
     setBusy(true);
-    // The vision model pointer must point to a row that still exists and isn't marked "doesn't support images" (invalidated on delete/re-annotation).
-    const effectiveVision =
-      nextVision && nextRows.some((r) => sameModelRef(rowRef(r), nextVision) && r.vision)
-        ? nextVision
-        : nextVision === null
-          ? null
-          : undefined;
-    // Each row's blank fields are judged against its group as this request will leave it.
-    const groupAfter = (id: string) =>
-      providerUpdates?.[id] !== undefined
-        ? applyProviderUpdate(providers[id], providerUpdates[id]!)
-        : providers[id];
     try {
-      const body: ModelsUpdateRequest = {
-        models: nextRows.map((r) => rowToEntry(r, groupAfter(r.provider))),
-      };
-      if (providerUpdates !== undefined) body.providers = providerUpdates;
-      if (nextDefault) body.defaultModel = nextDefault;
-      if (effectiveVision !== undefined) body.visionModel = effectiveVision;
-      const res = await api.putModels(projectId, body);
+      const res = await api.patchModels(projectId, body);
       adopt(res);
       // Default model changed: drop the stored draft's model selection so the draft chat
       // follows the new default (a stored pick would otherwise pin the old model forever).
@@ -1385,13 +1396,20 @@ export function ModelsPage() {
    * name check does not report the name as taken on the retry.
    */
   const importGroup = async (
-    nextRows: RowState[],
+    addedRows: RowState[],
     name: string,
     connection: ProviderConnectionUpdate,
     done: string,
   ): Promise<boolean> => {
     if (!projectId) return false;
-    const ok = await persist(nextRows, defaultModel, visionModel, done, { [name]: connection });
+    const groupConn = applyProviderUpdate(providers[name], connection);
+    const ok = await persistPatch(
+      {
+        add: addedRows.map((r) => rowToEntry(r, groupConn)),
+        providers: { [name]: connection },
+      },
+      done,
+    );
     if (!ok) return false;
     setAddGroupOpen(false);
     return true;
@@ -2147,12 +2165,7 @@ export function ModelsPage() {
             if (removed.length === 0) return;
             // Same pointer rule as single-model delete: a default/vision reference into the
             // deleted group is dropped, otherwise the server rejects the dangling pair.
-            void persist(
-              rows.filter((r) => r.provider !== target),
-              defaultModel?.provider === target ? undefined : defaultModel,
-              visionModel?.provider === target ? undefined : visionModel,
-              S.models.groupDeleted(removed.length),
-            );
+            void persistPatch({ removeProviders: [target] }, S.models.groupDeleted(removed.length));
           }}
           confirmLabel={S.common.delete}
           cancelLabel={S.common.cancel}
@@ -2271,28 +2284,28 @@ export function ModelsPage() {
             } else if (action === "stopUsing") {
               ok = await stopUsingModel(rowRef(next));
             } else if (action === "remove") {
-              // Filter by the **identity as loaded**: rows / pointers are both keyed by the
-              // paired reference as loaded. If the user edited identity fields before
-              // deleting, next's current reference wouldn't match any row -> nothing gets
-              // deleted while it still reports "saved".
+              // Delete by the **identity as loaded**, leaving concurrent rows and pointers intact.
               const removed = next.original;
-              ok = await persist(
-                rows.filter((r) => !sameModelRef(rowRef(r), removed)),
-                sameModelRef(removed, defaultModel) ? undefined : defaultModel,
-                sameModelRef(removed, visionModel) ? undefined : visionModel,
-              );
+              ok = await persistPatch({ remove: [removed] });
             } else {
-              const nextRows = isNew
-                ? [...rows, next]
-                : rows.map((r) => (sameModelRef(rowRef(r), editing) ? next : r));
-              const ptr = nextPointers({
-                editing: isNew ? null : editing,
-                ref: rowRef(next),
-                action,
-                defaultModel,
-                visionModel,
-              });
-              ok = await persist(nextRows, ptr.defaultModel, ptr.visionModel);
+              const ref = rowRef(next);
+              const patchBody: ModelsPatchRequest = {};
+              if (isNew) {
+                patchBody.add = [rowToEntry(next, providers[next.provider])];
+              } else if (editing !== null && editingRow !== undefined) {
+                const fieldPatch = diffModelRow(
+                  editingRow,
+                  next,
+                  providers[editingRow.provider],
+                  providers[next.provider],
+                );
+                if (Object.keys(fieldPatch).length > 0) {
+                  patchBody.update = { ref: editing, patch: fieldPatch };
+                }
+              }
+              if (action === "setDefault") patchBody.defaultModel = ref;
+              if (action === "setVisionModel") patchBody.visionModel = ref;
+              ok = await persistPatch(patchBody);
             }
             if (ok) closeModelDialog();
             return ok;
@@ -2546,7 +2559,7 @@ function AddGroupDialog({
     setImporting(S.models.groupImportSaving(built.added));
     try {
       await onImport(
-        [...rows, ...built.rows],
+        built.rows,
         n,
         groupImportConnection({ baseUrl: baseUrl.trim(), clientType, apiKey: apiKey.trim() }),
         S.models.groupImported(built.added, list.dropped + built.skipped),
@@ -2574,7 +2587,7 @@ function AddGroupDialog({
     setImporting(S.models.groupManualSaving(built.added));
     try {
       await onImport(
-        [...rows, ...built.rows],
+        built.rows,
         trimmed,
         groupImportConnection({ baseUrl: url, clientType, apiKey: apiKey.trim() }),
         S.models.groupManualAdded(built.added, typed.dropped + built.skipped),
