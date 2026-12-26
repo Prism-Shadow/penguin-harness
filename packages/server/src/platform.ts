@@ -378,6 +378,7 @@ export class ProjectsModule {}
     SessionApiRoutes,
     SchedulerRoutes,
     EventsRoutes,
+    PreviewModule,
     HostAgentTasksProvider,
   ],
   exports: [
@@ -397,6 +398,7 @@ export class ProjectsModule {}
     OrgSessions,
     ProjectRuns,
     AgentTasks,
+    PreviewTokens,
   ],
 })
 export class SessionRuntimeModule {}
@@ -449,10 +451,10 @@ export class TracesModule {}
 })
 export class AgentsModule {}
 
-/** Desktop file reveal and preview token issuance. */
+/** Desktop file reveal (leaf filesystem primitive; session-bound preview tokens live in SessionRuntimeModule). */
 @Module({
-  children: [RevealService, PreviewModule],
-  exports: [FileReveal, PreviewTokens],
+  children: [RevealService],
+  exports: [FileReveal],
 })
 export class WorkspaceModule {}
 
