@@ -18,12 +18,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type {
-  Channels,
-  Clock,
-  Config,
-  Paths,
-} from "@prismshadow/penguin-library-http/host-ports";
+import type { Channels, Clock, Config, Paths } from "@prismshadow/penguin-library-http/host-ports";
 import { sinkLog, type Log } from "@prismshadow/penguin-library-log";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";

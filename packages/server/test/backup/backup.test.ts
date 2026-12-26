@@ -15,9 +15,12 @@
  *   shell holds, every route — the downloads included — is 403 `human_required`.
  */
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
+import { agentStateDir } from "@prismshadow/penguin-core";
+import { ConsoleLog } from "../../src/hmr/capabilities.js";
 import { createTestApp, apiClient, provisionUser, tokenClient } from "../helpers.js";
 import type { TestApp } from "../helpers.js";
 import { backupPlugin } from "./plugin.js";
@@ -142,6 +145,78 @@ describe("Backup & move: backing up", () => {
       expect(await code(who.post("/api/admin/backup/restore/projects", {}), 403)).toBe(expected);
       expect(await code(who.post("/api/admin/backup/restore/agent-state", {}), 403)).toBe(expected);
       expect(await code(who.post("/api/admin/backup/restore/traces", {}), 403)).toBe(expected);
+    }
+  });
+});
+
+describe("Backup & move: process log output", () => {
+  it("attributes backup failures with one [backup] prefix and keeps healthy SPA GET / free of false warnings", async () => {
+    const info: string[] = [];
+    const warn: string[] = [];
+    const err: string[] = [];
+    const logSpy = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => {
+      info.push(a.map(String).join(" "));
+    });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => {
+      warn.push(a.map(String).join(" "));
+    });
+    const errSpy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => {
+      err.push(a.map(String).join(" "));
+    });
+    const webDist = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-backup-web-"));
+    await fs.writeFile(path.join(webDist, "index.html"), "<!doctype html><title>ok</title>");
+    const realApp = await createTestApp({
+      plugins: backupPlugin(),
+      config: { webDist },
+      nodes: [[ConsoleLog, new ConsoleLog()]],
+    });
+    try {
+      const c = await admin(realApp);
+      await seedInstall(realApp, c);
+      info.length = 0;
+      warn.length = 0;
+      err.length = 0;
+
+      // Healthy GET / declines inside HttpModule and finishes as SPA 200 with zero warnings/errors.
+      const spa = await realApp.app.request("http://localhost/");
+      expect(spa.status).toBe(200);
+      expect(warn).toEqual([]);
+      expect(err).toEqual([]);
+
+      // Real 404 remains visible in the outer app log.
+      expect(await code(c.get("/api/admin/backup/workspaces"), 404)).toBe("not_found");
+      expect(info.some((l) => l.includes("GET /api/admin/backup/workspaces 404"))).toBe(true);
+
+      // Real backup failure emits a single [backup] prefix without manual duplication.
+      const marker = path.join(agentStateDir(realApp.root, PROJECT, AGENT), "unreadable.txt");
+      await fs.writeFile(marker, "x");
+      const realRead = fs.readFile.bind(fs);
+      const readSpy = vi
+        .spyOn(fs, "readFile")
+        .mockImplementation(((
+          target: Parameters<typeof fs.readFile>[0],
+          opts?: Parameters<typeof fs.readFile>[1],
+        ) =>
+          String(target) === marker
+            ? Promise.reject(new Error("simulated read failure"))
+            : realRead(target, opts as never)) as typeof fs.readFile);
+      try {
+        const res = await c.get("/api/admin/backup/agent-state");
+        expect(res.status).toBe(200);
+        await res.arrayBuffer();
+      } finally {
+        readSpy.mockRestore();
+      }
+
+      expect(info.filter((l) => l.includes(`${PROJECT}/${AGENT} could not be read`))).toEqual([
+        `INFO  [backup] ${PROJECT}/${AGENT} could not be read: Error: simulated read failure`,
+      ]);
+    } finally {
+      logSpy.mockRestore();
+      warnSpy.mockRestore();
+      errSpy.mockRestore();
+      await realApp.cleanup();
+      await fs.rm(webDist, { recursive: true, force: true });
     }
   });
 });

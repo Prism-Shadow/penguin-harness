@@ -267,6 +267,23 @@ describe("ConsoleLog", () => {
       spies.restore();
     }
   });
+
+  it("keeps every distinct error from the same consumer visible after a burst", () => {
+    const spies = spyConsole();
+    try {
+      const bound = new ConsoleLog().resolveFor("Log", {
+        name: "HttpModule",
+        path: ["PlatformModule", "HttpModule"],
+      })!;
+      for (let i = 1; i <= 50; i++) bound.error(`distinct failure #${i}`);
+
+      expect(spies.error).toHaveBeenCalledTimes(50);
+      expect(spies.error).toHaveBeenNthCalledWith(33, "ERROR [HttpModule] distinct failure #33");
+      expect(spies.error).toHaveBeenNthCalledWith(50, "ERROR [HttpModule] distinct failure #50");
+    } finally {
+      spies.restore();
+    }
+  });
 });
 
 describe("sinkLog", () => {
