@@ -71,9 +71,9 @@ const copy = {
     instructionsText: "改代码前先读测试。每个提交只做一处改动，推送前先问我。",
     cancel: "取消",
     save: "保存",
-    discardAsk: "放弃未保存的更改？",
+    discardAsk: "放弃未保存的修改？",
     keepEditing: "继续编辑",
-    discard: "放弃",
+    discard: "放弃修改",
   },
 }
 

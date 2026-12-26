@@ -69,7 +69,7 @@ const copy = {
   zh: {
     session: sessions.fixFlaky.title.zh,
     body: `Agent 改了 ${changes.files} 个文件，正在等你批准一条 shell 命令。`,
-    dock: "侧边面板",
+    dock: "右侧栏",
     start: "启动页",
     newTab: "新标签页",
     apps: { terminal: "命令行终端", workspace: "文件浏览", memory: "记忆", trace: "Trace 观测", schedules: "定时任务", "builtin-browser": "浏览器" } as Record<AppId, string>,

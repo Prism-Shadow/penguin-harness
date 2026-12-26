@@ -174,7 +174,7 @@ const chat = sessions.uploadTest
 
 const copy = {
   en: {
-    sidebar: "Show or hide the sidebar",
+    fold: ["Collapse sidebar", "Expand sidebar"],
     search: "Search",
     find: "Search chats",
     nothing: "No chats found",
@@ -224,10 +224,10 @@ const copy = {
     thinking: "High",
   },
   zh: {
-    sidebar: "展开或收起侧栏",
+    fold: ["收起侧栏", "展开侧栏"],
     search: "搜索",
     find: "搜索对话",
-    nothing: "没有找到对话",
+    nothing: "没有匹配的对话",
     project: "Project",
     projects: ["Mia 的 Project", "客服团队"],
     newChat: "新建对话",
@@ -239,9 +239,9 @@ const copy = {
     role: "管理员",
     account: "账户设置",
     help: "帮助",
-    archived: "已归档的对话",
+    archived: "已归档对话",
     settings: "设置",
-    marks: { waiting: "等待审批", running: "运行中", unread: "有新回复", scheduled: "按计划运行", channel: "已转发到消息频道" },
+    marks: { waiting: "等你审批", running: "运行中", unread: "运行结束，未读", scheduled: "有待触发的定时任务", channel: "已转发到消息频道" },
     details: "对话信息",
     cost: "费用",
     tokens: "Token",
@@ -312,13 +312,14 @@ export default function ChatBlock() {
 /** The row's own buttons stay in place while the sidebar folds. A phone has them in the page's bar and in the sidebar. */
 function WindowButtons({ onSearch }: { onSearch: () => void }) {
   const { t } = useCopy()
+  const label = t.fold[useSidebar().state === "expanded" ? 0 : 1]
   return (
     <div className={cn("absolute start-0 top-0 z-raised hidden h-(--shell-row) items-center gap-0.75 ps-2.5 md:flex", TOP_ROW)}>
       <Tooltip>
-        <TooltipTrigger render={<SidebarTrigger aria-label={t.sidebar} className="not-hover:aria-expanded:bg-transparent" />}>
+        <TooltipTrigger render={<SidebarTrigger aria-label={label} className="not-hover:aria-expanded:bg-transparent" />}>
           <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
         </TooltipTrigger>
-        <TooltipContent side="bottom">{t.sidebar}</TooltipContent>
+        <TooltipContent side="bottom">{label}</TooltipContent>
       </Tooltip>
       <IconButton icon={SearchIcon} label={t.search} side="bottom" onClick={onSearch} />
     </div>
@@ -560,7 +561,7 @@ function Conversation() {
           state === "collapsed" && "md:ps-7"
         )}
       >
-        <SidebarTrigger aria-label={t.sidebar} className="-ms-2 md:hidden">
+        <SidebarTrigger aria-label={t.fold[1]} className="-ms-2 md:hidden">
           <NavIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
         </SidebarTrigger>
         <ChatHeaderContent>

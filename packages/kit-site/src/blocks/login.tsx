@@ -60,7 +60,7 @@ const copy = {
     forgot: "忘记管理员密码？停止服务后运行：",
     copy: "复制命令",
     language: "语言",
-    mode: "明暗模式",
+    mode: "明暗",
     modes: { light: "浅色", dark: "深色", system: "跟随系统" },
   },
 }

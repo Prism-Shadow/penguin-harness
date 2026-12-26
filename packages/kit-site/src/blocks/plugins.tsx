@@ -95,13 +95,13 @@ const catalog: Plugin[] = [
     category: "develop",
     state: "installed",
     name: { en: "Browser automation", zh: "浏览器自动化" },
-    line: { en: "Reads pages, takes actions and collects data in a browser.", zh: "在浏览器里读取页面、执行操作、提取数据。" },
+    line: { en: "Reads pages, takes actions and collects data in a browser.", zh: "在内置浏览器或你的 Chrome 中读取页面、执行操作、提取数据。" },
   },
   {
     id: "goal",
     category: "improve",
     state: "installed",
-    name: { en: "Goal", zh: "目标" },
+    name: { en: "Goal", zh: "目标模式" },
     line: { en: "Keeps an agent working until the goal is met.", zh: "让 Agent 一直工作，直到达成目标。" },
   },
   {

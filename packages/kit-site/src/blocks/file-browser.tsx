@@ -50,7 +50,7 @@ const copy = {
     image: "An ice shelf under a low sun",
   },
   zh: {
-    find: "查找文件",
+    find: "搜索文件",
     files: "文件",
     open: "在编辑器中打开",
     refresh: "刷新",

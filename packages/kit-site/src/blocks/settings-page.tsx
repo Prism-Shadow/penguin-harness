@@ -127,7 +127,7 @@ const groups: { id: "personal" | "agents" | "admin" | null; pages: PageId[] }[] 
 const copy = {
   en: {
     title: "Settings",
-    sidebar: "Show or hide the sidebar",
+    fold: ["Collapse sidebar", "Expand sidebar"],
     exit: "Back to app",
     back: "Back",
     forward: "Forward",
@@ -211,7 +211,7 @@ const copy = {
   },
   zh: {
     title: "设置",
-    sidebar: "展开或收起侧栏",
+    fold: ["收起侧栏", "展开侧栏"],
     exit: "返回应用",
     back: "后退",
     forward: "前进",
@@ -254,11 +254,11 @@ const copy = {
     },
     account: {
       profile: "个人资料",
-      nickname: ["昵称", "显示在侧栏和对话里；留空则显示用户名。"],
+      nickname: ["昵称", "侧栏和对话里显示的名字；留空时显示用户名。"],
       signIn: "登录",
       two: ["两步登录", "在新设备上登录时，还要输入手机上的验证码。"],
-      out: [`已登录为 ${person.name}`, "退出后，需要用用户名和密码重新登录。"],
-      signOut: "退出登录",
+      out: [`已登录：${person.name}`, "退出后，要用用户名和密码重新登录。"],
+      signOut: "登出",
     },
     access: {
       machine: "机器",
@@ -278,7 +278,7 @@ const copy = {
       agents: ["命令走代理", "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。"],
       note: "应用自己访问本机和内网的地址时，总是直接连接。",
       api: "Agent API",
-      allow: ["允许 Agent API", "关闭后所有 Agent 的 API 请求均被拒绝；各 Agent 的开关与密钥保留。"],
+      allow: ["允许 Agent API", "关闭后所有 Agent 的 API 请求均被拒绝；各 Agent 的开关、审批模式与密钥保留。"],
     },
     general: {
       app: "应用",
@@ -360,12 +360,14 @@ export default function SettingsPage() {
 
 function FoldButton() {
   const t = useCopy()
+  const { isMobile, state } = useSidebar()
+  const label = t.fold[!isMobile && state === "expanded" ? 0 : 1]
   return (
     <Tooltip>
-      <TooltipTrigger render={<SidebarTrigger aria-label={t.sidebar} className="not-hover:aria-expanded:bg-transparent" />}>
+      <TooltipTrigger render={<SidebarTrigger aria-label={label} className="not-hover:aria-expanded:bg-transparent" />}>
         <NavIcon icon={Line.PanelRightIcon} style={{ scale: "-1 1" }} />
       </TooltipTrigger>
-      <TooltipContent side="bottom">{t.sidebar}</TooltipContent>
+      <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>
   )
 }
@@ -733,7 +735,7 @@ function GeneralPage() {
   const languages = [
     { value: "system", label: t.system },
     { value: "en", label: "English" },
-    { value: "zh", label: "简体中文" },
+    { value: "zh", label: "中文" },
   ]
   return (
     <>

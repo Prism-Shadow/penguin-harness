@@ -88,7 +88,7 @@ const copy = {
     noMatch: "No matching chats",
     groupBy: "Group by",
     by: { workspace: "Workspace", time: "Time" },
-    times: { day: "Past day", week: "Past week" },
+    times: { day: "Past day", month: "Past month" },
     marks: {
       waiting: "Waiting for your approval",
       running: "Running",
@@ -115,12 +115,12 @@ const copy = {
     noMatch: "没有匹配的对话",
     groupBy: "分组方式",
     by: { workspace: "工作区", time: "时间" },
-    times: { day: "近一天", week: "近一周" },
+    times: { day: "近一天", month: "近一月" },
     marks: {
-      waiting: "等待审批",
+      waiting: "等你审批",
       running: "运行中",
-      unread: "有新回复",
-      scheduled: "按计划运行",
+      unread: "运行结束，未读",
+      scheduled: "有待触发的定时任务",
       channel: "已转发到消息频道",
       pinned: "已置顶",
     },
@@ -157,7 +157,7 @@ export default function SessionList() {
   const groups =
     groupBy === "workspace"
       ? projects.map((name) => ({ id: name, name, chats: found.filter((chat) => chat.project === name) }))
-      : (["day", "week"] as const).map((id) => ({
+      : (["day", "month"] as const).map((id) => ({
           id,
           name: t.times[id],
           chats: found.filter((chat) => (!chat.when || sessionDay(chat as Session) === "today") === (id === "day")),
