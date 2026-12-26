@@ -44,7 +44,7 @@ const SESSION_COOKIE = "penguin_session";
 const HUMAN_REQUIRED = "human_required";
 
 /** The text of the 503 a server answers while it is still starting (the server's hmr/starting.ts). */
-const STARTING_TEXT = "penguin-server is starting";
+export const STARTING_TEXT = "penguin-server is starting";
 
 /** How long one request waits out a server that is still starting before it gives up with that 503. */
 export const STARTING_WAIT_MS = 120_000;
