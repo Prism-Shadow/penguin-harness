@@ -60,16 +60,20 @@ function makeSelfSignedP384(dir: string) {
 
 describe.runIf(hasPqTlsRuntime)("SysClient (PQ TLS 1.3 + v5.channel.k8s.io + forward)", () => {
   let tmpDir = "";
+  let keyPem = "";
   let certPem = "";
   let server: https.Server;
   let targetHttp: http.Server;
   let port = 0;
   let targetPort = 0;
   let mode: "bare" | "full" = "bare";
+  let opCount = 0;
+  let spawnCount = 0;
 
   beforeAll(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sys-client-test-"));
     const pair = makeSelfSignedP384(tmpDir);
+    keyPem = pair.keyPem;
     certPem = pair.certPem;
 
     targetHttp = http.createServer((_req, res) => {
@@ -117,6 +121,23 @@ describe.runIf(hasPqTlsRuntime)("SysClient (PQ TLS 1.3 + v5.channel.k8s.io + for
           res.end(JSON.stringify({ ok: true, mode: "full" }));
           return;
         }
+        if (req.url === "/api/v1/sys/op" && req.method === "GET") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ count: opCount }));
+          return;
+        }
+        if (req.url === "/api/v1/sys/op" && req.method === "POST") {
+          opCount += 1;
+          if (req.headers["x-drop"] === "mid-body") {
+            res.writeHead(200, { "content-type": "application/json", "content-length": "64" });
+            res.write('{"partial":');
+            setImmediate(() => req.socket.destroy());
+            return;
+          }
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ count: opCount }));
+          return;
+        }
         res.writeHead(404).end();
       },
     );
@@ -135,18 +156,29 @@ describe.runIf(hasPqTlsRuntime)("SysClient (PQ TLS 1.3 + v5.channel.k8s.io + for
             const idx = e.indexOf("=");
             if (idx > 0) env[e.slice(0, idx)] = e.slice(idx + 1);
           }
+          spawnCount += 1;
+          if (env.TEST_DROP_WS === "1") {
+            ws.send(Buffer.concat([Buffer.from([1]), Buffer.from("started")]), { binary: true });
+            setImmediate(() => ws.terminate());
+            return;
+          }
           const proc = spawn(cmd[0]!, cmd.slice(1), {
             cwd: url.searchParams.get("cwd") || undefined,
             env,
             stdio: [url.searchParams.get("stdin") === "true" ? "pipe" : "ignore", "pipe", "pipe"],
           });
-          proc.stdout?.on("data", (c: Buffer) =>
-            ws.send(Buffer.concat([Buffer.from([1]), c]), { binary: true }),
-          );
-          proc.stderr?.on("data", (c: Buffer) =>
-            ws.send(Buffer.concat([Buffer.from([2]), c]), { binary: true }),
-          );
+          proc.stdout?.on("data", (c: Buffer) => {
+            if (ws.readyState === ws.OPEN) {
+              ws.send(Buffer.concat([Buffer.from([1]), c]), { binary: true });
+            }
+          });
+          proc.stderr?.on("data", (c: Buffer) => {
+            if (ws.readyState === ws.OPEN) {
+              ws.send(Buffer.concat([Buffer.from([2]), c]), { binary: true });
+            }
+          });
           proc.on("error", (err) => {
+            if (ws.readyState !== ws.OPEN) return;
             ws.send(
               Buffer.concat([
                 Buffer.from([3]),
@@ -157,6 +189,7 @@ describe.runIf(hasPqTlsRuntime)("SysClient (PQ TLS 1.3 + v5.channel.k8s.io + for
             ws.close(1000);
           });
           proc.once("close", (code) => {
+            if (ws.readyState !== ws.OPEN) return;
             const status =
               code === 0
                 ? { metadata: {}, status: "Success" }
@@ -273,6 +306,136 @@ describe.runIf(hasPqTlsRuntime)("SysClient (PQ TLS 1.3 + v5.channel.k8s.io + for
       expect(body).toBe("tunneled-ok");
     } finally {
       client.close();
+    }
+  });
+
+  it("rejects interrupted calls without replay, preserves stderr with spawn error, and scopes address per endpoint", async () => {
+    const tunnelGet = (endpoint: MachineEndpoint) =>
+      new Promise<string>((resolve, reject) => {
+        const agent = endpoint.agent(targetPort);
+        const fail = (err: Error) => {
+          agent.destroy();
+          reject(err);
+        };
+        http
+          .get({ host: "127.0.0.1", port: targetPort, path: "/", agent }, (res) => {
+            const chunks: Buffer[] = [];
+            res.on("data", (c: Buffer) => chunks.push(c));
+            res.on("end", () => {
+              agent.destroy();
+              resolve(Buffer.concat(chunks).toString("utf8"));
+            });
+            res.on("error", fail);
+          })
+          .on("error", fail);
+      });
+
+    const client = new SysClient({
+      url: `https://127.0.0.1:${port}`,
+      certPem,
+      token: TOKEN,
+    });
+    const fwdWss2 = new WebSocketServer({ noServer: true });
+    const server2 = https.createServer(
+      {
+        key: keyPem,
+        cert: certPem,
+        minVersion: "TLSv1.3",
+        maxVersion: "TLSv1.3",
+        ecdhCurve: SYS_TLS_GROUPS,
+        ciphers: SYS_TLS_CIPHERS,
+      },
+      (_req, res) => res.writeHead(404).end(),
+    );
+    server2.on("upgrade", (req, socket, head) => {
+      if (req.headers.origin !== undefined || req.headers.authorization !== `Bearer ${TOKEN}`) {
+        socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        return;
+      }
+      const url = new URL(req.url ?? "/", "https://localhost");
+      if (url.pathname === "/api/v1/sys/forward") {
+        fwdWss2.handleUpgrade(req, socket, head, (ws) => {
+          const sock = net.connect({
+            host: "127.0.0.1",
+            port: Number(url.searchParams.get("port")),
+          });
+          const stream = createWebSocketStream(ws);
+          pipeline(stream, sock, () => {});
+          pipeline(sock, stream, () => {});
+        });
+      }
+    });
+    await new Promise<void>((r) => server2.listen(0, "127.0.0.1", r));
+    const port2 = (server2.address() as net.AddressInfo).port;
+    const client2 = new SysClient({
+      url: `https://127.0.0.1:${port2}`,
+      certPem,
+      token: TOKEN,
+    });
+
+    try {
+      // Compare one successful call, one interrupted mutating call, and the same logical
+      // resource after reconnect: the interruption must fail and must not replay the write.
+      opCount = 0;
+      const first = await client.request("POST", "/api/v1/sys/op");
+      expect(first.status).toBe(200);
+      expect(JSON.parse(first.body.toString("utf8"))).toEqual({ count: 1 });
+      await expect(
+        client.request("POST", "/api/v1/sys/op", { headers: { "x-drop": "mid-body" } }),
+      ).rejects.toThrow(/closed mid-body|aborted|ECONNRESET/);
+      expect((await client.health()).ok).toBe(true);
+      const after = await client.request("GET", "/api/v1/sys/op");
+      expect(after.status).toBe(200);
+      expect(JSON.parse(after.body.toString("utf8"))).toEqual({ count: 2 });
+
+      // Abrupt WebSocket drop after partial stdout fails and does not replay spawn().
+      const spawnsBefore = spawnCount;
+      const dropped = await client.spawn(process.execPath, { env: { TEST_DROP_WS: "1" } });
+      expect(dropped.code).toBe(1);
+      expect(dropped.stdout.toString("utf8")).toBe("started");
+      expect(dropped.error).toBe("remote exec closed unexpectedly (1006)");
+      expect(spawnCount).toBe(spawnsBefore + 1);
+      const afterDrop = await client.spawn(process.execPath, {
+        args: ["-e", "process.stdout.write('ok')"],
+      });
+      expect(afterDrop.code).toBe(0);
+      expect(afterDrop.stdout.toString("utf8")).toBe("ok");
+      expect(spawnCount).toBe(spawnsBefore + 2);
+
+      // Abort settles promptly via ws.terminate() once the remote process has started.
+      const ac = new AbortController();
+      const aborted = await client.spawn(process.execPath, {
+        args: ["-e", "process.stdout.write('ready\\n'); setTimeout(() => {}, 10000);"],
+        signal: ac.signal,
+        onStdout: () => ac.abort(),
+      });
+      expect(aborted.code).toBe(1);
+      expect(aborted.timedOut).toBe(false);
+      expect(aborted.error).toBe("aborted");
+
+      // stream() keeps partial stderr together with timeout error instead of dropping error.
+      if (process.platform !== "win32") {
+        const timed = await client.stream("printf 'partial-stderr' >&2; sleep 10", {
+          input: Buffer.alloc(0),
+          timeoutMs: 250,
+        });
+        expect(timed.timedOut).toBe(true);
+        expect(timed.code).toBe(1);
+        expect(timed.stderr).toContain("partial-stderr");
+        expect(timed.stderr).toContain("timed out");
+      }
+
+      // Same MachineEndpoint caller works across a restarted endpoint on a new port;
+      // endpoint.address tracks the transport coordinate, not a machine identity.
+      expect(await tunnelGet(client)).toBe("tunneled-ok");
+      expect(await tunnelGet(client2)).toBe("tunneled-ok");
+      expect(client.address).toBe(`sys:127.0.0.1:${port}`);
+      expect(client2.address).toBe(`sys:127.0.0.1:${port2}`);
+      expect(client.address).not.toBe(client2.address);
+    } finally {
+      client.close();
+      client2.close();
+      await new Promise<void>((r) => server2.close(() => r()));
     }
   });
 });

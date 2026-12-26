@@ -91,6 +91,12 @@ function parseK8sStatus(raw: string): { code: number; error?: string } {
   return { code: 1, error: status.message ?? "remote exec failed" };
 }
 
+function execStderr(res: SysSpawnResult): string {
+  const text = res.stderr.toString("utf8");
+  if (res.error === undefined) return text;
+  return text === "" ? res.error : `${text}\n${res.error}`;
+}
+
 export class SysClient implements MachineEndpoint {
   readonly address: string;
   private readonly baseUrl: URL;
@@ -176,6 +182,9 @@ export class SysClient implements MachineEndpoint {
             resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks) }),
           );
           res.on("error", reject);
+          res.on("close", () => {
+            if (!res.complete) reject(new Error("Sys response closed mid-body"));
+          });
         },
       );
       req.on("error", reject);
@@ -248,14 +257,14 @@ export class SysClient implements MachineEndpoint {
 
       const onAbort = () => {
         transportError = "aborted";
-        ws.close(1000);
+        ws.terminate();
       };
       opts.signal?.addEventListener("abort", onAbort, { once: true });
 
       const timer = setTimeout(() => {
         timedOut = true;
         transportError = "timed out";
-        ws.close(1000);
+        ws.terminate();
       }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
       timer.unref();
 
@@ -317,7 +326,7 @@ export class SysClient implements MachineEndpoint {
     return {
       code: res.code,
       stdout: res.stdout.toString("utf8"),
-      stderr: res.stderr.toString("utf8") || (res.error ?? ""),
+      stderr: execStderr(res),
       timedOut: res.timedOut,
     };
   }
@@ -352,7 +361,7 @@ export class SysClient implements MachineEndpoint {
     return {
       code: res.code,
       stdout: res.stdout.toString("utf8"),
-      stderr: res.stderr.toString("utf8") || (res.error ?? ""),
+      stderr: execStderr(res),
       timedOut: res.timedOut,
     };
   }
