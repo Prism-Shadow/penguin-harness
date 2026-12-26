@@ -18,6 +18,7 @@ import { useSyncExternalStore } from "react";
 import type { ThemePackDto } from "@prismshadow/penguin-server/api";
 import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
 import * as api from "../../api/endpoints";
+import { subscribeUserEvents } from "../amsp/user-events";
 import { createReadStore, useRead, type ReadState, type ReadStorage } from "../read-store";
 
 /** The store's one key: the list is this server's, whoever is signed in. */
@@ -117,3 +118,9 @@ export function useThemePackList(): ReadState<ThemePackDto[]> {
 export function useThemePacks(): ReadState<ThemePackDto[]> {
   return useRead(store, LIST, fetchList);
 }
+
+subscribeUserEvents((event) => {
+  if (event.type === "resync_required") {
+    void refreshThemePacks();
+  }
+});

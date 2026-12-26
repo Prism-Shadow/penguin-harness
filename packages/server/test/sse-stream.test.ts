@@ -223,4 +223,81 @@ describe("sse-stream", () => {
       queued: 0,
     });
   });
+
+  it("ordinary Session SSE disconnects keep a replayable session cursor across task_state snapshots without replaying twice", async () => {
+    // Initial open while idle: task_state carries the session's own `<epoch>-0` cursor, so
+    // an ordinary disconnect before any live record resumes cleanly without resync_required.
+    const [initialSnap] = await readSseFrames(await getStream(), 1);
+    expect(JSON.parse(initialSnap!.data)).toMatchObject({ type: "task_state", state: "idle" });
+    expect(initialSnap!.id).toMatch(/^[0-9a-f]{8}-0$/);
+    const [idleReconnect] = await readSseFrames(
+      await getStream({ "Last-Event-ID": initialSnap!.id! }),
+      1,
+    );
+    expect(JSON.parse(idleReconnect!.data)).toMatchObject({ type: "task_state", state: "idle" });
+
+    // Simulate a real client tracking lastEventId = frame.id ?? lastEventId (api/socket.ts).
+    const m1 = t.deps.manager.publishSessionEvent(SID, userText("m1"));
+    let lastEventId = m1.id;
+
+    // Disconnect #1 while m2 lands: resume replays m2, then task_state stamps the same session cursor.
+    const m2 = t.deps.manager.publishSessionEvent(SID, userText("m2"));
+    const firstReconnect = await readSseFrames(
+      await getStream({ "Last-Event-ID": lastEventId }),
+      2,
+    );
+    expect(firstReconnect[0]!.event).toBeUndefined();
+    expect((JSON.parse(firstReconnect[0]!.data) as { payload: { text: string } }).payload.text).toBe("m2");
+    expect(firstReconnect[0]!.id).toBe(m2.id);
+    expect(JSON.parse(firstReconnect[1]!.data)).toMatchObject({ type: "task_state", state: "idle" });
+    expect(firstReconnect[1]!.id).toBe(m2.id);
+    for (const frame of firstReconnect) {
+      if (frame.id !== undefined) lastEventId = frame.id;
+    }
+
+    // Disconnect #2 while m3 lands: lastEventId stayed at m2's cursor (not a synthetic epoch),
+    // so only m3 replays — no resync_required and no duplicate m2.
+    t.deps.manager.publishSessionEvent(SID, userText("m3"));
+    const secondReconnect = await readSseFrames(
+      await getStream({ "Last-Event-ID": lastEventId }),
+      2,
+    );
+    expect(secondReconnect[0]!.event).toBeUndefined();
+    expect((JSON.parse(secondReconnect[0]!.data) as { payload: { text: string } }).payload.text).toBe("m3");
+    expect(JSON.parse(secondReconnect[1]!.data)).toMatchObject({ type: "task_state", state: "idle" });
+    expect(secondReconnect.some((f) => JSON.parse(f.data).type === "resync_required")).toBe(false);
+  });
+
+  it("GET /api/events assigns an id on hello and emits resync_required on reconnect even with no intervening events", async () => {
+    const initialRes = await t.app.request("/api/events", { headers: { cookie } });
+    expect(initialRes.status).toBe(200);
+    const [hello] = await readSseFrames(initialRes, 1);
+    expect(hello?.event).toBe("server_event");
+    expect(JSON.parse(hello!.data)).toEqual({ type: "hello" });
+    expect(hello?.id).toMatch(/^[0-9a-f]{8}-1$/);
+
+    // No business events were published between open and disconnect; reconnecting with
+    // hello's id still emits resync_required before hello via header or query.
+    const reconnectCases: Array<[string, Record<string, string>]> = [
+      ["/api/events", { cookie, "Last-Event-ID": hello!.id! }],
+      ["/api/events?lastEventId=" + encodeURIComponent(hello!.id!), { cookie }],
+    ];
+    for (const [path, headers] of reconnectCases) {
+      const reconnectRes = await t.app.request(path, { headers });
+      expect(reconnectRes.status).toBe(200);
+      const frames = await readSseFrames(reconnectRes, 2);
+      expect(frames.map((f) => JSON.parse(f.data))).toEqual([
+        { type: "resync_required" },
+        { type: "hello" },
+      ]);
+      expect(frames[0]!.id).not.toBe(hello!.id);
+    }
+
+    // Blank Last-Event-ID is treated as a fresh connection, not a reconnect.
+    const blankRes = await t.app.request("/api/events", {
+      headers: { cookie, "Last-Event-ID": "   " },
+    });
+    const [blankHello] = await readSseFrames(blankRes, 1);
+    expect(JSON.parse(blankHello!.data)).toEqual({ type: "hello" });
+  });
 });

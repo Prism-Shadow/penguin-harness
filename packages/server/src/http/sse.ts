@@ -4,7 +4,6 @@
  * (`@prismshadow/penguin-library-http/event-stream`) so HTTP SSE and API WebSocket share
  * one implementation.
  */
-import { randomUUID } from "node:crypto";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { ServerEvent } from "../api/types.js";
@@ -46,6 +45,8 @@ export interface SseEndpointOptions {
 export interface StreamedSession {
   subscribe(listener: (evt: SessionStreamEvent) => void): () => void;
   replayAfter(lastEventId: string): { hit: boolean; events: SessionStreamEvent[] };
+  /** Current `<epoch>-<seq>` cursor of the session's replay ring (stamped on unicast frames). */
+  cursor?: () => string;
 }
 
 /** Adapts `SessionManager`'s per-Session stream methods to {@link StreamedSession}. */
@@ -56,12 +57,16 @@ export function sessionStreamOf(
       sessionId: string,
       lastEventId: string,
     ): { hit: boolean; events: SessionStreamEvent[] };
+    streamCursor?: (sessionId: string) => string;
   },
   sessionId: string,
 ): StreamedSession {
   return {
     subscribe: (listener) => manager.subscribeSession(sessionId, listener),
     replayAfter: (lastEventId) => manager.replaySessionAfter(sessionId, lastEventId),
+    ...(manager.streamCursor !== undefined
+      ? { cursor: () => manager.streamCursor!(sessionId) }
+      : {}),
   };
 }
 
@@ -116,7 +121,9 @@ export function sseEndpoint(
   source: StreamedSession,
   opts: SseEndpointOptions = {},
 ): Response {
-  const lastEventId = c.req.header("Last-Event-ID") ?? c.req.query("lastEventId");
+  const rawLastEventId = c.req.header("Last-Event-ID") ?? c.req.query("lastEventId");
+  const lastEventId =
+    rawLastEventId !== undefined && rawLastEventId.trim() !== "" ? rawLastEventId : undefined;
   if (opts.amsp === true && lastEventId !== undefined && !source.replayAfter(lastEventId).hit) {
     throw resyncRequired();
   }
@@ -150,12 +157,13 @@ export function sseEndpoint(
           .send(evt.event ?? null, evt.id, writtenData(evt, opts))
           .catch(() => finish());
       };
-      const unicastEpoch = randomUUID().slice(0, 8);
-      let unicastSeq = 1;
+      // Unicast control/snapshot frames reuse the session's own `<epoch>-<seq>` cursor rather
+      // than a per-connection random epoch, so Last-Event-ID stays replayable across ordinary
+      // disconnects and weaveLiveTail sees the matching session epoch.
       const sendUnicast = (event: ServerEvent): void => {
         if (closed || sink.signal.aborted) return;
         void sink
-          .send("server_event", `${unicastEpoch}-${unicastSeq++}`, JSON.stringify(event))
+          .send("server_event", source.cursor?.() ?? null, JSON.stringify(event))
           .catch(() => finish());
       };
 

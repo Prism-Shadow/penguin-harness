@@ -36,7 +36,9 @@ export function eventsRoutes(deps: EventsRouteDeps): Hono<AppEnv> {
 
   app.get("/", (c) => {
     const userId = c.var.user.userId;
-    const lastEventId = c.req.header("Last-Event-ID") ?? c.req.query("lastEventId");
+    const rawLastEventId = c.req.header("Last-Event-ID") ?? c.req.query("lastEventId");
+    const lastEventId =
+      rawLastEventId !== undefined && rawLastEventId.trim() !== "" ? rawLastEventId : undefined;
     const epoch = randomUUID().slice(0, 8);
     let seq = 1;
     return liveEventStream(

@@ -427,7 +427,7 @@ interface SessionsStoreState {
   liveStatuses: ReadonlyMap<string, SessionStatus>;
   loading: boolean;
 
-  reload: () => Promise<void>;
+  reload: (onlySource?: string | null) => Promise<void>;
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
   add: (session: SessionInfo) => void;
   remove: (sessionId: string) => void;
@@ -440,7 +440,13 @@ interface SessionsStoreState {
    * and a render per announcement would stall the page.
    */
   noteListingChange: (change: ListingChange) => void;
-  setStatus: (sessionId: string, status: SessionStatus, row?: LiveRowFields) => void;
+  setStatus: (
+    sessionId: string,
+    status: SessionStatus,
+    row?: LiveRowFields,
+    source?: string | null,
+  ) => void;
+  clearLiveStatuses: (source: string | null) => void;
   setTitle: (sessionId: string, title: string) => void;
   /**
    * A Session of this Project changed run state while no loaded page holds it — a conversation
@@ -631,6 +637,13 @@ export function createSessionsStore() {
     string,
     { until: number; failures: number; probing: boolean; wake: ReturnType<typeof setTimeout> }
   >();
+  /** Last answered page results per source, so a single-server resync never re-reads other servers. */
+  let answersProjectId: string | null = null;
+  const answersBySource = new Map<string | null, PageAnswer[]>();
+  /** Per-source generation so concurrent scoped resyncs of distinct servers do not cancel each other. */
+  const sourceGen = new Map<string | null, number>();
+  /** Which server reported each `liveStatuses` entry, so a resync drops only that server's. */
+  const liveStatusSources = new Map<string, string | null>();
 
   return createStore<SessionsStoreState>((set, get) => {
     /**
@@ -825,14 +838,27 @@ export function createSessionsStore() {
       liveStatuses: new Map(),
       loading: true,
 
-      reload: async () => {
+      reload: async (onlySource) => {
         const { projectId, agentIds, machineIds, offlineMachineIds, agentIdsByMachine } = get();
         // No context to fetch against yet. `loading` is deliberately left alone rather than
         // cleared: nothing was loaded, so reporting "done" here would be a lie — and one the
         // empty state renders. The Provider's reset step raised it and a later reload,
         // once an Agent set exists, is what clears it.
         if (!projectId || agentIds.length === 0) return;
-        const g = ++gen;
+        if (answersProjectId !== projectId) {
+          answersBySource.clear();
+          sourceGen.clear();
+          answersProjectId = projectId;
+        }
+        const scoped = onlySource !== undefined;
+        if (scoped) {
+          if (onlySource !== null && !machineIds.includes(onlySource)) return;
+          if (onlySource !== null && !answersBySource.has(null)) return;
+        }
+        const g = scoped ? gen : ++gen;
+        const sg = scoped ? (sourceGen.get(onlySource) ?? 0) + 1 : 0;
+        if (scoped) sourceGen.set(onlySource, sg);
+        else sourceGen.clear();
         const adoptMark = adoptSeq;
         // `loading` is not raised here. It means "no list of this context yet": it starts
         // raised, the Provider raises it again when the context (the Project, its Agent set)
@@ -859,10 +885,9 @@ export function createSessionsStore() {
             probed.add(machineId);
           }
         }
-        const sources: (string | null)[] = [
-          null,
-          ...machineIds.filter((m) => !rested.has(m) || probed.has(m)),
-        ];
+        const sources: (string | null)[] = scoped
+          ? [onlySource]
+          : [null, ...machineIds.filter((m) => !rested.has(m) || probed.has(m))];
         // One job per (Agent, source), asking each server about the Agents IT can answer for:
         // this server about the Project's, a machine about those plus its own. A machine-only
         // Agent's Sessions are listed by nobody otherwise. A probe is one Agent's question.
@@ -922,7 +947,10 @@ export function createSessionsStore() {
         // Superseded, or asked for a Project the list has since left: the Provider's context
         // sync moves `projectId` before the next Agent set exists, and no reload runs to
         // supersede this one until it does — so the Project is compared, not only `gen`.
-        const current = () => g === gen && isCurrentProject(projectId, get().projectId);
+        const current = () =>
+          g === gen &&
+          (!scoped || sourceGen.get(onlySource) === sg) &&
+          isCurrentProject(projectId, get().projectId);
         // Agents this server did not answer about. Per Agent, not per server: a damaged index
         // or a 500 on ONE Agent is a different event from this server being unreadable, and
         // reading the first as the second is what leaves the page on a skeleton — nothing is
@@ -934,7 +962,11 @@ export function createSessionsStore() {
          * machines still being asked: they stand as silent ones do — their cache neither
          * replaced nor dropped — and keep what the list already showed of them.
          */
-        const applyAnswers = (results: readonly PageAnswer[], pending: ReadonlySet<string>) => {
+        const applyAnswers = (
+          results: readonly PageAnswer[],
+          pending: ReadonlySet<string>,
+          preservedSilent: ReadonlySet<string> = new Set(),
+        ) => {
           const unanswered = unansweredHere(results);
           const unansweredMachines = new Set(
             results.flatMap((r) => (r.source !== null && !r.answered ? [r.source] : [])),
@@ -943,7 +975,12 @@ export function createSessionsStore() {
           // asked: their rows come from the cache below, and their cache is left alone.
           // So are resting ones, a probed one (one Agent's answer is not the machine's list),
           // and one whose answer has not landed yet.
-          const silent = new Set([...unansweredMachines, ...rested, ...pending]);
+          const silent = new Set([
+            ...unansweredMachines,
+            ...rested,
+            ...pending,
+            ...preservedSilent,
+          ]);
           const nextSessions: SessionInfo[] = [];
           const seen = new Set<string>();
           // Deleted stays deleted (see the header), read now: a deletion heard while the answers
@@ -1057,19 +1094,20 @@ export function createSessionsStore() {
           // A machine still being asked keeps what this list already showed of it — its rows and
           // the page positions they were read at — until its own answer lands and the list is
           // built again. Rows it never showed come from the cache below, as a silent machine's.
-          if (pending.size > 0) {
+          if (pending.size > 0 || scoped) {
             const held = get();
+            const keepOwner = (owner: string | null) =>
+              (owner !== null && pending.has(owner)) || (scoped && owner !== onlySource);
             for (const s of held.sessions) {
               const owner = machineForSession(s.sessionId);
-              if (owner === null || !pending.has(owner)) continue;
+              if (!keepOwner(owner)) continue;
               if (seen.has(s.sessionId) || deleted.has(s.sessionId)) continue;
               seen.add(s.sessionId);
               nextSessions.push(s);
             }
             for (const [key, position] of held.pageState) {
               const parsed = parsePageKey(key);
-              if (parsed === null || parsed.source === null || !pending.has(parsed.source))
-                continue;
+              if (parsed === null || !keepOwner(parsed.source)) continue;
               if (!nextPageState.has(key)) nextPageState.set(key, position);
             }
           }
@@ -1172,6 +1210,46 @@ export function createSessionsStore() {
           (entry): entry is [string, WantedPage[]] => entry[0] !== null,
         );
         try {
+          if (scoped) {
+            const fresh = await ask(onlySource, bySource.get(onlySource) ?? []);
+            if (onlySource !== null) {
+              noteMachineAnswer(
+                onlySource,
+                fresh.some((r) => r.answered),
+                probed.has(onlySource),
+              );
+            }
+            if (!current()) return;
+            if (onlySource === null) {
+              const unanswered = unansweredHere(fresh);
+              if (unanswered.size === agentIds.length && agentIds.length > 0) return;
+              answersBySource.set(null, fresh);
+            } else if (fresh.some((r) => r.answered)) {
+              answersBySource.set(onlySource, fresh);
+            } else {
+              answersBySource.delete(onlySource);
+            }
+            const combined: PageAnswer[] = [...fresh];
+            for (const other of [null, ...machineIds]) {
+              if (other === onlySource) continue;
+              const cached = answersBySource.get(other);
+              if (cached !== undefined) combined.push(...cached);
+            }
+            const held = get();
+            const preservedPending = new Set(
+              held.askingMachineIds.filter((m) => m !== onlySource),
+            );
+            const preservedSilent = new Set(
+              machineIds.filter(
+                (m) =>
+                  m !== onlySource &&
+                  (held.silentMachineIds.includes(m) || !answersBySource.has(m)),
+              ),
+            );
+            applyAnswers(combined, preservedPending, preservedSilent);
+            applied = true;
+            return;
+          }
           const here = await ask(null, bySource.get(null) ?? []);
           if (!current()) return;
           // This server did not answer about ANY of them. It holds the Sessions every other
@@ -1198,6 +1276,10 @@ export function createSessionsStore() {
             return;
           }
           retries = 0;
+          answersBySource.set(null, here);
+          for (const src of [...answersBySource.keys()]) {
+            if (src !== null && !machineIds.includes(src)) answersBySource.delete(src);
+          }
           applyAnswers(here, new Set(machineSources.map(([source]) => source)));
           applied = true;
           if (machineSources.length === 0) {
@@ -1218,6 +1300,11 @@ export function createSessionsStore() {
             );
           }
           if (!current()) return;
+          for (const [source] of machineSources) {
+            const rows = there.filter((r) => r.source === source);
+            if (rows.some((r) => r.answered)) answersBySource.set(source, rows);
+            else answersBySource.delete(source);
+          }
           applyAnswers([...here, ...there], new Set());
           set({ listRound: get().listRound + 1 });
         } finally {
@@ -1545,7 +1632,8 @@ export function createSessionsStore() {
        * either way (`liveStatuses`): the user channel is the one source that reports a run
        * ending, and company mode reads it for the Sessions this list never fetches.
        */
-      setStatus: (sessionId, status, row) => {
+      setStatus: (sessionId, status, row, source = machineForSession(sessionId)) => {
+        liveStatusSources.set(sessionId, source);
         const remembered = rememberStatus(get().liveStatuses, sessionId, status);
         // The remembered half of the write, empty when this status was already on record.
         const patch = remembered === get().liveStatuses ? {} : { liveStatuses: remembered };
@@ -1581,6 +1669,20 @@ export function createSessionsStore() {
        * both channels deliver the same title to a tab subscribed to both. Replacing the array
        * either way would re-render every row for nothing.
        */
+      clearLiveStatuses: (source) => {
+        const prev = get().liveStatuses;
+        if (prev.size === 0) return;
+        const next = new Map<string, SessionStatus>();
+        for (const [id, status] of prev) {
+          const owner = liveStatusSources.has(id)
+            ? liveStatusSources.get(id)!
+            : machineForSession(id);
+          if (owner === source) liveStatusSources.delete(id);
+          else next.set(id, status);
+        }
+        if (next.size !== prev.size) set({ liveStatuses: next });
+      },
+
       setTitle: (sessionId, title) => {
         const prev = get().sessions;
         const target = prev.find((s) => s.sessionId === sessionId);
@@ -1678,7 +1780,7 @@ export function applyUserEvent(
   // the whole list, Agents × sources.
   if (ev.type === "session_created") {
     if (ev.source === "user" && ev.projectId === store.getState().projectId) {
-      void store.getState().reload();
+      void store.getState().reload(source);
     }
     return;
   }
@@ -1710,7 +1812,7 @@ export function applyUserEvent(
   if (ev.type === "session_state") {
     const state = store.getState();
     const row = { lastActiveAt: ev.lastActiveAt, hasTrace: ev.hasTrace };
-    state.setStatus(ev.sessionId, ev.state, row);
+    state.setStatus(ev.sessionId, ev.state, row, source);
     if (
       ev.projectId === state.projectId &&
       !state.sessions.some((s) => s.sessionId === ev.sessionId)
@@ -1757,10 +1859,31 @@ export function applyUserEvent(
     // A `machines_changed` may be among the events lost: the machines are read again too, or a
     // machine's retry row keeps counting down to an attempt that ran long ago.
     if (source === null) publishMachinesChanged();
-    store.setState({ liveStatuses: new Map() });
-    void store.getState().reload();
+    store.getState().clearLiveStatuses(source);
+    void store.getState().reload(source);
     return;
   }
+}
+
+/**
+ * Routes one hub-level `server_event` from the machines aggregate (`openMachineEvents`'s
+ * `onHubEvent`). Because the aggregate carries remote machines only, a bare hub `resync_required`
+ * (aggregate-stream.ts) fans out to every watched machine — both the Session list and every
+ * `subscribeUserEvents` consumer — without refetching this server or firing local `machines_changed`.
+ */
+export function applyHubEvent(
+  store: SessionsStore,
+  ev: ServerEvent,
+  onWebUpdated: () => void,
+): void {
+  if (ev.type === "resync_required") {
+    for (const machineId of store.getState().machineIds) {
+      applyUserEvent(store, ev, onWebUpdated, machineId);
+      publishUserEvent({ type: "machine_event", machineId, event: ev });
+    }
+    return;
+  }
+  applyUserEvent(store, ev, onWebUpdated);
 }
 
 /** The list's rows, pages and totals — everything in the store that is read for one Project. */
@@ -2011,7 +2134,7 @@ export function SessionsProvider({ children }: { children: ReactNode }) {
         publishUserEvent({ type: "machine_event", machineId, event });
       },
       onHubEvent: (ev) => {
-        applyUserEvent(store, ev, () => window.location.reload());
+        applyHubEvent(store, ev, () => window.location.reload());
       },
     });
     return () => conn.close();

@@ -41,6 +41,10 @@ subscribeUserEvents((event) => {
     ledger.invalidate(keyOf(null));
     return;
   }
+  if (event.type === "machine_event" && event.event.type === "resync_required") {
+    ledger.invalidate(keyOf(event.machineId));
+    return;
+  }
   const server = moduleEventServer(event);
   if (server !== undefined) ledger.invalidate(keyOf(server));
 });
