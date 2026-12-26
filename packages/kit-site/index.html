@@ -1,5 +1,7 @@
 <!doctype html>
-<html lang="en">
+<!-- The product's look is written here, as the Web App's page has it after its own script; the kit's
+     look takes the two attributes off (src/site/prefs.tsx). scripts/check-look.mjs compares both. -->
+<html lang="en" data-theme="modern" data-theme-base="modern">
   <head>
     <link rel="icon" type="image/svg+xml" href="/penguin-logo.svg" />
     <meta charset="UTF-8" />
@@ -11,6 +13,10 @@
         var mode = q.get("mode") || localStorage.getItem("kit-mode") || "system";
         var dark = mode === "dark" || (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.classList.toggle("dark", dark);
+        if ((q.get("look") || localStorage.getItem("kit-look")) === "kit") {
+          delete document.documentElement.dataset.theme;
+          delete document.documentElement.dataset.themeBase;
+        }
         var lang = q.get("lang") || localStorage.getItem("kit-lang") || "zh";
         document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
       })();

@@ -1,10 +1,46 @@
+/* The site shows the product's look: the kit under the theme the app starts in (Frost), loaded from
+   the same files and in the same order as packages/web/src/styles.css, layers first. The site's
+   header also offers the kit with no theme (src/site/prefs.tsx takes `data-theme` off the root).
+   scripts/check-look.mjs fails when either look differs from its source.
+   Of the themes only Frost is loaded, with its two faces: MiSans, and JetBrains Mono, which
+   github/fonts.css declares for every theme. */
+@layer theme, base, components, utilities, ui-base, ui-theme, ui-accent, ui-font;
 @import "tailwindcss";
+@import "@prismshadow/penguin-kit/theme.css";
+@import "@prismshadow/penguin-kit/themes/modern/index.css";
+@import "@prismshadow/penguin-kit/themes/modern/fonts.css";
+@import "@prismshadow/penguin-kit/themes/github/fonts.css";
 @import "@prismshadow/penguin-kit/styles.css";
 @import "@prismshadow/penguin-kit/fonts.css";
+@import "@prismshadow/penguin-kit/theme-pack.css" layer(components);
 
 @source "./";
 
-/* The site's page gutters, one set for every page (S1-03 of the d1 review).
+/* As in the app: the two small text sizes stay Tailwind's, which the kit is drawn on. */
+@theme inline {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+}
+
+/* The kit with no theme. Its own tokens take over by themselves; what theme.css puts on the page
+   (the spacing unit, the face of code, the focus outline, the scroll bars) reads theme names, so
+   each gets what a page without theme.css has. */
+@layer ui-theme {
+  :root:not([data-theme]) {
+    --ui-space-unit: 0.25rem;
+    --ui-font-mono: var(--font-mono);
+    --ui-focus-ring: auto 1px color-mix(in oklab, var(--ring) 50%, transparent);
+    --ui-focus-ring-offset: 0px;
+    --ui-scrollbar-w: auto;
+    --ui-scrollbar-thumb: auto;
+    --ui-scrollbar-track: ;
+  }
+}
+
+/* The site's page gutters, one set for every page (S1-03 of the d1 review). Pixels here and in the
+   rest of this file are at the kit's own 4px spacing unit; the product's theme has a larger one.
      --site-gutter        24px: from the window edge to the content of any page with no sidebar beside
                           it (every page below lg, and the hero pages at every width). It is the
                           header's own gutter (px-6), so a page starts under the logo.
@@ -18,19 +54,19 @@
    A page under the header writes `px-(--site-page-px) pt-(--site-page-pt)` and nothing else for
    its edge; a wide page is left-aligned in a 72rem box, a prose page centres its 40rem column. */
 :root {
-  --site-gutter: 1.5rem;
-  --site-wide-gutter: 2rem;
+  --site-gutter: --spacing(6);
+  --site-wide-gutter: --spacing(8);
   --site-page-px: var(--site-gutter);
-  --site-page-pt: 1.5rem;
+  --site-page-pt: --spacing(6);
 }
 .site-shell {
-  --site-shell-inset: 0.5rem;
+  --site-shell-inset: --spacing(2);
   --site-page-px: calc(var(--site-gutter) - var(--site-shell-inset));
   padding-inline: var(--site-shell-inset);
 }
 @media (width >= 64rem) {
   :root {
-    --site-page-pt: 3rem;
+    --site-page-pt: --spacing(12);
   }
   .site-shell {
     --site-page-px: var(--site-wide-gutter);
@@ -443,11 +479,10 @@
   }
 }
 
-/* Site chrome links get the kit's keyboard focus: a 2px glacier ring offset by 2px. The selectors sit
-   in :where() so they have no specificity: the kit's style sheet shares this layer, and its shape and
-   ring classes (round radios and switches, square checkboxes) must win over this fallback. */
+/* Site chrome links get the kit's keyboard focus: a 2px glacier ring offset by 2px, in place of the
+   outline theme.css gives a plain link in this layer. The kit's parts are in a later one. */
 @layer base {
-  :where(a, [tabindex]):focus-visible {
+  :is(a, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }

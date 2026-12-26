@@ -77,7 +77,7 @@ export function DocsSidebar({ label, children }: { label?: string; children?: Re
     // A 288px column with a 224px scroller, as on ui.shadcn.com; the rule on its right fades out at
     // both ends. The scroller's 48px top matches the page's (--site-page-pt), so the first group
     // label sits level with the page's h1 instead of above it.
-    <aside aria-label={label ?? strings[lang].docsAside} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 lg:block">
+    <aside aria-label={label ?? strings[lang].docsAside} className="sticky top-16 hidden h-[calc(100svh-(--spacing(16)))] w-[18rem] shrink-0 lg:block">
       <div aria-hidden className="absolute top-12 right-2 bottom-0 w-px bg-[linear-gradient(to_bottom,transparent_0%,var(--border)_10%,var(--border)_90%,transparent_100%)]" />
       <div className="scroll-fade-y h-full w-56 overflow-y-auto pt-12 pb-4 pl-4.5">
         {children ?? <DocsNav />}

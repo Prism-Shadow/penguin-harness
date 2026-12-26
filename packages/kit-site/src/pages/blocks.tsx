@@ -21,7 +21,7 @@ import { CodeView } from "../site/code"
 import { blockCategories, blocks, categoryTitles, loadBlock, loadBlockSource, type BlockMeta } from "../site/blocks"
 import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
-import { htmlLang, usePrefs } from "../site/prefs"
+import { frameQuery, htmlLang, usePrefs } from "../site/prefs"
 
 const copy = {
   en: {
@@ -149,7 +149,8 @@ function useIsNarrow() {
  * so the block shows its own phone layout.
  */
 export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
-  const { lang, mode } = usePrefs()
+  const prefs = usePrefs()
+  const { lang } = prefs
   const t = copy[lang]
   const narrow = useIsNarrow()
   const [view, setView] = React.useState<"preview" | "code">("preview")
@@ -158,7 +159,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
   const [copied, setCopied] = React.useState(false)
   const [reload, setReload] = React.useState(0)
   const height = meta.height ?? 720
-  const src = `${base}/view/blocks/${name}?${new URLSearchParams({ mode, lang })}`
+  const src = `${base}/view/blocks/${name}?${frameQuery(prefs)}`
 
   React.useEffect(() => {
     loadBlockSource(name).then(setSource)
