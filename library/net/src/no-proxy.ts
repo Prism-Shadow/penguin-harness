@@ -37,8 +37,10 @@ for (const range of LOCAL_NETWORKS) {
 export function mergedNoProxy(env: NodeJS.ProcessEnv = process.env): string {
   const raw = env.no_proxy ?? env.NO_PROXY ?? "";
   if (raw.trim() === "*") return "*";
-  // Same separators undici's parser accepts (comma or whitespace).
-  const entries = raw.split(/[,\s]/).filter((e) => e !== "");
+  // Same separators undici's parser accepts (comma or whitespace). Drop any stray `*`
+  // inside a mixed list: undici only treats a lone `*` as bypass-all, whereas Go
+  // subprocesses treat `*` anywhere in the list as bypass-all.
+  const entries = raw.split(/[,\s]/).filter((e) => e !== "" && e !== "*");
   const present = new Set(entries.map((e) => e.toLowerCase()));
   for (const name of LOOPBACK_NO_PROXY) {
     if (!present.has(name)) entries.push(name);

@@ -28,6 +28,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
+import { normalizeProxyUrl } from "@prismshadow/penguin-library-net/proxy";
 import type {
   ProxyProbeProvider,
   ProxyProbeTargetDto,
@@ -50,24 +51,6 @@ const PROBE_TARGETS: (ProxyProbeTargetDto & { provider: ProxyProbeProvider })[] 
   { provider: "deepseek", url: "https://api.deepseek.com/v1/models" },
 ];
 
-/** Mirrors server net/proxy.ts normalizeProxyUrl: http(s) only, trimmed, bare host[:port] defaults to http. */
-function testNormalizeProxyUrl(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (trimmed === "") return null;
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `http://${trimmed}`;
-  let url: URL;
-  try {
-    url = new URL(candidate);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (url.hostname === "") return null;
-  return url.pathname === "/" && url.search === "" && url.hash === ""
-    ? url.href.slice(0, -1)
-    : url.href;
-}
-
 /** One app per describe: the routes over a real SQLite settings repo, plus one probe recorder. */
 async function mount() {
   const root = await makeTempRoot();
@@ -80,7 +63,7 @@ async function mount() {
       proxied.push(settings);
     },
     serverSettingsRepo: repo,
-    normalizeProxyUrl: testNormalizeProxyUrl,
+    normalizeProxyUrl,
     proxyProbeTargets: PROBE_TARGETS,
     proxyProbeTarget: (provider) =>
       PROBE_TARGETS.find((target) => target.provider === provider) ?? null,

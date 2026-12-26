@@ -49,6 +49,30 @@ describe("fetchFailureText", () => {
     expect(fetchFailureText(agg)).toBe(
       "connect ETIMEDOUT 192.0.2.1:443; connect ENETUNREACH 2001:db8::1:443",
     );
+    const emptyCodedAgg = Object.assign(
+      new AggregateError([errno("connect ETIMEDOUT 192.0.2.1:443", "ETIMEDOUT")], ""),
+      { code: "ETIMEDOUT" },
+    );
+    expect(fetchFailureText(emptyCodedAgg)).toBe("connect ETIMEDOUT 192.0.2.1:443");
+    const blankLeafCodedAgg = Object.assign(new AggregateError([""], ""), { code: "ETIMEDOUT" });
+    expect(fetchFailureText(blankLeafCodedAgg)).toBe("ETIMEDOUT");
+    expect(fetchFailureText(new TypeError("fetch failed", { cause: blankLeafCodedAgg }))).toBe(
+      "fetch failed (ETIMEDOUT)",
+    );
+    const prefixCodeAgg = Object.assign(
+      new AggregateError([errno("socket closed", "ERR_SOCKET_CLOSED")], ""),
+      { code: "ERR_SOCKET" },
+    );
+    expect(fetchFailureText(prefixCodeAgg)).toBe("ERR_SOCKET (socket closed [ERR_SOCKET_CLOSED])");
+    const distinctCodeAgg = Object.assign(
+      new AggregateError([errno("socket closed", "ECONNRESET")], ""),
+      { code: "ETIMEDOUT" },
+    );
+    expect(fetchFailureText(distinctCodeAgg)).toBe("ETIMEDOUT (socket closed [ECONNRESET])");
+    const nestedAgg = new AggregateError([agg, errno("socket closed", "ECONNRESET")], "");
+    expect(fetchFailureText(nestedAgg)).toBe(
+      "connect ETIMEDOUT 192.0.2.1:443; connect ENETUNREACH 2001:db8::1:443; socket closed [ECONNRESET]",
+    );
     const codedAgg = Object.assign(
       new AggregateError([errno("connect ETIMEDOUT 192.0.2.1:443", "ETIMEDOUT")], "all failed", {
         cause: errno("network down", "ENETDOWN"),

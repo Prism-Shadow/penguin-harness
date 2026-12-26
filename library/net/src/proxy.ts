@@ -144,22 +144,36 @@ export abstract class Proxy {
 export function normalizeProxyUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
-  // Bare host[:port] shorthand: no scheme -> http. The scheme test requires "://", so
-  // "host:8080" (a port, not a scheme) takes the shorthand path.
-  const candidate = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(trimmed) ? trimmed : `http://${trimmed}`;
-  let url: URL;
-  try {
-    url = new URL(candidate);
-  } catch {
-    return null;
+  // Explicit URLs must carry `://` so bare `host:port` shorthands like `http:8080` are not
+  // misparsed by WHATWG URL as `http://0.0.31.144`, and malformed single-slash forms like
+  // `https:/proxy.example` are rejected rather than rewritten.
+  let url: URL | null = null;
+  const direct = URL.parse(trimmed);
+  if (direct !== null && trimmed.toLowerCase().startsWith(`${direct.protocol}//`)) {
+    url = direct;
+  } else if (!trimmed.includes("/")) {
+    const shorthand = URL.parse(`http://${trimmed}`);
+    if (
+      shorthand !== null &&
+      shorthand.hostname !== "" &&
+      shorthand.pathname === "/" &&
+      shorthand.search === "" &&
+      shorthand.hash === "" &&
+      shorthand.username === "" &&
+      shorthand.password === ""
+    ) {
+      url = shorthand;
+    }
   }
-  if (url.hostname === "") return null;
+  if (url === null || url.hostname === "") return null;
   // href is the canonical form (lowercased scheme, default ports dropped) that — unlike
   // origin, which drops credentials and reads "null" for non-special schemes like
-  // socks — keeps the whole address intact; only the parser's bare "/" (its normal form
-  // for an absent path) is trimmed off.
+  // socks — keeps the whole address intact; only the parser's bare trailing "/" (its normal
+  // form for an absent path/query/hash) is trimmed off.
   const normalized =
-    url.pathname === "/" && url.search === "" && url.hash === "" ? url.href.slice(0, -1) : url.href;
+    url.pathname === "/" && url.search === "" && url.hash === "" && url.href.endsWith("/")
+      ? url.href.slice(0, -1)
+      : url.href;
   try {
     // Acceptance probe: the same constructor EnvHttpProxyAgent runs per pinned address.
     // An idle agent's close resolves immediately; nothing was connected.

@@ -121,8 +121,9 @@ function errorCodeChain(err: unknown): string[] {
 export type ProxyProbeAttempt = { status: number } | { error: unknown };
 
 /**
- * Classifies one attempt: any HTTP status is `reachable`; everything else is a transport
- * failure named by the deepest thing that identifies it.
+ * Classifies one attempt: any HTTP status is `reachable`; an outermost `TimeoutError` or
+ * `AbortError` is `timeout`; otherwise the first recognized error code in depth-first
+ * `errorCodeChain` traversal selects `dns`, `refused`, or `tls`, falling back to `network`.
  */
 export function classifyProxyProbe(attempt: ProxyProbeAttempt): ProxyProbeOutcome {
   if ("status" in attempt) return "reachable";

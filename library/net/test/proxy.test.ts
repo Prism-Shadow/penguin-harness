@@ -59,12 +59,13 @@ describe("mergedNoProxy", () => {
     );
   });
 
-  it("preserves a lone wildcard '*' unchanged without turning mixed lists into '*'", () => {
+  it("preserves a lone wildcard '*' and strips stray '*' from mixed lists", () => {
     expect(mergedNoProxy({ NO_PROXY: "*" })).toBe("*");
     expect(agentNoProxy({ NO_PROXY: "*" })).toBe("*");
     expect(mergedNoProxy({ NO_PROXY: "example.com,*" })).toBe(
-      "example.com,*,localhost,127.0.0.1,::1",
+      "example.com,localhost,127.0.0.1,::1",
     );
+    expect(agentNoProxy({ NO_PROXY: "example.com,*" })).not.toContain("*");
   });
 });
 
@@ -83,6 +84,8 @@ describe("normalizeProxyUrl", () => {
     expect(normalizeProxyUrl("proxy.corp.example:8080")).toBe("http://proxy.corp.example:8080");
     expect(normalizeProxyUrl("proxy.corp.example")).toBe("http://proxy.corp.example");
     expect(normalizeProxyUrl("127.0.0.1:7890")).toBe("http://127.0.0.1:7890");
+    // A bare host whose name matches a URL scheme still takes the http:// shorthand.
+    expect(normalizeProxyUrl("http:8080")).toBe("http://http:8080");
   });
 
   it("canonicalizes case, surrounding whitespace, trailing slash, and default ports", () => {
@@ -97,6 +100,8 @@ describe("normalizeProxyUrl", () => {
     );
     // URL's canonical form drops a scheme-default port; the connection is identical.
     expect(normalizeProxyUrl("http://proxy.corp.example:80")).toBe("http://proxy.corp.example");
+    // Empty query suffixes are preserved intact instead of losing '?' to trailing-slash trimming.
+    expect(normalizeProxyUrl("http://proxy.corp.example/?")).toBe("http://proxy.corp.example/?");
   });
 
   it("keeps IPv6 literals bracketed", () => {
@@ -130,6 +135,9 @@ describe("normalizeProxyUrl", () => {
     // Unparseable shapes.
     expect(normalizeProxyUrl("http://")).toBeNull();
     expect(normalizeProxyUrl("socks5://")).toBeNull();
+    expect(normalizeProxyUrl("https:/proxy.corp.example")).toBeNull();
+    expect(normalizeProxyUrl("https:/proxy.corp.example:3128/x://../..")).toBeNull();
+    expect(normalizeProxyUrl("mailto:user@proxy.corp.example")).toBeNull();
     expect(normalizeProxyUrl("not a proxy")).toBeNull();
     expect(normalizeProxyUrl("proxy.corp.example:port")).toBeNull();
     expect(normalizeProxyUrl("")).toBeNull();
