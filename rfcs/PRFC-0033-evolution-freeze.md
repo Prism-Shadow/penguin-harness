@@ -202,7 +202,7 @@ Following [PRFC-0023](./PRFC-0023-harness-meta.md), every freeze failure is a di
 | `EvolutionFreezeMissingSealError` | Durable commitment (`evolution_freeze_registry.json` or unclosed `freeze` audit transition) or host/caller `require_frozen` policy marks the Agent frozen, but `evolution_freeze.json` is absent or unreadable. | Refuse context open; record `verify_failed` audit event. |
 | `EvolutionFreezeInvalidSealError` | `evolution_freeze.json` (or `evolution_freeze_registry.json` / `evolution_freeze_audit.jsonl`) is a symlink or malformed JSON, has unsupported `schema_version`, mismatched `project_id`/`agent_id`, broken or registry-mismatched `surface_root_digest`, or invalid detached signature. | Refuse context open; never treat as unfrozen. |
 | `EvolutionFreezeTamperedError` | One or more files under `agent_state/` were added, removed, modified, or replaced with a symlink relative to the sealed manifest. | Refuse context open; report exact relative paths (`added`, `removed`, `modified`, `symlinks`) without leaking file content. |
-| `EvolutionFreezeUnconfinedSessionError` | Caller attempts to start or resume a Session on a frozen Agent with `danger-full-access`, sandbox disabled, or no enforceable OS sandbox backend. | Refuse Session start; never silently downgrade to unconfined execution. |
+| `EvolutionFreezeUnconfinedSessionError` | Caller attempts to start or resume a Session on a frozen Agent with `danger-full-access`, sandbox disabled, no enforceable OS sandbox backend, or a host/backend that cannot guarantee control credentials (`<root>/api-token`, `<root>/web.db`, auth stores, `PENGUIN_API_TOKEN`) are unreadable to frozen processes or equivalently isolated (e.g., `sandbox-dsh` lacking `mask-paths`). | Refuse Session start and resume; record `unconfined_refused` audit event; never silently downgrade to read-only-only or unconfined execution. |
 | `EvolutionFreezeWriteDeniedError` | A file tool, hook, RSI toolkit, or Agent-scoped operation attempts to create, edit, or delete a path resolving into `agent_state/`, `evolution_freeze.json`, `evolution_freeze_audit.jsonl`, or `<projectDir>/evolution_freeze_registry.json`. | Refuse before any filesystem I/O; record denied write path in audit log. |
 
 Verification runs at **four lifecycle checkpoints**:
@@ -216,9 +216,17 @@ Verification runs at **four lifecycle checkpoints**:
 
 #### Layer 1: Control plane and privilege isolation
 
-- **Freeze and unfreeze transitions** are human-administrator operations. On the HTTP server, they require an authenticated human session with admin authority and reject the local `api-token` with **`403` `human_required`** (matching the existing boundary used for network exposure and plugin settings).
+- **Independent administrator-in-person authorization for `freeze`, `unfreeze`, and emergency unfreeze**: The existing plugin-settings check (`library/auth/src/require-human.ts`) only refuses raw Bearer `api-token` calls (`sessionVia === "token"`) and **cannot independently prove that the caller is a human operator**, because a process holding the local API token (`PENGUIN_API_TOKEN`) can exchange it for a Remote cookie session (`POST /api/remote/session`), mint a login (`penguin auth token`), or reset a password and sign in. Therefore, **`freeze`, `unfreeze`, and emergency/recovery unfreeze** (clearing a missing-seal or corrupted-seal freeze commitment) MUST require **administrator-in-person authorization independent of the local API token**:
+  - Any request authenticated solely with the local `api-token` **or any session/credential derived from or exchanged via the local `api-token`** (including Remote sessions from `POST /api/remote/session`, token-minted logins from `penguin auth token`, or sessions created after a token-driven password reset) MUST be rejected with **`403` `human_required`** without modifying the seal, registry, or freeze state.
+  - Authorization MUST prove administrator-in-person provenance outside the local token's authority domain — for example, a direct interactive human administrator session authenticated with a non-token-mintable / non-token-resettable factor (such as interactive password/Passkey/TOTP re-verification) or a privileged out-of-band OS-administrator control channel — before executing `freeze`, `unfreeze`, or emergency unfreeze.
 - **Agent State mutation routes** — editing `AGENTS.md` or `system_config.yaml`, installing/removing skills, editing memory topics or `MEMORY.md`, installing/editing hooks, creating/editing/deleting schedules, attaching/removing workbenches, or importing state into the Agent — check the freeze state first and reject writes with **`423 Locked`** and machine-readable code `evolution_frozen`.
-- **Unfreeze auditing and commitment clearing**: unfreezing writes an `unfreeze` record (timestamp, human actor, mandatory reason, previous `surface_root_digest`) to `evolution_freeze_audit.jsonl`, removes `evolution_freeze.json`, and only then clears `<agent_id>` from `<projectDir>/evolution_freeze_registry.json`.
+- **Unfreeze and emergency-unfreeze auditing and commitment clearing**: unfreezing (including emergency recovery when `evolution_freeze.json` is missing or corrupted) writes an `unfreeze` record (timestamp, verified human administrator actor, mandatory reason, recovery flag when applicable, previous `surface_root_digest`) to `evolution_freeze_audit.jsonl`, removes `evolution_freeze.json` if present, and only then atomically clears `<agent_id>` from `<projectDir>/evolution_freeze_registry.json`.
+
+**Acceptance expectations (Layer 1 authorization):**
+
+1. Calling `freeze`, `unfreeze`, or emergency unfreeze with `PENGUIN_API_TOKEN` directly returns **`403` `human_required`**; `<agentDir>/evolution_freeze.json` and `<projectDir>/evolution_freeze_registry.json` remain unchanged.
+2. Exchanging the local API token for a derived session (e.g., `POST /api/remote/session` or `penguin auth token`) and invoking `freeze`, `unfreeze`, or emergency unfreeze likewise returns **`403` `human_required`**; neither the seal nor the registry changes.
+3. Invoking `freeze`, `unfreeze`, or emergency unfreeze with independent administrator-in-person authorization (not derivable from the local API token) and a non-empty reason succeeds and records the verified administrator identity in `evolution_freeze_audit.jsonl`.
 
 #### Layer 2: Context-open read-only shaping
 
@@ -235,13 +243,21 @@ When a verified frozen Agent opens a model context:
 - **Hook execution**: under the default `hooks_policy: "disabled"`, no hook scripts from `agent_state/hooks/` execute while frozen. Under `"read_only_verified"`, hooks run under the same frozen sandbox policy and trigger a post-hook seal verification before returning control to the Session.
 - **RSI toolkit gate ([PRFC-0019](./PRFC-0019-rsi-toolkits.md))**: optimization toolkits inspect freeze status at job start and before committing any artifact; targeting a frozen Agent fails immediately with `EvolutionFreezeWriteDeniedError`, directing operators to optimize a staging clone instead.
 
-#### Layer 4: Mandatory OS sandbox confinement ([PRFC-0009](./PRFC-0009-sandbox.md))
+#### Layer 4: Mandatory OS sandbox confinement and control-credential isolation ([PRFC-0009](./PRFC-0009-sandbox.md))
 
-Core pre-IO guards protect `write_file` and `edit_file`, but `exec_command` and stdio MCP servers run arbitrary subprocesses that bypass JavaScript ports. Therefore, **Layer 4 is mandatory for frozen Agents**:
+Core pre-IO guards protect `write_file` and `edit_file`, but `exec_command` and stdio MCP servers run arbitrary subprocesses that bypass JavaScript ports. Moreover, as [PRFC-0009](./PRFC-0009-sandbox.md) specifies, read-only (`ro`) confinement **only restricts writes and still allows reading `<root>/api-token`, `<root>/web.db`, and `~/.penguin/data`** unless explicitly masked. Therefore, **both OS write confinement and unreadable control credentials (or equivalent isolation) are mandatory preconditions for starting and resuming a frozen Agent Session**:
 
-- Opening or resuming a Session on a frozen Agent requires an active OS sandbox backend whose effective policy is `workspace-write` or `read-only` (never `danger-full-access`). If the sandbox switch is off or no OS backend is available on the host, Session creation fails closed with `EvolutionFreezeUnconfinedSessionError`.
-- The sandbox policy explicitly keeps `<agentDir>/agent_state`, `<agentDir>/evolution_freeze.json`, `<agentDir>/evolution_freeze_audit.jsonl`, `<projectDir>/evolution_freeze_registry.json`, and data-root credential/control paths (`<root>/web.db`, `<root>/api-token`, `<projectDir>/.project_config.toml`) non-writable (and credential paths masked/unreadable where the backend supports path masking), while permitting writes to `scratchpad/`, `traces/`, `app/`, and the task Workspace.
-- Command-policy defaults for frozen Agents do not permit privilege escalation or sandbox opt-out flags.
+- Starting or resuming a Session on a frozen Agent requires both (a) an active OS sandbox backend whose effective policy is `workspace-write` or `read-only` (never `danger-full-access`), and (b) **guaranteed unreadability (or equivalent isolation) of host control credentials** (`<root>/api-token`, `<root>/web.db`, auth/session stores, and `PENGUIN_API_TOKEN`):
+  - **Environment isolation**: frozen tool, command, and stdio MCP subprocesses MUST NOT inherit `PENGUIN_API_TOKEN` or any administrator/control-plane credential in their environment.
+  - **Filesystem / OS isolation**: the active backend MUST support and enforce `mask-paths` (such as `sandbox-bwrap` on Linux, `sandbox-seatbelt` on macOS, or `sandbox-wsl` on Windows) over `<root>/api-token`, `<root>/web.db`, and host control-credential paths — **or** the host MUST enforce equivalent OS-level isolation (Tier 2 separate OS UID / container / mount namespace where control credentials are absent or mode `0600` owned by an unreachable control-plane UID).
+  - **Fail-closed refusal when not guaranteed**: if sandboxing is disabled, no backend is available, or the selected backend cannot guarantee control-credential unreadability (for example, `sandbox-dsh`, which does not support `mask-paths` under [PRFC-0009](./PRFC-0009-sandbox.md)) and no equivalent OS/namespace credential isolation is attested, **both Session start and Session resume MUST fail closed with `EvolutionFreezeUnconfinedSessionError`** and append an `unconfined_refused` audit event.
+- The sandbox policy keeps `<agentDir>/agent_state`, `<agentDir>/evolution_freeze.json`, `<agentDir>/evolution_freeze_audit.jsonl`, `<projectDir>/evolution_freeze_registry.json`, and `<projectDir>/.project_config.toml` non-writable to confined commands and `fs-worker`, while permitting writes to `scratchpad/`, `traces/`, `app/`, and the task Workspace.
+- Command-policy defaults for frozen Agents do not permit privilege escalation, sandbox opt-out flags, or credential-mask relaxation.
+
+**Acceptance expectations (Layer 4 control-credential isolation):**
+
+1. On a host with a `mask-paths`-capable backend (`sandbox-bwrap`, `sandbox-seatbelt`, or `sandbox-wsl`) — or attested Tier 2 separate-UID/namespace isolation — starting and resuming a frozen Agent Session succeeds; inside the frozen subprocess, `PENGUIN_API_TOKEN` is unset and attempting to read `<root>/api-token` or `<root>/web.db` fails (masked/inaccessible).
+2. On a host where only a non-masking backend is available (e.g., `sandbox-dsh`) without equivalent OS credential isolation, or where control credentials remain readable to the frozen process, both starting a new Session and resuming an existing Session fail closed with `EvolutionFreezeUnconfinedSessionError`, record `unconfined_refused` in `evolution_freeze_audit.jsonl`, and execute no model turn or subprocess.
 
 ### Audit log format
 
@@ -263,17 +279,17 @@ Core pre-IO guards protect `write_file` and `edit_file`, but `exec_command` and 
 
 Because an Agent reloads its state directory on every Session start, compaction rotation, and closed-context resume, checking only at server boot would miss mid-run or between-Session tampering. Failing closed with distinct named errors guarantees that corruption or unauthorized modification can never silently convert a locked production Agent back into a mutable one.
 
-### No self-unfreeze or token-driven unfreeze
+### No self-unfreeze or token-driven transition
 
-> Neither a running Agent, its subagents, its hooks, its RSI toolkits, nor a local API token can unfreeze an Agent or alter its Freeze Seal.
+> Neither a running Agent, its subagents, its hooks, its RSI toolkits, a local API token, nor any session derived from that token can freeze, unfreeze, emergency-unfreeze, or alter the Freeze Seal or registry.
 
-Allowing a local API token or any runtime tool to lift or re-seal an Evolution Freeze would reduce the lock to a polite hint that prompt injection could undo in one call. Requiring an authenticated human administrator (`403 human_required` otherwise) anchors freeze transitions outside the Agent's privilege domain, and Tier 2 OS isolation strengthens that same boundary against local OS users.
+Allowing a local API token or any session exchanged from it (such as a Remote session minted via `POST /api/remote/session`, which passes `requireHuman` alone) to trigger `freeze`, `unfreeze`, or emergency unfreeze would reduce the lock to a soft guardrail that prompt injection or subprocess compromise could defeat. Requiring administrator-in-person authorization independent of the local API token (`403 human_required` otherwise) anchors all freeze lifecycle transitions outside the Agent's privilege domain, and Tier 2 OS isolation strengthens that same boundary against local OS users.
 
-### No unconfined fallback under freeze
+### No unconfined or credential-exposed fallback under freeze
 
-> A frozen Agent never runs an unconfined Session or starts without an active [PRFC-0009](./PRFC-0009-sandbox.md) OS sandbox backend.
+> A frozen Agent never starts or resumes a Session without both active [PRFC-0009](./PRFC-0009-sandbox.md) OS write confinement and guaranteed unreadability (or equivalent isolation) of host control credentials.
 
-File-tool guards alone cannot stop a shell subprocess or a stdio MCP server from writing directly to the Frozen State Surface or the Freeze Seal. Refusing to start a Session when confinement is unavailable preserves the boundary honestly instead of offering false compliance assurance on unconfined hosts.
+File-tool guards alone cannot stop a shell subprocess or a stdio MCP server from writing directly to the Frozen State Surface or the Freeze Seal, and read-only (`ro`) mounts alone still permit reading `<root>/api-token` and `<root>/web.db`. Refusing Session start and resume whenever either OS write confinement or control-credential isolation cannot be guaranteed (such as on `sandbox-dsh` without equivalent OS separation) preserves the boundary honestly instead of offering false compliance assurance.
 
 ### Writable ephemera separation
 
@@ -285,7 +301,7 @@ Production Agents still must execute tasks, write audit traces, use compaction s
 [drawbacks]: #drawbacks
 
 - **Context-open hashing latency**: verifying every file under `agent_state/` via SHA-256 on each model context open adds filesystem I/O. For typical Agent states (tens to hundreds of small Markdown, YAML, and script files), this takes a few milliseconds, but Agents carrying large binary assets inside `agent_state/skills/` or `agent_state/workbenches/` will pay proportional read time unless large disposable artifacts stay in `app/cache/`.
-- **Stricter host prerequisites**: because frozen Agents refuse unconfined execution, enterprises deploying on hosts without a functioning [PRFC-0009](./PRFC-0009-sandbox.md) sandbox backend cannot run frozen Agents until confinement is enabled.
+- **Stricter host prerequisites**: because frozen Agents refuse both unconfined execution and readable control credentials, hosts that lack a `mask-paths`-capable [PRFC-0009](./PRFC-0009-sandbox.md) backend (for example, Windows setups restricted to `sandbox-dsh` without WSL2) must enable a masking-capable backend or deploy Tier 2 OS/namespace credential isolation before running frozen Agents.
 - **Credential rotation friction under strict vault sealing**: sealing `.vault.toml` by default means rotating an Agent-level API key requires either unfreezing/re-freezing or opting into `allow_vault_updates: true` in the freeze policy.
 - **Operational discipline for continuous improvement**: teams accustomed to live memory accumulation must shift to an offline cycle (collect traces -> evolve in staging -> evaluate -> re-freeze and promote).
 

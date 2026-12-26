@@ -202,7 +202,7 @@ v1 封签字段包括：
 | `EvolutionFreezeMissingSealError` | 持久冻结承诺（`evolution_freeze_registry.json` 或未关闭 `freeze` 审计记录）或宿主/调用方 `require_frozen` 策略要求该 Agent 冻结，但 `evolution_freeze.json` 缺失或不可读。 | 拒绝打开上下文；记录 `verify_failed` 审计事件。 |
 | `EvolutionFreezeInvalidSealError` | `evolution_freeze.json`（或 `evolution_freeze_registry.json` / `evolution_freeze_audit.jsonl`）为软链或 JSON 非法、`schema_version` 不受支持、`project_id`/`agent_id` 不匹配、`surface_root_digest` 自检或与登记表比对失败或分离签名无效。 | 拒绝打开上下文；绝不视为未冻结。 |
 | `EvolutionFreezeTamperedError` | `agent_state/` 下存在相对封签清单的新增、删除、修改文件或新增符号链接。 | 拒绝打开上下文；汇报精确的相对路径差异（`added`、`removed`、`modified`、`symlinks`），不泄露文件内容。 |
-| `EvolutionFreezeUnconfinedSessionError` | 调用方尝试以 `danger-full-access`、关闭沙箱开关或无可用操作系统沙箱后端启动/恢复冻结态 Agent 的 Session。 | 拒绝启动 Session；绝不静默降级为无隔离运行。 |
+| `EvolutionFreezeUnconfinedSessionError` | 调用方尝试以 `danger-full-access`、关闭沙箱开关、缺少可用操作系统沙箱后端，或在无法保证控制凭据（`<root>/api-token`、`<root>/web.db`、鉴权存储、`PENGUIN_API_TOKEN`）对冻结进程不可读或具备等效隔离（如不支持 `mask-paths` 的 `sandbox-dsh`）的环境下启动或恢复冻结态 Agent 的 Session。 | 拒绝启动与恢复 Session；记录 `unconfined_refused` 审计事件；绝不静默降级为仅只读或无隔离运行。 |
 | `EvolutionFreezeWriteDeniedError` | 文件工具、钩子、RSI 工具链或 Agent 级写操作试图创建、编辑或删除解析后落入 `agent_state/`、`evolution_freeze.json`、`evolution_freeze_audit.jsonl` 或 `<projectDir>/evolution_freeze_registry.json` 的路径。 | 在任何文件系统 I/O 前拒绝；将拦截路径记入审计日志。 |
 
 完整性校验在**四个生命周期检查点**触发：
@@ -216,9 +216,17 @@ v1 封签字段包括：
 
 #### 第一层：控制面与权限隔离
 
-- **冻结与解冻操作**属于人类管理员权限。在 HTTP 服务端，相关路由要求已登录的人类管理员会话，对本地 `api-token` 一律返回 **`403` `human_required`**（与现有公网暴露设置、插件设置路由保持一致）。
+- **冻结、解冻与应急解冻必须由独立于本地令牌的管理员本人授权**：现有插件设置等路由复用的 `requireHuman` 检查（`library/auth/src/require-human.ts`）仅拒绝直接以 Bearer 携带的本地 `api-token`（`sessionVia === "token"`），**不能独立证明操作者是人类**——持有本地令牌（`PENGUIN_API_TOKEN`）的进程可通过 `POST /api/remote/session` 将其换取为 Remote Cookie 会话，或经 `penguin auth token` 签发登录态、凭令牌重置密码后登录并通过检查。因此，**冻结（`freeze`）、解冻（`unfreeze`）以及封签缺失/损坏时的应急解冻**都必须满足独立于本地令牌的管理员本人授权：
+  - 凡仅凭本地 `api-token` **或由该本地令牌派生、换取得到的任何会话/凭据**（包括 `POST /api/remote/session` 换取的 Remote 会话、`penguin auth token` 签发的会话，以及经本地令牌重置密码获得的会话）发起的冻结、解冻或应急解冻请求，一律返回 **`403` `human_required`** 拒绝，且不得修改封签、登记表或冻结状态。
+  - 上述三类状态转换必须通过独立于本地令牌权限域的管理员本人认证凭据授权（例如不可由 `api-token` 签发或重置的管理员本人交互式口令/Passkey/TOTP 复核，或独立带外宿主机操作系统管理员控制通道），方可执行。
 - **Agent State 变更路由**——编辑 `AGENTS.md` 或 `system_config.yaml`、安装/移除技能、改写记忆主题或 `MEMORY.md`、安装/修改钩子、增删改定时任务、挂载/卸载工作台或导入状态——首先检查冻结态，命中冻结时一律返回 **`423 Locked`** 及机器可读错误码 `evolution_frozen`。
-- **解冻审计与承诺解除**：执行 `unfreeze` 时必须先向 `evolution_freeze_audit.jsonl` 追加 `unfreeze` 记录（含时间戳、人类操作者、必填原因与原 `surface_root_digest`），再移除 `evolution_freeze.json`，最后从 `<projectDir>/evolution_freeze_registry.json` 原子清除该 `<agent_id>` 的持久冻结承诺。
+- **解冻与应急解冻审计及承诺解除**：执行 `unfreeze`（含封签缺失/损坏时的应急恢复解冻）时必须先向 `evolution_freeze_audit.jsonl` 追加 `unfreeze` 记录（含时间戳、经核验的人类管理员主体、必填原因、应急恢复标记（如适用）与原 `surface_root_digest`），移除 `evolution_freeze.json`（若存在），最后从 `<projectDir>/evolution_freeze_registry.json` 原子清除该 `<agent_id>` 的持久冻结承诺。
+
+**验收预期（第一层授权边界）：**
+
+1. 直接携带 `PENGUIN_API_TOKEN` 调用 `freeze`、`unfreeze` 或应急解冻，必须返回 **`403` `human_required`**，`<agentDir>/evolution_freeze.json` 与 `<projectDir>/evolution_freeze_registry.json` 保持不变。
+2. 先用本地 `api-token` 换取派生会话（例如调用 `POST /api/remote/session` 或 `penguin auth token`）再调用 `freeze`、`unfreeze` 或应急解冻，同样必须返回 **`403` `human_required`**，封签与登记表均不得变更。
+3. 使用独立于本地令牌的管理员本人授权（无法由本地令牌派生）并填写非空原因调用 `freeze`、`unfreeze` 或应急解冻时，操作成功并在 `evolution_freeze_audit.jsonl` 中记录经核验的管理员身份。
 
 #### 第二层：上下文打开期只读塑形
 
@@ -235,13 +243,21 @@ v1 封签字段包括：
 - **钩子执行控制**：在默认 `hooks_policy: "disabled"` 下，冻结期间完全跳过 `agent_state/hooks/` 中的钩子脚本；在 `"read_only_verified"` 下，钩子须在相同冻结沙箱策略中执行，并在控制权交回 Session 前复验封签。
 - **RSI 工具链门禁（[PRFC-0019](./PRFC-0019-rsi-toolkits.zh.md)）**：优化工具链在作业启动与写回产物前检查目标 Agent 冻结状态，命中冻结立即抛出 `EvolutionFreezeWriteDeniedError`，引导运维在预发克隆副本上执行优化。
 
-#### 第四层：强制操作系统沙箱隔离（[PRFC-0009](./PRFC-0009-sandbox.zh.md)）
+#### 第四层：强制操作系统沙箱与控制凭据不可读隔离（[PRFC-0009](./PRFC-0009-sandbox.zh.md)）
 
-核心层写前守护能完整覆盖 `write_file` 与 `edit_file`，但 `exec_command` 和 stdio MCP Server 会启动任意子进程绕过 JavaScript 端口。因此**第四层对冻结态 Agent 为强制项**：
+核心层写前守护能完整覆盖 `write_file` 与 `edit_file`，但 `exec_command` 和 stdio MCP Server 会启动任意子进程绕过 JavaScript 端口；同时，[PRFC-0009](./PRFC-0009-sandbox.zh.md) 明确指出**「只读（`ro`）」仅限制写入，不阻止读取 `<root>/api-token`、`<root>/web.db` 与 `~/.penguin/data`**，要隐藏控制凭据必须依赖屏蔽路径（`mask-paths`）或等效的操作系统隔离。因此，**写隔离与“控制凭据对冻结进程不可读（或等效隔离）”共同构成冻结态 Agent 启动与恢复 Session 的硬性前提**：
 
-- 为冻结态 Agent 启动或恢复 Session 时，必须存在已激活的操作系统沙箱后端，且有效策略为 `workspace-write` 或 `read-only`（绝不允许 `danger-full-access`）。若宿主机关闭了沙箱开关或缺少可用后端，Session 创建直接默认拒绝并抛出 `EvolutionFreezeUnconfinedSessionError`。
-- 沙箱策略明确确保 `<agentDir>/agent_state`、`<agentDir>/evolution_freeze.json`、`<agentDir>/evolution_freeze_audit.jsonl`、`<projectDir>/evolution_freeze_registry.json` 以及数据根目录凭据/控制文件（`<root>/web.db`、`<root>/api-token`、`<projectDir>/.project_config.toml`）对受限命令与 `fs-worker` 不可写（并在后端支持时遮蔽凭据路径），同时保持 `scratchpad/`、`traces/`、`app/` 及任务 Workspace 按策略可写。
-- 冻结态 Agent 的命令策略默认禁止提权或关闭沙箱隔离的豁免规则。
+- 为冻结态 Agent 启动或恢复 Session 时，必须同时满足：（a）存在已激活的操作系统沙箱后端且有效策略为 `workspace-write` 或 `read-only`（绝不允许 `danger-full-access`）；（b）**保证宿主控制凭据（`<root>/api-token`、`<root>/web.db`、鉴权/会话存储及 `PENGUIN_API_TOKEN`）对冻结进程不可读或具备等效隔离**：
+  - **环境变量隔离**：冻结态工具、命令与 stdio MCP 子进程绝不得继承 `PENGUIN_API_TOKEN` 或任何管理员/控制面凭据。
+  - **文件系统/OS 隔离**：激活的沙箱后端必须支持并启用 `mask-paths`（如 Linux 的 `sandbox-bwrap`、macOS 的 `sandbox-seatbelt`、Windows 的 `sandbox-wsl`）以遮蔽 `<root>/api-token`、`<root>/web.db` 及控制凭据路径；**或者**部署环境提供等效的操作系统级隔离（如 Tier 2 独立 OS UID / 容器 / 挂载命名空间，使控制凭据在冻结工作进程视图中不存在或归属不可访问的控制面 UID `0600`）。
+  - **无法保证时默认拒绝运行**：若宿主机关闭沙箱、缺少可用后端，或当前后端无法保证控制凭据不可读（例如按 [PRFC-0009](./PRFC-0009-sandbox.zh.md) 不支持 `mask-paths` 的 `sandbox-dsh`）且缺乏经声明的等效 OS/命名空间凭据隔离，则**启动新 Session 与恢复既有 Session 均必须默认拒绝**，抛出 `EvolutionFreezeUnconfinedSessionError` 并追加 `unconfined_refused` 审计事件。
+- 沙箱策略明确确保 `<agentDir>/agent_state`、`<agentDir>/evolution_freeze.json`、`<agentDir>/evolution_freeze_audit.jsonl`、`<projectDir>/evolution_freeze_registry.json` 以及 `<projectDir>/.project_config.toml` 对受限命令与 `fs-worker` 不可写，同时保持 `scratchpad/`、`traces/`、`app/` 及任务 Workspace 按策略可写。
+- 冻结态 Agent 的命令策略默认禁止提权、关闭沙箱隔离或放宽凭据遮蔽的豁免规则。
+
+**验收预期（第四层控制凭据隔离）：**
+
+1. 在具备 `mask-paths` 能力的沙箱后端（`sandbox-bwrap`、`sandbox-seatbelt` 或 `sandbox-wsl`）或已启用 Tier 2 独立 UID/命名空间隔离的宿主机上，冻结态 Agent 的 Session 启动与恢复均正常放行；在冻结子进程内，`PENGUIN_API_TOKEN` 未注入，且读取 `<root>/api-token` 或 `<root>/web.db` 必然失败（被遮蔽或无权访问）。
+2. 在仅具备不支持 `mask-paths` 的后端（如 `sandbox-dsh`）且无等效 OS 凭据隔离的宿主机上，或任何控制凭据仍对冻结进程可读的环境中，冻结态 Agent 的 Session 启动与恢复均直接抛出 `EvolutionFreezeUnconfinedSessionError` 拒绝运行，向 `evolution_freeze_audit.jsonl` 记录 `unconfined_refused`，且不启动任何模型轮次或子进程。
 
 ### 审计日志格式
 
@@ -263,17 +279,17 @@ v1 封签字段包括：
 
 由于 Agent 会在每次 Session 创建、压缩轮换与关闭上下文恢复时重读状态目录，仅在服务端启动时校验一次无法发现运行期或会话间的篡改。以独立具名错误默认拒绝，才能保证损坏或未授权修改绝不会悄无声息地把锁定态生产 Agent 变回可变态。
 
-### No self-unfreeze or token-driven unfreeze
+### No self-unfreeze or token-driven transition
 
-> 运行中的 Agent、其子代理、其钩子、RSI 工具链以及本地 API Token 均不得解除冻结或篡改冻结封签。
+> 运行中的 Agent、其子代理、其钩子、RSI 工具链、本地 API Token 及其派生会话均不得执行冻结、解冻、应急解冻或篡改冻结封签与登记表。
 
-若允许本地 API Token 或任何运行时工具解除冻结或重签封签，冻结锁便会退化为可被提示词注入一步绕过的软约束。强制要求经鉴权的人类管理员（其余一律 `403 human_required`）将冻结状态转换锚定在 Agent 权限域之外，而 Tier 2 操作系统隔离进一步将该边界巩固到多人类运维场景。
+若允许本地 API Token 或由其换取的派生会话（如可通过现有 `requireHuman` 检查的 `POST /api/remote/session` Remote 会话）触发冻结、解冻或应急解冻，冻结锁便会退化为可被提示词注入或子进程越权一步绕过的软约束。强制要求独立于本地令牌的管理员本人授权（其余一律 `403 human_required`）将全部冻结生命周期转换锚定在 Agent 权限域之外，而 Tier 2 操作系统隔离进一步将该边界巩固到多人类运维场景。
 
-### No unconfined fallback under freeze
+### No unconfined or credential-exposed fallback under freeze
 
-> 冻结态 Agent 绝不在无隔离模式下运行 Session，也绝不在缺少激活的 [PRFC-0009](./PRFC-0009-sandbox.zh.md) 操作系统沙箱后端时降级运行。
+> 冻结态 Agent 绝不在缺少 [PRFC-0009](./PRFC-0009-sandbox.zh.md) 操作系统写隔离，或无法保证控制凭据对冻结进程不可读（及无等效隔离）的环境中启动或恢复 Session。
 
-单靠文件工具守护无法阻止命令子进程或 stdio MCP Server 直接改写冻结状态面或冻结封签。在隔离能力不可用时直接拒绝启动 Session，可诚实守住安全边界，避免在无隔离宿主机上给出虚假的合规保证。
+单靠文件工具守护无法阻止命令子进程或 stdio MCP Server 直接改写冻结状态面或冻结封签，而仅靠只读挂载仍允许读取 `<root>/api-token` 与 `<root>/web.db`。当写隔离或控制凭据不可读前提任一无法保证时（例如仅有不支持 `mask-paths` 的 `sandbox-dsh` 且无等效 OS 隔离）直接拒绝启动与恢复 Session，可诚实守住安全边界，避免给出虚假的合规保证。
 
 ### Writable ephemera separation
 
@@ -285,7 +301,7 @@ v1 封签字段包括：
 [drawbacks]: #drawbacks
 
 - **上下文打开期哈希开销**：每次打开模型上下文都对 `agent_state/` 全量计算 SHA-256 会带来一定磁盘读取成本。对常规 Agent 状态（数十至数百个小型 Markdown、YAML 与脚本文件）仅需数毫秒；但若将大型二进制资产放入 `agent_state/skills/` 或 `agent_state/workbenches/`，校验耗时将随之线性增长，因而大体积可再生资产应存放在 `app/cache/`。
-- **宿主机前置条件更严格**：由于冻结态 Agent 拒绝无隔离降级，尚未具备可用 [PRFC-0009](./PRFC-0009-sandbox.zh.md) 沙箱后端的宿主机必须先启用沙箱，才能承载冻结态生产 Agent。
+- **宿主机前置条件更严格**：由于冻结态 Agent 同时拒绝无隔离降级与控制凭据可读环境，仅具备不支持 `mask-paths` 后端的宿主机（例如未启用 WSL2、仅靠 `sandbox-dsh` 的 Windows 环境）必须先启用支持路径遮蔽的 [PRFC-0009](./PRFC-0009-sandbox.zh.md) 后端或部署 Tier 2 独立 OS/命名空间凭据隔离，方可承载冻结态生产 Agent。
 - **严格封签下的凭据轮换成本**：默认将 `.vault.toml` 纳入封签意味着轮换 Agent 级 API 密钥时，要么走解冻/重冻流程，要么在冻结策略中显式启用 `allow_vault_updates: true`。
 - **持续迭代流程调整**：习惯在线上实时积累记忆的团队需要切换为离线闭环（回收轨迹 → 预发环境演化 → 评测门禁 → 重冻晋级发布）。
 
