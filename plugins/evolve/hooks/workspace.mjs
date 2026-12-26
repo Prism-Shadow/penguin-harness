@@ -93,7 +93,8 @@ export function copyWorkspace(run) {
     for (const rel of all.links) copyLink(real, to, rel, real);
     const files = Object.fromEntries(all.files.map(({ rel, stat }) => [rel, stamp(stat)]));
     writeJson(manifestFile(run), { files, links: all.links });
-    run.copy = to;
+    // Whoever works there sees the real path, and may write that into what he makes.
+    run.copy = fs.realpathSync.native(to);
   } catch {
     // Something in it cannot be read, or the disk is full: as with one that is too large.
     removeFolder(path.dirname(to));

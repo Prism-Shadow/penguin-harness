@@ -24,12 +24,14 @@ import { enter } from "./lock.mjs";
 import { nextLook } from "./pulse.mjs";
 import { breakOff, keepFaults, loadRun, noteFault, saveRun, stopRun, tick } from "./run.mjs";
 import {
+  answeredIn,
   endOf,
   harnessTexts,
   lastTask,
   readSession,
   readTrace,
   saidIn,
+  taskWith,
   toolCalls,
 } from "./trace.mjs";
 import {
@@ -71,13 +73,14 @@ const SOON_S = 10;
  * Ends the hook with an answer. `last` opens the last turn: nothing is kept back any more, so what
  * is still to be told of the subagents joins that turn and opens none behind it.
  */
-function answer(result = NOTHING, last = false) {
+function answer(result = NOTHING, last = false, soon = false) {
   const over = run.status !== "running";
   // The harness asks only so often in vain. A run is over before that; its last word may wait longer.
   const waits = over ? [...UNREACHED_S, 300] : UNREACHED_S;
   const again = run.unreached && waits[Math.min(run.unreached, waits.length) - 1];
   // Behind the end of a run there is a last word to say, which a stopped turn did not leave room for.
-  const next = run.status === "running" ? nextLook(run) : last || run.reported ? 0 : SOON_S;
+  const running = run.status === "running" && !soon;
+  const next = running ? nextLook(run) : last || run.reported ? 0 : SOON_S;
   const wake = again && next && !over ? Math.min(again, next) : again || next;
   const full = {
     ...result,
@@ -88,28 +91,56 @@ function answer(result = NOTHING, last = false) {
   if (Object.keys(full).length > 0) process.stdout.write(`${JSON.stringify(full)}\n`);
   process.exit(0);
 }
+/** So much of a text tells the turn it opens from all others. */
+const BEGINNING = 60;
 /** Gives the main Agent a turn. `says` is what is marked as said by it, in case it never gets there. */
 function goOn(text, reason, { last = false, silent = false, says } = {}) {
-  run.saying = says;
+  run.saying = { ...says, at: new Date().toISOString(), text: text.slice(0, BEGINNING) };
   const about = { decision: "continue", input: text, reason };
   answer(silent ? { ...about, calls_only: true, ...subagentWorkspace(run) } : about, last);
 }
 
-/** The model did not answer; it may be out of reach for a while. */
-function unreached(task, end) {
-  run.unreached = (run.unreached ?? 0) + 1;
-  if (end === "outage") run.unreached_at = new Date().toISOString();
-  else delete run.unreached_at;
-  cutOff(task);
+/** Notes whether the model answered in the Task that just ended; it may be out of reach for a while. */
+function noteAnswer(end) {
+  const now = new Date().toISOString();
+  if (silent(end)) {
+    run.unreached = (run.unreached ?? 0) + 1;
+    if (end === "outage") run.unreached_at = now;
+    else delete run.unreached_at;
+  } else if (end === "completed") {
+    if (run.unreached) run.answered_at = now;
+    delete run.unreached;
+    delete run.unreached_at;
+  }
 }
-/** What the main Agent was to say and did not begin with is due again. */
-function cutOff(task) {
-  if (run.saying && !saidIn(task)) {
-    const { news = [], mark } = run.saying;
+
+/** Everybody looks silent after a restart, so the time is counted from here on. */
+const countAnew = () => (run.awake_from = new Date().toISOString());
+
+/**
+ * What became of the turn this hook opened last: whether it was broken off, and what was said in it.
+ * After a crash the harness closes its record without asking the hook, and may open another turn
+ * behind it, so that turn is looked up. What it was to say is due again unless it was said in full:
+ * half a message is none.
+ */
+function lastTurnOf(records) {
+  const { saying } = run;
+  // The first turn of a run is opened by the user and starts subagents without this hook.
+  if (!saying?.text) return { cut: brokenOff(endOf(lastTask(records))), said: "" };
+  delete run.saying;
+  const task = taskWith(records, saying.text, saying.at);
+  const end = task ? endOf(task) : "shutdown";
+  const said = saidIn(task ?? []);
+  if (end === "shutdown") countAnew();
+  const cut = brokenOff(end);
+  const { news = [], mark, handover } = saying;
+  if (cut && !saidIn(answeredIn(task ?? []))) {
     run.told = run.told?.filter((id) => !news.includes(id));
     if (mark) delete run[mark];
+    if (handover && !said) run.handover.asked -= 1;
   }
-  delete run.saying;
+  if (run.asked_report) run.passed_on = `${run.passed_on ?? ""}\n${said}`;
+  return { cut, said };
 }
 
 /** The one event of a finished run. */
@@ -174,6 +205,8 @@ const worksOnRun = (task) =>
 
 /** Whether a turn ended without a word of the model. */
 const silent = (end) => end === "failed" || end === "outage";
+/** Whether it ended without what it was opened for: by the model or the server, not by the user. */
+const brokenOff = (end) => end === "shutdown" || silent(end);
 
 /** Takes the run a step further and answers with what is due. */
 function goFurther() {
@@ -181,18 +214,12 @@ function goFurther() {
   const records = readSession(run.agent_dir, run.session);
   const task = lastTask(current);
   const end = before || woken ? "completed" : endOf(task);
-  if (!run.reported) {
-    if (silent(end)) unreached(task, end);
-    else if (end === "shutdown") cutOff(task);
-    else if (end === "completed" && !before && !woken) {
-      delete run.unreached;
-      delete run.unreached_at;
-      delete run.saying;
-    }
-  }
-  observe(run, records);
+  if (!run.reported && !before && !woken) noteAnswer(end);
+  if (end === "shutdown") countAnew();
+  const ours = run.reported ? { cut: false, said: "" } : lastTurnOf(records);
+  observe(run, records, ours.cut);
   // The next server asks again.
-  if (run.reported || end === "shutdown") answer();
+  if (run.reported || end === "shutdown") answer(NOTHING, false, end === "shutdown");
   if (run.status === "running" && end === "aborted") {
     // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
     if (!worksOnRun(task)) answer();
@@ -215,12 +242,13 @@ function goFurther() {
   if (silent(end)) answer();
   const missed = handoverFault(run, (at) => saidIn(records.filter((r) => r?.timestamp >= at)));
   if (run.status === "running") {
-    if (missed) goOn(missed, "handover");
+    if (missed) goOn(missed, "handover", { says: { handover: true } });
     // Those who can begin do so first; what there is to tell comes with a turn of its own.
     const starts = startTurn(run);
     if (starts) goOn(starts, run.phase, { silent: true });
     const message = messageTurn(run);
-    if (message) goOn(message.text, run.phase, { says: { news: message.news } });
+    if (message)
+      goOn(message.text, run.phase, { says: { news: message.news, handover: message.handover } });
     answer();
   }
   if (run.status === "done") {
@@ -229,7 +257,7 @@ function goFurther() {
       goOn(lastTurn(run), run.outcome, { last: true, says: { mark: "asked_report" } });
     }
     // A correction is a turn of its own; it only completes what the user was given before it.
-    run.passed_on = `${run.passed_on ?? ""}\n${saidIn(task)}`;
+    if (!ours.said) run.passed_on = `${run.passed_on ?? ""}\n${saidIn(task)}`;
     const fault = faultIn(run, run.passed_on);
     run.report_check = fault
       ? run.corrected
@@ -241,7 +269,9 @@ function goFurther() {
     if (fault && !run.corrected) {
       run.corrected = true;
       run.fault = fault;
-      goOn(`RSI Loop: in your last message ${fault}`, "correction");
+      goOn(`RSI Loop: in your last message ${fault}`, "correction", {
+        says: { mark: "corrected" },
+      });
     }
   } else if (!run.explained) {
     run.explained = true;

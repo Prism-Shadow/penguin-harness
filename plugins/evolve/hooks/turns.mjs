@@ -199,6 +199,7 @@ export function messageTurn(run, also = "") {
     return {
       text: `RSI Loop: the next step.\n${handoverText(run)}`,
       news: news.filter((n) => !n.handover).map((n) => n.id),
+      handover: true,
     };
   const result = news.find((n) => n.result);
   const said = [also, ...news.filter((n) => n !== result).map((n) => n.text)]

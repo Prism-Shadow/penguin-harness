@@ -103,6 +103,13 @@ export class Timed extends Chat {
   /** Something of the user's own in his Workspace. */
   readonly users = path.join(this.stage.workspace, "users.txt");
 
+  /** Whether the last turn went with the server; what is due then waits for the next look. */
+  private wentDown = false;
+  override serverIn = () => {
+    this.wentDown = this.happens(this.order.shutDowns);
+    return this.wentDown ? { crash: this.happens(0.5), said: "" } : null;
+  };
+
   protected override ask(answer: Parameters<Chat["ask"]>[0]) {
     this.offline = this.happens(this.order.unreached);
     return super.ask(answer);
@@ -125,6 +132,7 @@ export class Timed extends Chat {
       const wake = this.wakeAt === null ? Infinity : (this.wakeAt - this.began) / 1000;
       if (Math.min(at, wake) === Infinity) return;
       this.until_(Math.min(at, wake));
+      this.wentDown = false;
       if (wake <= at) {
         if (!this.wake()) return;
       } else {
@@ -155,6 +163,6 @@ export class Timed extends Chat {
       (j: Job) =>
         j.state === "issued" && !j.refusals && !cut.includes(j.step) && !jobs.includes(j.id),
     );
-    if (there.length < 6 && !run.unreached) expect(left).toEqual([]);
+    if (there.length < 6 && !run.unreached && !this.wentDown) expect(left).toEqual([]);
   }
 }

@@ -8,6 +8,7 @@ import { randomId, readText, visiblePath } from "./files.mjs";
 import { inOrder, isUrgent } from "./order.mjs";
 import { briefOf } from "./steps.mjs";
 import {
+  answeredIn,
   doneNotices,
   endOf,
   lastTask,
@@ -124,7 +125,7 @@ function notStarted(run, w, why) {
 }
 
 /** What became of those the last turn was asked to start; that turn is over by now. */
-function answered(run, records) {
+function answered(run, records, cut) {
   const called = crewOf(run).filter((w) => w.state === "called");
   if (called.length === 0) return;
   const calls = subagentCalls(records);
@@ -134,11 +135,11 @@ function answered(run, records) {
     if (job) job.calls = mine.length;
     return { w, job, call: mine.slice(w.before).at(-1) };
   });
-  // A model that makes one call after the other is slow, and one out of reach was never asked:
-  // neither has refused anything.
-  const some = run.unreached || found.some(({ call }) => call?.session);
+  // A model that makes one call after the other is slow, and one that was out of reach or went with
+  // the server was never asked: neither has refused anything.
+  const some = cut || run.unreached || found.some(({ call }) => call?.session);
   for (const { w, job, call } of found) {
-    if (!call) {
+    if (!call || (cut && !call.session)) {
       Object.assign(w, { over: true, told: true, state: "skipped" });
       if (job && !some)
         (job.refusals ??= []).push({ at: now(), why: "it was not started", skipped: true });
@@ -169,17 +170,27 @@ function wentHome(run, w, more = {}) {
   job.ended = true;
   cutShort(run, w, job);
 }
-/** Notes on his job when he did not end his last turn himself. */
+/** Notes on his job when he did not end his last turn himself: the model, the server or the user did. */
 function cutShort(run, w, job) {
-  const end = lastEnd(run, w);
-  if (end === "outage") Object.assign(job, { cut: true, offline: w.home_at });
-  if (end === "shutdown") Object.assign(job, { cut: true, away: true });
+  const task = lastTaskOf(run, w);
+  const end = endOf(task);
+  if (end === "completed") return;
+  job.cut = true;
+  if (end === "outage")
+    Object.assign(job, {
+      offline: w.home_at ?? now(),
+      answered_at: answeredIn(task).at(-1)?.timestamp,
+    });
+  if (end === "shutdown") job.away = true;
 }
-const lastEnd = (run, w) => endOf(lastTask(readSession(run.agent_dir, w.session)));
+const lastTaskOf = (run, w) => lastTask(readSession(run.agent_dir, w.session));
 
-/** What the main Session's Trace says: who was started, who was refused, whose end was reported. */
-export function observe(run, records) {
-  answered(run, records);
+/**
+ * What the main Session's Trace says: who was started, who was refused, whose end was reported.
+ * `cut` is whether the turn that was to start them was broken off.
+ */
+export function observe(run, records, cut = false) {
+  answered(run, records, cut);
   const notices = doneNotices(records);
   const stopped = stoppedSubagents(records);
   for (const w of atWork(run)) {
@@ -220,19 +231,28 @@ export function follow(run) {
   for (const w of working(run)) {
     const turnOver = turnEndedAt(run.agent_dir, w.session) > 0;
     // Nothing outlives the server either.
-    if (turnOver && (nothingRuns(run.agent_dir, w.session) || lastEnd(run, w) === "shutdown")) {
+    if (
+      turnOver &&
+      (nothingRuns(run.agent_dir, w.session) || endOf(lastTaskOf(run, w)) === "shutdown")
+    ) {
       wentHome(run, w);
       continue;
     }
     const job = jobOf(run, w);
     // Something it left running keeps it there, but its work is handed in.
-    if (turnOver && job && fs.existsSync(path.join(job.dir, "passed.json"))) job.ended = true;
+    if (turnOver && job && fs.existsSync(path.join(job.dir, "passed.json"))) {
+      job.ended = true;
+      cutShort(run, w, job);
+    }
     if (Date.now() - lastSignOf(run, w) <= SILENT_MS) continue;
     // Whoever was at work while the server was down went with it; that says nothing about the job.
     const away = Date.parse(w.at) < Date.parse(run.awake_from);
     Object.assign(w, { over: true, lost: true, home_at: now(), ...(away ? { away } : {}) });
     if (job?.state === "started")
-      Object.assign(job, { [turnOver ? "ended" : "silent"]: true, ...(away ? { away } : {}) });
+      Object.assign(job, {
+        [turnOver ? "ended" : "silent"]: true,
+        ...(away ? { away, cut: !turnOver } : {}),
+      });
     if (job?.ended) cutShort(run, w, job);
   }
 }

@@ -12,8 +12,8 @@ export const BETTER: Script = { first: 8, rounds: [12], with: 12 };
 /** Nothing comes of any round. */
 export const STUCK: Script = { first: 8, rounds: [8] };
 
-// A run is some fifty short processes, which a busy machine starts slowly.
-export const SLOW = { testTimeout: 90_000 };
+// A run is some hundred short processes, which a busy machine starts slowly and Windows slower still.
+export const SLOW = { testTimeout: process.platform === "win32" ? 300_000 : 90_000 };
 
 export let stage: Stage;
 /** Gives every test of a file an Agent of its own. */

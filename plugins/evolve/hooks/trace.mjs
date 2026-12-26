@@ -119,6 +119,23 @@ export function lastTask(records) {
   return records.slice(begin + 1);
 }
 
+/**
+ * The Task the harness opened at or after `since` with a text that begins with `words`: its records,
+ * or null when there was none. Another one may have come behind it.
+ */
+export function taskWith(records, words, since) {
+  const at = records.findIndex(
+    (r) =>
+      (r?.timestamp ?? "") >= since && harnessTexts([r]).some((text) => text.startsWith(words)),
+  );
+  if (at < 0) return null;
+  const rest = records.slice(at);
+  const next = rest.findIndex(
+    (r) => own(r) && r.type === "event_msg" && r.payload?.type === "task_begin",
+  );
+  return next < 0 ? rest : rest.slice(0, next);
+}
+
 /** Causes for which a later request may well get through: the model is out of reach for a while. */
 const OUTAGE = new Set(["network", "timeout", "rate_limited"]);
 
@@ -145,6 +162,20 @@ export function endOf(task) {
   }
   return outcome;
 }
+
+/** `records` up to the last answer that the model gave in full; none when it gave none. */
+export const answeredIn = (records) =>
+  records.slice(
+    0,
+    1 +
+      records.findLastIndex(
+        (r) =>
+          own(r) &&
+          r.type === "event_msg" &&
+          r.payload?.type === "request_end" &&
+          r.payload.status === "completed",
+      ),
+  );
 
 /** The tool calls of the main Session in `records`: name, raw arguments, and output when it is there. */
 export function toolCalls(records) {

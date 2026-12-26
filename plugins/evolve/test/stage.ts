@@ -653,14 +653,20 @@ interface Answer {
   subagent_workspace?: string;
   wake_after_s?: number;
 }
+/** How the server goes down in the middle of a turn. */
+interface Cut {
+  crash: boolean;
+  said: string;
+}
 /** Notices the harness keeps back until all of `until` have settled. */
 interface Hold {
   notices: string[];
   until: string[];
 }
 const ABORT = { type: "event_msg", payload: { type: "abort" } };
-/** How a Trace tells that the model stayed out of reach, and that the server was shut down. */
+/** How a Trace tells that the model stayed out of reach or refused a request, and that the server was shut down. */
 const OUTAGE = { type: "request_end", status: "fatal", error_code: "network" };
+const refusal = { type: "request_end", status: "fatal", error_code: "auth" };
 const shutdown = { type: "abort", error_code: "server_shutdown" };
 const heldBy = (hold: Hold) => [...hold.notices, ...hold.until];
 
@@ -850,8 +856,13 @@ export class Chat {
     return path.join(this.stage.agentDir, "traces", "2026-12-22", `${session}_001.jsonl`);
   }
   /** A subagent's turn is over, as its own Trace tells: he is done, or the model or the server is gone. */
-  childEnds(session: string, how: "done" | "outage" | "shutdown" = "done") {
-    const ends = { done: { type: "request_end", status: "completed" }, outage: OUTAGE, shutdown };
+  childEnds(session: string, how: "done" | "outage" | "refusal" | "shutdown" = "done") {
+    const ends = {
+      done: { type: "request_end", status: "completed" },
+      outage: OUTAGE,
+      refusal,
+      shutdown,
+    };
     this.record(this.childFile(session), { type: "event_msg", payload: ends[how] });
     this.record(this.childFile(session), { type: "event_msg", payload: { type: "task_end" } });
   }
@@ -962,7 +973,7 @@ export class Chat {
       return false;
     }
     if (this.refuses) {
-      this.event_({ type: "request_end", status: "fatal", error_code: "auth" });
+      this.event_(refusal);
       return false;
     }
     this.stopped(input);
@@ -1021,8 +1032,11 @@ export class Chat {
     for (let turn = 0; turn < 20; turn += 1) {
       if (!goesOn || answer?.decision !== "continue") return;
       this.event_({ type: "task_begin" });
+      const { wakeAt } = this;
       this.opens(answer);
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+      const cut = this.serverIn(answer);
+      if (cut) return this.serverGoes(cut, wakeAt);
       // What nothing keeps back any more joins the turn that begins.
       if (this.holds.length === 0) this.notify(this.settled.splice(0));
       goesOn = this.ask(answer);
@@ -1062,6 +1076,29 @@ export class Chat {
     this.restartHarness();
   }
 
+  /**
+   * Whether the server goes down in a turn the hook opens, and what the main Agent has said by then. In an
+   * orderly shutdown the hook is still asked at the end of that turn. After a crash the next server
+   * closes the records itself, without asking it. Either way it then reports who was at work in one
+   * turn, and it knows of the time the hook had asked for.
+   */
+  serverIn: (turn: Answer) => Cut | null = () => null;
+  private serverGoes({ crash, said }: Cut, wakeAt: number | null) {
+    this.say(said);
+    this.event_(shutdown);
+    this.wakeAt = wakeAt;
+    if (!crash) this.consult();
+    this.event_({ type: "task_end" });
+    const gone = [...this.working.keys()];
+    this.shutDown();
+    if (gone.length === 0) return;
+    this.wakes = 0;
+    this.event_({ type: "task_begin" });
+    this.notify(gone, "failed");
+    this.event_({ type: "request_end", status: "completed" });
+    this.goesOn(this.consult());
+  }
+
   /** The server is shut down in an orderly way: it closes the Traces of whoever is at work. */
   shutDown() {
     for (const [id, { session }] of this.working)
@@ -1096,9 +1133,13 @@ export class Chat {
     this.event_({ type: "task_begin" });
     this.notify(ids, status);
     const answer = kept ? this.consult({ notices: true }) : null;
+    const { wakeAt } = this;
     this.opens(answer);
-    if (answer?.decision === "continue")
+    if (answer?.decision === "continue") {
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
+      const cut = this.serverIn(answer);
+      if (cut) return this.serverGoes(cut, wakeAt);
+    }
     return this.afterTask(answer?.decision === "stop" || this.ask(answer ?? {}));
   }
 

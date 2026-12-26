@@ -22,7 +22,7 @@ const prefix = "@prismshadow/penguin-";
  */
 const WINDOWS_SERVER_SHARDS = 3;
 /** The same for the evolve plugin, whose tests start some thousands of short processes. */
-const WINDOWS_EVOLVE_SHARDS = 4;
+const WINDOWS_EVOLVE_SHARDS = 6;
 /**
  * The Linux library suite runs in its own shard, split in two halves above this many tested
  * packages — the halves mechanism the web and server suites already use.

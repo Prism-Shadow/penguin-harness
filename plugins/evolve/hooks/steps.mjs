@@ -42,7 +42,10 @@ const usedUp = (tries) =>
   tries.filter((j) => !j.away && !j.offline).length >= MAX_TRIES ||
   tries.filter((j) => j.offline).length >= MAX_OFFLINE;
 /** A result that passed its check this long ago and has not changed since needs no notice of the end. */
-export const SETTLED_MS = 5 * 60 * 1000;
+const SETTLED_MS = 5 * 60 * 1000;
+/** From when on that is so, in ms. The time a restart or a sleep of the machine took says nothing. */
+export const settledAt = (run, at) =>
+  Math.max(Date.parse(at), Date.parse(run.awake_from) || 0) + SETTLED_MS;
 
 export const runDir = (run) => path.join(run.scratchpad, "evolve", run.run);
 export const jobsDir = (run) => path.join(run.scratchpad, "evolve", "jobs");
@@ -141,12 +144,12 @@ export function collect(run) {
   const strays = () => (left ??= strayFiles(run));
   for (const job of run.jobs) {
     if (job.state !== "started" && job.state !== "issued") continue;
-    const work = job.kind === "work";
-    if (job.ended && work) takeHome(run, job);
-    // Cut off in the middle, the last message of whoever does the task is not his answer.
-    const passed = work && job.cut ? null : passedResult(job.dir, job.ended);
+    if (job.ended && job.kind === "work") takeHome(run, job);
+    // Whoever was cut off had not finished: his last words are no answer, and what passed its check
+    // may be a draft.
+    const passed = job.cut ? null : passedResult(job.dir, job.ended);
     // Until it ends, a subagent may have passed its check with a draft, to see what is asked for.
-    const final = job.ended || job.silent || Date.now() - Date.parse(passed?.at) > SETTLED_MS;
+    const final = job.ended || job.silent || Date.now() > settledAt(run, passed?.at);
     if (passed && !final) continue;
     if (passed && job.state === "started") {
       if (trespassed(run, job, jobsDir(run), () => [...deliveredFiles(run), ...strays()])) {

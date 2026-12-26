@@ -5,7 +5,7 @@
 import path from "node:path";
 import { dueAt, lastSignOf, SILENT_MS, unstaffed, working } from "./crew.mjs";
 import { readJson } from "./files.mjs";
-import { SETTLED_MS } from "./steps.mjs";
+import { settledAt } from "./steps.mjs";
 
 /** With nobody at work for so long a run ends; an outage of the model gets longer to pass. */
 const IDLE_MS = 5 * 60_000;
@@ -52,10 +52,12 @@ const lastGain = (run) =>
     ),
   );
 
-/** The same for the subagents' own requests. */
+/** The same for the subagents' own requests, counted from when the model last answered. */
 export function outOfReach(run) {
   if (working(run).length > 0) return false;
-  const lost = run.jobs.map((j) => Date.parse(j.offline)).filter((at) => at > lastGain(run));
+  const answers = [run.answered_at, ...run.jobs.map((j) => j.answered_at)];
+  const since = Math.max(lastGain(run), ...answers.map((at) => Date.parse(at) || 0));
+  const lost = run.jobs.map((j) => Date.parse(j.offline)).filter((at) => at > since);
   return Math.max(...lost) - Math.min(...lost) > OUTAGE_MS;
 }
 
@@ -80,10 +82,10 @@ export function allHang(run) {
 }
 
 /** When a job was handed in by somebody whose turn goes on, it counts a little later. */
-function settledAt(run, w) {
+function countsAt(run, w) {
   const job = run.jobs.find((j) => j.id === w.job && j.state === "started");
-  const at = job && Date.parse(readJson(path.join(job.dir, "passed.json"))?.at);
-  return at ? at + SETTLED_MS : Infinity;
+  const at = job && readJson(path.join(job.dir, "passed.json"))?.at;
+  return at ? settledAt(run, at) : Infinity;
 }
 
 /** After how many seconds something may be due that no end of a subagent announces. */
@@ -94,7 +96,7 @@ export function nextLook(run) {
     ...unstaffed(run)
       .map((job) => dueAt(run, job))
       .filter((at) => at > now),
-    ...crew.flatMap((w) => [lastSignOf(run, w) + SILENT_MS, settledAt(run, w)]),
+    ...crew.flatMap((w) => [lastSignOf(run, w) + SILENT_MS, countsAt(run, w)]),
     ...(crew.length === 0 ? [lastMove(run) + mostIdle(run)] : []),
   ];
   const seconds = Math.ceil((Math.min(...times) - now) / 1000) + 1;
