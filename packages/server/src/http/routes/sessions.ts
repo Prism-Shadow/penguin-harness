@@ -1261,6 +1261,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.get("/:sessionId/stream", (c) => {
     const row = resolveSession(c);
+    deps.manager.wakeOnOpen(row.sessionId);
     const channel = deps.channels.get(row.sessionId);
     // The first event of every new subscription (including reconnects and resync
     // rebuilds) is always a snapshot of the current running state — the frontend treats

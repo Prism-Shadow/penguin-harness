@@ -182,6 +182,9 @@ async function workspaceMemoryIdentity(dir: string) {
  * deleting a Session removes its Traces and scratchpad but leaves `workspaces/tmp-xxxxxxxx`
  * behind, and nothing prunes it.
  *
+ * The same goes for a folder in a Session's scratchpad, where a subagent may work in the place of
+ * its parent's Workspace.
+ *
  * The check is by location rather than by "did the caller pass a workspaceDir", because a
  * subagent inherits its parent's Workspace as an explicit argument — including when that
  * Workspace is the parent's temporary one.
@@ -196,8 +199,9 @@ export async function isTemporaryWorkspace(
   const rel = path.relative(base, real);
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return false;
   const segments = rel.split(path.sep);
-  // <agentId>/workspaces/<workspace_id>: anything shallower is the Agent directory itself.
-  return segments.length >= 3 && segments[1] === "workspaces";
+  // <agentId>/workspaces/<workspace_id>, <agentId>/scratchpad/<session_id>: anything shallower is
+  // the Agent directory itself.
+  return segments.length >= 3 && ["workspaces", "scratchpad"].includes(segments[1]!);
 }
 
 /**

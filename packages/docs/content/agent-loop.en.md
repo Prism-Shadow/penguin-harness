@@ -141,12 +141,15 @@ An installed hook is a plain Node script, run as a subprocess the way Claude Cod
 
 ```text
 stdin   { "hook": "stop", "session_id": "…", "trace_path": "/abs/…/<session>_001.jsonl" }
+        // plus "wake": true when the hook is asked again after its `wake_after_s`
 stdout  nothing = no opinion; otherwise
         { "decision": "continue" | "stop",   // continue: `input` becomes the next Task's user message
           "input": "…",
           "reason": "one line for people",
           "output": { "…": scalars },        // the hook's own record
-          "subagent": { "prompt": "…", "agent_id": "…" } }   // ask for a detached background subagent
+          "subagent": { "prompt": "…", "agent_id": "…" },    // ask for a detached background subagent
+          "subagent_workspace": "/abs/…",    // with continue: where the next Task's subagents work
+          "wake_after_s": 60 }               // ask me again if the Session is still idle by then
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
 ```
 
@@ -159,6 +162,8 @@ The rules:
 - The first `continue` wins. Its input is stamped [`sender: "harness"`](/amsp-records#modelmsg-complete-payloads) and yielded onto the stream, and it drives the next Task inside the same `run` call. A plain run never yields its own input; hosts render the injected one from the stream, and the stamp — not the text — is what says the harness sent it. With no `continue`, the call returns.
 - After a cutoff, or once the signal is aborted, a `continue` is recorded but never run. A user's interruption outranks every hook.
 - A `subagent` answer makes the Session spawn a detached background child Session. It runs the same agent, or the `agent_id` from the answer, and its first user message is the prompt. The child inherits the run's approval callback. Its stream is dropped; its own Trace is the record. Its Session id is recorded on the event as `output.session_id`.
+- `subagent_workspace` goes with a `continue`: the subagents that the next Task starts with `run_subagent` work in this folder instead of the Session's Workspace. It must be an existing folder inside the Session's scratchpad, judged by its real path, so neither `..` nor a symlink leads out of it. With any other folder the `continue` is recorded with the reason and not run. The setting ends with that Task. The subagents keep the sandbox policy, the approvals and the permissions they would have had; what the sandbox opens as the Workspace is that folder. The agent's Memory of the Session's Workspace goes with them.
+- `wake_after_s` asks the Session to consult this hook again after that many seconds, with `"wake": true` on stdin. It is for a flow that waits for something and has to notice when nothing happens any more. The hook is asked only while the Session is idle: a message or a background report starts a Task, and every hook is asked at its end anyway. A `continue` starts a Task; any other answer leaves no Task and asks no model, and an answer that carries only `wake_after_s` is not recorded. The Session keeps the wait between 10 seconds and 1 hour, and after 20 such asks in a row with nothing else in between it asks no more until a message or a background report comes. The wish is kept in the Session's scratchpad: after a server restart the hook is asked once the Session is opened again.
 - A hook that fails — it crashes, prints something that is not JSON, or times out — is recorded with the error as its `reason` and treated as having no opinion. It never takes the run down.
 
 Two hook packages ship in the plugin library:

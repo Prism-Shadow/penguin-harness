@@ -96,6 +96,7 @@ import {
 } from "./internal/session-support.js";
 import { compactionToolGate } from "./internal/compaction-tool-gate.js";
 import { modelVisiblePath } from "./internal/model-visible-path.js";
+import { subagentWorkspaceIn } from "./internal/subagent-workspace.js";
 import {
   compactionEnd,
   isSessionMeta,
@@ -268,6 +269,8 @@ export interface CreateSessionOptions {
   baseUrl?: string;
   /** Internal use: this Session's depth in the subagent spawn chain (0 at the top level), used to cap spawn depth. */
   subagentDepth?: number;
+  /** Internal use: the Workspace whose Memory this Session gets, when it works in another folder in that one's place (a subagent given a folder of its own); absent = `workspaceDir`. */
+  memoryWorkspaceDir?: string;
   /**
    * What kind of conversation this is, recorded in session_meta; absent = `user`, a person's.
    * The subagent spawn site passes `subagent`; a host passes the source its caller stands for
@@ -312,6 +315,8 @@ export interface ResumeSessionOptions {
 interface SessionSpec {
   sessionId: string;
   workspaceDir: string;
+  /** See CreateSessionOptions.memoryWorkspaceDir. */
+  memoryWorkspaceDir?: string;
   /** The model the Session was created on (or resumed on). The model a context runs on is the context's own fact (see AssembledContext.modelEntry); this one only says which entry the credentials below were given for. */
   creationRef: ModelRef;
   /**
@@ -646,7 +651,7 @@ export class Agent {
         root,
         projectId,
         agentId,
-        workspaceDir: spec.workspaceDir,
+        workspaceDir: spec.memoryWorkspaceDir ?? spec.workspaceDir,
         enabled: state.systemConfig.memory?.enabled !== false,
       });
       systemPrompt = withPromptSections(
@@ -837,6 +842,7 @@ export class Agent {
     const spec: SessionSpec = {
       sessionId,
       workspaceDir,
+      ...(opts.memoryWorkspaceDir ? { memoryWorkspaceDir: opts.memoryWorkspaceDir } : {}),
       creationRef: ref,
       credentialOverride: { apiKey: opts.apiKey, baseUrl: opts.baseUrl },
       thinkingLevel: opts.thinkingLevel,
@@ -1284,7 +1290,13 @@ export class Agent {
       // Spawn and run are separate: the same child Session can run for multiple turns
       // (continuing via input_subagent appending a prompt); resource cleanup is
       // consolidated in handle.dispose (called by the managing ManagedSubagentSession).
-      async spawn({ agentId, modelId, provider, thinkingLevel: spawnThinkingLevel }) {
+      async spawn({
+        agentId,
+        modelId,
+        provider,
+        thinkingLevel: spawnThinkingLevel,
+        workspaceDir: childWorkspace,
+      }) {
         if (subagentDepth >= MAX_SUBAGENT_DEPTH) {
           throw new Error(
             `subagent depth limit ${MAX_SUBAGENT_DEPTH} reached; not spawning another subagent`,
@@ -1340,7 +1352,15 @@ export class Agent {
         const parentLevel =
           spec.thinkingLevel === undefined ? current.thinkingLevel : spec.thinkingLevel;
         const childSession = await childAgent.createSession({
-          workspaceDir,
+          // Looked at again here: a link could have been put in its place since it was accepted.
+          workspaceDir: childWorkspace
+            ? subagentWorkspaceIn(
+                sessionScratchpadDir(root, projectId, parentAgentId, sessionId),
+                childWorkspace,
+              )
+            : workspaceDir,
+          // What the Agent remembers of the parent's Workspace holds for a folder that stands in for it.
+          memoryWorkspaceDir: spec.memoryWorkspaceDir ?? workspaceDir,
           ...childModel,
           thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
           subagentDepth: subagentDepth + 1,
