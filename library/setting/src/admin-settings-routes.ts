@@ -76,7 +76,7 @@ function parseProxyUrl(value: unknown, normalize: (value: string) => string | nu
   throw new HttpError(
     400,
     "invalid_proxy_url",
-    "proxyUrl must be a full proxy URL undici supports — http(s)://host[:port] or socks5://host[:port] (empty or null clears it).",
+    "proxyUrl must be a full proxy URL undici supports — e.g. http(s)://host[:port] or socks5://host[:port] (empty or null clears it).",
   );
 }
 

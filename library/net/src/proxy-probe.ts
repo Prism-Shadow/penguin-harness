@@ -12,9 +12,10 @@
  * short kind (`timeout`, `dns`, `refused`, `tls`, `network`) so an admin can tell a
  * black-holed proxy from a name with no route behind it.
  *
- * No credential is ever sent — neither the caller's nor the process environment's. The
- * target list is hard-coded and the endpoint takes no URL from anyone — only a provider id,
- * matched against that list, to prevent SSRF.
+ * No provider credential is ever sent — neither the caller's nor the process environment's
+ * (a configured proxy may still receive its own proxy credentials). The target list is
+ * hard-coded and the endpoint takes no URL from anyone — only a provider id, matched
+ * against that list, to prevent SSRF.
  */
 import { userAgent } from "@prismshadow/penguin-core/version";
 

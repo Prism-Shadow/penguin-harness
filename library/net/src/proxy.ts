@@ -145,8 +145,8 @@ export function normalizeProxyUrl(raw: string): string | null {
   if (trimmed === "") return null;
   const url = URL.parse(trimmed);
   if (url === null || url.hostname === "") return null;
-  // Require standard `scheme://` authority syntax so WHATWG quirks like `http:8080`,
-  // `https:/host`, or backslash variants are not silently rewritten into a different target.
+  // Require the literal `scheme://` prefix so opaque/single-slash forms like `http:8080`,
+  // `https:/host`, or backslash variants are rejected rather than rewritten.
   if (!trimmed.toLowerCase().startsWith(`${url.protocol}//`)) return null;
   // href is the canonical form (lowercased scheme, default ports dropped) that — unlike
   // origin, which drops credentials and reads "null" for non-special schemes like
