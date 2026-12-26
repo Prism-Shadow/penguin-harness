@@ -64,11 +64,13 @@ export interface AgentsRouteDeps {
   orgService: AgentEmploymentCensus;
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   sessionService: Pick<SessionService, "sessionStats">;
-  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
   traceIndex: Pick<TraceIndex, "removeAgent">;
   workbenches: AgentDeletionWorkbenches;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;
+  /** Disposes live Dock terminals attached to the Agent's Sessions on deletion. */
+  disposeTerminals?: (sessionId: string) => void;
 }
 
 /** Window size in days for the card's activity sparkline (last 30 days, including today). */

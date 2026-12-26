@@ -158,6 +158,8 @@ export interface SessionsRouteDeps {
   uploads: UploadStaging;
   /** Where a deletion that left files on disk is recorded. */
   errors: ErrorSink;
+  /** Disposes live session-scoped Dock terminals when a Session is deleted. */
+  disposeTerminals?: (sessionId: string) => void;
 }
 import {
   assertAttachmentBudget,
@@ -219,6 +221,7 @@ import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { Terminals } from "@prismshadow/penguin-library-terminal/manager";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
@@ -609,6 +612,7 @@ export function sessionDeletionDeps(
     | "sessionSources"
     | "drafts"
     | "errors"
+    | "disposeTerminals"
   >,
 ): SessionDeletionDeps {
   return {
@@ -620,6 +624,7 @@ export function sessionDeletionDeps(
     unbindMessaging: (sessionId) => deps.messaging.unbindSession(sessionId),
     sources: deps.sessionSources,
     drafts: deps.drafts,
+    ...(deps.disposeTerminals !== undefined ? { disposeTerminals: deps.disposeTerminals } : {}),
   };
 }
 
@@ -2143,6 +2148,7 @@ export class SessionApiRoutes {
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly terminals!: Terminals;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -2196,6 +2202,7 @@ export class SessionApiRoutes {
       drafts: this.drafts,
       uploads,
       errors: this.errors,
+      disposeTerminals: (sessionId: string) => this.terminals.disposeBySession(sessionId),
     };
     const modelOAuthDeps = {
       config: this.config,
@@ -2255,6 +2262,7 @@ export class SessionApiRoutes {
       traceIndex: this.traceIndex,
       workbenches: this.workbenches,
       drafts: this.drafts,
+      disposeTerminals: (sessionId) => this.terminals.disposeBySession(sessionId),
     });
     this.agentDeletionsRoutes = agentDeletionsRoutes({ access, agentService: this.agents });
     this.agentConfigRoutes = agentConfigRoutes({
