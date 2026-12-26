@@ -1,4 +1,3 @@
-import * as React from "react"
 import { RefreshCwIcon } from "lucide-react"
 
 import {
@@ -8,23 +7,21 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  InsetGroup,
+  InsetGroupContent,
+  InsetGroupLabel,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemGroup,
-  ItemSeparator,
   ItemTitle,
+  PageBar,
   PageFrame,
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderDescription,
   PageHeaderTitle,
-  Section,
-  SectionContent,
-  SectionHeader,
-  SectionTitle,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
@@ -36,7 +33,6 @@ export const meta = {
   category: "lists",
   featured: true,
   height: 640,
-  replaces: "PenguinHarness Checklist",
 } as const
 
 type State = "ok" | "action" | "unknown" | "na"
@@ -103,41 +99,36 @@ export default function SystemCheck() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   const waiting = t.checks.filter((c) => c.state === "action").length
   return (
-    <PageFrame>
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{t.title}</PageHeaderTitle>
-          <PageHeaderDescription>{t.lead(waiting, t.checks.length)}</PageHeaderDescription>
-        </PageHeaderContent>
-        <PageHeaderActions>
-          <Button variant="outline">
-            <RefreshCwIcon />
-            {t.again}
-          </Button>
-        </PageHeaderActions>
-      </PageHeader>
-      <div className="flex flex-col gap-8">
-        {order.map((state) => (
-          <Section key={state}>
-            <SectionHeader>
-              <SectionTitle>{t.marks[state]}</SectionTitle>
-            </SectionHeader>
-            <SectionContent>
-              <ItemGroup flush>
+    <PageBar className="h-svh">
+      <PageFrame contentClassName="max-w-3xl">
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{t.title}</PageHeaderTitle>
+            <PageHeaderDescription>{t.lead(waiting, t.checks.length)}</PageHeaderDescription>
+          </PageHeaderContent>
+          <PageHeaderActions>
+            <Button variant="outline" size="sm">
+              <RefreshCwIcon />
+              {t.again}
+            </Button>
+          </PageHeaderActions>
+        </PageHeader>
+        <div className="flex flex-col gap-6">
+          {order.map((state) => (
+            <InsetGroup key={state}>
+              <InsetGroupLabel>{t.marks[state]}</InsetGroupLabel>
+              <InsetGroupContent>
                 {t.checks
                   .filter((c) => c.state === state)
-                  .map((c, i) => (
-                    <React.Fragment key={c.title}>
-                      {i > 0 ? <ItemSeparator /> : null}
-                      <CheckRow check={c} />
-                    </React.Fragment>
+                  .map((c) => (
+                    <CheckRow key={c.title} check={c} />
                   ))}
-              </ItemGroup>
-            </SectionContent>
-          </Section>
-        ))}
-      </div>
-    </PageFrame>
+              </InsetGroupContent>
+            </InsetGroup>
+          ))}
+        </div>
+      </PageFrame>
+    </PageBar>
   )
 }
 
@@ -145,7 +136,7 @@ function CheckRow({ check }: { check: Check }) {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
     <Collapsible>
-      <Item>
+      <Item size="sm">
         <ItemContent>
           <ItemTitle>{check.title}</ItemTitle>
           <ItemDescription>{check.finding}</ItemDescription>
@@ -165,7 +156,7 @@ function CheckRow({ check }: { check: Check }) {
       </Item>
       {check.details ? (
         <CollapsibleContent>
-          <div className="px-3 pb-3">
+          <div className="px-4 pb-3">
             <CodeBlock size="sm">
               <CodeBlockContent wrap>{check.details}</CodeBlockContent>
             </CodeBlock>
