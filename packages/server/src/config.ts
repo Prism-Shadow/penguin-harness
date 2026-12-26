@@ -12,8 +12,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_SERVER_PORT, resolveRoot } from "@prismshadow/penguin-core";
-import { PENGUIN_GO_BASE_URL } from "./model-catalog/catalog.js";
+import { resolveListenOptions } from "./hmr/listen-options.js";
+import { PENGUIN_GO_BASE_URL } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
 import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
 
@@ -85,12 +85,20 @@ export interface ServerConfig {
    */
   authSessionRenewMs: number;
   /**
-   * Desktop mode (PENGUIN_DESKTOP_TOKEN): the per-launch token minted by the desktop
-   * shell. Non-null enables the one-shot claim link and the Bearer-token shutdown
-   * endpoints and requires a loopback HOST — desktop mode passes the token through a
-   * URL, which must never leave the machine.
+   * Always null. There is no desktop mode any more — the server behaves the same whoever
+   * started it — and PENGUIN_DESKTOP_TOKEN is no longer read. The member stays, null, only
+   * because platforms pushed before its removal name it in the handshake (hmr/capabilities.ts
+   * HMR_INTERFACES) and read null as "no desktop shell"; remove it at 1.0. Typed as a layer
+   * older than this one may publish it (a platform pushed onto such a layer reads its value).
    */
   desktopToken: string | null;
+  /**
+   * PENGUIN_ACCEPT_OWN_ORIGIN=1: the origin check also takes the request's own origin
+   * (OriginRule.acceptOwnOrigin) — the Penguin Remote transition the desktop app sets when it
+   * starts a server; deleted with that transition in 0.3.0. Optional: a layer that predates it
+   * publishes no value, and the platform falls back to `desktopToken` (public-origin.ts).
+   */
+  acceptOwnOrigin?: boolean;
   /**
    * Port announcement file (PENGUIN_PORT_FILE): once the App is up, the actual
    * bound port is written here — the supervising process's way to learn the port when
@@ -218,14 +226,7 @@ import {
 
 /** Parses server config from environment variables (PORT / PENGUIN_DEV_APP_PORT / HOST / PENGUIN_HOME / PENGUIN_WEB_DIST / PENGUIN_WEB_DB / PENGUIN_PREVIEW_ORIGIN / PENGUIN_GO_ORIGIN / MODELSCOPE_BRIDGE_URL / PENGUIN_SEED_ADMIN_PASSWORD / PENGUIN_DESKTOP_TOKEN / PENGUIN_PORT_FILE / PENGUIN_TRUST_PROXY / PENGUIN_CLI_ENTRY). */
 export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
-  const root = env.PENGUIN_HOME ?? resolveRoot();
-  // An empty PORT string is treated as unset (the common `.env` case of an empty
-  // `PORT=`): Number("") === 0 would pass the range check and bind to a random
-  // port; this matches the CLI's resolvePort convention.
-  const port = Number(env.PORT || DEFAULT_SERVER_PORT);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error(`Invalid port configuration PORT=${env.PORT}`);
-  }
+  const { root, host, port } = resolveListenOptions(env);
   // Same reading as PORT, except that 0 means nothing here: a link needs a real port.
   const devAppPort = env.PENGUIN_DEV_APP_PORT ? Number(env.PENGUIN_DEV_APP_PORT) : undefined;
   if (
@@ -233,12 +234,6 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
     (!Number.isInteger(devAppPort) || devAppPort < 1 || devAppPort > 65535)
   ) {
     throw new Error(`Invalid port configuration PENGUIN_DEV_APP_PORT=${env.PENGUIN_DEV_APP_PORT}`);
-  }
-  const host = env.HOST ?? "127.0.0.1";
-  const desktopToken = env.PENGUIN_DESKTOP_TOKEN?.trim() || null;
-  // Desktop mode redeems its token through a URL: never allow it off loopback.
-  if (desktopToken !== null && host !== "127.0.0.1" && host !== "localhost") {
-    throw new Error(`Desktop mode requires a loopback HOST (got HOST=${host})`);
   }
   const cli = cliLaunchFor(env);
   return {
@@ -255,7 +250,8 @@ export function resolveServerConfig(env: NodeJS.ProcessEnv = process.env): Serve
     seedAdminPassword: env.PENGUIN_SEED_ADMIN_PASSWORD?.trim() || null,
     authSessionTtlMs: 30 * DAY_MS,
     authSessionRenewMs: 29 * DAY_MS,
-    desktopToken,
+    desktopToken: null,
+    acceptOwnOrigin: env.PENGUIN_ACCEPT_OWN_ORIGIN === "1",
     portFile: env.PENGUIN_PORT_FILE?.trim() || null,
     trustProxy: env.PENGUIN_TRUST_PROXY === "1",
     pluginMarketUrl: resolvePluginMarketUrl(env.PENGUIN_PLUGIN_MARKET),

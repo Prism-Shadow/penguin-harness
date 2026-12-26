@@ -80,6 +80,11 @@ export interface MCPServerConfig {
    * entries carrying its name.
    */
   plugin?: string;
+  /**
+   * The npm version of that plugin when its install wrote the entry: display only. Absent on an
+   * entry the user added and on one written before the field.
+   */
+  pluginVersion?: string;
 }
 
 /** Set of tool configs required to initialize Environment. */
@@ -116,7 +121,9 @@ export interface SubagentHandle {
    * child Session's `session_meta`, and tool_calls received by the forwarded approval callback
    * carry origin as well. The generator's return value says whether the round was cut off
    * early (`RunCutoff`) or ran to completion (`null`) — the parent reports a cut-off round
-   * as failed instead of handing the model a half answer as a result.
+   * as failed instead of handing the model a half answer as a result. The core runner's round
+   * lasts until the child is quiescent (`Session.runUntilQuiescent`): background work the child
+   * left running reports back and is acted on within the round, so its answer is final.
    */
   run(input: {
     /**
@@ -154,6 +161,8 @@ export interface SubagentHandle {
   abortBackgroundSubagentRun?(childSessionId: string): boolean;
   /** Subscribes nested subagent run-state changes on the child Session. Optional. */
   onSubagentState?(listener: () => void): void;
+  /** Ends the child Session's own subagent children (see EnvironmentInterface.disposeSubagents). Optional. */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /** Releases runtime resources held by the child Session (e.g. its managed command sessions). Idempotent. */
   dispose(): void | Promise<void>;
 }
@@ -170,12 +179,12 @@ export const THINKING_LEVEL_NAMES: readonly ThinkingLevelName[] = [
 
 /**
  * Thinking levels the model may request for a spawned child Session (`run_subagent`'s
- * `thinking_level` argument): the selectable tiers only — never `"none"`, mirroring the
- * user-facing pickers (many models cannot disable thinking; see the web picker's
- * SELECTABLE_THINKING_LEVELS and project-config's DEFAULT_CHAT_THINKING_LEVELS). Omitting the
+ * `thinking_level` argument): the generic tiers only — never `"none"`, because the model
+ * choosing a child's level knows nothing of whether the child's model can turn thinking off
+ * (the user-facing pickers know, and offer `"none"` only for a model that can). Omitting the
  * argument inherits the parent Session's effective level, so a parent genuinely running
  * without a level still passes that down. The element type keeps `"none"` out at compile time.
- * This is the one selectable ladder: project-config's DEFAULT_CHAT_THINKING_LEVELS is this list.
+ * The list is part of the tool's schema, so changing it changes every request's prefix.
  */
 export const SUBAGENT_THINKING_LEVELS: readonly Exclude<ThinkingLevelName, "none">[] = [
   "low",
@@ -591,8 +600,20 @@ export interface EnvironmentInterface {
    * listBackgroundCommands.
    */
   hasRunningBackgroundSubagents?(): boolean;
-  /** On parent removal, close child admission immediately and drain pending revivals and runs. */
-  disposeSubagents?(): Promise<void>;
+  /**
+   * Whether background work that will report back is still running: a command whose
+   * completion report is armed, or a child whose round in flight reports its completion.
+   * Work that never reports (a command promoted at its yield deadline, such as a dev server;
+   * a host-started child round) does not count. Session.hasOutstandingBackgroundWork reads it.
+   * Optional, like listBackgroundCommands.
+   */
+  hasReportingBackgroundWork?(): boolean;
+  /**
+   * On parent removal, close child admission immediately and drain pending revivals and runs.
+   * `reason` becomes the children's abort reason (a server shutdown's, see
+   * serverShutdownAbortReason), so their Traces record why they stopped.
+   */
+  disposeSubagents?(reason?: unknown): Promise<void>;
   /**
    * All live subagent child sessions (foreground-window ones included), for a host UI's
    * subagents panel. Optional, like listBackgroundCommands.

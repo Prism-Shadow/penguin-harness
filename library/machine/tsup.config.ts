@@ -15,6 +15,7 @@ export default defineConfig({
     "src/diagnose.ts",
     "src/event-hub.ts",
     "src/handshake.ts",
+    "src/handshake-route.ts",
     "src/history-paths.ts",
     "src/history-routes.ts",
     "src/history-sync.ts",

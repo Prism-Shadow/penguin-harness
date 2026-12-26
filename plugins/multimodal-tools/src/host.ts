@@ -6,6 +6,7 @@
  *   ModelRequests   ProjectModelRequests: one request to a Project model, with its usage recorded
  *   ModelBindings   ToolModelBindings: which model a `[tools]` key names in a Project
  *   ProjectModels   the Project's model table: the default and vision models, each row's client type
+ *                   and image-input mark
  *   ProjectAccess   who may see and who may configure a Project
  *   SessionLookup   the Session index: whose Session an id is, and whether it still exists
  *   DataLayout      the data root's layout: the folder every Project directory lies in
@@ -58,7 +59,13 @@ export interface ProjectModelTable {
   defaultModel?: ModelRef;
   /** The model that reads images for a text-only model (`vision_model`): image understanding uses it. */
   visionModel?: ModelRef;
-  models: { provider: string; modelId: string; effective: { clientType?: string } }[];
+  /** Each row: its pair, the client type it resolves to, and its image-input mark (absent = takes images). */
+  models: {
+    provider: string;
+    modelId: string;
+    vision?: boolean;
+    effective: { clientType?: string };
+  }[];
 }
 
 @Interface()

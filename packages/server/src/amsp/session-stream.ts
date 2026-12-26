@@ -13,15 +13,24 @@
  * progress), no initial snapshot, no replay of pending approvals — approvals are the
  * `…/approvals` resource. The internal stream, `GET /api/sessions/:sessionId/stream`, writes what
  * it always wrote.
+ *
+ * A user image the Session recorded as a scratchpad reference is written as the URL that serves
+ * it, under the door's own Session routes (`imageBase`, see image-urls.ts).
  */
 import type { Context } from "hono";
 import { sseEndpoint } from "../http/sse.js";
 import type { SseEndpointOptions, StreamedChannel } from "../http/sse.js";
+import { scratchpadImageUrlsInFrame } from "./image-urls.js";
 
 export function amspSessionStream(
   c: Context,
   channel: StreamedChannel,
+  images: { sessionId: string; imageBase: string },
   access: Pick<SseEndpointOptions, "revocation" | "authorize"> = {},
 ): Response {
-  return sseEndpoint(c, channel, { amsp: true, ...access });
+  return sseEndpoint(c, channel, {
+    amsp: true,
+    amspData: scratchpadImageUrlsInFrame(images.sessionId, images.imageBase),
+    ...access,
+  });
 }

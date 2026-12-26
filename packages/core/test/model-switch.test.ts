@@ -56,6 +56,7 @@ import type {
   GenerativeModelParameters,
   LLMInterface,
   LLMOutcome,
+  ThinkingLevelName,
 } from "../src/interfaces/index.js";
 import { ContextEngine } from "../src/engine/context-engine.js";
 import type { CompactionSettings } from "../src/engine/context-engine.js";
@@ -271,6 +272,8 @@ function harness(
     sinkless?: boolean;
     /** Model ids the composition layer can no longer reach (no longer configured, or no credential). */
     unreachable?: string[];
+    /** Levels each target model lists: a level outside it re-pins to the target's first. */
+    levelsOn?: Record<string, readonly ThinkingLevelName[]>;
     extras?: Partial<SessionConfig>;
   },
 ): Harness {
@@ -298,6 +301,14 @@ function harness(
         throw new ModelSwitchRefusedError("model_unavailable", `${ref.model_id} has no key`);
       }
     },
+    ...(args.levelsOn
+      ? {
+          thinkingLevelOn: async (ref: ModelRef, level: ThinkingLevelName) => {
+            const listed = args.levelsOn?.[ref.model_id];
+            return !listed || listed.includes(level) ? level : listed[0]!;
+          },
+        }
+      : {}),
     async reassembleInitialContext(ref) {
       reassembled.push(ref);
       current = ref;
@@ -966,8 +977,9 @@ describe("in-session model switch", () => {
     expect(h.session.modelId).toBe(MODEL_B.model_id);
 
     await collect(h.session.run([userText("task two")], { approve: allowAll }));
+    // The image's path line rode in the text (every image is named there); the image did not.
     expect(llmB.calls[0]!.map((m) => [payloadTypeList([m])[0], textOf(m)])).toEqual([
-      ["text", "look"],
+      ["text", "look\n\n[attached image: https://images.invalid/pic.png]"],
       ["text", "task two"],
     ]);
   });
@@ -1005,7 +1017,7 @@ describe("in-session model switch", () => {
     expect(new Set(payloadTypeList(first))).toEqual(new Set(["text"]));
     const texts = first.map(textOf);
     expect(texts.some((t) => t.includes("task one"))).toBe(true);
-    expect(texts).toContain("look");
+    expect(texts).toContain("look\n\n[attached image: https://images.invalid/pic.png]");
     expect(texts.at(-1)).toBe("task two");
   });
 
@@ -1040,6 +1052,53 @@ describe("in-session model switch", () => {
     expect(textOf(llmB.calls[0]![0]!)).toContain(
       "[attached image: https://images.invalid/pic.png]",
     );
+  });
+
+  // The level a Session holds is the one its requests go out at: a switch to a model that does
+  // not list it re-pins it to the level it runs as there, before the switch's record goes out
+  // (the host books the new model on that record and stores the level with it).
+  it("a never-run Session's level re-pins to the level it runs as on the target", async () => {
+    const llmB = new ScriptedLLM([], "B");
+    const h = harness(traces, { llmA: llmB, llms: {}, levelsOn: { [MODEL_B.model_id]: ["high"] } });
+    sessions.push(h.session);
+    h.session.thinkingLevel = "xhigh";
+    await collectWithReturn(switchTo(h.session, MODEL_B));
+    expect(h.session.thinkingLevel).toBe("high");
+  });
+
+  it("after completed turns the level is re-pinned by the time the switch's record goes out; a listed level stays", async () => {
+    const llmA = new ScriptedLLM(
+      [
+        { messages: [assistantText("answer one"), usage(50, 50)] },
+        { messages: [assistantText(SUMMARY_REPLY), usage(60, 110)] },
+      ],
+      "A",
+    );
+    const h = harness(traces, {
+      llmA,
+      llms: { [MODEL_B.model_id]: [new ScriptedLLM([], "B")] },
+      levelsOn: { [MODEL_B.model_id]: ["low", "high"] },
+    });
+    sessions.push(h.session);
+    h.session.thinkingLevel = "max";
+    await collect(h.session.run([userText("task one")], { approve: allowAll }));
+    let atRecord: string | undefined;
+    for await (const record of switchTo(h.session, MODEL_B)) {
+      if (updatedModel(record) !== undefined) {
+        atRecord = h.session.thinkingLevel;
+      }
+    }
+    expect(atRecord).toBe("low");
+
+    const kept = harness(traces, {
+      llmA: new ScriptedLLM([], "A"),
+      llms: {},
+      levelsOn: { [MODEL_B.model_id]: ["low", "high"] },
+    });
+    sessions.push(kept.session);
+    kept.session.thinkingLevel = "high";
+    await collectWithReturn(switchTo(kept.session, MODEL_B));
+    expect(kept.session.thinkingLevel).toBe("high");
   });
 
   it("the same model completes with no events", async () => {
@@ -1247,6 +1306,30 @@ describe("in-session model switch", () => {
       expect(engine.opensWith(handoff)).toBe(true);
       expect(engine.hasPendingInput()).toBe(true);
     }
+  });
+
+  it("a switch whose compaction got no summary records its own handoff on the compaction's end, word for word", async () => {
+    const llmA = new ScriptedLLM(
+      [
+        { messages: [assistantText("answer one"), usage(50, 50)] },
+        { messages: [], outcome: { status: "fatal", errorCode: "rejected" } },
+      ],
+      "A",
+    );
+    const handoff = userText("[model_switch_from]\nhandoff\n[/model_switch_from]");
+    const engine = new ContextEngine({
+      llm: llmA,
+      environment: fakeEnvironment,
+      compaction: settings(),
+      openNextContext: () => ({ llm: new ScriptedLLM([], "B") }),
+    });
+    await collect(engine.run([userText("task one")], { approve: allowAll }));
+
+    const { all } = await collectWithReturn(engine.switchContext(undefined, handoff));
+
+    const end = compactionEvents(all)[1] as CompactionEndPayload;
+    expect(end).toMatchObject({ status: "completed", error_code: "rejected" });
+    expect(end.handoff).toEqual({ text: textOf(handoff) });
   });
 
   it("an aborted compaction request keeps the old model too, and the compaction after it opens on that model", async () => {

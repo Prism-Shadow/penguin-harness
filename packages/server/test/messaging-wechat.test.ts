@@ -43,7 +43,7 @@ import type {
   WeChatBindingResponse,
   WeChatTestResponse,
 } from "../src/api/types.js";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   MESSAGING_TEST_MESSAGE,
   MESSAGING_UNSUPPORTED_NOTICE,

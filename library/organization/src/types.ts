@@ -12,6 +12,7 @@ import type { SessionStatus } from "@prismshadow/penguin-library-session/session
 import type { OrgCalendarOutcome, OrgChannelMessage } from "./organization.js";
 
 export type {
+  CompanyServerEvent,
   OrgCalendarOutcome,
   OrgChannelMessage,
   OrgChannelNotice,
@@ -143,7 +144,7 @@ export interface OrgEmployeeItem {
   /**
    * Present when the employee has an avatar: the content revision of the image served at
    * `GET …/employees/:agentId/avatar` (append it as `?rev=` — the image is cached for good).
-   * Absent, surfaces draw the letter tile.
+   * Absent, surfaces draw the employee's default avatar (the Agent mascot).
    */
   avatarRev?: string;
   title: string;
@@ -179,6 +180,10 @@ export interface OrgEmployeeItem {
 export interface OrgChartResponse {
   ceoAgentId: string;
   employees: OrgEmployeeItem[];
+  /** The organization's `budget_warn_ratio`: the spend ratio an employee's meter turns attention at. */
+  budgetWarnRatio: number;
+  /** The organization's `budget_pause_ratio`: the spend ratio an employee's meter turns danger at. */
+  budgetPauseRatio: number;
 }
 
 export interface OrgCalendarItem {
@@ -408,6 +413,10 @@ export interface OrgFinanceResponse {
   total: number;
   /** Some usage ran on a model without pricing: tokens were counted, cost is a lower bound. */
   unpriced: boolean;
+  /** The organization's `budget_warn_ratio`, as the finance page states it. */
+  budgetWarnRatio: number;
+  /** The organization's `budget_pause_ratio`, as the finance page states it. */
+  budgetPauseRatio: number;
 }
 
 export interface OrgDeskItem {

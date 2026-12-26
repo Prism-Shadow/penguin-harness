@@ -50,8 +50,13 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { externalPins, lockedTarball, unpackPackage } from "./lib/external-plugins.mjs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  externalPins,
+  lockedTarball,
+  tarballName,
+  unpackPackage,
+} from "./lib/external-plugins.mjs";
 import {
   integrityMismatches,
   lockCacheInput,
@@ -62,11 +67,18 @@ import {
 import { run } from "./lib/run-command.mjs";
 import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notices.mjs";
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
+import {
+  APP_PLUGINS_DIR,
+  APP_PLUGINS_MANIFEST,
+  buildLibraryPlugin,
+  libraryPluginPackages,
+  stageAppPlugins,
+} from "./lib/app-plugins.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const COMPLETE = ".complete";
 /** Folded into the cache key: bump when what this script WRITES changes, not only what it reads. */
-const PACK_FORMAT = 16;
+const PACK_FORMAT = 20;
 /** The prefix's own manifest: npm needs one above `node_modules`, and it is ours, never a package's. */
 const PREFIX_MANIFEST = { name: "penguin-builtin-plugins", private: true, version: "0.0.0" };
 /**
@@ -201,6 +213,8 @@ export async function pluginPackages(root) {
     if (!fs.existsSync(manifestFile)) continue;
     const pkg = JSON.parse(await fsp.readFile(manifestFile, "utf8"));
     // A package with a code entry is built and packed; one without (skills, hooks) carries no code.
+    // Private packages (e.g. native addons without cross-platform release prebuilds) are omitted.
+    if (pkg.private === true) continue;
     if (pkg.main === undefined && pkg.exports === undefined) continue;
     const unbundled = Object.keys(pkg.dependencies ?? {}).filter(
       (d) => !NATIVE_DEPENDENCIES.has(d),
@@ -229,6 +243,7 @@ export async function pluginPackages(root) {
  */
 export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = process.env } = {}) {
   const plugins = await pluginPackages(root);
+  const appPlugins = libraryPluginPackages(root);
   // A native module publishes one package per `<os>-<cpu>` (koffi: `@koromix/koffi-win32-x64`)
   // and depends on all of them optionally; the lockfile names them, so the closure holds the
   // ones for TARGET_PLATFORMS and this build never hardcodes a platform triple.
@@ -251,13 +266,42 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0`);
   h.update(process.env.PENGUIN_RELEASE_TAG || "").update("\0");
   h.update(lockCacheInput(lock, closure)).update("\0");
-  for (const plugin of [...plugins, ...offline]) {
+  const appManifestFile = path.join(root, APP_PLUGINS_MANIFEST);
+  if (fs.existsSync(appManifestFile)) {
+    h.update("app-plugins\0")
+      .update(await fsp.readFile(appManifestFile))
+      .update("\0");
+  }
+  for (const plugin of [...plugins, ...appPlugins, ...offline]) {
     h.update(plugin.name).update("\0");
     await sourceHash(plugin.dir, h);
   }
   // The locked integrity is the external package's whole content.
   for (const { name, version, integrity } of externals) {
     h.update(`external ${name}@${version} ${integrity}\0`);
+  }
+  // PRFC-0027 backing tarballs staged from PENGUIN_PLUGIN_TARBALLS invalidate the cache when updated.
+  // External pins in `externals` are already hashed above via pnpm-lock.yaml's locked integrity,
+  // so skip every filename `lockedTarball` accepts for them (both `tarballName(e)` and any GitHub
+  // release asset basename); otherwise rebuilding from cache without PENGUIN_PLUGIN_TARBALLS set
+  // would miss the cache.
+  const pluginTarballsDir = env.PENGUIN_PLUGIN_TARBALLS || "";
+  if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
+    const externalTarballNames = new Set();
+    for (const e of externals) {
+      externalTarballNames.add(tarballName(e));
+      if (e.asset) externalTarballNames.add(path.basename(new URL(e.asset).pathname));
+    }
+    for (const file of (await fsp.readdir(pluginTarballsDir))
+      .filter((f) => f.endsWith(".tgz") && !externalTarballNames.has(f))
+      .sort()) {
+      const full = path.join(pluginTarballsDir, file);
+      if (fs.statSync(full).isFile()) {
+        h.update(`tarball:${file}\0`)
+          .update(await fsp.readFile(full))
+          .update("\0");
+      }
+    }
   }
   const hash = h.digest("hex").slice(0, 16);
   const out = path.join(root, "node_modules", ".cache", "penguin-plugins", hash);
@@ -407,7 +451,71 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         });
         dependencies[pin.name] = pin.version;
       }
+      if (appPlugins.length > 0) {
+        for (const plugin of appPlugins) {
+          buildLibraryPlugin(plugin.dir, root, env);
+          log(`app plugin ${plugin.name}@${plugin.version}: built`);
+        }
+        await stageAppPlugins(path.join(out, APP_PLUGINS_DIR), appPlugins);
+      }
       if (staged.length > 0) await writeManifest();
+      // Stage every available exact-pinned (`=v`) PRFC-0027 backing tarball from
+      // PENGUIN_PLUGIN_TARBALLS into `node_modules/` (without adding internal backing packages to
+      // `package.json#dependencies`).
+      if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
+        const core = await import(
+          pathToFileURL(path.join(ROOT, "packages", "core", "dist", "index.js")).href
+        );
+        const byDep = new Map();
+        for (const pkgName of Object.keys(dependencies).sort()) {
+          const pkgDir = path.join(out, "node_modules", ...pkgName.split("/"));
+          const table = core.readPluginTable(pkgDir);
+          if (!table?.deps?.length) continue;
+          for (const dep of table.deps) {
+            const constraint = core.parseDepVersionConstraint(dep.version);
+            if (constraint === null) {
+              throw new Error(
+                `${pkgName}: dep ${dep.package} has invalid version constraint ${JSON.stringify(dep.version)}`,
+              );
+            }
+            if (constraint.op !== "=") continue;
+            const prev = byDep.get(dep.package);
+            if (prev !== undefined && prev !== constraint.version) {
+              throw new Error(
+                `conflicting version pins for ${dep.package}: =${prev} vs =${constraint.version}`,
+              );
+            }
+            byDep.set(dep.package, constraint.version);
+          }
+        }
+        const stagedBacking = [];
+        for (const [depPkg, version] of [...byDep.entries()].sort(([a], [b]) =>
+          a.localeCompare(b),
+        )) {
+          const expectedFile = tarballName({ name: depPkg, version });
+          const tgz = path.resolve(pluginTarballsDir, expectedFile);
+          if (!fs.existsSync(tgz)) continue;
+          const dest = path.join(out, "node_modules", ...depPkg.split("/"));
+          await fsp.rm(dest, { recursive: true, force: true });
+          const manifest = await unpackPackage(tgz, dest);
+          if (manifest.name !== depPkg || manifest.version !== version) {
+            await fsp.rm(dest, { recursive: true, force: true });
+            throw new Error(
+              `Expected ${depPkg}@${version}, ${expectedFile} contains ${manifest.name}@${manifest.version}`,
+            );
+          }
+          if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
+            await fsp.rm(dest, { recursive: true, force: true });
+            throw new Error(`${expectedFile} declares main "./index.node" without index.node`);
+          }
+          stagedBacking.push(`${depPkg}@${version}`);
+        }
+        if (stagedBacking.length > 0) {
+          log(
+            `${stagedBacking.length} target backing package(s): staged (${stagedBacking.join(", ")})`,
+          );
+        }
+      }
       await stageOfflineArchives({
         out,
         candidates: offline,

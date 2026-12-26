@@ -1,5 +1,8 @@
 /** The WeChat official claw bot channel, as the binding editor shows it. */
-import type { WeChatBindingInfo, WeChatBindingPutRequest } from "@prismshadow/penguin-server/api";
+import type {
+  WeChatBindingInfo,
+  WeChatBindingPutRequest,
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S } from "@prismshadow/penguin-web/internal";
 import { plainTestOutcome, type MessagingChannelForm } from "../channel-form";

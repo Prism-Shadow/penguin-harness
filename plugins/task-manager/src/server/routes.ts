@@ -24,7 +24,7 @@ import {
   type TaskProcessSignal,
   type TaskTreeResponse,
 } from "../types";
-import { measureProcesses, type ProcReader } from "./proc.js";
+import { measureProcesses, type ProcSampler } from "./proc.js";
 import {
   buildTree,
   type PageSeed,
@@ -75,8 +75,18 @@ export interface TaskRouteDeps {
   userIdOf(c: Context<AppEnv>): string;
   /** The clock, for the answer's timestamp. */
   now(): Date;
-  /** The reader of `/proc`; the real one outside the tests. */
-  readFile?: ProcReader;
+  /**
+   * Whether an administrator turned system-usage collection on (the plugin's
+   * `collectSystemUsage` setting, off by default). Read on every request: while it is off
+   * nothing is sampled at all.
+   */
+  collectsSystemUsage(): boolean;
+  /** Whether the caller of this request is an administrator: the one who may turn it on. */
+  isAdminOf(c: Context<AppEnv>): boolean;
+  /** How processes are read; this platform's own outside the tests (proc.ts samplerFor). */
+  sampler?: ProcSampler | null;
+  /** Hears a sampler that failed: the tree is answered without figures. */
+  onSampleError?(err: unknown): void;
   /** Whether the caller may act on a Session. */
   canAccessSession?(userId: string, sessionId: string): Promise<boolean> | boolean;
   /** Stops every running activity in a Session and archives it; false when unknown or forbidden. */
@@ -122,8 +132,19 @@ const DEFAULT_IDLE_LIMIT = 5;
 const MAX_IDLE_LIMIT = 500;
 
 /** The answer for a caller with no Project in reach: an empty tree, stamped now. */
-export function emptyTree(now: Date, machine: string): TaskTreeResponse {
-  return { at: now.toISOString(), machine, users: [], tokens: NO_TOKENS, idleTotal: 0 };
+export function emptyTree(
+  now: Date,
+  machine: string,
+  systemUsage?: TaskTreeResponse["systemUsage"],
+): TaskTreeResponse {
+  return {
+    at: now.toISOString(),
+    machine,
+    users: [],
+    tokens: NO_TOKENS,
+    idleTotal: 0,
+    ...(systemUsage !== undefined ? { systemUsage } : {}),
+  };
 }
 
 const DETAIL_ARG_KEYS = [
@@ -175,8 +196,9 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
   routes.get("/", async (c) => {
     const now = deps.now();
     const machine = hostname();
+    const systemUsage = { collecting: deps.collectsSystemUsage(), canChange: deps.isAdminOf(c) };
     const projects = await deps.projectsOf(deps.userIdOf(c));
-    if (projects.length === 0) return c.json(emptyTree(now, machine));
+    if (projects.length === 0) return c.json(emptyTree(now, machine, systemUsage));
     const fromTs = new Date(now.getTime() - USAGE_WINDOW_MS).toISOString();
 
     const rawIdleLimit = c.req.query("idleLimit");
@@ -271,11 +293,13 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
           .flatMap((process) => (process.pid === null ? [] : [process.pid])),
       ]),
     ];
+    // Off, nothing is read at all — no /proc, no ps, no PowerShell — and every figure is null.
     const measured =
-      pids.length === 0
+      pids.length === 0 || !systemUsage.collecting
         ? new Map()
         : await measureProcesses(pids, {
-            ...(deps.readFile !== undefined ? { readFile: deps.readFile } : {}),
+            ...(deps.sampler !== undefined ? { sampler: deps.sampler } : {}),
+            ...(deps.onSampleError !== undefined ? { onError: deps.onSampleError } : {}),
           });
     const input: TreeInput = {
       now,
@@ -291,7 +315,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
       idleLimit,
       idleTotal,
     };
-    return c.json(buildTree(input));
+    return c.json({ ...buildTree(input), systemUsage } satisfies TaskTreeResponse);
   });
 
   routes.post("/sessions/:sessionId/kill", async (c) => {

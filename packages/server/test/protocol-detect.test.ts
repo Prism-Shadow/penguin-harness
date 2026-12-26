@@ -50,7 +50,7 @@ import {
   envApiKeyForProtocol,
   isHttpUrl,
   probeUrl,
-} from "../src/services/protocol-detect.js";
+} from "@prismshadow/penguin-library-project/protocol-detect";
 import { fakeFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

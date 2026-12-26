@@ -260,7 +260,10 @@ function scanLibrary(domain: string): Scan {
     }
   };
   const result = scan(
-    sourceFiles(root),
+    // The half's own test directory is a consumer, not production surface: its tests reach the
+    // host through the app's test aliases, so the module rules that keep the half's faces apart
+    // don't read it (the terminal half's test/ predated this explicit skip).
+    sourceFiles(root).filter((rel) => !rel.startsWith("test/")),
     (rel) => readFileSync(join(root, rel), "utf8"),
     isFile,
     libraryRules(root),
@@ -393,6 +396,7 @@ describe("module boundaries in packages/web/src and the library web halves", () 
   it("scans the library web halves the app compiles in", () => {
     expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
       "agent",
+      "auth",
       "machine",
       "messaging",
       "model",

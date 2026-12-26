@@ -16,13 +16,13 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { authMiddleware } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import { Channels, Config, Hmr, HmrControl } from "./capabilities.js";
 import { acceptsLeavingOut, answerPush, openPushSlip } from "./push-plugins.js";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "../config.js";
-import type { ChannelHub } from "../runtime/channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { HmrControlApi } from "./capabilities.js";
 
 /** Bind addresses considered safe by default; anything else needs HTTPS. */

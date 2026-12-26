@@ -334,8 +334,11 @@ export function applyWorkbenchTheme(doc: Document, theme: WorkbenchTheme): void 
     }
     fonts.textContent = theme.fontFaces;
   }
-  // First in the head, so the page's own rules come after it and win.
+  // First in the head, so the page's own rules come after it and win. Skip when the page already
+  // carries `@prismshadow/penguin-ui` (its own stylesheet or root marker), because unlayered rules
+  // in workbench-ui.css would out-rank Tailwind v4 `@layer` utilities and theme recipes.
   if (
+    root.getAttribute(PENGUIN_UI_ATTR) === null &&
     head.querySelector(`link[${PENGUIN_UI_ATTR}]`) === null &&
     head.querySelector(`link[href="${WORKBENCH_THEME_HREF}"]`) === null &&
     head.querySelector("link[data-workbench-base]") === null

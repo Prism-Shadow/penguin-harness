@@ -29,6 +29,7 @@
  */
 import type {
   ChatDefaultsDto,
+  ConnectToolBindings,
   CommandPolicyDto,
   CommandPolicyRuleDto,
   ModelTestRequestSource,
@@ -52,6 +53,8 @@ import type {
   ModelTestResponse,
   ModelVisionDetectRequest,
   ModelVisionDetectResponse,
+  ModelAudioDetectRequest,
+  ModelAudioDetectResponse,
   ModelsResponse,
   ModelsUpdateRequest,
   PresetSyncMode,
@@ -63,20 +66,24 @@ import type {
   TieredRates,
   GroupKeyApplied,
   ModelPromotion,
+  ModelOffPeak,
+  ModelOffPeakSchedules,
   ModelProviderAuthToken,
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
+import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  CHAT_APPROVAL_MODES,
   atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
   DEFAULT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
-  parseCommandPolicy,
+  readChatApprovalMode,
+  readCommandPolicy,
+  reportUnreadApprovalMode,
   parsePluginTables,
   pluginTablesToToml,
   GenerativeModel,
@@ -86,6 +93,7 @@ import {
   effectiveConnection,
   groupKeyReaches,
   imageUrlMessage,
+  inlineData,
   listProjectDirs,
   metaMaxTokens,
   migrateProjectConfigTable,
@@ -98,12 +106,18 @@ import {
   renderProjectConfigToml,
   resolveEntryCredential,
   userText,
+  withholdsThinking,
+  mapRates,
+  pricingRatesOf,
+  pricingTableOf,
+  sameRates,
 } from "@prismshadow/penguin-core";
 import {
   MODELSCOPE_PROVIDER_ID,
   PENGUIN_GO_PROVIDER_ID,
   catalogEntryFor,
   fixedClientType,
+  type OffPeakDiscount,
   fixedClientTypeRefuses,
   providerInfo,
   retainedCatalogPricing,
@@ -138,30 +152,45 @@ import type {
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
-import { connectDefaultOffer } from "./connect-default-offer.js";
+import { acceptsConnectTool } from "@prismshadow/penguin-library-model/tool-model-bindings";
+import { connectionDefaults, type ConnectionDefaults } from "./connect-default-offer.js";
 import type {
   PlatformCatalogPricing,
   PlatformModelApplyResult,
   PlatformModelCatalog,
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
 import { detectModelProtocol } from "./protocol-detect.js";
+import { supportsChatAudio } from "@prismshadow/penguin-library-model/model-modalities";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
+import {
+  modelThinkingLevels,
+  offeredThinkingLevels,
+  readThinkingOverride,
+  storedThinkingOverride,
+} from "@prismshadow/penguin-library-model/model-thinking-levels";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
+import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
+import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
+import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
+import { AUDIO_PROBE_PROMPT, AUDIO_PROBE_WAV, classifyAudioProbe } from "./audio-detect.js";
 import {
   VISION_PROBE_IMAGE,
-  VISION_PROBE_MAX_TOKENS,
   VISION_PROBE_PROMPT,
-  VISION_PROBE_TIMEOUT_MS,
   classifyVisionProbe,
   classifyVisionProbeError,
 } from "./vision-detect.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
+import {
+  migrateMaxOutputTokensOnce,
+  type MaxOutputTokensMigrationDeps,
+} from "./max-output-tokens-migration.js";
+import { migratePenguinGoOffPeakOnce } from "./penguin-go-off-peak-migration.js";
 
-// The one api-key masking rule lives in the messaging library (messaging restack S6); this
-// re-export keeps the server's own import paths stable.
-import { maskApiKey } from "@prismshadow/penguin-library-messaging/mask";
+// Re-exported from library-http so project-config callers keep their import path.
+import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
 
 export { maskApiKey };
 
@@ -177,54 +206,37 @@ function optNum(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-function platformPricingTable(pricing: PlatformCatalogPricing): RawTable {
-  return {
-    unit: pricing.unit,
-    cache_read: pricing.cacheRead,
-    cache_write: pricing.cacheWrite,
-    output: pricing.output,
-  };
-}
-
-function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing): boolean {
-  const stored = asTable(value);
-  return (
-    stored.unit === pricing.unit &&
-    stored.cache_read === pricing.cacheRead &&
-    stored.cache_write === pricing.cacheWrite &&
-    stored.output === pricing.output
-  );
-}
-
 /**
- * A stored `pricing` table as the three buckets, or undefined when it holds none: one present
- * bucket is a price, and a missing one reads as 0.
+ * The platform's whole price table as a row stores it: the three text prices and every modality
+ * table and per-call price it states. Penguin Go's prices are the platform's, so a table it lists
+ * replaces the row's entirely — a modality table the platform does not state goes. TEMPORARY
+ * (platform-price-guard.ts): while the platform states no modality price for the model at all,
+ * only the text prices are replaced and the row's own (`stored`) modality tables stay.
  */
-function pricingDtoOf(value: unknown): ModelPricingDto | undefined {
-  const pricing = asTable(value);
-  const cacheRead = optNum(pricing.cache_read);
-  const cacheWrite = optNum(pricing.cache_write);
-  const output = optNum(pricing.output);
-  if (cacheRead === undefined && cacheWrite === undefined && output === undefined) {
-    return undefined;
-  }
-  return { cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0, output: output ?? 0 };
+function platformPricingTable(pricing: PlatformCatalogPricing, stored?: unknown): RawTable {
+  const table = pricingTableOf(pricing);
+  return platformStatesModalityPrices(pricing) ? table : withLocalModalityTables(table, stored);
 }
 
-/** The same three numbers, or both absent. */
+/** Whether a stored table is already exactly the one the platform's prices make for it. */
+function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing): boolean {
+  return sameValue(value, platformPricingTable(pricing, value));
+}
+
+/** A stored `pricing` table as prices (see pricing-table.ts), or undefined when it holds none. */
+function pricingDtoOf(value: unknown): ModelPricingDto | undefined {
+  return pricingRatesOf(value);
+}
+
+/** The same prices, or both absent. */
 function samePricing(a: ModelPricingDto | undefined, b: ModelPricingDto | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
-  return a.cacheRead === b.cacheRead && a.cacheWrite === b.cacheWrite && a.output === b.output;
+  return sameRates(a, b);
 }
 
-/** A promotion's fraction off every bucket, rounded to six decimals the way `tieredRates` rounds. */
+/** A promotion's fraction off every price, rounded to six decimals the way `tieredRates` rounds. */
 function promotedRates(rates: PricingRates, discount: number): PricingRates {
-  const off = (v: number): number => Math.round(v * (1 - discount) * 1e6) / 1e6;
-  return {
-    cacheRead: off(rates.cacheRead),
-    cacheWrite: off(rates.cacheWrite),
-    output: off(rates.output),
-  };
+  return mapRates(rates, (v) => Math.round(v * (1 - discount) * 1e6) / 1e6);
 }
 
 /**
@@ -237,31 +249,43 @@ function promotedRates(rates: PricingRates, discount: number): PricingRates {
  * pricing a finished week at whichever tier happened to be in force when someone opened the
  * page, which moves a settled number twice a day.
  *
- * The two tiers differ only while the stored price is still exactly the catalog's peak: once
- * the user has typed their own number, nothing here knows whether it is a peak rate, and
- * halving it would invent a discount. The models page's badge bails on the same condition, so
- * the card and the bill always agree about what this row costs.
+ * The schedule comes from one of two places. A platform that sells the row (Penguin Go) sends
+ * its own with its catalog, and its sync stores it beside the row (`platform`): the stored price
+ * is then the platform's peak list price — the platform wrote it too — and the schedule applies
+ * to it whatever the catalog says. Without one, the catalog's schedule applies only while the
+ * stored price is still exactly the catalog's peak: once the user has typed their own number,
+ * nothing here knows whether it is a peak rate, and halving it would invent a discount. The
+ * models page's badge decides by the same two rules, so the card and the bill always agree about
+ * what this row costs.
  */
-function tieredRates(provider: string, modelId: string, rates: PricingRates): TieredRates {
-  const entry = catalogEntryFor(provider, modelId);
-  const schedule = entry?.offPeakDiscount;
-  if (schedule === undefined || entry?.pricing === undefined)
-    return { peak: rates, offPeak: rates };
-  const peak = entry.pricing;
-  const untouched =
-    rates.cacheRead === peak.cache_read &&
-    rates.cacheWrite === peak.cache_write &&
-    rates.output === peak.output;
-  if (!untouched) return { peak: rates, offPeak: rates };
-  const off = (v: number): number => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6;
+function tieredRates(
+  provider: string,
+  modelId: string,
+  rates: PricingRates,
+  platform: OffPeakDiscount | undefined,
+): TieredRates {
+  const schedule = platform ?? catalogScheduleFor(provider, modelId, rates);
+  if (schedule === undefined) return { peak: rates, offPeak: rates };
   return {
     peak: rates,
-    offPeak: {
-      cacheRead: off(rates.cacheRead),
-      cacheWrite: off(rates.cacheWrite),
-      output: off(rates.output),
-    },
+    // The whole table comes off: modality and per-call prices are billed on the schedule too.
+    offPeak: mapRates(rates, (v) => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6),
+    schedule,
   };
+}
+
+/** The catalog's schedule for the row, when it has one and the row stores the catalog's peak price. */
+function catalogScheduleFor(
+  provider: string,
+  modelId: string,
+  rates: PricingRates,
+): OffPeakDiscount | undefined {
+  const entry = catalogEntryFor(provider, modelId);
+  const schedule = entry?.offPeakDiscount;
+  if (schedule === undefined) return undefined;
+  // "Untouched" compares the whole table: an edited modality price is an edited price.
+  const peak = pricingRatesOf(entry?.pricing);
+  return peak !== undefined && sameRates(rates, peak) ? schedule : undefined;
 }
 
 function optStr(v: unknown): string | undefined {
@@ -400,6 +424,24 @@ function ownConnection(
  * and a `null` base URL its own endpoint: the draft then follows its group, as the saved row
  * would.
  */
+/**
+ * What a probe of a draft row sets beside its level: no level at all where the row is on an opt-in
+ * client and not opted in (the saved row's override decides, as chat's requests would), so a
+ * connection test does not fail on a parameter the endpoint was never going to be sent.
+ */
+function probeThinkingGate(
+  raw: RawTable,
+  req: { provider: string; modelId: string },
+  clientType: string | undefined,
+  baseUrl: string | undefined,
+): { withholdThinking?: true } {
+  const entry = asArray(raw.models).find((m) => entryMatches(m, req.provider, req.modelId));
+  const override = entry?.thinking_levels as unknown[] | undefined;
+  return withholdsThinking(req.modelId, override, clientType, baseUrl)
+    ? { withholdThinking: true }
+    : {};
+}
+
 function draftCredential(
   raw: RawTable,
   req: {
@@ -452,19 +494,15 @@ function firstChatModelOf(raw: RawTable, provider: string): string | undefined {
   return undefined;
 }
 
-/**
- * The default a write that stores `provider`'s group key offers (connectDefaultOffer), from the
- * table as it stood (`before`) and the one the write stores (`next`). The offer is only reported:
- * the write keeps the Project's default as it is.
- */
-function connectOfferOf(
+/** Read the previous choices and both sides of the group key change. */
+function defaultsForConnection(
   before: RawTable,
   next: RawTable,
   provider: string,
   wroteKey?: boolean,
-): DefaultModelOffer | undefined {
+): ConnectionDefaults {
   const current = optRef(before.default_model);
-  return connectDefaultOffer({
+  return connectionDefaults({
     provider,
     hadKey: providerTableOf(before)[provider]?.api_key !== undefined,
     hasKey: providerTableOf(next)[provider]?.api_key !== undefined,
@@ -602,6 +640,27 @@ function presetAdditions(raw: RawTable): { providers: RawTable; added: ModelEntr
     (m) => !stored.has(refKey(m.provider, m.model_id)),
   );
   return { providers, added };
+}
+
+/**
+ * The ids of `provider`'s built-in presets (retired rows never, as "Add new models" would add
+ * them) that `models` lacks and the platform's catalog (`advertised`) did not list: a merge of
+ * that catalog cannot add them, and "Add new models" can. Penguin Go sells some models its
+ * catalog does not list, Nano Banana 2.1 among them (read 2026-12-14).
+ */
+function unlistedPresets(
+  provider: string,
+  models: readonly RawTable[],
+  advertised: ReadonlyMap<string, unknown>,
+): string[] {
+  const stored = new Set(
+    models.filter((m) => m.provider === provider).map((m) => String(m.model_id)),
+  );
+  return presetModelEntries()
+    .filter(
+      (m) => m.provider === provider && !stored.has(m.model_id) && !advertised.has(m.model_id),
+    )
+    .map((m) => m.model_id);
 }
 
 /**
@@ -790,6 +849,14 @@ export function utilityCompletionConfig(
     ...(clientType ? { clientType } : {}),
     tools: [],
     thinkingLevel: "none",
+    ...(withholdsThinking(
+      modelId,
+      entry.thinking_levels as unknown[] | undefined,
+      clientType,
+      credential.baseUrl,
+    )
+      ? { withholdThinking: true }
+      : {}),
     maxTokens: metaMaxTokens(UTILITY_COMPLETION_BUDGET, optNum(entry.max_tokens)),
     requestTimeoutMs: UTILITY_COMPLETION_TIMEOUT_MS,
   };
@@ -822,7 +889,6 @@ export async function collectUtilityCompletion(
 
 @Component({
   name: "ProjectConfigServiceImpl",
-  key: "@prismshadow/penguin-server#ProjectConfigService",
 })
 export class ProjectConfigService implements ProjectConfigStore {
   /**
@@ -834,14 +900,23 @@ export class ProjectConfigService implements ProjectConfigStore {
    */
   private readonly cache = new Map<string, { mtimeMs: number; table: RawTable }>();
   private readonly providerCredentialLocks = new Map<string, Promise<unknown>>();
+  private connectBindings?: ConnectToolBindings;
   private modelApiKeyResolver:
     ((context: ModelRequestContext) => Promise<string | undefined>) | undefined;
 
   @Use() private readonly paths!: ProjectPaths;
   /** Optional for narrow service tests; the production Projects module always provides it. */
   @Use() private readonly promotions?: ModelPromotions;
+  /** Optional for narrow service tests; the production Projects module always provides it. */
+  @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
+  /**
+   * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
+   * (seeded-price-migration.ts, image-input-migration.ts, max-output-tokens-migration.ts).
+   * Optional for narrow service tests, which then run none.
+   */
+  @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
     return this.paths.root;
   }
@@ -917,13 +992,60 @@ export class ProjectConfigService implements ProjectConfigStore {
    * the next read that needs it to report. Exists for the one-time migrations alone, so it goes
    * with them at the 0.3.0 release preparation
    * (changelog/0.2.17/2026-10-15-backward-compatibility.md).
+   *
+   * Each file read is then given the one-time migrations, each once per Project as the ledger
+   * records it and all kept until 1.0, in this order: the seeded prices
+   * (seeded-price-migration.ts), the image-input flags (image-input-migration.ts), the output
+   * limits (max-output-tokens-migration.ts) and, for a Project connected to Penguin Go, its
+   * DeepSeek rows' off-peak schedules (penguin-go-off-peak-migration.ts). An unparseable file is
+   * given none, and is tried again at the next start, as is one whose write fails. Each migration
+   * reads the file again, since the one before it may have rewritten it, and fails on its own.
    */
   async migrateStoredConfigs(): Promise<void> {
+    const schedules = this.offPeakSchedules;
+    const migrations: {
+      log: string;
+      what: string;
+      run: (deps: MaxOutputTokensMigrationDeps) => Promise<void> | void;
+    }[] = [
+      { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
+      { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
+      { log: "max-output-tokens", what: "output limits", run: migrateMaxOutputTokensOnce },
+      // The schedules live in web.db, so the file is read and never written.
+      ...(schedules === undefined
+        ? []
+        : [
+            {
+              log: "penguin-go-off-peak",
+              what: "off-peak schedules",
+              run: ({ ledger, projectId, table, now }: MaxOutputTokensMigrationDeps) =>
+                migratePenguinGoOffPeakOnce({ ledger, schedules, projectId, table, now }),
+            },
+          ]),
+    ];
     for (const { id } of await listProjectDirs(this.root)) {
       try {
         await this.readTable(id);
       } catch {
         // An unparseable file: the read that needs it reports it, with its own context.
+        continue;
+      }
+      if (this.dataMigrations === undefined) continue;
+      for (const { log, what, run } of migrations) {
+        try {
+          await run({
+            ledger: this.dataMigrations,
+            projectId: id,
+            // Read again: the migration before this one may have rewritten the file.
+            table: await this.readTable(id),
+            write: (next) => this.writeRaw(id, next),
+            now: () => new Date().toISOString(),
+          });
+        } catch (err) {
+          console.error(
+            `[${log}] ${id}: ${what} not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       }
     }
   }
@@ -1023,7 +1145,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     await this.writeRaw(projectId, {
       name,
       // The factory command-policy rules are seeded exactly like the model presets:
-      // copied in at creation, owned by the project from then on.
+      // copied in at creation, owned by the project from then on — with the policy off.
       ...(preset.command_policy !== undefined ? { command_policy: preset.command_policy } : {}),
       ...(preset.providers !== undefined ? { providers: preset.providers } : {}),
       models: preset.models,
@@ -1087,28 +1209,106 @@ export class ProjectConfigService implements ProjectConfigStore {
     return optRef(raw.default_model);
   }
 
-  /**
-   * Sets the default Model to an already-configured entry (the narrow
-   * PUT /models/default route): rewrites only the top-level `default_model` — the SAME key
-   * the models page's whole-table PUT maintains, so the two surfaces stay single-sourced —
-   * preserving every other field via read-modify-write. The pair must name an entry in
-   * `models` (the identical rule updateModels applies to `defaultModel`); a reference
-   * outside the config is a 400, since createSession would error on it immediately. No
-   * runtime invalidation: existing Sessions pin their model at creation, and this route
-   * never touches credentials.
-   */
-  async setDefaultModelRef(projectId: string, ref: ModelRefDto): Promise<ModelRefDto> {
-    const raw = await this.readRaw(projectId);
-    if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
-      throw badRequest(
-        `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
-      );
-    }
-    await this.writeRaw(projectId, {
-      ...raw,
-      default_model: { provider: ref.provider, model_id: ref.modelId },
+  setConnectToolBindings(bindings: ConnectToolBindings): void {
+    this.connectBindings = bindings;
+  }
+
+  /** Only the explicit acceptance of a connection offer may also bind tools. */
+  async setDefaultModelRef(
+    projectId: string,
+    ref: ModelRefDto,
+    useConnectDefaults = false,
+  ): Promise<ModelRefDto> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+      const raw = await this.readRaw(projectId);
+      if (!asArray(raw.models).some((m) => entryMatches(m, ref.provider, ref.modelId))) {
+        throw badRequest(
+          `defaultModel must be included in models: ${showRef(ref.provider, ref.modelId)}.`,
+        );
+      }
+      const next = { ...raw, default_model: { provider: ref.provider, model_id: ref.modelId } };
+      if (useConnectDefaults) {
+        const group = providerInfo(ref.provider);
+        if (
+          !group?.connectTools ||
+          group.connectDefault !== ref.modelId ||
+          !providerTableOf(raw)[ref.provider]?.api_key
+        ) {
+          throw badRequest("The model must be the connected group's recommended default.");
+        }
+        await this.writeWithConnectTools(
+          projectId,
+          next,
+          ref.provider,
+          group.connectTools,
+          "switch",
+        );
+      } else {
+        await this.writeRaw(projectId, next);
+      }
+      return { provider: ref.provider, modelId: ref.modelId };
     });
-    return { provider: ref.provider, modelId: ref.modelId };
+  }
+
+  /** Evaluate the connection as it will be stored, including any protocol changes in this save. */
+  private async writeWithConnectTools(
+    projectId: string,
+    next: RawTable,
+    provider: string,
+    defaults: Readonly<Record<string, string>>,
+    mode: "fill" | "switch",
+  ): Promise<void> {
+    const tools = { ...asTable(next.tools) };
+    const group = providerShapeOf(next, provider);
+    const rows = asArray(next.models);
+    let changed = false;
+    for (const binding of this.connectBindings?.declared() ?? []) {
+      const modelId = defaults[binding.key];
+      if (typeof modelId !== "string") continue;
+      // Only a confirmed switch may replace a choice. Keep the old binding if the target is absent or unsupported.
+      if (mode === "fill" && Object.hasOwn(tools, binding.key)) continue;
+      if (entryMatches(asTable(tools[binding.key]), provider, modelId)) continue;
+      const row = rows.find((m) => entryMatches(m, provider, modelId));
+      if (!row) continue;
+      const { clientType, baseUrl } = effectiveConnection(
+        ownConnection(row, provider, modelId),
+        group,
+      );
+      if (
+        !acceptsConnectTool(binding, {
+          provider,
+          modelId,
+          ...(clientType !== undefined ? { clientType } : {}),
+          ...(baseUrl !== undefined ? { baseUrl } : {}),
+          ...(typeof row.vision === "boolean" ? { vision: row.vision } : {}),
+        })
+      )
+        continue;
+      tools[binding.key] = { provider, model_id: modelId };
+      changed = true;
+    }
+    await this.writeRaw(projectId, changed ? { ...next, tools } : next);
+    if (changed) this.connectBindings?.changed(projectId);
+  }
+
+  /** Seed only on a first group key. Switching away from another group needs confirmation. */
+  private async writeConnection(
+    projectId: string,
+    before: RawTable,
+    next: RawTable,
+    provider: string,
+    wroteKey?: boolean,
+  ): Promise<DefaultModelOffer | undefined> {
+    const { offer, seedTools } = defaultsForConnection(before, next, provider, wroteKey);
+    if (seedTools) {
+      const table = offer
+        ? { ...next, default_model: { provider, model_id: offer.model.modelId } }
+        : next;
+      await this.writeWithConnectTools(projectId, table, provider, seedTools, "fill");
+    } else {
+      await this.writeRaw(projectId, next);
+    }
+    return offer;
   }
 
   async getToolModels(projectId: string): Promise<Record<string, ModelRefDto>> {
@@ -1158,22 +1358,24 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * New-chat defaults (`[default_chat]`): read leniently — same tolerance as core's
-   * loadProjectConfig (an invalid value drops that key; a missing/malformed block reads as
-   * empty). Members may read; only the fields present in the file appear in the DTO.
+   * loadProjectConfig (an invalid value drops that key; a missing block reads as empty). An
+   * approval mode that cannot be read is served as `always-ask`, with the setting as written in
+   * `approvalModeUnread`, and said in the log. Members may read; only the fields present in the
+   * file appear in the DTO.
    */
   async getChatDefaults(projectId: string): Promise<ChatDefaultsDto> {
     const raw = await this.readRaw(projectId);
     const t = asTable(raw.default_chat);
     const agentId = optStr(t.agent_id);
     const workspace = optStr(t.workspace);
-    const approval = optStr(t.approval_mode);
+    const approval = readChatApprovalMode(raw.default_chat);
+    reportUnreadApprovalMode(this.filePath(projectId), approval.unread);
     const thinking = optStr(t.thinking_level);
     return {
       ...(agentId !== undefined ? { agentId } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
-      ...(approval !== undefined && (CHAT_APPROVAL_MODES as readonly string[]).includes(approval)
-        ? { approvalMode: approval as ChatDefaultsDto["approvalMode"] }
-        : {}),
+      ...(approval.mode !== undefined ? { approvalMode: approval.mode } : {}),
+      ...(approval.unread !== undefined ? { approvalModeUnread: approval.unread } : {}),
       ...(thinking !== undefined &&
       (DEFAULT_CHAT_THINKING_LEVELS as readonly string[]).includes(thinking)
         ? { thinkingLevel: thinking as ChatDefaultsDto["thinkingLevel"] }
@@ -1205,31 +1407,33 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * Sandbox command policy (`[command_policy]`): read leniently, mirroring core's
-   * loadProjectConfig tolerance — a non-boolean `enabled` reads as true (the default), a
-   * rule missing name or pattern is dropped, and an absent (or non-array) `rules` value
-   * serves the factory set: a project from before the block was seeded behaves as the
-   * defaults until its first saved edit materializes them. The factory set also rides
-   * along as `defaultRules` for the settings UI's "restore defaults".
+   * loadProjectConfig tolerance — an absent switch is off and one that is no boolean is on, a
+   * rule without a pattern is left out, and an absent (or non-array) `rules` value serves the
+   * factory set: a project from before the block was seeded reads as the defaults until its
+   * first saved edit materializes them. `unread` names what could not be read. The factory set
+   * also rides along as `defaultRules` for the settings UI's "restore defaults".
    */
   async getCommandPolicy(projectId: string): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
     // Core's shared narrowing + the single "absent = factory set" fallback: this GET can
     // never disagree with what the Environment snapshot will enforce.
-    const policy = parseCommandPolicy(raw.command_policy);
+    const { policy, unread } = readCommandPolicy(raw.command_policy);
     return {
-      enabled: policy?.enabled !== false,
+      enabled: policy?.enabled === true,
       rules: toCommandPolicyRuleDtos(effectiveCommandPolicyRules(policy)),
       defaultRules: toCommandPolicyRuleDtos(DEFAULT_COMMAND_POLICY_RULES),
+      ...(Object.keys(unread).length > 0 ? { unread } : {}),
     };
   }
 
   /**
    * Replaces the `[command_policy]` block (declarative PUT, validated at the route). A PUT
    * always materializes the full rule list into the file — model-presets style: once
-   * written, later factory changes never rewrite it — storing per field only what departs
-   * from the defaults (`enabled = false`, a rule's `enabled = false`, a non-empty
-   * description, a rule's `action = "ask"`). Read-modify-write like setChatDefaults,
-   * preserving every other key. Returns the block as re-read.
+   * written, later factory changes never rewrite it — and always writes the master switch,
+   * `enabled = true` or `false` (an omitted one is off), so a policy switched on stays on
+   * whatever the rules are. Per rule it stores only what departs from the defaults (a rule's
+   * `enabled = false`, a non-empty description, a rule's `action = "ask"`). Read-modify-write
+   * like setChatDefaults, preserving every other key. Returns the block as re-read.
    */
   async setCommandPolicy(
     projectId: string,
@@ -1245,8 +1449,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     },
   ): Promise<CommandPolicyDto> {
     const raw = await this.readRaw(projectId);
-    const block: RawTable = {};
-    if (req.enabled === false) block.enabled = false;
+    const block: RawTable = { enabled: req.enabled === true };
     block.rules = req.rules.map((r) => ({
       name: r.name,
       pattern: r.pattern,
@@ -1282,7 +1485,8 @@ export class ProjectConfigService implements ProjectConfigStore {
 
   /**
    * Pricing lookup for usage-recorder: the current pricing for this paired reference (undefined
-   * if none -> cost is NULL). The file holds the list price; a stored promotion takes its
+   * if none -> cost is NULL). The file holds the list price; the tiers follow the platform's
+   * stored schedule for the row, else the catalog's (tieredRates); a stored promotion takes its
    * fraction off both tiers, so a scheduled row on a promotion bills the two factors multiplied.
    * A pair the file no longer stores is uncosted, except a model that is or was the default of
    * new Projects: its usage keeps the catalog's price (retainedCatalogPricing), so deleting the
@@ -1299,49 +1503,35 @@ export class ProjectConfigService implements ProjectConfigStore {
       entry === undefined ? retainedCatalogPricing(provider, modelId) : entry.pricing,
     );
     if (rates === undefined) return undefined;
-    const tiered = tieredRates(provider, modelId, rates);
+    // A schedule is stored for a row the file holds; a deleted row's went with it.
+    const platform =
+      entry === undefined ? undefined : this.offPeakSchedules?.get(projectId, provider, modelId);
+    const tiered = tieredRates(provider, modelId, rates, platform);
     const discount = this.promotions?.get(projectId, provider, modelId);
     if (discount === undefined) return tiered;
     return {
       peak: promotedRates(tiered.peak, discount),
       offPeak: promotedRates(tiered.offPeak, discount),
+      ...(tiered.schedule !== undefined ? { schedule: tiered.schedule } : {}),
     };
   }
 
-  /**
-   * Model connectivity test: the model reference `(provider, modelId)` is submitted
-   * as a pair in the request body; sends one minimal request using that model's
-   * config (optionally overridden with an unsaved apiKey / baseUrl) — no tools, no
-   * system prompt, thinking at the lowest level, a tiny output cap, 20s timeout —
-   * just to see whether the endpoint answers. The model id sent to MMSP is
-   * `modelId` itself (the upstream id verbatim; without a client_type, MMSP routes it
-   * by the vendor family the id begins with).
-   *
-   * A reasoning-heavy model can spend the whole tiny output cap on thinking
-   * (finish_reason=length with no text — MMSP raises EmptyResponseError,
-   * collapsed to a malformed outcome): the endpoint demonstrably streamed model
-   * output, which is everything a connectivity test proves, so that case counts as
-   * ok too (see probeVerdict).
-   *
-   * Never throws: the LLM layer collapses auth/parameter/network errors into an
-   * `LLMOutcome`, which is translated here into ok / message. Consumes very few
-   * Tokens (single-digit output; speed mode spends up to its 64-token cap to have a
-   * window worth timing), and writes no Trace and records no usage.
-   */
-  /**
-   * Vision capability probe: sends one 1x1 PNG plus a one-word prompt and reports whether
-   * the model took it (see services/vision-detect.ts for the verdict rules and why this
-   * one costs real money, unlike the protocol probes).
-   *
-   * Credential resolution is the connectivity test's, verbatim — the draft row (the request's
-   * key, else the row's own unless "clear" is checked), then the group's `[providers.<id>]`
-   * connection, then what MMSP's client does with no key (its vendor's variable for its own
-   * default endpoint only; never for a gateway's). Nothing secret is returned; the failure
-   * message is the provider's own text, truncated.
-   */
-  async detectVision(
+  detectVision(
     projectId: string,
     req: ModelVisionDetectRequest,
+  ): Promise<ModelVisionDetectResponse> {
+    return this.detectInput(projectId, req, "vision");
+  }
+
+  detectAudio(projectId: string, req: ModelAudioDetectRequest): Promise<ModelAudioDetectResponse> {
+    return this.detectInput(projectId, req, "audio");
+  }
+
+  /** One billed completion on the draft connection. Neither probe writes the model settings. */
+  private async detectInput(
+    projectId: string,
+    req: ModelVisionDetectRequest,
+    input: "vision" | "audio",
   ): Promise<ModelVisionDetectResponse> {
     const raw = await this.readRaw(projectId);
     try {
@@ -1363,31 +1553,48 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
-        maxTokens: VISION_PROBE_MAX_TOKENS,
-        requestTimeoutMs: VISION_PROBE_TIMEOUT_MS,
+        ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
+        audioInput: input === "audio",
+        maxTokens: 8,
+        requestTimeoutMs: 20_000,
       });
-      // Both parts must carry role "user" — a mixed-role batch is rejected before it is
-      // sent (see generative-model's UniMessage merge).
       const gen = llm.streamGenerate({
-        newMessages: [userText(VISION_PROBE_PROMPT), imageUrlMessage(VISION_PROBE_IMAGE)],
+        newMessages:
+          input === "audio"
+            ? [userText(AUDIO_PROBE_PROMPT), inlineData("user", AUDIO_PROBE_WAV, "audio/wav")]
+            : [userText(VISION_PROBE_PROMPT), imageUrlMessage(VISION_PROBE_IMAGE)],
       });
       let sawContent = false;
+      let answer = "";
       for (;;) {
         const step = await gen.next();
         if (step.done) {
-          const outcome = classifyVisionProbe(step.value, sawContent);
+          const outcome =
+            input === "audio"
+              ? classifyAudioProbe(step.value, answer)
+              : classifyVisionProbe(step.value, sawContent);
           if (outcome !== "failed") return { outcome };
+          if (step.value.status === "completed") {
+            return { outcome, message: "The model did not identify the probe sound." };
+          }
           return { outcome, message: outcomeDetail(step.value) };
         }
-        if (isProbeContent(step.value)) sawContent = true;
+        if (input === "vision") {
+          if (isProbeContent(step.value)) sawContent = true;
+        } else {
+          // Partial text is backfilled into complete records. Count it only once.
+          const p = step.value.payload;
+          if ("type" in p && p.type === "text") answer += p.text;
+        }
       }
     } catch (err) {
-      const outcome = classifyVisionProbeError(err);
+      const message = err instanceof Error ? err.message : String(err);
+      const outcome =
+        input === "audio"
+          ? classifyAudioProbe({ status: "fatal", errorMessage: message }, "")
+          : classifyVisionProbeError(err);
       if (outcome !== "failed") return { outcome };
-      return {
-        outcome,
-        message: (err instanceof Error ? err.message : String(err)).slice(0, 300),
-      };
+      return { outcome, message: message.slice(0, MAX_FAILURE_DETAIL) };
     }
   }
 
@@ -1441,6 +1648,26 @@ export class ProjectConfigService implements ProjectConfigStore {
     }
   }
 
+  /**
+   * Model connectivity test: the model reference `(provider, modelId)` is submitted
+   * as a pair in the request body; sends one minimal request using that model's
+   * config (optionally overridden with an unsaved apiKey / baseUrl) — no tools, no
+   * system prompt, thinking at the lowest level, a tiny output cap, 20s timeout —
+   * just to see whether the endpoint answers. The model id sent to MMSP is
+   * `modelId` itself (the upstream id verbatim; without a client_type, MMSP routes it
+   * by the vendor family the id begins with).
+   *
+   * A reasoning-heavy model can spend the whole tiny output cap on thinking
+   * (finish_reason=length with no text — MMSP raises EmptyResponseError,
+   * collapsed to a malformed outcome): the endpoint demonstrably streamed model
+   * output, which is everything a connectivity test proves, so that case counts as
+   * ok too (see probeVerdict).
+   *
+   * Never throws: the LLM layer collapses auth/parameter/network errors into an
+   * `LLMOutcome`, which is translated here into ok / message. Consumes very few
+   * Tokens (single-digit output; speed mode spends up to its 64-token cap to have a
+   * window worth timing), and writes no Trace and records no usage.
+   */
   async testModel(
     projectId: string,
     req: ModelTestRequest,
@@ -1489,6 +1716,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         thinkingLevel: "low",
+        ...probeThinkingGate(raw, req, clientType, credential.baseUrl),
         // Speed mode pairs a raised cap with a prompt that keeps generating (see
         // SPEED_PROBE_PROMPT), so the stream lasts long enough for TTFT/TPS to describe
         // decoding rather than one round trip; the plain connectivity test keeps the
@@ -1702,6 +1930,12 @@ export class ProjectConfigService implements ProjectConfigStore {
         p.discount,
       ]),
     );
+    const schedules = new Map(
+      (this.offPeakSchedules?.list(projectId) ?? []).map((p) => [
+        refKey(p.provider, p.modelId),
+        p.schedule,
+      ]),
+    );
     const models: ModelInfo[] = asArray(raw.models)
       // An entry is valid only if both provider and model_id are strings (an entry in the old concatenated format lacks provider and is ignored).
       .filter((m) => typeof m.provider === "string" && typeof m.model_id === "string")
@@ -1710,6 +1944,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         const modelId = m.model_id as string;
         const pricingDto = pricingDtoOf(m.pricing);
         const discount = discounts.get(refKey(provider, modelId));
+        const offPeak = schedules.get(refKey(provider, modelId));
         // Normalized on read: entries stored before AgentHub 0.4.2's openai -> openai-chat
         // rename report the canonical spelling without a disk rewrite (the next models PUT
         // persists it).
@@ -1731,6 +1966,23 @@ export class ProjectConfigService implements ProjectConfigStore {
         const maxTokens = optNum(m.max_tokens);
         // Fast mode: TOML annotation only (user-owned); only `true` is reported — absent = off.
         const fastMode = m.fast_mode === true ? true : undefined;
+        // Thinking levels: MMSP's for the client and endpoint the row is actually used with, and
+        // the row's own override narrowing what the pickers list (absent = the derived levels).
+        const thinkingLevels = readThinkingOverride(m.thinking_levels);
+        const mmspLevels = modelThinkingLevels(
+          modelId,
+          eff.clientType,
+          eff.baseUrl,
+          m.thinking_levels as unknown[] | undefined,
+        );
+        const offered =
+          mmspLevels === undefined || mmspLevels.withheld === true
+            ? []
+            : offeredThinkingLevels(mmspLevels.derived, thinkingLevels);
+        const audio =
+          typeof m.audio_input === "boolean"
+            ? m.audio_input
+            : supportsChatAudio(modelId, eff.clientType, eff.baseUrl);
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -1783,12 +2035,30 @@ export class ProjectConfigService implements ProjectConfigStore {
             : {}),
           ...(clientType ? { clientType } : {}),
           ...(vision !== undefined ? { vision } : {}),
+          ...(audio ? { audio } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
+          ...(thinkingLevels !== undefined ? { thinkingLevels } : {}),
+          ...(mmspLevels !== undefined
+            ? {
+                thinking: {
+                  derived: mmspLevels.derived,
+                  levels: offered,
+                  appliesAs: mmspLevels.appliesAs,
+                  ...(mmspLevels.defaultLevel !== undefined &&
+                  offered.includes(mmspLevels.defaultLevel)
+                    ? { defaultLevel: mmspLevels.defaultLevel }
+                    : {}),
+                  ...(mmspLevels.optIn !== undefined ? { optIn: mmspLevels.optIn } : {}),
+                  ...(mmspLevels.withheld ? { withheld: true as const } : {}),
+                },
+              }
+            : {}),
           ...(envKey ? { envKey } : {}),
           ...(envKeyMasked !== undefined ? { envKeyMasked } : {}),
           ...(pricingDto ? { pricing: pricingDto } : {}),
           ...(discount !== undefined ? { discount } : {}),
+          ...(offPeak !== undefined ? { offPeak } : {}),
           ...(apiKey !== undefined || credBaseUrl !== undefined
             ? {
                 credential: {
@@ -1982,6 +2252,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       modelId: string;
       declared: number | null | undefined;
       keep: boolean;
+      /** The same row at the same price: what a platform schedule needs to survive the save. */
+      samePrice: boolean;
     }> = [];
     for (const entry of req.models) {
       const key = refKey(entry.provider, entry.modelId);
@@ -2011,17 +2283,18 @@ export class ProjectConfigService implements ProjectConfigStore {
       // credential; known fields are replaced wholesale per the request (omitted
       // means removed).
       const prevRef = entry.renamedFrom ?? { provider: entry.provider, modelId: entry.modelId };
-      const prev = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId)) ?? {};
+      const stored = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId));
+      const prev = stored ?? {};
       // An omitted promotion survives only on the row it was taken off, at the price it was
       // taken off: a renamed row is another row, and a changed price is not that price.
+      const samePrice =
+        renamedFrom === undefined && samePricing(entry.pricing, pricingDtoOf(prev.pricing));
       promotionPlan.push({
         provider: entry.provider,
         modelId: entry.modelId,
         declared: entry.discount,
-        keep:
-          entry.discount === undefined &&
-          renamedFrom === undefined &&
-          samePricing(entry.pricing, pricingDtoOf(prev.pricing)),
+        keep: entry.discount === undefined && samePrice,
+        samePrice,
       });
       const next: RawTable = { ...prev, provider: entry.provider, model_id: entry.modelId };
       delete next.context_window;
@@ -2029,6 +2302,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       delete next.vision;
       delete next.max_tokens;
       delete next.fast_mode;
+      delete next.thinking_levels;
       delete next.pricing;
       delete next.display_name;
       // Leftover key from the old concatenated format (request_model_id): defensively stripped, never written to disk again.
@@ -2063,14 +2337,10 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
       // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.
       if (entry.fastMode === true) next.fast_mode = true;
-      if (entry.pricing !== undefined) {
-        next.pricing = {
-          unit: "usd_per_mtok",
-          cache_read: entry.pricing.cacheRead,
-          cache_write: entry.pricing.cacheWrite,
-          output: entry.pricing.output,
-        };
-      }
+      // The pickers' override: written only where it names two levels or more (omitted clears it).
+      const thinkingOverride = storedThinkingOverride(entry.thinkingLevels);
+      if (thinkingOverride !== undefined) next.thinking_levels = thinkingOverride;
+      if (entry.pricing !== undefined) next.pricing = pricingTableOf(entry.pricing);
       // The row's own credential — an override of its group's — added/removed on top of the
       // old value per the request (migrates automatically with the base entry when the key
       // changes). It never touches the group's key, nor the ModelScope group's authorization,
@@ -2085,6 +2355,28 @@ export class ProjectConfigService implements ProjectConfigStore {
       }
       if (entry.baseUrl === null) delete next.base_url;
       else if (entry.baseUrl !== undefined) next.base_url = entry.baseUrl;
+      // Only a new model can declare support. Never copy the derived API badge back to disk.
+      // A declaration for one route cannot authorize sending recordings to another.
+      if (!stored && !catNew && entry.audioInput !== undefined) {
+        next.audio_input = entry.audioInput;
+      } else if (typeof prev.audio_input === "boolean") {
+        const { provider, modelId } = entry;
+        const before = effectiveConnection(
+          ownConnection(prev, provider, modelId),
+          providerShapeOf(raw, provider),
+        );
+        const after = effectiveConnection(
+          ownConnection(next, provider, modelId),
+          providerConnectionShape(nextProviders[provider]),
+        );
+        if (
+          renamedFrom ||
+          before.clientType !== after.clientType ||
+          before.baseUrl !== after.baseUrl
+        ) {
+          delete next.audio_input;
+        }
+      }
       nextModels.push(next);
     }
 
@@ -2201,6 +2493,22 @@ export class ProjectConfigService implements ProjectConfigStore {
         // Built from the new table alone, so a dropped row's promotion is gone with it.
         this.promotions.replaceAll(projectId, rows);
       }
+      if (this.offPeakSchedules !== undefined) {
+        // A platform schedule is never declared by a save: it stays exactly where an omitted
+        // promotion would (the same row, at the same price), since it describes the peak price
+        // the platform synced, and a changed price is not that price.
+        const stored = new Map(
+          this.offPeakSchedules
+            .list(projectId)
+            .map((p) => [refKey(p.provider, p.modelId), p.schedule]),
+        );
+        const rows: ModelOffPeak[] = [];
+        for (const { provider, modelId, samePrice } of promotionPlan) {
+          const schedule = samePrice ? stored.get(refKey(provider, modelId)) : undefined;
+          if (schedule !== undefined) rows.push({ provider, modelId, schedule });
+        }
+        this.offPeakSchedules.replaceAll(projectId, rows);
+      }
       if (clearModelScopeProviderAuthToken) {
         this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
       }
@@ -2217,7 +2525,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * `{ clearApiKey: true }` here, and for ModelScope it ends the authorization too. A protocol
    * Penguin Go's fixed one does not allow is refused before anything is written
    * (checkGroupProtocol). Returns the models view as it now stands, with the default a group's
-   * first key offers (connectOfferOf); the default itself is left as it is.
+   * first key sets or offers.
    */
   async setProviderConnection(
     projectId: string,
@@ -2229,8 +2537,13 @@ export class ProjectConfigService implements ProjectConfigStore {
       checkGroupProtocol(raw, provider, patch.clientType);
       const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
       const next = { ...raw, providers: table };
-      const defaultOffer = connectOfferOf(raw, next, provider, Boolean(patch.apiKey?.trim()));
-      await this.writeRaw(projectId, next);
+      const defaultOffer = await this.writeConnection(
+        projectId,
+        raw,
+        next,
+        provider,
+        Boolean(patch.apiKey?.trim()),
+      );
       if (keyChanged && provider === MODELSCOPE_PROVIDER_ID) {
         this.providerAuthTokens?.delete(projectId, MODELSCOPE_PROVIDER_ID);
       }
@@ -2247,7 +2560,7 @@ export class ProjectConfigService implements ProjectConfigStore {
    * still takes the key.
    *
    * Returns how many of the group's rows now use it — the ones without a key of their own —
-   * and the default a group's first key offers (connectOfferOf), which is not written.
+   * and the default a group's first key sets or offers.
    */
   async setGroupApiKey(
     projectId: string,
@@ -2262,7 +2575,9 @@ export class ProjectConfigService implements ProjectConfigStore {
         return written;
       });
     }
-    return this.setGroupApiKeyUnlocked(projectId, provider, apiKey);
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+      this.setGroupApiKeyUnlocked(projectId, provider, apiKey),
+    );
   }
 
   /**
@@ -2301,8 +2616,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     const raw = await this.readRaw(projectId);
     const { table } = patchProviderTable(asTable(raw.providers), provider, { apiKey });
     const next = { ...raw, providers: table };
-    const defaultOffer = connectOfferOf(raw, next, provider);
-    await this.writeRaw(projectId, next);
+    const defaultOffer = await this.writeConnection(projectId, raw, next, provider);
     const applied = rowsFollowingGroupKey(raw, provider);
     return defaultOffer === undefined ? { applied } : { applied, defaultOffer };
   }
@@ -2348,26 +2662,44 @@ export class ProjectConfigService implements ProjectConfigStore {
   }
 
   /**
-   * Penguin Go's catalog, merged into its group. A model the platform advertises and the group
-   * lacks is added with the platform's list price, context
-   * window, vision flag, display name and routing, and its promotion is stored beside it
-   * (web.db). Its protocol and endpoint are stored per field against the group's
+   * Penguin Go's catalog, merged into its group. A model the group lacks is added with the
+   * platform's list price, context window, vision flag, display name and routing. New presets
+   * on the built-in route take the lower of the catalog and
+   * platform output limits when both are known.
+   * Promotions live in web.db.
+   * The protocol and endpoint are stored per field against the group's
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
    * group value (the relay URL every model shares); a field the table lacks is written on the
-   * row in full. Existing advertised rows receive the platform's list price and promotion (an
-   * ended promotion is cleared); all other metadata and rows absent from the response are kept. Go-managed routes switch to
+   * row in full. Existing advertised rows receive the platform's list price — its whole table,
+   * modality tables and per-call price included, replacing the row's — promotion and off-peak
+   * schedule (an ended promotion and a schedule no longer sent are cleared; both live in web.db);
+   * all other metadata and rows absent from the response are kept. Go-managed routes switch to
    * MMSP, including model overrides; user-redirected endpoints retain their configuration.
    *
    * Authorization (`applyKeyToExisting`) also writes the delivered key once, as the group's
    * key (`[providers.penguin-go]`); new rows carry no key of their own and follow it.
    *
-   * Returns how many rows were added, `updated` (price, promotion or route changed),
+   * Returns how many rows were added, `updated` (price, promotion, schedule or route changed),
    * and `applied`: on authorization, how many of the group's rows now use the group key;
    * otherwise the rows added. An authorization that writes the group's first key reports the
-   * default it offers as `defaultOffer` (connectOfferOf), without writing it.
+   * default it sets or offers as `defaultOffer`. `unlisted` names
+   * the group's built-in presets the table still lacks because the platform did not list them
+   * (unlistedPresets), so the page can point at "Add new models" instead of saying nothing.
    */
   async mergePlatformModels(
+    projectId: string,
+    provider: string,
+    catalog: PlatformModelCatalog,
+    apiKey: string,
+    applyKeyToExisting: boolean,
+  ): Promise<PlatformModelApplyResult> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, () =>
+      this.mergePlatformModelsUnlocked(projectId, provider, catalog, apiKey, applyKeyToExisting),
+    );
+  }
+
+  private async mergePlatformModelsUnlocked(
     projectId: string,
     provider: string,
     catalog: PlatformModelCatalog,
@@ -2391,6 +2723,11 @@ export class ProjectConfigService implements ProjectConfigStore {
         .filter((promotion) => promotion.provider === provider)
         .map((promotion) => [promotion.modelId, promotion.discount]),
     );
+    const storedSchedules = new Map(
+      (this.offPeakSchedules?.list(projectId) ?? [])
+        .filter((row) => row.provider === provider)
+        .map((row) => [row.modelId, row.schedule]),
+    );
     const changedIds = new Set<string>();
     let pricesChanged = false;
     const current = asArray(raw.models).map((model) => {
@@ -2401,10 +2738,13 @@ export class ProjectConfigService implements ProjectConfigStore {
       const priceChanged = !platformPricingMatches(model.pricing, remote.pricing);
       const promotionChanged =
         this.promotions !== undefined && storedPromotions.get(model.model_id) !== remote.discount;
-      if (priceChanged || promotionChanged) changedIds.add(model.model_id);
+      const scheduleChanged =
+        this.offPeakSchedules !== undefined &&
+        !sameOffPeakSchedule(storedSchedules.get(model.model_id), remote.offPeak);
+      if (priceChanged || promotionChanged || scheduleChanged) changedIds.add(model.model_id);
       if (!priceChanged) return model;
       pricesChanged = true;
-      return { ...model, pricing: platformPricingTable(remote.pricing) };
+      return { ...model, pricing: platformPricingTable(remote.pricing, model.pricing) };
     });
     const known = new Set(
       current.flatMap((model) =>
@@ -2430,11 +2770,22 @@ export class ProjectConfigService implements ProjectConfigStore {
     for (const model of catalog.models) {
       if (known.has(model.modelId)) continue;
       known.add(model.modelId);
+      const preset = catalogEntryFor(provider, model.modelId);
+      const onPresetEndpoint =
+        preset?.baseUrl !== undefined &&
+        sameEndpoint(model.baseUrl, preset.baseUrl) &&
+        (group?.base_url === undefined || sameEndpoint(group.base_url, preset.baseUrl));
+      const catalogLimit = onPresetEndpoint ? preset.maxOutputTokens : undefined;
+      const maxOutputTokens =
+        catalogLimit === undefined || model.maxOutputTokens === undefined
+          ? (catalogLimit ?? model.maxOutputTokens)
+          : Math.min(catalogLimit, model.maxOutputTokens);
       added.push({
         provider,
         model_id: model.modelId,
         display_name: model.displayName,
         context_window: model.contextWindow,
+        ...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),
         vision: model.supportsVision,
         pricing: platformPricingTable(model.pricing),
         ...(group?.client_type === undefined ||
@@ -2461,8 +2812,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         ...(providers !== undefined ? { providers } : {}),
         models: nextModels,
       };
-      defaultOffer = connectOfferOf(before, next, provider);
-      await this.writeRaw(projectId, next);
+      defaultOffer = await this.writeConnection(projectId, before, next, provider);
     }
     // After the file write, so each promotion applies to the list price that was persisted.
     // A missing promotion clears the advertised row's old one; unadvertised rows are kept.
@@ -2480,13 +2830,33 @@ export class ProjectConfigService implements ProjectConfigStore {
         .filter((p) => p.provider === provider && !advertised.has(p.modelId));
       this.promotions.replaceProvider(projectId, provider, [...kept, ...promoted]);
     }
+    // Like the promotions: each advertised row takes the platform's schedule, or none when the
+    // platform sends none; unadvertised rows keep theirs.
+    if (
+      this.offPeakSchedules !== undefined &&
+      catalog.models.some(
+        (model) => !sameOffPeakSchedule(storedSchedules.get(model.modelId), model.offPeak),
+      )
+    ) {
+      const kept = this.offPeakSchedules
+        .list(projectId)
+        .filter((row) => row.provider === provider && !advertised.has(row.modelId));
+      const scheduled = catalog.models.flatMap((model) =>
+        model.offPeak !== undefined
+          ? [{ provider, modelId: model.modelId, schedule: model.offPeak }]
+          : [],
+      );
+      this.offPeakSchedules.replaceProvider(projectId, provider, [...kept, ...scheduled]);
+    }
     const applied = applyKeyToExisting
       ? rowsFollowingGroupKey({ providers: raw.providers, models: nextModels }, provider)
       : added.length;
+    const unlisted = unlistedPresets(provider, nextModels, advertised);
     return {
       added: added.length,
       updated: Math.max(routesUpdated, changedIds.size),
       applied,
+      ...(unlisted.length > 0 ? { unlisted } : {}),
       ...(defaultOffer !== undefined ? { defaultOffer } : {}),
     };
   }
@@ -2508,11 +2878,12 @@ export class ProjectConfigService implements ProjectConfigStore {
    *   (custom's base URL included; vLLM's returns to the catalog's local address). Promotions
    *   become the catalog's.
    *
-   *   Penguin Go gets no exception. Its rows beyond the presets and its promotions came from
-   *   the platform, which prices against its own list: keeping a promotion on a row whose price
-   *   went back to the catalog's would bill a discount the platform never set on that price. So
-   *   the group is reset like the others, and the platform's next sync (connect, or "Sync
-   *   models") brings its models and promotions back under the key that is kept.
+   *   Penguin Go gets no exception. Its rows beyond the presets, its promotions and its off-peak
+   *   schedules came from the platform, which prices against its own list: keeping a promotion
+   *   on a row whose price went back to the catalog's would bill a discount the platform never
+   *   set on that price. So the group is reset like the others, and the platform's next sync
+   *   (connect, or "Sync models") brings its models, promotions and schedules back under the
+   *   key that is kept.
    *
    *   Keys stay where they were: a group's on its group, if the group is built-in; a row's on
    *   the same row, if that row is a preset. Then relocateSharedKeys runs over every row the
@@ -2601,6 +2972,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     if (changed) await this.writeRaw(projectId, next);
 
     this.promotions?.replaceAll(projectId, presetPromotions());
+    // Only a platform writes schedules, and the restored rows carry the catalog's prices: the
+    // platform's next sync brings its schedules back with its prices.
+    this.offPeakSchedules?.replaceAll(projectId, []);
     return { ...(await this.getModels(projectId)), added, restored };
   }
 }

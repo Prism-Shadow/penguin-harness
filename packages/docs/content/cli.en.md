@@ -18,6 +18,8 @@ A CLI that talks to the server on the local machine needs no login, except to ch
 3. A live `server.lock` at the data root (`PENGUIN_HOME`, else `~/.penguin/data`): the CLI attaches to the running local server. A `penguin` run in a PenguinHarness terminal or in an agent's command starts through that server's own `<root>/bin/penguin`, which sets `PENGUIN_HOME` to that server's data root when you have not set it yourself, so it reaches the server it runs under rather than the one on `~/.penguin/data`. `penguin run` and `penguin chat` name the server they talk to in their opening banner.
 4. Auto-start: the CLI spawns a detached local server on an ephemeral port, waits for it and attaches. The server's output goes to `<root>/logs/server-auto-<date>.log`. If two CLIs race, the losing spawn exits and both attach to the winner.
 
+A server writes its lock as soon as it has its port, and answers that it is still starting until it is up: a first start on a small machine can take a while. A command that finds the server still starting waits for it, for up to two minutes, says so once in a line on stderr, and then sends its request as usual.
+
 The CLI authenticates with the local API token. The server writes a fresh token to `<root>/api-token` on every boot (owner-only), and the CLI sends it as `Authorization: Bearer`. `PENGUIN_API_TOKEN` overrides the file. The CLI reads the file only for loopback targets, so a remote `--server` needs `PENGUIN_API_TOKEN` set explicitly. Holding the file grants admin authority by design, because local filesystem access to the data root already does. `penguin server reset-admin-password` relies on the same rule.
 
 A few writes take a person's sign-in instead, such as those that change an agent's exposure (see [penguin agent api](#penguin-agent-api)). The server refuses the token on them with `403` `human_required`, and the CLI then sends that request once more with your sign-in from [`penguin auth login`](#penguin-auth-login) or [`penguin auth token`](#penguin-auth-token), stored in `<root>/cli-session.json` and sent as the session cookie. It does so only for a server on this machine, only when the sign-in itself is to a server on this machine, and never from inside a Session, where the command is an agent's. Every other request carries the token alone.
@@ -26,8 +28,8 @@ A few writes take a person's sign-in instead, such as those that change an agent
 
 - Model references: a model's identity is always the `(provider, model_id)` pair. `--model-id` takes the upstream model id and `--provider` the group it belongs to. The CLI never infers, guesses or defaults the provider. On `run` and `chat` the pair as a whole is optional: pass both to pick a model, or neither to use the Project's default model. Passing only one is an error.
 - Project and agent defaults: `--project-id` falls back to `PENGUIN_PROJECT_ID`, then `default_project`. `--agent-id` falls back to `PENGUIN_AGENT_ID`, then `default_agent`. Inside a server-driven session, those variables name the session's own Project and agent.
-- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `run --session`, `chat --resume`), the full id or any unique fragment works. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
-- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recent Session, and `--agent-id` picks the agent. (`session rename` takes the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
+- Session references: wherever a command takes a session id (`session log`, `session input`, `session rename`, `session subagents`, `run --session`, `chat --resume`), the full id or any unique fragment works, and an id that matches a Session exactly wins over longer ids containing it. The 8-hex tail that `penguin session ls` prints is the intended shorthand. An ambiguous fragment is an error that lists the candidates.
+- Latest-session default: where the session id is optional (`session log`, `session input`, `chat --resume`), omitting it means the agent's most recently active Session, and `--agent-id` picks the agent. Subagent and company Sessions are never picked. (`session rename` and `session subagents` take the calling Session first; see [penguin session rename](#penguin-session-rename).) `session log` and `session input` name the Session they picked in a dim `[latest]` line on stderr, so the target is always clear and `--json` output on stdout stays parseable. When the agent has no Session at all, they print one line pointing at `penguin run` / `penguin chat` and exit non-zero.
 - JSON output: `--json` prints raw JSON instead of rendered or tabular output.
 - Target server: `--server <url>` targets a specific server. See [Server connection](#server-connection).
 - Caller-context defaults: inside a harness agent (`PENGUIN_SESSION_ID` is set), a Session created by `run` or `chat` takes each unspecified field from the calling Session's live values: the Workspace, the model pair, the approval mode and the thinking level. `run_subagent` applies the same inheritance to the children it spawns, so both surfaces follow one convention. For each field, an explicit flag wins over the caller's value, which wins over the plain fallback. A failed lookup prints a dim warning and uses the plain fallback. Outside an agent nothing changes, and `--project-id` / `--agent-id` keep their environment-variable defaults.
@@ -37,7 +39,7 @@ A few writes take a person's sign-in instead, such as those that change an agent
 
 ## penguin run
 
-Creates a Session on the server (or reuses one), sends one message, streams and renders the Task until it ends, prints the stats line and exits. The exit code is 0 when the Task completes and 1 when it is aborted. A goal run exits 0 only when the goal outcome is `complete`.
+Creates a Session on the server (or reuses one), sends one message, streams and renders the Task until it ends, prints the stats line and exits. The exit code is 0 when the Task completes and 1 when it is aborted or fails: a request that fails for good (a `fatal` one, or one whose retries ran out) or a failed compaction ends a Task without completing it. A goal run exits 0 only when the goal outcome is `complete`.
 
 ```bash
 penguin run -m <message> [options]
@@ -52,20 +54,22 @@ penguin run -m <message> [options]
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
 | `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
-| `--thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
+| `--thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
 | `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
 | `--timeout <duration>` | Soft-yield wait budget; see [Global conventions](#global-conventions). Cannot be combined with `--background`. | Wait indefinitely |
 | `--goal [budget]` | Goal mode: the message is the objective, and the server loops until the goal reaches a terminal state. The optional value is a token budget, such as `500k`. | — |
-| `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `text` joins the main Session's assistant text messages. | — |
+| `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded; when the run went on to a background report's Task, `text` is that last Task's. | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
 Every Session `run` creates is a CLI Session (`source: "cli"`), which is archived by rule: the Web App lists it under [Settings › Archived chats](/settings#archived-chats) rather than among the agent's conversations, and unarchiving it there keeps it in the sidebar. `penguin session ls` likewise shows it only with `-a` until it is unarchived. `penguin chat` creates ordinary conversations. The `--source benchmark` that older evaluation skills pass is accepted and ignored, with a note.
 
 When `--timeout` expires, `run` prints what has rendered so far and a dim still-running line with the session id, then exits 0 without aborting the Task. Under `--json` it prints `{sessionId, status: "running", text}`. `--timeout 0` returns right after the POST, and under `--json` prints `{sessionId, status: "running"}` with no `text`. For a goal run, the `status` in the final JSON object is the goal outcome.
 
-Ctrl-C at an approval prompt denies that tool call. At any other time it aborts the Task on the server.
+`run` returns the agent's final answer. When the Task completes while a command or subagent the agent started with `run_in_background` still owes its report, `run` keeps waiting. The report starts the Session's next Task, which `run` renders too, and `run` exits once the Session owes nothing more. Its exit code and `--json` status are the last Task's. Work that never reports, such as a dev server left running past its yield window, does not hold `run`. A server older than this behaviour does not say whether reports are owed; `run` then exits when the first Task ends, as before.
+
+Ctrl-C at an approval prompt denies that tool call. While `run` waits for owed background reports, no Task is running: Ctrl-C ends the wait at once with the answer so far, the last Task's, and exits as that Task did. The background work keeps running, and its report later arrives in the Session as a new Task. At any other time Ctrl-C aborts the Task on the server.
 
 ```bash
 penguin run -m "Summarize the code structure of this directory"
@@ -82,6 +86,8 @@ penguin chat [options]
 ```
 
 A new chat creates its Session when you send the first message, not when it starts. Until then the banner shows the agent, Workspace and model the Session will have, and leaving the chat (`/exit`, Ctrl-C, the end of the input) leaves nothing on the server: no Session, no Trace, no entry in the sidebar. `/thinking` and `/switch-model` typed before the first message set what the Session is created with, and `/compact` and `/clear` say there is no conversation yet. If creating the Session fails, for example because the server is down or a sign-in has lapsed, the message is not lost: the error is shown, the message goes back into the input line (from a pipe, an empty line sends it), and Enter sends it again.
+
+When a new chat opens, it reads the Project's models and checks the model the Session will run on. If the Project has no default model, the model is not one of the Project's, or no API key reaches it, a line under the banner says so and names the `penguin config model` command that fixes it, such as `penguin config model add --provider deepseek --api-key <key>` for a group with no key, together with the environment variable the server would read the key from. A model picked with `/switch-model` before the first message is checked the same way. The first message is still sent, and the server refuses it with the same advice in the CLI's words. `penguin config` edits the Project on the machine it runs on, so for a remote `--server` the line says to run the command there.
 
 | Option | Description | Default |
 | --- | --- | --- |
@@ -108,8 +114,8 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | `/goal[:<budget>] <objective>` | Runs goal mode on the objective. The optional budget is a token budget, such as `/goal:500k`. Ctrl-C aborts the whole goal. See [Goal mode](/goal-mode). |
 | `/compact` | Compacts the current context now. |
 | `/clear` | Starts a fresh blank Session in place, on the same Workspace and model; your next message creates it. The old Session stays on the server and can be resumed with `--resume`. |
-| `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. |
-| `/thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
+| `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. It lists the levels the conversation's model tells apart, and names the level a level the model does not list applies as. |
+| `/thinking <level>` | Pins the Session's thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
 | `/switch-model` | Shows this Session's current model. |
 | `/switch-model <provider> <model_id>` | Switches this Session's model in place. The context is summarized on the current model first, even when the agent's compaction mode is `discard`, and the conversation continues on the new model. When the current model is unavailable or the compaction fails, the new model gets the path of the conversation's Trace file instead of a summary, and a line names that file; a compaction you interrupt keeps the current model. A Session that has not run yet switches without compacting, and before the first message the Session is created on the target. The target must be in the Project's model config (`penguin config model list`); the two arguments are whitespace-separated, and a model id may contain `/`. |
 | `/verbose` | Switches between collapsed and full tool output. |
@@ -136,18 +142,19 @@ What Ctrl-C does depends on the REPL's state:
 
 ## penguin session
 
-Works with the Project's Sessions from the terminal: `ls` lists them, `log` renders one's history, `input` sends one a message or polls its last answer, and `rename` sets its title.
+Works with the Project's Sessions from the terminal: `ls` lists them, `log` renders one's history, `input` sends one a message or polls its last answer, `rename` sets its title, and `subagents` lists its subagents and whether each is running.
 
 ```bash
 penguin session ls [options]
 penguin session log [session_id] [options]
 penguin session input [session_id] [options]
 penguin session rename [session_id] -t <title> [options]
+penguin session subagents [session_id] [options]
 ```
 
 ### penguin session ls
 
-Lists the Project's Sessions, for all agents or for one with `--agent-id`. Columns: short id (the 8-hex tail other commands accept as a fragment), agent, title, running/idle, last active and the end of the Workspace path. Archived Sessions appear only with `-a`: the ones you archived, and, until you unarchive them in the Web App, the ones a program opened, such as those `run` creates, Agent API conversations and the new Sessions of scheduled tasks.
+Lists the Project's Sessions, most recently active first, for all agents or for one with `--agent-id`. Subagent and company Sessions are not listed; their parent's Agent panel and company mode open them. Columns: short id (the 8-hex tail other commands accept as a fragment), agent, title, running/idle, last active and the end of the Workspace path. Archived Sessions appear only with `-a`: the ones you archived, and, until you unarchive them in the Web App, the ones a program opened, such as those `run` creates, Agent API conversations and the new Sessions of scheduled tasks.
 
 ```bash
 penguin session ls [options]
@@ -181,7 +188,7 @@ penguin session log [session_id] [options]
 | `--timeout <duration>` | Stops following after this long (soft yield, exit 0). Only meaningful with `-f`. | — |
 | `--project-id <id>` | Scope of the fragment search. | `PENGUIN_PROJECT_ID`, else `default_project` |
 | `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
-| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. | — |
+| `--json` / `--server <url>` | `--json` prints the raw message array, and with `-f` one JSON message per line as messages arrive. A followed message carries its images as links to the server (`/api/sessions/<id>/stream-image/<sha256>`, see [Server API](/server-api#wire-format)), not as `data:` URLs. | — |
 
 ```bash
 penguin session log                    # the agent's most recent session
@@ -205,13 +212,13 @@ penguin session input [session_id] [options]
 | `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
 | `--json` / `--server <url>` | See [Global conventions](#global-conventions) and the JSON shapes below. | — |
 
-With `-m`, a running Session receives the text as steering, delivered between turns, and an idle Session starts a new Task. By default the command waits and renders until the turn completes.
+With `-m`, the message goes in one request whatever the Session is doing: an idle Session starts a new Task, a running one receives the text as steering, delivered between turns, and one that is compacting or between runs queues it behind the run under way. By default the command waits and renders until the turn completes; for a queued message that is the run it starts, and Ctrl+C while it is still queued withdraws it instead of stopping the run ahead. A message withdrawn from the queue, by Ctrl+C or from another client, reports `aborted`. A turn that is aborted or fails exits 1. Like `run`, the command waits out background reports the turn still owes, renders the Tasks they start and reports the last one; Ctrl+C during that wait ends it with the answer so far and stops nothing.
 
-Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking and tool output are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately). If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
+Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately), including any background reports the turn still owes when it ends. If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
 
 Under `--json`:
 
-- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted` or `running`. The `--timeout 0` shape has no `text`.
+- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. The `--timeout 0` shape has no `text`.
 - The poll form prints `{sessionId, status, text}`, where `status` is `idle` or `running`, and `text` is `""` when there is no reply yet.
 
 ```bash
@@ -246,9 +253,34 @@ penguin session rename 402a2e24 -t "Q3 release prep"     # by fragment, from out
 penguin session rename 402a2e24 -t "Q3 release prep" --json
 ```
 
+### penguin session subagents
+
+Lists a Session's subagents, newest first, and whether each is running. Subagent Sessions never appear in `session ls`; this is where you see them from the terminal, and how an agent checks from its shell whether its own subagents are still running. The listing is the one the Web App's Agent panel reads (`GET /api/sessions/<id>/subagents`), and a subagent is running when its own Trace ends in a Task that has begun and not yet ended. A Task left open by a server crash is closed when the server next loads it, so a subagent cut off that way reads as idle.
+
+```bash
+penguin session subagents [session_id] [options]
+```
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--running` | Lists only the running subagents. | — |
+| `--project-id <id>` | Scope of the fragment search. A full session id needs none. | `PENGUIN_PROJECT_ID`, else `default_project` |
+| `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
+| `--json` / `--server <url>` | See [Global conventions](#global-conventions) and the JSON shape below. | — |
+
+The session id works as for `session rename`: an explicit one always wins, and when you omit it inside a Session, the command lists the calling Session's subagents (`PENGUIN_SESSION_ID`). Only when `PENGUIN_SESSION_ID` is unset does it fall back to the agent's most recent Session, named on a dim `[latest]` line on stderr.
+
+Columns: `SUBAGENT_ID` (the `subagent_id` the parent was handed, which `input_subagent` takes; the 8-hex tail of the subagent's Session id when the server names none), agent, title, running/idle, and when its latest Task started and ended. Under `--json` the command prints an array of `{sessionId, subagentId, agentId, title, running, taskBeganAt?, lastTaskEnd?}`, where `sessionId` is the full id and a running subagent has no `lastTaskEnd`. A Session with no subagents prints one line and exits 0.
+
+```bash
+penguin session subagents                    # inside a session: its own subagents
+penguin session subagents --running --json   # just the running ones, for a script
+penguin session subagents 402a2e24           # another session's, by fragment
+```
+
 ## penguin agent
 
-`agent ls` lists the Project's agents with their id, name, session count and description. `agent create` creates an agent. `agent export` and `agent import` move an agent as a zip of its directory; see [penguin agent export and import](#penguin-agent-export-and-import). `agent api` manages an agent's API; see [penguin agent api](#penguin-agent-api).
+`agent ls` lists the Project's agents with their id, name, session count and description. `agent create` creates an agent. `agent export` and `agent import` move an agent as a zip of its directory; see [penguin agent export and import](#penguin-agent-export-and-import). `agent plugin` installs and uninstalls library plugins on an agent; see [penguin agent plugin](#penguin-agent-plugin). `agent api` manages an agent's API; see [penguin agent api](#penguin-agent-api).
 
 ```bash
 penguin agent ls [--project-id <id>] [--json] [--server <url>]
@@ -286,6 +318,21 @@ penguin agent import <file.zip|file.tar.gz|directory> [--agent-id <id>] [--overw
 penguin agent export helper --traces last:20
 penguin agent import helper-20261109.zip --agent-id helper_copy
 penguin agent import ./ported/my_agent
+```
+
+### penguin agent plugin
+
+```bash
+penguin agent plugin add <plugin...> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+penguin agent plugin rm <plugin> --agent-id <id> [--delete-data] [--project-id <id>] [--json] [--server <url>]
+```
+
+`add` installs plugins from the server's plugin library on an agent, as **Install on Agent** does on the **Plugins** page: each plugin's Skills, hook package, MCP servers and workbenches are copied onto the agent, all of them or none — an unknown name, or an MCP server name the agent already has from elsewhere, refuses the whole request. Name a plugin as `penguin plugin list` prints it (its npm package name, such as `@acme/penguin-notes`) or by its plugin name (`penguin-notes`). Each workbench is copied into the agent's State, where the server loads it and puts it in the App Center, and every part copied records the plugin's npm version. Adding a plugin again rewrites the agent's copy from the library as it is now: for a linked package that is its directory, so an edit reaches the agent without a new version. The plugin works from the agent's next task; when its server module now waits for an administrator, the command says so. `rm` uninstalls a plugin from the agent, which only a project owner may do. Its workbenches' data stays in the agent's folder (`app/data/<workbench>`), and the command prints where; installing the plugin again finds it. Add `--delete-data` to delete that data too. The plugin must already be in the library: `penguin plugin install` puts it there.
+
+```bash
+penguin plugin install ./acme-penguin-notes-1.2.0.tgz
+penguin agent plugin add @acme/penguin-notes --agent-id helper
+penguin agent plugin rm penguin-notes --agent-id helper
 ```
 
 ### penguin agent api
@@ -345,16 +392,20 @@ penguin project ls
 
 Installs and removes the plugins on the server, which is an admin's to do: the CLI calls with the server's local API token, which is the admin's, so an agent can install a plugin it has reviewed in a conversation. Each command takes `--project-id` (defaulting to `PENGUIN_PROJECT_ID`, then `default_project`), `--json` and `--server`.
 
-- `penguin plugin install <specifier>` installs a plugin on the server: an npm package name, optionally with a version, range or tag (`@scope/name`, `name@1.2.0`), or an https link to a git repository or a tarball (`https://github.com/o/r`, `github:o/r#v1`). The server refuses anything else, such as a path that is not a package directory, an `http:` link or a link to a folder inside a repository. A plugin of Skills, hooks or MCP servers joins the plugin library, and you install it on an agent from the **Plugins** page. A plugin of server modules is also listed for the Project and loaded at once, which stops the agent runs in progress on the server.
-- `penguin plugin install <directory>` installs a plugin package from a local directory that holds a `package.json` (a directory wins over an npm name spelled the same). The package must be built: its `ifaces.json` is what the server reads, so run the package's build first (`npm install`, then `npm run build`, which runs `penguin-gen-ifaces`); a directory without one is refused before anything is sent. The CLI then reads it with the plugin library's own reader and stops, sending nothing, when the library would refuse it; it then zips the directory without `node_modules`, `.git` and `.npmrc` and uploads it the way **Upload a zip** does. When the server holds another version of the package, the command says so; add `--overwrite` to replace it. A package may carry MCP servers alone, declared as `mcpServers` contributions in its `src/index.ts`; after the upload the command prints one line per server the package carries, with its name, transport and target: the URL, or the command a stdio server runs on the server. This is how an agent installs a plugin it has ported; see [Import and export plugins](/skills#import-and-export-plugins).
-- `penguin plugin link <directory>` links a local plugin package directory into the server's plugin prefix: the directory stays where it is and the server loads it in place, so an edit to the directory applies on the next load instead of going through a package and upload every time. The CLI first reads the directory with the plugin library's own reader and stops, sending nothing, when the library would refuse it; the server then records the directory as a `file:` dependency of the prefix, which npm reifies as a symlink to the directory. When the name is already installed in the prefix, the command says so; add `--overwrite` to replace it with the link. The Plugins page shows a linked plugin beside the installed ones with a **link** tag naming the directory, and reads its version and description from the directory: an edit shows on the next refresh, and a deleted directory shows the row's fault. `penguin plugin remove` takes the link out and leaves the directory untouched.
-- `penguin plugin remove <name>` removes the plugin from the Project, and from the server once no other Project lists it.
+- `penguin plugin install <specifier>` installs a plugin on the server: an npm package name, optionally with a version, range or tag (`@scope/name`, `name@1.2.0`), or an https link to a git repository or a tarball (`https://github.com/o/r`, `github:o/r#v1`). The server refuses anything else, such as a path that is not a package directory, an `http:` link or a link to a folder inside a repository. A plugin of Skills, hooks, MCP servers or workbenches joins the plugin library, and you install it on an agent with [`penguin agent plugin add`](#penguin-agent-plugin) or from the **Plugins** page. A plugin of server modules is also listed for the Project and loaded at once, which stops the agent runs in progress on the server.
+- `penguin plugin install <file.tgz>` installs a plugin package from a local tarball as `npm pack` writes it (`.tgz` or `.tar.gz`, every file under one top-level folder). The CLI unpacks it into a scratch directory and refuses it, sending nothing, when a path would land outside the package or it holds more than a package may (2,000 files, 50MB in all); links and devices are never written. It then installs as the directory below would.
+- `penguin plugin install <directory>` installs a plugin package from a local directory that holds a `package.json` (a directory wins over an npm name spelled the same). The package must be built: its `ifaces.json` is what the server reads, so build it first with `penguin plugin build`, or with the package's own build (`npm install`, then `npm run build`, which runs `penguin-kit build`); a directory without one is refused before anything is sent. The CLI then reads it with the plugin library's own reader and stops, sending nothing, when the library would refuse it; it then zips the directory without `node_modules`, `.git` and `.npmrc` and uploads it the way **Upload a zip** does. When the server holds another version of the package, the command says so; add `--overwrite` to replace it. With `--overwrite`, a package without server modules is also replaced at the same version, so an edited package goes up without a new version; a package with server modules is left as it is at the same version and needs a new one. A package may carry MCP servers alone, declared as `mcpServers` contributions in its `src/index.ts`; after the upload the command prints one line per server the package carries, with its name, transport and target: the URL, or the command a stdio server runs on the server. This is how an agent installs a plugin it has ported; see [Import and export plugins](/skills#import-and-export-plugins).
+- `penguin plugin link <directory>` links a local plugin package directory into the server's plugin prefix: the directory stays where it is and the server loads it in place, so an edit to the directory applies on the next load instead of going through a package and upload every time. Any kind of plugin links: server modules, or Skills, hooks, MCP servers and workbenches alone, which the library reads from the directory; add it to an agent again to copy an edit there. Linking needs npm on the server: the desktop app has none unless Node.js is installed, and then `penguin plugin install <directory>` is the way. The CLI first reads the directory with the plugin library's own reader and stops, sending nothing, when the library would refuse it; the server then records the directory as a `file:` dependency of the prefix, which npm reifies as a symlink to the directory. When the name is already installed in the prefix, the command says so; add `--overwrite` to replace it with the link. The Plugins page shows a linked plugin beside the installed ones with a **link** tag naming the directory, and reads its version and description from the directory: an edit shows on the next refresh, and a deleted directory shows the row's fault. `penguin plugin remove` takes the link out and leaves the directory untouched.
+- `penguin plugin build [directory]` builds the plugin package in the directory, the current one by default: it writes `ifaces.json` with this PenguinHarness's own generator (`penguin-kit build`), compiling the package's `tsconfig.json`, so the package needs no `node_modules` and nothing is downloaded. It then reads the package as the plugin library will, prints each warning the library has about it, and lists what the package carries. A directory without a `tsconfig.json` is refused. A CLI pushed to a machine as one file has no generator and says so; build with the package's own build there.
+- `penguin plugin remove <name>` removes the plugin from the Project, and from the server once no other Project lists it. The copies on agents are not touched; to take a plugin off an agent, use [`penguin agent plugin rm`](#penguin-agent-plugin).
 - `penguin plugin list` (or `ls`) lists the server modules the Project lists, with their state on this server, and the plugins of Skills, hooks or MCP servers installed on the server.
 
 ```bash
 penguin plugin install @acme/penguin-notes@1.2.0
 penguin plugin install https://github.com/acme/penguin-notes --project-id my-project
+penguin plugin build ./penguin-notes
 penguin plugin install ./penguin-notes --overwrite
+penguin plugin install ./acme-penguin-notes-1.2.0.tgz
 penguin plugin link ~/src/penguin-notes
 penguin plugin list --json
 penguin plugin remove @acme/penguin-notes
@@ -569,25 +620,29 @@ penguin browser tabs                                     # id (* = active), titl
 penguin browser open <url> [--new-tab]                   # in the active tab (a new one when none is open), or a new tab
 penguin browser switch <tab-id>
 penguin browser close [<tab-id>]                         # default: the active tab
-penguin browser scan [--text] [--max-chars <n>]          # the page as simplified HTML, or text
+penguin browser scan [--text] [--full | --within <@ref|selector>] [--max-chars <n>]   # the viewport as simplified HTML, or text
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
-penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
-penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser click <@ref|selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
+penguin browser type [<@ref>] <text> [--selector <css|@ref>] [--submit] [--accept-dialogs]
+penguin browser wait <@ref|selector> [--index <n>] | --text <text> | --gone <@ref|selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
+penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # the tab's page size
 penguin browser import --list | --from <source-id|browser> [--cookies] [--history] [--domain <d>]...
 penguin browser history [<query>] [-n <count>]
 ```
 
 ### Tabs, output and the calling session
 
-- `--tab <id>` names the tab that `open`, `scan`, `exec`, `click`, `type`, `screenshot` and `cdp` act on: a tab id from `tabs`, or `active`, the default.
+- `--tab <id>` names the tab that `open`, `scan`, `exec`, `click`, `type`, `screenshot`, `cdp` and `resize` act on: a tab id from `tabs`, or `active`, the default.
 - `--json` prints the response as one line of JSON, and `--server` works as everywhere.
 - Inside a session, every command sends `PENGUIN_SESSION_ID`: in the body, or in the query of a `GET` or `DELETE`. The server then acts for the person driving that session, so an agent drives its own user's Chrome, and the app opens the Browser panel in the conversation that is driving it.
 - These commands never auto-start a server: a server started that way would have no desktop app to host the built-in browser, and no Chrome paired with it. With no server running they fail with `browser_unavailable`.
 - The labels and messages follow the CLI's language. The examples here are the English output; with `PENGUIN_LANG=zh` they are in Chinese.
 
 `status` prints `status: available` with the backend, then the tab list. The backend is `builtin`, or `chrome` followed by the user's Chrome and the extension's version:
+
+During an agent's turn, once it has used the browser, `status` also prints who operates its pages: `control: agent (you)`, or `control: user: …` once the user took control, with what to do.
 
 ```text
 status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)
@@ -626,9 +681,14 @@ tab 12 · Your Orders · https://www.amazon.com/your-orders/orders
 tabs: *12 Your Orders | 15 Google
 ---
 <simplified HTML, or text with --text>
+… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full
 ```
 
-The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A long list is cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec`. The body stops at `--max-chars`, 35,000 characters by default; `--text` gets a third of it, as GenericAgent's `web_scan` does.
+The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A closed menu or dialog is kept as one element marked `hidden`, its text naming its first items.
+
+- **Element refs.** Every interactive element (links, buttons, fields, controls) and every landmark (navigation, forms, dialogs, menus, frames) is marked with a short ref, `<button>[@12]Search</button>` or `[@13]<input …>`; with `--text` a field's ref leads its marker, `[@13] [INPUT #q …]`. `click`, `type`, `wait` and `scan --within` take a ref wherever they take a selector. A ref keeps naming its element across scans for as long as the element is on the page, however the page re-renders around it, and is never given to another element. Once the element is gone, or the page has navigated, the ref fails with `ref_stale`: scan again.
+- **Scope.** By default `scan` reads the viewport: what lies wholly above or below it is left out, and a last line counts the interactive elements there. `--full` reads the whole page; a long list is then cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec` (the viewport's lists are cut only when the viewport is over its budget). `--within <@ref|selector>` reads one element and everything in it.
+- **Budget.** The body stops at `--max-chars`: 12,000 characters by default for the viewport, 35,000 with `--full` or `--within`; `--text` gets a third of it, as GenericAgent's `web_scan` does.
 
 ### exec
 
@@ -649,19 +709,31 @@ note: No visible change on the page.
 - `--save <file>` writes the whole value to the file, a string as-is and anything else as indented JSON, and prints only its first 170 characters and `[saved to <absolute path>]`.
 - `transients:` lists text that appeared during the call and may be gone again, such as a toast. `new tabs:` lists tabs the page opened.
 - `--no-monitor` skips the change tracking, so no `diff:` or `transients:`; it is faster for scripts that only read.
+- The change is measured once the page has gone quiet: loaded, 250 ms without a DOM change and no navigation under way, waiting at most 3 seconds. A page that reacts at once is measured at once; content that is still loading after that is waited for with `wait`.
 - A dialog the page opens during the call is answered, so the page does not block: an alert is accepted, and a confirm, a prompt or a leave-page dialog is dismissed unless `--accept-dialogs` is given (a prompt then gets its default text). Each prints a line after the status, `dialog: confirm "Delete this item?" → dismissed (rerun with --accept-dialogs to accept)`. `click` and `type` do the same. Outside these calls the browser shows dialogs to the user as usual.
 - `--timeout` bounds the script: `30s`, `2m` or bare seconds, 15 seconds by default.
 - A script that throws prints `status: failed` and an `error:` line, and the command exits 1.
 
 ### click and type
 
-- `click <selector>` scrolls the `--index`-th match into view (counting from 0) and clicks its center with trusted mouse events: a move, a press and a release. `click --at <x>,<y>` clicks a point of the viewport, in CSS pixels. Either prints `clicked: <tag> "<text>" at <x>,<y>` after the status line, then the same lines as `exec`.
-- `type <text>` inserts the text into the focused element, or into `--selector` after focusing it, and fires `input` and `change`. `--submit` presses Enter afterwards.
+- A selector reaches into open shadow roots and same-origin iframes; `--index` picks the match, counting from 0.
+- `click <selector>` makes sure the match can be clicked before pressing: it scrolls it into view with mouse-wheel steps (or with `scrollIntoView` when it is more than three screens away or the wheel does not get there), waits until it is visible, enabled and has stopped moving, and checks that the element under the point is the match or inside it. The pointer then moves there along a curved path, pauses, and presses and releases, all trusted mouse events. The check is repeated in the pause before the press; an element that moved is followed once. When it cannot press, nothing is sent and the command fails with a code that says why (see [Errors](#errors)); a click is never sent twice. `click --at <x>,<y>` presses whatever is at a point of the viewport, in CSS pixels, without those checks. Either prints `clicked: <tag> "<text>" at <x>,<y>`, naming the element the press landed on, after the status line, then the same lines as `exec`.
+- `type <text>` types into the focused element, or into `--selector` after focusing it and selecting its content. Text of up to 64 characters that a US keyboard can type goes key by key, with trusted key events 35–110 ms apart; longer text, and text in other scripts or with emoji, is inserted at once, followed by `input` and `change` events. The field is then read back: when it holds something other than the text (the page reformatted or cut it), a `field: holds "…", not exactly what was typed` line follows (without the value for a password field), and when it holds what it held before, the result is `status: failed` and `--submit` presses nothing. `--submit` presses Enter afterwards.
+
+### wait
+
+- `wait <selector>` waits until the match (`--index`) is visible, `wait --text <text>` until the text shows on the page, and `wait --gone <selector>` until no visible element matches. The page checks on every DOM change, and a navigation meanwhile is waited out. `--timeout` takes `30s`, `2m` or bare seconds, 10 seconds by default and at most 2 minutes.
+- It prints `waited: <tag> "<text>" after <n>s`. Running out of time prints `status: failed` and an `error:` line such as `.results did not appear within 10s.`, and exits 1.
 
 ### screenshot and cdp
 
 - `screenshot` writes a PNG to `-o`, by default `screenshot-<time>.png` in the working directory, and prints `screenshot: <path> (<width>x<height>, <size> KB)`. `--full-page` captures the whole page instead of the viewport. With `--json` it prints the response, `{mime, data}` with the image in base64, and writes a file only when `-o` is given.
-- `cdp` sends one Chrome DevTools Protocol command to the tab and prints its result as compact JSON, cut at 8,000 characters (the whole result with `--json`). It reaches what page JavaScript cannot: a file input's files (`DOM.setFileInputFiles`), a cross-origin frame (`Page.createIsolatedWorld`), a closed shadow root. It stays within the tab: the `Target` domain is refused (`cdp_refused`), and `Page.navigate` goes only to a web page or `about:blank` (`invalid_url`). In the user's Chrome more is refused, since the browser's cookies and stores are the user's own: the `Browser`, `Storage`, `Fetch`, `Security`, `Extensions` and `Tethering` domains, the `Network` methods that read or change cookies, clear the cache or intercept requests, `DOM.setFileInputFiles` and `Page.setDownloadBehavior`.
+- `cdp` sends one Chrome DevTools Protocol command to the tab and prints its result as compact JSON, cut at 8,000 characters (the whole result with `--json`). It reaches what page JavaScript cannot: a file input's files (`DOM.setFileInputFiles`), a cross-origin frame (`Page.createIsolatedWorld`), a closed shadow root. It stays within the tab: the `Target` domain is refused (`cdp_refused`), and so is `Input.setIgnoreInputEvents`, which the server sets around the agent's input; and `Page.navigate` goes only to a web page or `about:blank` (`invalid_url`). In the user's Chrome more is refused, since the browser's cookies and stores are the user's own: the `Browser`, `Storage`, `Fetch`, `Security`, `Extensions` and `Tethering` domains, the `Network` methods that read or change cookies, clear the cache, intercept requests or fetch a resource with the user's credentials (`Network.loadNetworkResource`), `DOM.setFileInputFiles`, a drag that drops files (`Input.dispatchDragEvent` with `data.files`) and `Page.setDownloadBehavior`.
+
+### resize
+
+- A tab fits the Browser panel until it is given a size, so the page's width follows the user's layout. `resize <w>x<h>` gives it a fixed page size, 200 to 4096 CSS pixels each: the page is really laid out at that size, and the panel shows it scaled down to fit. In the user's Chrome, the tab moves into a Chrome window of its own sized to it; when Chrome cannot give that size, the size is emulated while the agent acts. `--scale <n>` sets the device pixel ratio, 1 to 4, so a screenshot is `<w> × <n>` pixels wide.
+- The command answers once the page reports the size and prints `size: 1200x660 · 2x pixels · fixed`, so a screenshot right after is at it. `resize --fit` returns the tab to the panel's size, and `resize` alone prints the size the page reports. The size stays with the tab across navigations and is not kept when the server restarts.
 
 ### import
 
@@ -685,6 +757,8 @@ An error is one line on stderr, `error: <code>: <message>`, and the command exit
 - `browser_unavailable`: the browser cannot be driven. With a reason, the message is the one the `note:` of `status` gives. Without one, it is the server's, such as the user having paused the extension in Chrome.
 - `no_tab` (no tab is open), `no_such_tab`, `tab_crashed` (the tab's page crashed: close it and open the page in a new tab), `too_many_tabs` (the browser holds 20 tabs).
 - `tab_released`: the user took the tab back in their Chrome. Do not retry it; open a new tab.
+- `target_covered`: another element is on top of the one to click, and the message names it (`div.cookie-banner "We use cookies"`); nothing was pressed. `target_missing` (nothing matches the selector), `target_hidden`, `target_disabled`, `target_unstable` (it kept moving), `target_not_editable` (`type` into something that takes no text) and `invalid_selector` say why `click`, `type` or `wait` did nothing.
+- `user_in_control`: the user took control of the browser during the agent's turn. Do not retry: say what the user should do there, and wait until they hand control back.
 - `keyboard_focus_failed`: the built-in browser could not give the tab keyboard focus in the app window, so nothing was typed. `type` reports it as a failed result with this message; a raw `cdp` keyboard command answers with the code. Retry once.
 - `cdp_refused`: a raw command outside what the backend allows (see [screenshot and cdp](#screenshot-and-cdp)).
 - `not_supported`: import or history asked of the user's Chrome; the message says to have the user sign in in the Penguin tab in Chrome instead.
@@ -706,6 +780,21 @@ penguin storage clean [--older-than <days>] [--all] [--yes]  # review what can b
 - `clean` is a dry run unless `--yes`. It prints the review the page shows and marks with `x` what a removal would take: what the page ticks to begin with (scratchpads of deleted chats, orphaned temporary workspaces, server caches), or with `--all` every item, the scratchpads of idle chats and the agents' tool environments included. `--older-than` is the idle age, 1–3650 days, 7 by default.
 - With `--yes` each item is checked again as it is removed, as on the page, and the last line says how many went, how much space they freed, and how many were skipped because they were in use or gone. A removal takes a person's sign-in: the local API token an agent's shell holds is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first, or clean up on the page.
 - `--json` prints the response as one line of JSON (with `clean`'s dry run, the review plus `chosen`, the ids `--yes` would remove), and `--server` works as everywhere. When no Project on the server runs the plugin's module, both fail with `storage_unavailable`.
+
+## penguin backup
+
+[Settings › Backup & move](/settings) in the shell, a thin client over the server's `/api/admin/backup` routes: an admin's, and a person's. The preinstalled `backup` plugin carries the command with the page.
+
+```bash
+penguin backup projects|plugins|agent-state|traces|all [--out <folder or file>]  # download one part's backup, or all four in one file
+penguin backup restore <part>|all <file> [--replace] [--yes]                     # print what a restore would do; --yes restores
+```
+
+- A backup is saved under the server's name for it (`PenguinHarness-<part>-<date>-<time>.tar.gz`) in the current folder, or in `--out`'s folder, or as `--out`'s file, readable by you alone. The command reads it back once saved: it prints the counts, and the Agents left out because their package exceeds the caps or cannot be read. A file that does not read back whole is removed, with `backup_incomplete`.
+- No backup holds accounts and sign-ins, API keys and vault values, messaging bots, Workspace folders or usage history. A backup file holds conversations: keep it as private as they are.
+- `restore` reads the whole file first, and refuses one that is not a backup, is damaged or cut short, was made by a newer format, or lacks the part. It prints who made the backup and when, one line per part, and the skipped items by name with why, then stops: it is a dry run unless `--yes`. `restore all` restores every part the file holds; a part's name restores that part of any file that holds it.
+- What is already here is kept unless `--replace`: a Project's models and settings are then replaced, keeping the API keys entered here, and an Agent's State is replaced after a snapshot. Restored conversations go to Archived chats, scheduled tasks arrive switched off, and the last lines say what is left to do: keys to enter, vault values, tasks to turn on. Ctrl-C stops after the item under way; what was restored stays, and running the restore again skips it. A failure or a stop exits 1.
+- Both take a person's sign-in: the local API token is refused with `human_required`, so sign in with [`penguin auth login`](#penguin-auth-login) first. `--server` works as everywhere; a server that runs no backup module fails with `backup_unavailable`.
 
 ## Approval modes (--approve)
 
@@ -740,7 +829,7 @@ penguin config model add --provider vllm --base-url http://10.0.0.5:8000/v1 --cl
 | `--base-url <url>` / `--clear-base-url` | Sets or removes a base URL: the model's own, else the group's. | See below |
 | `--client-type <type>` / `--clear-client-type` | Sets or removes an MMSP client type, such as `openai-chat`: the model's own, else the group's. | See below |
 | `--context-window <n>` | Context window size, in tokens. | — |
-| `--max-tokens <n>` | Maximum output tokens for this model, a positive integer. When set, it overrides the agent's `model.max_tokens`; lower it for small-context models. | The agent's `model.max_tokens` |
+| `--max-tokens <n>` | Maximum output tokens for this model, a positive integer. When set, it overrides the agent's `model.max_tokens`. Rarely needed: each request is already clamped to the model's own output limit and to what its context window has left. | The agent's `model.max_tokens` |
 | `--vision` / `--no-vision` | Marks image input as supported or unsupported. | Keeps the current value |
 | `--fast-mode` / `--no-fast-mode` | Turns fast mode (faster output at premium pricing) on or off. | Off; omitting both keeps the current value |
 | `--price-cache-read <n>` | Cache-read price, in USD per million tokens. | — |

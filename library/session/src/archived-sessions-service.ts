@@ -29,6 +29,8 @@ import type { SessionCategory, TraceIndexStore } from "@prismshadow/penguin-libr
 import { isPageSource } from "@prismshadow/amsp";
 import type { SessionSource } from "@prismshadow/amsp";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
+import { skippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
 import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
 import type { ProjectSummary, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
@@ -146,6 +148,14 @@ export interface ArchivedSessionsBatchResponse {
   done: number;
   /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
   missing: string[];
+  /**
+   * A delete only, and only when it left files on disk: the entries of the deleted Sessions'
+   * scratchpads and Traces the OS would not let the server remove (see SessionDeleteResponse).
+   * The Sessions themselves are deleted and counted in `done`.
+   */
+  skipped?: SkippedPath[];
+  /** How many entries stayed in all, when `skipped` is present (its list is cut at 50). */
+  skippedTotal?: number;
 }
 
 /** What the archive page reaches. */
@@ -164,8 +174,11 @@ export interface ArchivedSessionsDeps {
   };
   /** The Trace index's per-Session facts: the first-prompt title of a row that has none. */
   traceStore: Pick<TraceIndexStore, "listSessionsByAgent">;
-  /** Deletes one Session the way DELETE /api/sessions/:id does (children and events included). */
-  deleteSession(row: SessionRow): Promise<void>;
+  /**
+   * Deletes one Session the way DELETE /api/sessions/:id does (children and events included);
+   * resolves with the entries the OS refused to remove.
+   */
+  deleteSession(row: SessionRow): Promise<SkippedPath[]>;
   /** A Session's run status: a filter's delete leaves a running one alone. */
   statusOf(sessionId: string): SessionStatus;
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
@@ -509,15 +522,16 @@ export class ArchivedSessionsService {
     const { rows, missing } = await this.resolve(caller, target);
     const named = "sessionIds" in target;
     let done = 0;
+    const skipped: SkippedPath[] = [];
     for (const row of rows) {
       const current = this.deps.sessions.findById(row.sessionId);
       if (current !== null) {
         if (!named && this.deps.statusOf(current.sessionId) !== "idle") continue;
-        await this.deps.deleteSession(current);
+        skipped.push(...(await this.deps.deleteSession(current)));
       }
       done += 1;
     }
-    return { done, missing };
+    return skipped.length > 0 ? { done, missing, ...skippedPaths(skipped) } : { done, missing };
   }
 
   /**

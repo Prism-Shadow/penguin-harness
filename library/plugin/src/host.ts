@@ -5,8 +5,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { readPackageCard } from "@prismshadow/penguin-core";
-import type { IconImage } from "@prismshadow/penguin-core";
+import { readPackageCard } from "@prismshadow/penguin-core/plugin-host";
+import type { IconImage } from "@prismshadow/penguin-core/plugin-host";
 import type { IfaceTable, ModuleDef, Resources } from "@prismshadow/penguin-core/kernel";
 import type { UnsatisfiedPlugin } from "./types.js";
 

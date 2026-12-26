@@ -75,15 +75,8 @@ import {
   subscribeLauncherHidden,
   writeLauncherRatio,
 } from "./dock-launcher-state";
+import { LAUNCHER_EDGE_INSET, LAUNCHER_GUTTER, LAUNCHER_GUTTER_VAR } from "./launcher-geometry";
 
-/**
- * The ball's inset from the body's right edge (px): the ball floats well clear of the edge
- * rather than sitting against it, and that room is what keeps the caption centred. A caption
- * centred under the ball may be up to LAUNCHER_SIZE + 2·EDGE_INSET − 12 ≈ 108px wide before
- * it touches the body's edge — wider than the longest name it shows ("Hide launcher"), so
- * nothing has to slide sideways to stay inside.
- */
-const EDGE_INSET = 32;
 /** Movement that turns a press into a drag (px); under it the press is a click. */
 const DRAG_THRESHOLD = 4;
 /** The fan's exit animation, after which its entries unmount (`.launcher-fan-out` in styles.css). */
@@ -266,6 +259,19 @@ function FloatingLauncher({
     };
   }, [fanOpen, closeFan]);
 
+  // While the ball is up, its body keeps a right gutter for it: the message stream reads this
+  // property and pads its column clear of the ball and its caption (from the phone breakpoint
+  // up; on a phone the ball rides over the transcript's edge). Gone with the ball, so a dock
+  // opening or the ball being put away gives the column its width back.
+  useLayoutEffect(() => {
+    const body = rootRef.current?.parentElement;
+    if (!body) return;
+    body.style.setProperty(LAUNCHER_GUTTER_VAR, `${LAUNCHER_GUTTER}px`);
+    return () => {
+      body.style.removeProperty(LAUNCHER_GUTTER_VAR);
+    };
+  }, []);
+
   // A composer notice, rotation or soft keyboard can change the available space between
   // opening the shortcuts and choosing one. Keep the ball and its entries in the visible
   // part of the body, including on browsers where the keyboard only shrinks visualViewport.
@@ -287,7 +293,7 @@ function FloatingLauncher({
       const height = Math.max(0, body.clientHeight - top - bottom);
       const width = Math.max(0, body.clientWidth - left - right);
       root.style.top = `${top}px`;
-      root.style.right = `${EDGE_INSET + right}px`;
+      root.style.right = `${LAUNCHER_EDGE_INSET + right}px`;
       // When the transcript cannot even hold the ball and caption, allow the open list
       // to cover the composer down to the visible bottom of this Session column.
       const listHeight =
@@ -456,7 +462,7 @@ function FloatingLauncher({
   // Where each entry sits on the arc in the space available now. The count is
   // the one being rendered, so a terminal appearing or leaving mid-fan re-spreads the arc.
   const slots = fan === null ? [] : fanLayout(fan.top, fan.bodyHeight, entries.length);
-  const listWidth = fan ? fan.bodyWidth - EDGE_INSET - LAUNCHER_SIZE - 16 : 0;
+  const listWidth = fan ? fan.bodyWidth - LAUNCHER_EDGE_INSET - LAUNCHER_SIZE - 16 : 0;
   const needsList = slots.some(({ x, y }, i) => {
     const prior = slots[i - 1];
     return (
@@ -502,7 +508,7 @@ function FloatingLauncher({
       onKeyDown={onRootKeyDown}
       onBlur={onRootBlur}
       className="absolute top-0 z-window-overlay"
-      style={{ right: EDGE_INSET, width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }}
+      style={{ right: LAUNCHER_EDGE_INSET, width: LAUNCHER_SIZE, height: LAUNCHER_SIZE }}
     >
       {fan !== null && (
         <LauncherFan

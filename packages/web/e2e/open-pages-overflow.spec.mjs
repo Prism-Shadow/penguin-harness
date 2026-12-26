@@ -3,8 +3,8 @@
  *   has one Apps row, can share a pane with a conversation and is reachable on a phone.
  * - A native app can fill the screen while retaining its split and the other pane’s draft.
  * - The touch drawer offers More, Full screen and Close on each running app.
- * - Minimizing a workbench keeps its document; closing it destroys that document and
- *   keeps the conversation and its unfinished message available.
+ * - Hiding a docked workbench keeps its document and its sidebar row restores it; closing it
+ *   destroys that document and keeps the conversation and its unfinished message available.
  */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
@@ -22,6 +22,14 @@ async function fromRow(page, target, action) {
     .click();
   const role = (await target.getAttribute("data-session-id")) !== null ? "button" : "menuitem";
   await page.getByRole(role, { name: action, exact: true }).click();
+}
+
+/** An app row's close button, always shown at its end. */
+async function closeRow(target) {
+  await target
+    .locator("xpath=ancestor::li[1]")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
 }
 
 async function addSession(request, project, title, agent = "default_agent") {
@@ -110,8 +118,7 @@ test("many visited conversations and repeated launches use only their own sideba
   await expect(slot(page, first.key)).toHaveAttribute("data-pane", "left");
   await expect(slot(page, "app:system_agent/models")).toHaveAttribute("data-pane", "right");
   await expect(slot(page, first.key).locator(composer)).toHaveValue("A draft from the first page");
-  const nativeRow = models.locator("xpath=ancestor::li[1]");
-  await nativeRow.getByRole("button", { name: "Open full screen", exact: true }).click();
+  await fromRow(page, models, "Full screen");
   await expect(slot(page, "app:system_agent/models")).toHaveAttribute("data-pane", "full");
   await expect(side).not.toBeVisible();
   await expect(slot(page, first.key)).not.toBeVisible();
@@ -138,7 +145,9 @@ test("many visited conversations and repeated launches use only their own sideba
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("sidebar minimize restores the same workbench and close ends its frame", async ({ page }) => {
+test("a hidden workbench's sidebar row restores the same frame and close ends it", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const project = await setup(page, ADMIN_ID);
   const notes = await addSession(page.request, project, "Support triage", "penguin_support");
@@ -165,13 +174,14 @@ test("sidebar minimize restores the same workbench and close ends its frame", as
   await expect(app.getByRole("button", { name: "Minimize", exact: true })).toHaveCount(0);
   await expect(app.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
   const target = apps(page).locator('[data-app-row="penguin_support/support"]');
-  await fromRow(page, target, "Minimize");
+  // The row's menu has nothing to minimize: hiding the dock puts the app out of sight, running.
+  await chat.getByTestId("dock-toggle-right").click();
   await expect(iframe).not.toBeVisible();
   await expect(chat.locator(composer)).toHaveValue("Keep this triage note");
-  await fromRow(page, target, "Restore");
+  await target.click();
   await expect(iframe).toBeVisible();
   expect(await original.evaluate(() => window.openPagesRegression)).toBe("live workbench");
-  await fromRow(page, target, "Close");
+  await closeRow(target);
   await expect(slot(page, appKey)).toHaveCount(0);
   expect(original.isDetached()).toBe(true);
   const source = page.locator(`button[data-session-id="${notes.id}"]`);
@@ -199,7 +209,7 @@ test("sidebar minimize restores the same workbench and close ends its frame", as
   await liveFrame.evaluate(() => {
     globalThis.triageWindow = "original";
   });
-  await fromRow(page, target, "Open full screen");
+  await fromRow(page, target, "Full screen");
   const fullPath = /\/app\/default_project\/penguin_support\/support(?:\/support)?$/;
   await expect(page).toHaveURL(fullPath);
   await expect(page).toHaveTitle(/Support/);
@@ -237,11 +247,10 @@ test.describe("touch app controls", () => {
       .getByRole("listitem")
       .filter({ has: page.locator(`[data-app-row="${models}"]`) });
     const more = row.getByRole("button", { name: "More actions", exact: true });
-    const full = row.getByRole("button", { name: "Open full screen", exact: true });
     const close = row.getByRole("button", { name: "Close", exact: true });
     await more.tap({ trial: true });
     let right = 0;
-    for (const control of [more, full, close]) {
+    for (const control of [more, close]) {
       const box = await control.boundingBox();
       expect(box.width).toBeGreaterThanOrEqual(40);
       expect(box.height).toBeGreaterThanOrEqual(40);
@@ -249,9 +258,7 @@ test.describe("touch app controls", () => {
       right = box.x + box.width;
     }
     await more.tap();
-    await page.getByRole("menuitem", { name: "Minimize", exact: true }).tap();
-    await drawer.tap();
-    await full.tap();
+    await page.getByRole("menuitem", { name: "Full screen", exact: true }).tap();
     await expect(slot(page, "app:" + models)).toHaveAttribute("data-pane", "full");
     await page.getByRole("button", { name: "Exit full screen", exact: true }).tap();
     await drawer.tap();

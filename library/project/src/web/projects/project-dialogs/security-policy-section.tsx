@@ -7,6 +7,7 @@ import type {
 import {
   Button,
   ConfirmModal,
+  FieldHint,
   FieldLegend,
   Input,
   PagedDialogFoot,
@@ -262,8 +263,12 @@ export function SecurityPolicySection({
     rules.length === saved.defaultRules.length &&
     rules.every((r, i) => sameRule(r, saved.defaultRules[i]!));
 
+  /** What the file states and nobody can read; saving writes the policy shown here in its place. */
+  const unread = saved?.unread;
+  const savable = form.dirty || unread !== undefined;
+
   const save = async () => {
-    if (busy || !form.dirty || saved === null) return;
+    if (busy || !savable || saved === null) return;
     setBusy(true);
     try {
       const stored = await api.putCommandPolicy(projectId, { enabled: saved.enabled, rules });
@@ -300,7 +305,10 @@ export function SecurityPolicySection({
           <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
             <SettingRow
               title={S.project.commandPolicyEnable}
-              description={S.project.commandPolicyEnableDesc}
+              info={S.project.commandPolicyEnableInfo}
+              {...(unread?.enabled !== undefined
+                ? { description: S.project.commandPolicySwitchUnread(unread.enabled) }
+                : {})}
             >
               {isOwner ? (
                 <Switch
@@ -344,6 +352,12 @@ export function SecurityPolicySection({
                 </div>
               )}
             </div>
+            {unread?.rules !== undefined && (
+              <FieldHint>{S.project.commandPolicyRulesUnread(unread.rules)}</FieldHint>
+            )}
+            {unread?.noPattern !== undefined && (
+              <FieldHint>{S.project.commandPolicyRulesNoPattern(unread.noPattern)}</FieldHint>
+            )}
             {/* The add form opens above the table, right under the Add button that asked for
                 it, whichever page is showing; the rule it applies goes to the head of the list,
                 so the table turns to the first page to show it there. The rules are
@@ -418,7 +432,7 @@ export function SecurityPolicySection({
                 // would leave a stale draft that Apply then writes over the wrong rule.
                 <Button
                   size="sm"
-                  disabled={busy || !form.dirty || editing !== null || policySwitch.busy}
+                  disabled={busy || !savable || editing !== null || policySwitch.busy}
                   onClick={() => void save()}
                 >
                   {S.common.save}

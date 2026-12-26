@@ -44,9 +44,8 @@ import { Hono } from "hono";
 import WebSocket, { WebSocketServer } from "ws";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UpgradeCaller } from "../src/http/upgrade-endpoints.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "../src/hmr/upgrade-seam.js";
 import type { UpgradeSeamDeps, UpgradeSurface } from "../src/hmr/upgrade-seam.js";
@@ -408,9 +407,7 @@ describe("a contributed WebSocket endpoint", () => {
     const was = Number(before.message.split(" ")[1]);
     const closed = new Promise<number>((resolve) => before.ws.on("close", (code) => resolve(code)));
 
-    expect(await t.deps.tree.api<Reassembly>("RuntimeModule", "Reassembly").reassemble()).toBe(
-      true,
-    );
+    expect(await t.reload()).toBe(true);
     expect(await closed).toBe(1012);
     const after = await messageOf(open("/api/acme/ws/live", {}, wired));
     expect(Number(after.split(" ")[1])).toBeGreaterThan(was);

@@ -15,15 +15,14 @@
  * own model registry (models.dev) publishes it for the group; custom models use a generic
  * cube. All are pure paths, no external image assets.
  *
- * Vendor ids outside the preset table are user-defined groups: instead of all
- * sharing the cube (which made same-named models across groups
- * indistinguishable) each renders a letter tile — the group id's initial as
- * colored ink on a light tint hashed from the id (the soft tinted-tile style
- * AgentAvatar uses, keeping the row's visual weight close to the flat preset
- * glyphs).
+ * Vendor ids outside the preset table are user-defined groups. Each draws the
+ * generic cube too, but as coloured ink on a light tint hashed from the group id
+ * (the soft tinted tile of avatar.ts), so same-named models across groups stay
+ * told apart by colour — never by a letter of the id. The tile keeps the row's
+ * visual weight close to the flat preset glyphs.
  */
 import type { ReactNode } from "react";
-import { avatarInitial, avatarTile } from "../avatars/avatar";
+import { avatarTile } from "../avatars/avatar";
 
 interface Glyph {
   /** Solid marks (brand mark) use fill; line art uses stroke. */
@@ -246,26 +245,24 @@ const GLYPHS: Record<string, Glyph> = {
 
 export function ProviderLogo({ provider, className }: { provider: string; className?: string }) {
   const glyph = GLYPHS[provider];
-  // User-defined group (only the preset `custom` id keeps the generic cube): letter tile.
-  // SVG text scales with the viewBox, staying crisp at every call-site size; the ink follows
-  // the colour scheme through one light-dark() value (≥ 4.5:1 on the tile for every hue, see
+  // User-defined group (the preset `custom` id draws the cube bare): the cube on the group's
+  // tinted tile, shrunk into it with its stroke kept at the set's weight. The ink follows the
+  // colour scheme through one light-dark() value (≥ 4.5:1 on the tile for every hue, see
   // avatar.ts), so the surrounding text-color class only affects preset glyphs.
   if (!glyph) {
     const tile = avatarTile(provider);
     return (
-      <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <svg viewBox="0 0 24 24" className={className} aria-hidden data-provider-tile="">
         <rect x="0" y="0" width="24" height="24" rx="5" fill={tile.bg} />
-        <text
-          x="12"
-          y="12"
-          textAnchor="middle"
-          dominantBaseline="central"
-          fontSize="13"
-          fontWeight="700"
-          style={{ fill: tile.ink }}
+        <g
+          transform="translate(4.8 4.8) scale(0.6)"
+          fill="none"
+          strokeWidth={3}
+          strokeLinejoin="round"
+          style={{ stroke: tile.ink }}
         >
-          {avatarInitial(provider)}
-        </text>
+          {GLYPHS.custom!.path}
+        </g>
       </svg>
     );
   }

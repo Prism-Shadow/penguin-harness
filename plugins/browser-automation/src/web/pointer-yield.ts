@@ -20,8 +20,13 @@ export function yieldPointerToApp(layer: HTMLElement): () => void {
   const release = () => {
     if (!dragging) layer.style.pointerEvents = "";
   };
+  // A press on what the app itself draws in the layer over a page (the operation bar, the shield)
+  // is the layer's own: turning the layer transparent under it would send the release elsewhere,
+  // and a button there would never hear its click.
   const press = (event: PointerEvent) => {
-    if (event.button === 0) layer.style.pointerEvents = "none";
+    if (event.button !== 0) return;
+    if (event.target instanceof Node && layer.contains(event.target)) return;
+    layer.style.pointerEvents = "none";
   };
   const endDrag = () => {
     dragging = false;

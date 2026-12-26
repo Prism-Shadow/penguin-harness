@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 /**
  * The organization service: what the routes (and through them the CLI and the Web App)
@@ -50,6 +51,7 @@ import type {
   OrgHandbookFilesResponse,
 } from "../types.js";
 import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedules";
+import { projectDir } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { OrgCache } from "../organization.js";
@@ -73,6 +75,7 @@ import {
 } from "../files.js";
 import { isTicketId, ticketCreatedDate, TICKET_SLUG_PATTERN } from "../ticket-id.js";
 import { renderHandbook } from "../handbook.js";
+import { HandbookPathRefused } from "../store.js";
 import {
   DEFAULT_CHANNEL_ID,
   ORG_TICKET_COLUMNS,
@@ -85,6 +88,8 @@ import {
 } from "../paths.js";
 import { agentPrincipal, parsePrincipal, principalAgentId, userPrincipal } from "../principal.js";
 import { isValidTimeZone, zonedDate, zonedDayRange } from "../zoned.js";
+import { locateCitedFile } from "../cited-file.js";
+import type { CitedFileLocation } from "../cited-file.js";
 import {
   latestSlotAt,
   nextSlotAfter,
@@ -768,7 +773,12 @@ export class OrganizationService {
     const org = await this.requireOrg(projectId, orgId);
     const { tickets } = await listTickets(this.deps, org);
     const spend = await computeSpend(this.deps, org, tickets);
-    return { ceoAgentId: ceoAgentId(orgId), employees: await this.employeeItems(org, spend) };
+    return {
+      ceoAgentId: ceoAgentId(orgId),
+      employees: await this.employeeItems(org, spend),
+      budgetWarnRatio: org.config.budgetWarnRatio,
+      budgetPauseRatio: org.config.budgetPauseRatio,
+    };
   }
 
   private async employeeItems(org: LoadedOrg, spend: OrgSpend): Promise<OrgEmployeeItem[]> {
@@ -1206,7 +1216,7 @@ export class OrganizationService {
 
   async writeHandbook(projectId: string, orgId: string, content: string): Promise<void> {
     const org = await this.requireOrg(projectId, orgId);
-    await this.deps.store.writeHandbook(org.dir, content);
+    await this.deps.store.writeHandbook(org.dir, content).catch(handbookRefusal);
   }
 
   /** The handbook directory is the company's knowledge base; the index is listed first. */
@@ -1236,6 +1246,24 @@ export class OrganizationService {
     return { path: rel, content };
   }
 
+  /**
+   * A file cited in the organization's messages, as the root it lies under and its path there —
+   * see cited-file.ts for what may be opened. The roots are read from the chart on every call,
+   * so a workspace re-pointed elsewhere stops serving the old one at once.
+   */
+  async citedFile(projectId: string, orgId: string, cited: string): Promise<CitedFileLocation> {
+    const org = await this.requireOrg(projectId, orgId);
+    const shared = sharedWorkspace(org);
+    const employees = org.chart.employees.map((e) =>
+      this.deps.store.workspaceTarget(shared, e.workspace),
+    );
+    return await locateCitedFile(cited, {
+      appDataDir: projectDir(this.deps.root, projectId),
+      home: os.homedir(),
+      roots: [handbookDir(org.dir), shared, ...employees.filter((w) => w !== null)],
+    });
+  }
+
   async writeHandbookFile(
     projectId: string,
     orgId: string,
@@ -1244,7 +1272,7 @@ export class OrganizationService {
   ): Promise<OrgHandbookFileResponse> {
     requireHandbookPath(rel);
     const org = await this.requireOrg(projectId, orgId);
-    await this.deps.store.writeHandbookFile(org.dir, rel, content);
+    await this.deps.store.writeHandbookFile(org.dir, rel, content).catch(handbookRefusal);
     return { path: rel, content };
   }
 
@@ -1260,7 +1288,7 @@ export class OrganizationService {
     const org = await this.requireOrg(projectId, orgId);
     if ((await this.deps.store.readHandbookFile(org.dir, rel)) === null)
       throw new HttpError(404, "handbook_file_not_found", `${rel} is not in the handbook.`);
-    await this.deps.store.deleteHandbookFile(org.dir, rel);
+    await this.deps.store.deleteHandbookFile(org.dir, rel).catch(handbookRefusal);
   }
 
   // ---------------------------------------------------------------------------
@@ -2615,6 +2643,8 @@ export class OrganizationService {
       alerts: this.alerts(org, spend.period),
       total: spend.cumulative.get(ceoAgentId(orgId)) ?? 0,
       unpriced: spend.unpriced,
+      budgetWarnRatio: org.config.budgetWarnRatio,
+      budgetPauseRatio: org.config.budgetPauseRatio,
     };
   }
 
@@ -2669,6 +2699,17 @@ export class OrganizationService {
 // ---------------------------------------------------------------------------
 // Texts
 // ---------------------------------------------------------------------------
+
+/** A write or delete the store refused for a link on the way: the same 400 an invalid path gets. */
+function handbookRefusal(err: unknown): never {
+  if (err instanceof HandbookPathRefused)
+    throw new HttpError(
+      400,
+      "invalid_path",
+      `${err.rel} is not a handbook path: a link on the way leads out of the handbook.`,
+    );
+  throw err;
+}
 
 function requireHandbookPath(rel: string): void {
   if (!isHandbookFilePath(rel))
@@ -2840,7 +2881,7 @@ function calendarStatus(
  * the route group names one node instead of reaching into a bag. The Agent routes read the
  * two employment views (the list's marks, the delete guard).
  */
-@Interface("@prismshadow/penguin-server#OrgService")
+@Interface()
 export abstract class OrgService {
   // ---------------------------------------------------------------------------
   // Organizations
@@ -3168,6 +3209,9 @@ export abstract class OrgService {
     rel: string,
   ): Promise<OrgHandbookFileResponse>;
 
+  /** A cited file's root and path under it; see OrganizationService.citedFile. */
+  abstract citedFile(projectId: string, orgId: string, cited: string): Promise<CitedFileLocation>;
+
   abstract writeHandbookFile(
     projectId: string,
     orgId: string,
@@ -3180,7 +3224,7 @@ export abstract class OrgService {
 }
 
 /** The organization scheduler as the boot sequence drives it (the pass itself is internal). */
-@Interface("@prismshadow/penguin-server#OrgScheduler")
+@Interface()
 export abstract class OrgScheduler {
   /**
    * The periodic pass, and one pass now — the returned promise is that first pass. The tick is

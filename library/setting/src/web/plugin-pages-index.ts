@@ -12,7 +12,7 @@
  * not answer adds nothing, and one that leaves the Project takes its pages with it.
  */
 import { useEffect, useState } from "react";
-import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-server/api";
+import type { PluginConfigEntry, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 
 export interface PluginPagesIndex {

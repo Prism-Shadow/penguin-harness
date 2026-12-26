@@ -12,8 +12,10 @@
  * - Only trusts `Content-Length` when HTTP `Content-Encoding` is absent or `identity`, and
  *   only caps byte sizes when `maxBytes` is explicitly provided.
  */
-import { userAgent } from "@prismshadow/penguin-core";
+import { userAgent } from "@prismshadow/penguin-core/version";
+import { fetchWithFallback } from "./mirror-fetch.js";
 import { fetchFailureText } from "./fetch-error.js";
+import { InstallCancelled, installSignal, isInstallCancelled } from "./install-cancel.js";
 
 /** Long enough for a registry document over a slow link; short enough that a dead address is not a hang. */
 export const DOCUMENT_TIMEOUT_MS = 30_000;
@@ -26,6 +28,8 @@ export const DOCUMENT_MAX_BYTES = 32 * 1024 * 1024;
  * by movement, not by a clock (see FetchLimits.stallMs).
  */
 export const TARBALL_STALL_MS = 30_000;
+/** Report the first chunk, then one update per interval and the final byte count. */
+export const TARBALL_PROGRESS_BYTES = 256 * 1024;
 /** One address's answer that is not bytes: its HTTP status when it answered, and why. */
 export class AddressError extends Error {
   constructor(
@@ -37,6 +41,8 @@ export class AddressError extends Error {
 }
 
 export interface FetchLimits {
+  /** A later address can take over if this one cannot connect. */
+  hasFallback?: boolean;
   fetch: typeof fetch;
   /**
    * The absolute window, whole answer included: set for the small registry documents, where
@@ -111,6 +117,10 @@ export async function fetchStream(
   let response: Response | null = null;
   let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let readerDone = false;
+  // The body cancellation the watchdog started, awaited before this returns: once the watchdog
+  // has cancelled the stream, the `finally` block's own cancel resolves at once, so without this
+  // the caller would move on (to the next mirror, say) while the body is still being torn down.
+  let cancelling: Promise<void> | null = null;
   let watchdog: ReturnType<typeof setTimeout> | undefined;
 
   const disarmWatchdog = () => {
@@ -124,7 +134,7 @@ export async function fetchStream(
     if (stallMs === undefined) {
       watchdog = setTimeout(() => {
         controller.abort();
-        void activeReader?.cancel().catch(() => undefined);
+        if (activeReader !== null) cancelling = activeReader.cancel().catch(() => undefined);
       }, limits.timeoutMs);
     } else {
       watchdog = setTimeout(() => {
@@ -132,7 +142,7 @@ export async function fetchStream(
           `went ${Math.round(stallMs / 1000)} s without a byte and was cut`,
         );
         controller.abort(cut);
-        void activeReader?.cancel(cut).catch(() => undefined);
+        if (activeReader !== null) cancelling = activeReader.cancel(cut).catch(() => undefined);
       }, stallMs);
     }
   };
@@ -141,6 +151,21 @@ export async function fetchStream(
     // Absolute timeout covers the whole request lifecycle.
     armWatchdog();
   }
+
+  // The install this download is for may be cancelled (install-cancel.ts): the request is
+  // aborted, the body torn down, and the cancellation — not an address failure that would send
+  // the caller to the next mirror — is what this throws.
+  const outer = installSignal();
+  const onOuterAbort = () => {
+    const cut = new InstallCancelled();
+    controller.abort(cut);
+    if (activeReader !== null) cancelling = activeReader.cancel(cut).catch(() => undefined);
+  };
+  if (outer?.aborted === true) {
+    disarmWatchdog();
+    throw new InstallCancelled();
+  }
+  outer?.addEventListener("abort", onOuterAbort, { once: true });
 
   try {
     let at = url;
@@ -166,16 +191,21 @@ export async function fetchStream(
       }
       try {
         if (stallMs !== undefined) armWatchdog();
-        response = await limits.fetch(at, {
-          headers,
-          redirect: "manual",
-          signal: controller.signal,
-        });
+        response = await fetchWithFallback(
+          limits.fetch,
+          at,
+          {
+            headers,
+            redirect: "manual",
+            signal: controller.signal,
+          },
+          limits.hasFallback === true,
+        );
         if (stallMs !== undefined) disarmWatchdog();
       } catch (err) {
         if (stallMs !== undefined) disarmWatchdog();
         const cut = controller.signal.reason;
-        if (cut instanceof AddressError) throw cut;
+        if (cut instanceof AddressError || isInstallCancelled(cut)) throw cut;
         throw new AddressError(
           controller.signal.aborted
             ? `no answer within ${Math.round(limits.timeoutMs / 1000)} s`
@@ -241,7 +271,7 @@ export async function fetchStream(
         if (stallMs !== undefined) disarmWatchdog();
         if (controller.signal.aborted) {
           const cut = controller.signal.reason;
-          if (cut instanceof AddressError) throw cut;
+          if (cut instanceof AddressError || isInstallCancelled(cut)) throw cut;
           throw new AddressError(`did not finish within ${Math.round(limits.timeoutMs / 1000)} s`);
         }
         if (done) {
@@ -263,7 +293,7 @@ export async function fetchStream(
       if (stallMs !== undefined) disarmWatchdog();
       if (err instanceof AddressError) throw err;
       const cut = controller.signal.reason;
-      if (cut instanceof AddressError) throw cut;
+      if (cut instanceof AddressError || isInstallCancelled(cut)) throw cut;
       if (controller.signal.aborted) {
         throw new AddressError(`did not finish within ${Math.round(limits.timeoutMs / 1000)} s`);
       }
@@ -279,6 +309,7 @@ export async function fetchStream(
     return { received, total };
   } finally {
     disarmWatchdog();
+    outer?.removeEventListener("abort", onOuterAbort);
     if (!readerDone) {
       if (activeReader !== null) {
         await activeReader.cancel().catch(() => undefined);
@@ -286,6 +317,8 @@ export async function fetchStream(
         await response.body.cancel().catch(() => undefined);
       }
     }
+    // Cast: the watchdog's timer assigns it, which control-flow narrowing cannot see.
+    await (cancelling as Promise<void> | null);
   }
 }
 
@@ -303,7 +336,7 @@ export async function fetchWithin(url: string, limits: FetchLimits): Promise<Uin
     });
     received = out.received;
   } catch (err) {
-    if (err instanceof AddressError) throw err;
+    if (err instanceof AddressError || isInstallCancelled(err)) throw err;
     throw new AddressError(`broke off (${fetchFailureText(err)})`);
   }
   const body = new Uint8Array(received);
@@ -341,14 +374,14 @@ export async function fetchFirst<T>(
 ): Promise<T> {
   const failures: string[] = [];
   for (const address of addresses) {
-    let attemptLimits = limits;
+    let attemptLimits = { ...limits, hasFallback: address !== addresses.at(-1) };
     if (limits.deadlineMs !== undefined) {
       const remaining = limits.deadlineMs - Date.now();
       if (remaining <= 0) {
         failures.push(`${address} timed out (plan deadline exceeded)`);
         break;
       }
-      attemptLimits = { ...limits, timeoutMs: Math.min(limits.timeoutMs, remaining) };
+      attemptLimits = { ...attemptLimits, timeoutMs: Math.min(limits.timeoutMs, remaining) };
     }
     try {
       return take(await fetchWithin(address, attemptLimits), address);

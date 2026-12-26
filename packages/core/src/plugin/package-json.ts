@@ -10,11 +10,12 @@
  * makes a package unusable: no valid npm name, a name whose unscoped part is not a plugin name, no
  * release version. Everything else that is malformed is dropped with a warning naming the key, so
  * a package written elsewhere lists with the field missing rather than not at all — and a missing
- * field stays missing: the UI says so; nothing is invented. Keys npm does not define are not read
- * (a retired `penguin` block among them).
+ * field stays missing: the UI says so; nothing is invented. Beyond npm's own fields, only
+ * `penguin.compatible` is read (host version compatibility ranges for catalog display filtering).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { parsePenguinCompatibility, type PenguinCompatibility } from "./compatibility.js";
 
 /** Character rule for plugin, skill and hook names (directory names): prevents path traversal (exported for the server's archive-install validation). */
 export const PLUGIN_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -50,6 +51,12 @@ export interface NpmPackage {
   /** `repository.directory`, kept apart from the URL: where in the repository the package sits. */
   repositoryDirectory?: string;
   license?: string;
+  /**
+   * Host compatibility ranges from `package.json#penguin.compatible`
+   * (e.g. `{ penguin: [">v0.2.20,<v0.2.21", ">=v0.2.22-rc.1,<v0.2.24"] }`).
+   * Used only for catalog display filtering; never blocks force-installation.
+   */
+  compatible?: PenguinCompatibility;
 }
 
 /** A package.json that makes the package unusable as a plugin, naming the file. */
@@ -157,6 +164,17 @@ export function parsePackageJson(
   const homepage = text(raw.homepage, "homepage");
   const license = text(raw.license, "license");
 
+  let compatible: PenguinCompatibility | undefined;
+  if (raw.penguin !== undefined && raw.penguin !== null) {
+    if (isRecord(raw.penguin)) {
+      const parsed = parsePenguinCompatibility(raw.penguin.compatible);
+      warnings.push(...parsed.warnings);
+      compatible = parsed.compatible;
+    } else {
+      warnings.push("penguin must be an object; ignored");
+    }
+  }
+
   return {
     manifest: {
       name,
@@ -169,6 +187,7 @@ export function parsePackageJson(
       ...(repository !== undefined ? { repository } : {}),
       ...(repositoryDirectory !== undefined ? { repositoryDirectory } : {}),
       ...(license !== undefined ? { license } : {}),
+      ...(compatible !== undefined ? { compatible } : {}),
     },
     warnings,
   };

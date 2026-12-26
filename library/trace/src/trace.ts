@@ -1,15 +1,33 @@
 /**
  * The traces mechanisms: what a node may require, declared apart from what implements it.
  */
-import type { CompactionMode } from "@prismshadow/amsp";
+import type {
+  ContextFileShare,
+  ContextToolShare,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionContextParts,
+  TracePosition,
+} from "@prismshadow/penguin-library-session/contract";
+export type {
+  ContextFileShare,
+  ContextToolShare,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionContextParts,
+  TracePosition,
+} from "@prismshadow/penguin-library-session/contract";
+import type { CompactionMode, TaskRunState } from "@prismshadow/amsp";
 import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
 
 import type { SessionStatus } from "@prismshadow/penguin-library-session";
 import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
+import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
+import type { SubagentRoundOutcome } from "./subagent-outcome.js";
 import type {
   AbortPayload,
   ApprovalDecisionPayload,
@@ -42,8 +60,6 @@ import type {
 /** From packages/server: the trace reading/writing vocabulary — the api DTOs the
  * trace routes return and the service's window/page shapes. The contract names them,
  * so the types live with the contract. */
-
-export type SessionCategory = "active" | "archived";
 
 export interface AgentTracesResponse {
   dates: AgentTraceDateGroup[];
@@ -130,27 +146,6 @@ export interface HistoryStub {
   record: HistoryMessage;
 }
 
-export interface SessionContextParts {
-  systemPrompt: number;
-  toolDefs: number;
-  userMessages: number;
-  assistantMessages: number;
-  toolRequests: number;
-  toolResults: number;
-  /** Sum of the six parts. */
-  total: number;
-  /** Tools ranked by the context their traffic occupies, descending; at most five. */
-  topTools: ContextToolShare[];
-  /** Files ranked by the context their file-tool traffic occupies, descending; at most five. */
-  topFiles: ContextFileShare[];
-  /**
-   * A completed compaction closed the context these figures describe, and the next one has not
-   * been written yet: the composition is of what was compacted away, not of what the model now
-   * carries. The same state in which the chat page's context ring shows `—`.
-   */
-  contextClosed: boolean;
-}
-
 export interface TraceAnalysisResponse {
   /**
    * Sum of all turns' durations (**including compaction turns**, same scope as `tasks` — the
@@ -226,6 +221,12 @@ export interface TraceFileInfo {
   mtime: string;
 }
 
+/** POST …/trace/import's body: the Trace file to import, base64-encoded. */
+export interface TraceImportRequest {
+  /** Base64 of the Trace file content (JSON Lines; the first record must be `session_meta`). */
+  dataBase64: string;
+}
+
 export interface TraceImportResponse {
   /** Session id taken from the imported file's `session_meta`. */
   sessionId: string;
@@ -233,13 +234,6 @@ export interface TraceImportResponse {
   index: number;
   /** Date directory the file landed in (local yyyy-mm-dd from the first record's timestamp, matching the Trace Writer's convention). */
   date: string;
-}
-
-export interface TracePosition {
-  /** Trace shard index (`001` on disk becomes `1`). */
-  fileIndex: number;
-  /** Zero-based record ordinal within the parsed shard. */
-  ordinal: number;
 }
 
 export interface ForkTraceResult {
@@ -306,6 +300,8 @@ export interface MessagesPageResult {
   prior: WindowPriorStats;
   /** The units (Tasks) the window holds: the scanner's boundaries from its start on. */
   units: number;
+  /** When the window starts partway into a Task (a step cut): when that Task began (ISO). */
+  taskStartedAt?: string;
   /**
    * The model of the context the window starts in: the `session_meta` heading the shard its
    * first unit lies in. One shard is one model context, and a window that starts partway into
@@ -377,9 +373,11 @@ export interface MessagesLiveTail {
  * message-bearing units — one unit = one Task in the Web reducer's sense, opened by a
  * main-session user prompt — cut so that no pairing (tool_call/output), compaction span
  * or steering group ever splits across windows. Besides the unit count, a window stops
- * before the unit that would take its serialized messages past 4 MiB, but always holds at
- * least one unit; such a window carries `before` like any other, with fewer units than
- * asked for.
+ * before the unit that would take its serialized messages (the subagent records it expands
+ * included) past 4 MiB; such a window carries `before` like any other, with fewer units than
+ * asked for. A newest unit that alone passes the budget is split at a step — a
+ * `request_begin` that carries the previous request's tool outputs — so a call and its output
+ * still never part: the window then starts partway into that Task (`taskStartedAt`).
  */
 export interface MessagesPageInfo {
   /**
@@ -404,10 +402,21 @@ export interface MessagesPageInfo {
    */
   units: number;
   /**
+   * Present when the window starts partway into a Task — one Task alone passed the byte
+   * budget and was split at a step: when that Task began (ISO 8601). The client opens the Task
+   * at the window's start from this moment, so its elapsed time is the whole Task's; `units`
+   * then counts only the Tasks that begin inside the window, and the window before this one
+   * ends partway into the same Task.
+   */
+  taskStartedAt?: string;
+  /**
    * Cumulative stats accrued before this window, seeded into the client's stats
    * tracker so header chips and per-turn cumulative rows equal a full load:
    * finished-Task elapsed, subagent token totals, and the last main-session
-   * session/context token readings.
+   * session/context token readings. A window that starts partway into a Task counts that
+   * Task's model-API and tool time before the cut in `apiMs` / `toolMs` (its elapsed time is
+   * timed from `taskStartedAt`). `subagentTokens` also holds the subagents the window names
+   * by a pointer it left unexpanded (their records did not fit the page).
    */
   prior: {
     subagentTokens: number;
@@ -445,11 +454,12 @@ export interface MessagesResponse {
   /**
    * On windowed requests, images are served by reference: in every record that carries a
    * `tracePosition`, an inline PNG / JPEG / GIF / WebP `data:` URL — a user `image_url`, or
-   * an entry of a tool output's `images` — is replaced by
+   * an entry of a tool output's `images` — and a user `image_url`'s scratchpad reference
+   * (`penguin-file:<name>`) are replaced by
    * `/api/sessions/<sessionId>/trace-image?file=<fileIndex>&ordinal=<ordinal>[&i=<k>]`
    * (`i` = the index into `images`), an immutable, access-checked image response. Expanded
    * subagent messages, held inputs not yet in the Trace, other image types and the
-   * parameterless full read keep their data URLs.
+   * parameterless full read keep their values as recorded.
    */
   messages: HistoryMessage[];
   /**
@@ -636,6 +646,7 @@ export interface CostParts {
   output: number;
 }
 
+/** Duration span of a single LLM Request (request_begin/request_end paired by proximity). */
 export interface RequestSpan {
   beginTs: string;
   endTs?: string;
@@ -662,6 +673,11 @@ export interface RequestSpan {
   thinkingLevel?: string;
 }
 
+/** Per-Task Token / duration figures (aggregated server-side over the **entire** Trace file,
+ * aligned with the Chat page's task-stats). Provided separately instead of letting the
+ * frontend aggregate `requests` + events itself: the frontend's events are paginated (only
+ * the first N), so self-aggregation would mismatch a numerator covering only the first N
+ * against a denominator covering the whole file. */
 export interface TraceTaskStats {
   taskIndex: number;
   /**
@@ -762,6 +778,7 @@ export interface TraceTaskStats {
   toolMs: number;
 }
 
+/** Duration span of a single tool call (complete tool_call message → paired tool_call_output). */
 export interface ToolCallSpan {
   toolCallId: string;
   name: string;
@@ -841,24 +858,6 @@ export interface AgentTraceSessionEntry {
   workspace: string;
   /** Sorted by index ascending (a higher index is newer). */
   files: AgentTraceSessionFile[];
-}
-
-export type SessionCategoryCounts = Record<SessionCategory, number>;
-
-export interface ContextToolShare {
-  name: string;
-  tokens: number;
-}
-
-export interface ContextFileShare {
-  /**
-   * Workspace-relative when the file is inside the Session's Workspace; otherwise absolute, with
-   * the home directory shortened to `~`. Spellings that resolve to the same file are one row.
-   */
-  path: string;
-  tokens: number;
-  /** How many calls of each file tool named the file in this context. */
-  ops: { read: number; edit: number; write: number };
 }
 
 /** Where one returned record was read from. */
@@ -995,6 +994,14 @@ export interface OwnedSubagent {
   title: string | null;
 }
 
+/** A direct child its parent still believes running (see TraceService.unsettledSubagents). */
+export interface UnsettledSubagent extends SubagentRoundOutcome {
+  sessionId: string;
+  agentId: string | null;
+  /** The handle the parent's latest note names: what the model holds as `subagent_id`. */
+  handle: string;
+}
+
 /** Traces: the mechanism TraceService implements. */
 @Interface()
 export abstract class Traces {
@@ -1005,20 +1012,41 @@ export abstract class Traces {
     sessionId: string;
     createdAt: string;
   }): Promise<OwnedSubagent[]>;
+  abstract unsettledSubagents(parent: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<UnsettledSubagent[]>;
+  /** Whether a Session runs, by its own Trace (amsp `taskRunState`). */
+  abstract taskRunState(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+  ): Promise<TaskRunState>;
+  /** Closes, once per process, the Task a process exit left open in a Session's Trace and its direct children's. */
+  abstract sealInterruptedTasks(session: {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  }): Promise<void>;
   abstract subagentChildren(
     projectId: string,
     agentId: string,
     sessionId: string,
   ): Promise<Array<{ sessionId: string; agentId: string | null; spawnedAt: string }>>;
+  /** The files the OS refused to remove come back; the rest, and the index rows, are gone. */
   abstract deleteSessionTraces(
     projectId: string,
     agentId: string,
     sessionId: string,
-  ): Promise<void>;
+  ): Promise<SkippedPath[]>;
   abstract readMessages(
     projectId: string,
     agentId: string,
     sessionId: string,
+    opts?: { capped?: boolean },
   ): Promise<HistoryMessage[]>;
   abstract readMessagesPage(
     projectId: string,
@@ -1069,6 +1097,20 @@ export abstract class Traces {
     ordinal: number,
     slot: number | undefined,
   ): Promise<{ mime: string; bytes: Buffer }>;
+  /** A user image the Session recorded by reference, by its scratchpad file name (`trace-image?name=`). */
+  abstract readScratchpadImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    name: string,
+  ): Promise<{ mime: string; bytes: Buffer }>;
+  abstract findStreamImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    hint: { sessionId: string; timestamp: string },
+    digest: string,
+  ): Promise<{ mime: string; bytes: Buffer } | null>;
   abstract analyze(
     projectId: string,
     agentId: string,

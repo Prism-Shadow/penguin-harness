@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-model",
-  "version": "0.2.20",
+  "version": "0.2.23",
   "description": "The models domain: the model/credential plumbing vocabulary (the DTOs the models routes return and take), the ModelOAuth mechanism and its flow vocabulary, and the model promotions / provider auth token repos. A library package - the server imports it; nothing here imports the server. Its web half (./web, the model pages and the model picker) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -25,6 +25,7 @@
     "./web/model-picker/model-picker-modal": "./src/web/model-picker/model-picker-modal.tsx",
     "./web/model-picker/thinking-level": "./src/web/model-picker/thinking-level.ts",
     "./web/models/balance": "./src/web/models/balance.ts",
+    "./web/models/card-price": "./src/web/models/card-price.ts",
     "./web/models/connection": "./src/web/models/connection.ts",
     "./web/models/default-models": "./src/web/models/default-models.tsx",
     "./web/models/default-models-layer": "./src/web/models/default-models-layer.tsx",
@@ -107,6 +108,10 @@
       "types": "./dist/model-modalities.d.ts",
       "import": "./dist/model-modalities.js"
     },
+    "./model-thinking-levels": {
+      "types": "./dist/model-thinking-levels.d.ts",
+      "import": "./dist/model-thinking-levels.js"
+    },
     "./tool-model-test": {
       "types": "./dist/tool-model-test.d.ts",
       "import": "./dist/tool-model-test.js"
@@ -115,9 +120,33 @@
       "types": "./dist/tool-model-bindings.d.ts",
       "import": "./dist/tool-model-bindings.js"
     },
+    "./models-routes": {
+      "types": "./dist/models-routes.d.ts",
+      "import": "./dist/models-routes.js"
+    },
+    "./model-oauth-routes": {
+      "types": "./dist/model-oauth-routes.d.ts",
+      "import": "./dist/model-oauth-routes.js"
+    },
+    "./platform-auth-routes": {
+      "types": "./dist/platform-auth-routes.d.ts",
+      "import": "./dist/platform-auth-routes.js"
+    },
+    "./modelscope-auth-routes": {
+      "types": "./dist/modelscope-auth-routes.d.ts",
+      "import": "./dist/modelscope-auth-routes.js"
+    },
+    "./tool-model-bindings-routes": {
+      "types": "./dist/tool-model-bindings-routes.d.ts",
+      "import": "./dist/tool-model-bindings-routes.js"
+    },
     "./repos/model-promotions": {
       "types": "./dist/repos/model-promotions.d.ts",
       "import": "./dist/repos/model-promotions.js"
+    },
+    "./repos/model-off-peak": {
+      "types": "./dist/repos/model-off-peak.d.ts",
+      "import": "./dist/repos/model-off-peak.js"
     },
     "./repos/model-provider-auth-tokens": {
       "types": "./dist/repos/model-provider-auth-tokens.d.ts",
@@ -134,17 +163,20 @@
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.6.1",
     "@prismshadow/penguin-ui": "workspace:*",
+    "hono": "4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react-dom": "^19.1.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
-    "@types/react": "^19.1.0"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=24"

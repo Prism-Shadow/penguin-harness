@@ -1,7 +1,9 @@
 /**
  * What raises an update notification badge, and what the anchor carrying it says.
  *
- * One gate lives here: the *software* update, actionable in the sidebar user menu. The other
+ * One gate lives here: the *software* update, actionable through the update button beside the
+ * account. It raises no dot of its own there — the button is its anchor — and counts only toward
+ * the phone's menu button, whose drawer holds that button. The other
  * four trails are all dismissible and live in `todo-badges.ts` — the Agent kernel one moved
  * there when its page grew a notice with a way down, since a gate that can be waved away has to
  * produce a signature and not just a boolean. The outermost chrome (the mobile menu button)
@@ -10,9 +12,9 @@
  *
  * Every gate here is written as "is there a control the user can reach": a badge over a path
  * with nothing actionable at the end of it is worse than no badge. That is why the software
- * gate reads the update flow, whose mode is the session's — a browser signed into a
- * desktop-mode server can update neither the server nor that machine's app, and its flow
- * never offers anything, so no dot leads it to a modal with nothing to do.
+ * gate reads the update flow, whose mode is the session's: the desktop window offers what the
+ * shell's updater found, every other session what the server's release lookup found, and a
+ * flow that offers nothing raises no dot.
  *
  * Pure decisions only (vitest runs node-only here, so nothing renders) — `use-update-badges.ts`
  * wires them to the live stores and turns a note into localized copy.
@@ -26,14 +28,16 @@ export type SoftwareUpdate =
   | { kind: "ready"; version: string | null };
 
 /**
- * The one software gate behind every dot on that trail, read off the update flow. A download
- * in flight is deliberately not one: the row shows its progress, but there is nothing for the
- * user to do until it lands, and a badge that cannot be cleared by acting on it is noise. The
- * mode gate is the flow's own: where this session can update nothing, the flow never leaves
- * `unknown`.
+ * The software gate, read off the update flow. A download in flight is deliberately not one:
+ * the update button shows its progress, but there is nothing for the user to do until it lands,
+ * and a badge that cannot be cleared by acting on it is noise. Nor is a release this session may
+ * not fetch (a member on a server): the update button does not appear for it, so a dot leading
+ * there would end at nothing.
  */
 export function softwareUpdate(flow: UpdateFlow): SoftwareUpdate | null {
-  if (flow.kind === "available") return { kind: "available", version: flow.version };
+  if (flow.kind === "available") {
+    return flow.canInstall ? { kind: "available", version: flow.version } : null;
+  }
   if (flow.kind === "ready") return { kind: "ready", version: flow.version };
   return null;
 }

@@ -17,7 +17,7 @@
 import type { Context } from "hono";
 import { badRequest } from "../http/validate.js";
 import type { Channels } from "../hmr/capabilities.js";
-import type { SessionManager } from "../runtime/session-manager.js";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ApprovalsResponse } from "@prismshadow/amsp";
 
 export interface ApprovalsDeps {

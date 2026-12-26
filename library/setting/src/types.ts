@@ -144,12 +144,42 @@ export interface StoredKeybindings {
 }
 
 // ---------------------------------------------------------------------------
-// Desktop client update (desktop mode only)
+// The desktop link and the frames it carries
 // ---------------------------------------------------------------------------
 
 /**
- * The desktop shell's updater snapshot, pushed to the embedded server over the
- * utilityProcess message channel and served at GET /api/desktop/update. `state` is the
+ * The desktop link's WebSocket path: a desktop shell signed in with a session it minted into
+ * the data root (`via = desktop`) opens it to whichever server holds that root, and every frame
+ * below travels over it, one JSON message per WebSocket message (desktop-link.ts).
+ */
+export const DESKTOP_LINK_PATH = "/api/desktop/link";
+
+/**
+ * The close code of a link another desktop shell took over: the server keeps one link at a
+ * time, and a shell whose link was closed with this code does not reconnect.
+ */
+export const DESKTOP_LINK_REPLACED = 4001;
+
+/**
+ * GET /api/desktop/work (admin desktop-shell sessions only): what stopping this server would cut
+ * off right now. The shell asks before it quits, and quits without a word when it is all zero.
+ */
+export interface DesktopWorkResponse {
+  /** Conversations answering, compacting, or with a subagent still working. */
+  chats: number;
+  /** Messages waiting for a run to end before they are sent. */
+  messages: number;
+  /** Commands conversations left running in the background. */
+  commands: number;
+  /** Terminals with a program running, in the background and stopped ones too. */
+  terminals: number;
+  /** The names of those programs, one for each. */
+  programs: string[];
+}
+
+/**
+ * The desktop shell's updater snapshot, pushed over the desktop link and served at
+ * GET /api/desktop/update. `state` is the
  * discriminator; the optional fields belong to the states named on them.
  *
  * The shell never downloads on its own: a check ends in `available`, and the download
@@ -192,16 +222,22 @@ export interface DesktopUpdateStatus {
  */
 export interface DesktopUpdateStatusResponse {
   status: DesktopUpdateStatus | null;
+  /**
+   * Whether a desktop app is linked to this server right now. False while none is: the page
+   * says the app is not connected yet instead of "not checked yet". Absent from a platform
+   * older than the desktop link, which the page reads as linked.
+   */
+  linked?: boolean;
 }
 
-/** Shell → server push over the utilityProcess message channel. */
+/** Shell → server push over the desktop link. */
 export interface DesktopUpdaterStatusMessage {
   type: "desktop-updater-status";
   status: DesktopUpdateStatus;
 }
 
 /**
- * Server → shell command over the utilityProcess message channel (relayed from
+ * Server → shell command over the desktop link (relayed from
  * POST /api/desktop/update/check|download|install): look for a release, fetch the one
  * offered, or restart into the one downloaded.
  */
@@ -210,11 +246,11 @@ export interface DesktopUpdaterCommandMessage {
   action: "check" | "download" | "install";
 }
 
-// Desktop tray icon (desktop mode only)
+// Desktop tray icon (over the desktop link)
 //
 // The shell keeps an icon in the system tray for as long as the app runs, and Settings ›
-// Appearance is where it is turned off and on. The switch rides the same utilityProcess
-// message channel as the client updater above: the shell pushes what it currently shows,
+// Appearance is where it is turned off and on. The switch rides the desktop link with the
+// client updater above: the shell pushes what it currently shows,
 // the page reads it at GET /api/desktop/tray and writes through PUT, which is relayed
 // back. The window stays a plain browser — no renderer IPC bridge.
 //
@@ -254,14 +290,14 @@ export interface DesktopTrayStatusResponse {
   status: DesktopTrayStatus | null;
 }
 
-/** Shell → server push over the utilityProcess message channel. */
+/** Shell → server push over the desktop link. */
 export interface DesktopTrayStatusMessage {
   type: "desktop-tray-status";
   status: DesktopTrayStatus;
 }
 
 /**
- * Server → shell command over the utilityProcess message channel (relayed from PUT
+ * Server → shell command over the desktop link (relayed from PUT
  * /api/desktop/tray). A patch, not a snapshot: the switch and the language are written by
  * different parts of the page at different moments, and neither should have to restate the
  * other's value to change its own.
@@ -272,15 +308,16 @@ export interface DesktopTrayCommandMessage {
   locale?: DesktopTrayLocale;
 }
 
-// Desktop folder access (desktop mode, macOS)
+// Desktop folder access (macOS, over the desktop link)
 //
 // macOS privacy protection (TCC) guards Desktop, Documents, Downloads and removable and network
 // volumes. It asks the user only on behalf of an app it holds responsible for a read, and lists
 // under Files and Folders only the apps it has asked about; any other read gets a silent EPERM.
-// The Workspace picker's "Allow access" therefore goes to the shell, over the same
-// utilityProcess message channel as the updater and tray above: its main process reads the
-// folder once in the app's own name and says whether it could, and once the app is allowed its
-// children (this server, the agents' shells) read too. The page can also have the shell open
+// The Workspace picker's "Allow access" therefore goes to the shell, over the desktop
+// link with the updater and tray above: its main process reads the folder once in the app's own
+// name and says whether it could, and once the app is allowed its children read too — a server
+// the app started and the agents' shells under it; a server started from a terminal or by
+// launchd answers to whoever started it. The page can also have the shell open
 // the Privacy & Security pane to change it. What either outcome means for the user is the
 // page's to say; the shell only reports.
 
@@ -298,7 +335,7 @@ export interface DesktopFolderAccessResult {
   packaged: boolean;
 }
 
-/** Server → shell request over the utilityProcess message channel (relayed from POST /api/projects/:projectId/dirs/access). */
+/** Server → shell request over the desktop link (relayed from POST /api/projects/:projectId/dirs/access). */
 export interface DesktopFolderAccessMessage {
   type: "desktop-folder-access";
   /** Pairs the reply with its request. */
@@ -322,13 +359,13 @@ export interface DirAccessResponse {
 /** The Privacy & Security panes the page may open: Files and Folders, and Full Disk Access. */
 export type DesktopPrivacyPane = "files" | "fullDisk";
 
-/** Server → shell command over the utilityProcess message channel (relayed from POST /api/desktop/privacy-settings). No reply. */
+/** Server → shell command over the desktop link (relayed from POST /api/desktop/privacy-settings). No reply. */
 export interface DesktopOpenPrivacySettingsMessage {
   type: "desktop-open-privacy-settings";
   pane: DesktopPrivacyPane;
 }
 
-/** Server → shell command over the utilityProcess message channel (relayed from POST /api/desktop/window). No reply. */
+/** Server → shell command over the desktop link (relayed from POST /api/desktop/window). No reply. */
 export interface DesktopOpenWindowMessage {
   type: "desktop-open-window";
 }
@@ -379,9 +416,23 @@ export interface HostCommandOffer {
   label: string;
   /** The same words in Chinese. A host with only one language sends it in both. */
   labelZh: string;
+  /**
+   * The host asks the page to suggest this command now — the desktop shell's `penguin`
+   * install when a launch found it needs administrator permission. The page shows the words
+   * as a dismissible banner whose button runs the command. Absent when there is nothing to
+   * suggest, and from a host older than the field.
+   */
+  notice?: HostCommandNotice;
 }
 
-/** Shell → server push over the utilityProcess message channel, once per wiring: what this host offers. */
+/** The words of a host's suggestion, in both languages the App speaks (see {@link HostCommandOffer}). */
+export interface HostCommandNotice {
+  text: string;
+  /** The same words in Chinese. A host with only one language sends it in both. */
+  textZh: string;
+}
+
+/** Shell → server push over the desktop link, once per link: what this host offers. */
 export interface HostCommandsMessage {
   type: "host-commands";
   commands: HostCommandOffer[];
@@ -405,4 +456,169 @@ export interface HostCommandsResponse {
 export interface HostCommandMessage {
   type: "host-command";
   command: string;
+}
+
+// ---------------------------------------------------------------------------
+// Admin server settings (`GET|PUT /api/admin/settings`) and the outbound-proxy
+// reachability probe beside them. The server's `api/types.ts` re-exports these so
+// the Web App keeps reading them from the server's own `/api` surface.
+// ---------------------------------------------------------------------------
+
+/**
+ * Admin-level server-global settings (SQLite server_settings):
+ * two independent proxy switches sharing one optional explicit address. In every
+ * on-state the effective NO_PROXY always includes localhost/127.0.0.1/::1 (loopback is
+ * never proxied), and changes apply to newly initiated connections/spawns immediately —
+ * no restart.
+ */
+export interface ServerSettings {
+  terminalMaxOpen: number;
+  browserMaxOpen: number;
+  /**
+   * "Application uses the proxy" (default on): the server's own outbound traffic (LLM
+   * requests, the update check, image fetches). On with `proxyUrl` set = that address
+   * for both http and https; on without an address = the proxy environment variables
+   * HTTP_PROXY / HTTPS_PROXY (both spellings); off = always direct.
+   */
+  proxyForApp: boolean;
+  /**
+   * "Agent environment uses the proxy" (default on): agent command subprocess
+   * environments. On with `proxyUrl` set = HTTP_PROXY / HTTPS_PROXY (plus lowercase
+   * twins) injected as that address with the merged NO_PROXY, overriding inherited
+   * values; on without an address = the host environment passes through unchanged;
+   * off = the proxy variables are stripped (NO_PROXY kept).
+   */
+  proxyForAgent: boolean;
+  /**
+   * The shared explicit proxy address (a canonical URL — http(s):// or socks5:// /
+   * socks://), or null = follow the proxy environment variables. When set it takes
+   * precedence over HTTP_PROXY / HTTPS_PROXY wherever the owning switch is on.
+   */
+  proxyUrl: string | null;
+  /**
+   * Per-file cap for composer file attachments, in whole MB (default 100). Applies to the very
+   * next upload — the validators read it per request, nothing is snapshotted at boot.
+   */
+  attachmentMaxMb: number;
+  /**
+   * Per-message total of decoded attachment bytes, in whole MB (default 120). Never below
+   * `attachmentMaxMb`, so a message may always carry one full-size attachment. The global request
+   * body cap is derived from this value (base64 inflates it by 4/3, plus headroom for one inline
+   * image and the JSON framing), which is why raising it needs no separate setting.
+   */
+  attachmentTotalMb: number;
+  /**
+   * Company mode master switch (default on). Off stops the organization scheduler (no
+   * calendar event or chat mention fires, nothing is backfilled when it is turned on again),
+   * every `/api/projects/:projectId/organizations` route answers 404, and `GET /api/me`
+   * reports it so clients hide the mode switch. Organizations on disk are untouched.
+   */
+  companyMode: boolean;
+  /**
+   * Whether users may drive their own Chrome through the PenguinHarness Browser extension
+   * (default on). Off closes every connected extension (close code 4009), refuses new
+   * connections, and makes the chrome backend unavailable (`extension_disabled`); pairings are
+   * kept, so turning it on again lets the extensions reconnect.
+   */
+  browserExtensionsEnabled: boolean;
+  /**
+   * Whether external programs may talk to Agents through the Agent API (default on). Off answers
+   * every `/api/amsp/v1` request 403 `agent_api_disabled` (a CORS preflight excepted); every
+   * Agent's API switch, approval mode and keys are kept, so turning it on again restores them.
+   */
+  agentApiEnabled: boolean;
+}
+
+/** `GET /api/admin/settings`. */
+export interface ServerSettingsResponse {
+  settings: ServerSettings;
+}
+
+/** PUT body: every field optional, omitted fields keep their current value (mirrors prefs). */
+export interface ServerSettingsUpdateRequest {
+  terminalMaxOpen?: number;
+  browserMaxOpen?: number;
+  proxyForApp?: boolean;
+  proxyForAgent?: boolean;
+  /** Company mode master switch; see `ServerSettings.companyMode`. */
+  companyMode?: boolean;
+  /** Chrome extension switch; see `ServerSettings.browserExtensionsEnabled`. */
+  browserExtensionsEnabled?: boolean;
+  /** Agent API switch; see `ServerSettings.agentApiEnabled`. */
+  agentApiEnabled?: boolean;
+  /**
+   * New proxy address. Accepted forms: any proxy URL undici's dispatcher takes —
+   * `http://`, `https://`, `socks5://` / `socks://`, credentials allowed — or bare
+   * `host[:port]` (normalized to `http://…`; only normalized values are stored, and the
+   * response echoes the stored form). Empty/whitespace-only or null clears the address
+   * (follow the environment variables); anything else is 400 `invalid_proxy_url`.
+   */
+  proxyUrl?: string | null;
+  /**
+   * New per-file attachment cap in whole MB. Must be an integer between 1 and 200; anything else
+   * — a fraction, a string, 102400 for "100GB" — is 400 `invalid_attachment_limit` and writes
+   * nothing.
+   */
+  attachmentMaxMb?: number;
+  /**
+   * New per-message total attachment cap in whole MB. Same 1..200 integer range, and additionally
+   * must not be below the *effective* per-file cap (the value in the same PUT, or the stored one
+   * when this PUT does not change it) — a total below the per-file cap would make a legal single
+   * attachment unsendable. Violations are 400 `invalid_attachment_limit`.
+   */
+  attachmentTotalMb?: number;
+}
+
+/**
+ * The endpoints the proxy reachability probe covers. A fixed list: the route takes a provider
+ * id from this set and never a URL, so nothing a caller sends decides what the server fetches.
+ *
+ * GLM is two entries rather than one because it is two hosts: Z.AI serves the global endpoint
+ * and BigModel the mainland one, they are reached over different routes, and a proxy can carry
+ * one and not the other.
+ */
+export type ProxyProbeProvider =
+  "openai" | "anthropic" | "gemini" | "deepseek" | "zai" | "bigmodel";
+
+/**
+ * One probe's verdict. `reachable` means an HTTP answer arrived, whatever its status — a
+ * rejected credential still proves the whole path works. The rest are transport failures,
+ * named so a proxy that swallows connections can be told apart from one whose address does
+ * not resolve: `timeout` (no answer within the probe's window), `dns` (the name never
+ * became an address), `refused` (the connection was refused at the TCP level), `tls` (the
+ * handshake or the certificate failed) and `network` (anything else).
+ */
+export type ProxyProbeOutcome = "reachable" | "timeout" | "dns" | "refused" | "tls" | "network";
+
+/**
+ * One probe target. Served before any probe runs so the page can list what it is about to
+ * request — the URLs are the concrete answer to "what does no API key mean here".
+ */
+export interface ProxyProbeTargetDto {
+  provider: ProxyProbeProvider;
+  /** The exact URL a probe requests, unauthenticated. */
+  url: string;
+}
+
+/** What the probe endpoint would request, without requesting it. */
+export interface ProxyProbeTargetsResponse {
+  targets: ProxyProbeTargetDto[];
+}
+
+/** One provider's probe result. */
+export interface ProxyProbeDto extends ProxyProbeTargetDto {
+  outcome: ProxyProbeOutcome;
+  /** Wall time in milliseconds until the answer's headers arrived, or until the attempt failed. */
+  ms: number;
+  /** The HTTP status, present only when `outcome` is `reachable`. */
+  status?: number;
+}
+
+/**
+ * One probe's answer. The route measures a single target per call: the page asks for all of
+ * them at once and fills each row the moment its own answer lands, so one black-holed host
+ * cannot hold every other result behind its timeout.
+ */
+export interface ProxyProbeResponse {
+  probe: ProxyProbeDto;
 }

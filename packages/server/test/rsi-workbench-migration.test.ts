@@ -41,7 +41,11 @@ import {
   workbenchDataDir,
   workbenchesDir,
 } from "@prismshadow/penguin-core";
-import { INSTALL, MIGRATION, MOVE } from "../src/services/rsi-workbench-migration.js";
+import {
+  INSTALL,
+  MIGRATION,
+  MOVE,
+} from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { writeAgentEvaluationWorkbench } from "./fixtures/agent-evaluation-workbench.js";
 import { apiClient, createTestApp, loginAdmin, restartTestApp, type TestApp } from "./helpers.js";
 

@@ -15,8 +15,7 @@ export const terminalZh = {
   /** Pane body when creating/attaching a shell failed (the server message follows). */
   createFailed: "终端创建失败",
   /** A create that 404s: the server predates the terminal API (or the shell attached to an older one). */
-  noTerminalApi:
-    "该服务端没有终端接口：运行中的 runtime 早于该功能。热更新只替换平台与前端，终端接口属于 runtime，需更新 runtime 本身（重启无效）",
+  noTerminalApi: "该服务端的 runtime 早于终端功能。需更新 runtime 本身，重启或热更新都无效",
   /** Codex-style handoff: opens /terminal?id=… in a new window, the dock lets go. */
   detach: "在新窗口打开",
   status: {
@@ -65,7 +64,7 @@ export const terminalEn: TerminalStrings = {
   killShell: "Kill this terminal",
   createFailed: "Could not start a terminal",
   noTerminalApi:
-    "this server has no terminal API: the running runtime predates it. A hot push replaces the platform and Web App, but the terminal endpoints are runtime-owned — the runtime itself has to be updated (restarting will not help)",
+    "this server's runtime predates the terminal. Update the runtime itself; a restart or a hot push does not add it",
   detach: "Open in new window",
   status: {
     connecting: "connecting",

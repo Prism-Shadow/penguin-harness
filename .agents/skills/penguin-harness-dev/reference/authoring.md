@@ -9,10 +9,10 @@ A post is a pair under `packages/landing/content/blog/`: `<slug>.en.md` and `<sl
 with `title` / `date` / `category` / `excerpt` frontmatter. Same rule as changelog entries — one
 without the other is unfinished.
 
-**Before drafting or revising a post, read the `penguin-harness-writing` skill**: a gateway model
-writes every reader-facing sentence through its `prose.mjs`, and agents research, prompt, draw,
-check and ship. Docs pages and landing copy go the same way. Posts cite their sources with GFM
-footnotes that the skill generates from its fact markers; a `**Sources**` footer is the older form.
+Use [`penguin-harness-writing`](../../penguin-harness-writing/SKILL.md) every time you write or
+revise a post, documentation or landing copy. The
+[site publishing guide](../../penguin-harness-writing/reference/publishing.md) covers the local
+checks, figures and GFM footnotes.
 
 **The images are not in this repo.** Screenshots and demo videos live in the sibling
 `Prism-Shadow/penguin-harness-community` repo, under `assets/blog-assets/` and `assets/videos/`.

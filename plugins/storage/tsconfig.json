@@ -7,5 +7,5 @@
     "jsx": "react-jsx"
   },
   "include": ["src", "test", "../../packages/server/src/*.d.ts"],
-  "exclude": ["src/web"]
+  "exclude": ["src/web", "test/web"]
 }

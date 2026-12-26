@@ -9,7 +9,9 @@
  *   that port, and the users' own Chromes through the extension hub — mounts the routes, and
  *   contributes the extension's WebSocket endpoint (`HttpModule.upgrades`, extension-ws.ts),
  *   which the runtime hands the upgrade to, and — for a machine — the endpoint of the channel the
- *   server that added it opens (hub-ws.ts), over which the person's own browser is relayed. The browser (and with it the port listener and
+ *   server that added it opens (hub-ws.ts), over which the person's own browser is relayed. On
+ *   every other server it keeps those channels to its own machines (machine-relay.ts), through
+ *   the host's dial to them (`MachineDial`, `ProjectMachines`). The browser (and with it the port listener and
  *   every extension socket) is disposed with the App: a hot swap hands the port to the next
  *   generation's link, and the extensions reconnect to the next generation's hub (close 1012).
  * - It reaches the host only through the plugin face (`@prismshadow/penguin-server/plugin`), the
@@ -31,6 +33,7 @@ import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/plugin";
 import type { Hono } from "hono";
 import type {
   BrowserBackend,
+  BrowserLinks,
   BuiltinBrowserServerEvent,
   UiPrefs,
 } from "@prismshadow/penguin-server/api";
@@ -47,9 +50,12 @@ import type {
   Db,
   Desktop,
   Log,
+  MachineDial,
   Paths,
+  ProjectMachines,
   SessionDrivers,
   SessionIndex,
+  Sessions,
   Settings,
   UiPrefsStore,
   Users,
@@ -60,9 +66,14 @@ import type { ExtensionSocket } from "./extension-link.js";
 import { ExtensionPairing } from "./extension-pairing.js";
 import { extensionUpgrade } from "./extension-ws.js";
 import { hubUpgrade } from "./hub-ws.js";
+import { MachineRelays } from "./machine-relay.js";
+import { machineHolding } from "./machine-sessions.js";
 import { builtinBrowserRoutes, extensionPairRoutes } from "./routes.js";
 import { BuiltinBrowser } from "./service.js";
 import type { BrowserShellPort } from "./shell-link.js";
+
+/** The built-in administrator: the desktop window's account, whom a machine's channel acts for. */
+const ADMIN_USER_ID = "admin";
 
 /**
  * The version a paired extension is told it paired with: this package's, which a release sets with
@@ -72,13 +83,13 @@ import type { BrowserShellPort } from "./shell-link.js";
  */
 const SERVER_VERSION = pkg.version;
 
-/** The desktop shell's message port as the built-in browser reaches it; null outside the shell. */
+/** The desktop link as the built-in browser reaches it: present on every server, connected while a desktop app is linked. */
 @Interface()
 export abstract class BuiltinBrowserPort {
   abstract current(): Opaque<"BrowserShellPort", BrowserShellPort> | null;
 }
 
-/** The real port: the one Electron gives a utilityProcess. */
+/** The real port: the desktop link, or Electron's parentPort on a layer that predates it. */
 @Component()
 export class ProcessShellPort implements BuiltinBrowserPort {
   current(): Opaque<"BrowserShellPort", BrowserShellPort> | null {
@@ -98,18 +109,24 @@ export abstract class BrowserExtensionGate {
   abstract connect(token: string, socket: Opaque<"ExtensionSocket", ExtensionSocket>): void;
 }
 
-/** The users' backend choice, kept in their ui_prefs (`browserBackend`). */
+/** A user's ui_prefs as stored; a missing or unreadable row reads as none. */
+function readUiPrefs(store: UiPrefsStore, userId: string): UiPrefs {
+  const raw = store.get(userId);
+  if (raw === null) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null ? (parsed as UiPrefs) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The users' backend choice and their "Let me use the browser while the Agent drives", kept in
+ * their ui_prefs (`browserBackend`, `browserAllowWhileDriving`).
+ */
 function backendPrefs(store: UiPrefsStore) {
-  const read = (userId: string): UiPrefs => {
-    const raw = store.get(userId);
-    if (raw === null) return {};
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      return typeof parsed === "object" && parsed !== null ? (parsed as UiPrefs) : {};
-    } catch {
-      return {};
-    }
-  };
+  const read = (userId: string) => readUiPrefs(store, userId);
   return {
     get: (userId: string): BrowserBackend | null => {
       const chosen = read(userId).browserBackend;
@@ -118,9 +135,30 @@ function backendPrefs(store: UiPrefsStore) {
     set: (userId: string, backend: BrowserBackend): void => {
       store.set(userId, JSON.stringify({ ...read(userId), browserBackend: backend }));
     },
+    allowWhileDriving: {
+      get: (userId: string): boolean => read(userId).browserAllowWhileDriving === true,
+      set: (userId: string, allow: boolean): void => {
+        store.set(userId, JSON.stringify({ ...read(userId), browserAllowWhileDriving: allow }));
+      },
+    },
   };
 }
 
+/** Where the users' link clicks open, kept in their ui_prefs (`browserLinks`). */
+function linkPrefs(store: UiPrefsStore) {
+  const read = (userId: string) => readUiPrefs(store, userId);
+  return {
+    get: (userId: string): BrowserLinks | null => {
+      const chosen = read(userId).browserLinks;
+      return chosen === "builtin" || chosen === "system" ? chosen : null;
+    },
+    set: (userId: string, links: BrowserLinks): void => {
+      store.set(userId, JSON.stringify({ ...read(userId), browserLinks: links }));
+    },
+  };
+}
+
+/** Built-in browser automation HTTP routes and WebSocket upgrades under `/api/builtin-browser`. */
 @Module({
   contributes: {
     "HttpModule.routes": [
@@ -168,6 +206,21 @@ function backendPrefs(store: UiPrefsStore) {
         message:
           "browserBackend is chosen through PUT /api/builtin-browser/backend, not the prefs.",
       },
+      {
+        // Whether the user may use the browser while an agent drives it lifts or keeps the block
+        // on their input: a person's own gesture, which a plain prefs write (open to an agent's
+        // token) must not stand in for.
+        id: "BuiltinBrowserRoutes.userInputPref",
+        key: "browserAllowWhileDriving",
+        message:
+          "browserAllowWhileDriving is set through PUT /api/builtin-browser/user-input, not the prefs.",
+      },
+      {
+        // Where link clicks open has its own route too: the plugin owns the value it reads.
+        id: "BuiltinBrowserRoutes.linksPref",
+        key: "browserLinks",
+        message: "browserLinks is chosen through PUT /api/builtin-browser/links, not the prefs.",
+      },
     ],
   },
 })
@@ -184,8 +237,11 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly manager!: Sessions;
   @Use() private readonly access!: Access;
   @Use() private readonly config!: Config;
+  @Use() private readonly machineDial!: MachineDial;
+  @Use() private readonly projectMachines!: ProjectMachines;
   @Provide() gate!: BrowserExtensionGate;
   @Bind("BuiltinBrowserRoutes.routes") routes!: Hono<AppEnv>;
   @Bind("BuiltinBrowserRoutes.pair") pairRoutes!: Hono<AppEnv>;
@@ -216,6 +272,8 @@ export class BuiltinBrowserRoutes {
     // one pairs no Chrome of its own (an extension cannot reach a server bound to its loopback).
     const machine = port === null && process.env.PENGUIN_MACHINE === "1";
     const store = new BrowserExtensionsRepo(this.db as unknown as DatabaseSync);
+    const prefs = backendPrefs(this.prefs);
+    const manager = this.manager;
     const browser = new BuiltinBrowser({
       port,
       root: this.paths.root,
@@ -238,7 +296,18 @@ export class BuiltinBrowserRoutes {
               publishTo,
             },
           }),
-      prefs: backendPrefs(this.prefs),
+      prefs,
+      userInput: prefs.allowWhileDriving,
+      driverOf: (sessionId) => drivers.driverOf(sessionId),
+      // A turn lease ends with its Session's turn: idle there means the turn is over (or stopped).
+      sessionRunning: (sessionId) => {
+        try {
+          return manager.statusOf(sessionId) !== "idle";
+        } catch {
+          return undefined;
+        }
+      },
+      linkPrefs: linkPrefs(this.prefs),
     });
     const pairing = new ExtensionPairing({
       store,
@@ -250,8 +319,37 @@ export class BuiltinBrowserRoutes {
       serverVersion: SERVER_VERSION,
       now: () => clock.now().getTime(),
     });
+    const projectMachines = this.projectMachines;
+    const machineDial = this.machineDial;
+    const access = this.access;
+    // The person's browser for the Sessions on this server's machines: each machine the built-in
+    // admin's Projects use gets a channel while it is connected. A machine relays to none.
+    const admin = { userId: ADMIN_USER_ID, isAdmin: true };
+    const relays = machine
+      ? null
+      : new MachineRelays({
+          browser,
+          admin,
+          projectIds: () => access.accessibleProjectIds(admin.userId),
+          machines: async (projectId) =>
+            (await projectMachines.projectApis(projectId)).map(({ machineId, api }) => ({
+              machineId,
+              connected: api !== null,
+            })),
+          dial: async (machineId) => {
+            const target = await machineDial.proxyTarget(machineId);
+            return target === null
+              ? null
+              : { agent: target.agent, port: target.port, cookie: target.cookie };
+          },
+          log: (line) => log.line(line),
+        });
+    relays?.start();
     this.routes = builtinBrowserRoutes(browser, {
       resourceAccess: { access: this.access, sessions: this.sessions },
+      // A conversation on a machine is the machine's to vouch for (its panel opens pages here).
+      sessionMachine: (projectId, sessionId, named) =>
+        machineHolding((id) => projectMachines.projectApis(id), projectId, sessionId, named),
       // The human an agent's session acts for, as the browser knows people: by id and role.
       driverOf: (sessionId) => {
         const userId = drivers.driverOf(sessionId);
@@ -277,6 +375,7 @@ export class BuiltinBrowserRoutes {
     });
     effect(() => {
       unwatch();
+      relays?.dispose();
       browser.dispose();
     });
   }

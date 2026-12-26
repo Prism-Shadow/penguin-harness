@@ -15,7 +15,7 @@
  * stripping (`stripConversationMarkers`) lives with the markers module, keeping every tag's
  * producer, parser and stripper in one place.
  */
-import { userText } from "@prismshadow/amsp/records";
+import { addTokenCounts, userText } from "@prismshadow/amsp/records";
 import { stripConversationMarkers } from "@prismshadow/amsp/markers";
 import type {
   AmspRecord,
@@ -234,14 +234,7 @@ export async function generateTitleWithLLM(
     if (isAssistantText(msg)) collected += msg.payload.text;
     if (isTokenUsage(msg)) {
       const r = msg.payload.request;
-      usage = usage
-        ? {
-            cache_read: usage.cache_read + r.cache_read,
-            cache_write: usage.cache_write + r.cache_write,
-            output: usage.output + r.output,
-            total: usage.total + r.total,
-          }
-        : { ...r };
+      usage = usage ? addTokenCounts(usage, r) : { ...r };
     }
   }
   return { title: sanitizeTitle(dropRestatedLabel(collected)), usage };

@@ -11,7 +11,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { Access, Projects, ServerEvent } from "@prismshadow/penguin-library-project";
+import type { Access, Projects } from "@prismshadow/penguin-library-project";
+import type { ServerEvent } from "../api/types.js";
 import type { Auth, Users } from "@prismshadow/penguin-library-auth";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
@@ -40,7 +41,7 @@ import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
-import { userChannelKey } from "../http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 
 @Module({
   contributes: {

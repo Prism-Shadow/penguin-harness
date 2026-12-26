@@ -3,12 +3,10 @@
  * armed row-initiated check settles (one report per outcome — in the modal when it is
  * open, a toast otherwise).
  *
- * offersClientUpdate is pinned in all four combinations for the same reason as
- * offersChangePassword next door: each single-field simplification fails a real case —
- * `desktopMode` alone offers a remote browser a button that restarts someone else's
- * GUI app, `sessionVia` alone offers it to a stale desktop cookie replayed against a
- * plain server with no shell listening. vitest runs node-only here, so this asserts
- * the pure helpers, not a rendered row (account-menu.test.ts convention).
+ * The client update surface belongs to the shell's own window, whatever started the server: a
+ * password session never gets it — it may be a remote browser, and the button restarts someone
+ * else's GUI app. vitest runs node-only here, so this asserts the pure helpers, not a rendered
+ * row (account-menu.test.ts convention).
  */
 import { describe, expect, it } from "vitest";
 import type { DesktopUpdateStatus } from "@prismshadow/penguin-server/api";
@@ -20,10 +18,9 @@ import {
 
 describe("offersClientUpdate", () => {
   it("offers the row only in the desktop shell's own window", () => {
-    expect(offersClientUpdate({ desktopMode: true, sessionVia: "desktop" })).toBe(true);
-    expect(offersClientUpdate({ desktopMode: true, sessionVia: "password" })).toBe(false);
-    expect(offersClientUpdate({ desktopMode: false, sessionVia: "desktop" })).toBe(false);
-    expect(offersClientUpdate({ desktopMode: false, sessionVia: "password" })).toBe(false);
+    expect(offersClientUpdate({ sessionVia: "desktop" })).toBe(true);
+    expect(offersClientUpdate({ sessionVia: "password" })).toBe(false);
+    expect(offersClientUpdate({ sessionVia: "setup" })).toBe(false);
   });
 });
 

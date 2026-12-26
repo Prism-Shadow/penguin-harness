@@ -13,7 +13,11 @@
  * build the plugins' tables, and the SKILL.md bodies are too large to bundle into every frame for
  * one line each.
  */
-import type { IconRef, PluginItem, SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type {
+  IconRef,
+  PluginItem,
+  SkillMetadataItem,
+} from "@prismshadow/penguin-library-plugin/types";
 import aceIcon from "@penguinharness/ace-rsi-toolkit/icon.svg?raw";
 import acePkg from "@penguinharness/ace-rsi-toolkit/package.json";
 // The package's workbench manifest and icon, through its `./workbenches/*` and `./icon.svg` exports.
@@ -362,9 +366,9 @@ const CARDS: Record<string, Card> = {
     title: "Software Development",
     titleZh: "软件开发",
     descriptionZh:
-      "端到端的软件开发——面向真实任务的软件工程实践准则，加上生成网页与应用界面的 Penguin 视觉规范。",
-    shortDescription: "Engineering practice and web UI defaults in one plugin.",
-    shortDescriptionZh: "软件工程实践与网页视觉规范合一。",
+      "端到端的软件开发——面向真实任务的软件工程实践准则，加上以一流产品为标杆的网页与应用界面设计流程。",
+    shortDescription: "Engineering practice and product-grade web design in one plugin.",
+    shortDescriptionZh: "软件工程实践与产品级网页设计合一。",
     quickStart: {
       prompt:
         "Build a single-file landing page, index.html, in this Workspace for a made-up note-taking app, with a light and a dark theme.",
@@ -709,8 +713,8 @@ export function marketPlugins(): {
         ),
         skill(
           "web-design",
-          "Penguin visual language for generated web pages and app UIs — GitHub-style simplicity with a single blue accent, light and pure-black dark themes.",
-          "2026.11.04.1",
+          "Design and build web UI that holds its own beside the best products in its category: landing pages, web apps, dashboards and redesigns.",
+          "2026.11.28.2",
         ),
       ]),
       libraryPlugin(claudeCodePkg, claudeCodeIcon, [

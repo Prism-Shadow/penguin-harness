@@ -69,7 +69,9 @@ export function ReferenceChip({
         />
       }
       tooltip={title}
-      tooltipExtra
+      // A top-level file's path is its name, and a short excerpt is its label: the hint then
+      // repeats the chip and is left unmarked, so it shows only while the name is cut off.
+      tooltipExtra={title !== `${name}${lines}`}
       mono
       // An excerpt is named by its label here: its tooltip is the whole passage, which is far too
       // long to announce as the name of a remove button.

@@ -3,8 +3,9 @@
  * platform's, decided by the TypeScript compiler, both for what it requires and for what
  * it provides.
  *
- * - Given declarations named after TypeScript library types or the opaque helper, a
- *   table still compares with itself, and a changed return type still fails comparison.
+ * The cases here work the platform's generated table (`../src/ifaces.json`); the self-contained
+ * logic cases — inline tables and the manifest question list — live in library/http
+ * (iface-check.test.ts there).
  */
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
@@ -18,8 +19,8 @@ import {
 } from "@prismshadow/penguin-library-plugin/iface-check";
 
 const platform = platformTable as unknown as IfaceTable;
-const LOG = "@prismshadow/penguin-server#Log";
-const MAIN = "@prismshadow/penguin-server#WorkbenchMain";
+const LOG = "penguin#Log";
+const MAIN = "penguin#WorkbenchMain";
 
 const manifest = parseManifest({
   name: "Demo",
@@ -35,53 +36,6 @@ function compiledAgainst(edit: (table: IfaceTable) => void): IfaceTable {
 }
 
 describe("interface check", () => {
-  it("compares declarations whose names collide with the renderer's library types", () => {
-    const key = "@example/contracts#Service";
-    const names = [
-      "Opaque",
-      "Date",
-      "Promise",
-      "Array",
-      "Map",
-      "Set",
-      "AsyncIterable",
-      "AsyncGenerator",
-      "Uint8Array",
-    ];
-    const table: IfaceTable = {
-      ifaces: {
-        [key]: {
-          name: "Service",
-          slots: {},
-          methods: Object.fromEntries(
-            names.map((name) => [
-              name.toLowerCase(),
-              { params: [], returns: { data: { $ref: `@example/contracts#${name}` } } },
-            ]),
-          ),
-        },
-      },
-      types: Object.fromEntries(names.map((name) => [`@example/contracts#${name}`, "Date"])),
-    };
-    const questions = [
-      { module: "Example", alias: "service", direction: "requires" as const, key },
-    ];
-    expect(checkIfaces(ts, table, table, questions)).toEqual({ problems: [], uncompared: [] });
-    const changed = structuredClone(table);
-    changed.types!["@example/contracts#Date"] = "string";
-    const result = checkIfaces(ts, changed, table, questions);
-    expect(result.uncompared).toEqual([]);
-    expect(result.problems).toHaveLength(1);
-    expect(result.problems[0]).toContain("TS2322");
-  });
-
-  it("asks about the interfaces a manifest names with a package part, in both directions", () => {
-    expect(ifaceQuestions([manifest])).toEqual([
-      { module: "Demo", alias: "log", direction: "requires", key: LOG },
-      { module: "Demo", alias: "main", direction: "provides", key: MAIN },
-    ]);
-  });
-
   it("passes a package compiled against this very platform", () => {
     const questions = Object.keys(platform.ifaces).map((key) => ({
       module: "Snapshot",
@@ -93,6 +47,18 @@ describe("interface check", () => {
       problems: [],
       uncompared: [],
     });
+    expect(platform.ifaces).toHaveProperty(["penguin#Db"]);
+    expect(platform.ifaces).not.toHaveProperty(["penguin.server#Db"]);
+    expect(platform.ifaces["penguin#ProjectMachines"]?.methods).toHaveProperty(
+      "syncConfigEverywhere",
+    );
+    expect(platform.ifaces["penguin.server#ProjectMachines"]?.methods).toHaveProperty(
+      "projectApis",
+    );
+    expect(platform.ifaces["penguin#DirectoryOps"]?.methods.child?.returns).toEqual({
+      oneOf: [{ iface: "penguin#DirectoryOps" }, { data: "null" }],
+    });
+    expect(platform.types).not.toHaveProperty(["penguin#DirectoryOps"]);
   });
 
   it("names a required interface that no longer fits, and a provided one", () => {
@@ -130,7 +96,7 @@ describe("interface check", () => {
     // Each side is rendered into its own file, so a brand keyed by `unique symbol` would be
     // two different symbols and the platform would stop fitting ITSELF. 43 of the table's
     // interfaces carry a non-library opaque, so this is the common case, not a corner.
-    const opaque = "@prismshadow/penguin-server#TerminalSession";
+    const opaque = "penguin#TerminalSession";
     const withOpaque = compiledAgainst((t) => {
       t.ifaces[LOG]!.methods["line"]!.params = [{ opaque }];
     });
@@ -140,7 +106,7 @@ describe("interface check", () => {
     });
     // …and a DIFFERENT opaque is still a mismatch: the name is the identity.
     const renamed = compiledAgainst((t) => {
-      t.ifaces[LOG]!.methods["line"]!.params = [{ opaque: "@prismshadow/penguin-server#Other" }];
+      t.ifaces[LOG]!.methods["line"]!.params = [{ opaque: "penguin#Other" }];
     });
     const { problems } = checkIfaces(ts, withOpaque, renamed, ifaceQuestions([manifest]));
     expect(problems).toHaveLength(1);

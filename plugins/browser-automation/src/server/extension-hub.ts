@@ -36,7 +36,9 @@ export interface ExtensionHubDeps {
   /** One user's channel. */
   publish(userId: string, event: BuiltinBrowserServerEvent): void;
   /** What every user's runtime shares: the homepage, the address check, timing, the log. */
-  runtime: Omit<BackendRuntimeDeps, "link" | "publish" | "history">;
+  runtime: Omit<BackendRuntimeDeps, "link" | "publish" | "history" | "allowWhileDriving">;
+  /** A user's "Let me use the browser while the Agent drives": their Chrome's agents follow it. */
+  allowWhileDriving?(userId: string): boolean;
   linkTiming?: Partial<ExtensionLinkTiming>;
   log(line: string): void;
   now(): number;
@@ -196,6 +198,7 @@ export class ExtensionHub {
       ...this.deps.runtime,
       link,
       publish: (event) => this.deps.publish(userId, event),
+      allowWhileDriving: () => this.deps.allowWhileDriving?.(userId) ?? false,
     });
     const entry: Entry = { userId, link, runtime, extensionId: null };
     // After the runtime's own (it refreshes the tab list first), so "connected" means ready.

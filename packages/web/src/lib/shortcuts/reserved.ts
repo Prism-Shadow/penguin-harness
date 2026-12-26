@@ -218,9 +218,11 @@ const SHELL_BY_PLATFORM: Record<Platform, readonly string[]> = {
 };
 
 /**
- * Electron's role accelerators in the shell's menu template (packages/desktop/src/menu.ts:
- * mac app menu, `editMenu`, `viewMenu`, `windowMenu`, plus `quit` in the Windows/Linux File
- * menu), read from Electron 43.2's lib/browser/api/menu-item-roles.ts. `zoomIn` is
+ * The keys the shell's menu holds itself: Electron's role accelerators and, on macOS, New Window's
+ * (packages/desktop/src/app-menu.ts for macOS, menu.ts for the Windows and Linux bar: `editMenu`,
+ * `viewMenu`, `windowMenu` and `quit`). The macOS menu's entries for the page's own commands are not
+ * here: they show whatever key the keymap gives the command (web-app/desktop-menu.ts). The roles'
+ * keys are read from Electron 43.2's lib/browser/api/menu-item-roles.ts. `zoomIn` is
  * `CommandOrControl+Plus`, which Electron's accelerator parser turns into Shift+= (the plus is a
  * shifted character); `quit` has no accelerator on Windows; `redo` is Control+Y on Windows only.
  */
@@ -233,10 +235,13 @@ const MENU_BY_PLATFORM: Record<Platform, readonly string[]> = {
     "Mod+KeyV", // paste
     "Mod+Alt+Shift+KeyV", // paste and match style
     "Mod+KeyA", // select all
+    "Mod+Shift+KeyN", // new window
+    "Mod+KeyW", // close the window (into the tray, while it is kept there)
     "Mod+KeyR", // reload
     "Mod+Shift+KeyR", // force reload
     "Mod+Alt+KeyI", // toggle DevTools
     "Mod+Digit0", // actual size
+    "Mod+Equal", // zoom in
     "Mod+Shift+Equal", // zoom in
     "Mod+Minus", // zoom out
     "Mod+Ctrl+KeyF", // toggle full screen

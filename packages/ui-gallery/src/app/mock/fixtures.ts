@@ -12,49 +12,54 @@
 import type {
   AgentApiSettings,
   AppCenterResponse,
-  WorkbenchInfo,
-  AppCenterShortcut,
-  AgentConfigResponse,
   AgentSummary,
   ChatDefaultsDto,
   CommandPolicyDto,
-  DirListResponse,
-  HookItem,
-  InstalledPluginsResponse,
-  PluginModuleRequest,
-  PluginModuleStatus,
-  MachinesResponse,
   MeResponse,
   MemberInfo,
-  MemoryFileResponse,
-  MemoryFolderFile,
-  MemoryOverviewResponse,
   ModelEffectiveConnection,
   ModelInfo,
-  MarketPopularity,
   ModelsResponse,
-  PluginArt,
-  PluginConfigEntry,
-  PluginIndexResponse,
-  PluginItem,
-  PluginLibraryResponse,
-  PluginMarketResponse,
-  ProjectScheduleItem,
   ProviderConnectionDto,
   ProjectSummary,
   ProxyProbeTargetsResponse,
   ServerSettings,
   SessionContextResponse,
   SessionInfo,
-  SkillMetadataItem,
   UiPrefs,
   UpdateCheckResponse,
   UsageErrorItem,
   UserInfo,
-  VaultResponse,
   VersionResponse,
-  WorkspaceFileEntry,
 } from "@prismshadow/penguin-server/api";
+import type {
+  AgentConfigResponse,
+  MemoryFileResponse,
+  MemoryFolderFile,
+  MemoryOverviewResponse,
+  VaultResponse,
+} from "@prismshadow/penguin-library-agent/types";
+import type {
+  DirListResponse,
+  InstalledPluginsResponse,
+  MachinesResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+import type {
+  HookItem,
+  PluginModuleRequest,
+  PluginModuleStatus,
+  MarketPopularity,
+  PluginArt,
+  PluginConfigEntry,
+  PluginIndexResponse,
+  PluginItem,
+  PluginLibraryResponse,
+  PluginMarketResponse,
+  SkillMetadataItem,
+} from "@prismshadow/penguin-library-plugin/types";
+import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
+import type { WorkbenchInfo, AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";
 // The built-in catalog, as the app reads it (the same built module the app imports): the model
 // table and the group tables are what it seeds a Project with, so the app's "add new models"
 // badge stays quiet, and each row's effective connection is resolved by the same function the
@@ -67,6 +72,7 @@ import {
   presetProviderTable,
 } from "../../../../server/dist/model-catalog.js";
 import { effectiveConnection } from "../../../../core/dist/state/model-connection.js";
+import { pricingRatesOf } from "../../../../core/dist/state/pricing-table.js";
 import type {
   BenchmarkCaseSummary,
   BenchmarkEvaluation,
@@ -121,22 +127,17 @@ interface MarketDocument {
   plugins: Record<
     string,
     {
-      cover?: { src: string; thumb?: string; tone?: string };
       icon?: string;
       screenshots?: Array<{ src: string; thumb?: string; caption?: string; captionZh?: string }>;
+      coverShot?: string;
     }
   >;
 }
 
-/** The covers this build ships beside its curation (library/plugin/src/market-covers/<dir>/). */
-const BUNDLED_PICTURES = import.meta.glob<string>(
-  "../../../../../library/plugin/src/market-covers/**/*.{webp,png,jpg}",
-  { eager: true, query: "?url", import: "default" },
-);
 /**
  * A local copy of the community repository's `assets/plugins/` (packages/ui-gallery/market-assets/,
- * never committed): the screenshots and anything else the build does not ship, for whoever wants
- * the gallery's market with every picture.
+ * never committed): the screenshots and icons, for whoever wants the gallery's market with every
+ * picture. The build ships none.
  */
 const LOCAL_PICTURES = import.meta.glob<string>("../../../market-assets/**/*.{webp,png,jpg}", {
   eager: true,
@@ -146,25 +147,19 @@ const LOCAL_PICTURES = import.meta.glob<string>("../../../market-assets/**/*.{we
 
 /** A path of the document as a URL the gallery serves, or undefined when it has no such picture. */
 function pictureUrl(path: string): string | undefined {
-  return (
-    BUNDLED_PICTURES[`../../../../../library/plugin/src/market-covers/${path}`] ??
-    LOCAL_PICTURES[`../../../market-assets/${path}`]
-  );
+  return LOCAL_PICTURES[`../../../market-assets/${path}`];
 }
 
 /**
  * GET /api/plugins/market as the server answers from the document this build embeds, with its
  * popularity figures (placeholders, as the document's are for now). The server serves each
- * picture from its own route; the gallery has none, so a picture is the cover this build ships,
- * else the local copy of the community assets, and a picture it has neither of is left out — a
- * cover then falls back to the generated one, as on a server that could not fetch it.
+ * picture from its own route; the gallery has none, so a picture is the local copy of the
+ * community assets, and one it lacks is left out, as on a server that could not fetch it.
  */
 function marketFixture(): PluginMarketResponse {
   const doc = builtinMarket as MarketDocument;
   const art: Record<string, PluginArt> = {};
   for (const [name, entry] of Object.entries(doc.plugins)) {
-    const cover = entry.cover === undefined ? undefined : pictureUrl(entry.cover.src);
-    const thumb = entry.cover?.thumb === undefined ? undefined : pictureUrl(entry.cover.thumb);
     const icon = entry.icon === undefined ? undefined : pictureUrl(entry.icon);
     const screenshots = (entry.screenshots ?? []).flatMap((shot) => {
       const url = pictureUrl(shot.src);
@@ -179,13 +174,15 @@ function marketFixture(): PluginMarketResponse {
         },
       ];
     });
+    const shot = entry.screenshots?.find((s) => s.src === entry.coverShot);
+    const coverUrl = shot === undefined ? undefined : pictureUrl(shot.src);
+    const coverThumb = shot?.thumb === undefined ? undefined : pictureUrl(shot.thumb);
     art[name] = {
-      ...(cover !== undefined
+      ...(coverUrl !== undefined
         ? {
-            cover: {
-              url: cover,
-              ...(thumb !== undefined ? { thumbUrl: thumb } : {}),
-              ...(entry.cover?.tone !== undefined ? { tone: entry.cover.tone } : {}),
+            coverShot: {
+              url: coverUrl,
+              ...(coverThumb !== undefined ? { thumbUrl: coverThumb } : {}),
             },
           }
         : {}),
@@ -629,7 +626,8 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   });
 
   // Every preset the catalog seeds a Project with, in catalog order, each row exactly as the
-  // server serves a fresh table — name, context window, vision, list price and the running
+  // server serves a fresh table — name, context window, vision, list price (modality and
+  // per-call prices included) and the running
   // promotion, and a protocol or endpoint only where it differs from its group's table (an
   // OpenCode Go Messages row, Penguin Go's pins, Atria in custom) — beside the group tables a new
   // Project writes, so every gateway row follows its group and the app's catalog check finds
@@ -657,6 +655,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   const rows: Array<Omit<ModelInfo, "effective">> = presetModelEntries().map((entry) => {
     const catalog = catalogEntryFor(entry.provider, entry.model_id);
     const discount = promotions.get(`${entry.provider}\0${entry.model_id}`);
+    const pricing = entry.pricing ? pricingRatesOf(entry.pricing) : undefined;
     return {
       provider: entry.provider,
       modelId: entry.model_id,
@@ -665,15 +664,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       ...(entry.client_type !== undefined ? { clientType: entry.client_type } : {}),
       ...(entry.base_url !== undefined ? { credential: { baseUrl: entry.base_url } } : {}),
       ...(entry.vision === false ? { vision: false } : {}),
-      ...(entry.pricing
-        ? {
-            pricing: {
-              cacheRead: entry.pricing.cache_read,
-              cacheWrite: entry.pricing.cache_write,
-              output: entry.pricing.output,
-            },
-          }
-        : {}),
+      ...(pricing ? { pricing } : {}),
       ...(discount !== undefined && entry.provider !== PENGUIN_GO_PROVIDER_ID ? { discount } : {}),
       ...(envKeys[entry.provider] ?? {}),
       isDefault:
@@ -2143,6 +2134,25 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         purpose: "@penguinharness/multimodal-tools:search",
       });
     }
+    // Dictation: a short clip transcribed every third day (MMSP counts 25 prompt tokens a
+    // second), each well under a tenth of a cent. Fixed figures: no draw from rnd, so the
+    // sequence every other fixture reads stays as it was.
+    if (day % 3 === 2) {
+      usage.push({
+        date,
+        agentId: IDS.agents.docs,
+        sessionId: IDS.sessions.older[day % 4]!,
+        provider: "deepseek",
+        modelId: "deepseek-asr",
+        cacheRead: 0,
+        cacheWrite: 2 * 25 * 12,
+        output: 0,
+        requests: 2,
+        completed: 2,
+        aborted: 0,
+        purpose: "@penguinharness/multimodal-tools:s2t",
+      });
+    }
   }
   const usageErrors: UsageErrorItem[] = [
     {
@@ -2205,9 +2215,24 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         "src/index.ts:12:7 TS2322 Type 'string' is not assignable to type 'number'.",
       ),
     );
+  // A third party's full-colour icon, as its App Center declaration names one (`colorIcon`).
+  const corpusColorIcon = {
+    url: `data:image/svg+xml,${encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+        '<rect width="64" height="64" fill="#0f766e"/>' +
+        '<rect x="14" y="12" width="26" height="34" rx="3" fill="#ccfbf1"/>' +
+        '<path d="M19 20h16M19 26h16M19 32h10" stroke="#0f766e" stroke-width="3"/>' +
+        '<circle cx="40" cy="40" r="9" fill="none" stroke="#fbbf24" stroke-width="4"/>' +
+        '<path d="M46 46l7 7" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/></svg>',
+    )}`,
+    tint: false,
+  };
   const appCenter: AppCenterResponse = {
     shortcuts: [
-      shortcut(docsAgent, "corpus-search", "Corpus search", "语料检索"),
+      {
+        ...shortcut(docsAgent, "corpus-search", "Corpus search", "语料检索"),
+        colorIcon: corpusColorIcon,
+      },
       shortcut(docsAgent, "citation-check", "Citation check", "引用核对", "building"),
       ...releaseApps,
       shortcut(generalAgent, "daily-todos", "Daily to-dos", "每日待办"),
@@ -2237,13 +2262,13 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     users: [user, member],
     me: {
       previewIsolated: true,
-      desktopMode: false,
       sessionVia: "password",
       uploadLimits: {
         attachmentMaxMb: 100,
         attachmentTotalMb: 120,
         attachmentMaxCount: 20,
         imageMaxMb: 20,
+        imageMaxCount: 20,
         attachmentLimitMinMb: 1,
         attachmentLimitMaxMb: 200,
       },

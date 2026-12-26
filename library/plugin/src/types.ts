@@ -1,3 +1,5 @@
+import type { PenguinCompatibility } from "@prismshadow/penguin-core/plugin-index";
+
 /**
  * The plugin domain's DTO contract — the shapes the plugin library, its market and registry
  * readers, and its install/uninstall paths name across their interfaces, moved here from the
@@ -20,6 +22,8 @@ export interface AgentMcpServerItem {
   target: string;
   /** The plugin that installed it; absent for an entry the user added. */
   plugin?: string;
+  /** That plugin's npm version when it installed the entry (display only); absent for an entry the user added, one written before the field, and from an older server. */
+  pluginVersion?: string;
   /** `${KEY}` references of its config that the Agent's vault does not hold (names only); empty = nothing to set up. */
   missingKeys: string[];
   /** It needs an OAuth sign-in, which this version cannot do: skipped at connect time. */
@@ -37,24 +41,16 @@ export interface HookItem {
   descriptionZh?: string;
   /** Version (`YYYY.MM.DD.N`; a copy installed before that spelling still carries `YYYY-MM-DD.N`); an empty string when the manifest carries none. */
   version: string;
+  /** The npm version of the plugin the package was installed from (hooks.json `plugin_version`, display only); absent on a copy installed before the field, one written by hand, and from an older server. */
+  pluginVersion?: string;
   /** The hook points the package answers at, e.g. `["stop"]`. */
   events: string[];
   /** The plugin's icon, written beside the manifest at install time and served at `GET …/agents/:a/hooks/:name/icon`; absent when there is none (the frontend draws the hook glyph). */
   icon?: IconRef;
 }
 
-/**
- * An icon, as a listing sends one: where this server serves the image, and how to draw it. An
- * icon never travels as markup. `url` is a path on this server that carries the image's content
- * revision (`?rev=`), so it is cached for good; it serves SVG, PNG, JPEG, WebP, GIF or AVIF under
- * the type its bytes say, sandboxed (`Content-Security-Policy: …; sandbox`, `nosniff`). Draw it
- * with `<img>`, or — when `tint` is set — as a CSS mask filled with the text colour.
- */
-export interface IconRef {
-  url: string;
-  /** A monochrome SVG (every paint `currentColor` or `none`): drawn as a mask in the text colour. Otherwise drawn as itself. */
-  tint: boolean;
-}
+import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
+export type { IconRef };
 
 /**
  * How many times each plugin is installed, for the market's 热门 / 飙升 (popular / rising) panel:
@@ -74,7 +70,11 @@ export interface MarketPopularity {
 
 /** What the market document says a plugin looks like. Every part is optional. */
 export interface PluginArt {
-  cover?: MarketImage;
+  /**
+   * The screenshot the plugin wears as its cover, one of `screenshots` (the document's opt-in
+   * `coverShot`); absent, the page draws the unified cover around the plugin's icon.
+   */
+  coverShot?: MarketImage;
   /**
    * A raster icon, for a plugin whose package is not on this server (an index row has none of its
    * own); once the package is here, the package's own icon is drawn instead.
@@ -92,10 +92,8 @@ export interface PluginArt {
 export interface MarketImage {
   /** The full rendition. */
   url: string;
-  /** The small rendition a card draws; absent, a card draws `url`. */
+  /** The small rendition a row draws; absent, the row draws `url`. */
   thumbUrl?: string;
-  /** The picture's dominant colour (`#rrggbb`): the field it fades in over. */
-  tone?: string;
 }
 
 /** A screenshot on a plugin's detail: a picture and what it shows. */
@@ -218,6 +216,8 @@ export interface PluginIndexEntry {
    * instead, and only the one embedded in this server is believed (plugin/registry.ts).
    */
   icon?: IconRef;
+  /** A local card image or an on-demand, verified image from the listing's registry. */
+  colorIcon?: IconRef;
   authors: string[];
   /** SPDX license identifier. */
   license: string;
@@ -236,6 +236,8 @@ export interface PluginIndexEntry {
    * field is the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
+  compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /**
@@ -253,6 +255,11 @@ export interface PluginIndexEntry {
   integrity?: string;
   /** Where this version's release asset can be fetched from. */
   channels?: PluginIndexChannel[];
+  /**
+   * The source that listed this entry: `builtin` (the index this build embeds, or this server's
+   * own prefix) or the address of the `index.json` it came from. Absent on older servers.
+   */
+  listedBy?: string;
 }
 
 /** One place a version can be installed from. */
@@ -354,7 +361,8 @@ export interface PluginConfigField {
   descriptionZh?: string;
   /**
    * The shape a value must take ("one absolute path per line"): shown under the field at all
-   * times, since it is read while typing.
+   * times, since it is read while typing. A boolean has no value to type, so its hint is
+   * explanation and joins the description behind the "?".
    */
   hint?: string;
   hintZh?: string;
@@ -626,12 +634,40 @@ export interface PluginStatusCheck {
   page?: string;
 }
 
+/**
+ * One workbench data folder of a plugin on an Agent (`<agentDir>/app/data/<workbench>`), as an
+ * uninstall leaves it in place: the absolute path on the Agent's server, and what it holds —
+ * regular files counted and their bytes summed, links never followed. `complete` is false when the
+ * count stopped at its bound (see plugin-data.ts): the figures are then at least that much.
+ */
+export interface PluginDataFolder {
+  workbench: string;
+  path: string;
+  files: number;
+  bytes: number;
+  complete: boolean;
+}
+
+/**
+ * GET /api/projects/:p/agents/:a/plugins/:name/data (Project members): the data folders of the
+ * plugin's workbenches on the Agent that hold anything, for the uninstall confirm — an uninstall
+ * keeps them unless asked to delete them (`?deleteData=1`). Empty when there are none.
+ */
+export interface PluginDataResponse {
+  folders: PluginDataFolder[];
+}
+
 /** One Agent that carries a plugin, as the server-uninstall confirm names it. */
 export interface PluginHolder {
   projectId: string;
   projectName: string;
   agentId: string;
   agentName: string;
+  /**
+   * The data folders of the plugin's workbenches on this Agent, which the uninstall keeps unless
+   * asked to delete them. Absent from a server older than that rule, whose uninstall deletes them.
+   */
+  data?: PluginDataFolder[];
 }
 
 /**
@@ -678,6 +714,8 @@ export interface PluginItem {
   license?: string;
   homepage?: string;
   repository?: string;
+  /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
+  compatible?: PenguinCompatibility;
   /** The plugin's skills (metadata only), each with its own dated `version`. */
   skills: SkillMetadataItem[];
   workbenches?: Array<{ name: string; version: string }>;
@@ -687,6 +725,12 @@ export interface PluginItem {
   hookVersion?: string;
   /** The plugin's icon (`icon.<ext>` at the package root, or the card's `icon` — every built-in plugin ships one; one that will not do is never sent), served at `GET /api/plugins/:plugin/icon`, the icon of everything it ships; the frontend draws the puzzle-piece plugin glyph without it. */
   icon?: IconRef;
+  /**
+   * The card's full-colour icon (`colorIcon`; never a monochrome SVG, so `tint` is false), served
+   * at `GET /api/plugins/:plugin/color-icon`: what the market's cover and tiles draw filling the
+   * tile, before `icon`. Absent when the card names none, or one that will not do.
+   */
+  colorIcon?: IconRef;
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`); absent = pre-select its first skill. */
   quickStart?: QuickStartItem;
   /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`); absent = no auto-open. */
@@ -724,6 +768,8 @@ export interface SkillMetadataItem {
   icon?: IconRef;
   /** The skill's own dated version (`YYYY.MM.DD.N`, frontmatter version; a copy installed before that spelling still carries `YYYY-MM-DD.N`); an empty string when the frontmatter carries none or a malformed one. */
   version: string;
+  /** The npm version of the plugin the skill came with (frontmatter `plugin_version`, display only); absent on a copy installed before the field, a skill the user wrote, and from an older server. */
+  pluginVersion?: string;
 }
 
 /** A quick start: a prompt pre-filled into a new-chat draft — never sent by the page. */
@@ -800,6 +846,20 @@ export type TaskInputPart =
    */
   | { type: "image_url"; imageUrl: string }
   /**
+   * An image staged beforehand with `POST /api/me/uploads?kind=image` (the Web composer uploads
+   * each image on its own): the server resolves it to the data URL it stands for before anything
+   * else reads the input, so every rule above applies unchanged. 400 `upload_missing` when the
+   * staged copy is gone (removed, or past its 24 hours).
+   */
+  | { type: "image_url"; uploadId: string }
+  /**
+   * An audio clip the model hears (PRFC-0041): a base64 `data:` URL of WAV or MP3, at most 20MB
+   * (413 `audio_too_large`), counted toward the per-message attachment total. Core writes it to
+   * the Session scratchpad with an `[attached file: <path>]` line; a model that accepts audio
+   * also gets the clip itself.
+   */
+  | { type: "audio"; dataUrl: string }
+  /**
    * File attachment (the composer's "+" menu): `dataUrl` is a base64 `data:` URL of the
    * file's bytes, capped per file and per message by the admin-settable upload limits
    * (defaults 100MB / 120MB; 413 `file_too_large` / `payload_too_large` / `too_many_files`,
@@ -809,7 +869,9 @@ export type TaskInputPart =
    * conversation, the model opens the file by path. `fileName` is the original name (no path
    * separators, no `..`).
    */
-  | { type: "file"; fileName: string; dataUrl: string };
+  | { type: "file"; fileName: string; dataUrl: string }
+  /** A file staged beforehand with `POST /api/me/uploads?kind=file`, resolved like a staged image. */
+  | { type: "file"; fileName: string; uploadId: string };
 
 export interface AgentCreateRequest {
   /** Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, unique within the Project, immutable after creation. */
@@ -1007,14 +1069,20 @@ export interface PluginModuleRequestView {
 
 /**
  * DELETE /api/admin/plugins?package=… (admin): uninstalls the plugin from every Agent here, then
- * from this server. 409 `plugin_shipped`, 404 `plugin_not_installed`, 409 `plugin_shared` (a
- * Project's shared table lists it), 409 `module_failed`, 500 `plugin_remove_failed`.
+ * from this server. Each Agent's workbench data stays unless `&deleteData=1` (see
+ * PluginUninstallResponse). 409 `plugin_shipped`, 404 `plugin_not_installed`, 409 `plugin_shared`
+ * (a Project's shared table lists it), 409 `module_failed`, 500 `plugin_remove_failed`.
  */
 export interface PluginServerUninstallResponse {
   package: string;
   plugin: string | null;
-  /** Each Agent it was uninstalled from, with the parts that could not be removed. */
-  agents: Array<PluginHolder & { failed?: PluginUninstallResponse["failed"] }>;
+  /** Each Agent it was uninstalled from, with the parts that could not be removed and the data kept. */
+  agents: Array<
+    PluginHolder & {
+      failed?: PluginUninstallResponse["failed"];
+      keptData?: PluginUninstallResponse["keptData"];
+    }
+  >;
 }
 
 /**
@@ -1024,6 +1092,10 @@ export interface PluginServerUninstallResponse {
  * (`agent_state/hooks/<name>/`), and every Skill whose name the library plugin contributes (none
  * when the plugin has left the library). A part that fails is reported in `failed` and the rest
  * are still removed; nothing is rolled back. Nothing to remove is 404 `plugin_not_installed`.
+ *
+ * A removed workbench's data folder (`<agentDir>/app/data/<workbench>`) stays, listed in
+ * `keptData`, so installing the plugin again finds it; `?deleteData=1` deletes it with the
+ * workbench. Its cache and runtime folders go either way.
  */
 export interface PluginUninstallResponse {
   removed: {
@@ -1037,6 +1109,8 @@ export interface PluginUninstallResponse {
     name: string;
     error: string;
   }>;
+  /** The data folders left in place, by workbench, with their absolute paths; absent when none. */
+  keptData?: Array<{ workbench: string; path: string }>;
 }
 
 /**
@@ -1056,6 +1130,8 @@ export interface UnsatisfiedPlugin {
 /** GET /api/plugins: the library by category (any logged-in user). */
 export interface PluginLibraryResponse {
   groups: PluginGroupItem[];
+  /** This server's Penguin version, used by the Plugins page compatibility filter. */
+  penguinVersion?: string;
 }
 
 export interface PluginGroupItem {
@@ -1093,7 +1169,8 @@ export interface PluginInstallRequest {
 }
 
 export interface AgentPluginsInstallResponse {
-  workbenches?: Array<{ name: string; plugin: string; version: string }>;
+  /** Each plugin workbench's install receipt; `pluginVersion` is the plugin's npm version it recorded (absent before the field). */
+  workbenches?: Array<{ name: string; plugin: string; version: string; pluginVersion?: string }>;
   skills: SkillMetadataItem[];
   hooks: HookItem[];
   /** The Agent's MCP servers after the install (a plugin's servers join its `tools.mcpServers`). A server name the Agent already has from someone else is 409 `mcp_server_name_taken`, nothing installed. */
@@ -1102,6 +1179,64 @@ export interface AgentPluginsInstallResponse {
   modules?: PluginModuleStatus[];
   /** POST only: what this install did about each installed plugin's server module; a plugin it left alone is not listed. Absent from a server older than PRFC-0031. */
   moduleActions?: PluginModuleAction[];
+}
+
+/** POST /api/projects/:p/agents/:a/hooks/archive: install one hook package from an uploaded zip.
+ * Layout: hooks.json and its scripts at the zip root, or exactly one top-level directory
+ * containing them (the directory name is then the package name). 201 returns the refreshed
+ * installed list (AgentHooksResponse); an already-installed name without `overwrite` is 409
+ * `hook_exists`. GET …/hooks/:name/archive is the matching export: the installed directory as
+ * a zip attachment, which round-trips through this POST. */
+export interface HookArchiveInstallRequest {
+  /** Base64-encoded zip archive (decoded size capped at 14MB, like the skill archive). */
+  dataBase64: string;
+  /** Replace an installed package of the same name instead of answering 409. */
+  overwrite?: boolean;
+}
+
+/**
+ * POST /api/projects/:p/agents/:a/skills/archive: install one Skill from an uploaded zip.
+ * Layout: SKILL.md at the zip root, or exactly one top-level directory containing SKILL.md
+ * (the directory name is then the Skill name). 201 returns the refreshed installed list
+ * (AgentSkillsResponse); an already-installed name without `overwrite` is 409 `skill_exists`.
+ */
+export interface SkillArchiveInstallRequest {
+  /** Base64-encoded zip archive (decoded size capped at 14MB, same as the Agent snapshot import). */
+  dataBase64: string;
+  /** Replace an already-installed Skill of the same name (deletes its directory first). */
+  overwrite?: boolean;
+}
+
+/** POST /api/projects/:projectId/plugins/installed/archive (admin): a plugin package zip, base64. */
+export interface PluginArchiveImportRequest {
+  dataBase64: string;
+  /** Replace another installed version of the package (the 409 `plugin_exists` question). */
+  overwrite?: boolean;
+  /**
+   * The install's run id, minted by the caller so it can cancel it
+   * (`DELETE …/plugins/installed/runs/:run`, 05 「中途取消」); the server mints one otherwise.
+   */
+  run?: string;
+}
+
+/** DELETE /api/projects/:p/plugins/installed/runs/:run: the install stops and is rolled back. */
+export interface PluginInstallCancelResponse {
+  state: "cancelling";
+}
+
+/** GET /api/projects/:p/agents/:a/mcp-servers: the Agent's MCP servers in config order; DELETE …/mcp-servers/:name removes one (204, 404 `unknown_mcp_server`). */
+export interface AgentMcpServersResponse {
+  servers: AgentMcpServerItem[];
+}
+
+/** GET /api/projects/:p/agents/:a/skills: Skills installed on this Agent. */
+export interface AgentSkillsResponse {
+  skills: SkillMetadataItem[];
+}
+
+/** GET /api/projects/:p/agents/:a/hooks: hook packages installed on this Agent; DELETE …/hooks/:name uninstalls one (204). */
+export interface AgentHooksResponse {
+  hooks: HookItem[];
 }
 
 /** POST /api/projects/:p/plugins/modules `{ plugin }` (any member): enable a plugin's server module, or ask the administrator to. */
@@ -1132,6 +1267,8 @@ export interface PluginModuleDecideRequest {
 /** GET /api/plugins/registry: the merged index of every configured registry (currently the builtin one). */
 export interface PluginIndexResponse {
   plugins: PluginIndexEntry[];
+  /** This server's Penguin version, used by the Plugins page compatibility filter. */
+  penguinVersion?: string;
   /**
    * Sources that could not be read, by `source` and reason. Present and empty when every
    * source answered. A remote index that is down shortens the listing rather than emptying

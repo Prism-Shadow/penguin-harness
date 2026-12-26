@@ -16,6 +16,12 @@
  * session leaves the registry. Works on already-exited sessions too (reports the recorded
  * exit and removes the row).
  *
+ * The poll is detachable (the user's "send to background" on the running call): the wait ends
+ * at once and the process is left running unattended — its completion report is armed unless
+ * one already is (a `run_in_background` launch, an earlier detach), so its exit reaches the
+ * conversation as a `[background_task_done]` message — and the call returns a
+ * `DETACHED_TOOL_NOTE_PREFIX` note telling the model not to poll it again.
+ *
  * Shares the same `CommandSessionManager` injected by Environment with exec_command. An
  * interruption only cancels this poll — **it does not kill the background process** (the process
  * was started independently earlier; interrupting one poll shouldn't kill it as a side effect).
@@ -23,6 +29,7 @@
  */
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
+import { DETACHED_TOOL_NOTE_PREFIX } from "../../interfaces/index.js";
 import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import {
@@ -31,7 +38,8 @@ import {
   isStopSignal,
   resultForExit,
 } from "./command/index.js";
-import { clampYield } from "./background/index.js";
+import { clampYield, collectUntil } from "./background/index.js";
+import { armCommandDoneReport } from "./exec-command.js";
 import { describeArgumentError } from "./tool-arguments.js";
 
 /** Tool name constant. */
@@ -48,11 +56,12 @@ export function createInputCommandTool(
   return {
     name: INPUT_COMMAND_NAME,
     definition,
+    detachable: true,
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
     ): AsyncGenerator<AmspRecord, ToolResult | void> {
-      const { toolCallId, signal } = ctx;
+      const { toolCallId, signal, detachSignal } = ctx;
       const delta = (output: string): AmspRecord =>
         partialToolCallOutput({ eventType: "delta", output, toolCallId });
 
@@ -127,9 +136,26 @@ export function createInputCommandTool(
         } else session.write(chars);
       }
 
-      for await (const chunk of session.collect(yieldMs, signal)) yield delta(chunk);
+      // Either an interruption or a detach ends the wait; which one fired is read below.
+      for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
+        yield delta(chunk);
+      }
 
       if (signal?.aborted) return { status: "aborted" };
+      if (session.running && detachSignal?.aborted) {
+        // Moved to the background by the user mid-poll: nobody is going to poll again, so the
+        // exit has to report itself. A process that already carries a report keeps it — a
+        // second one would announce the same exit twice.
+        if (!session.hasExitReport) armCommandDoneReport(session, processId, services);
+        return {
+          status: "completed",
+          note:
+            `${DETACHED_TOOL_NOTE_PREFIX} with process_id ${processId}; leave it running unattended: ` +
+            `do not poll it or send it input — its completion will arrive on its own as a ` +
+            `[background_task_done] user message. Move on to other work, or end the turn if ` +
+            `nothing else is pending; input_command with kill: true still stops it if the user asks]`,
+        };
+      }
       if (session.running) {
         return {
           status: "completed",

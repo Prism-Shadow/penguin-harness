@@ -1,0 +1,325 @@
+/* The Personal Agent diagrams use text cards and SVG illustrations so their labels can
+   reflow with the article column instead of shrinking on narrow screens. */
+.post-figure.personal-agent-figure,
+.post-figure.agent-software-figure {
+  --pa-paper: var(--site-gray-50);
+  --pa-ink: var(--site-gray-900);
+  --pa-muted: var(--site-gray-600);
+  --pa-border: var(--site-gray-300);
+  --pa-blue: var(--site-brand-800);
+  --pa-tint: var(--site-brand-50);
+  --pa-icon-fill: var(--site-brand-200);
+  --pa-focus: var(--site-brand-600);
+  --pa-focus-paper: color-mix(in srgb, var(--site-brand-50) 75%, var(--pa-paper));
+  --pa-rule: color-mix(in srgb, var(--site-brand-600) 28%, transparent);
+  container-type: inline-size;
+  overflow: visible;
+}
+
+html.dark .personal-agent-figure,
+html.dark .agent-software-figure {
+  --pa-paper: var(--site-gray-900);
+  --pa-ink: var(--site-gray-50);
+  --pa-muted: var(--site-gray-300);
+  --pa-border: var(--site-gray-700);
+  --pa-blue: var(--site-brand-200);
+  --pa-tint: var(--site-brand-950);
+  --pa-icon-fill: var(--site-brand-900);
+  --pa-focus: var(--site-brand-400);
+  --pa-focus-paper: color-mix(in srgb, var(--site-brand-950) 55%, var(--pa-paper));
+  --pa-rule: color-mix(in srgb, var(--site-brand-300) 35%, transparent);
+}
+
+.post-figure.agent-software-figure,
+.post-figure.machine-progress-figure {
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    sans-serif;
+}
+
+.post-figure.machine-progress-figure figcaption {
+  max-width: none;
+  color: var(--site-gray-500);
+  font-size: 0.8125rem;
+  font-style: normal;
+  text-align: center;
+}
+
+/* Software access grows from the base image at the bottom to callable interfaces above. */
+.agent-software-figure .as-stack {
+  width: 100%;
+  max-width: 31rem;
+  margin-inline: auto;
+}
+
+.agent-software-figure .as-card {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--pa-border);
+  border-radius: 1rem;
+  background: var(--pa-paper);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--site-gray-950) 5%, transparent);
+}
+
+.agent-software-figure .as-card-focus {
+  border: 2px solid var(--pa-focus);
+  background: var(--pa-focus-paper);
+}
+
+.agent-software-figure .as-illustration {
+  display: grid;
+  align-self: stretch;
+  align-items: center;
+  padding-right: 1rem;
+  border-right: 1px solid var(--pa-rule);
+}
+
+.agent-software-figure .as-icon {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke: var(--pa-blue);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-software-figure .as-icon-soft {
+  fill: var(--pa-tint);
+}
+
+.agent-software-figure .as-icon-paper {
+  fill: var(--pa-paper);
+}
+
+.agent-software-figure .as-icon-fill {
+  fill: var(--pa-icon-fill);
+  stroke: none;
+}
+
+.agent-software-figure .as-content {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.agent-software-figure .as-name {
+  color: var(--pa-ink);
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.agent-software-figure .as-phrase {
+  display: inline-block;
+}
+
+.agent-software-figure .as-role {
+  color: var(--pa-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.agent-software-figure .as-arrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.4375rem 0;
+  color: var(--pa-focus);
+}
+
+.agent-software-figure .as-arrow svg {
+  grid-column: 2;
+  justify-self: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-software-figure .as-arrow-label {
+  grid-column: 3;
+  justify-self: start;
+  padding: 0.1875rem 0.75rem;
+  border: 1px solid var(--pa-rule);
+  border-radius: 999px;
+  background: var(--pa-tint);
+  color: var(--pa-blue);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+@container (max-width: 480px) {
+  .agent-software-figure .as-card {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border-radius: 0.875rem;
+  }
+
+  .agent-software-figure .as-illustration {
+    padding-right: 0.75rem;
+  }
+
+  .agent-software-figure .as-arrow {
+    grid-template-columns: auto minmax(0, auto);
+    justify-content: center;
+  }
+
+  .agent-software-figure .as-arrow svg {
+    grid-column: 1;
+  }
+
+  .agent-software-figure .as-arrow-label {
+    grid-column: 2;
+  }
+
+  .agent-software-figure .as-name {
+    font-size: clamp(1rem, 5cqi, 1.125rem);
+  }
+}
+
+.personal-agent-figure .pa-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+
+.personal-agent-figure .pa-card {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 1.125rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.875rem 1.125rem;
+  border: 1px solid var(--pa-border);
+  border-radius: 1rem;
+  background: var(--pa-paper);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--site-gray-950) 5%, transparent);
+}
+
+.personal-agent-figure .pa-card-focus {
+  border: 2px solid var(--pa-focus);
+  background: var(--pa-focus-paper);
+  padding: 1rem 1.125rem;
+}
+
+.personal-agent-figure .pa-illustration {
+  display: grid;
+  align-self: stretch;
+  align-items: center;
+  justify-items: center;
+  padding-right: 1.125rem;
+  border-right: 1px solid var(--pa-rule);
+}
+
+.personal-agent-figure .pa-status {
+  display: inline-block;
+  flex-shrink: 0;
+  max-width: 100%;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 999px;
+  background: var(--pa-tint);
+  color: var(--pa-blue);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.personal-agent-figure .pa-card-focus .pa-status {
+  background: var(--site-brand-700);
+  color: var(--site-gray-50);
+}
+
+.personal-agent-figure .pa-icon {
+  display: block;
+  width: 100%;
+  max-width: 4.5rem;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  fill: none;
+  stroke: var(--pa-blue);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.personal-agent-figure .pa-icon-paper {
+  fill: var(--pa-paper);
+}
+
+.personal-agent-figure .pa-icon-soft {
+  fill: var(--pa-tint);
+}
+
+.personal-agent-figure .pa-icon-fill {
+  fill: var(--pa-icon-fill);
+}
+
+.personal-agent-figure .pa-body {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.personal-agent-figure .pa-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 0.75rem;
+}
+
+.personal-agent-figure .pa-name {
+  margin: 0;
+  color: var(--pa-ink);
+  font-size: 1.25rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.personal-agent-figure .pa-role {
+  margin: 0;
+  color: var(--pa-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+@container (max-width: 480px) {
+  .personal-agent-figure .pa-card {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border-radius: 0.875rem;
+  }
+
+  .personal-agent-figure .pa-illustration {
+    padding-right: 0.75rem;
+  }
+
+  .personal-agent-figure .pa-name {
+    font-size: 1.125rem;
+  }
+}

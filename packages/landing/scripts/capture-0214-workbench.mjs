@@ -113,9 +113,9 @@ const PACKAGE_JSON = `${JSON.stringify(
         {
           name: "Workbench",
           requires: {
-            host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" },
+            host: { iface: "penguin#WorkbenchHost", from: "Host" },
           },
-          provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+          provides: { main: "penguin#WorkbenchMain" },
           contributes: {
             "WebModule.sessionTabs": [
               {

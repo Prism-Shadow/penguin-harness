@@ -15,7 +15,7 @@ import {
   supervisorDecision,
   waitForReady,
 } from "../src/commands/serve.js";
-import { getMessages } from "@prismshadow/penguin-server/cli";
+import { getMessages } from "../src/messages/index.js";
 
 describe("resolvePort (option > env var > default)", () => {
   it("uses the default port when neither is given", () => {

@@ -16,6 +16,8 @@
  *
  * The Session routes serve the same handlers as the Web App's `/api/sessions/:sessionId/…`, for
  * an API Session of the key's Agent; a history page's image references point at this prefix.
+ * What this group writes never names a `penguin-file:` scratchpad reference: a full read, a live
+ * tail and every stream frame carry `…/trace-image?name=` URLs in its place.
  *
  * CORS (cors.ts): a preflight is always answered; `Access-Control-Allow-Origin: *` goes only on
  * requests that carry `Authorization`, the global 413/415 refusals included. The `/api/*` CSRF
@@ -28,14 +30,17 @@
 import { Hono } from "hono";
 import type { AgentResponse, SessionResponse, TaskResponse } from "@prismshadow/amsp";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson, requireEnum } from "../http/validate.js";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
-import type { AgentConfig } from "../mechanisms/agents.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
-import { sessionMessages, sessionTraceImage } from "../services/session-history.js";
-import type { SessionHistoryDeps } from "../services/session-history.js";
+import {
+  sessionMessages,
+  sessionTraceImage,
+} from "@prismshadow/penguin-library-trace/session-history";
+import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
 import { reserveStart } from "./admission.js";
 import { pendingApprovals } from "./approvals.js";
 import type { ApprovalsDeps } from "./approvals.js";
@@ -58,6 +63,7 @@ export interface AmspRouteDeps
     SessionHistoryDeps["manager"] &
     ApprovalsDeps["manager"] & {
       decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean;
+      endQuiescenceWaits(sessionId: string): boolean;
     };
 }
 
@@ -84,7 +90,7 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
     return c.json(body);
   });
 
-  app.post("/agents/:projectId/:agentId/runs", (c) => runStream(c, deps));
+  app.post("/agents/:projectId/:agentId/runs", (c) => runStream(c, deps, SESSIONS_BASE));
 
   app.get("/sessions/:sessionId", (c) => {
     const { projectId, agentId, session } = c.var.amsp;
@@ -104,16 +110,22 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
   });
 
   app.get("/sessions/:sessionId/stream", (c) =>
-    amspSessionStream(c, deps.channels.get(c.var.amsp.session!.sessionId), {
-      authorize: () => {
-        requireAgentApiOn(deps.settings);
-        requireApiSession(deps, c.var.amsp.session!.sessionId, c.req.header("authorization"));
+    amspSessionStream(
+      c,
+      deps.channels.get(c.var.amsp.session!.sessionId),
+      { sessionId: c.var.amsp.session!.sessionId, imageBase: SESSIONS_BASE },
+      {
+        authorize: () => {
+          requireAgentApiOn(deps.settings);
+          requireApiSession(deps, c.var.amsp.session!.sessionId, c.req.header("authorization"));
+        },
       },
-    }),
+    ),
   );
 
+  // No `penguin-file:` reference leaves this door: an API client has no scratchpad.
   app.get("/sessions/:sessionId/messages", (c) =>
-    sessionMessages(c, deps, c.var.amsp.session!, SESSIONS_BASE),
+    sessionMessages(c, deps, c.var.amsp.session!, SESSIONS_BASE, true),
   );
 
   app.get("/sessions/:sessionId/trace-image", (c) =>
@@ -150,8 +162,12 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
   app.post("/sessions/:sessionId/abort", (c) => {
     const sessionId = c.var.amsp.session!.sessionId;
     // Pending approvals are denied first, then the run is signalled; a run stream stays open
-    // until it ends with [DONE], the run's records saying it was aborted.
-    return c.body(null, deps.manager.abortTask(sessionId) ? 202 : 204);
+    // until it ends with [DONE], the run's records saying it was aborted. A run waiting on an
+    // idle Session for owed background reports ends at once instead, with its last Task's
+    // answer; the background work is not stopped (05 「一次性调用方等到静默」).
+    const stopped = deps.manager.abortTask(sessionId);
+    const waitEnded = deps.manager.endQuiescenceWaits(sessionId);
+    return c.body(null, stopped || waitEnded ? 202 : 204);
   });
 
   app.post("/sessions/:sessionId/approvals/:toolCallId", async (c) => {
