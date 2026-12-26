@@ -7,7 +7,8 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { provisionProjectAgents } from "@prismshadow/penguin-core";
-import type { Paths } from "../hmr/capabilities.js";
+import type { Db, Paths } from "../hmr/capabilities.js";
+import { withSavepoint } from "@prismshadow/penguin-library-db";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
@@ -38,6 +39,7 @@ export * from "@prismshadow/penguin-library-project/project-service";
 /** The projects assembly: the service's ports and decorator-injected fields are bound by hand here (the kernel does not inject @Use on a hand-built instance). */
 @Module({ name: "ProjectService" })
 export class ProjectServiceProvider {
+  @Use() private readonly db!: Db;
   @Use() private readonly paths!: Paths;
   @Use() private readonly access!: Access;
   @Use() private readonly users!: Users;
@@ -91,17 +93,19 @@ export class ProjectServiceProvider {
       drafts: this.drafts,
       dataMigrations: {
         recordMigrated: (projectId: string, at: string): void => {
-          recordMigrated(this.dataMigrations, projectId, at);
-          // Its rows are seeded at the current prices and image-input flags: nothing for the
-          // seeded-price or the image-input migration.
-          this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
-          this.dataMigrations.finish(IMAGE_INPUT_MIGRATION, projectId, at);
-          // Its rows are seeded with the output limits already: nothing for that migration.
-          this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
-          // Not connected to Penguin Go yet: connecting stores the platform's schedules.
-          this.dataMigrations.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, at);
-          // Everything it stores carries a thinking level: nothing for that migration either.
-          this.dataMigrations.finish(THINKING_LEVEL_MIGRATION, projectId, at);
+          withSavepoint(this.db, () => {
+            recordMigrated(this.dataMigrations, projectId, at);
+            // Its rows are seeded at the current prices and image-input flags: nothing for the
+            // seeded-price or the image-input migration.
+            this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
+            this.dataMigrations.finish(IMAGE_INPUT_MIGRATION, projectId, at);
+            // Its rows are seeded with the output limits already: nothing for that migration.
+            this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
+            // Not connected to Penguin Go yet: connecting stores the platform's schedules.
+            this.dataMigrations.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, at);
+            // Everything it stores carries a thinking level: nothing for that migration either.
+            this.dataMigrations.finish(THINKING_LEVEL_MIGRATION, projectId, at);
+          });
         },
       },
       pluginModules: this.pluginModules,

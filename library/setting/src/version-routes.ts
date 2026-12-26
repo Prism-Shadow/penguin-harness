@@ -141,8 +141,15 @@ export interface RestartControl {
   request(): void;
 }
 
-/** What this route group reaches — bound by its module (the server's src/modules). */
-export interface VersionRouteDeps {
+/** What the core's version answer reaches — bound by its module (the server's src/platform.ts). */
+export interface CoreVersionRouteDeps {
+  config: Pick<Config, "root">;
+  /** The running build's identity plus this root's pushed harness (the server's version-report.ts). */
+  versionReport: (root: string) => Promise<VersionReport>;
+}
+
+/** What the update half of the prefix reaches — bound by the desktop bridge's module. */
+export interface VersionUpdateRouteDeps {
   config: Pick<Config, "root">;
   /** The update-check reminder (the server's UpdateCheckService), fail-soft and cached. */
   updateCheck: {
@@ -157,9 +164,10 @@ export interface VersionRouteDeps {
   /** The "restart to update" step (the server's processRestart()). */
   restart: RestartControl;
   history: HarnessHistoryIface;
-  /** The running build's identity plus this root's pushed harness (the server's version-report.ts). */
-  versionReport: (root: string) => Promise<VersionReport>;
 }
+
+/** What the combined route group reaches (backward-compatible alias). */
+export type VersionRouteDeps = CoreVersionRouteDeps & VersionUpdateRouteDeps;
 
 /** Delay between answering the restart request and leaving: lets the response flush. */
 const RESTART_DELAY_MS = 50;
@@ -170,12 +178,20 @@ function requireAdmin(c: Context<AppEnv>): void {
   }
 }
 
-export function versionRoutes(deps: VersionRouteDeps): Hono<AppEnv> {
+/** The running release identity — the core's own answer, needing nothing beyond config. */
+export function coreVersionRoutes(deps: CoreVersionRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   app.get("/", async (c) => {
     return c.json((await deps.versionReport(deps.config.root)) satisfies VersionResponse);
   });
+
+  return app;
+}
+
+/** The update-check reminder, the self-update job and its restart, and the version history. */
+export function versionUpdateRoutes(deps: VersionUpdateRouteDeps): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
 
   /** The versions that have booted on this root, newest first, with the runtime's current commit. */
   app.get("/history", async (c) => {
@@ -248,5 +264,12 @@ export function versionRoutes(deps: VersionRouteDeps): Hono<AppEnv> {
     return c.json({ restarting: true } satisfies RestartResponse);
   });
 
+  return app;
+}
+
+export function versionRoutes(deps: VersionRouteDeps): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  app.route("/", coreVersionRoutes(deps));
+  app.route("/", versionUpdateRoutes(deps));
   return app;
 }
