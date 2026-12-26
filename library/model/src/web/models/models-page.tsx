@@ -653,57 +653,37 @@ export function keyStatusNote(row: RowState, group?: ProviderConnectionDto): str
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
-/**
- * Earliest UTC instant after `nowMs` when any schedule using `offsetsMinutes` crosses a whole
- * hour in its own fixed-offset zone (matching `offPeakAt`), or `undefined` when none applies.
- */
-function nextScheduleHourMs(offsetsMinutes: readonly number[], nowMs: number): number | undefined {
-  let next: number | undefined;
-  for (const offsetMinutes of offsetsMinutes) {
-    const offsetMs = offsetMinutes * MINUTE_MS;
-    const boundary = (Math.floor((nowMs + offsetMs) / HOUR_MS) + 1) * HOUR_MS - offsetMs;
-    if (next === undefined || boundary < next) next = boundary;
-  }
-  return next;
+/** Earliest UTC instant after `nowMs` when any fixed-offset zone in `offsets` crosses an hour. */
+function nextScheduleHourMs(offsets: readonly number[], nowMs: number): number {
+  return Math.min(
+    ...offsets.map(
+      (m) => (Math.floor((nowMs + m * MINUTE_MS) / HOUR_MS) + 1) * HOUR_MS - m * MINUTE_MS,
+    ),
+  );
 }
 
 /**
- * A shared epoch-ms reading that advances on the next whole hour of the loaded rows' off-peak
- * schedules, for prices that change with the time of day.
- *
- * Every schedule window (`OffPeakDiscount`) is hour-aligned in its own fixed UTC offset rather
- * than the browser's local zone — Beijing 09:00 falls at 06:30 in UTC+05:30 — so aiming at the
- * browser's local hour leaves cards stale for up to 59 minutes. Returns one shared epoch-ms
- * reading so card prices, badges, and price sorting stay on the same instant. Re-aims at each
- * offset's next whole hour without drifting or polling every minute, re-checks on tab
- * visibility/focus return after a missed boundary, and attaches no timer or listeners when no row
- * carries a schedule.
+ * Shared epoch-ms reading advancing on each active schedule's fixed-offset hour (`OffPeakDiscount`)
+ * and on visible tab return, so card prices, discount badges, and price sorting share one instant.
+ * Attaches no timer or listeners when no loaded row carries a schedule.
  */
 function useHourTick(scheduleOffsetsKey: string): number {
   const [at, setAt] = useState(() => Date.now());
   useEffect(() => {
-    if (scheduleOffsetsKey === "") return;
+    if (!scheduleOffsetsKey) return;
     const offsets = scheduleOffsetsKey.split(",").map(Number);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let scheduledNext: number | undefined;
-    const arm = (nowMs: number, publish: boolean): void => {
+    const arm = (): void => {
       clearTimeout(timer);
+      const nowMs = Date.now();
       const next = nextScheduleHourMs(offsets, nowMs);
-      if (publish && next !== scheduledNext) setAt(nowMs);
-      scheduledNext = next;
-      if (next === undefined) return;
-      timer = setTimeout(() => arm(Date.now(), true), Math.max(1, next - nowMs));
+      setAt((prev) => (nextScheduleHourMs(offsets, prev) === next ? prev : nowMs));
+      timer = setTimeout(arm, Math.max(1, next - nowMs));
     };
     const onReturn = (): void => {
-      if (document.visibilityState === "visible") arm(Date.now(), true);
+      if (document.visibilityState === "visible") arm();
     };
-    const initialMs = Date.now();
-    setAt((prev) =>
-      nextScheduleHourMs(offsets, initialMs) !== nextScheduleHourMs(offsets, prev)
-        ? initialMs
-        : prev,
-    );
-    arm(initialMs, false);
+    arm();
     document.addEventListener("visibilitychange", onReturn);
     window.addEventListener("focus", onReturn);
     return () => {
