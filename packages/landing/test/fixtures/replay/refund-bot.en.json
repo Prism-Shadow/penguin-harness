@@ -11,6 +11,23 @@
     "passed": 10,
     "total": 12
   },
+  "steps": {
+    "readyMs": 720000,
+    "score": 52,
+    "rounds": 3,
+    "best": 91,
+    "retest": {
+      "passed": true,
+      "scores": [52, 91],
+      "tests": {
+        "of": 60,
+        "won": 19,
+        "lost": 1
+      }
+    },
+    "other": [61, 70],
+    "version": [1, 2]
+  },
   "messages": [
     {
       "from": "user",

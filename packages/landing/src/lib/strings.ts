@@ -356,6 +356,52 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   /**
+   * What RSI Loop is (sections/rsi-loop.tsx): its five steps, and beside each what one recorded run
+   * came to there. The names of the steps are the app's and the docs' too.
+   */
+  rsiLoop: {
+    eyebrow: "Agent 怎样改进自己？",
+    title: "RSI Loop 自进化：考得更好，才升级",
+    subtitle: [
+      "RSI Loop 是 Agent 的自进化：交给它一件真实的工作，结果先打分，再改进，再重考。",
+      "新结果考得更好，Agent 才升级；没有更好，就保持原样。",
+    ],
+    steps: [
+      { name: "初版", note: "按现在的水平做一遍" },
+      { name: "打分", note: "标准在第一次打分前定好" },
+      { name: "改进", note: "一轮轮改，每轮都打分" },
+      { name: "重考", note: "新评委重新打分，再换一道题检验" },
+      { name: "升级", note: "通过重考才升级，否则保持原版" },
+    ],
+    /** In the middle of the loop: what the last step does with the Agent's version. */
+    exits: { title: "Agent 的版本", passed: "通过重考，升级", failed: "没有通过，不变" },
+    /** At the turn of the way back to the first step. */
+    next: "你交来下一件工作，就从这时的版本再开始",
+    run: {
+      head: "一次真实的运行",
+      minutes: (n: number) => `${n} 分钟`,
+      ready: (title: string, minutes: number) => `${title}，${minutes} 分钟后给出`,
+      score: (points: number) => `${points} 分（满分 100）`,
+      harder: (points: number) => `更难的同类题：${points} 分`,
+      rounds: (count: number, best: number | null) =>
+        best === null ? `${count} 轮，没有更高的一版` : `${count} 轮，最好的一版 ${best} 分`,
+      judges: (before: number, after: number) => `新评委：${before} → ${after} 分`,
+      tests: (of: number, won: number, lost: number) =>
+        `${of} 道新测试：多做对 ${won} 道，做错 ${lost} 道`,
+      other: (before: number, after: number) => `另一道题：${before} → ${after} 分`,
+      refused: "没有确认更好",
+      notReached: "没有走到这一步",
+      stays: (version: string) => `保持 ${version}`,
+    },
+    casesLink: "看真实运行的回放",
+    docsLink: "了解每一步",
+    foot: [
+      "只在你打开它并交来一件工作时才开始。比普通回答慢得多，花费高出许多倍。",
+      "RSI 是 recursive self-improvement（递归自我进化）的缩写。",
+    ],
+  },
+
+  /**
    * The home page's first question, managing many Agent apps (sections/harness-os.tsx):
    * standalone Harnesses failing on their own, against the scheduler that runs coding and
    * operations agents in one framework. `kinds` names each queued app's kind.
