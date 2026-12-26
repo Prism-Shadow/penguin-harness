@@ -368,20 +368,6 @@ export class RuntimeModule {}
 })
 export class IdentityModule {}
 
-/** Bridges `Access` to `HttpModule.accessProbe` in the server tree so `ProjectAccess` stays HTTP-agnostic. */
-@Component({
-  contributes: {
-    "HttpModule.accessProbe": [{ id: "HttpAccessProbeAdapter.probe" }],
-  },
-})
-export class HttpAccessProbeAdapter {
-  @Use() private readonly access!: Access;
-  @Bind("HttpAccessProbeAdapter.probe") probe!: ProjectAccessProbe;
-  setup(): void {
-    this.probe = { canAccess: (userId, projectId) => this.access.canAccess(userId, projectId) };
-  }
-}
-
 /** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 @Module({
   children: [
@@ -402,7 +388,6 @@ export class HttpAccessProbeAdapter {
     ModelScopeAuthProvider,
     ProjectsRoutes,
     ProjectAdminRoutes,
-    HttpAccessProbeAdapter,
   ],
   exports: [
     Projects,
@@ -525,30 +510,9 @@ export class SandboxSettingsModule {}
 })
 export class AgentStateHistorySettingsModule {}
 
-/** Bridges `Errors` to `HttpModule.errorSink` in the server tree so `ErrorRecorder` stays HTTP-agnostic. */
-@Component({
-  contributes: {
-    "HttpModule.errorSink": [{ id: "HttpErrorSinkAdapter.sink" }],
-  },
-})
-export class HttpErrorSinkAdapter {
-  @Use() private readonly errors!: Errors;
-  @Bind("HttpErrorSinkAdapter.sink") sink!: HttpErrorSink;
-  setup(): void {
-    this.sink = { record: (args) => this.errors.record(args) };
-  }
-}
-
 /** Error logging and token/cost usage recording and query services. */
 @Module({
-  children: [
-    ErrorsRepo,
-    ErrorRecorder,
-    HttpErrorSinkAdapter,
-    UsageRepo,
-    UsageRecorder,
-    UsageServiceProvider,
-  ],
+  children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
   exports: [ErrorLog, Errors, UsageStore, UsageRecording, UsageQueries],
 })
 export class ObservabilityModule {}
@@ -624,6 +588,34 @@ export class CompanyModule {}
   exports: [Http],
 })
 export class HttpCoreModule {}
+
+/** Bridges `Errors` to `HttpModule.errorSink` at `PlatformModule` level so `ErrorRecorder` stays HTTP-agnostic and survives `ObservabilityModule` replacement. */
+@Component({
+  contributes: {
+    "HttpModule.errorSink": [{ id: "HttpErrorSinkAdapter.sink" }],
+  },
+})
+export class HttpErrorSinkAdapter {
+  @Use() private readonly errors!: Errors;
+  @Bind("HttpErrorSinkAdapter.sink") sink!: HttpErrorSink;
+  setup(): void {
+    this.sink = { record: (args) => this.errors.record(args) };
+  }
+}
+
+/** Bridges `Access` to `HttpModule.accessProbe` at `PlatformModule` level so `ProjectAccess` stays HTTP-agnostic and survives `ProjectsModule` replacement. */
+@Component({
+  contributes: {
+    "HttpModule.accessProbe": [{ id: "HttpAccessProbeAdapter.probe" }],
+  },
+})
+export class HttpAccessProbeAdapter {
+  @Use() private readonly access!: Access;
+  @Bind("HttpAccessProbeAdapter.probe") probe!: ProjectAccessProbe;
+  setup(): void {
+    this.probe = { canAccess: (userId, projectId) => this.access.canAccess(userId, projectId) };
+  }
+}
 
 /**
  * The old `ApiModule` name, kept as an export alias for installed runtimes that look up
@@ -758,6 +750,8 @@ export class PluginModulesModule {}
     MessagingHubModule,
     CompanyModule,
     HttpCoreModule,
+    HttpErrorSinkAdapter,
+    HttpAccessProbeAdapter,
     ApiModuleAliasModule,
     WebShellModule,
     DesktopBridgeModule,

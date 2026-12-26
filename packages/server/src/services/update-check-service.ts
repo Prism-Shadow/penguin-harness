@@ -210,14 +210,12 @@ export class VersionRoutes {
   },
 })
 export class VersionUpdateRoutes {
-  @Use() private readonly config!: Config;
   @Use() private readonly updateCheck!: UpdateCheck;
   @Use() private readonly updateJob!: UpdateJob;
   @Use() private readonly history!: HarnessHistoryIface;
   @Bind("VersionUpdateModule.routes") routes!: Hono<AppEnv>;
   setup() {
     this.routes = versionUpdateRoutes({
-      config: this.config,
       updateCheck: this.updateCheck,
       updateJob: this.updateJob,
       // The platform's own, claimed from nothing: the environment and the process it runs in.
