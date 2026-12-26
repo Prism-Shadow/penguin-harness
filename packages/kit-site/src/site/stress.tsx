@@ -13,7 +13,7 @@ import * as React from "react"
 import { Link, useParams } from "react-router"
 import { Badge, cn } from "@prismshadow/penguin-kit"
 
-import { type Lang, usePrefs } from "./prefs"
+import { frameQuery, type Lang, usePrefs } from "./prefs"
 
 export interface StressMeta {
   title: { en: string; zh: string }
@@ -121,7 +121,7 @@ export function Section({
   children: React.ReactNode
 }) {
   const { name, only } = React.useContext(OnlyContext)
-  const { mode, lang, worst } = usePrefs()
+  const prefs = usePrefs()
   // Alone in its frame, the section is the whole page: its title becomes the page's h1.
   if (only)
     return id === only ? (
@@ -130,7 +130,7 @@ export function Section({
         {children}
       </div>
     ) : null
-  const q = new URLSearchParams({ only: id, mode, lang, ...(worst ? { worst: "1" } : {}) })
+  const q = frameQuery(prefs, { only: id })
   return (
     <section className="flex flex-col gap-3" data-stress-section={id}>
       <h2 className="text-muted-foreground text-sm font-medium">{title}</h2>

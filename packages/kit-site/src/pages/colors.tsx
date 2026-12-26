@@ -90,7 +90,7 @@ function formatToken(token: string, value: string, format: Format) {
   return `#${hex(r)}${hex(g)}${hex(b)}${a < 1 ? hex(Math.round(a * 255)) : ""}`
 }
 
-/** Reads every token's current value; re-reads when the mode class on <html> changes. */
+/** Reads every token's current value; re-reads when the mode or the look on <html> changes. */
 function useTokenValues() {
   const [values, setValues] = React.useState<Record<string, string>>({})
   React.useEffect(() => {
@@ -100,7 +100,7 @@ function useTokenValues() {
     }
     read()
     const mo = new MutationObserver(read)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] })
     return () => mo.disconnect()
   }, [])
   return values

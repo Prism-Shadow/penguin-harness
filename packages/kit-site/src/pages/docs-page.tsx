@@ -137,7 +137,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
         <span className="sr-only">{t.siteName}</span>
       </article>
       </div>
-      <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
+      <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-(--spacing(16)))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
         <DocsToc deps={page} english={english} />
       </aside>
     </div>

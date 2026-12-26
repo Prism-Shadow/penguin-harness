@@ -6,6 +6,7 @@
 import mdx from "@mdx-js/rollup";
 import tailwindcss from "@tailwindcss/vite";
 import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
+import { fontLicenseAssets } from "../kit/src/themes/vite-plugin";
 import react from "@vitejs/plugin-react";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
@@ -363,8 +364,24 @@ function galleryApp(): Plugin {
   };
 }
 
+/** The themes' fonts go out with their licences, as beside the Web App (`fonts-licenses/<name>.txt`). */
+function fontLicenses(): Plugin {
+  return {
+    name: "kit-font-licenses",
+    apply: "build",
+    generateBundle() {
+      for (const asset of fontLicenseAssets()) this.emitFile({ type: "asset", ...asset });
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
+  build: {
+    // MiSans comes in small slices, and a page loads the ones its text needs: inlined, all of them
+    // would be in the style sheet.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+  },
   // The kit's highlighting worker imports themes and grammars dynamically, so its bundle is
   // code-split, which Vite's default IIFE worker format cannot do.
   worker: { format: "es" },
@@ -384,6 +401,7 @@ export default defineConfig({
     react({ include: /\.(mdx|tsx?)$/ }),
     minifySurely(tailwindcss({ optimize: false }), import.meta.url),
     agentDocs(),
+    fontLicenses(),
     galleryApp(),
   ],
   server: { port: 7390, strictPort: true },

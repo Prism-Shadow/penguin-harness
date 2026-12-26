@@ -2,7 +2,7 @@ import * as React from "react"
 import { Button, cn, DirectionProvider, Toaster } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
-import { htmlLang, type Lang, usePrefs } from "./prefs"
+import { frameQuery, htmlLang, type Lang, usePrefs } from "./prefs"
 import { loadExample, loadExampleSource } from "./registry"
 import { strings } from "./strings"
 
@@ -97,8 +97,8 @@ const BLOCK_DESKTOP_WIDTH = 768
 const BLOCK_PHONE_MAX = 560
 
 function BlockFrame({ name, className }: { name: string; className?: string }) {
-  const { mode, lang, worst } = usePrefs()
-  const t = strings[lang]
+  const prefs = usePrefs()
+  const t = strings[prefs.lang]
   const ref = React.useRef<HTMLDivElement>(null)
   const [size, setSize] = React.useState<{ width: number; height: number } | null>(null)
   React.useLayoutEffect(() => {
@@ -113,7 +113,7 @@ function BlockFrame({ name, className }: { name: string; className?: string }) {
   const width = size?.width ?? 0
   const wide = isBlockExample(name) && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
-  const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
+  const q = frameQuery(prefs)
   return (
     <div
       ref={ref}
