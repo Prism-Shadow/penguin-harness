@@ -75,7 +75,9 @@ function answer(result = NOTHING, last = false) {
   const again = run.unreached && UNREACHED_S[Math.min(run.unreached, UNREACHED_S.length) - 1];
   // Behind the end of a run there is a last word to say, which a stopped turn did not leave room for.
   const next = run.status === "running" ? nextLook(run) : last || run.reported ? 0 : SOON_S;
-  const wake = again && next ? Math.min(again, next) : again || next;
+  const over = run.status !== "running";
+  // The number of times the harness asks in vain is limited, so a last word waits longer each time.
+  const wake = again && next && !over ? Math.min(again, next) : again || next;
   const full = {
     ...result,
     ...(last ? {} : holdOf(run)),

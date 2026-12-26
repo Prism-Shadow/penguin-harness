@@ -199,6 +199,16 @@ describe("a run in which nothing happens any more", () => {
     expect(stage.version()).toBe(4);
   });
 
+  it("has its last word also when the model stays out of reach for an hour after its end", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    chat.offline = true;
+    chat.pass(3600);
+    expect(chat.current().status).toBe("failed");
+    chat.offline = false;
+    chat.pass(600);
+    expect(chat.said.at(-1)).toContain("no report follows");
+  });
+
   it("counts anew after the machine was asleep, when everybody looks silent", () => {
     const chat = silent((run) => run.phase === "optimize");
     const busy = chat.working.size;
