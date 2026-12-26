@@ -375,6 +375,22 @@ function fontLicenses(): Plugin {
   };
 }
 
+/**
+ * Exports `statesPixels` from a page whose text names a size in pixels, so the page can say at which
+ * spacing unit (src/site/sizes.tsx). Code blocks don't count: they are to be copied.
+ */
+function rehypeStatesPixels() {
+  const states = (n: HastNode): boolean =>
+    n.type === "text" ? /\d\s?px\b/.test(n.value ?? "") : n.tagName !== "pre" && (n.children ?? []).some(states);
+  return (tree: HastNode) => {
+    const id = { type: "Identifier", name: "statesPixels" };
+    const init = { type: "Literal", value: states(tree), raw: String(states(tree)) };
+    const declaration = { type: "VariableDeclaration", kind: "const", declarations: [{ type: "VariableDeclarator", id, init }] };
+    const body = [{ type: "ExportNamedDeclaration", specifiers: [], source: null, attributes: [], declaration }];
+    tree.children!.unshift({ type: "mdxjsEsm", value: "", data: { estree: { type: "Program", sourceType: "module", body } } } as HastNode);
+  };
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   build: {
@@ -393,7 +409,7 @@ export default defineConfig({
         include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, remarkSmartQuotesFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
         // Smart quotes after the heading ids, so an anchor (#the-kit-s-own-strings) does not move.
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail, rehypeStatesPixels],
         providerImportSource: undefined,
       }),
     },

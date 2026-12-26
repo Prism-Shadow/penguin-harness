@@ -7,7 +7,7 @@ import { usePrefs } from "../site/prefs"
 
 /** Display order: neutrals, ink and lines; status and chart; code; then the brand gold last, so the
  *  loudest color never sits beside the near-white tiles. */
-const order = ["ice", "ink", "lines", "status", "chart", "code", "brand"]
+const order = ["ice", "ink", "lines", "status", "chart", "kind", "code", "brand"]
 
 /** Tokens of one family that hold the same value in the current mode share one swatch (white is
  *  background, card and surface), so the neutrals row shows each distinct value once. */
@@ -90,13 +90,28 @@ function formatToken(token: string, value: string, format: Format) {
   return `#${hex(r)}${hex(g)}${hex(b)}${a < 1 ? hex(Math.round(a * 255)) : ""}`
 }
 
+/**
+ * A token's color as `oklch(L C H / a)`, whatever its sheet writes (a theme writes hex, `rgb()` and
+ * mixes): the browser works it out on a probe.
+ */
+function oklchOf(token: string, probe: HTMLElement) {
+  probe.style.color = `oklch(from var(--${token}) l c h / alpha)`
+  const figures = getComputedStyle(probe).color.match(/none|[\d.]+(?:e-?\d+)?/g)?.map((n) => (n === "none" ? 0 : Number(n)))
+  if (!figures || figures.length < 3) return ""
+  const [l, c, h, a = 1] = figures
+  const gray = c < 0.0005
+  const figure = (n: number, digits: number) => String(Number(n.toFixed(digits)))
+  return `oklch(${figure(l, 3)} ${gray ? 0 : figure(c, 3)} ${gray ? 0 : figure(h, 1)}${a < 1 ? ` / ${figure(a, 3)}` : ""})`
+}
+
 /** Reads every token's current value; re-reads when the mode or the look on <html> changes. */
 function useTokenValues() {
   const [values, setValues] = React.useState<Record<string, string>>({})
   React.useEffect(() => {
     const read = () => {
-      const cs = getComputedStyle(document.documentElement)
-      setValues(Object.fromEntries(families.flatMap((f) => f.tokens).map((t) => [t, cs.getPropertyValue(`--${t}`).trim()])))
+      const probe = document.body.appendChild(document.createElement("span"))
+      setValues(Object.fromEntries(families.flatMap((f) => f.tokens).map((t) => [t, oklchOf(t, probe)])))
+      probe.remove()
     }
     read()
     const mo = new MutationObserver(read)
