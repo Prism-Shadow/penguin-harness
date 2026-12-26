@@ -57,7 +57,7 @@ import type {
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import type { MachinesService } from "../src/machines/service.js";
-import type { StartupHooks } from "../src/runtime/startup-hooks.js";
+import type { AppInitializers } from "../src/runtime/app-initializers.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -279,6 +279,7 @@ export interface TestDeps {
   prefsRepo: UiPrefsRepo;
   serverSettingsRepo: ServerSettingsRepo;
   authService: AuthService;
+  authenticator: import("@prismshadow/penguin-library-auth").Authenticator;
   adminService: AdminService;
   projectService: ProjectService;
   access: ProjectAccess;
@@ -326,7 +327,8 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     prefsRepo: api("SettingsModule", "UiPrefsStore"),
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
-    adminService: api("ProjectsModule", "Admin"),
+    authenticator: api("IdentityModule", "Authenticator"),
+    adminService: api("IdentityModule", "Admin"),
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),
     projectConfigService: api("ProjectsModule", "ProjectConfigStore"),
@@ -571,14 +573,11 @@ export function replacementsFor(
       sessionForward: machineSessionForward(machines, { sockets, events, history }),
     };
     (machinesNode as { setup?: (ctx: ModuleCtx) => void }).setup = (ctx) => {
-      const hooks = (ctx.use as Record<string, unknown>).startupHooks as StartupHooks | undefined;
-      hooks?.onStart(
-        "machines.reconnect",
-        () => {
-          void machines.start().catch(() => {});
-        },
-        { priority: 600 },
-      );
+      const initializers = (ctx.use as Record<string, unknown>).appInitializers as
+        AppInitializers | undefined;
+      initializers?.onReady("machines.reconnect", () => {
+        void machines.start().catch(() => {});
+      });
     };
     out.push([MachinesModule, machinesNode]);
   }
@@ -732,7 +731,7 @@ function disposeApp(deps: TestDeps, configRoot: string): void {
 export function desktopLoginCookie(t: TestApp, now: Date = new Date()): string {
   const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
     userId: "admin",
-    via: "desktop",
+    amr: ["desktop"],
     now,
     ttlMs: 30 * DAY_MS,
   });
