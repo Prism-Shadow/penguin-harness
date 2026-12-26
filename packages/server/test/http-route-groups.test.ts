@@ -15,7 +15,8 @@ import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Authenticator } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { HttpModule } from "../src/http/app.js";
+import { HttpModule, type HttpErrorSink } from "../src/http/app.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { WebModule } from "../src/http/routes/contributions.js";
 import {
   DEFAULT_ATTACHMENT_MAX_MB,
@@ -34,21 +35,31 @@ const USER: UserRow = {
 };
 
 function authenticatorStub(
-  asks: { apiTokens: string[]; cookies: string[] },
+  asks: { apiTokens: string[]; cookies: string[]; tokenUsers?: Record<string, UserRow> },
   onBearer?: () => void,
 ): Authenticator {
   return {
     verifyRequest: (creds) => {
       if (creds.bearer !== undefined && creds.bearer !== null) {
         onBearer?.();
-        return asks.apiTokens.includes(creds.bearer)
-          ? { user: USER, context: { principalId: USER.userId, isAdmin: false, amr: ["token"] }, via: "token" }
+        const user =
+          asks.tokenUsers?.[creds.bearer] ?? (asks.apiTokens.includes(creds.bearer) ? USER : null);
+        return user !== null
+          ? {
+              user,
+              context: { principalId: user.userId, isAdmin: user.isAdmin, amr: ["token"] },
+              via: "token",
+            }
           : null;
       }
       if (creds.apiTokenOnly) return null;
       const hit = creds.cookies?.some((c) => asks.cookies.includes(c.token));
       return hit
-        ? { user: USER, context: { principalId: USER.userId, isAdmin: false, amr: ["remote"] }, via: "remote" }
+        ? {
+            user: USER,
+            context: { principalId: USER.userId, isAdmin: false, amr: ["remote"] },
+            via: "remote",
+          }
         : null;
     },
     authenticate: () => Promise.reject(new Error("unused")),
@@ -75,7 +86,10 @@ function group({ only, ...g }: Group): Contributed {
   return { id, from: "test", data, code: app };
 }
 
-function assemble(groups: Group[]): {
+function assemble(
+  groups: Group[],
+  extra: { contributions?: ClassCtx["contributions"]; authenticator?: Authenticator } = {},
+): {
   fetch(path: string, token?: string, cookie?: string): Promise<Response>;
   authentications(): number;
 } {
@@ -83,20 +97,27 @@ function assemble(groups: Group[]): {
   const http = wire(HttpModule, {
     config: { trustProxy: false },
     log: { line: () => {} },
-    authenticator: authenticatorStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }, () => {
-      authentications += 1;
-    }),
+    authenticator:
+      extra.authenticator ??
+      authenticatorStub({ apiTokens: [TOKEN], cookies: ["remote-cookie"] }, () => {
+        authentications += 1;
+      }),
     users: { findById: (id: string) => (id === USER.userId ? USER : null) } as never,
-    errors: { record: () => {} },
     settings: {
       getAttachmentLimitsMb: () => ({
         attachmentMaxMb: DEFAULT_ATTACHMENT_MAX_MB,
         attachmentTotalMb: DEFAULT_ATTACHMENT_TOTAL_MB,
       }),
     },
-    access: {},
   });
-  http.setup({ contributions: { routes: groups.map(group) } } as unknown as ClassCtx);
+  http.setup({
+    contributions: {
+      routes: groups.map(group),
+      errorSink: [{ id: "test.errorSink", from: "test", data: {}, code: { record: () => {} } }],
+      accessProbe: [{ id: "test.accessProbe", from: "test", data: {}, code: {} }],
+      ...extra.contributions,
+    },
+  } as unknown as ClassCtx);
   return {
     fetch: (path, token, cookie) =>
       http.http.fetch(
@@ -211,5 +232,93 @@ describe("a web contribution", () => {
     expect(web.web.contributions().pages).toEqual([
       { id: "plugin.page", from: "PluginModule", key: "p", path: "/p" },
     ]);
+  });
+});
+
+describe("the HTTP core's error sink and access probe slots", () => {
+  const brokenRoute = (
+    fn: (c: {
+      req: { param(k: string): string };
+      var: { user: UserRow };
+    }) => Promise<never> | never,
+  ): Contributed => {
+    const g = new Hono<AppEnv>();
+    g.all("/:projectId", (c) => fn(c));
+    return {
+      id: "broken",
+      from: "test",
+      data: { prefix: "/api/broken", auth: "user", order: 10 },
+      code: g,
+    };
+  };
+  const slot = <T>(id: string, code: T): Contributed[] => [{ id, from: "test", data: {}, code }];
+
+  it("attributes concurrent multi-project failures without cross-request leakage", async () => {
+    const USER_B: UserRow = { ...USER, userId: "u2" };
+    const recorded: Array<{ source: string; err: unknown; ctx?: { projectId?: string } }> = [];
+    const app = assemble([], {
+      authenticator: authenticatorStub({
+        apiTokens: [],
+        cookies: [],
+        tokenUsers: { [TOKEN]: USER, "token-b": USER_B },
+      }),
+      contributions: {
+        routes: [
+          brokenRoute(async (c) => {
+            const pid = c.req.param("projectId");
+            await new Promise((r) => setTimeout(r, pid === "p1" ? 15 : 5));
+            throw new Error(`boom:${pid}:${c.var.user.userId}`);
+          }),
+        ],
+        errorSink: slot<HttpErrorSink>("s", { record: (args) => recorded.push(args) }),
+        accessProbe: slot("p", {
+          canAccess: (u: string, p: string) =>
+            (u === "u1" && p === "p1") || (u === "u2" && p === "p2"),
+        }),
+      },
+    });
+
+    const res = await Promise.all([
+      app.fetch("/api/broken/p1", TOKEN),
+      app.fetch("/api/broken/p2", "token-b"),
+      app.fetch("/api/broken/p2", TOKEN),
+    ]);
+    expect(res.map((r) => r.status)).toEqual([500, 500, 500]);
+    const ctxFor = (msg: string) =>
+      recorded.filter((r) => r.err instanceof Error && r.err.message === msg).map((r) => r.ctx);
+    expect(ctxFor("boom:p1:u1")).toEqual([{ projectId: "p1" }]);
+    expect(ctxFor("boom:p2:u2")).toEqual([{ projectId: "p2" }]);
+    expect(ctxFor("boom:p2:u1")).toEqual([undefined]);
+  });
+
+  it("answers cleanly with no sink and preserves the handler error if sink or probe throws", async () => {
+    const route = brokenRoute(() => {
+      throw new HttpError(500, "internal", "broken group");
+    });
+    const noSink = assemble([], {
+      contributions: { routes: [route], errorSink: [], accessProbe: [] },
+    });
+    expect((await noSink.fetch("/api/broken/p1", TOKEN)).status).toBe(500);
+
+    const broken = assemble([], {
+      contributions: {
+        routes: [route],
+        errorSink: slot<HttpErrorSink>("s", {
+          record: () => {
+            throw new Error("sink boom");
+          },
+        }),
+        accessProbe: slot("p", {
+          canAccess: () => {
+            throw new Error("probe boom");
+          },
+        }),
+      },
+    });
+    const res = await broken.fetch("/api/broken/p1", TOKEN);
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
+      "broken group",
+    );
   });
 });

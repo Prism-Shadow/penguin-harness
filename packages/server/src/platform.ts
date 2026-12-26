@@ -9,7 +9,14 @@ import {
   ServerIdentity,
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
-import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
+import {
+  Bind,
+  Component,
+  Module,
+  moduleDefOf,
+  Provide,
+  Use,
+} from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -80,11 +87,13 @@ import {
   GlobalFetch,
   UpdateCheckService,
   VersionRoutes,
+  VersionUpdateRoutes,
   UpdateCheck,
 } from "./services/update-check-service.js";
-import { UpdateJobService } from "./services/update-job.js";
+import { UpdateJobService, UpdateJob } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { DocsModule } from "./services/docs-sync.js";
+import { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
@@ -120,7 +129,11 @@ import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
-import { AuthServiceProvider, InitialProjectProvisioner, PasswordFactorProvider } from "./auth/service.js";
+import {
+  AuthServiceProvider,
+  InitialProjectProvisioner,
+  PasswordFactorProvider,
+} from "./auth/service.js";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import {
   Scheduler,
@@ -261,7 +274,8 @@ import {
 import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import { OrgCache } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
-import { Http, HttpModule } from "./http/app.js";
+import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
+import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
 
@@ -403,7 +417,7 @@ export class Startup {
 })
 export class RuntimeModule {}
 
-/** User identity, password hashing, auth sessions, live streams, and admin/me/auth/remote routes. */
+/** User identity, password hashing, auth sessions, live streams, and admin/auth/remote routes. */
 @Module({
   children: [
     UsersRepo,
@@ -415,10 +429,18 @@ export class RuntimeModule {}
     AuthServiceProvider,
     AdminService,
     AdminRoutes,
-    MeRoutes,
     AuthRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Authenticator, Authorizer, Admin, PasswordHasher, LiveStreams],
+  exports: [
+    Users,
+    AuthSessions,
+    Auth,
+    Authenticator,
+    Authorizer,
+    Admin,
+    PasswordHasher,
+    LiveStreams,
+  ],
 })
 export class IdentityModule {}
 
@@ -630,24 +652,102 @@ export class MessagingHubModule {}
 })
 export class CompanyModule {}
 
-/** Top-level HTTP composition module wiring Hono routes, start page, web assets, HMR, plugins, and agent API. */
+/**
+ * The HTTP core: the assembled request surface, and the platform routes that live closest
+ * to it — the hot-update push, the boot-identity handshake, and the version report. It
+ * requires nothing of the business groups: the auth it gates with is the Authenticator
+ * contract, and its error handling's sink and access probe arrive as contributions
+ * (HttpModule.errorSink, HttpModule.accessProbe).
+ */
+@Module({
+  children: [HttpModule, HmrRoutes, HandshakeRoutes, VersionRoutes],
+  exports: [Http],
+})
+export class HttpCoreModule {}
+
+/** Bridges `Errors` to `HttpModule.errorSink` at `PlatformModule` level so `ErrorRecorder` stays HTTP-agnostic and survives `ObservabilityModule` replacement. */
+@Component({
+  contributes: {
+    "HttpModule.errorSink": [{ id: "HttpErrorSinkAdapter.sink" }],
+  },
+})
+export class HttpErrorSinkAdapter {
+  @Use() private readonly errors!: Errors;
+  @Bind("HttpErrorSinkAdapter.sink") sink!: HttpErrorSink;
+  setup(): void {
+    this.sink = { record: (args) => this.errors.record(args) };
+  }
+}
+
+/** Bridges `Access` to `HttpModule.accessProbe` at `PlatformModule` level so `ProjectAccess` stays HTTP-agnostic and survives `ProjectsModule` replacement. */
+@Component({
+  contributes: {
+    "HttpModule.accessProbe": [{ id: "HttpAccessProbeAdapter.probe" }],
+  },
+})
+export class HttpAccessProbeAdapter {
+  @Use() private readonly access!: Access;
+  @Bind("HttpAccessProbeAdapter.probe") probe!: ProjectAccessProbe;
+  setup(): void {
+    this.probe = { canAccess: (userId, projectId) => this.access.canAccess(userId, projectId) };
+  }
+}
+
+/**
+ * The old `ApiModule` name, kept as an export alias for installed runtimes that look up
+ * `tree.api("ApiModule", "Http")` across a hot push. Wrapped in `ApiModuleAliasModule` (no
+ * exports) so `PlatformModule` siblings never see a second `Http` provider during implicit DI.
+ */
+@Module({ name: "ApiModule" })
+export class ApiModuleCompat {
+  @Use(HttpCoreModule) private readonly surface!: Http;
+  @Provide() Http!: Http;
+  setup(): void {
+    this.Http = this.surface;
+  }
+}
+
+@Module({ children: [ApiModuleCompat] })
+export class ApiModuleAliasModule {}
+
+/**
+ * The web shell: the pages and their contributions, the installs and host commands, the
+ * per-user preferences and account data, the languages, and the signed-in person's own
+ * routes. The business groups' routes stand beside it, not inside it.
+ */
+@Module({
+  children: [WebModule, AccountDataModule, CommandRoutes, MeRoutes],
+  exports: [WebShell, UserDraftsStore, BackgroundImageStore],
+})
+export class WebShellModule {}
+
+/**
+ * The desktop bridge: the host's update plumbing and the routes the desktop shell speaks —
+ * its tray, window, privacy settings and update surfaces. Nothing else mounts these.
+ */
 @Module({
   children: [
     GlobalFetch,
     UpdateCheckService,
     UpdateJobService,
-    HarnessHistoryServiceProvider,
-    HttpModule,
-    WebModule,
-    HandshakeRoutes,
-    VersionRoutes,
-    HmrRoutes,
+    VersionUpdateRoutes,
     DesktopRoutes,
-    CommandRoutes,
     DesktopUpdateRoutes,
     DesktopTrayRoutes,
     DesktopPrivacySettingsRoutes,
     DesktopWindowRoutes,
+  ],
+  exports: [UpdateCheck, UpdateJob],
+})
+export class DesktopBridgeModule {}
+
+/**
+ * The plugin market: the marketplace, registry and installed-plugin routes, the CLI's plugin
+ * commands, the system-app modules and the harness history they read. Sits above the
+ * Projects, Agents and Workbenches groups it reads.
+ */
+@Module({
+  children: [
     PluginRoutes,
     PluginRegistryRoutes,
     NpmPluginPackages,
@@ -655,12 +755,11 @@ export class CompanyModule {}
     AdminPluginRoutes,
     PluginCliCommandsProvider,
     PluginMarketRoutes,
-    SemanticIdModule,
-    SuggestIdRoutes,
+    HarnessHistoryServiceProvider,
   ],
-  exports: [Http, WebShell, UpdateCheck],
+  exports: [HarnessHistoryIface],
 })
-export class ApiModule {}
+export class PluginMarketModule {}
 
 /**
  * Workbenches; the Agent State history behind their versions (`AgentStateHistoryModule`) sits
@@ -712,7 +811,6 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
-    AccountDataModule,
     PluginConfigModule,
     PluginSourceSettingsModule,
     PluginIndexModule,
@@ -726,7 +824,15 @@ export class PluginModulesModule {}
     WorkspaceModule,
     MessagingHubModule,
     CompanyModule,
-    ApiModule,
+    HttpCoreModule,
+    HttpErrorSinkAdapter,
+    HttpAccessProbeAdapter,
+    ApiModuleAliasModule,
+    WebShellModule,
+    DesktopBridgeModule,
+    PluginMarketModule,
+    SemanticIdModule,
+    SuggestIdRoutes,
     PluginLibraryModule,
     PluginModulesModule,
     DocsModule,

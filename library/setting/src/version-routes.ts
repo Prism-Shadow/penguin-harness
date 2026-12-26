@@ -23,10 +23,9 @@
  * The route group is this package's (the settings domain serves the server's own
  * account-level surfaces); the server values it needs — the version report assembler, the
  * update check, the update job and the restart control — arrive as injected ports on
- * {@link VersionRouteDeps}, wired by the server's component (the server's
- * services/update-check-service.ts keeps the @Component and re-exports `versionRoutes`
- * through its http/routes/version.ts shim), because they live in packages this one cannot
- * depend on.
+ * {@link CoreVersionRouteDeps} and {@link VersionUpdateRouteDeps}, wired by the server's
+ * components in services/update-check-service.ts, because they live in packages this one
+ * cannot depend on.
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
@@ -141,9 +140,15 @@ export interface RestartControl {
   request(): void;
 }
 
-/** What this route group reaches — bound by its module (the server's src/modules). */
-export interface VersionRouteDeps {
+/** What the core's version answer reaches — bound by its module (the server's src/platform.ts). */
+export interface CoreVersionRouteDeps {
   config: Pick<Config, "root">;
+  /** The running build's identity plus this root's pushed harness (the server's version-report.ts). */
+  versionReport: (root: string) => Promise<VersionReport>;
+}
+
+/** What the update half of the prefix reaches — bound by the desktop bridge's module. */
+export interface VersionUpdateRouteDeps {
   /** The update-check reminder (the server's UpdateCheckService), fail-soft and cached. */
   updateCheck: {
     /** `force` — the web's manual "check for updates" action — bypasses the TTL cache. */
@@ -157,8 +162,6 @@ export interface VersionRouteDeps {
   /** The "restart to update" step (the server's processRestart()). */
   restart: RestartControl;
   history: HarnessHistoryIface;
-  /** The running build's identity plus this root's pushed harness (the server's version-report.ts). */
-  versionReport: (root: string) => Promise<VersionReport>;
 }
 
 /** Delay between answering the restart request and leaving: lets the response flush. */
@@ -170,12 +173,20 @@ function requireAdmin(c: Context<AppEnv>): void {
   }
 }
 
-export function versionRoutes(deps: VersionRouteDeps): Hono<AppEnv> {
+/** The running release identity — the core's own answer, needing nothing beyond config. */
+export function coreVersionRoutes(deps: CoreVersionRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   app.get("/", async (c) => {
     return c.json((await deps.versionReport(deps.config.root)) satisfies VersionResponse);
   });
+
+  return app;
+}
+
+/** The update-check reminder, the self-update job and its restart, and the version history. */
+export function versionUpdateRoutes(deps: VersionUpdateRouteDeps): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
 
   /** The versions that have booted on this root, newest first, with the runtime's current commit. */
   app.get("/history", async (c) => {
