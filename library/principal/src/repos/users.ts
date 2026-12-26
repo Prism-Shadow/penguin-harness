@@ -4,7 +4,7 @@
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { Users } from "../auth.js";
+import type { Users } from "../users.js";
 
 export interface UserRow {
   userId: string;
@@ -12,9 +12,9 @@ export interface UserRow {
   isAdmin: boolean;
   /** Still using the initial password (seeded / set by an admin); cleared to 0 once the user changes it. */
   passwordIsInitial: boolean;
-  /** Nickname shown in place of the id; null = never set. */
+  /** Nickname shown in place of the id; null = unset. */
   displayName: string | null;
-  /** Avatar as a data URL; null = never set. */
+  /** Avatar as a data URL; null = unset. */
   avatar: string | null;
   createdAt: string;
 }

@@ -11,7 +11,8 @@ import { Hono } from "hono";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { pathParam, readJson, requireString } from "@prismshadow/penguin-library-http/validate";
-import type { Admin, UserInfo } from "./auth.js";
+import type { Admin } from "./auth.js";
+import type { UserInfo } from "@prismshadow/penguin-library-principal";
 
 /** GET /api/admin/users. */
 export interface AdminUsersResponse {

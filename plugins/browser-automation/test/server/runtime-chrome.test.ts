@@ -42,7 +42,7 @@ import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser } from "../../src/server/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-principal";
 import { handleError } from "./host.js";
 import { FakeChrome } from "./fake-chrome.js";
 import { evaluated, expressionOf } from "./fake-shell.js";

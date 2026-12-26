@@ -16,7 +16,7 @@ import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members"
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import type { ErrorRecordArgs } from "@prismshadow/penguin-library-observability";
 import { DEFAULT_EMPLOYEE_PLUGINS } from "@prismshadow/penguin-library-organization/runtime/deps";

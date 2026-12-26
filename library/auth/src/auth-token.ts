@@ -10,7 +10,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { openExistingDatabase } from "@prismshadow/penguin-library-db";
 import { AuthSessionsRepo } from "./repos/auth-sessions.js";
 import type { SessionViaValue } from "./repos/auth-sessions.js";
-import { UsersRepo } from "./repos/users.js";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import { liveServerLock } from "@prismshadow/penguin-library-cli/server-lock";
 import { wire } from "@prismshadow/penguin-core/kernel";
 

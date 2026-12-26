@@ -42,6 +42,9 @@
       "@prismshadow/penguin-library-platform": ["${configDir}/../../library/platform/src/index.ts"],
       "@prismshadow/penguin-library-platform/*": ["${configDir}/../../library/platform/src/*"],
       "@prismshadow/penguin-library-plugin/*": ["${configDir}/../../library/plugin/src/*"],
+      "@prismshadow/penguin-library-principal": [
+        "${configDir}/../../library/principal/src/index.ts"
+      ],
       "@prismshadow/penguin-library-project": ["${configDir}/../../library/project/src/index.ts"],
       "@prismshadow/penguin-library-project/*": ["${configDir}/../../library/project/src/*"],
       "@prismshadow/penguin-library-sandbox/*": ["${configDir}/../../library/sandbox/src/*"],

@@ -6,13 +6,14 @@
  * admin. Sessions are rows in auth_sessions (cookie holds the token, the row its sha256), so
  * they outlive a restart and renew in place.
  */
-import type { UserInfo, SessionVia, Auth, AuthSessions, Users } from "./auth.js";
+import type { SessionVia, Auth, AuthSessions } from "./auth.js";
+import { toUserInfo } from "@prismshadow/penguin-library-principal";
+import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { UserRow } from "./repos/users.js";
 import { sessionTokenHash } from "./repos/auth-sessions.js";
-import type { SessionViaValue, AuthSessionsRepo } from "./repos/auth-sessions.js";
+import type { SessionViaValue } from "./repos/auth-sessions.js";
 import type { AuthRuntimeState } from "./runtime-state.js";
 import { verifyAccountPassword, verifyPassword } from "./password.js";
 import type { PasswordHasher } from "./password.js";
@@ -66,26 +67,15 @@ export function generateInitialAdminPassword(): string {
   return randomBytes(SEED_PASSWORD_CHARS).toString("base64url").slice(0, SEED_PASSWORD_CHARS);
 }
 
-/**
- * "desktop" and "setup" may set a password without the old one (theirs is random and was never
- * shown); desktop-only routes open to "desktop" alone. "remote" is the one-hour browser session
- * Penguin Remote exchanges the local API token for: it counts as the person wherever a check
- * tells a person from the token (human-only writes, identity claims, who drives a run), opens
- * no desktop-only route, and changes the password only with the old one. "token" is the local
- * API token presented as a Bearer header, and nothing else. Anything else reads as "password".
- */
+// SessionVia semantics: "desktop" and "setup" may set a password without the old one (theirs is
+// random and was never shown); desktop-only routes open to "desktop" alone. "remote" is the
+// one-hour browser session Penguin Remote exchanges the local API token for: it counts as the
+// person wherever a check tells a person from the token (human-only writes, identity claims, who
+// drives a run), opens no desktop-only route, and changes the password only with the old one.
+// "token" is the local API token presented as a Bearer header, and nothing else. Anything else
+// reads as "password".
 
-/** Row -> DTO. The two profile columns are omitted rather than sent as null when unset. */
-export function toUserInfo(row: UserRow): UserInfo {
-  return {
-    userId: row.userId,
-    isAdmin: row.isAdmin,
-    passwordIsInitial: row.passwordIsInitial,
-    ...(row.displayName !== null ? { displayName: row.displayName } : {}),
-    ...(row.avatar !== null ? { avatar: row.avatar } : {}),
-    createdAt: row.createdAt,
-  };
-}
+/** Auth service: admin seeding / login / logout / password change / session validation. */
 
 @Component({
   name: "AuthServiceImpl",

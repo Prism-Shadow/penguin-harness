@@ -149,7 +149,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import { MachinesRepo } from "./machine.js";
 import type { DatabaseSync } from "node:sqlite";
-import type { Auth, Users } from "@prismshadow/penguin-library-auth";
+import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SseRevocation } from "@prismshadow/penguin-library-trace/history-stream";
 import { currentRemoteLayout } from "./layout.js";

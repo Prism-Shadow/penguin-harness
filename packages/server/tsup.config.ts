@@ -137,6 +137,7 @@ export default defineConfig({
     "@prismshadow/penguin-library-db",
     "@prismshadow/penguin-library-scope",
     "@scure/base",
+    "@prismshadow/penguin-library-principal",
     "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",

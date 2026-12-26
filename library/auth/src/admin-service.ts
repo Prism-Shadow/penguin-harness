@@ -13,11 +13,12 @@
  * Both of those end sessions, so both go through `signOutEverywhere`: dropping the rows
  * alone leaves the connections those rows authorised still open.
  */
-import type { UserInfo, Admin, AuthSessions, Users } from "./auth.js";
+import type { Admin, AuthSessions } from "./auth.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { ADMIN_USER_ID, MIN_PASSWORD_LENGTH, toUserInfo } from "./service.js";
+import { ADMIN_USER_ID, MIN_PASSWORD_LENGTH } from "./service.js";
 import type { PasswordHasher } from "./password.js";
-import type { UserRow } from "./repos/users.js";
+import { toUserInfo } from "@prismshadow/penguin-library-principal";
+import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
 import { SEMANTIC_ID_RULE, USERNAME_PATTERN } from "@prismshadow/penguin-library-http/ids";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "@prismshadow/penguin-library-http/host-ports";

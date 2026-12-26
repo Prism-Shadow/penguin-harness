@@ -20,7 +20,8 @@ import type {
   Projects,
   MemberInfo,
 } from "./project.js";
-import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { UserRow, Users } from "@prismshadow/penguin-library-principal";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
@@ -33,7 +34,6 @@ import {
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { removeBelow } from "@prismshadow/penguin-library-agent/workbench-dirs";
 import {
   isNewSemanticId,
