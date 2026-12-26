@@ -64,12 +64,10 @@ import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedu
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import {
-  jsonOnlyWrites,
-  sameOriginWrites,
-} from "@prismshadow/penguin-library-auth/middleware";
+import { jsonOnlyWrites, sameOriginWrites } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
+import { lookupHttpSurface } from "./hmr/upgrade-seam.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
@@ -515,7 +513,11 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
   const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
-  const http = current(() => boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http"));
+  const http = current(() => {
+    const surface = lookupHttpSurface<Partial<Pick<Http, "ownOrigin">>>(boot.tree);
+    if (surface === null) throw new Error("no Http surface on HttpCoreModule or ApiModule");
+    return surface;
+  });
   const ownOrigin = (path: string): boolean => {
     const surface = http();
     return typeof surface.ownOrigin === "function"
