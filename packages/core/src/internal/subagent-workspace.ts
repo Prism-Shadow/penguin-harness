@@ -12,13 +12,14 @@ export function subagentWorkspaceIn(scratchpad: string, dir: string): string {
   if (!path.isAbsolute(dir)) throw new Error(`${dir} is not an absolute path`);
   let real: string;
   try {
-    real = fs.realpathSync(dir);
+    // The native one: on Windows the other leaves a short name (`RUNNER~1`) as it is.
+    real = fs.realpathSync.native(dir);
   } catch {
     throw new Error(`${dir} does not exist`);
   }
   let home: string;
   try {
-    home = fs.realpathSync(scratchpad);
+    home = fs.realpathSync.native(scratchpad);
   } catch {
     throw new Error("the Session has no scratchpad");
   }
