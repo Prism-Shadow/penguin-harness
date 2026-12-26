@@ -7,19 +7,17 @@
 //   evolve.mjs run <scratchpad> status|stop
 //   evolve.mjs run <scratchpad> undo <run>
 //   evolve.mjs check <job folder>        a subagent's last step
-//   evolve.mjs next <scratchpad> <id>    waits for a subagent's next job
 //   evolve.mjs undo <agent folder> <run> takes back the upgrade that run made
 import fs from "node:fs";
 import path from "node:path";
 import { undo, upgradeInUse } from "./agent-state.mjs";
 import { atWork } from "./crew.mjs";
 import { readJson } from "./files.mjs";
-import { checkJob, THEN } from "./jobs.mjs";
+import { checkJob } from "./jobs.mjs";
 import { enter } from "./lock.mjs";
-import { waitForNext } from "./wait.mjs";
 import { phaseOf, stoppedByUser } from "./report.mjs";
 import { beginRun, goOn, loadOffer, loadRun, RunError, saveRun, stopRun, tick } from "./run.mjs";
-import { overText, turnOf } from "./turns.mjs";
+import { messageTurn, overText } from "./turns.mjs";
 
 function undoText(agentDir, run) {
   if (!run) {
@@ -65,14 +63,14 @@ function runCommand(scratchpad, command, id) {
     beginRun(run, readJson(path.join(scratchpad, "evolve", run.run, "setup.json")));
     tick(run);
     if (run.status !== "running") return explain(run);
-    const { text } = turnOf(run);
+    const { text } = messageTurn(run);
     saveRun(run);
     return text;
   }
   if (command === "more") {
     goOn(run);
     tick(run);
-    const { text } = turnOf(run, "The run goes on where it stopped.");
+    const { text } = messageTurn(run, "The run goes on where it ended.");
     saveRun(run);
     return text;
   }
@@ -92,23 +90,13 @@ function runCommand(scratchpad, command, id) {
   throw new RunError(`unknown command "${command}"`);
 }
 
-/** What a subagent that has passed its check does next, when it was started for more than one job. */
-function thenText(dir) {
-  const { next } = readJson(path.join(dir, THEN)) ?? {};
-  return next
-    ? `. This part is done, and there is one more for you later. Run \`${next}\` once, with \`run_in_background\` set to true, and end your turn. It waits, and its output reaches you as a message that names your next part.`
-    : "";
-}
-
 async function main([mode, target, command, id]) {
   if (mode === "check" && target) {
     const errors = await checkJob(target);
     return errors
       ? { text: `NOT DONE YET:\n- ${errors.join("\n- ")}`, code: 1 }
-      : { text: `OK${thenText(target)}`, code: 0 };
+      : { text: "OK", code: 0 };
   }
-  if (mode === "next" && target && command)
-    return { text: waitForNext(target, command, { once: id === "--now" }), code: 0 };
   if (mode === "undo" && target && fs.existsSync(target))
     return { text: undoText(target, command), code: 0 };
   if (mode === "run" && target) {

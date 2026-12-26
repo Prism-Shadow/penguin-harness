@@ -1,24 +1,26 @@
 // What the main Agent is asked to do when something is due. It speaks to the user and starts the
-// subagents itself; what it says and starts is here, as finished facts. It is called only when
-// there is something to tell: the start, the first result, a new score, the report.
+// subagents itself; what it says and starts is here, as finished facts. A turn does one of the two:
+// one that starts somebody ends with its calls and shows the user nothing, and one that has
+// something to tell calls nothing.
 import path from "node:path";
-import { allHome, hire, leaveOff, lostWork, triesWait, wordsIn } from "./crew.mjs";
+import { hire, leaveOff, wordsIn } from "./crew.mjs";
 import { visiblePath } from "./files.mjs";
 import {
   answerText,
+  endedText,
   evolutionBlock,
   evolutionProps,
   newsOf,
   reportText,
   standardText,
   stoppedByUser,
-  stoppedText,
 } from "./report.mjs";
 import { workOf } from "./mend.mjs";
+import { partsOfStep } from "./order.mjs";
 import { figures } from "./score.mjs";
 import { doneJob, frozenDir } from "./steps.mjs";
 
-/** What the user sees a subagent is there for: a few words, true as well while it still waits. */
+/** What the user sees a subagent is there for, in a few words. */
 const TITLES = {
   en: {
     base: () => "Do the task",
@@ -129,7 +131,7 @@ const ASKED = {
   zh: (file) => `用户的消息在 ${file} 里。读完后像平时一样完成他要的事。`,
 };
 
-/** What somebody is there for: the job he has, or the first one he waits for. */
+/** The kind of job a step is, where it has another name. */
 const KINDS = {
   base: "work",
   more: "work",
@@ -147,115 +149,65 @@ const KINDS = {
   rework: "solve",
   rule: "solve",
 };
-/** `case-1-round-2` is the second `round`, whichever task it belongs to. */
-const partOf = (step) => step.replace(/^case-\d+-(?=.)|^kept-|again-|guard-/g, "").split("-");
-
-/**
- * What somebody is there for; whoever has several parts is named after the first two kinds. Working
- * out the conclusion is only how a review begins.
- */
-function titleOf(run, w) {
-  const of = (step) => {
-    const [name, n] = partOf(step.replace("*", ""));
-    return TITLES[run.language][name](n);
-  };
-  const first = of(w.for);
-  const later = w.turns.filter((turn) => !turn.some((step) => step.replace("*", "") === w.for));
-  const kinds = later.map(([step]) => partOf(step.replace("*", ""))[0]);
-  if (partOf(w.for)[0] === "key" && kinds.includes("review")) return TITLES[run.language].review();
-  // Counting is how a round on a program begins.
-  const round = partOf(w.for)[0] === "pick" && later.find((_, i) => kinds[i] === "round");
-  if (round) return of(round[0]);
-  const second = later.map(([step]) => of(step)).find((title) => title !== first);
-  if (!second) return first;
-  return run.language === "zh"
-    ? `${first}，再${second}`
-    : `${first}, then ${second[0].toLowerCase()}${second.slice(1)}`;
-}
-
 /**
  * What the subagent of a step is told. One that does the task gets the user's words as its message,
  * as the Agent does with the mode off: a model that reads them in a file thinks about them less.
  */
 export function promptOf(language, step, brief, byFile = false) {
-  const [name] = partOf(step);
+  const { name } = partsOfStep(step);
   const kind = KINDS[name] ?? name;
   if (kind === "work") return (!byFile && wordsIn(brief)) || ASKED[language](brief);
   return `${PARTS[language][kind]}${language === "zh" ? "。" : ". "}${SEE[language](brief)}`;
 }
 
 /** The arguments that start one subagent. */
-const startOf = (run, w) => ({
-  description: titleOf(run, w),
-  prompt: w.job ? promptOf(run.language, w.for, w.brief, run.by_file) : SEE[run.language](w.brief),
-  run_in_background: true,
-});
+function startOf(run, w) {
+  const { name, n } = partsOfStep(w.for);
+  return {
+    description: TITLES[run.language][name](n),
+    prompt: promptOf(run.language, w.for, w.brief, run.by_file),
+    run_in_background: true,
+  };
+}
 
-/** How often a subagent is asked for before the run gives up on it. */
-const MOST_ASKED = 3;
+/** The turn that starts whoever can begin, or null when nobody can. */
+export function startTurn(run) {
+  const hired = hire(run);
+  if (hired.length === 0) return null;
+  return [
+    "RSI Loop: the next step.",
+    "Now call run_subagent once with each of these arguments, exactly as they stand, all in one go:",
+    ...hired.map((w) => JSON.stringify(startOf(run, w))),
+    "",
+    "Write nothing to the user, before the calls or after them: your turn ends with them, and you are called when there is something new.",
+  ].join("\n");
+}
 
 /**
- * The next thing for the main Agent to do, or null when nothing is due; `{ gaveUp }` when it was
- * asked several times and a subagent never started. What is asked for counts as asked. `also` is
- * something more to tell.
- *
- * A model says something after every tool result, however it is told not to. So the calls stand
- * before the news, which makes that the one message of the turn; and a turn that has none is
- * `silent`: it ends with its calls.
+ * The turn that tells the user what is new, `{ text, news }` with the ids of what it tells, or null
+ * when that can wait for the next message. `also` is something more to tell.
  */
-export function turnOf(run, also = "") {
+export function messageTurn(run, also = "") {
   run.told ??= [];
-  const untold = newsOf(run).filter(
-    (n) => !run.told.includes(n.id) && (!n.handover || run.handover),
-  );
+  const news = newsOf(run).filter((n) => !run.told.includes(n.id) && (!n.handover || run.handover));
   const opening = run.told.length === 0;
-  const now = untold.some((n) => n.result || n.handover);
-  const open = opening || allHome(run) || now || lostWork(run);
-  if (open || triesWait(run)) hire(run);
-  if (open) delete run.due;
-  const called = (run.crew ?? []).filter((w) => w.state === "called");
-  // One call after the other is slow, but no refusal.
-  const begun = run.crew?.filter((w) => w.subagent).length ?? 0;
-  if (begun > (run.begun ?? 0)) for (const w of called) w.asked = 0;
-  run.begun = begun;
-  if (called.some((w) => w.asked >= MOST_ASKED)) return { gaveUp: true };
-  for (const w of called) w.asked += 1;
-  const news = open ? untold : [];
-  run.told.push(...news.map((n) => n.id));
-  const calls = called.map((w) => startOf(run, w));
-  if (calls.length === 0 && news.length === 0 && !also) return null;
-  const start = [
-    "call run_subagent once with each of these arguments, exactly as they stand, all in one go:",
-    ...calls.map((c) => JSON.stringify(c)),
-    "",
-  ];
+  if (!opening && !also && !news.some((n) => n.wakes)) return null;
+  const ids = news.map((n) => n.id);
+  run.told.push(...ids);
   if (news.some((n) => n.handover))
+    // Whether it got through is seen by `handoverFault`, which also asks for it again.
     return {
-      text: [
-        "RSI Loop: the next step.",
-        ...(calls.length > 0
-          ? [`First, before you write anything, ${start[0]}`, ...start.slice(1)]
-          : []),
-        ...(calls.length > 0 ? ["When all of them have started, write one message."] : []),
-        handoverText(run),
-      ].join("\n"),
+      text: `RSI Loop: the next step.\n${handoverText(run)}`,
+      news: news.filter((n) => !n.handover).map((n) => n.id),
     };
   const result = news.find((n) => n.result);
   const said = [also, ...news.filter((n) => n !== result).map((n) => n.text)]
     .filter(Boolean)
     .join(" ");
-  const tell = opening || result || said;
   return {
-    silent: !tell,
+    news: ids,
     text: [
       "RSI Loop: the next step.",
-      ...(calls.length > 0
-        ? [
-            tell ? `First, before you write anything, ${start[0]}` : `Now ${start[0]}`,
-            ...start.slice(1),
-          ]
-        : []),
-      ...(calls.length > 0 && tell ? ["When all of them have started, write one message:"] : []),
       ...(opening
         ? [
             "Show the user this table as it stands:",
@@ -281,9 +233,7 @@ export function turnOf(run, also = "") {
             said,
           ]
         : []),
-      tell
-        ? "That is your only message: nothing before the calls, nothing about them, nothing after it. End your turn with it. You are called when there is something new."
-        : "Write nothing to the user, before the calls or after them: your turn ends with them, and you are called when there is something new.",
+      "That is your only message. Call nothing, and end your turn with it. You are called when there is something new.",
     ].join("\n"),
   };
 }
@@ -295,6 +245,9 @@ const exactly = (...parts) =>
     parts.join("\n\n"),
     "----------",
   ].join("\n");
+
+/** How often the better result is asked for before the run goes on without it. */
+const MOST_ASKED = 3;
 
 /** Has the better result shown, with its card. That it was shown is seen by `handoverFault`. */
 function handoverText(run, said = "") {
@@ -323,19 +276,6 @@ function resultFile(run) {
     : null;
 }
 
-/** What the main Agent is asked to do for the user when a run ends without a report. */
-function endText(run) {
-  const over = `The Agent was not changed. ${leaveOff(run)}`.trim();
-  if (run.status === "stopped") {
-    return `RSI Loop: it was stopped (${run.reason}). ${over} Tell the user in one sentence.`;
-  }
-  if (run.status !== "failed") {
-    return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
-  }
-  const best = resultFile(run) ?? "do the task yourself";
-  return `RSI Loop: it ended early, without a report: ${run.reason}. ${over} Tell the user this in one or two plain sentences, and give them the best answer there is: ${best}.`;
-}
-
 /**
  * The last turn of a run whose report cannot be written: the words above need parts of the state
  * that may be the ones at fault, these only the result itself.
@@ -355,12 +295,20 @@ export function plainText(run) {
   return `RSI Loop: ${over}. Write one message to the user. Say that in one plain sentence. ${result}`;
 }
 
-/** What the main Agent has to do when a run ended without a report. */
+/**
+ * What the main Agent has to do when a run ended without a report: the user reads what he has from
+ * it, whether anything better was confirmed and how to go on, and that no report follows.
+ */
 export function overText(run) {
-  if (run.status !== "stopped" || !stoppedByUser(run)) return endText(run);
+  const ended = run.status === "stopped" || run.status === "failed";
+  if (!ended || !run.cases)
+    return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
+  const over = `RSI Loop: it ended early (${run.reason}), and the Agent was not changed. ${leaveOff(run)}`;
+  if (!run.delivered && !run.told?.includes("result") && !stoppedByUser(run))
+    return `${over}There is no result yet. Tell the user this first: ${endedText(run)} Then do his task yourself, the normal way.`;
   // The first result may be in the chat already.
   const shown = !run.delivered || (run.best === "base" && run.told?.includes("result"));
-  return `RSI Loop: it was stopped (${run.reason}), and the Agent was not changed. ${leaveOff(run)}Write one message to the user. ${exactly(...(shown ? [] : [answerText(run)]), stoppedText(run))}`;
+  return `${over}Write one message to the user. ${exactly(...(shown ? [] : [answerText(run)]), endedText(run))}`;
 }
 
 /** The last turn of a run: the report, behind the result where the user has not got it before. */

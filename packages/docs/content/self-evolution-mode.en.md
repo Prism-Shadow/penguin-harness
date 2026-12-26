@@ -37,6 +37,10 @@ When your first result has next to nothing to improve, the run goes on with a ha
 
 A script, not a model, decides which step is next, does the arithmetic and writes to the agent. The agent tells you when the run starts, shows you the first result, tells you of every new score, hands over the better result, and says at the end whether it went up a version. The script compares the figures in the last two messages with its own and has the agent correct it once if they differ.
 
+The subagents work in a copy of your Workspace as it was when the run started, so whoever works out the correct result cannot come across the first one. A Workspace of more than 5,000 files or 200 MB is not copied; the files of the results then come at the end of the run.
+
+A run does not hang. A subagent that gives no sign of life for ten minutes is replaced, and a run in which nobody has been at work for five minutes ends by itself. You then read why it ended, that the first result stands, where its files are, and how to go on. If a better result was confirmed by then, you keep it.
+
 ### What you ask of the form
 
 The better result may not keep a wish of yours less well than the first one, however much it gains. What can be counted, such as lines or words, a script counts: the number you gave holds, and where you gave none ("keep it short"), a better result may be a tenth longer than the first at most. Everything else, such as the tone, the two judges who confirm a gain compare without knowing which result is which. When both find a wish kept less well, the gain does not count.

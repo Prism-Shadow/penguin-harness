@@ -273,7 +273,7 @@ describe("the better result", () => {
   it("does not get lost when the user writes in between or the server goes down", () => {
     const chat = stage.session();
     upToHandover(chat);
-    chat.loseThoseWhoWait();
+    chat.loseAll();
     chat.send("Thanks! What is the capital of France?");
     chat.endTurn("Paris.");
     chat.play(BETTER);

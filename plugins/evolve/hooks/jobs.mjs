@@ -46,10 +46,7 @@ const ASKED = "asked-says.json";
 const ALIKE = "alike.json";
 /** Written once the first part of a job in two parts is in: what waited is in the folder now. */
 const OPENED = "opened.json";
-/** Lies beside a job whose subagent has something to do after it: how it hears of that. */
-export const THEN = "then.json";
 const OWN_FILES = new Set([
-  THEN,
   PASSED,
   OPENED,
   ASKED,

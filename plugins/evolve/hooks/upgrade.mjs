@@ -16,6 +16,7 @@ import { workOf } from "./mend.mjs";
 import { helpful } from "./score.mjs";
 import { sound } from "./sound.mjs";
 import { doneJob, frozenWork, need, pending, resultOf, want, wantTask } from "./steps.mjs";
+import { workspaceFor } from "./workspace.mjs";
 
 export const skillPath = (run, name) =>
   path.join(stateDir(run.agent_dir), "skills", name, "SKILL.md");
@@ -29,9 +30,7 @@ export function wantWork(run, step, task, lesson) {
     if (lesson?.kind === "skill")
       writeText(path.join(real, "skill", "SKILL.md"), candidateFile(run, lesson));
     else if (lesson) writeText(path.join(real, "instruction.md"), `${lesson.text}\n`);
-    const first = run.first && !run.first.taken ? run.first.files : [];
-    const closed = [...new Set([...first, ...(run.delivered?.files ?? [])])];
-    return workBrief({ dir, workspace: visiblePath(run.workspace), task, lesson, closed });
+    return workBrief({ dir, workspace: workspaceFor(run), task, lesson });
   });
 }
 

@@ -5,7 +5,7 @@
 // anybody opens a result of it.
 import path from "node:path";
 import { agreeBrief, caseBrief, keyBrief, solveBrief, trialsBrief } from "./briefs.mjs";
-import { readJson, visiblePath, writeJson } from "./files.mjs";
+import { readJson, writeJson } from "./files.mjs";
 import { holdStandard, solveSpec } from "./jobs.mjs";
 import { differ, hideKey, withKey } from "./key.mjs";
 import { FOUND } from "./open.mjs";
@@ -25,6 +25,7 @@ import {
 } from "./trials.mjs";
 import { balanced, distinct } from "./variety.mjs";
 import { roomOf } from "./wishes.mjs";
+import { workspaceFor } from "./workspace.mjs";
 
 /** The user's task as the first case of a run. */
 export const ownCase = (run) => ({
@@ -35,7 +36,7 @@ export const ownCase = (run) => ({
 });
 
 export const briefOf = (run, c) => ({
-  workspace: visiblePath(run.workspace),
+  workspace: workspaceFor(run),
   task: c.task,
   lang: run.language,
 });

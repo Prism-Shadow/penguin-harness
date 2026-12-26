@@ -19,20 +19,15 @@ const UNAWARE = new Set([
   "read",
 ]);
 
-/** `jobs` is the folder all jobs lie in, `delivered` the files this run has handed over. */
-export function trespassed(run, job, jobs, delivered) {
+/** `jobs` is the folder all jobs lie in, `results()` the files of others he may
+ * have come across: what this run has handed over, and what somebody left in the Workspace. */
+export function trespassed(run, job, jobs, results) {
   if (!job.session) return false;
   const calls = toolCalls(readSession(run.agent_dir, job.session));
-  if (UNAWARE.has(job.kind) && delivered.some((file) => hasRead(calls, file))) return true;
-  // What the same subagent did before this job was his own, too.
-  const own = new Set(
-    run.jobs
-      .filter((j) => j.id === job.id || (job.worker && j.worker === job.worker))
-      .map((j) => j.id),
-  );
+  if (UNAWARE.has(job.kind) && results().some((file) => hasRead(calls, file))) return true;
   // One that was mistyped is no job's folder, and nothing can be read there.
   const closed = (id, at = path.join(jobs, id)) =>
-    /\W/.test(id) || (!own.has(id) && fs.existsSync(at));
+    /\W/.test(id) || (id !== job.id && fs.existsSync(at));
   // Beside the conversation's own folder lie those of the people who do a task.
   const chats = path.resolve(jobs, "../../..");
   return calls.some((call) => {

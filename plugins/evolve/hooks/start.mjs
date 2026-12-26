@@ -54,13 +54,13 @@ if (undo !== undefined) {
   const unseen =
     last &&
     !last.reported &&
-    (last.status === "done" || (last.delivered && last.best !== "base" && !last.explained));
+    (last.status === "done" || (["stopped", "failed"].includes(last.status) && !last.explained));
   if (unseen) saveRun({ ...last, reported: true });
   answer([
     "RSI Loop is on for this message.",
     ...(unseen
       ? [
-          `An earlier run ended without its report being shown (${last.agent ? `${last.outcome}, version ${last.agent.from} to ${last.agent.to}` : last.reason}). Mention that in one sentence.${last.handover?.shown ? "" : ` Its result is in ${visiblePath(last.delivered.answer)}; show the user that as well, before anything else.`}`,
+          `An earlier run ended without its report being shown (${last.agent ? `${last.outcome}, version ${last.agent.from} to ${last.agent.to}` : last.reason}). Mention that in one sentence.${last.handover?.shown || !last.delivered ? "" : ` Its result is in ${visiblePath(last.delivered.answer)}; show the user that as well, before anything else.`}`,
         ]
       : []),
     "",

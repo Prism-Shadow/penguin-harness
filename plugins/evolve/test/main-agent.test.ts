@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -35,8 +34,7 @@ describe("the main Agent's part in a run", () => {
   };
   /**
    * The start, the first result, its score, the rounds, the better result, what became of the
-   * version. A first round that is a gain is told as the better result. Once more it is only to
-   * start whoever judges the tries at the other task: more than eight at once have no room.
+   * version. A first round that is a gain is told as the better result.
    */
   it.each<[string, number, Script, object?]>([
     ["is judged", 1, BETTER],
@@ -50,36 +48,15 @@ describe("the main Agent's part in a run", () => {
     ["has no second of its kind", 1, { ...BETTER, alone: true }],
     ["needs three rounds", 3, { ...BETTER, first: 4, rounds: [4, 4, 12] }],
     ["has its first gain refused", 2, { ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] }],
-  ])("is called for no more than its messages when a task %s", (_, rounds, script, setup) => {
+  ])("has nothing to say beside its messages when a task %s", (_, rounds, script, setup) => {
     const chat = stage.session();
     const report = chat.evolve(TASK, script, setup);
     expect(prop(report, "outcome")).toBe("improved");
     expect(total(report)).toHaveLength(rounds + 1);
     const messages = rounds === 1 ? 5 : 5 + rounds;
     expect(chat.said).toHaveLength(messages);
-    expect(chat.asked).toBeLessThanOrEqual(messages);
-  });
-
-  it("is not needed to pass a job on: whoever waits for it hears of it by himself", async () => {
-    const chat = stage.session();
-    chat.send(TASK);
-    chat.start();
-    const { asked } = chat;
-    const workers = [...chat.working.values()];
-    const waits = workers.find((w) => w.waits)!.waits!;
-    const heard = new Promise<string>((done) => {
-      const waiting = spawn(waits);
-      let out = "";
-      waiting.stdout.on("data", (text) => (out += text));
-      waiting.on("close", () => done(out));
-    });
-    const base = workers.find((w) => !w.waits)!;
-    stage.perform(base.dir, BETTER);
-    chat.childSays(base.dir, stage.answer);
-    chat.childEnds(base.session);
-    const brief = /written here: (.*)/.exec(await heard)![1]!;
-    expect(fs.readFileSync(brief, "utf8")).toContain(TASK);
-    expect(chat.asked).toBe(asked);
+    // Beside them it is only asked when there is somebody to start.
+    expect(chat.asked - messages).toBeLessThanOrEqual(chat.started.length);
   });
 
   it("begins with telling the user how long it may take and that he can go on talking or stop it", () => {
@@ -178,30 +155,27 @@ describe("the main Agent's part in a run", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
-  it("lets those who only wait go home before its last message, which stops nobody but who is at work", () => {
+  it("stops whoever is still at work in its last message, and nobody else", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
     chat.until(() => Boolean(chat.current().cases[0].first), BETTER);
-    const waiting = chat.reallyWait();
-    expect(waiting.length).toBeGreaterThan(0);
+    const [busy, home] = [[...chat.working.keys()], chat.current().crew.length];
+    expect(home).toBeGreaterThan(busy.length);
     chat.sendPlain("Enough now");
     chat.heard = "";
     chat.run("stop");
     chat.endTurn("Stopped.");
-    const busy = chat
-      .current()
-      .crew.filter((w: { over?: boolean }) => !w.over)
-      .map((w: { subagent: string }) => w.subagent);
-    for (const id of waiting) expect(chat.heard).not.toMatch(new RegExp(`${id}\\b`));
-    for (const id of busy) expect(chat.heard).toMatch(new RegExp(`${id}\\b`));
+    const [, ids] = /all in one go: ([\w, -]+)\. /.exec(chat.heard)!;
+    expect(ids!.split(", ").sort()).toEqual(busy.sort());
+    expect(chat.working.size).toBe(0);
   });
 
-  it("has others started for those who waited when the server went down", () => {
+  it("has the work done over of those who were at it when the server went down", () => {
     const chat = stage.session();
     chat.send(TASK);
     chat.start();
-    chat.loseThoseWhoWait();
+    chat.loseAll();
     chat.play(BETTER);
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
@@ -223,14 +197,16 @@ describe("the main Agent's part in a run", () => {
     expect(prop(chat.evolve(TASK, BETTER), "outcome")).toBe("improved");
   });
 
-  it("is asked for again when it did not start the subagents, and then given up", () => {
+  it("is asked for again when it did not start the subagents, less and less often, and then given up", () => {
     const chat = stage.session();
     chat.deaf = true;
     chat.send(TASK);
     chat.start();
-    expect(chat.event).toMatchObject({ status: "stopped" });
+    const { asked } = chat;
+    chat.play(BETTER);
     expect(chat.current().reason).toContain("could not be started");
-    expect(chat.asked).toBeLessThan(6);
+    expect(chat.asked - asked).toBeLessThan(8);
+    expect(chat.heard).toMatch(/because its subagents could not be started/);
   });
 });
 

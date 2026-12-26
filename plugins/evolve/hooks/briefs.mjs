@@ -53,10 +53,9 @@ const rubricSection = (criteria) =>
  * Do the task as the Agent does it with the mode off: the user's words as he wrote them, and what
  * has to be different here said behind them in a few lines. No heading, no check and no form for
  * the answer: a subagent that is given a job sheet works to that sheet and stops sooner. `lesson`
- * is the candidate version's addition, absent for the current version; `closed` names what this run
- * has put into the Workspace meanwhile.
+ * is the candidate version's addition, absent for the current version.
  */
-export function workBrief({ dir, workspace, task, lesson, closed = [] }) {
+export function workBrief({ dir, workspace, task, lesson }) {
   const addition = !lesson
     ? ""
     : lesson.kind === "skill"
@@ -71,7 +70,7 @@ You have a standing instruction. Read ${dir}/instruction.md first and follow it 
 ${task.context ? `\n${task.context.trim()}\n` : ""}
 ---
 ${addition}
-- Put the files you make or change under ${dir}/files/, at the path they would have in the Workspace ${workspace}. Change nothing in the Workspace itself, in memory or in Skills, and leave the folders beside yours alone.${closed.length > 0 ? ` ${closed.map((f) => `\`${f}\``).join(", ")} there belongs to somebody else's work: do not open it.` : " A file that turns up there while you work is somebody else's: do not open it."}
+- Put the files you make or change under ${dir}/files/, at the path they would have in the Workspace ${workspace}. Change nothing in the Workspace itself, in memory or in Skills, and leave the folders beside yours alone. A file that turns up there while you work is somebody else's: do not open it.
 - Your last message is your answer; that is what the user reads. He cannot answer questions meanwhile, and he knows nothing of the folders here: not a word about them or about what was left unchanged.
 `;
 }

@@ -82,7 +82,7 @@ export interface StopHookResult {
   decision?: "continue" | "stop";
   /** With `continue`: the next Task's user input text (a `continue` without one cannot continue and is recorded as-is). */
   input?: string;
-  /** With `continue`: the next Task is over as soon as the tool calls of its first reply are answered, so the model says nothing about them (see TaskEnding). */
+  /** With `continue`: the next Task is over as soon as the tool calls of its first reply are answered, so the model says nothing about them (see TaskEnding). Joins `output` as `calls_only`. */
   callsOnly?: true;
   /** One line for people — the `hook` event carries it (hosts render it). */
   reason?: string;
@@ -218,6 +218,8 @@ export async function runStopHooks(
         subagentWorkspace = dir === undefined ? null : workspaceOf(dir);
         next = result.input;
         ending = result.callsOnly ? { callsOnly: true } : {};
+        // Whoever shows the conversation has to know it before the Task begins.
+        if (result.callsOnly) output = { ...output, calls_only: true };
       } catch (err) {
         reason = `${reason ? `${reason} · ` : ""}not continued, no Workspace for its subagents: ${errorMessage(err)}`;
       }
