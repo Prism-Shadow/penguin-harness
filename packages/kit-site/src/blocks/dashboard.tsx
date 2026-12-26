@@ -166,7 +166,7 @@ export default function DashboardBlock() {
   const choices = [{ label: t.allModels, value: "all" }, ...models.map((m) => ({ label: m.name, value: m.id as string }))]
 
   return (
-    <PageBar>
+    <PageBar className="h-svh">
       <PageFrame contentClassName="gap-6">
         <PageHeader>
           <PageHeaderContent>

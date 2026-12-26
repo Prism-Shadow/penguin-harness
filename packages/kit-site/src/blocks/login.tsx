@@ -57,7 +57,7 @@ const copy = {
     password: "密码",
     noUsername: "请输入用户名。",
     noPassword: "请输入密码。",
-    forgot: "忘记管理员密码？停止服务后执行：",
+    forgot: "忘记管理员密码？停止服务后运行：",
     copy: "复制命令",
     language: "语言",
     mode: "明暗模式",
