@@ -30,7 +30,6 @@ import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import { Component } from "@prismshadow/penguin-core/kernel";
 import type { WorkspaceFiles } from "./contract.js";
 import { contentTypeForPath, MAX_UPLOAD_BYTES } from "./workspace-file-policy.js";
-export { MAX_UPLOAD_BYTES, streamsInline } from "./workspace-file-policy.js";
 
 /**
  * Per-file cap on a whole read: a read puts the file in memory, which only an inline preview
