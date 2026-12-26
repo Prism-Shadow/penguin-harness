@@ -40,7 +40,7 @@
       "title": "Things people see",
       "rows": [
         { "meet": "rows with a title and a line under it", "parts": ["item", "motion-list", "glide-highlight"] },
-        { "meet": "work in stages: cards that move from column to column", "parts": ["board"] },
+        { "meet": "work in stages: cards that move from column to column", "start": "board", "parts": ["board"] },
         { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
         { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
         { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line", "icon-text"] },

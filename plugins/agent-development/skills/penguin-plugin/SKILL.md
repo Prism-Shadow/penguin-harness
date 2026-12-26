@@ -118,7 +118,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 **Things people see**
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
-- work in stages: cards that move from column to column: board
+- work in stages: cards that move from column to column: **start `board`**; board
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
