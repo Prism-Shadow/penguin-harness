@@ -3,7 +3,7 @@ title: 安装
 description: "在 React 应用中通过 Tailwind CSS v4 或预构建样式表接入组件库。"
 ---
 
-{/* en: sha256:3dd2cf397dc7 */}
+{/* en: sha256:62ab264b1c57 */}
 
 组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19 和能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
 
@@ -75,6 +75,32 @@ pnpm approve @prismshadow/penguin-kit
 :root {
   --font-sans-latin: "Inter Variable", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
 }
+```
+
+### 与 PenguinHarness 一致的外观 \{#look-like-penguinharness\}
+
+本站用 PenguinHarness 的默认主题展示 kit。在页头选「仅 kit，不加主题」，就能看到上面的导入得到的样子。要用这个主题，改用下面的导入，并在页面上写明主题：
+
+```css title="src/app.css"
+@layer theme, base, components, utilities, ui-base, ui-theme, ui-accent, ui-font;
+@import "tailwindcss";
+@import "@prismshadow/penguin-kit/theme.css";
+@import "@prismshadow/penguin-kit/themes/modern/index.css";
+@import "@prismshadow/penguin-kit/theme-fonts.css";
+@import "@prismshadow/penguin-kit/styles.css";
+@import "@prismshadow/penguin-kit/theme-pack.css" layer(components);
+
+/* The kit's small text sizes are Tailwind's; the theme brings its own. */
+@theme inline {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+}
+```
+
+```html title="index.html"
+<html data-theme="modern" data-theme-base="modern">
 ```
 
 ### 使用预构建样式表 \{#use-a-prebuilt-style-sheet\}

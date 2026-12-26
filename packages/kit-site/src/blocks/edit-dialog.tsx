@@ -36,13 +36,12 @@ import { agents, sessionModels } from "./demo-data"
 
 export const meta = {
   description: {
-    en: "Dialog that edits one thing, with a save row",
-    zh: "编辑一个对象的对话框，带保存栏",
+    en: "Form in a dialog that edits one thing",
+    zh: "在对话框里编辑一个对象的表单",
   },
   category: "settings",
-  featured: true,
-  height: 720,
-  replaces: "PenguinHarness PagedDialog",
+  height: 640,
+  replaces: "The Web App's edit forms (library/agent/src/web/agents, AgentDialog)",
 } as const
 
 const copy = {
@@ -72,15 +71,15 @@ const copy = {
     instructionsText: "改代码前先读测试。每个提交只做一处改动，推送前先问我。",
     cancel: "取消",
     save: "保存",
-    discardAsk: "放弃未保存的更改？",
+    discardAsk: "放弃未保存的修改？",
     keepEditing: "继续编辑",
-    discard: "放弃",
+    discard: "放弃修改",
   },
 }
 
 const models = sessionModels.map((m) => ({ label: m.name, value: m.id as string }))
 
-export default function SettingsDialog() {
+export default function EditDialog() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   const [saved, setSaved] = React.useState({ name: agents.coder.name as string, model: agents.coder.model as string, instructions: t.instructionsText })
   const [draft, setDraft] = React.useState(saved)

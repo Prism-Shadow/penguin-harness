@@ -310,6 +310,13 @@ export const uploadStory = {
   pr: { number: 412, title: { en: "Wait for the file input before upload", zh: "上传前先等待文件输入框就绪" } },
 }
 
+/**
+ * The upload-test chat so far: when Mia asked, when its first run ended after `worked`, and the tokens that
+ * run took. At its model's rate they cost $0.42 (`uploadCost`).
+ */
+export const uploadRun = { askedAt: "11:12", answeredAt: "11:14", worked: "2m 8s", tokens: 46_600 }
+export const uploadCost = cents((uploadRun.tokens * models.opus.rate) / 1_000_000)
+
 /** The last full `pnpm test` in penguin-harness, the same in every terminal, dock and log. */
 export const testRun = { command: "pnpm test", passed: 128, skipped: 3, seconds: 14.2 }
 
@@ -533,11 +540,6 @@ export function percentChange(now: number, before: number, digits = 1) {
 
 /** "$104.40" */
 export const usd = (n: number) => `$${n.toFixed(2)}`
-
-/** A token count in the page language: 4.39M / 439 万. */
-export function tokensLabel(n: number, lang: Lang) {
-  return lang === "zh" ? `${Math.round(n / 10_000)} 万` : `${(n / 1_000_000).toFixed(2).replace(/0$/, "")}M`
-}
 
 /** The per-session budget a run pauses at, and where it warns: the dollars are `sessionLimits.budget`; the costliest session, Migrate settings forms to Field, is at $3.71 and 412K tokens, under both. */
 export const sessionBudget = { cost: sessionLimits.budget, tokens: 500_000, warnPercent: 80 }

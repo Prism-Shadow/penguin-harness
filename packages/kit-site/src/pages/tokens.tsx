@@ -1,8 +1,10 @@
+import * as React from "react"
 import { Link } from "react-router"
 import { CopyButton } from "@prismshadow/penguin-kit"
 
 import { FullRules } from "../site/full-rules"
 import { usePrefs } from "../site/prefs"
+import { facesText } from "../site/sizes"
 
 type L = { en: string; zh: string }
 
@@ -19,13 +21,13 @@ const TYPE: { cls: string; label: L; sample: L }[] = [
 ]
 
 /** Radius grows with depth (DESIGN.md §Shape). No shadow here: controls and code cast none. */
-const RADII: { token: string; px: string; use: L }[] = [
-  { token: "rounded-sm", px: "6px", use: { en: "Kbd, inline code", zh: "按键、行内代码" } },
-  { token: "rounded-md", px: "8px", use: { en: "Small controls, menu items", zh: "小号控件、菜单项" } },
-  { token: "rounded-lg", px: "10px", use: { en: "Controls, popovers", zh: "控件、弹出层" } },
-  { token: "rounded-xl", px: "14px", use: { en: "Cards, dialogs", zh: "卡片、对话框" } },
-  { token: "rounded-2xl", px: "18px", use: { en: "Toasts, code blocks", zh: "Toast、代码块" } },
-  { token: "rounded-full", px: "", use: { en: "Badges, conversation chips", zh: "徽标、对话中的胶囊按钮" } },
+const RADII: { token: string; use: L }[] = [
+  { token: "rounded-sm", use: { en: "Kbd, inline code", zh: "按键、行内代码" } },
+  { token: "rounded-md", use: { en: "Small controls, menu items", zh: "小号控件、菜单项" } },
+  { token: "rounded-lg", use: { en: "Controls, popovers", zh: "控件、弹出层" } },
+  { token: "rounded-xl", use: { en: "Cards, dialogs", zh: "卡片、对话框" } },
+  { token: "rounded-2xl", use: { en: "Toasts, code blocks", zh: "Toast、代码块" } },
+  { token: "rounded-full", use: { en: "Badges, conversation chips", zh: "徽标、对话中的胶囊按钮" } },
 ]
 
 /** Fluent 2's shadow ramp, named by the key shadow's blur (DESIGN.md §Elevation). */
@@ -45,6 +47,27 @@ function Copy({ value, zh }: { value: string; zh: boolean }) {
   return <CopyButton value={value} aria-label={zh ? `复制 ${value}` : `Copy ${value}`} className="shrink-0" />
 }
 
+/** One corner, with the radius it has in the look on screen. A pill's is no figure anyone needs. */
+function RadiusSample({ token, use, zh }: { token: string; use: string; zh: boolean }) {
+  const { look } = usePrefs()
+  const box = React.useRef<HTMLDivElement>(null)
+  const [radius, setRadius] = React.useState(0)
+  React.useLayoutEffect(() => setRadius(parseFloat(getComputedStyle(box.current!).borderTopLeftRadius)), [look])
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div ref={box} className={`bg-muted h-16 border ${token}`} />
+      <span className="flex items-start justify-between gap-1">
+        <code className="flex min-w-0 flex-col font-mono text-[11px]">
+          <span className="whitespace-nowrap">{token}</span>
+          <span className="text-muted-foreground">{token === "rounded-full" ? "" : `${Number(radius.toFixed(1))}px`}</span>
+        </code>
+        <Copy value={token} zh={zh} />
+      </span>
+      <span className="text-muted-foreground text-xs text-pretty break-keep [overflow-wrap:anywhere]">{use}</span>
+    </div>
+  )
+}
+
 export function TokensPage() {
   const { lang } = usePrefs()
   const zh = lang === "zh"
@@ -62,13 +85,13 @@ export function TokensPage() {
       <section className="mt-10">
         <h2 className="font-heading text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
         <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
-          {zh ? "英文用 Geist，代码用 Geist Mono，中文用系统字体。" : "Geist for text, Geist Mono for code, the system face for Chinese."}
+          {zh ? facesText.zh : facesText.en}
         </p>
         <div className="divide-y rounded-xl border">
           {TYPE.map((t) => (
             <div key={t.cls} className="flex items-center gap-4 px-4 py-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:gap-6">
-                <span className="flex w-56 shrink-0 flex-col text-xs">
+                <span className="flex w-56 shrink-0 flex-col text-xs lg:w-72">
                   <span className="text-muted-foreground">{t.label[lang]}</span>
                   <code className="font-mono wrap-anywhere">{t.cls}</code>
                 </span>
@@ -95,17 +118,7 @@ export function TokensPage() {
             a class name stays on one line (three across beside the sidebar at 1024, six from ~1280). */}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-6 gap-y-6">
           {RADII.map((r) => (
-            <div key={r.token} className="flex min-w-0 flex-col gap-2">
-              <div className={`bg-muted h-16 border ${r.token}`} />
-              <span className="flex items-start justify-between gap-1">
-                <code className="flex min-w-0 flex-col font-mono text-[11px]">
-                  <span className="whitespace-nowrap">{r.token}</span>
-                  <span className="text-muted-foreground">{r.px}</span>
-                </code>
-                <Copy value={r.token} zh={zh} />
-              </span>
-              <span className="text-muted-foreground text-xs text-pretty break-keep [overflow-wrap:anywhere]">{r.use[lang]}</span>
-            </div>
+            <RadiusSample key={r.token} token={r.token} use={r.use[lang]} zh={zh} />
           ))}
         </div>
       </section>

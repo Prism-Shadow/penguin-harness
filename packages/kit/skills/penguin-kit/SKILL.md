@@ -214,23 +214,23 @@ The full design language is [references/design.md](references/design.md), long: 
 Whole screens built from the kit, each in one file: `packages/kit-site/src/blocks/<name>.tsx` in this repo, `/blocks.md` on the kit site. Copy the nearest one and change the content.
 
 <!-- generated:blocks -->
-- `chat`: Chat screen with tool calls
-- `cleanup-review`: Cleanup review before anything is deleted
-- `dashboard`: One figure, its chart and where it went
+- `chat`: The app’s chat: sidebar, conversation, message box
+- `cleanup-review`: What can be deleted, checked by the person first
+- `dashboard`: One figure, its chart by kind and where it went
 - `delete-impact`: Delete confirmation that lists what it affects
-- `dock-start-page`: Start page of an empty Dock
+- `dock-start-page`: The side panel before anything is open in it
+- `edit-dialog`: Form in a dialog that edits one thing
 - `file-browser`: File tree with a preview
-- `filter-sidebar`: Filter sidebar with counts
 - `landing-bento`: Bento grid of five features
 - `landing-feature-grid`: Grid of six features
 - `landing-hero`: Landing hero with an install command
 - `landing-logo-wall`: Logo wall of the teams who use it
 - `login`: Sign-in page
-- `session-list`: Chat list grouped by last activity
-- `settings-dialog`: Dialog that edits one thing, with a save row
-- `settings-page`: Settings with one page for each purpose
+- `model-library`: Providers on the left, the chosen one’s models beside them
+- `plugins`: Catalog with a search, categories and what is installed
+- `session-list`: Chat list grouped by workspace or time, with its menus
+- `settings-page`: The app’s settings: pages in the sidebar, rows on the right
 - `status-page`: Status page with sub-pages
-- `sub-page-bar`: Sub-page switch with the page’s own controls
 - `system-check`: System check with a fix on each row
 <!-- /generated:blocks -->
 

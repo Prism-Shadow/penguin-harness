@@ -9,6 +9,7 @@ import {
   EmptyTitle,
   LogView,
   LogViewContent,
+  PageBar,
   PageFrame,
   PageHeader,
   PageHeaderActions,
@@ -40,7 +41,6 @@ export const meta = {
   },
   category: "dashboard",
   height: 680,
-  replaces: "PenguinHarness StatusStrip and SubPageBar",
 } as const
 
 type SubPage = "clients" | "logs" | "routes"
@@ -130,110 +130,112 @@ export default function StatusPage() {
   }
 
   return (
-    <PageFrame>
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{t.title}</PageHeaderTitle>
-          <PageHeaderDescription>{t.version(versions.app)}</PageHeaderDescription>
-        </PageHeaderContent>
-        <PageHeaderActions>
-          <Button variant="outline">
-            <RotateCwIcon />
-            {t.restart}
-          </Button>
-        </PageHeaderActions>
-      </PageHeader>
-
-      <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-4">
-          <Status status="success">{t.running}</Status>
-          <Progress value={updateDownloadPercent} className="max-w-sm">
-            <ProgressLabel>{t.downloading(versions.update)}</ProgressLabel>
-            <ProgressValue />
-          </Progress>
-        </div>
-
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Segmented value={page} onValueChange={(value) => setPage(value as SubPage)} aria-label={t.pages}>
-              {(Object.keys(t.subPages) as SubPage[]).map((p) => (
-                <SegmentedItem key={p} value={p}>
-                  {t.subPages[p]}
-                </SegmentedItem>
-              ))}
-            </Segmented>
-            <SearchInput
-              value={query}
-              onValueChange={setQuery}
-              placeholder={t.search[page]}
-              aria-label={t.search[page]}
-              className="min-w-40 flex-1 sm:ms-auto sm:max-w-56"
-            />
-            <Button variant="outline">
-              <DownloadIcon />
-              {t.export}
+    <PageBar className="h-svh">
+      <PageFrame>
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{t.title}</PageHeaderTitle>
+            <PageHeaderDescription>{t.version(versions.app)}</PageHeaderDescription>
+          </PageHeaderContent>
+          <PageHeaderActions>
+            <Button variant="outline" size="sm">
+              <RotateCwIcon />
+              {t.restart}
             </Button>
+          </PageHeaderActions>
+        </PageHeader>
+
+        <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-4">
+            <Status status="success">{t.running}</Status>
+            <Progress value={updateDownloadPercent} className="max-w-sm">
+              <ProgressLabel>{t.downloading(versions.update)}</ProgressLabel>
+              <ProgressValue />
+            </Progress>
           </div>
 
-          {shown[page].length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t.none(query.trim())}</EmptyTitle>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="outline" onClick={() => setQuery("")}>
-                  {t.clear}
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : page === "clients" ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t.client}</TableHead>
-                  <TableHead className="max-sm:hidden">{t.address}</TableHead>
-                  <TableHead className="text-end">{t.state}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.clients.map((c) => (
-                  <TableRow key={c.name}>
-                    <TableCell className="whitespace-normal">
-                      <div className="font-medium">{c.name}</div>
-                      <div className="text-muted-foreground">{c.kind}</div>
-                    </TableCell>
-                    <TableCell className="font-mono max-sm:hidden">{c.address}</TableCell>
-                    <TableCell className="text-end">
-                      <Status status={status[c.state]}>{t.states[c.state]}</Status>
-                    </TableCell>
-                  </TableRow>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Segmented value={page} onValueChange={(value) => setPage(value as SubPage)} aria-label={t.pages}>
+                {(Object.keys(t.subPages) as SubPage[]).map((p) => (
+                  <SegmentedItem key={p} value={p}>
+                    {t.subPages[p]}
+                  </SegmentedItem>
                 ))}
-              </TableBody>
-            </Table>
-          ) : page === "logs" ? (
-            <LogView>
-              <LogViewContent lines={shown.logs} aria-label={t.subPages.logs} />
-            </LogView>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t.route}</TableHead>
-                  <TableHead className="text-end">{t.requests}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.routes.map((r) => (
-                  <TableRow key={r.path}>
-                    <TableCell className="font-mono">{r.path}</TableCell>
-                    <TableCell className="text-end tabular-nums">{r.requests.toLocaleString("en")}</TableCell>
+              </Segmented>
+              <SearchInput
+                value={query}
+                onValueChange={setQuery}
+                placeholder={t.search[page]}
+                aria-label={t.search[page]}
+                className="min-w-40 flex-1 sm:ms-auto sm:max-w-56"
+              />
+              <Button variant="outline">
+                <DownloadIcon />
+                {t.export}
+              </Button>
+            </div>
+
+            {shown[page].length === 0 ? (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{t.none(query.trim())}</EmptyTitle>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button variant="outline" onClick={() => setQuery("")}>
+                    {t.clear}
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            ) : page === "clients" ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t.client}</TableHead>
+                    <TableHead className="max-sm:hidden">{t.address}</TableHead>
+                    <TableHead className="text-end">{t.state}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                </TableHeader>
+                <TableBody>
+                  {shown.clients.map((c) => (
+                    <TableRow key={c.name}>
+                      <TableCell className="whitespace-normal">
+                        <div className="font-medium">{c.name}</div>
+                        <div className="text-muted-foreground">{c.kind}</div>
+                      </TableCell>
+                      <TableCell className="font-mono max-sm:hidden">{c.address}</TableCell>
+                      <TableCell className="text-end">
+                        <Status status={status[c.state]}>{t.states[c.state]}</Status>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : page === "logs" ? (
+              <LogView>
+                <LogViewContent lines={shown.logs} aria-label={t.subPages.logs} />
+              </LogView>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t.route}</TableHead>
+                    <TableHead className="text-end">{t.requests}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.routes.map((r) => (
+                    <TableRow key={r.path}>
+                      <TableCell className="font-mono">{r.path}</TableCell>
+                      <TableCell className="text-end tabular-nums">{r.requests.toLocaleString("en")}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
         </div>
-      </div>
-    </PageFrame>
+      </PageFrame>
+    </PageBar>
   )
 }

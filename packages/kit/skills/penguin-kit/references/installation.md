@@ -70,6 +70,32 @@ For another font, set `--font-sans-latin` (not `--font-sans`) after the import; 
 }
 ```
 
+### Look like PenguinHarness
+
+This site shows the kit in the theme PenguinHarness starts with. Choose “Kit only” in the header to see what the imports above give you. For the theme, use these imports instead, and name it on the page:
+
+```css title="src/app.css"
+@layer theme, base, components, utilities, ui-base, ui-theme, ui-accent, ui-font;
+@import "tailwindcss";
+@import "@prismshadow/penguin-kit/theme.css";
+@import "@prismshadow/penguin-kit/themes/modern/index.css";
+@import "@prismshadow/penguin-kit/theme-fonts.css";
+@import "@prismshadow/penguin-kit/styles.css";
+@import "@prismshadow/penguin-kit/theme-pack.css" layer(components);
+
+/* The kit's small text sizes are Tailwind's; the theme brings its own. */
+@theme inline {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+}
+```
+
+```html title="index.html"
+<html data-theme="modern" data-theme-base="modern">
+```
+
 ### Use a prebuilt style sheet
 
 If your app does not run Tailwind, run `pnpm --filter @prismshadow/penguin-kit build` in the checkout first. Then use this import in place of the two imports for Tailwind and the kit. The sheet includes the reset, the component styles and the utilities used by the kit.
