@@ -90,6 +90,12 @@ export class TerminalManager {
        * Absent: false.
        */
       inheritDataRoot?: () => boolean;
+      /**
+       * Whether a Session still exists after `resolveCwd` finishes: checked synchronously
+       * before spawning so a concurrent Session/Agent/Project delete that already swept
+       * `disposeBySession` cannot gain an orphan PTY. Absent: no extra check.
+       */
+      sessionExists?: (sessionId: string) => boolean;
     } = {},
   ) {}
 
@@ -106,6 +112,21 @@ export class TerminalManager {
 
   async create(request: CreateTerminalRequest): Promise<TerminalSession> {
     const cwd = await resolveCwd(request.cwd);
+
+    // From here through track() no operation yields. Re-validate the owning Session
+    // after the async cwd check so a concurrent DELETE that already committed and swept
+    // `disposeBySession` during resolveCwd cannot leave an orphan PTY behind.
+    if (
+      request.sessionId &&
+      this.opts.sessionExists &&
+      !this.opts.sessionExists(request.sessionId)
+    ) {
+      throw new HttpError(
+        404,
+        "session_not_found",
+        "Session does not exist or you do not have access.",
+      );
+    }
 
     const owned = this.list(request.ownerUserId).filter((session) => session.alive);
     // From here through track() no operation yields. Concurrent first opens therefore
@@ -327,6 +348,8 @@ export class TerminalManager {
   disposeAll(): void {
     for (const timer of this.reapTimers.values()) clearTimeout(timer);
     this.reapTimers.clear();
+    for (const unsub of this.exitUnsubs.values()) unsub();
+    this.exitUnsubs.clear();
     for (const session of this.sessions.values()) session.dispose();
     this.sessions.clear();
   }

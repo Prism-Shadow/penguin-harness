@@ -136,6 +136,8 @@ export interface SessionsRouteDeps {
   drivers?: SessionDrivers;
   /** Users' unsent drafts, which go with the Session they were written for. */
   drafts: Pick<UserDraftsStore, "deleteBySession">;
+  /** Disposes live session-scoped Dock terminals when a Session is deleted. */
+  disposeTerminals?: (sessionId: string) => void;
 }
 import {
   assertAttachmentBudget,
@@ -508,6 +510,7 @@ export function sessionDeletionDeps(
     | "messaging"
     | "sessionSources"
     | "drafts"
+    | "disposeTerminals"
   >,
 ): SessionDeletionDeps {
   return {
@@ -518,6 +521,7 @@ export function sessionDeletionDeps(
     unbindMessaging: (sessionId) => deps.messaging.unbindSession(sessionId),
     sources: deps.sessionSources,
     drafts: deps.drafts,
+    ...(deps.disposeTerminals !== undefined ? { disposeTerminals: deps.disposeTerminals } : {}),
   };
 }
 
@@ -2004,6 +2008,7 @@ export class SessionApiRoutes {
       auth: this.auth,
       drivers: this.drivers,
       drafts: this.drafts,
+      disposeTerminals: (sessionId: string) => this.terminals.disposeBySession(sessionId),
     };
     const modelOAuthDeps = {
       config: this.config,

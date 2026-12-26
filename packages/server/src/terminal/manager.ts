@@ -80,6 +80,7 @@ export class TerminalModule {
       notice: () => terminalCliNotice(this.config, this.sessionEnv.pathPrepend()),
       // The shell keeps the server's data root only where no shim names it for `penguin`.
       inheritDataRoot: () => !shimNamesDataRoot(this.config, this.sessionEnv.pathPrepend()),
+      sessionExists: (sessionId) => this.sessions.findById(sessionId) !== null,
     });
     // Shells started before this App existed are still running in the registry: claim
     // them back so a push is invisible to whoever was typing in one — unless their group

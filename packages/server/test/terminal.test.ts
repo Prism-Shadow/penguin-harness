@@ -651,11 +651,13 @@ describePty("terminal API", () => {
     }
   });
 
-  it("reaps session-scoped Dock terminals when their Agent or Project is deleted while keeping unrelated terminals alive", async () => {
+  it("reaps session-scoped Dock terminals on Session, archived-batch, Agent, and Project delete while keeping unrelated terminals alive", async () => {
     const t = await createTestApp();
     try {
       const { provisionUser } = await import("./helpers.js");
+      const adminApi = apiClient(t.app, (await loginAdmin(t.app)).cookie);
       const api = apiClient(t.app, (await provisionUser(t.app, "pty_reaper")).cookie);
+      expect((await adminApi.put("/api/admin/settings", { terminalMaxOpen: 6 })).status).toBe(200);
       const projectId = "pty_reaper-reap";
       const keepProjectId = "pty_reaper-keep";
       expect((await api.post("/api/projects", { projectId, name: "Reap Project" })).status).toBe(
@@ -671,9 +673,18 @@ describePty("terminal API", () => {
           .status,
       ).toBe(201);
 
+      const directSessionId = "sess-direct-reap";
+      const archivedSessionId = "sess-archived-reap";
       const agentSessionId = "sess-agent_reap";
       const projectSessionId = "sess-proj-reap";
       const otherProjectSessionId = "sess-other-keep";
+      t.deps.sessionsRepo.insert(
+        sessionRow(directSessionId, { projectId, agentId: "default_agent", workspace: t.root }),
+      );
+      t.deps.sessionsRepo.insert(
+        sessionRow(archivedSessionId, { projectId, agentId: "default_agent", workspace: t.root }),
+      );
+      t.deps.sessionsRepo.setListing([archivedSessionId], "archived", new Date().toISOString());
       t.deps.sessionsRepo.insert(
         sessionRow(agentSessionId, { projectId, agentId, workspace: t.root }),
       );
@@ -687,6 +698,7 @@ describePty("terminal API", () => {
       const openTerminal = async (sessionId?: string) => {
         const res = await api.post("/api/terminals", {
           cwd: t.root,
+          shell: "/bin/sh",
           ...(sessionId !== undefined ? { sessionId } : {}),
         });
         expect(res.status).toBe(201);
@@ -694,11 +706,41 @@ describePty("terminal API", () => {
       };
       const freeId = await openTerminal();
       const otherId = await openTerminal(otherProjectSessionId);
+      const directId = await openTerminal(directSessionId);
+      const archivedId = await openTerminal(archivedSessionId);
       const agentTermId = await openTerminal(agentSessionId);
       const projectTermId = await openTerminal(projectSessionId);
+      // User is now at the configured cap of 6 live terminals.
+      expect((await api.post("/api/terminals", { cwd: t.root, shell: "/bin/sh" })).status).toBe(
+        429,
+      );
+
+      // Direct Session delete reaps its Dock terminal and frees its quota slot immediately.
+      expect((await api.delete(`/api/sessions/${directSessionId}`)).status).toBe(204);
+      expect((await api.get(`/api/terminals/${directId}`)).status).toBe(404);
+      const afterDirect = (await (await api.get("/api/terminals")).json()) as {
+        terminals: Array<{ id: string }>;
+      };
+      expect(afterDirect.terminals.map((x) => x.id).sort()).toEqual(
+        [freeId, otherId, archivedId, agentTermId, projectTermId].sort(),
+      );
+
+      // Archived-sessions batch delete shares deleteSessionTree and reaps its Dock terminal.
+      expect(
+        (await api.post("/api/me/archived-sessions/delete", { sessionIds: [archivedSessionId] }))
+          .status,
+      ).toBe(200);
+      expect((await api.get(`/api/terminals/${archivedId}`)).status).toBe(404);
+      const afterArchived = (await (await api.get("/api/terminals")).json()) as {
+        terminals: Array<{ id: string }>;
+      };
+      expect(afterArchived.terminals.map((x) => x.id).sort()).toEqual(
+        [freeId, otherId, agentTermId, projectTermId].sort(),
+      );
 
       // Deleting the Agent reaps its session's Dock terminal, leaving other terminals untouched.
       expect((await api.delete(`/api/projects/${projectId}/agents/${agentId}`)).status).toBe(202);
+      expect((await api.get(`/api/terminals/${agentTermId}`)).status).toBe(404);
       const afterAgent = (await (await api.get("/api/terminals")).json()) as {
         terminals: Array<{ id: string }>;
       };
@@ -706,13 +748,76 @@ describePty("terminal API", () => {
         [freeId, otherId, projectTermId].sort(),
       );
 
-      // Deleting the Project reaps all remaining session terminals in that Project, keeping free and other-Project terminals.
+      // Deleting the Project reaps all remaining session terminals in that Project, keeping free and other-Project terminals alive.
       expect((await api.delete(`/api/projects/${projectId}`)).status).toBe(204);
+      expect((await api.get(`/api/terminals/${projectTermId}`)).status).toBe(404);
       const afterProject = (await (await api.get("/api/terminals")).json()) as {
-        terminals: Array<{ id: string }>;
+        terminals: Array<{ id: string; alive: boolean }>;
       };
       expect(afterProject.terminals.map((x) => x.id).sort()).toEqual([freeId, otherId].sort());
+      expect(afterProject.terminals.every((x) => x.alive)).toBe(true);
+      // Freed slots allow opening a new terminal again.
+      const replacementId = await openTerminal();
+      expect((await api.get(`/api/terminals/${replacementId}`)).status).toBe(200);
     } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("refuses a pending scoped terminal open when its Session is deleted during resolveCwd", async () => {
+    const t = await createTestApp();
+    const realRealpath = fs.realpath.bind(fs);
+    let spy: ReturnType<typeof vi.spyOn> | null = null;
+    try {
+      const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      const openRaceId = "sess-race-open";
+      const createRaceId = "sess-race-create";
+      t.deps.sessionsRepo.insert(sessionRow(openRaceId, { workspace: t.root }));
+      t.deps.sessionsRepo.insert(sessionRow(createRaceId, { workspace: t.root }));
+
+      // Pause both scoped opens inside `resolveCwd` while DELETE commits and sweeps `disposeBySession`.
+      let entered = 0;
+      let releaseGate!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      let bothEntered!: () => void;
+      const allEntered = new Promise<void>((resolve) => {
+        bothEntered = resolve;
+      });
+      spy = vi.spyOn(fs, "realpath").mockImplementation(async (...args) => {
+        if (String(args[0]) === t.root && entered < 2) {
+          entered += 1;
+          if (entered === 2) bothEntered();
+          await gate;
+        }
+        return realRealpath(...args);
+      });
+
+      const openReq = api.post(
+        `/api/terminals/projects/default_project/session-resources/${openRaceId}/open`,
+        {},
+      );
+      const createReq = api.post("/api/terminals", {
+        cwd: t.root,
+        shell: "/bin/sh",
+        sessionId: createRaceId,
+      });
+      await allEntered;
+
+      expect((await api.delete(`/api/sessions/${openRaceId}`)).status).toBe(204);
+      expect((await api.delete(`/api/sessions/${createRaceId}`)).status).toBe(204);
+      releaseGate();
+
+      const [openRes, createRes] = await Promise.all([openReq, createReq]);
+      expect(openRes.status).toBe(404);
+      expect(createRes.status).toBe(404);
+      const listed = (await (await api.get("/api/terminals")).json()) as {
+        terminals: Array<{ id: string }>;
+      };
+      expect(listed.terminals).toEqual([]);
+    } finally {
+      spy?.mockRestore();
       await t.cleanup();
     }
   });
