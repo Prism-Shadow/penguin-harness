@@ -525,7 +525,7 @@ export interface BackgroundWorkInfo {
   kind: "command" | "subagent";
   /** The registry handle the model holds: `process_id` or `subagent_id`. */
   id: string;
-  /** What runs: the command, or the subagent prompt's first line (display only, truncated). */
+  /** What runs, for a person to read (display only, truncated): what the model said the call is for, else the command, or what the subagent was asked. */
   label: string;
   /**
    * Whether its end arrives on its own as a completion report. False for work the model only

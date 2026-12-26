@@ -46,7 +46,13 @@ import {
   resultForSubagentExit,
 } from "./subagent/index.js";
 import { collectWindow } from "./subagent/collect.js";
-import { clampYield, collectUntil, subagentLabel, tailForReport } from "./background/index.js";
+import {
+  callLabel,
+  clampYield,
+  collectUntil,
+  subagentLabel,
+  tailForReport,
+} from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
@@ -193,7 +199,7 @@ export function createSubagentTool(
           await session.whenSettled();
           return { status: "aborted" };
         }
-        session.startRun([userText(prompt, "parent_agent")]);
+        session.startRun([userText(prompt, "parent_agent")]).purpose = callLabel(args);
         return {
           status: "completed",
           note:
@@ -211,6 +217,7 @@ export function createSubagentTool(
       const windowSignal = collectUntil(signal, detachSignal);
       try {
         const round = session.startRun([userText(prompt, "parent_agent")]);
+        round.purpose = callLabel(args);
         yield* collectWindow(session, {
           yieldMs,
           toolCallId,

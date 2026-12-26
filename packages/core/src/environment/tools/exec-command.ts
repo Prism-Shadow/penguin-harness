@@ -30,7 +30,13 @@ import type {
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/index.js";
 import type { ManagedSession } from "./command/index.js";
-import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
+import {
+  callLabel,
+  clampYield,
+  collectUntil,
+  reportLabel,
+  tailForReport,
+} from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
 
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
@@ -117,6 +123,7 @@ export function createExecCommandTool(
       let session;
       try {
         session = manager.spawn({ cmd, cwd: workdir });
+        session.purpose = callLabel(args);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         yield delta(`[spawn error: ${message}]`);

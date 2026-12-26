@@ -4,8 +4,10 @@
  * - Given a command launched with `run_in_background`, it is listed as reporting; given one
  *   that merely outlived its foreground window, it is listed as polled only; once a command has
  *   exited it is not listed.
- * - Given a background subagent round, it is listed as reporting, and later reports, under the
- *   first line of what it was asked: not the caller's id that its prompt begins with.
+ * - Given a background subagent round, it is listed as reporting, and later reports, under what
+ *   it was asked: not the caller's id that its prompt begins with.
+ * - Given calls that say what they are for, the list goes by that: a command's, a subagent's, and
+ *   then that of the follow-up which started its next round.
  * - Given a Task that ends while background work runs, the stop hook is told that work.
  * - Given a host that wants every end reported, a command that outlived its window reports, once,
  *   whether it ran already or is left running later, which the call then says; turned off again,
@@ -166,13 +168,40 @@ describe("listing background work", () => {
       await runTool(env, "run_subagent", { prompt, run_in_background: true }),
       "subagent_id",
     );
-    expect(env.listBackgroundWork()).toEqual([
-      { kind: "subagent", id, label: "evaluate candidate A", reports: true },
-    ]);
+    const label = prompt.includes("held-out")
+      ? "evaluate candidate A with the held-out set"
+      : "evaluate candidate A";
+    expect(env.listBackgroundWork()).toEqual([{ kind: "subagent", id, label, reports: true }]);
     await waitFor(() => gates.size === 1);
     [...gates.values()][0]!();
     await waitFor(() => env.listBackgroundWork().length === 0);
-    expect(events).toMatchObject([{ id, label: "evaluate candidate A" }]);
+    expect(events).toMatchObject([{ id, label }]);
+  });
+
+  it("work goes under what its call is for, when the model says so", async () => {
+    const gates = new Map<string, () => void>();
+    const env = await makeEnv(gates);
+    const labels = () => env.listBackgroundWork().map((w) => w.label);
+    await runTool(env, "exec_command", {
+      description: "Serve the report",
+      cmd: "cd site && python3 -m http.server",
+      run_in_background: true,
+    });
+    const text = await runTool(env, "run_subagent", {
+      description: "Evaluate candidate A",
+      prompt: "Caller agent: default_agent\n\nRun the evaluation.",
+      run_in_background: true,
+    });
+    expect(labels()).toEqual(["Serve the report", "Evaluate candidate A"]);
+    await waitFor(() => gates.size === 1);
+    [...gates.values()][0]!();
+    await waitFor(() => labels().length === 1);
+    await runTool(env, "input_subagent", {
+      description: "Check the result again",
+      subagent_id: idOf(text, "subagent_id"),
+      prompt: "Once more.",
+    });
+    expect(labels()).toEqual(["Serve the report", "Check the result again"]);
   });
 });
 

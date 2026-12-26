@@ -43,7 +43,7 @@ import {
 } from "./subagent/index.js";
 import { approvalHint, leaveSubagentUnattended } from "./run-subagent.js";
 import { collectWindow } from "./subagent/collect.js";
-import { clampYield, collectUntil } from "./background/index.js";
+import { callLabel, clampYield, collectUntil } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import { subagentReuseHint } from "../../internal/subagent-reuse-hint.js";
 
@@ -220,7 +220,7 @@ export function createInputSubagentTool(
         } else if (!session.running) {
           // startRun expresses edge cases like already-disposed via throw, collapsed here into failed (the tool never throws outward).
           try {
-            session.startRun([userText(prompt, "parent_agent")]);
+            session.startRun([userText(prompt, "parent_agent")]).purpose = callLabel(args);
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             yield delta(`[input_subagent error: ${message}]`);

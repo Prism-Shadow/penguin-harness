@@ -67,6 +67,8 @@ export interface SubagentExit {
  */
 export class SubagentRound {
   running = true;
+  /** What the model said the call that started it is for; empty when it said nothing, and for a round the host started. */
+  purpose = "";
   /** Since when its end is owed to the parent (epoch ms): its start, or the later moment the parent claimed it (see claimRoundReport). */
   owedSince = Date.now();
   /** Its terminal state; null while it runs. */

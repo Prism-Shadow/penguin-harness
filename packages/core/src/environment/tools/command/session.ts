@@ -112,6 +112,8 @@ export class ManagedSession {
 
   /** The command string as handed to the session shell (list display for the host UI). */
   readonly cmd: string;
+  /** What the model said the command is for; empty when it said nothing. */
+  purpose = "";
   /** Working directory the command was spawned in. */
   readonly cwd: string;
   /** Spawn timestamp (epoch ms). */

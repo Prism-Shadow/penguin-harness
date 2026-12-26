@@ -455,16 +455,17 @@ export class Environment implements EnvironmentInterface {
       work.push({
         kind: "command",
         id: processId,
-        label: reportLabel(session.cmd),
+        label: session.purpose || reportLabel(session.cmd),
         reports: session.hasExitReport,
       });
     }
     for (const { subagentId, session } of this.subagentSessions.listRegistered()) {
-      if (!session.running || session.disposed) continue;
+      const { round } = session;
+      if (!round || !session.running || session.disposed) continue;
       work.push({
         kind: "subagent",
         id: subagentId,
-        label: subagentLabel(session.round?.prompt ?? "") || `subagent ${subagentId}`,
+        label: round.purpose || subagentLabel(round.prompt) || `subagent ${subagentId}`,
         reports: session.reportsRound,
       });
     }
