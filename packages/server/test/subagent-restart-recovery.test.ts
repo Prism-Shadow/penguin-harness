@@ -267,9 +267,24 @@ it("lists a child running while its own Task is open, and closes a crash-left Ta
       args: { prompt: "ECHO_LISTED", run_in_background: true },
     });
     await s.send(parent, "LAUNCH_ECHO");
+    // A background child appears in the listing as soon as its launch pointer lands, before its
+    // own Trace writes `task_begin` (`running: false, lastTaskEnd: undefined`) and before the
+    // parent's `tool_call_output` attaches `subagentId`; wait until both children are named and
+    // the echo child has actually finished its Task.
     await expect
-      .poll(async () => (await s.listed(parent)).map((c) => c.running), { timeout: 10000 })
-      .toEqual([false, true]);
+      .poll(
+        async () =>
+          (await s.listed(parent)).map((c) => ({
+            running: c.running,
+            ended: c.lastTaskEnd !== undefined,
+            named: c.subagentId !== undefined,
+          })),
+        { timeout: 10000 },
+      )
+      .toEqual([
+        { running: false, ended: true, named: true },
+        { running: true, ended: false, named: true },
+      ]);
     const [finished, held] = await s.listed(parent);
     // Each child is listed under the exact subagent_id its launch handed the parent's model.
     const handed = payloads(await s.trace(parent))
