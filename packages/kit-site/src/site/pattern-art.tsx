@@ -1085,7 +1085,7 @@ function BrandStrip({ zh }: { zh: boolean }) {
       </figcaption>
       <div className="flex items-center gap-2 p-3">
         <img src="/penguin-logo.svg" alt="" className="size-5 shrink-0 rounded-[5px]" />
-        <span className="min-w-0 truncate text-sm font-medium">{zh ? "3 个 Agent 运行中" : "3 agents running"}</span>
+        <span className="min-w-0 truncate text-sm font-medium">{zh ? "3 个运行中" : "3 running"}</span>
         <Button size="sm" tabIndex={-1} className="bg-brand text-brand-foreground hover:bg-brand/90 ms-auto shrink-0">
           {zh ? "新建 Agent" : "New agent"}
         </Button>
