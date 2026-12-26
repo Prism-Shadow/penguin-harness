@@ -4,8 +4,6 @@ export default defineConfig({
   entry: [
     "src/account-data.ts",
     "src/account-settings.ts",
-    "src/admin-routes.ts",
-    "src/admin-service.ts",
     "src/api-token.ts",
     "src/auth-routes.ts",
     "src/auth.ts",
@@ -14,7 +12,6 @@ export default defineConfig({
     "src/cookie-name.ts",
     "src/index.ts",
     "src/initial-password.ts",
-    "src/live-streams.ts",
     "src/me-routes.ts",
     "src/middleware.ts",
     "src/password.ts",

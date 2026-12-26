@@ -7,7 +7,7 @@
  * they outlive a restart and renew in place.
  */
 import type { SessionVia, Auth, AuthSessions } from "./auth.js";
-import { toUserInfo } from "@prismshadow/penguin-library-principal";
+import { ADMIN_USER_ID, toUserInfo } from "@prismshadow/penguin-library-principal";
 import type { UserInfo, UserRow, Users } from "@prismshadow/penguin-library-principal";
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
@@ -39,8 +39,8 @@ export abstract class AuthClock {
 export const MIN_PASSWORD_LENGTH = 8;
 export const REMOTE_SESSION_TTL_MS = 60 * 60_000;
 
-/** Built-in admin user_id. */
-export const ADMIN_USER_ID = "admin";
+/** Built-in admin user_id (canonical definition lives in `@prismshadow/penguin-library-principal`). */
+export { ADMIN_USER_ID };
 
 /**
  * Login throttling, per userId. After LOGIN_FREE_ATTEMPTS failures each attempt waits an

@@ -40,7 +40,7 @@ import type {
   ChannelListener,
 } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { StreamImages } from "@prismshadow/penguin-library-session/runtime/stream-images";
-import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { bearerToken, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
@@ -61,7 +61,7 @@ const PING = { event: "ping", data: "{}" } as const;
 export interface SseRevocation {
   /** The user this connection was authenticated as. */
   userId: string;
-  /** Holds the stream for as long as it is open (auth/live-streams.ts). */
+  /** Holds the stream for as long as it is open (@prismshadow/penguin-library-trace/history-stream). */
   streams: LiveStreams;
   /** Whether the session behind this connection still exists and has not expired. Never renews it. */
   sessionIsLive(): boolean;

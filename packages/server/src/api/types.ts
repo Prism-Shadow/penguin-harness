@@ -610,6 +610,28 @@ export interface PrefsResponse {
   prefs: UiPrefs;
 }
 
+/** GET /api/admin/users. */
+export interface AdminUsersResponse {
+  users: UserInfo[];
+}
+
+export interface AdminUserCreateRequest {
+  /** Username, i.e. user_id: `^[a-z][a-z0-9_]{1,31}$`. */
+  userId: string;
+  /** Initial password (at least 8 characters), flagged as an initial password. */
+  password: string;
+}
+
+/** POST /api/admin/users. */
+export interface AdminUserCreateResponse {
+  user: UserInfo;
+}
+
+export interface AdminPasswordResetRequest {
+  /** New password (at least 8 characters); flagged as initial except on admin self-reset, and invalidates all of the user's sessions. */
+  password: string;
+}
+
 // Server event stream
 type HostServerEvent =
   /** The served web assets were hot-swapped by a platform upgrade: clients reload to pick them up. */
@@ -1041,13 +1063,6 @@ export type {
 } from "@prismshadow/penguin-library-agent/types";
 
 export type { BackgroundSettingsDto } from "@prismshadow/penguin-library-auth/account-settings";
-
-export type {
-  AdminPasswordResetRequest,
-  AdminUserCreateRequest,
-  AdminUserCreateResponse,
-  AdminUsersResponse,
-} from "@prismshadow/penguin-library-auth/admin-routes";
 
 export type { AuthLoginRequest, AuthResponse } from "@prismshadow/penguin-library-auth/auth-routes";
 

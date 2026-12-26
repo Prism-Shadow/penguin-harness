@@ -10,9 +10,18 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { UsersRepo } from "@prismshadow/penguin-library-principal";
 import type { UserInfo } from "@prismshadow/penguin-library-principal";
 import { ADMIN_USER_ID } from "../src/service.js";
+import { hashPassword } from "../src/password.js";
 import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
+
+/**
+ * scrypt work factor for test apps: the lowest legal one, as the server suite's helpers
+ * use — the stored format and the verification path are unchanged, only the derivation
+ * is cheap (production strength is asserted in the package's password.test.ts).
+ */
+export const TEST_PASSWORD_HASH_COST = 2;
 
 export async function makeTempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "penguin-auth-test-"));
@@ -67,19 +76,23 @@ export function cookieFrom(res: Response): string {
   return (res.headers.get("set-cookie") ?? "").split(";")[0]!;
 }
 
-/** Admin creates the account and logs in as that user (the only way to create test users while registration is closed). */
+/** Seeds a non-admin account directly in SQLite and logs in as that user. */
 export async function provisionUser(
-  app: Hono<AppEnv>,
+  t: { app: Hono<AppEnv>; db: DatabaseSync },
   userId: string,
   password = "password-123",
 ): Promise<{ cookie: string; user: UserInfo }> {
-  if (userId === ADMIN_USER_ID) return loginAdmin(app);
-  const admin = await loginAdmin(app);
-  const res = await apiClient(app, admin.cookie).post("/api/admin/users", { userId, password });
-  if (res.status !== 201) {
-    throw new Error(`Account creation failed: ${res.status} ${await res.text()}`);
-  }
-  return loginUser(app, userId, password);
+  if (userId === ADMIN_USER_ID) return loginAdmin(t.app);
+  wire(UsersRepo, { db: t.db }).insert({
+    userId,
+    passwordHash: await hashPassword(password, TEST_PASSWORD_HASH_COST),
+    isAdmin: false,
+    passwordIsInitial: true,
+    displayName: null,
+    avatar: null,
+    createdAt: new Date().toISOString(),
+  });
+  return loginUser(t.app, userId, password);
 }
 
 /** JSON request client that carries the cookie. */

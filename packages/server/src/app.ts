@@ -111,7 +111,6 @@ import {
   TitleGenerator,
   TitleNotifier,
 } from "@prismshadow/penguin-library-session/runtime/title-generator";
-import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { DesktopLink, publishDesktopLink } from "@prismshadow/penguin-library-setting/desktop-link";
 import { wireShellUpdatePort } from "@prismshadow/penguin-library-setting/desktop-update-port";
@@ -148,7 +147,6 @@ import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members"
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
-import { adminUsersRoutes } from "./http/routes/admin.js";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
 import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";

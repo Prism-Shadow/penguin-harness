@@ -1,10 +1,11 @@
 /**
  * PUT /api/me/profile: the nickname and avatar an account sets for itself.
  *
- * Mounted standalone (standalone-app.ts): the /api/me and /api/admin groups behind the real
- * auth middleware; the desktop app's window is a `desktop` session minted into the database,
- * the one thing of the shell these cases touch. Migrated from
- * packages/server/test/me-profile.test.ts unchanged in its assertions.
+ * Mounted standalone (standalone-app.ts): the /api/me group behind the real auth middleware;
+ * the desktop app's window is a `desktop` session minted into the database, the one thing of
+ * the shell these cases touch. The `/api/admin/users` list projection check lives with the
+ * server suite's `admin-users.test.ts`. Migrated from packages/server/test/me-profile.test.ts
+ * unchanged in its assertions.
  *
  * Two properties carry the rest. The route is a PATCH — an absent field keeps what is
  * stored and `null` clears it — so every case asserts what it did NOT touch as well as what
@@ -14,7 +15,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MeResponse, UpdateProfileResponse } from "../src/me-routes.js";
-import { apiClient, desktopLoginCookie, loginAdmin, provisionUser } from "./helpers.js";
+import { apiClient, desktopLoginCookie, provisionUser } from "./helpers.js";
 import { createAuthTestApp } from "./standalone-app.js";
 import type { AuthTestApp } from "./standalone-app.js";
 
@@ -41,7 +42,7 @@ describe("PUT /api/me/profile", () => {
   });
 
   it("sets both fields, and GET /api/me reads them back", async () => {
-    const bob = await provisionUser(t.app, "bob");
+    const bob = await provisionUser(t, "bob");
     // Neither field is sent at all before one is set, rather than sent as null.
     expect(bob.user.displayName).toBeUndefined();
     expect(bob.user.avatar).toBeUndefined();
@@ -60,7 +61,7 @@ describe("PUT /api/me/profile", () => {
   });
 
   it("is a patch: an absent field keeps its value, null clears it", async () => {
-    const bob = await provisionUser(t.app, "bob");
+    const bob = await provisionUser(t, "bob");
     const api = apiClient(t.app, bob.cookie);
     await api.put("/api/me/profile", { displayName: "Bob", avatar: PNG_1X1 });
 
@@ -78,7 +79,7 @@ describe("PUT /api/me/profile", () => {
   });
 
   it("stores the nickname trimmed, and counts its length in characters", async () => {
-    const bob = await provisionUser(t.app, "bob");
+    const bob = await provisionUser(t, "bob");
     const api = apiClient(t.app, bob.cookie);
     const padded = (await (
       await api.put("/api/me/profile", { displayName: "  Bob  " })
@@ -93,7 +94,7 @@ describe("PUT /api/me/profile", () => {
   });
 
   it("rejects a nickname that is empty, too long, or carries a control character", async () => {
-    const bob = await provisionUser(t.app, "bob");
+    const bob = await provisionUser(t, "bob");
     const api = apiClient(t.app, bob.cookie);
 
     // Blank is not "clear" — null is. A field the user emptied is caught by the client, which
@@ -117,7 +118,7 @@ describe("PUT /api/me/profile", () => {
   });
 
   it("rejects an avatar that is not an image data URL, and one over the cap", async () => {
-    const bob = await provisionUser(t.app, "bob");
+    const bob = await provisionUser(t, "bob");
     const api = apiClient(t.app, bob.cookie);
 
     const svg = await api.put("/api/me/profile", {
@@ -142,28 +143,10 @@ describe("PUT /api/me/profile", () => {
   });
 
   it("rejects a body naming neither field", async () => {
-    const bob = await provisionUser(t.app, "bob");
+    const bob = await provisionUser(t, "bob");
     const res = await apiClient(t.app, bob.cookie).put("/api/me/profile", { nickname: "Bob" });
     expect(res.status).toBe(400);
     expect((await errorOf(res)).message).toMatch(/must name displayName or avatar/);
-  });
-
-  it("shows an admin the nicknames of the accounts they manage, but not their avatars", async () => {
-    const bob = await provisionUser(t.app, "bob");
-    await apiClient(t.app, bob.cookie).put("/api/me/profile", {
-      displayName: "Bob Loblaw",
-      avatar: PNG_1X1,
-    });
-    const admin = await loginAdmin(t.app);
-    const list = (await (await apiClient(t.app, admin.cookie).get("/api/admin/users")).json()) as {
-      users: { userId: string; displayName?: string; avatar?: string }[];
-    };
-    const row = list.users.find((u) => u.userId === "bob");
-    expect(row?.displayName).toBe("Bob Loblaw");
-    // The list is unpaged and its table shows only the nickname, so an avatar per account
-    // would be up to 128 KiB of payload that nothing renders.
-    expect(row?.avatar).toBeUndefined();
-    expect(list.users.find((u) => u.userId === "admin")?.displayName).toBeUndefined();
   });
 });
 

@@ -37,7 +37,7 @@ import type {
   MessagesPageRequest,
   MessagesResponse,
 } from "./trace.js";
-import { Interface } from "@prismshadow/penguin-core/kernel";
+import { Component, Interface } from "@prismshadow/penguin-core/kernel";
 import {
   HISTORY_RESPONSE_MAX_BYTES,
   MESSAGES_PAGE_MAX_BYTES,
@@ -47,9 +47,8 @@ import { messagesPageQuery } from "./session-history.js";
 
 /**
  * What an HTTP stream is held against (packages/server `http/sse.ts`): the sign-in behind the
- * connection. The library declares the mechanism; the registry is the server's (its
- * `LiveStreamRegistry`). The pinned key keeps the table entry the server already published —
- * a hot update from an earlier build compares revocations under the same name.
+ * connection. {@link LiveStreamRegistry} is the in-process implementation tracked beside this
+ * mechanism.
  */
 @Interface()
 export abstract class LiveStreams {
@@ -63,6 +62,57 @@ export abstract class LiveStreams {
   abstract endForUser(userId: string): number;
   /** How many streams this user is holding open. */
   abstract countFor(userId: string): number;
+}
+
+/** One tracked stream. An object rather than the bare callback, so two streams sharing a callback identity stay two entries. */
+interface TrackedStream {
+  end: () => void;
+}
+
+/**
+ * In-process index of the live SSE streams a user's sessions are holding open, so revoking
+ * sessions can end them immediately instead of waiting for the next heartbeat check.
+ *
+ * Nothing is persisted: a connection belongs to the process holding it, and a hot push builds
+ * a new registry along with the App (previous-generation streams end on their own heartbeat).
+ */
+@Component()
+export class LiveStreamRegistry implements LiveStreams {
+  private readonly byUser = new Map<string, Set<TrackedStream>>();
+
+  add(userId: string, end: () => void): () => void {
+    const tracked: TrackedStream = { end };
+    let streams = this.byUser.get(userId);
+    if (streams === undefined) {
+      streams = new Set<TrackedStream>();
+      this.byUser.set(userId, streams);
+    }
+    const held = streams;
+    held.add(tracked);
+    let released = false;
+    return () => {
+      // Idempotent: a stream that ends itself while the registry is ending it would
+      // otherwise release twice, and the second release could drop a set a later
+      // connection is already using.
+      if (released) return;
+      released = true;
+      held.delete(tracked);
+      if (held.size === 0 && this.byUser.get(userId) === held) this.byUser.delete(userId);
+    };
+  }
+
+  endForUser(userId: string): number {
+    const streams = this.byUser.get(userId);
+    if (streams === undefined) return 0;
+    // Over a snapshot: ending a stream runs its own release, which mutates this very set.
+    const ending = [...streams];
+    for (const stream of ending) stream.end();
+    return ending.length;
+  }
+
+  countFor(userId: string): number {
+    return this.byUser.get(userId)?.size ?? 0;
+  }
 }
 
 @Interface()
