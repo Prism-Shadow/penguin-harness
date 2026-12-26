@@ -119,11 +119,6 @@ describe("scheduler", () => {
       },
       projectConfig: wire(ProjectConfigService, { paths: { root } }),
       errors: { record: (args: ErrorRecordArgs) => void errors.push(args) },
-      appInitializers: {
-        onInit: () => undefined,
-        onReady: () => undefined,
-        run: async () => undefined,
-      },
       notify: (userId: string, event: ScheduleNotification) => {
         onNotify?.(event);
         events.push({ userId, event });

@@ -567,7 +567,7 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
         use[alias] = apiOf(t.module, t.alias);
       }
       const contributions: Record<string, Contributed[]> = {};
-      for (const other of nodes) {
+      for (const other of order) {
         for (const [slotKey, entries] of Object.entries(other.def.manifest.contributes)) {
           const split = splitSlotKey(slotKey)!;
           if (split.module !== mf.name) continue;
