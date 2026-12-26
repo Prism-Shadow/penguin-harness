@@ -19,11 +19,11 @@
  * is that machine's, and every switch, edit, delete and new task acts on the machine.
  */
 import { useEffect, useState } from "react";
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import type {
   ProjectScheduleItem,
   ScheduleItem,
-  SessionInfo,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-session/schedules";
 import {
   Badge,
   ConfirmModal,

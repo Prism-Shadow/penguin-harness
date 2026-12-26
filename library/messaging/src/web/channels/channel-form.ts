@@ -13,7 +13,10 @@
  * change, so a string captured when this module loaded would stay in the old language.
  */
 import type { ReactNode } from "react";
-import type { MessagingBindingInfo, MessagingRuntimeStatus } from "@prismshadow/penguin-server/api";
+import type {
+  MessagingBindingInfo,
+  MessagingRuntimeStatus,
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /**

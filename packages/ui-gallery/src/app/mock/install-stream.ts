@@ -2,7 +2,8 @@
  * A server install in the demo: what the Project's plugin list becomes (`landInstall`), and the
  * same install read as it arrives (`installStream`) — the event stream the server answers an
  * install with, scripted: `npm`, the registry check, the registry tried, the release channel's
- * download in ticks, the App's re-assembly, then `result` or `error`.
+ * download in ticks, the App's re-assembly, then `result` or `error` — each step also said as a
+ * `log` line, in the server's words.
  *
  * A plugin the build ships is listed with no download. A market package the fixtures script
  * (`marketInstalls`) either lands its library plugin or fails part-way through its download; any
@@ -12,7 +13,7 @@
  * a browser check that owns the clock can stand on any of them. Under Node (the tests) nothing
  * waits.
  */
-import type { InstalledPluginsResponse } from "@prismshadow/penguin-server/api";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import { ApiError } from "./errors";
 import type { DemoStore } from "./store";
 
@@ -96,13 +97,19 @@ export function installStream(store: DemoStore, body: unknown): Response {
       const send = (event: string, data: unknown) =>
         controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       try {
+        const log = (line: string) => send("log", { line });
         send("npm", {});
         if (scripted !== undefined && here) {
           send("stage", { stage: "checking" });
+          log(`Asking the npm registry about ${specifier}.`);
           await wait(STEP_MS.checking);
           send("stage", { stage: "installing", source: "registry" });
+          log(`Installing ${specifier} from the npm registry.`);
           await wait(STEP_MS.registry);
           send("stage", { stage: "installing", source: "channel" });
+          log(
+            `The registry could not serve ${specifier}: downloading its release from the published plugin index.`,
+          );
           const stopAt = scripted.fails?.at ?? 1;
           for (let tick = 0; tick <= TICKS && tick / TICKS <= stopAt; tick += 1) {
             send("download", {
@@ -115,8 +122,17 @@ export function installStream(store: DemoStore, body: unknown): Response {
         // A failing script, and a name nothing can install, refuse before anything loads.
         const installs = scripted !== undefined || listed.shipped.includes(specifier);
         if (installs && scripted?.fails === undefined) {
+          if (scripted !== undefined && here) {
+            log(`Installed ${specifier} into this server's plugin library.`);
+          }
           send("stage", { stage: "loading" });
+          log(
+            here
+              ? `Listing ${specifier} for this Project and re-assembling the App to start its server modules.`
+              : `Listing ${specifier} for machine ${String(machineId)}: that machine downloads it from its own sources when the list reaches it.`,
+          );
           await wait(STEP_MS.loading);
+          log("The App re-assembled with it.");
         }
         send("result", landInstall(store, body));
       } catch (error) {

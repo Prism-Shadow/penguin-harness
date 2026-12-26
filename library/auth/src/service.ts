@@ -89,7 +89,6 @@ export function toUserInfo(row: UserRow): UserInfo {
 
 @Component({
   name: "AuthServiceImpl",
-  key: "@prismshadow/penguin-server#AuthService",
 })
 export class AuthService implements Auth {
   @Use() private readonly users!: Users;
@@ -265,19 +264,6 @@ export class AuthService implements Auth {
     return this.users.findById(userId)?.isAdmin === true;
   }
 
-  /**
-   * Desktop-mode sign-in: an admin session with no password check — the claim route already
-   * redeemed the shell's one-shot token, which is the credential here. Throws only on a
-   * broken deployment (seeding runs before the route exists).
-   */
-  loginDesktop(): { user: UserInfo; token: string } {
-    const row = this.users.findById(ADMIN_USER_ID);
-    if (!row) {
-      throw new HttpError(500, "internal", "Built-in admin has not been seeded.");
-    }
-    return { user: toUserInfo(row), token: this.issueSession(row.userId, "desktop") };
-  }
-
   issueRemoteSession(): { token: string; expiresAt: string; maxAgeSeconds: number } {
     const row = this.users.findById(ADMIN_USER_ID);
     if (!row) {
@@ -423,7 +409,7 @@ export class AuthService implements Auth {
 }
 
 /** What signing a new user in needs of project administration — declared at the consumer. */
-@Interface("@prismshadow/penguin-server#InitialProjectProvisioner")
+@Interface()
 export abstract class InitialProjectProvisioner {
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
 }

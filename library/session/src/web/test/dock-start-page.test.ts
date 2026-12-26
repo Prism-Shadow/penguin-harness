@@ -8,9 +8,9 @@
  *   focus the × had lands on the first tile; the dock's own × then puts the dock away.
  * - Given a dock showing one tab while the person types elsewhere, when that tab is closed by
  *   something other than its ×, then the start page appears and the focus stays where it was.
- * - Given a Session tool among the choices (the terminal, which has art in the App Center), when
- *   the start page shows, then its tile draws the same glyph as its "+" row on the neutral tile,
- *   like every other tile, and no tile wears an app's own art.
+ * - Given a Session tool among the choices (the terminal), when the start page shows, then its
+ *   tile draws the same glyph as its "+" row does, bare — no app tile and no colour behind it —
+ *   like every other tile: only the App Center draws an app on its tile.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
@@ -103,7 +103,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   expect(dock.isDockVisible("right")).toBe(false);
 });
 
-it("a Session tool's tile draws its menu glyph on the neutral tile, not its App Center art", async () => {
+it("a Session tool's tile draws its \"+\" row's glyph bare, with no app tile behind it", async () => {
   unregister.push(
     registerDockPanel({
       id: "terminal",
@@ -119,7 +119,7 @@ it("a Session tool's tile draws its menu glyph on the neutral tile, not its App 
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
 
   const picker = document.querySelector('[data-testid="dock-picker"]')!;
-  expect(picker.querySelector("[data-system-app-icon]")).toBeNull();
+  expect(picker.querySelector("[data-app-tile], [data-app-icon-shape]")).toBeNull();
   await click(document.querySelector('[data-testid="dock-add"]')!);
   for (const key of tileKeys()) {
     const tile = picker.querySelector(`[data-launch-key="${key}"]`)!;

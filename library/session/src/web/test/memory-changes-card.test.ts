@@ -90,7 +90,7 @@ describe("MemoryChangesCard rows", () => {
   const at = "2026-08-20T00:00:00.000Z";
   const listing: ScopeFiles[] = [
     {
-      info: { scopeKey: "user", kind: "user", fileCount: 2, hasIndex: true },
+      info: { scopeKey: "user", kind: "user" },
       files: [
         {
           name: "csv-tools.md",

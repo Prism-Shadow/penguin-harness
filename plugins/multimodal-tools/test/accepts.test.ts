@@ -4,7 +4,8 @@
  *
  * - A chat model is offered for text generation only; a model returning media or web pages never is.
  * - An image, video or speech model is offered for its own kind of output, whether MMSP knows it
- *   by its client (openai-image, deepseek-speech …) or by what its registry entry returns.
+ *   by its client (openai-image, dashscope-video, deepseek-speech …) or by what its registry entry
+ *   returns.
  * - A web model is offered for search or for fetching a page by what its id says it does.
  * - A recognizer is offered for speech recognition; a model taking text as well is not one.
  * - A model MMSP does not list is offered for text generation unless its client does one media job.
@@ -54,6 +55,7 @@ describe("which tools a model is offered for", () => {
         }),
       ),
     ).toEqual(["t2v"]);
+    expect(offeredFor(m("wan-video", { client: "dashscope-video" }))).toEqual(["t2v"]);
     expect(offeredFor(m("deepseek-tts", { client: "deepseek-speech" }))).toEqual(["t2s"]);
     expect(
       offeredFor(

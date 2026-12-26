@@ -21,13 +21,13 @@ import path from "node:path";
 import type { Command } from "commander";
 import { buildInfo, resolveRoot } from "@prismshadow/penguin-core";
 import { versionReport } from "@prismshadow/penguin-server/version-report";
-import type { Messages } from "@prismshadow/penguin-server/cli";
+import type { CliMessages } from "../messages/index.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 /** The node the host located for a key, typed with this package's commander. */
 const node = (command: CliCommandProgram): Command => command as Command;
-export function registerVersionCommand(version: Command, t: Messages): void {
+export function registerVersionCommand(version: Command, t: CliMessages): void {
   version
     .option("--json", t.version.json)
     .option("--root <dir>", t.common.root)
@@ -58,7 +58,7 @@ export function registerVersionCommand(version: Command, t: Messages): void {
   },
 })
 export class VersionCommand {
-  @Bind("cli.version") command!: CliCommandCode<Messages>;
+  @Bind("cli.version") command!: CliCommandCode<CliMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {

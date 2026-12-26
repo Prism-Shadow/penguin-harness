@@ -32,12 +32,12 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
   AgentCreateRequest,
-  AgentSummary,
   PluginItem,
   SkillMetadataItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   ConfirmModal,
@@ -483,6 +483,7 @@ function CreateAgentForm({
                 }
                 emptyHint={library === null ? S.common.loading : S.agent.createPluginsEmpty}
                 searchPlaceholder={S.plugins.searchPlaceholder}
+                noMatchHint={S.chat.pluginsNoMatch}
               />
             </FormPicker>
             {libraryError ? (

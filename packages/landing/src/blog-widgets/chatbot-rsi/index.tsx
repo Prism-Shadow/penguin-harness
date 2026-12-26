@@ -1,0 +1,23 @@
+import { Workflow } from "./replay";
+import { Curves } from "./curves";
+import { Dataset, Equipment, Cases, Skills, Contributions } from "./examples";
+import "./widget.css";
+
+const views: Record<string, () => React.JSX.Element> = {
+  "rsi-equipment": Equipment,
+  "rsi-workflow": Workflow,
+  "rsi-dataset": Dataset,
+  "rsi-scores": () => <Curves />,
+  "rsi-fit": () => <Curves compare />,
+  "rsi-skills": Skills,
+  "rsi-contributions": Contributions,
+  "rsi-cases": Cases,
+};
+export function RsiFigure({ widget }: { widget: string }) {
+  const View = views[widget];
+  return View ? (
+    <div className="rs-widget">
+      <View />
+    </div>
+  ) : null;
+}

@@ -209,6 +209,18 @@ export class SubagentSessionManager {
     return this.resuming.size > 0 || this.registry.list().some(({ task }) => task.running);
   }
 
+  /** Whether any live child's round in flight will report its completion (see ManagedSubagentSession.reportsRound). */
+  hasReportingRound(): boolean {
+    for (const session of [...this.live]) {
+      if (session.disposed) {
+        this.dropDisposed(session);
+        continue;
+      }
+      if (session.reportsRound) return true;
+    }
+    return false;
+  }
+
   /**
    * Registers a still-running session as a background session, allocating and returning a
    * real Session address: the last eight characters of its child Session id (full Session id on
@@ -244,13 +256,18 @@ export class SubagentSessionManager {
 
   /** The resume clue for a subagent_id no longer in the registry; undefined for ids this parent session never allocated. */
   releasedInfo(subagentId: string): { sessionId: string; agentId?: string } | undefined {
-    return this.registered.get(subagentId);
+    return (
+      this.registered.get(subagentId) ?? this.registered.get(subagentId.replace(/^subagent-/, ""))
+    );
   }
 
   /** Resolve a real id/suffix against this environment when there is no wider host index. */
   localTarget(address: string): { sessionId: string; agentId?: string } | undefined {
-    if (address.startsWith("subagent-")) return this.releasedInfo(address);
-    const suffix = address;
+    // A legacy `subagent-…` alias this parent registered is an exact identity; otherwise the
+    // prefix is dropped and the rest resolves like any id or suffix.
+    const exact = address.startsWith("subagent-") ? this.registered.get(address) : undefined;
+    if (exact) return exact;
+    const suffix = address.replace(/^subagent-/, "");
     const ids = new Map<string, { sessionId: string; agentId?: string }>();
     for (const child of this.live) {
       if (!child.disposed) ids.set(child.sessionId, { sessionId: child.sessionId });
@@ -328,11 +345,13 @@ export class SubagentSessionManager {
    * Disposes: removes the fallback registration and kills every session — registered, still in
    * a foreground window, or killed and still winding down — and resolves once each has finished
    * writing (the process 'exit' fallback is hooked by the registry itself). Idempotent.
+   * `reason` is the children's abort reason (see SubagentSession.kill).
    */
-  dispose(): Promise<void> {
+  dispose(reason?: unknown): Promise<void> {
     const children = new Set([...this.live, ...this.registry.list().map(({ task }) => task)]);
+    // Killed before the registry's own dispose, which kills its tasks without a reason.
+    for (const child of children) child.kill(reason);
     this.registry.dispose();
-    for (const child of children) child.kill();
     return Promise.allSettled([
       ...[...children].map((child) => child.whenSettled()),
       ...[...this.resuming.values()].map(({ job }) => job),

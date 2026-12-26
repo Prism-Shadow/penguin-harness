@@ -4,6 +4,7 @@
 
 - Feature Name: `sandbox`
 - Start Date: 2026-10-04
+- Category: Harness / Agent
 
 ## Summary
 [summary]: #summary

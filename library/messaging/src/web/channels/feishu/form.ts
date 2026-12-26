@@ -6,7 +6,7 @@ import type {
   FeishuBindingInfo,
   FeishuBindingPutRequest,
   FeishuTestRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { MessagingDeliveryFields, MessagingFormErrors } from "../channel-form";
 
 /** Default Feishu open-platform domain (shown prefilled; Lark tenants overwrite it). */

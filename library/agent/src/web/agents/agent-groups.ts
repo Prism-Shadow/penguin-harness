@@ -7,7 +7,8 @@
  * own (agent-employment.ts). The choice and which sections are folded are remembered per browser
  * (`penguin.agentsGroupBy`, `penguin.agentsGroupsFolded`).
  */
-import type { AgentAuthor, AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 
 /** The section order of the grouping by author. */
 export const AGENT_AUTHORS: readonly AgentAuthor[] = ["user", "agent", "company"];

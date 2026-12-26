@@ -39,7 +39,7 @@ CLI 和 Web App 经 HTTP 与 SSE 同 Server 通信。随产品交付的各个应
 | `packages/amsp` | 协议包：[AMSP 记录](/amsp-records)及其构造函数与标记（core 再导出）、[Agent API](/agent-api) 的 [AMSP](/amsp) 传输类型，以及零依赖的客户端，适用于 Node 与浏览器 |
 | `packages/cli` | Server 的终端客户端：REPL 与单次运行都经 HTTP 和 SSE 完成；本地没有运行中的 Server 时会自动启动一个。只有 `penguin config` 直接经 SDK 读写配置文件 |
 | `packages/web` | 纯渲染的 SPA：渲染 AMSP 记录流，不含任何引擎逻辑 |
-| `packages/desktop` | 桌面应用：一个 Electron 外壳，把 Server 作为 `utilityProcess` 运行，并在本地 HTTP 地址上打开窗口 |
+| `packages/desktop` | 桌面应用：一个 Electron 外壳，是其数据根上 Server 的客户端；没有运行中的 Server 时把它作为 `utilityProcess` 运行，并在本地 HTTP 地址上打开窗口 |
 | `packages/hmr` | 热更新机制：版本存储、原子提交、资源注册表，以及 park → boot → swap |
 | `plugins/*` | 内置插件库，每个插件一个包：Skill（`SKILL.md` 目录）和会话钩子（脚本包），由 core 加载 |
 

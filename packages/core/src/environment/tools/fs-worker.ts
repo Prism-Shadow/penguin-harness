@@ -15,7 +15,10 @@
  *
  * Paths cross as the host spells them. Inside a Linux distro serving a Windows host (the
  * WSL backend), a drive path is mapped to its `/mnt/<drive>` spelling on the way in and
- * back on the way out, so the tools never see the distro's view.
+ * back on the way out, and a UNC path into this distro's own filesystem
+ * (`\\wsl.localhost\<distro>\…`, `\\wsl$\<distro>\…`, the distro named by
+ * `WSL_DISTRO_NAME`) to its absolute path inside the distro, so the tools never see the
+ * distro's view. This is the same mapping the backend's own profile applies to the policy.
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -26,25 +29,46 @@ import type { FsDirent, FsFetchResult, FsStat, ToolFs } from "./fs-port.js";
 /**
  * The helper's program (CommonJS, builtin modules only — the same shape a hook script
  * has). Ops answer with JSON-serializable results; buffers travel base64. Windows drive
- * paths are mapped for a Linux distro and unmapped in answers that carry paths.
+ * paths and UNC paths into the distro itself are mapped for a Linux distro and unmapped in
+ * answers that carry paths.
  */
 export const FS_WORKER_SOURCE = String.raw`
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const readline = require("node:readline");
 const linux = process.platform !== "win32";
+const distro = process.env.WSL_DISTRO_NAME || "";
 const DRIVE = /^([A-Za-z]):[\\/](.*)$/;
+const WSL_UNC =
+  /^([\\/]{2}(?:\?[\\/]UNC[\\/])?(?:wsl\.localhost|wsl\$)[\\/]([^\\/]+))(?:[\\/](.*))?$/i;
 function toLocal(p) {
-  const m = linux ? DRIVE.exec(p) : null;
-  if (!m) return p;
-  const rest = m[2].split(/[\\/]+/).filter(Boolean);
-  return ["/mnt/" + m[1].toLowerCase()].concat(rest).join("/");
+  if (!linux) return p;
+  const d = DRIVE.exec(p);
+  if (d) {
+    const rest = d[2].split(/[\\/]+/).filter(Boolean);
+    return ["/mnt/" + d[1].toLowerCase()].concat(rest).join("/");
+  }
+  const u = WSL_UNC.exec(p);
+  if (u && distro && u[2].toLowerCase() === distro.toLowerCase()) {
+    const rest = (u[3] || "").split(/[\\/]+/).filter(Boolean);
+    return "/" + rest.join("/");
+  }
+  return p;
 }
 function fromLocal(p, like) {
-  if (!linux || !DRIVE.test(like)) return p;
-  const m = /^\/mnt\/([a-z])(?:\/(.*))?$/.exec(p);
-  if (!m) return p;
-  return m[1].toUpperCase() + ":\\" + (m[2] || "").split("/").join("\\");
+  if (!linux) return p;
+  if (DRIVE.test(like)) {
+    const m = /^\/mnt\/([a-z])(?:\/(.*))?$/.exec(p);
+    if (!m) return p;
+    return m[1].toUpperCase() + ":\\" + (m[2] || "").split("/").join("\\");
+  }
+  const u = WSL_UNC.exec(like);
+  if (u && distro && u[2].toLowerCase() === distro.toLowerCase() && p.startsWith("/")) {
+    const tail = p.slice(1).split("/").filter(Boolean).join("\\");
+    const root = u[1].replace(/\//g, "\\");
+    return tail ? root + "\\" + tail : root + "\\";
+  }
+  return p;
 }
 async function writeAtomic(target, content, mode, followSymlinks) {
   let dest = target;

@@ -6,10 +6,10 @@
  *
  * The two entries that hold for either kind come first — copy the relative path, add a
  * reference to the conversation — and the kind-specific ones follow: a folder takes a new text
- * file, a new folder and an upload, a file gives a download. Download is an `<a download>` rather
- * than a button, the same shape the preview header already uses: it is the browser's own save,
- * not a fetch the app has to run. Rename comes last for either kind, and delete, for a file,
- * after it.
+ * file, a new folder and an upload, a file gives a download. Download hands the path to the
+ * caller (`onDownload`), which runs it through the app's downloader so it is listed with its
+ * progress; the preview header's download does the same. Rename comes last for either kind, and
+ * delete, for a file, after it.
  *
  * `WorkspaceNewMenuRows` is the New menu on its own — the tree pane's New button and the blank
  * space under the tree, where there is no entry to copy or add, only somewhere to create.
@@ -81,8 +81,7 @@ export function WorkspaceNewMenuRows({
 export function WorkspaceFileMenuRows({
   target,
   labels,
-  downloadHref,
-  downloadName,
+  onDownload,
   onCopyPath,
   onAddToChat,
   onUploadInto,
@@ -95,9 +94,8 @@ export function WorkspaceFileMenuRows({
 }: {
   target: FileMenuTarget;
   labels: WorkspaceFileMenuLabels;
-  /** The file's download URL; never asked for a directory. */
-  downloadHref: (path: string) => string;
-  downloadName: (path: string) => string;
+  /** Downloads the file; never asked for a directory. */
+  onDownload: (path: string) => void;
   onCopyPath: (target: FileMenuTarget) => void;
   /** Adds the entry to the conversation's composer; offered when given (a browser with no conversation beside it offers nothing). */
   onAddToChat?: (target: FileMenuTarget) => void;
@@ -166,9 +164,10 @@ export function WorkspaceFileMenuRows({
           <MenuItem
             glyph={ICONS.download}
             label={labels.download}
-            href={downloadHref(target.path)}
-            download={downloadName(target.path)}
-            onSelect={onClose}
+            onSelect={() => {
+              onClose();
+              onDownload(target.path);
+            }}
           />
           {/* The two that change the Workspace come last, after everything that only reads it,
               and the destructive one is last of all — the furthest row from where the pointer

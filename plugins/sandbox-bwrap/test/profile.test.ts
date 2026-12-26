@@ -32,10 +32,20 @@ describe("penguin-bwrap profile", () => {
       "/",
       "--dev",
       "/dev",
+      "--unshare-pid",
+      "--unshare-ipc",
       "--proc",
       "/proc",
       "--die-with-parent",
     ]);
+  });
+
+  it("every mode, full access included, gets its own process and IPC namespaces", () => {
+    for (const mode of ["read-only", "workspace-write", "danger-full-access"] as const) {
+      const args = bwrapProfileArgs({ mode, workspaceRoot: WS, network: "none" });
+      expect(args, mode).toContain("--unshare-pid");
+      expect(args, mode).toContain("--unshare-ipc");
+    }
   });
 
   // skipIf(win32): the profile echoes host path resolution, which turns the POSIX

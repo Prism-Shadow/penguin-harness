@@ -18,6 +18,7 @@ import type {
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
 import type { ExtensionSocket } from "../../src/server/extension-link.js";
+import { worldAnswer } from "./fake-shell.js";
 import type { CdpHandler } from "./fake-shell.js";
 
 export class FakeChrome implements ExtensionSocket {
@@ -183,7 +184,9 @@ export class FakeChrome implements ExtensionSocket {
         }
         this.waiting.set(msg.id, command.tabId);
         try {
-          const result = await this.cdp(command.tabId, command.method, command.params);
+          const result =
+            worldAnswer(command.method) ??
+            (await this.cdp(command.tabId, command.method, command.params));
           if (this.waiting.delete(msg.id)) this.reply(msg.id, { ok: true, result });
         } catch (err) {
           if (this.waiting.delete(msg.id)) {

@@ -141,6 +141,8 @@ export function describeError(err: unknown, t: BrowserMessages): { code: string;
     }
     // Import and history asked of the user's Chrome (405): what to do instead.
     if (code === "not_supported") return { code, message: t.browser.notSupported() };
+    // The user holds the browser: the turn goes on, and the agent waits rather than retrying.
+    if (code === "user_in_control") return { code, message: t.browser.userInControl() };
     return { code, message: err.status !== 401 && typeof own === "string" ? own : err.message };
   }
   const cause = (err as { cause?: { code?: unknown } } | null)?.cause?.code;

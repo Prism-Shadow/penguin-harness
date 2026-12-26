@@ -31,7 +31,7 @@ import type {
 import type { SessionCreateResponse } from "../src/api/types.js";
 import { describe, expect, it } from "vitest";
 import { apiClient, createTestApp, provisionUser, tokenClient } from "./helpers.js";
-import { makeOrgHarness } from "./org-harness.js";
+import { makeOrgHarness } from "../../../library/organization/test/org-harness.js";
 
 const P = "p1";
 const ORG = "acme";

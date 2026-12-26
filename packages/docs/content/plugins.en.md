@@ -7,7 +7,7 @@ A plugin is a set of penguin modules: the unit the harness itself is built from 
 
 ## The format
 
-A plugin package is an npm package whose `package.json` carries npm's own fields only. What the plugin carries is declared in its entry source: an empty class whose `@Component` decorator lists, as contributions to the server's `PluginLibraryModule`, the plugin's card, its Skills, its hook package, its MCP servers and its workbenches, and a default export `{ modules, replaces }` of the server modules it adds. The package's build runs `penguin-gen-ifaces` over its own tsconfig and writes that declaration into `ifaces.json` beside its `package.json`; that table is what the server reads, and it never runs the package. The field tables, the directory layout and a worked example are in [How it works](/skills#plugin-file-format).
+A plugin package is an npm package whose `package.json` carries npm's own fields only. What the plugin carries is declared in its entry source: an empty class whose `@Component` decorator lists, as contributions to the server's `PluginLibraryModule`, the plugin's card, its Skills, its hook package, its MCP servers and its workbenches, and a default export `{ modules, replaces }` of the server modules it adds. The package's build runs `penguin-kit build` over its own tsconfig and writes that declaration into `ifaces.json` beside its `package.json`; that table is what the server reads, and it never runs the package. The field tables, the directory layout and a worked example are in [How it works](/skills#plugin-file-format).
 
 All of these are plugins, and one format covers them all. What differs is where a package's contents land when installed: its contributions to `PluginLibraryModule` — Skills, hooks, MCP servers, workbenches, a card — land in an agent's Agent State, and a package carrying only those needs no code entry point (`goal` is the worked example); the server modules its default export lists — a sandbox backend, for example — land in the server's module tree. One package can carry both. A built-in plugin can also carry halves that the Web App and the CLI compile in when they are built — a `./web` entry and a `./cli` entry. `browser-automation` carries all of these: the agent browser's server module, its panel and settings pages, the `penguin browser` command and its Skill.
 
@@ -58,16 +58,51 @@ A contributed iframe page without `app` opens as a page at its `path`, framed th
 Nothing loads a plugin package to find out what it is: the table says it. Two checks read that table and the package around it, and they agree because they read the same generated file.
 
 - **The index CI** checks a submitted package: its manifest parses and its path spells its name, version and content hash; the metadata matches what npm serves; installing the lock produces exactly the content the hash names; the package is loadable ESM with an `activate` export; the license is allowed. These are the submission's rules, and [CONTRIBUTING](https://github.com/Prism-Shadow/penguin-harness-plugins/blob/main/CONTRIBUTING.md) in the plugin index repository is their authority.
-- **Locally**, build the package (`penguin-gen-ifaces` regenerates `ifaces.json`; a stale table is refused by name) and load it the way the server does — through a Project's `[plugins]` table on a deployment, or through the loader the tests exercise. A declaration the table does not back, or a table the build did not write, is skipped with its reason reported.
+- **Locally**, build the package (`penguin-kit build` regenerates `ifaces.json`; a stale table is refused by name) and load it the way the server does — through a Project's `[plugins]` table on a deployment, or through the loader the tests exercise. A declaration the table does not back, or a table the build did not write, is skipped with its reason reported.
 
 ## Where plugins come from
 
 Four places, four rules:
 
 1. **The harness's own modules** are not yours to list or submit: most live in the main packages, and a feature that can stand apart moves into a built-in plugin under `plugins/` — the agent browser was the first, as `browser-automation` — but either way they are part of PenguinHarness itself, not someone else's package. See [Architecture](/architecture) for the packages as they are today.
-2. **Built-in plugins** ship with the repository under `plugins/` — one npm package per plugin, listed by category in the [built-in library](/skills#built-in-library). Installing one fetches it from npm or its repository, and the desktop app packs its own set of them into the bundle. A plugin built around someone else's product carries a `use-` prefix (`use-firecrawl`), and a self-evolution toolkit's name ends in `-rsi-toolkit`.
+2. **Built-in plugins** ship with PenguinHarness — one npm package per plugin, most of them developed in this repository under `plugins/`, the rest published from other repositories and pinned to one release. [Plugins that come with PenguinHarness](#plugins-that-come-with-penguinharness) lists the ones an agent can install, and the [built-in library](/skills#built-in-library) describes them by category. A plugin built around someone else's product carries a `use-` prefix (`use-firecrawl`), and a self-evolution toolkit's name ends in `-rsi-toolkit`.
 3. **Third-party plugins** are collected into the [plugin index](https://github.com/Prism-Shadow/penguin-harness-plugins) — one entry per pull request, under the submission protocol of that repository. The server merges the index with its built-in list on the **Plugins** page; an index entry is for discovery only, and the package still installs from the channel the entry names.
 4. **Your own or unlisted plugins** need no index at all: link a local directory into the server's plugin prefix with `penguin plugin link` — the directory stays where it is and is referenced in place, loaded through the same path as an installed plugin; for a published package, install it by npm name.
+
+## Plugins that come with PenguinHarness
+
+The plugins in this table come with PenguinHarness. They are already on your computer or server, so installing one on an agent downloads nothing and works offline. An agent plugin that is not in the table comes from the [plugin index](https://github.com/Prism-Shadow/penguin-harness-plugins) and is downloaded when you install it.
+
+**On a new `default_agent`** says whether `default_agent`, the built-in agent every Project starts with (named General Agent), already has the plugin when the Project is created. Every plugin in the table can be installed on your other agents from the **Plugins** page.
+
+| Plugin | Package | On a new `default_agent` |
+| --- | --- | --- |
+| A2UI Interactive Answers | `@penguinharness/a2ui` | Yes |
+| Agent Company | `@penguinharness/agent-company` | Yes |
+| Agent Development | `@penguinharness/agent-development` | Yes |
+| Browser Automation | `@penguinharness/browser-automation` | Yes |
+| Computer Use | `@penguinharness/computer-use` | Yes |
+| Data Analysis | `@penguinharness/data-analysis` | Yes |
+| Default RSI Toolkit | `@penguinharness/default-rsi-toolkit` | Yes |
+| Goal Mode | `@penguinharness/goal` | Yes |
+| Model Development | `@penguinharness/model-development` | Yes |
+| Multimodal tools | `@penguinharness/multimodal-tools` | Yes |
+| Plan mode | `@penguinharness/plan` | Yes |
+| Self-Evolution Workbench | `@penguinharness/rsi-workbench` | Yes |
+| External Plugin Porting | `@penguinharness/skill-porting` | Yes |
+| Software Development | `@penguinharness/software-development` | Yes |
+| Storage | `@penguinharness/storage` | Yes |
+| Task Manager | `@penguinharness/task-manager` | Yes |
+| Trace Lookup | `@penguinharness/trace-lookup` | Yes |
+| Bento Slides | `@penguinharness/use-bento-slides` | Yes |
+| Continual Learning | `@penguinharness/continual-learning` | No |
+| PenguinHarness Q&A Assistant | `@penguinharness/penguin-support` | No |
+| Firecrawl Search | `@penguinharness/use-firecrawl` | No |
+
+- `default_agent` gets its plugins once, when it is created; updating PenguinHarness later adds or removes none. Multimodal tools arrived in 0.2.19, so a `default_agent` created before that does not have it: install it from the **Plugins** page. A plugin that is no longer preinstalled, such as Firecrawl Search, stays on an older `default_agent` until you uninstall it.
+- An agent you create starts with no plugins. Pick the ones it needs in the **Plugins** field of the **Create agent** dialog, or install them later.
+- In the default Project, the support agent PenguinHarness Support comes with PenguinHarness Q&A Assistant.
+- Server plugins, such as the Agent Sandbox backends, run on the server rather than on an agent and are not listed here. See [Server plugins](/skills#server-plugins).
 
 ## Sharing a plugin
 

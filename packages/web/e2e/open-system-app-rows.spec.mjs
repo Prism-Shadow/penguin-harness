@@ -27,14 +27,14 @@ async function catalog(page) {
   await expect(page.getByRole("list", { name: "App Center" })).toBeVisible();
 }
 
-async function windowAction(page, key, action) {
+/** Closes an app from its row's always-shown Close button. */
+async function closeApp(page, key) {
   await sidebar(page);
-  const row = apps(page)
+  await apps(page)
     .getByRole("listitem")
-    .filter({ has: page.locator(`[data-app-row="system_agent/${key}"]`) });
-  await row.hover();
-  await row.getByRole("button", { name: "More actions", exact: true }).click();
-  await page.getByRole("menuitem", { name: action, exact: true }).click();
+    .filter({ has: page.locator(`[data-app-row="system_agent/${key}"]`) })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
 }
 
 for (const [screen, width] of [
@@ -69,12 +69,14 @@ for (const [screen, width] of [
       await expect(appRow(page, "machines")).toHaveCount(0);
       await appRow(page, "models").click();
       await expect(page).toHaveURL(/\/models$/);
-      await windowAction(page, "models", "Minimize");
+      // Leaving its page keeps the app in Apps, and its row brings the page back.
+      await page.goBack();
+      await expect(page).not.toHaveURL(/\/models$/);
       await sidebar(page);
       await expect(appRow(page, "models")).toHaveCount(1);
       await appRow(page, "models").click();
       await expect(page).toHaveURL(/\/models$/);
-      await windowAction(page, "models", "Close");
+      await closeApp(page, "models");
       await sidebar(page);
       await expect(appRow(page, "models")).toHaveCount(0);
       await expect(appRow(page, "plugins")).toHaveCount(1);

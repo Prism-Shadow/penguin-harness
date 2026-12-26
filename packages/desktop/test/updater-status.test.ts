@@ -11,7 +11,7 @@
  * `checking`, which would drop the download context and every later progress tick with it.
  */
 import { describe, expect, it } from "vitest";
-import type { DesktopUpdateStatus } from "@prismshadow/penguin-server/api";
+import type { DesktopUpdateStatus } from "@prismshadow/penguin-library-setting/types";
 import {
   initialUpdateStatus,
   nextUpdateStatus,
@@ -231,6 +231,22 @@ describe("host commands on the port", () => {
         { command: "open-devtools", label: "Open DevTools", labelZh: "打开开发者工具" },
       ],
     });
+    // A suggestion rides on its own command only.
+    const notice = { text: "Needs permission.", textZh: "需要授权。" };
+    expect(
+      hostCommandsMessage(["install-cli", "open-devtools"], { "install-cli": notice }).commands,
+    ).toEqual([
+      {
+        command: "install-cli",
+        label: "Install 'penguin' command…",
+        labelZh: "安装 penguin 命令…",
+        notice,
+      },
+      { command: "open-devtools", label: "Open DevTools", labelZh: "打开开发者工具" },
+    ]);
+    expect(
+      hostCommandsMessage(["install-cli"], { "install-cli": null }).commands[0],
+    ).not.toHaveProperty("notice");
     expect(parseHostCommand({ type: "host-command", command: "install-cli" })).toBe("install-cli");
     expect(parseHostCommand({ type: "host-command", command: "check-updates" })).toBe(
       "check-updates",

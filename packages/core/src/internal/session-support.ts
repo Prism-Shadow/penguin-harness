@@ -14,7 +14,7 @@ import type { SessionEnvironmentValues } from "../state/agent-state.js";
 import { modelVisiblePath } from "./model-visible-path.js";
 import { workspacesDir } from "../state/index.js";
 import { attachedImageLine, isWholeOriginBlock } from "@prismshadow/amsp/markers";
-import { userText } from "@prismshadow/amsp/records";
+import { imageFileReference, parseImageFileReference, userText } from "@prismshadow/amsp/records";
 import type { McpServerConnectResult, AmspRecord, PageSource } from "@prismshadow/amsp/records";
 
 /** Session runtime environment fields: the placeholder substitution values for `assembleSystemPrompt`; producer and consumer share the same type. */
@@ -173,28 +173,50 @@ const MIME_TO_EXT: Record<string, string> = {
 const isImage = (m: AmspRecord): boolean => (m.payload as { type?: string }).type === "image_url";
 
 /**
- * Input conversion for when the session model doesn't support images: image messages
- * in the `run` input are written to disk as files (base64 data URLs are saved to the
- * session scratchpad; http(s) URLs are referenced
- * as-is), and the path/URL is appended to the user text (an `[attached image: …]`
- * line); the image message itself is removed from the input — the model views it by
- * path via read_file (which has a vision model read it on its behalf), and images never
- * enter that session's history directly.
- * Returns the input unchanged when there are no images; an image that can't be
- * parsed is replaced with an explanatory line rather than silently dropped.
+ * The image fold every Session input goes through, whatever the model: each image message's
+ * picture is put where the Agent can find it by path, and the path (or URL) is appended to the
+ * user text as an `[attached image: …]` line — so the model can read it again with read_file,
+ * crop it, or hand it to a subagent, ten turns later as easily as now.
+ *
+ *   - a base64 data URL is written to the Session scratchpad (`dir`) as `upload-<8hex>.<ext>`;
+ *   - an http(s) URL is already a reference and is named as it is;
+ *   - a `penguin-file:` reference already names a file in `dir` and is named by its path;
+ *   - anything else (a data URL that doesn't parse) becomes an explanatory line rather than
+ *     being silently dropped. A scratchpad that can't be written to is a different matter: the
+ *     write throws and the run ends, rather than carrying on without what the sender attached.
+ *
+ * `keepImages` is whether the model views images itself. Without it the image messages are
+ * removed — the model looks at the picture through read_file (which has a vision model read it
+ * on its behalf), and images never enter that Session's history. With it each one stays, so the
+ * model still sees the picture, but as a reference instead of a second copy of the bytes: a
+ * written file becomes `penguin-file:<name>` (resolved back into bytes when the record is sent
+ * to a model, see llm/image-references.ts), an http(s) URL stays as it is. The kept images are
+ * placed right behind the text that carries their lines — the composer's "text, then images"
+ * order every reader already groups as one message.
+ *
+ * Returns the input unchanged when there are no images.
  */
 export async function imagesToScratchpadPaths(
   input: AmspRecord[],
   dir: string,
+  keepImages = false,
 ): Promise<AmspRecord[]> {
   if (!input.some(isImage)) return input;
 
   const lines: string[] = [];
+  const kept: AmspRecord[] = [];
   for (const msg of input) {
     if (!isImage(msg)) continue;
     const url = (msg.payload as { image_url?: string }).image_url ?? "";
     if (/^https?:\/\//i.test(url)) {
       lines.push(attachedImageLine(url));
+      kept.push(msg);
+      continue;
+    }
+    const referenced = parseImageFileReference(url);
+    if (referenced !== null) {
+      lines.push(attachedImageLine(modelVisiblePath(path.join(dir, referenced))));
+      kept.push(msg);
       continue;
     }
     const match = /^data:([^;,]+);base64,(.+)$/s.exec(url);
@@ -207,23 +229,42 @@ export async function imagesToScratchpadPaths(
     // Filename = upload-<8 random hex chars> (same convention as project-<8hex>; the
     // prefix distinguishes model-generated temp files).
     // "wx" flag does exclusive creation to avoid name collisions: on the rare chance of a collision, retry with a new random value.
-    let file: string;
+    let name: string;
     for (;;) {
-      file = path.join(dir, `upload-${randomBytes(4).toString("hex")}.${ext}`);
+      name = `upload-${randomBytes(4).toString("hex")}.${ext}`;
       try {
-        await fs.writeFile(file, Buffer.from(match[2]!, "base64"), { flag: "wx" });
+        await fs.writeFile(path.join(dir, name), Buffer.from(match[2]!, "base64"), { flag: "wx" });
         break;
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
       }
     }
-    lines.push(attachedImageLine(modelVisiblePath(file)));
+    lines.push(attachedImageLine(modelVisiblePath(path.join(dir, name))));
+    kept.push({
+      ...msg,
+      payload: { ...msg.payload, image_url: imageFileReference(name) },
+    } as AmspRecord);
   }
 
-  return appendAttachmentLines(
-    input.filter((m) => !isImage(m)),
-    lines,
-  );
+  const rest = input.filter((m) => !isImage(m));
+  const withLines = appendAttachmentLines(rest, lines);
+  if (!keepImages || kept.length === 0) return withLines;
+  // The text that took the lines: the anchor's own message, or the line-only one appended last.
+  const anchor = attachmentAnchor(rest);
+  const at = anchor === -1 ? withLines.length : anchor + 1;
+  return [...withLines.slice(0, at), ...kept, ...withLines.slice(at)];
+}
+
+/**
+ * Where attachment lines go (see appendAttachmentLines): the index of the last user text that is
+ * not a whole-message origin block, or -1 when there is none and the lines become a message of
+ * their own at the end.
+ */
+export function attachmentAnchor(input: AmspRecord[]): number {
+  return input.findLastIndex((m) => {
+    const p = m.payload as { type?: string; role?: string; text?: string };
+    return p.type === "text" && p.role === "user" && !isWholeOriginBlock(p.text ?? "");
+  });
 }
 
 /**
@@ -249,10 +290,7 @@ export async function imagesToScratchpadPaths(
 export function appendAttachmentLines(input: AmspRecord[], lines: string[]): AmspRecord[] {
   if (lines.length === 0) return input;
   const suffix = lines.join("\n");
-  const lastTextIdx = input.findLastIndex((m) => {
-    const p = m.payload as { type?: string; role?: string; text?: string };
-    return p.type === "text" && p.role === "user" && !isWholeOriginBlock(p.text ?? "");
-  });
+  const lastTextIdx = attachmentAnchor(input);
   if (lastTextIdx === -1) return [...input, userText(suffix)];
   return input.map((m, i) => {
     if (i !== lastTextIdx) return m;

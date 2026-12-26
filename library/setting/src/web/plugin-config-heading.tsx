@@ -7,7 +7,7 @@
  * discloses why an installed backend is not in use). While the group's switch is off (as
  * drafted), only the title is drawn: the actions and notices concern the group in use.
  */
-import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
+import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import { Button, HelpFold, InfoPopover, NoticeStrip, Spinner } from "@prismshadow/penguin-ui";
 import { S, toneInk, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import { switchedOff } from "./plugin-config-draft";

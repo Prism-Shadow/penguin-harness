@@ -13,19 +13,25 @@
  * in a toast and the list is read back, so the grid returns to what is stored.
  *
  * For an administrator the Project's machines list their apps too: each machine's own App Center
- * read through this server's proxy (lib/machine-catalogs.ts), its tiles added after this server's
- * as it answers, labelled with the machine and keyed `<machineId>:<agentId>/<workbenchId>`. A
- * machine out of reach keeps the tiles it last answered (kept for the tab, without their icons),
- * shown but not opened; a workbench's news from a machine reads that machine again. The
- * arrangement is this server's, one for every machine: a move made before a machine answered
- * keeps that machine's tiles where they were (arrangement.ts, `keepUnseenApps`).
+ * read through this server's proxy (lib/machine-catalogs.ts), labelled with the machine and keyed
+ * `<machineId>:<agentId>/<workbenchId>`. The page asks for them only on demand (`remote`): the
+ * App Center opens on this server's apps alone, and the machines are read when the viewer opens
+ * the "Remote machine apps" folder (remote-apps-folder.tsx), once for the visit. Until then each machine
+ * is listed with what the tab last held, and asked nothing. A machine out of reach keeps the tiles
+ * it last answered (kept for the tab, without their icons), shown but not opened; a workbench's
+ * news from a machine reads that machine again, once the machines are being read.
+ *
+ * The arrangement is this server's, one for every machine. The grid never shows a machine's app,
+ * so a machine's key the stored arrangement holds (placed before the folder existed) is kept as it
+ * is until its machine leaves the Project's list (`awaitedApp`): moving the tiles on screen never
+ * drops it (arrangement.ts, `keepUnseenApps`).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   AppCenterLayout,
   AppCenterShortcut,
   AppCenterUnavailable,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-workbench";
 import {
   api,
   SYSTEM_AGENT_ID,
@@ -42,7 +48,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-import { appAwaited, type LocatedShortcut } from "./arrangement";
+import { appAwaited, isRemoteAppKey, type LocatedShortcut } from "./arrangement";
 
 /** Each machine's shortcuts, kept for the tab: display data only, no icon and no path. */
 const remoteApps = createCatalogStore<AppCenterShortcut[]>(
@@ -65,16 +71,27 @@ const remoteApps = createCatalogStore<AppCenterShortcut[]>(
   Array.isArray,
 );
 
-// Attach availability to this exact live answer. Offline/restored cache entries already keep all unseen members.
-const unavailableByListing = new WeakMap<AppCenterShortcut[], AppCenterUnavailable>();
-const loadRemoteApps = async (projectId: string, machineId: string) => {
-  const { shortcuts, unavailable } = await api.getAppCenter(projectId, machineId);
-  if (unavailable) unavailableByListing.set(shortcuts, unavailable);
-  return shortcuts;
-};
+const loadRemoteApps = (projectId: string, machineId: string) =>
+  api.getAppCenter(projectId, machineId).then((r) => r.shortcuts);
 
 const loadRemoteHidden = (projectId: string, machineId: string) =>
   api.getAppCenter(projectId, machineId, true).then((r) => r.shortcuts);
+
+/** One machine's apps, as the "Remote machine apps" folder shows them. */
+export interface MachineApps {
+  machineId: string;
+  /** The machine's alias: its section's heading. */
+  label: string;
+  /**
+   * `loading`: asked, and nothing known yet; `ready`: answered, or showing what the tab last held
+   * while it is asked again; `offline`: not connected; `failed`: connected, and its read failed.
+   */
+  state: "loading" | "ready" | "offline" | "failed";
+  /** Its shortcuts, live or as last held; empty while nothing is known. */
+  apps: LocatedShortcut[];
+  /** Asks the machine again. */
+  retry: () => void;
+}
 
 export interface AppCenterData {
   /**
@@ -82,6 +99,10 @@ export interface AppCenterData {
    * answers for this Project (or, when it fails, until a machine does).
    */
   shortcuts: LocatedShortcut[] | null;
+  /** This server's shortcuts alone; null until it first answers for this Project. */
+  local: LocatedShortcut[] | null;
+  /** Every machine of the Project the viewer reads (administrators only), in name order. */
+  machines: MachineApps[];
   /** The names of the machines whose tiles are not live: out of reach, or their read failed. */
   unavailableMachines: string[];
   /** Reads again every connected machine whose read failed; null when none did. */
@@ -103,6 +124,8 @@ export function useAppCenter(
   projectId: string | null,
   agentIds: string,
   hidden = false,
+  /** False: no machine is asked anything yet (the App Center before its remote folder opens). */
+  remote = true,
 ): AppCenterData {
   /** The newest answer, with the Project it is about: another Project's tiles are never shown. */
   const [loaded, setLoaded] = useState<{
@@ -144,6 +167,7 @@ export function useAppCenter(
     hiddenApps ?? remoteApps,
     projectId,
     hidden ? loadRemoteHidden : loadRemoteApps,
+    remote,
   );
   const { state: machineList, settled: machinesSettled } = useMachines();
   const catalogs = useRef(remotes);
@@ -217,6 +241,19 @@ export function useAppCenter(
       : error && located.length
         ? located
         : null,
+    local: current?.shortcuts ?? null,
+    machines: remotes.map(({ machine, live, value, error: failed, refresh }) => {
+      const apps = located.filter((app) => app.machineId === machine.machineId);
+      const state =
+        machine.link !== "connected"
+          ? "offline"
+          : failed !== null
+            ? "failed"
+            : live || value !== null
+              ? "ready"
+              : "loading";
+      return { machineId: machine.machineId, label: machine.label, state, apps, retry: refresh };
+    }),
     retryFailures: remotes.some((r) => r.error && r.machine.link === "connected")
       ? () =>
           remotes
@@ -227,28 +264,21 @@ export function useAppCenter(
       .filter((r) => r.machine.link !== "connected" || r.error)
       .map((r) => r.machine.label),
     awaitedApp: (key) => {
-      const machineEnd = key.slice(0, key.indexOf("/")).indexOf(":");
-      const machineId = machineEnd >= 0 ? key.slice(0, machineEnd) : null;
-      const app = key.slice(machineEnd + 1);
-      const remote = machineId && remotes.find((r) => r.machine.machineId === machineId);
-      if (app.startsWith(SYSTEM_AGENT_ID + "/") && machineId === null) return appAwaited(app, null);
-      const unavailable =
-        machineId === null
-          ? current?.unavailable
-          : remote && remote.value && unavailableByListing.get(remote.value);
+      // The grid never shows a machine's app: its stored place stays while its machine is listed.
+      if (isRemoteAppKey(key))
+        return appAwaited(
+          key,
+          machinesSettled && machineList !== null
+            ? remotes.map((r) => ({ machineId: r.machine.machineId, answered: false }))
+            : null,
+        );
+      if (key.startsWith(SYSTEM_AGENT_ID + "/")) return appAwaited(key, null);
+      const unavailable = current?.unavailable;
       // A server predating availability details cannot confirm why an app went missing.
-      if (machineId === null && current && !unavailable) return true;
-      if (remote && remote.live && !unavailable) return true;
-      if (
-        unavailable &&
-        (unavailable.agents.includes(app.split("/")[0]!) || unavailable.apps.includes(app))
-      )
-        return true;
-      return appAwaited(
-        key,
-        machinesSettled && machineList !== null
-          ? remotes.map((r) => ({ machineId: r.machine.machineId, answered: r.live }))
-          : null,
+      if (current && !unavailable) return true;
+      return (
+        unavailable !== undefined &&
+        (unavailable.agents.includes(key.split("/")[0]!) || unavailable.apps.includes(key))
       );
     },
     refreshMachine: (machineId) =>

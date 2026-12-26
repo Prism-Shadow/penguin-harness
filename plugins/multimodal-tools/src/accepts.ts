@@ -28,12 +28,14 @@ export interface BindingCode {
 
 /** MMSP's clients that do one media or web job and cannot hold a conversation. */
 const IMAGE_CLIENTS = new Set(["openai-image"]);
+const VIDEO_CLIENTS = new Set(["dashscope-video"]);
 const SPEECH_CLIENTS = new Set(["openai-speech", "deepseek-speech"]);
 const TRANSCRIPTION_CLIENTS = new Set(["openai-transcription", "deepseek-transcription"]);
 const WEB_CLIENTS = new Set(["deepseek-webtool", "jina-webtool"]);
 const EMBEDDING_CLIENTS = new Set(["openai-embedding"]);
 const DEDICATED = new Set([
   ...IMAGE_CLIENTS,
+  ...VIDEO_CLIENTS,
   ...SPEECH_CLIENTS,
   ...TRANSCRIPTION_CLIENTS,
   ...WEB_CLIENTS,
@@ -60,7 +62,7 @@ export const ACCEPTS: Record<string, (m: Candidate) => boolean> = {
   search: (m) => isWeb(m) && m.modelId.toLowerCase().includes("search"),
   fetch: (m) => isWeb(m) && m.modelId.toLowerCase().includes("fetch"),
   t2i: (m) => (m.client !== undefined && IMAGE_CLIENTS.has(m.client)) || has(m.output, "Image"),
-  t2v: (m) => has(m.output, "Video"),
+  t2v: (m) => (m.client !== undefined && VIDEO_CLIENTS.has(m.client)) || has(m.output, "Video"),
   t2s: (m) =>
     (m.client !== undefined && SPEECH_CLIENTS.has(m.client)) ||
     (has(m.output, "Audio") && has(m.input, "Text")),

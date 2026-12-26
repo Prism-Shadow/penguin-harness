@@ -29,12 +29,15 @@
  * Two formats. `markdown` renders the revealed prefix through `Md` in its streaming mode (no
  * highlighting, no KaTeX) until done, so blocks grow as they are typed. `plain` renders it
  * verbatim in a `<pre>`, the text node followed by the caret, so Console's cursor sits right after
- * the last character and Frost's veil anchors to the host's foot. A class that would fight a live
- * tail — a height cap, whose inner scroll would carry the veil off with its first screen — goes in
- * `settledClassName`, which the host takes only once done.
+ * the last character and Frost's veil anchors to the host's foot. Once the plain text is whole and
+ * no run is still fading in, its web addresses become links (`LinkedText`); while it streams it
+ * stays plain text. A class that would fight a live tail — a height cap, whose inner scroll would
+ * carry the veil off with its first screen — goes in `settledClassName`, which the host takes only
+ * once done.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
+import { LinkedText } from "../../content/linked-text/linked-text";
 import { Md } from "../../content/prose/prose";
 import { arrivalText, pinArrivals } from "../../content/prose/stream-arrivals";
 import { StreamingCaret } from "../assistant-text/streaming-caret";
@@ -131,7 +134,9 @@ export function StreamText({
   if (format === "plain") {
     return (
       <pre ref={setHost} className={`ui-stream ${look}`.trimEnd()} data-state={state} {...settle}>
-        {arrivalText(revealed, arrivals)}
+        {/* Links only once whole and done fading: a link growing under the reveal would take
+            each new run out of its fade, and the caret would sit inside an anchor. */}
+        {live || fading ? arrivalText(revealed, arrivals) : <LinkedText text={text} />}
         {live && <StreamingCaret />}
         {!live && children}
       </pre>

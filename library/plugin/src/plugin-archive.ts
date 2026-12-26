@@ -2,14 +2,16 @@
  * A plugin package as a zip, both ways: what an admin uploads to install a plugin on the server,
  * and what Export downloads. The zip holds the package directory as npm has it — `package.json`
  * at its root, or inside exactly one top-level directory — without `node_modules/`, which an
- * install resolves.
+ * install resolves. An upload may also be a gzipped tarball as `npm pack` writes it (the `.tgz`
+ * a release ships): its files sit under one top-level directory, `package/` by npm's convention.
  *
- * On the way in nothing is trusted that has not been checked: the caps are read from the
- * central directory before a byte inflates (as the Skill archive's are), every path is
- * zip-slip-checked, and the package passes unified admission (`vet.ts`): pure native/data
- * backing packages with a valid `package.json` are admitted without an `ifaces.json`; packages
- * declaring runtime modules require a valid `ifaces.json` and code entry; library plugins are
- * checked with the library's own reader. Installing it is then npm's (plugin/install.ts).
+ * On the way in nothing is trusted that has not been checked: a zip's caps are read from the
+ * central directory before a byte inflates (as the Skill archive's are), a tarball's are counted
+ * as it streams through npm's own parser (tarball.ts), every path is checked for a way out of the
+ * package, and the package passes unified admission (`vet.ts`): pure native/data backing packages
+ * with a valid `package.json` are admitted without an `ifaces.json`; packages declaring runtime
+ * modules require a valid `ifaces.json` and code entry; library plugins are checked with the
+ * library's own reader. Installing it is then npm's (plugin/install.ts).
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -20,6 +22,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { PACKAGE_NAME } from "./loader.js";
 import { packedFiles } from "./packlist.js";
 import { vetPluginDirectory } from "./vet.js";
+import { readPackageTarball, TarballError } from "./tarball.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
 
 /** Decoded zip cap: the Skill archive's, which stays within the 20MB body limit after base64. */
@@ -130,15 +133,78 @@ function unzipBounded(archive: Uint8Array): Record<string, Uint8Array> {
 }
 
 /**
- * Decodes and checks an uploaded plugin zip. Refuses (400 `plugin_archive_invalid`, saying why)
- * a corrupt or empty zip, a path leaving the package, `node_modules/`, a `.npmrc`, a layout without
- * package.json at the top, a package.json without a valid npm name — whose unscoped part is a
- * plugin name — or release version, and a package that is not a plugin or that the library
- * would not read; 413 `plugin_too_large` over the caps.
+ * Refuses a file no plugin package carries: `node_modules/`, which an install resolves, and a
+ * `.npmrc`, which would configure npm on the server.
+ */
+function refuseForeignFile(name: string, segments: readonly string[]): void {
+  if (segments.includes("node_modules")) {
+    throw invalid(
+      `node_modules is not part of a plugin package — installing it resolves the dependencies: ${name}`,
+    );
+  }
+  // npm reads a .npmrc in the directory it runs in, and the package is packed in its own:
+  // one in the archive would configure npm on the server. npm never packs one into a package.
+  if (segments.at(-1) === ".npmrc") {
+    throw invalid(
+      `.npmrc is not part of a plugin package — it would configure npm on the server: ${name}`,
+    );
+  }
+}
+
+/** Whether an upload is gzipped (a `.tgz`), by its magic bytes. */
+const isGzip = (archive: Uint8Array): boolean =>
+  archive.byteLength >= 2 && archive[0] === 0x1f && archive[1] === 0x8b;
+
+/**
+ * A gzipped package tarball's files, by their path inside the package (the top-level directory
+ * dropped). npm's parser refuses a path leaving the package (absolute, `..`, a backslash), two
+ * paths a file system would take for one, and anything past the file count or the unpacked total;
+ * links and devices are skipped. Each file is then held to the per-file cap.
+ */
+function tarballPackageFiles(archive: Uint8Array): Map<string, Uint8Array> {
+  let entries: ReturnType<typeof readPackageTarball>;
+  try {
+    entries = readPackageTarball(archive, {
+      maxUnpackedBytes: MAX_PLUGIN_TOTAL_BYTES,
+      maxFiles: MAX_PLUGIN_ARCHIVE_FILES,
+    });
+  } catch (err) {
+    if (!(err instanceof TarballError)) throw err;
+    if (/more than/.test(err.message)) throw pluginTooLarge();
+    throw invalid(`The package tarball is refused: ${err.message}.`);
+  }
+  if (entries.size === 0) throw invalid("The package tarball contains no files.");
+  const rel = new Map<string, Uint8Array>();
+  for (const [name, { data }] of entries) {
+    if (data.byteLength > MAX_PLUGIN_FILE_BYTES) throw pluginTooLarge();
+    refuseForeignFile(name, name.split("/"));
+    rel.set(name, data);
+  }
+  if (!rel.has("package.json")) {
+    throw invalid(
+      "The tarball must hold package.json inside its one top-level directory, as npm pack writes it.",
+    );
+  }
+  return rel;
+}
+
+/**
+ * Decodes and checks an uploaded plugin package: a zip, or a gzipped tarball as `npm pack` writes
+ * it. Refuses (400 `plugin_archive_invalid`, saying why) a corrupt or empty archive, a path
+ * leaving the package, `node_modules/`, a `.npmrc`, a layout without package.json at the top, a
+ * package.json without a valid npm name — whose unscoped part is a plugin name — or release
+ * version, and a package that is not a plugin or that the library would not read; 413
+ * `plugin_too_large` over the caps.
  */
 export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArchive> {
   if (archive.byteLength === 0) throw invalid("The zip archive is empty.");
   if (archive.byteLength > MAX_PLUGIN_ARCHIVE_BYTES) throw pluginTooLarge();
+  const rel = isGzip(archive) ? tarballPackageFiles(archive) : zipPackageFiles(archive);
+  return checkPackage(rel);
+}
+
+/** A zip's files, by their path inside the package (the one top-level directory dropped, if any). */
+function zipPackageFiles(archive: Uint8Array): Map<string, Uint8Array> {
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipBounded(archive);
@@ -161,18 +227,7 @@ export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArc
     if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
       throw invalid(`Invalid zip entry path (non-canonical segment): ${name}`);
     }
-    if (segments.includes("node_modules")) {
-      throw invalid(
-        `node_modules is not part of a plugin package — installing it resolves the dependencies: ${name}`,
-      );
-    }
-    // npm reads a .npmrc in the directory it runs in, and the package is packed in its own:
-    // one in the zip would configure npm on the server. npm never packs one into a package.
-    if (segments.at(-1) === ".npmrc") {
-      throw invalid(
-        `.npmrc is not part of a plugin package — it would configure npm on the server: ${name}`,
-      );
-    }
+    refuseForeignFile(name, segments);
   }
   const names = files.map(([name]) => name);
   let prefix = "";
@@ -202,7 +257,11 @@ export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArc
     seenFolded.set(folded, at);
     rel.set(at, data);
   }
+  return rel;
+}
 
+/** The checks every upload passes, whatever archive it came in: the manifest, then admission. */
+async function checkPackage(rel: ReadonlyMap<string, Uint8Array>): Promise<PluginArchive> {
   let manifest: { name?: unknown; version?: unknown };
   try {
     manifest = JSON.parse(strFromU8(rel.get("package.json")!)) as typeof manifest;
@@ -236,7 +295,7 @@ export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArc
     );
   }
   const { library, modules } = await checkWithLibrary(published);
-  return { name, version: manifest.version, files: rel, library, modules };
+  return { name, version: manifest.version, files: new Map(rel), library, modules };
 }
 
 /**

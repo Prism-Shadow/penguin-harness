@@ -5,7 +5,8 @@
  *   catalog model too — the catalog is not consulted (a new Project writes its `false` down).
  * - The visionModel pointer round-trips, survives omission, and goes once its target is
  *   invalid; one naming a model that is absent or has no image support is a 400.
- * - A non-boolean vision is a 400.
+ *
+ * The non-boolean shape check is the model domain package's suite.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { catalogEntryFor } from "../src/model-catalog/index.js";
@@ -124,12 +125,5 @@ describe("models vision annotation", () => {
       models: [{ provider: "custom", modelId: "m-1", vision: false }],
     });
     expect(blind.status).toBe(400);
-  });
-
-  it("non-boolean vision returns 400", async () => {
-    const bad = await owner.put(`/api/projects/${projectId}/models`, {
-      models: [{ provider: "custom", modelId: "m-1", vision: "no" }],
-    });
-    expect(bad.status).toBe(400);
   });
 });

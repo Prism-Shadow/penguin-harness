@@ -3,7 +3,10 @@
  * scan, which writes it server-side — so its sub-state is the delivery preferences plus the
  * clear checkbox, and its submit can never fail validation. Pure, unit-tested without a DOM.
  */
-import type { WeChatBindingInfo, WeChatBindingPutRequest } from "@prismshadow/penguin-server/api";
+import type {
+  WeChatBindingInfo,
+  WeChatBindingPutRequest,
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import type { MessagingDeliveryFields, MessagingFormErrors } from "../channel-form";
 
 /**

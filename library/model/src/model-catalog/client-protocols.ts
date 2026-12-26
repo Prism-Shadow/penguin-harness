@@ -52,6 +52,9 @@ export const CLIENT_PROTOCOLS: Readonly<
   "jina-webtool": { path: "/" },
   "ant-messages": { path: "/v1/messages", fastMode: "anthropic" },
   "google-genai": { path: "/v1beta/models" },
+  // DashScope's asynchronous video synthesis (MMSP 0.6.0): the task is created here, then polled
+  // at /tasks/{task_id}.
+  "dashscope-video": { path: "/services/aigc/video-generation/video-synthesis" },
   // An MMSP server: the client posts to {base}/stream. It forwards `fast_mode` to the server,
   // whose upstream client decides, so the harness offers no toggle it cannot vouch for.
   mmsp: { path: "/stream" },
@@ -67,8 +70,9 @@ export const CLIENT_PROTOCOLS: Readonly<
  *
  * - maps it -> the protocol, and the toggle may be offered;
  * - raises UnsupportedParameterError (the Z.AI, Moonshot, DeepSeek, google-genai and
- *   embedding clients, and anthropic-official on Bedrock or for the generations that reject
- *   the `speed` parameter) -> `undefined`;
+ *   embedding clients, anthropic-official on Bedrock or for the generations that reject
+ *   the `speed` parameter, and minimax-official for MiniMax M3.1 Flash and M4, which have no
+ *   priority tier) -> `undefined`;
  * - forwards it to an MMSP server, whose upstream client decides what it does with it (mmsp)
  *   -> `undefined`: the harness cannot say on which protocol, or whether at all;
  * - routes nowhere (AutoLLMClient throws for an id it cannot place) -> `undefined` as well,
@@ -104,6 +108,14 @@ export function fastModeProtocol(
       ["4-6", "sonnet-5-5", "haiku-5-5", "fable-5-1"].some((generation) =>
         modelId.includes(generation),
       ))
+  ) {
+    return undefined;
+  }
+  // MiniMax M3.1 Flash and M4 answer a priority request at the standard tier, so MMSP's MiniMax
+  // client refuses fast mode for them, matching the id the same way (0.5.13 for M4).
+  if (
+    routed === "minimax-official" &&
+    ["m3.1", "minimax-m4"].some((version) => modelId.toLowerCase().includes(version))
   ) {
     return undefined;
   }

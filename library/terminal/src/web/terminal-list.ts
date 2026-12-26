@@ -64,6 +64,8 @@ let unsupported = false;
  * (a connection being re-held) leaves its shells out of it, which is not their end.
  */
 let complete = false;
+/** Which sources the last whole round heard from: asked and answered. */
+let heard = new Map<string | null, boolean>();
 
 /**
  * Terminals the user just asked to kill, excluded from refresh results while the shell is
@@ -124,6 +126,16 @@ export function terminalsOf(sessionId: string, machineId: string | null): Termin
  */
 export function terminalListComplete(): boolean {
   return complete;
+}
+
+/**
+ * Whether the last whole round asked `source` (null: this server) and heard back from it. A machine
+ * out of reach — one the list no longer asks, or one that did not answer — is not heard: the list
+ * says nothing about which shells it holds, so its absence from the list is not their end, and
+ * nothing is started there on the list's word.
+ */
+export function terminalSourceAnswered(source: string | null): boolean {
+  return heard.get(source) === true;
 }
 
 /** Whether this server serves the terminal API at all (false on an older runtime). */
@@ -237,10 +249,14 @@ export function refreshTerminals(): Promise<void> {
       const machines = sources.filter((source): source is string => source !== null);
       if (machines.length > 0 && !show(listFrom(new Set(machines)), false)) return;
       const answers = await Promise.all(machines.map(ask));
-      show(
-        listFrom(new Set()),
-        answers.every((a) => a.res !== null && a.res.ok),
-      );
+      const whole = answers.every((a) => a.res !== null && a.res.ok);
+      if (!show(listFrom(new Set()), whole)) return;
+      const before = heard;
+      heard = new Map(sources.map((source) => [source, parts.get(source) != null]));
+      // Who was heard can change with nothing listed changing (a machine with no shells coming
+      // back, one the list stopped asking); the panels that wait on it are told all the same.
+      const asked = new Set([...before.keys(), ...heard.keys()]);
+      if ([...asked].some((source) => before.get(source) !== heard.get(source))) notify();
     } catch {
       // Network hiccup: the next poll/focus refresh will catch up.
     } finally {

@@ -1,3 +1,12 @@
+import { DbModule } from "@prismshadow/penguin-library-db";
+import {
+  DataRootModule,
+  ScopeNodes,
+  ScopeNodesRepo,
+  ScopeSchema,
+  ServerIdentity,
+  ServerIdentityModule,
+} from "@prismshadow/penguin-library-scope";
 import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
@@ -8,11 +17,9 @@ import {
   RuntimeAuthState,
   RuntimeChannels,
   RuntimeConfig,
-  RuntimeDb,
   RuntimeDesktop,
   RuntimeHmr,
   RuntimeHmrControl,
-  AppReassembly,
   RuntimeProxy,
   RuntimeResourceGroups,
   SystemClock,
@@ -23,7 +30,6 @@ import {
   Db,
   Desktop,
   Hmr,
-  Reassembly,
   HmrControl,
   Log,
   Paths,
@@ -67,7 +73,7 @@ import {
   SessionEnv,
   Sessions,
   SessionServiceIface,
-} from "./runtime/session-manager.js";
+} from "@prismshadow/penguin-library-platform/session-manager";
 import {
   GlobalFetch,
   UpdateCheckService,
@@ -76,15 +82,15 @@ import {
 } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
+import { DocsModule } from "./services/docs-sync.js";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
-import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { ModelPromotionsRepo } from "@prismshadow/penguin-library-model/repos/model-promotions";
+import { ModelOffPeakRepo } from "@prismshadow/penguin-library-model/repos/model-off-peak";
 import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/repos/model-provider-auth-tokens";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
@@ -95,11 +101,11 @@ import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/re
 import { MessagingConversationsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-conversations";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
-import { AgentStateStore } from "./runtime/agent-state.js";
-import { SessionSources } from "./runtime/session-sources.js";
-import { SessionDriverRegistry } from "./runtime/session-drivers.js";
-import { ErrorRecorder } from "./runtime/error-recorder.js";
-import { UsageRecorder } from "./runtime/usage-recorder.js";
+import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { SessionDriverRegistry } from "@prismshadow/penguin-library-session/runtime/session-drivers";
+import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
+import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { UsageServiceProvider } from "./services/usage-service.js";
 import { ProjectConfigServiceProvider } from "./services/project-config-service.js";
 import { ModelOAuthProvider } from "./services/model-oauth-service.js";
@@ -113,8 +119,12 @@ import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
-import { AdminService } from "./services/admin-service.js";
-import { Scheduler, ScheduleSessionCreator, ScheduleTaskRunner } from "./runtime/scheduler.js";
+import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import {
+  Scheduler,
+  ScheduleSessionCreator,
+  ScheduleTaskRunner,
+} from "@prismshadow/penguin-library-platform/scheduler";
 import { AgentConfigServiceProvider } from "./services/agent-config-service.js";
 import { SnapshotServiceProvider } from "./services/snapshot-service.js";
 import { AgentRoutes } from "./services/agent-routes.js";
@@ -123,15 +133,19 @@ import { DeletingFoldersService } from "./services/deleting-folders.js";
 import { RootDataLayout } from "./services/data-layout.js";
 import { DataLayout } from "./mechanisms/data-layout.js";
 import { DeletingFolders } from "./mechanisms/deleting-folders.js";
-import { SessionActivity } from "./runtime/session-activity.js";
+import { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
 import { MemoryServiceProvider } from "./services/memory-service.js";
-import { ProjectsRoutes } from "./http/routes/dirs.js";
-import { SandboxModule } from "./sandbox/service.js";
+import { ProjectsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
+import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
 import { Machines, MachinesModule } from "./machines/service.js";
-import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
+import {
+  OrgScheduler,
+  OrgService,
+} from "@prismshadow/penguin-library-organization/runtime/service";
+import { OrganizationModule } from "./runtime/organization/module.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
 import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
 import { TerminalRelay } from "@prismshadow/penguin-library-machine/terminal-relay";
@@ -142,7 +156,6 @@ import { ProjectAdminRoutes } from "./http/routes/projects.js";
 import { AdminRoutes } from "./http/routes/admin.js";
 import { MeRoutes } from "./http/routes/me.js";
 import { AuthRoutes } from "./http/routes/auth.js";
-import { RemoteRoutes } from "./http/routes/remote.js";
 import {
   DesktopPrivacySettingsRoutes,
   DesktopRoutes,
@@ -151,7 +164,6 @@ import {
   DesktopWindowRoutes,
 } from "./http/routes/desktop.js";
 import { CommandRoutes } from "./http/routes/command.js";
-import { InstallRoutes } from "./http/routes/install.js";
 import { HandshakeRoutes } from "./http/routes/handshake.js";
 import { HmrRoutes } from "./hmr/routes.js";
 import { EventsRoutes } from "./http/routes/events.js";
@@ -166,25 +178,24 @@ import {
   configurePluginLibraryHost,
 } from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
-import { pushedLibraryDir } from "./hmr/asset-archives.js";
+import { pushedLibraryDir, unpackedAssetsDir } from "./hmr/asset-archives.js";
+import { listProjectDirs, setRipgrepAssetsSource } from "@prismshadow/penguin-core";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
-import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
-import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
-import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
+import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import { migrateThinkingLevelsOnce } from "./services/thinking-level-migration.js";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
-import { PluginModuleRoutes } from "./http/routes/plugin-modules.js";
-import { SuggestIdRoutes } from "./http/routes/suggest-id.js";
+import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
+import { SuggestIdRoutes } from "@prismshadow/penguin-library-project/suggest-id";
 import { PluginMarketRoutes } from "./http/routes/plugin-market.js";
-import { SemanticIdModule } from "./services/semantic-id-kinds.js";
-import { StartPageModule } from "./http/routes/start-page.js";
-import { AppData, SystemAgentAppData } from "./services/app-data.js";
+import { SemanticIdModule } from "@prismshadow/penguin-library-project/semantic-id-kinds";
+import { AppData, SystemAgentAppData } from "@prismshadow/penguin-library-setting/app-data";
 import { AppSeeds, HostAppSeeds } from "./services/app-seeds.js";
 import { AgentTasks, HostAgentTasksProvider } from "./services/agent-tasks.js";
 import { AgentSkills, InstalledAgentSkillsProvider } from "./services/agent-skills.js";
-import { LanguageRoutes } from "./http/routes/languages.js";
-import { Languages, LanguagesModule } from "./languages/service.js";
 import { TerminalModule } from "./terminal/manager.js";
 import { SessionApiRoutes } from "./http/routes/sessions.js";
 import {
@@ -196,7 +207,11 @@ import {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
+import {
+  ModelOAuth,
+  ModelOffPeakSchedules,
+  ModelProviderAuthTokens,
+} from "@prismshadow/penguin-library-model";
 import {
   AgentState,
   Schedules,
@@ -205,10 +220,14 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session";
-import { Workbenches } from "./mechanisms/workbenches.js";
-import { WorkbenchService } from "./workbenches/service.js";
-import { AgentStateHistoryModule } from "./workbenches/engines.js";
-import { WorkbenchRoutes } from "./workbenches/routes.js";
+import { Workbenches } from "@prismshadow/penguin-library-workbench";
+import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
+import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
+import {
+  AgentStateHistorySettings,
+  AgentStateHistorySettingsStatus,
+} from "./workbenches/settings.js";
+import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import {
   ErrorLog,
@@ -218,9 +237,14 @@ import {
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
-import { AgentConfig, AgentLifecycle, Memory, Snapshots } from "./mechanisms/agents.js";
+import {
+  AgentConfig,
+  AgentLifecycle,
+  Memory,
+  Snapshots,
+} from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
-import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Admin,
   Auth,
@@ -260,6 +284,10 @@ export class Startup {
   @Use() private readonly errors!: Errors;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly agents!: AgentLifecycle;
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly sessionIndex!: SessionIndex;
+  @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly dataMigrations!: ProjectDataMigrations;
 
   async setup() {
     // Every Project's config through the server's read path once, before anything opens one:
@@ -270,6 +298,22 @@ export class Startup {
     await this.projectConfig.migrateStoredConfigs().catch((err: unknown) => {
       this.errors.record({ source: "process", err, code: "config_migration_failed" });
     });
+    // Every thinking level a Project left unset, written out once (thinking-level-migration.ts;
+    // kept until 1.0), after the config migrations above and before anything opens a Session.
+    // A Project that fails is left unfinished for the next start; the others go on.
+    for (const { id } of await listProjectDirs(this.paths.root).catch(() => [])) {
+      await migrateThinkingLevelsOnce({
+        ledger: this.dataMigrations,
+        root: this.paths.root,
+        projectId: id,
+        projectConfig: this.projectConfig,
+        sessions: this.sessionIndex,
+        agentApi: this.agentApi,
+        now: () => new Date().toISOString(),
+      }).catch((err: unknown) => {
+        this.errors.record({ source: "process", err, code: "thinking_level_migration_failed" });
+      });
+    }
     // Schedule scheduler: startup reconciliation (missed, don't backfill) + periodic scan; and
     // company mode's scheduler, with the same lifetime and the same startup rule (reconcile
     // once, no backfill), only active while this App is. Neither first pass is on the boot
@@ -311,15 +355,19 @@ export class Startup {
  * repos, the seams a test replaces, the route components — is visible only inside it.
  * A whole group is replaceable, and so is any node inside one.
  */
+/** Runtime-owned capabilities exposed to the platform tree: config, SQLite db, server identity, scope nodes, channels, proxy, HMR, desktop, auth state, and clock. */
 @Module({
   children: [
     RuntimeConfig,
-    RuntimeDb,
+    ScopeSchema,
+    DbModule,
+    DataRootModule,
+    ServerIdentityModule,
+    ScopeNodesRepo,
     RuntimeChannels,
     RuntimeProxy,
     RuntimeHmr,
     RuntimeHmrControl,
-    AppReassembly,
     RuntimeDesktop,
     RuntimeAuthState,
     RuntimeResourceGroups,
@@ -332,10 +380,11 @@ export class Startup {
     Config,
     Db,
     Channels,
+    ServerIdentity,
+    ScopeNodes,
     Proxy,
     Hmr,
     HmrControl,
-    Reassembly,
     Desktop,
     AuthState,
     ResourceGroups,
@@ -347,6 +396,7 @@ export class Startup {
 })
 export class RuntimeModule {}
 
+/** User identity, password hashing, auth sessions, live streams, and admin/me/auth/remote routes. */
 @Module({
   children: [
     UsersRepo,
@@ -358,16 +408,17 @@ export class RuntimeModule {}
     AdminRoutes,
     MeRoutes,
     AuthRoutes,
-    RemoteRoutes,
   ],
   exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
 })
 export class IdentityModule {}
 
+/** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 @Module({
   children: [
     ProjectsRepo,
     ModelPromotionsRepo,
+    ModelOffPeakRepo,
     ModelProviderAuthTokensRepo,
     MembersRepo,
     AgentsRepo,
@@ -375,7 +426,6 @@ export class IdentityModule {}
     ProjectNotifierProvider,
     SystemAgentAppData,
     HostAppSeeds,
-    ProjectDataMigrationsRepo,
     ProjectServiceProvider,
     ProjectConfigServiceProvider,
     ModelOAuthProvider,
@@ -392,6 +442,7 @@ export class IdentityModule {}
     ProjectLifecycle,
     ProjectConfigStore,
     ModelProviderAuthTokens,
+    ModelOffPeakSchedules,
     ModelOAuth,
     PlatformAuth,
     ModelScopeAuth,
@@ -403,6 +454,7 @@ export class IdentityModule {}
 })
 export class ProjectsModule {}
 
+/** Session lifecycle, driver registry, agent state store, schedules, title generation, and session/scheduler HTTP routes. */
 @Module({
   children: [
     SessionsRepo,
@@ -440,12 +492,6 @@ export class ProjectsModule {}
   ],
 })
 export class SessionRuntimeModule {}
-
-@Module({
-  children: [ServerSettingsRepo, UiPrefsRepo],
-  exports: [Settings, UiPrefsStore],
-})
-export class SettingsModule {}
 
 /**
  * What an account keeps on the server beside its preferences: unsent drafts and the custom
@@ -502,18 +548,28 @@ export class PluginIndexModule {}
 })
 export class SandboxSettingsModule {}
 
+/** Agent State Git engine preference settings group and live engine status reporter. */
+@Module({
+  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
+  exports: [],
+})
+export class AgentStateHistorySettingsModule {}
+
+/** Error logging and token/cost usage recording and query services. */
 @Module({
   children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
   exports: [ErrorLog, Errors, UsageStore, UsageRecording, UsageQueries],
 })
 export class ObservabilityModule {}
 
+/** Session trace indexing and trace history read services. */
 @Module({
   children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider],
   exports: [TraceIndexStore, TraceIndex, Traces],
 })
 export class TracesModule {}
 
+/** Agent configuration, snapshots, lifecycle, memory, installed skills, and agent HTTP routes. */
 @Module({
   children: [
     AgentConfigServiceProvider,
@@ -528,12 +584,14 @@ export class TracesModule {}
 })
 export class AgentsModule {}
 
+/** Workspace file access, desktop file reveal, and preview token issuance. */
 @Module({
   children: [WorkspaceFilesService, RevealService, PreviewModule],
   exports: [WorkspaceFiles, FileReveal, PreviewTokens],
 })
 export class WorkspaceModule {}
 
+/** External messaging connectors (Feishu, Telegram, QQ, WeChat), account stores, and message routing. */
 @Module({
   children: [
     FeishuSdkProvider,
@@ -563,6 +621,7 @@ export class MessagingHubModule {}
 })
 export class CompanyModule {}
 
+/** Top-level HTTP composition module wiring Hono routes, start page, web assets, HMR, plugins, and agent API. */
 @Module({
   children: [
     GlobalFetch,
@@ -570,9 +629,7 @@ export class CompanyModule {}
     UpdateJobService,
     HarnessHistoryServiceProvider,
     HttpModule,
-    StartPageModule,
     WebModule,
-    InstallRoutes,
     HandshakeRoutes,
     VersionRoutes,
     HmrRoutes,
@@ -591,19 +648,19 @@ export class CompanyModule {}
     PluginMarketRoutes,
     SemanticIdModule,
     SuggestIdRoutes,
-    LanguagesModule,
-    LanguageRoutes,
   ],
   exports: [Http, WebShell, UpdateCheck],
 })
 export class ApiModule {}
 
 /**
- * Workbenches, and the Agent State history behind their versions: `AgentStateHistoryModule`
- * owns the `engines` slot a plugin contributes a faster engine to (./workbenches/engines.ts).
+ * Workbenches; the Agent State history behind their versions (`AgentStateHistoryModule`) sits
+ * above, next to the other groups: it provides the `engines` slot a plugin contributes a faster
+ * engine to (@prismshadow/penguin-library-workbench/engines), and the Agent service and the API
+ * routes read it too.
  */
 @Module({
-  children: [AgentStateHistoryModule, WorkbenchService, WorkbenchRoutes],
+  children: [WorkbenchPlatformTableProvider, WorkbenchService, WorkbenchRoutes],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -637,13 +694,7 @@ export class ThemesModule {}
  * reach it as `PluginModules`, and nothing else reads the ledger.
  */
 @Module({
-  children: [
-    PluginModuleRequestsRepo,
-    PluginModulePreinstallsRepo,
-    PluginModulesServiceProvider,
-    PluginModuleRoutes,
-    SystemAppModule,
-  ],
+  children: [PluginModulesServiceProvider, PluginModuleRoutes, SystemAppModule],
   exports: [PluginModules],
 })
 export class PluginModulesModule {}
@@ -652,7 +703,6 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
-    SettingsModule,
     AccountDataModule,
     PluginConfigModule,
     PluginSourceSettingsModule,
@@ -663,14 +713,17 @@ export class PluginModulesModule {}
     ObservabilityModule,
     TracesModule,
     AgentsModule,
+    AgentStateHistoryModule,
     WorkspaceModule,
     MessagingHubModule,
     CompanyModule,
     ApiModule,
     PluginLibraryModule,
     PluginModulesModule,
+    DocsModule,
     SandboxModule,
     SandboxSettingsModule,
+    AgentStateHistorySettingsModule,
     TerminalModule,
     MachinesModule,
     TerminalRelay,
@@ -713,14 +766,23 @@ export function platformDef(
     host: serverPackageDir(),
     installedPrefix: pluginsPrefix(caps.config.root),
   });
+  setRipgrepAssetsSource(() => {
+    const pushed = caps.hmr.assetsDir() ?? null;
+    if (pushed === null) throw new Error("no assets directory available");
+    return createRequire(path.join(unpackedAssetsDir(pushed), "index.mjs"));
+  });
   const instances = new Map<ModuleClass, object>([
     [RuntimeConfig, new RuntimeConfig(caps)],
-    [RuntimeDb, new RuntimeDb(caps)],
+    [DbModule, new DbModule(caps.db)],
+    [DataRootModule, new DataRootModule(caps.config.root)],
     [RuntimeChannels, new RuntimeChannels(caps)],
     [RuntimeProxy, new RuntimeProxy(caps)],
     [RuntimeHmr, new RuntimeHmr(caps)],
     [RuntimeHmrControl, new RuntimeHmrControl(caps)],
-    [AppReassembly, new AppReassembly(reassemble)],
+    // Only these plugin adapters get the host callback. It is not a tree capability.
+    [AdminPluginRoutes, new AdminPluginRoutes(reassemble)],
+    [InstalledPluginRoutes, new InstalledPluginRoutes(reassemble)],
+    [PluginModulesServiceProvider, new PluginModulesServiceProvider(reassemble)],
     [RuntimeDesktop, new RuntimeDesktop(caps)],
     [RuntimeAuthState, new RuntimeAuthState(caps)],
     [RuntimeResourceGroups, new RuntimeResourceGroups(adoptable)],

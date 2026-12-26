@@ -309,7 +309,6 @@ export function SiteBoard() {
           <ShowcaseCarousel
             slides={sampleSlides(
               sc,
-              state.lang,
               () => <SiteAction>{sc.viewDetails}</SiteAction>,
               (svg) => <SiteLeadTile svg={svg} />,
             ).map((slide) => ({ ...slide, href: "#", onOpen: stay }))}
@@ -329,14 +328,7 @@ export function SiteBoard() {
             <CoverCard
               href="#"
               onOpen={stay}
-              cover={
-                <Cover
-                  seed="penguin-support"
-                  hue="teal"
-                  icon={plugIcon(ICONS_BY_PLUGIN.support)}
-                  logo={LOGO}
-                />
-              }
+              cover={<Cover icon={plugIcon(ICONS_BY_PLUGIN.support)} />}
               title={sc.fullTitle}
               description={sc.fullDescription}
               tags={[
@@ -352,15 +344,7 @@ export function SiteBoard() {
           </ShowcaseGrid>
           <ProductHero
             level={2}
-            cover={
-              <Cover
-                rendition="full"
-                seed="penguin-support"
-                hue="teal"
-                icon={plugIcon(ICONS_BY_PLUGIN.support)}
-                logo={LOGO}
-              />
-            }
+            cover={<Cover icon={plugIcon(ICONS_BY_PLUGIN.support)} />}
             lead={<SiteLeadTile svg={ICONS_BY_PLUGIN.support} />}
             eyebrow={sc.eyebrow}
             title={sc.fullTitle}

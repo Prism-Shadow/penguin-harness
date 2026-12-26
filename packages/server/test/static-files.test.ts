@@ -2,7 +2,8 @@
  * Serving a package's page files (PRFC-0036): what a server module's own route hands out of its
  * `ui/` folder, through the face's contained static-files helper, over a real folder and a route.
  *
- * - A file under the folder is served with its content type and revalidated on every load.
+ * - A file under the folder is served with its content type and revalidated on every load; a
+ *   page comes with the audio script first (the app's speaker and mute), anything else as it is.
  * - A path that climbs out (`..`), an absolute or backslashed one, a missing file and a folder
  *   are not served.
  * - Nothing is reached through a link: neither one pointing out of the folder nor one inside it.
@@ -12,7 +13,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { containedFile, uiFileResponse } from "../src/plugin/index.js";
-import { makeTempRoot, removeTempRoot } from "./helpers.js";
+import { makeTempRoot, pageAsWritten, removeTempRoot } from "./helpers.js";
 
 describe("a package's page files", () => {
   let root: string;
@@ -46,9 +47,12 @@ describe("a package's page files", () => {
     expect(page.status).toBe(200);
     expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(page.headers.get("cache-control")).toBe("no-cache");
-    expect(await page.text()).toContain("<title>App</title>");
+    const html = await page.text();
+    expect(html.startsWith("<!doctype html><script data-penguin-audio>")).toBe(true);
+    expect(pageAsWritten(html)).toBe("<!doctype html><title>App</title>");
     const script = await app.request("/ui/assets/app.js");
     expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    expect(await script.text()).toBe("export {};");
   });
 
   it("serves nothing outside the folder, missing, or a folder", async () => {

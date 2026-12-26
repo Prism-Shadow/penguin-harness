@@ -2,6 +2,7 @@
  * The organization mechanisms: what a node may require, declared apart from what
  * implements it.
  */
+import type { OrgTriggerKind } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Opaque } from "@prismshadow/penguin-core/kernel";
 import type {
@@ -148,10 +149,6 @@ export abstract class OrgCache {
   abstract deleteProject(projectId: string): void;
 }
 
-// ---------------------------------------------------------------------------
-// Channel vocabulary (was api/types.ts's; the CompanyServerEvent names them)
-// ---------------------------------------------------------------------------
-
 export type OrgChannelNoticeKind =
   | "employee_joined"
   | "employee_left"
@@ -193,5 +190,34 @@ export interface OrgChannelMessage {
   notice?: OrgChannelNotice;
 }
 
-/** The org scheduler's trigger kinds (an org_run event names which one started the run). */
-export type OrgTriggerKind = "init" | "event" | "mention" | "ticket_notice" | "ticket_work";
+export type { OrgTriggerKind };
+
+export type CompanyServerEvent =
+  /** A work run (desk session) or ticket session was started by the organization scheduler or a ticket start. */
+  | {
+      type: "org_run";
+      projectId: string;
+      orgId: string;
+      agentId: string;
+      sessionId: string;
+      kind: OrgTriggerKind;
+    }
+  /** A new channel message (mentions included, so the client can tell whether it is addressed). */
+  | {
+      type: "org_channel";
+      projectId: string;
+      orgId: string;
+      channelId: string;
+      message: OrgChannelMessage;
+    }
+  /** A ticket's status, owner, blocked state or contributing sessions changed. */
+  | { type: "org_ticket"; projectId: string; orgId: string; ticketId: string; change: string }
+  /** Budget warning, pause or resume for an employee. */
+  | {
+      type: "org_budget";
+      projectId: string;
+      orgId: string;
+      agentId: string;
+      state: "warned" | "paused" | "resumed";
+      ratio: number;
+    };

@@ -126,12 +126,6 @@ export interface DesktopInstaller {
   variant: string;
 }
 
-/** Named separately: the first-launch FAQ's chmod command quotes this exact file name. */
-const LINUX_APPIMAGE: DesktopInstaller = {
-  file: "penguin-desktop-linux-x86_64.AppImage",
-  variant: "AppImage",
-};
-
 /** Installers per platform card, in display order. */
 export const DESKTOP_INSTALLERS: Record<"mac" | "windows" | "linux", DesktopInstaller[]> = {
   mac: [
@@ -139,16 +133,11 @@ export const DESKTOP_INSTALLERS: Record<"mac" | "windows" | "linux", DesktopInst
     { file: "penguin-desktop-darwin-x64.dmg", variant: "Intel" },
   ],
   windows: [{ file: "penguin-desktop-win32-x64.exe", variant: "x64" }],
-  linux: [LINUX_APPIMAGE, { file: "penguin-desktop-linux-amd64.deb", variant: "deb" }],
+  linux: [
+    { file: "penguin-desktop-linux-x86_64.AppImage", variant: "AppImage" },
+    { file: "penguin-desktop-linux-amd64.deb", variant: "deb" },
+  ],
 };
 
 /** Checksum list covering every desktop installer of a release. */
 export const DESKTOP_SHA256SUMS = "SHA256SUMS.desktop";
-
-/**
- * The one first-launch fix the desktop builds still need (the download page FAQ):
- * restoring the execute bit browsers strip from a downloaded AppImage. macOS is
- * Developer ID signed and notarized and Windows is Authenticode signed, so neither
- * has anything to unblock. Language-neutral, like the install commands above.
- */
-export const LINUX_APPIMAGE_CHMOD_CMD = `chmod +x ${LINUX_APPIMAGE.file}`;

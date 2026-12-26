@@ -114,14 +114,17 @@ export interface VisibleSlot extends SlotGeometry {
 }
 
 /**
- * The slot on screen, with the ancestors that clip it; null when no browser panel is showing.
+ * The slot on screen, with the ancestors that clip it; null when no browser panel is showing. A
+ * slot under a cover (an inert ancestor: the dock's panels while the conversation's machine is out
+ * of reach) is not on screen — the page would paint over the cover's words — and its page parks
+ * until the cover goes; the frame loop reads this every frame, so it comes back on the next one.
  */
 export function visibleSlot(): VisibleSlot | null {
   let best: SlotEntry | null = null;
   for (const entry of slots.values()) {
     if (entry.visible && (best === null || entry.shownAt > best.shownAt)) best = entry;
   }
-  if (best === null) return null;
+  if (best === null || best.element.closest("[inert]") !== null) return null;
   best.geometry ??= readGeometry(best.element);
   return { element: best.element, clips: best.geometry.clips };
 }

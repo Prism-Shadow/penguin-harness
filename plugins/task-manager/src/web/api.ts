@@ -5,7 +5,12 @@
  * `api/endpoints.ts`.
  */
 import { apiFetch } from "@prismshadow/penguin-web-plugin";
-import type { TaskProcessSignal, TaskTreeResponse } from "../types";
+import {
+  COLLECT_SYSTEM_USAGE_FIELD,
+  TASK_MANAGER_SETTINGS_GROUP,
+  type TaskProcessSignal,
+  type TaskTreeResponse,
+} from "../types";
 
 /** The tree of what runs right now, in every Project the caller can open. */
 export const getTaskTree = (idleLimit?: number) =>
@@ -32,3 +37,13 @@ export const signalTaskProcess = (
       body: { signal },
     },
   );
+
+/**
+ * Turns on CPU and memory collection: the plugin's own settings group, saved through the admin
+ * plugin-configuration endpoint the Settings dialog uses (admins only, a person's sign-in).
+ */
+export const enableSystemUsage = () =>
+  apiFetch<unknown>("/api/admin/plugin-config", {
+    method: "PUT",
+    body: { name: TASK_MANAGER_SETTINGS_GROUP, values: { [COLLECT_SYSTEM_USAGE_FIELD]: true } },
+  });

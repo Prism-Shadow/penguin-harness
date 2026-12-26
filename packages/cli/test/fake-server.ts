@@ -18,7 +18,9 @@
  * ids). A task POST synchronously emits `task_state running`, the script's messages,
  * then `task_state idle` — enough for watchTask's full lifecycle. A Session that is not idle
  * takes a task POST's input as steering when it asks `steerIfBusy` (queues it while
- * compacting) and refuses it with 409 `task_in_progress` otherwise; GET /messages with
+ * compacting, republishing `task_state` with the queue's `pendingFollowUps`; `finishRun` ends
+ * the run ahead and starts the queued ones in turn, and DELETE /follow-ups/:id withdraws one)
+ * and refuses it with 409 `task_in_progress` otherwise; GET /messages with
  * `live=run` answers `history` (the transcript before the run under way) with the run form of
  * the live tail (`liveRun` under the current cursor); a new subscriber gets
  * `pendingApprovals` replayed after its `task_state` snapshot — all as the server does.
@@ -48,6 +50,8 @@ export interface FakeSessionState {
   thinkingLevel?: string;
   title?: string;
   archived: boolean;
+  /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
+  source?: string;
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
@@ -60,6 +64,21 @@ export interface FakeSessionState {
   /** PATCH bodies, in order. */
   patches: Json[];
   aborts: number;
+  /** Background reports the Session still owes (absent = none): an idle `task_state` then says `quiescent: false`. */
+  owedReports?: number;
+}
+
+/** One subagent child as the Agent panel's listing serves it (GET /api/sessions/:id/subagents). */
+export interface FakeSubagentChild {
+  sessionId: string;
+  agentId: string | null;
+  spawnedAt: string;
+  turnKey: string;
+  title: string | null;
+  subagentId?: string | null;
+  running: boolean;
+  taskBeganAt?: string;
+  lastTaskEnd?: string;
 }
 
 /**
@@ -214,6 +233,11 @@ export class FakeServer {
   /** When set, a request that carries no credential at all is a 401, as a server behind its token gate answers it. */
   refuseAnonymous = false;
   readonly sessions = new Map<string, FakeSessionState>();
+  /**
+   * Each parent Session's direct subagent children, oldest first, as its Trace orders them:
+   * what GET /api/sessions/:id/subagents serves, newest first, a page at a time.
+   */
+  readonly subagents = new Map<string, FakeSubagentChild[]>();
   agents: Array<Json> = [
     {
       agentId: "default_agent",
@@ -279,8 +303,23 @@ export class FakeServer {
     provider: "prov-default",
     modelId: "model-default",
   };
+  /**
+   * The model rows GET models lists, as the server reports them (provider, modelId, the key that
+   * reaches each in `effective`); null lists the default model alone, with its group's key.
+   */
+  projectModels: Json[] | null = null;
+  /** The groups' stored connections GET models reports (`providers`). */
+  projectProviders: Record<string, Json> = {};
   /** When true, a task POST emits `running` + the script's messages but never `idle` — the turn hangs (soft-yield timeout tests). */
   hangTasks = false;
+  /**
+   * Background reports a task POST's turn leaves owed (the agent started work with
+   * `run_in_background` and ended its turn): its idle `task_state` says `quiescent: false`
+   * until `deliverReport` or `settleReports`.
+   */
+  reportsOwedByTask = 0;
+  /** False answers as a server from before the `quiescent` marker: no idle `task_state` carries it. */
+  quiescenceMarker = true;
   /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
   onApproval:
     ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => void) | null = null;
@@ -379,14 +418,26 @@ export class FakeServer {
    * what POST …/plugins/installed answers for a specifier — npm's refusal unless a test says
    * otherwise — and what POST …/plugins/installed/archive answers for an uploaded zip (its body:
    * `dataBase64`, `overwrite`) — an install of a library package unless a test says otherwise.
-   * DELETE drops the name from both lists.
+   * DELETE drops the name from both lists. On an Agent, POST …/agents/:agentId/plugins answers
+   * `agentInstall` for the names it was sent — an install with no server module to report unless a
+   * test says otherwise — and DELETE …/plugins/:name answers `agentUninstall` for the name, decoded:
+   * every part taken off unless a test says otherwise. POST …/plugins/installed/link answers `link`
+   * for the directory it names (its body: `dir`, `overwrite`, `force`). An install's answer may
+   * be a promise, so a test can hold it open; DELETE …/plugins/installed/runs/:run answers
+   * `cancelRun` for the run — no such run unless a test says otherwise.
    */
   plugins: {
     listed: Json[];
     library: Json[];
     agentHooks: Map<string, string[]>;
-    install: (specifier: string) => { status?: number; body: unknown };
+    install: (
+      specifier: string,
+    ) => { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>;
+    cancelRun: (run: string) => { status?: number; body: unknown };
     archive: (body: Json) => { status?: number; body: unknown };
+    agentInstall: (names: string[]) => { status?: number; body: unknown };
+    agentUninstall: (name: string) => { status?: number; body: unknown };
+    link: (body: Json) => { status?: number; body: unknown };
   } = {
     listed: [],
     library: [],
@@ -397,13 +448,42 @@ export class FakeServer {
         error: { code: "plugin_install_failed", message: `npm: 404 Not Found - ${specifier}` },
       },
     }),
+    cancelRun: () => ({
+      status: 404,
+      body: { error: { code: "install_not_found", message: "No such install is under way." } },
+    }),
     archive: () => ({
       status: 201,
       body: { installed: { name: "@acme/notes", version: "1.0.0", library: true, modules: false } },
     }),
+    agentInstall: () => ({ body: { skills: [], hooks: [], moduleActions: [] } }),
+    agentUninstall: () => ({
+      body: { removed: { skills: ["notes"], hooks: [], mcpServers: [], workbenches: [] } },
+    }),
+    link: (body) => ({
+      status: 201,
+      body: {
+        installed: { name: "@acme/notes", version: null, library: true, modules: false },
+        plugins: [
+          {
+            specifier: "@acme/notes",
+            active: false,
+            builtin: false,
+            modules: [],
+            replaces: [],
+            linked: true,
+            linkPath: String(body.dir),
+            everywhere: false,
+            machines: [],
+            here: false,
+          },
+        ],
+      },
+    }),
   };
 
   private nextSessionOrdinal = 1;
+  private nextFollowUpOrdinal = 1;
   private nextEventId = 1;
   /** Answering delay per request (0 = instant); lets a `--timeout` budget expire. */
   latencyMs = 0;
@@ -566,6 +646,7 @@ export class FakeServer {
       pendingFollowUpCount: 0,
       hasTrace: s.tasks.length > 0,
       archived: s.archived,
+      ...(s.source !== undefined ? { source: s.source } : {}),
     };
   }
 
@@ -593,10 +674,62 @@ export class FakeServer {
   /** Runs one scripted turn: running -> messages -> idle. */
   private runTurn(session: FakeSessionState, messages: unknown[]): void {
     session.status = "running";
-    this.emitServerEvent(session.sessionId, { type: "task_state", state: "running" });
+    this.emitServerEvent(session.sessionId, this.stateEvent(session));
     for (const msg of messages) this.emit(session.sessionId, msg);
     session.status = "idle";
-    this.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+    this.emitServerEvent(session.sessionId, this.stateEvent(session));
+  }
+
+  /**
+   * An owed background report arrives: the Session owes one fewer, and the Task the report
+   * starts runs as a scripted turn of `messages` — `running`, the records, then `idle`.
+   */
+  deliverReport(sessionId: string, messages: unknown[]): void {
+    const session = this.sessions.get(sessionId)!;
+    session.owedReports = Math.max(0, (session.owedReports ?? 0) - 1);
+    this.runTurn(session, messages);
+  }
+
+  /** The owed background work settles without a report: a fresh idle `task_state`, quiescent. */
+  settleReports(sessionId: string): void {
+    const session = this.sessions.get(sessionId)!;
+    session.owedReports = 0;
+    this.emitServerEvent(sessionId, this.stateEvent(session));
+  }
+
+  /** A `task_state` event as the server publishes it: the status, and the queue when one waits. */
+  private stateEvent(session: FakeSessionState): Json {
+    return {
+      type: "task_state",
+      state: session.status,
+      ...(session.status === "idle" && this.quiescenceMarker
+        ? { quiescent: (session.owedReports ?? 0) === 0 }
+        : {}),
+      ...(session.followUps.length > 0
+        ? {
+            pendingFollowUps: session.followUps.map((f) => ({
+              id: f.id,
+              text: (f.input as Array<{ text?: string }> | undefined)?.[0]?.text ?? "",
+            })),
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Ends the run under way (a hung Task, or a compaction) with `messages`, then starts what is
+   * queued, oldest first, each as a scripted turn of its own — the server's drain: `idle` with
+   * the queue still holding the next one, then that one's `running` without it.
+   */
+  finishRun(sessionId: string, messages: unknown[] = []): void {
+    const session = this.sessions.get(sessionId)!;
+    for (const msg of messages) this.emit(sessionId, msg);
+    session.status = "idle";
+    this.emitServerEvent(sessionId, this.stateEvent(session));
+    for (let next = session.followUps.shift(); next; next = session.followUps.shift()) {
+      session.tasks.push(next);
+      this.runTurn(session, this.onTask(session, next));
+    }
   }
 
   private json(body: unknown, status = 200): Response {
@@ -1960,6 +2093,16 @@ export class FakeServer {
     }
 
     const agentPlugins = /^\/api\/projects\/([^/]+)\/agents\/([^/]+)\/plugins$/.exec(apiPath);
+    if (agentPlugins && method === "POST") {
+      const names = Array.isArray(body?.names) ? (body.names as unknown[]).map(String) : [];
+      const answer = this.plugins.agentInstall(names);
+      return this.json(answer.body, answer.status ?? 200);
+    }
+    const agentPlugin = /^\/api\/projects\/[^/]+\/agents\/[^/]+\/plugins\/([^/]+)$/.exec(apiPath);
+    if (agentPlugin && method === "DELETE") {
+      const answer = this.plugins.agentUninstall(decodeURIComponent(agentPlugin[1]!));
+      return this.json(answer.body, answer.status ?? 200);
+    }
     if (agentPlugins && method === "GET") {
       const hooks =
         this.plugins.agentHooks.get(agentPlugins.slice(1).map(decodeURIComponent).join("/")) ?? [];
@@ -1970,7 +2113,14 @@ export class FakeServer {
         groups: [{ id: "other", title: "Other", plugins: this.plugins.library }],
       });
     }
-    const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive)?$/.exec(apiPath);
+    const runMatch = /^\/api\/projects\/[^/]+\/plugins\/installed\/runs\/([^/]+)$/.exec(apiPath);
+    if (runMatch && method === "DELETE") {
+      const answer = this.plugins.cancelRun(decodeURIComponent(runMatch[1]!));
+      return this.json(answer.body, answer.status ?? 202);
+    }
+    const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive|\/link)?$/.exec(
+      apiPath,
+    );
     if (pluginsMatch) {
       const view = () => ({
         plugins: this.plugins.listed,
@@ -1979,6 +2129,14 @@ export class FakeServer {
         machineId: "Self000000000000",
         restartPending: false,
       });
+      if (pluginsMatch[2] === "/link") {
+        const answer = this.plugins.link(body ?? {});
+        const status = answer.status ?? 201;
+        return this.json(
+          status < 300 ? { ...view(), ...(answer.body as Json) } : answer.body,
+          status,
+        );
+      }
       if (pluginsMatch[2] !== undefined) {
         const answer = this.plugins.archive(body ?? {});
         const status = answer.status ?? 201;
@@ -1988,7 +2146,7 @@ export class FakeServer {
         );
       }
       if (method === "POST") {
-        const answer = this.plugins.install(String(body?.specifier ?? ""));
+        const answer = await this.plugins.install(String(body?.specifier ?? ""));
         const status = answer.status ?? 200;
         return this.json(
           status === 200 ? { ...view(), ...(answer.body as Json) } : answer.body,
@@ -2003,12 +2161,18 @@ export class FakeServer {
       return this.json(view());
     }
 
-    // The Project's model config: only the default the CLI reads.
+    // The Project's model config: the default and the rows, with the key that reaches each.
     let m = /^\/api\/projects\/([^/]+)\/models$/.exec(apiPath);
     if (m && method === "GET") {
+      const keyed = { apiKeySource: "provider", baseUrlSource: "none", clientTypeSource: "none" };
       return this.json({
         ...(this.defaultModel !== null ? { defaultModel: this.defaultModel } : {}),
-        models: [],
+        providers: this.projectProviders,
+        models:
+          this.projectModels ??
+          (this.defaultModel !== null
+            ? [{ ...this.defaultModel, effective: keyed, isDefault: true }]
+            : []),
       });
     }
 
@@ -2068,6 +2232,22 @@ export class FakeServer {
         if (typeof body?.modelId !== "string" && this.defaultModel === null) {
           return this.error(400, "no_default_model", "This Project has no default model.");
         }
+        // The server's rule: a model no key reaches is refused at creation, in its words for the
+        // Web App (a listed row whose `effective.apiKeySource` is `none`).
+        const modelId =
+          typeof body?.modelId === "string" ? body.modelId : this.defaultModel?.modelId;
+        const provider =
+          typeof body?.provider === "string" ? body.provider : this.defaultModel?.provider;
+        const row = this.projectModels?.find(
+          (r) => r.provider === provider && r.modelId === modelId,
+        );
+        if ((row?.effective as Json | undefined)?.apiKeySource === "none") {
+          return this.error(
+            400,
+            "model_credential_missing",
+            `Model ${modelId} has no API key yet. Configure it on the Models page first.`,
+          );
+        }
         const s = this.addSession({
           projectId: decodeURIComponent(m[1]!),
           agentId: decodeURIComponent(m[2]!),
@@ -2078,17 +2258,22 @@ export class FakeServer {
           // The server's listing rule: a Session `penguin run` opens is archived until someone
           // keeps it, so `session ls` shows it only with -a.
           ...(body?.source === "cli" ? { archived: true } : {}),
+          ...(typeof body?.source === "string" ? { source: body.source } : {}),
         });
         return this.json({ session: this.sessionInfo(s) }, 201);
       }
       const agentId = decodeURIComponent(m[2]!);
-      // Newest first, session id breaking ties — the server's own
-      // `ORDER BY created_at DESC, session_id DESC`, which is what makes [0] "the latest".
+      // The server's two orders: `created` (the default) newest creation first, `activity`
+      // the latest `lastActiveAt` first; both break ties by session id descending, and the
+      // activity order compares by code point.
+      const activity = url.searchParams.get("order") === "activity";
+      const byCodePoint = (x: string, y: string): number => (x === y ? 0 : x > y ? -1 : 1);
       const sessions = [...this.sessions.values()]
         .filter((s) => s.agentId === agentId)
-        .sort(
-          (a, b) =>
-            b.createdAt.localeCompare(a.createdAt) || b.sessionId.localeCompare(a.sessionId),
+        .sort((a, b) =>
+          activity
+            ? byCodePoint(a.lastActiveAt, b.lastActiveAt) || byCodePoint(a.sessionId, b.sessionId)
+            : b.createdAt.localeCompare(a.createdAt) || b.sessionId.localeCompare(a.sessionId),
         )
         .map((s) => this.sessionInfo(s));
       return this.json({ sessions });
@@ -2125,7 +2310,6 @@ export class FakeServer {
           createdAt: "2026-08-01T00:00:00.000Z",
         },
         previewIsolated: true,
-        desktopMode: false,
         sessionVia: "token",
         uploadLimits: {},
         companyMode: true,
@@ -2228,6 +2412,21 @@ export class FakeServer {
         if (typeof body?.title === "string") session.title = body.title;
         return this.json({ session: this.sessionInfo(session) });
       }
+      // The Agent panel's listing (routes/sessions.ts): newest first, `limit` per page, and a
+      // `before` cursor that is the last item's position.
+      if (rest === "/subagents" && method === "GET") {
+        const limit = Number(url.searchParams.get("limit") ?? "25");
+        const before = url.searchParams.get("before");
+        const all = (this.subagents.get(sessionId) ?? [])
+          .map((child, i) => ({ child, i }))
+          .reverse();
+        const candidates = before === null ? all : all.filter(({ i }) => i < Number(before));
+        const page = candidates.slice(0, limit);
+        return this.json({
+          items: page.map(({ child }) => child),
+          nextCursor: candidates.length > page.length ? String(page.at(-1)!.i) : null,
+        });
+      }
       if (rest === "/messages" && method === "GET") {
         this.beforeHistoryRead?.(session);
         const idle = session.status === "idle";
@@ -2252,12 +2451,22 @@ export class FakeServer {
         this.subscribers.set(sessionId, subs);
         const state = session;
         const server = this;
+        const signal = init?.signal;
         const stream = new ReadableStream<Uint8Array>({
           start(controller) {
             const sub: Subscriber = { controller, closed: false };
             subs.push(sub);
+            // An aborted request errors its body, as fetch does: the reader waiting on it wakes.
+            signal?.addEventListener(
+              "abort",
+              () => {
+                sub.closed = true;
+                controller.error(new DOMException("The request was aborted.", "AbortError"));
+              },
+              { once: true },
+            );
             const snapshot: Json[] = [
-              { type: "task_state", state: state.status },
+              server.stateEvent(state),
               ...(state.status === "idle" ? [] : server.pendingApprovals),
             ];
             for (const ev of snapshot) {
@@ -2292,18 +2501,31 @@ export class FakeServer {
             session.steers.push({ text });
             return this.json({ sessionId: session.sessionId, queued: false, steered: true }, 202);
           }
-          session.followUps.push(body);
+          session.followUps.push({ ...body, id: `follow-up-${this.nextFollowUpOrdinal++}` });
+          this.emitServerEvent(session.sessionId, this.stateEvent(session));
           return this.json({ sessionId: session.sessionId, queued: true }, 202);
         }
         session.tasks.push(body ?? {});
+        session.owedReports = (session.owedReports ?? 0) + this.reportsOwedByTask;
         if (this.hangTasks) {
           session.status = "running";
-          this.emitServerEvent(session.sessionId, { type: "task_state", state: "running" });
+          this.emitServerEvent(session.sessionId, this.stateEvent(session));
           for (const msg of this.onTask(session, body ?? {})) this.emit(session.sessionId, msg);
         } else {
           this.runTurn(session, this.onTask(session, body ?? {}));
         }
         return this.json({ sessionId: session.sessionId }, 202);
+      }
+      const withdrawn = /^\/follow-ups\/([^/]+)$/.exec(rest);
+      if (withdrawn && method === "DELETE") {
+        const id = decodeURIComponent(withdrawn[1]!);
+        const at = session.followUps.findIndex((f) => f.id === id);
+        if (at < 0)
+          return this.error(409, "follow_up_started", "The follow-up is no longer queued.");
+        const [item] = session.followUps.splice(at, 1);
+        this.emitServerEvent(session.sessionId, this.stateEvent(session));
+        const text = (item!.input as Array<{ text?: string }> | undefined)?.[0]?.text ?? "";
+        return this.json({ text, images: [], files: [] });
       }
       if (rest === "/steer" && method === "POST") {
         if (this.steerMode === "reject") {

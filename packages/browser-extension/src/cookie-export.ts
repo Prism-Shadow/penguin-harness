@@ -3,8 +3,9 @@
  * import — never without the user's say in Chrome. A `read-cookies` command opens the consent
  * page in a tab, naming the server that asks; Allow there reads the profile's cookies through
  * chrome.cookies, while Deny, closing the page, or two minutes without an answer refuses the
- * command `import_declined`. A second command from the same server while its page is open waits
- * for the same answer, so one import asks once.
+ * command `import_declined`. Allow also has Chrome grant the cookie access the import needs
+ * (cookie-access.ts); if Chrome does not, the page answers as a refusal. A second command from the
+ * same server while its page is open waits for the same answer, so one import asks once.
  *
  * Chrome hands the values over already decrypted — the reason this route exists: its app-bound
  * encryption keeps them from any other reader of its files.
@@ -25,7 +26,7 @@ export interface CookieExportOptions {
   /** Opens the consent page for request `id` where the user sees it; resolves with its tab id. */
   openPage(id: string): Promise<number>;
   closePage(tabId: number): Promise<void>;
-  /** Every cookie of the profile's own store. */
+  /** Every cookie of the profile's own store; rejects `import_declined` without the access. */
   readAll(): Promise<chrome.cookies.Cookie[]>;
   newId?(): string;
   timeoutMs?: number;

@@ -22,8 +22,11 @@
  *
  * A new chat creates its Session at the first message, never before: opening the chat and
  * leaving it writes nothing on the server (no Session row, no Trace, no sidebar entry). The
- * banner shows the agent, Workspace and model the Session will have; `/thinking` and
- * `/switch-model` typed before then change what it is created with, `/compact` and `/clear`
+ * banner shows the agent, Workspace and model the Session will have, and — read from the
+ * Project's models (model-readiness.ts) — a line under it when that model cannot run (no default
+ * model, a model the Project does not configure, no API key), naming the `penguin config` command
+ * that fixes it; `/thinking` and `/switch-model` typed before then change what it is created with
+ * (a model held that cannot run gets the same line), `/compact` and `/clear`
  * say there is no conversation yet. When creating it fails, the message is kept: the next
  * Enter sends it again. So it is when the server refuses that first message (a 4xx: no goal
  * plugin, no model credential), and the Session just created for it is deleted — it never ran,
@@ -67,7 +70,13 @@ import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { StreamRenderer, dim, renderHistory } from "../render.js";
 import { composerModeCommand } from "../composer-mode-command.js";
 import { parseGoalCommand } from "../goal-command.js";
-import { parseThinkingCommand, resolveThinkingLevel } from "../thinking-command.js";
+import {
+  appliedOnModel,
+  parseThinkingCommand,
+  resolveThinkingLevel,
+  thinkingChoices,
+  type ModelThinkingFacts,
+} from "../thinking-command.js";
 import {
   formatModelLabel,
   parseSwitchModelCommand,
@@ -82,9 +91,10 @@ import {
   createServerSession,
   getSessionInfo,
   pinThinkingLevel,
-  projectDefaultModel,
+  projectModels,
   resolveWorkspace,
 } from "../server-session.js";
+import { modelReadiness, modelReadinessNotice } from "../model-readiness.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -199,7 +209,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (typeof opts.resume === "string") {
           sessionId = await resolveSessionRef(client, projectId, opts.resume, t);
         } else {
-          // Most recent Session of the agent (the list is newest-first).
+          // The agent's most recently active Session (the list leads with it).
           sessionId = (await listAgentSessions(client, projectId, agentId))[0]?.sessionId;
         }
         if (!sessionId) {
@@ -249,12 +259,32 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         };
       }
 
-      // A new chat that names no model gets the Project's default: read, not created, for the
-      // banner and a bare /switch-model.
+      // A new chat reads the Project's models: a chat that names no model gets the Project's
+      // default — read, not created, for the banner and a bare /switch-model — and whichever model
+      // the Session will be created on is checked, so a model that cannot run (no default, not
+      // configured, no API key) is said under the banner with the commands that fix it, before a
+      // message is typed. The server refuses the first message the same way either way.
+      const models = pending !== null ? await projectModels(client, projectId) : undefined;
       const projectDefault =
         pending !== null && pending.modelId === undefined
-          ? await projectDefaultModel(client, projectId)
+          ? models === undefined
+            ? undefined
+            : (models.defaultModel ?? null)
           : undefined;
+      const readinessNotice =
+        pending !== null && models !== undefined
+          ? modelReadinessNotice(
+              modelReadiness(
+                models,
+                pending.modelId !== undefined
+                  ? { provider: pending.provider ?? "", modelId: pending.modelId }
+                  : undefined,
+              ),
+              projectId,
+              t,
+              client.conn.loopback ? undefined : client.conn.baseUrl,
+            )
+          : null;
       /** What stands for the Project's default when it is not a model: none, or unread. */
       const noModelLabel = (): string =>
         projectDefault === null ? t.chatNoDefaultModel() : t.chatProjectDefaultModel();
@@ -271,6 +301,27 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       const sessionThinkingLevel = (): string =>
         (session !== null ? session.thinkingLevel : pending?.thinkingLevel) ??
         t.chatThinkingConfigured();
+      /**
+       * The thinking levels of the model the conversation is on (or will be created on), read
+       * from GET models now; undefined where the server reports none (an older server).
+       */
+      const modelThinking = async (): Promise<ModelThinkingFacts | undefined> => {
+        const listed = await projectModels(client, projectId);
+        const ref =
+          session !== null
+            ? { provider: session.provider, modelId: session.modelId }
+            : pending?.modelId !== undefined
+              ? { provider: pending.provider ?? "", modelId: pending.modelId }
+              : listed?.defaultModel;
+        if (listed === undefined || ref === undefined) return undefined;
+        return listed.models.find((m) => m.provider === ref.provider && m.modelId === ref.modelId)
+          ?.thinking;
+      };
+      /** The line naming what a level applies as on the conversation's model, where it does not list it. */
+      const appliedNote = (thinking: ModelThinkingFacts | undefined, level: string): string => {
+        const applied = appliedOnModel(thinking, level);
+        return applied !== undefined ? `${t.thinkingApplied(level, applied)}\n` : "";
+      };
 
       // The chat follows runs it did not start, whose input nobody typed here: echo it.
       const newRenderer = (): StreamRenderer =>
@@ -307,6 +358,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           session?.modelId ?? pending?.modelId ?? projectDefault?.modelId ?? noModelLabel(),
           connectionLabel(client.conn),
         )}\n` +
+          (readinessNotice !== null ? `${readinessNotice}\n` : "") +
           (session === null ? `${dim(t.chatNewConversation())}\n` : "") +
           `${t.chatHints()}\n`,
       );
@@ -318,7 +370,10 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         const { view: joinedView, joined } = await SessionView.join(viewOptions(session.sessionId));
         view = joinedView;
         out.write(`${t.resumedBanner(session.sessionId, joined.count)}\n`);
-        renderHistory(joined.messages, out, t, { collapseToolOutput: !verbose });
+        renderHistory(joined.messages, out, t, {
+          collapseToolOutput: !verbose,
+          sessionId: session.sessionId,
+        });
         if (joined.running) {
           if (joined.legacy) out.write(`${dim(t.chatServerTooOld())}\n`);
           out.write(`${dim(t.chatFollowingResumed())}\n`);
@@ -954,16 +1009,28 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             if (!parsed.ok) {
               out.write(`${t.error(t.thinkingInvalid(parsed.value))}\n`);
             } else if (parsed.level === null) {
-              out.write(`${t.thinkingCurrent(sessionThinkingLevel())}\n`);
+              const thinking = await modelThinking();
+              const level = sessionThinkingLevel();
+              const choices = thinkingChoices(thinking);
+              out.write(
+                `${choices !== undefined ? t.thinkingCurrent(level, choices) : t.thinkingCurrent(level)}\n` +
+                  appliedNote(thinking, level),
+              );
             } else if (session === null) {
               if (pending !== null) pending.thinkingLevel = parsed.level;
-              out.write(`${t.thinkingHeld(parsed.level)}\n`);
+              out.write(
+                `${t.thinkingHeld(parsed.level)}\n` +
+                  appliedNote(await modelThinking(), parsed.level),
+              );
             } else {
               try {
                 await pinThinkingLevel(client, session.sessionId, parsed.level);
                 session = { ...session, thinkingLevel: parsed.level };
                 pinAfterCreate = null;
-                out.write(`${t.thinkingSet(parsed.level)}\n`);
+                out.write(
+                  `${t.thinkingSet(parsed.level)}\n` +
+                    appliedNote(await modelThinking(), parsed.level),
+                );
               } catch (err) {
                 out.write(`${t.error(err instanceof Error ? err.message : String(err))}\n`);
               }
@@ -991,6 +1058,17 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               out.write(
                 `${t.switchModelHeld(formatModelLabel(parsed.target.provider, parsed.target.modelId))}\n`,
               );
+              // The model held is checked as the opening one was.
+              const heldNotice =
+                models === undefined
+                  ? null
+                  : modelReadinessNotice(
+                      modelReadiness(models, parsed.target),
+                      projectId,
+                      t,
+                      client.conn.loopback ? undefined : client.conn.baseUrl,
+                    );
+              if (heldNotice !== null) out.write(`${heldNotice}\n`);
               continue;
             }
             switchTarget = parsed.target;

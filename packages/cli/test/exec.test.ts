@@ -21,7 +21,7 @@ import path from "node:path";
 import type {
   PluginCliCommandInfo,
   PluginCliCommandRunRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import { registerExecCommand, resolveExecTarget } from "../src/commands/exec.js";
 import { getMessages, type Messages } from "@prismshadow/penguin-server/cli";
 import { shellQuote } from "../src/plugin-cli-commands.js";
