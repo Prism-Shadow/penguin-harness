@@ -1,225 +1,256 @@
 import * as React from "react"
-import { Trash2Icon } from "lucide-react"
+import { BroomIcon } from "kubai-icons-react"
 
 import {
+  BreadcrumbTrail,
   Button,
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
   Checkbox,
+  ConfirmDialog,
+  InsetGroup,
+  InsetGroupAction,
+  InsetGroupContent,
+  InsetGroupDescription,
+  InsetGroupHeader,
+  InsetGroupLabel,
   Item,
+  ItemActions,
   ItemContent,
-  ItemGroup,
   ItemMedia,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
+  PageBar,
+  PageFrame,
+  PageHeader,
+  PageHeaderContent,
+  PageHeaderTitle,
+  SettingsHero,
+  SettingsHeroDescription,
+  SettingsHeroMedia,
+  SettingsHeroTitle,
   Status,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   Truncate,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import type { BlockMeta } from "../site/blocks"
+import { NavIcon } from "../site/nav-icon"
+
 import { sessionAge, sessions, type Lang, type SessionId } from "./demo-data"
 
-export const meta = {
+export const meta: BlockMeta = {
   description: {
-    en: "Cleanup review before anything is deleted",
-    zh: "删除前的清理确认",
+    en: "What can be deleted, checked by the person first",
+    zh: "删除前先核对的清理列表",
   },
   category: "lists",
-  height: 760,
-  replaces: "PenguinHarness ReviewList",
-} as const
-
-// Each worktree belongs to a session in the shared list (demo-data.ts): its project, when it last
-// changed, and whether its session still runs or waits for an approval. A worktree whose session is
-// running or waiting is in use: it gets the session's state and cannot be picked.
-function worktree(key: string, id: SessionId, lang: Lang): Entry {
-  const s = sessions[id]
-  const age = sessionAge(s, lang, true)
-  const time = lang === "zh" ? `${age}前` : `${age.replace(/ hr$/, " hours")} ago`
-  return { key, title: branches[id] ?? id, meta: s.project, time, size: sizes[key], busy: s.status === "running" || s.status === "waiting" ? s.status : undefined }
+  height: 800,
+  replaces: "The Web App's cleanup page (plugins/storage/src/web/storage-review-*.tsx)",
 }
-const branches: Partial<Record<SessionId, string>> = {
-  fixFlaky: "fix-flaky-e2e-session-list",
-  migrate: "migrate-settings-forms-to-field",
-  auditImporter: "audit-theme-pack-importer",
-}
-const sizes: Record<string, number> = { w1: 812e6, w2: 640e6, w3: 1.4e9 }
-
-type Entry = { key: string; title: string; meta: string; time: string; size: number; busy?: "running" | "waiting"; state?: string }
-type Group = { key: string; name: string; note?: string; items: Entry[] }
 
 const copy = {
   en: {
-    title: "Free up disk space",
-    count: (n: number, size: string) => `${n} items, ${size}`,
+    trail: ["Storage & backup", "Clean up temporary files"],
+    location: "You are here",
+    lead: "Only files that can be made again. Check them before anything is deleted.",
+    count: (n: number) => (n === 1 ? "1 item" : `${n} items`),
     selectAll: "Select all",
     deselectAll: "Deselect all",
-    busy: { running: "A session is running in this worktree.", waiting: "A session in this worktree is waiting for your approval." },
-    states: { running: "Running", waiting: "Waiting" },
-    selected: (n: number) => `${n} selected, `,
-    delete: (n: number) => `Delete ${n} items`,
-    groups: [
-      {
-        key: "worktrees",
-        name: "Session worktrees",
-        note: "Removing a worktree deletes its uncommitted changes. Branches stay.",
-        items: [worktree("w1", "fixFlaky", "en"), worktree("w2", "migrate", "en"), worktree("w3", "auditImporter", "en")],
-      },
-      {
-        key: "caches",
-        name: "Caches",
-        items: [
-          { key: "c1", title: "Model download cache", meta: "~/Library/Caches/PenguinHarness/models", time: "Yesterday", size: 3.2e9 },
-          { key: "c2", title: "Screenshot cache", meta: "~/Library/Caches/PenguinHarness/shots", time: "Today", size: 96e6 },
-        ],
-      },
-    ] as Group[],
+    busy: { running: "Running", waiting: "Waiting for your approval" },
+    selected: (n: number, size: string) => `${n} selected, ${size}`,
+    nothing: "Nothing selected",
+    clean: "Nothing left to clean up",
+    delete: "Delete",
+    ask: (n: number) => (n === 1 ? "Delete 1 item?" : `Delete ${n} items?`),
+    what: (size: string) => `This frees ${size} and can’t be undone.`,
+    worktrees: "Chat worktrees",
+    worktreesNote: "Changes that aren’t committed are deleted too. Branches stay.",
+    caches: "Caches",
+    cache: ["Model downloads", "Screenshots"],
+    days: ["Yesterday", "Today"],
   },
   zh: {
-    title: "释放磁盘空间",
-    count: (n: number, size: string) => `${n} 项，${size}`,
+    trail: ["存储与备份", "清理临时文件"],
+    location: "当前位置",
+    lead: "只列出可以再生的文件，删除前先在这里核对。",
+    count: (n: number) => `${n} 项`,
     selectAll: "全选",
     deselectAll: "取消全选",
-    busy: { running: "有会话正在这个工作树里运行。", waiting: "这个工作树里有会话在等待审批。" },
-    states: { running: "运行中", waiting: "等待中" },
-    selected: (n: number) => `已选 ${n} 项，`,
-    delete: (n: number) => `删除 ${n} 项`,
-    groups: [
-      {
-        key: "worktrees",
-        name: "会话工作树",
-        note: "删除工作树会丢掉其中未提交的改动，分支会保留。",
-        items: [worktree("w1", "fixFlaky", "zh"), worktree("w2", "migrate", "zh"), worktree("w3", "auditImporter", "zh")],
-      },
-      {
-        key: "caches",
-        name: "缓存",
-        items: [
-          { key: "c1", title: "模型下载缓存", meta: "~/Library/Caches/PenguinHarness/models", time: "昨天", size: 3.2e9 },
-          { key: "c2", title: "截图缓存", meta: "~/Library/Caches/PenguinHarness/shots", time: "今天", size: 96e6 },
-        ],
-      },
-    ] as Group[],
+    busy: { running: "运行中", waiting: "等待审批" },
+    selected: (n: number, size: string) => `已选 ${n} 项，${size}`,
+    nothing: "没有选中任何项",
+    clean: "没有可清理的内容了",
+    delete: "删除",
+    ask: (n: number) => `删除 ${n} 项？`,
+    what: (size: string) => `会释放 ${size}，无法撤销。`,
+    worktrees: "对话的工作树",
+    worktreesNote: "没有提交的改动会一起删除，分支会保留。",
+    caches: "缓存",
+    cache: ["模型下载", "截图"],
+    days: ["昨天", "今天"],
   },
 }
 
-const fmt = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`)
+/** `busy`: a chat still uses it, so it cannot be picked. */
+type Entry = { id: string; title: string; meta: string; time: string; size: number; busy?: "running" | "waiting" }
+type Group = { id: string; name: string; note?: string; items: Entry[] }
+
+/** The worktree of a chat in the shared list (demo-data.ts). */
+function worktree(id: SessionId, size: number, lang: Lang): Entry {
+  const chat = sessions[id]
+  const age = sessionAge(chat, lang, true)
+  return {
+    id,
+    title: chat.title[lang],
+    meta: chat.project,
+    time: lang === "zh" ? `${age}前` : `${age} ago`,
+    size,
+    busy: chat.status === "running" || chat.status === "waiting" ? chat.status : undefined,
+  }
+}
+
+function groupsIn(lang: Lang): Group[] {
+  const t = copy[lang]
+  return [
+    {
+      id: "worktrees",
+      name: t.worktrees,
+      note: t.worktreesNote,
+      items: [worktree("auditImporter", 1.4e9, lang), worktree("fixFlaky", 812e6, lang), worktree("migrate", 640e6, lang)],
+    },
+    {
+      id: "caches",
+      name: t.caches,
+      items: [
+        { id: "models", title: t.cache[0], meta: "~/Library/Caches/PenguinHarness/models", time: t.days[0], size: 3.2e9 },
+        { id: "shots", title: t.cache[1], meta: "~/Library/Caches/PenguinHarness/shots", time: t.days[1], size: 96e6 },
+      ],
+    },
+  ]
+}
+
+const sizeOf = (items: Entry[]) => {
+  const bytes = items.reduce((sum, item) => sum + item.size, 0)
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`
+}
 
 export default function CleanupReview() {
-  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
-  const groups = t.groups
-  const [selected, setSelected] = React.useState<Set<string>>(() => new Set(["w3", "c1"]))
-  const all = groups.flatMap((g) => g.items)
-  const total = all.filter((i) => selected.has(i.key)).reduce((n, i) => n + i.size, 0)
+  const lang = useKitLocale() === "zh" ? "zh" : "en"
+  const t = copy[lang]
+  const [gone, setGone] = React.useState<string[]>([])
+  const [picked, setPicked] = React.useState<string[]>(["auditImporter", "models"])
+  const [asking, setAsking] = React.useState(false)
+  const groups = groupsIn(lang)
+    .map((group) => ({ ...group, items: group.items.filter((item) => !gone.includes(item.id)) }))
+    .filter((group) => group.items.length > 0)
+  const chosen = groups.flatMap((group) => group.items).filter((item) => picked.includes(item.id))
 
-  const toggle = (key: string, on: boolean) =>
-    setSelected((s) => {
-      const next = new Set(s)
-      if (on) next.add(key)
-      else next.delete(key)
-      return next
-    })
+  const pick = (ids: string[], on: boolean) => setPicked((all) => [...all.filter((id) => !ids.includes(id)), ...(on ? ids : [])])
 
   return (
-    <main className="flex min-h-svh items-start justify-center p-4 sm:p-10">
-      <Card className="w-full max-w-2xl">
-        <CardHeader>
-          <CardTitle>
-            <h1>{t.title}</h1>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-6">
-          {groups.map((g) => {
-            const choosable = g.items.filter((i) => !i.busy)
-            const allOn = choosable.every((i) => selected.has(i.key))
-            const size = g.items.reduce((n, i) => n + i.size, 0)
+    <PageBar className="h-svh">
+      <div className="flex h-full flex-col">
+        <PageFrame className="scroll-fade-y min-h-0 flex-1" contentClassName="max-w-3xl gap-6">
+          <PageHeader>
+            <PageHeaderContent>
+              <PageHeaderTitle render={<div />}>
+                <BreadcrumbTrail items={t.trail.map((label) => ({ label }))} aria-label={t.location} />
+              </PageHeaderTitle>
+            </PageHeaderContent>
+          </PageHeader>
+          <SettingsHero>
+            <SettingsHeroMedia>
+              <NavIcon icon={BroomIcon} box={40} />
+            </SettingsHeroMedia>
+            <SettingsHeroTitle>{t.trail[1]}</SettingsHeroTitle>
+            <SettingsHeroDescription>{groups.length > 0 ? t.lead : t.clean}</SettingsHeroDescription>
+          </SettingsHero>
+          {groups.map((group) => {
+            const free = group.items.filter((item) => !item.busy).map((item) => item.id)
+            const all = free.length > 0 && free.every((id) => picked.includes(id))
             return (
-              <section key={g.key} aria-label={g.name}>
-                <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b pb-2">
-                  <h3 className="text-sm font-medium">{g.name}</h3>
-                  <span className="text-muted-foreground text-sm">
-                    {t.count(g.items.length, fmt(size))}
-                  </span>
-                  <Button
-                    variant="link"
-                    size="sm"
-                    className="ml-auto"
-                    onClick={() => choosable.forEach((i) => toggle(i.key, !allOn))}
-                  >
-                    {allOn ? t.deselectAll : t.selectAll}
-                  </Button>
-                </header>
-                {g.note ? <p className="text-muted-foreground mt-2 text-sm text-pretty">{g.note}</p> : null}
-                <div className="-mx-2.5">
-                  <ItemGroup className="gap-0">
-                    {g.items.map((i) => {
-                      const box = (
-                        <Checkbox
-                          id={i.key}
-                          checked={selected.has(i.key)}
-                          disabled={!!i.busy}
-                          onCheckedChange={(on) => toggle(i.key, on)}
-                        />
-                      )
-                      return (
-                        <Item key={i.key} size="xs" render={<label htmlFor={i.key} />}>
-                          <ItemMedia>
-                            {i.busy ? (
-                              <Tooltip>
-                                <TooltipTrigger render={<span className="flex" />}>{box}</TooltipTrigger>
-                                <TooltipContent>{t.busy[i.busy]}</TooltipContent>
-                              </Tooltip>
-                            ) : (
-                              box
-                            )}
-                          </ItemMedia>
-                          {/* Names and paths are told apart by their ends, so both cut in the middle. */}
-                          <ItemContent>
-                            <Truncate
-                              position={g.key === "worktrees" ? "middle" : "end"}
-                              tail={i.title.length - i.title.lastIndexOf("-")}
-                              className="text-sm font-medium"
-                              title={i.title}
-                            >
-                              {i.title}
-                            </Truncate>
-                            <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-                              <Truncate position="middle" title={i.meta}>
-                                {i.meta}
-                              </Truncate>
-                              {i.busy ? (
-                                <Status status={i.busy === "running" ? "running" : "pending"}>{t.states[i.busy]}</Status>
-                              ) : null}
-                            </span>
-                          </ItemContent>
-                          <ItemContent className="flex-none items-end">
-                            <span className="text-sm tabular-nums">{fmt(i.size)}</span>
-                            <span className="text-sm text-muted-foreground">{i.time}</span>
-                          </ItemContent>
-                        </Item>
-                      )
-                    })}
-                  </ItemGroup>
-                </div>
-              </section>
+              <InsetGroup key={group.id}>
+                <InsetGroupHeader>
+                  <div>
+                    <InsetGroupLabel>{group.name}</InsetGroupLabel>
+                    <InsetGroupDescription className="tabular-nums">
+                      {t.count(group.items.length)} · {sizeOf(group.items)}
+                    </InsetGroupDescription>
+                  </div>
+                  <InsetGroupAction>
+                    <Button variant="ghost" size="sm" disabled={free.length === 0} onClick={() => pick(free, !all)}>
+                      {all ? t.deselectAll : t.selectAll}
+                    </Button>
+                  </InsetGroupAction>
+                </InsetGroupHeader>
+                {group.note ? <InsetGroupDescription>{group.note}</InsetGroupDescription> : null}
+                <InsetGroupContent>
+                  {group.items.map((item) => (
+                    <Row key={item.id} item={item} checked={picked.includes(item.id)} onCheck={(on) => pick([item.id], on)} />
+                  ))}
+                </InsetGroupContent>
+              </InsetGroup>
             )
           })}
-        </CardContent>
-        <CardFooter className="justify-between gap-3">
-          <p className="text-muted-foreground text-sm">
-            {t.selected(selected.size)}
-            <span className="text-foreground font-medium">{fmt(total)}</span>
-          </p>
-          <Button variant="destructive" disabled={selected.size === 0}>
-            <Trash2Icon />
-            {t.delete(selected.size)}
-          </Button>
-        </CardFooter>
-      </Card>
-    </main>
+        </PageFrame>
+        {/* What is picked and what it frees stay on screen while the list scrolls. */}
+        <PageFrame className="h-auto flex-none" contentClassName="max-w-3xl pt-1 pb-4">
+          <InsetGroup>
+            <InsetGroupContent>
+              <Item size="sm">
+                <ItemContent>
+                  <span aria-live="polite" className="text-muted-foreground tabular-nums">
+                    {chosen.length > 0 ? t.selected(chosen.length, sizeOf(chosen)) : t.nothing}
+                  </span>
+                </ItemContent>
+                <ItemActions beside>
+                  <Button variant="destructive" size="sm" disabled={chosen.length === 0} onClick={() => setAsking(true)}>
+                    {t.delete}
+                  </Button>
+                </ItemActions>
+              </Item>
+            </InsetGroupContent>
+          </InsetGroup>
+        </PageFrame>
+      </div>
+      <ConfirmDialog
+        open={asking}
+        title={t.ask(chosen.length)}
+        description={t.what(sizeOf(chosen))}
+        confirmLabel={t.delete}
+        variant="destructive"
+        onClose={() => setAsking(false)}
+        onConfirm={() => {
+          setGone([...gone, ...picked])
+          setPicked([])
+          setAsking(false)
+        }}
+      />
+    </PageBar>
+  )
+}
+
+/** The whole row is the checkbox's label. One that is in use says why it cannot be picked. */
+function Row({ item, checked, onCheck }: { item: Entry; checked: boolean; onCheck: (on: boolean) => void }) {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <Item size="sm" render={<label />}>
+      <ItemMedia>
+        <Checkbox checked={checked} disabled={item.busy !== undefined} onCheckedChange={onCheck} />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="font-normal">{item.title}</ItemTitle>
+        <MetaLine>
+          <MetaLineItem className="min-w-0 shrink">
+            {/* A path is told by its end, so it is cut in the middle. */}
+            <Truncate position="middle">{item.meta}</Truncate>
+          </MetaLineItem>
+          <MetaLineItem className="shrink-0 last:shrink-0 last:overflow-visible">
+            {item.busy ? <Status status={item.busy === "running" ? "running" : "pending"}>{t.busy[item.busy]}</Status> : item.time}
+          </MetaLineItem>
+        </MetaLine>
+      </ItemContent>
+      <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{sizeOf([item])}</span>
+    </Item>
   )
 }

@@ -5,6 +5,7 @@ import {
   BookOpenIcon,
   BotIcon,
   BrainIcon,
+  BroomIcon,
   ChartBarIcon,
   CpuIcon,
   CreditCardIcon,
@@ -62,6 +63,7 @@ export const navAccent = new Map<KubaiIconComponent, string>([
   // Pages of Settings, as the Web App draws them (library/setting settings-kit.tsx `PAGE_ICONS`).
   [ShieldIcon, "#22C55E"],
   [GlobeIcon, "#14B8A6"],
+  [BroomIcon, "#14B8A6"],
   [TriangleAlertIcon, "#EF4444"],
   [ShieldCheckIcon, "#F97316"],
   [CreditCardIcon, "#10B981"],
