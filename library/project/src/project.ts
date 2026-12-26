@@ -186,6 +186,8 @@ export abstract class Projects {
   abstract reserve(row: ProjectRow): { publish(): void; release(): void };
   abstract findById(projectId: string): ProjectRow | null;
   abstract listAll(): ProjectRow[];
+  /** One published Project owned by or shared with the user (with their role), or null. */
+  abstract findAccessible(userId: string, projectId: string): AccessibleProjectRow | null;
   abstract listAccessible(userId: string): AccessibleProjectRow[];
   abstract listByOwner(userId: string): ProjectRow[];
   abstract delete(projectId: string): void;

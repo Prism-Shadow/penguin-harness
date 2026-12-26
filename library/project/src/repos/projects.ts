@@ -30,12 +30,25 @@ interface ProjectsFs extends ScopeFs {
 const PROJECTS = "projects";
 const projectsDirectory = new Directory();
 
+const ACCESSIBLE_SELECT = `SELECT p.project_id, p.owner_user_id, p.created_at,
+          CASE WHEN p.owner_user_id = :uid THEN 'owner' ELSE 'member' END AS role
+   FROM projects p`;
+const ACCESSIBLE_FILTER = `(p.owner_user_id = :uid
+      OR EXISTS (SELECT 1 FROM project_members m
+                 WHERE m.project_id = p.project_id AND m.user_id = :uid))
+     AND NOT EXISTS (SELECT 1 FROM temp.project_reservations r
+                     WHERE r.project_id = p.project_id)`;
+
 function mapRow(r: Record<string, unknown>): ProjectRow {
   return {
     projectId: r.project_id as string,
     ownerUserId: r.owner_user_id as string,
     createdAt: r.created_at as string,
   };
+}
+
+function mapAccessibleRow(r: Record<string, unknown>): AccessibleProjectRow {
+  return { ...mapRow(r), role: r.role as ProjectRole };
 }
 
 @Component()
@@ -136,23 +149,24 @@ export class ProjectsRepo implements Projects {
     return rows.map((r) => mapRow(r as Record<string, unknown>));
   }
 
-  /** Projects owned by or shared with the current user (including their role), ascending by creation time. */
+  /** One published Project owned by or shared with the user (with their role), or null. */
+  findAccessible(userId: string, projectId: string): AccessibleProjectRow | null {
+    this.ensureReservations();
+    const r = this.db
+      .prepare(`${ACCESSIBLE_SELECT} WHERE p.project_id = :pid AND ${ACCESSIBLE_FILTER}`)
+      .get({ uid: userId, pid: projectId });
+    return r ? mapAccessibleRow(r) : null;
+  }
+
+  /** Published Projects owned by or shared with the current user (including their role), ascending by creation time. */
   listAccessible(userId: string): AccessibleProjectRow[] {
+    this.ensureReservations();
     const rows = this.db
       .prepare(
-        `SELECT p.project_id, p.owner_user_id, p.created_at,
-                CASE WHEN p.owner_user_id = :uid THEN 'owner' ELSE 'member' END AS role
-         FROM projects p
-         WHERE p.owner_user_id = :uid
-            OR EXISTS (SELECT 1 FROM project_members m
-                       WHERE m.project_id = p.project_id AND m.user_id = :uid)
-         ORDER BY p.created_at ASC, p.project_id ASC`,
+        `${ACCESSIBLE_SELECT} WHERE ${ACCESSIBLE_FILTER} ORDER BY p.created_at ASC, p.project_id ASC`,
       )
       .all({ uid: userId });
-    return rows.map((r) => ({
-      ...mapRow(r),
-      role: r.role as ProjectRole,
-    }));
+    return rows.map(mapAccessibleRow);
   }
 
   /** All Projects owned by a given user (used for cascading cleanup when an admin deletes a user). */
