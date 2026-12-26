@@ -7,7 +7,7 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
-import type { StartupHooks } from "@prismshadow/penguin-library-platform/startup-hooks";
+import type { AppInitializers } from "@prismshadow/penguin-library-platform/app-initializers";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type {
   ModelOffPeakSchedules,
@@ -28,8 +28,8 @@ export class ProjectConfigServiceProvider {
   @Use() private readonly offPeakSchedules?: ModelOffPeakSchedules;
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
-  /** The App's startup slot: the stored-config migration is registered there (see setup). */
-  @Use() private readonly startupHooks!: StartupHooks;
+  /** The App's startup initializers: the stored-config migration is registered there (see setup). */
+  @Use() private readonly appInitializers!: AppInitializers;
   @Use() private readonly errors!: Errors;
   @Provide() ProjectConfigStore!: ProjectConfigStore;
   @Provide() ProjectConfigService!: ProjectConfigService;
@@ -51,16 +51,15 @@ export class ProjectConfigServiceProvider {
     // recorded here; each file is read again, and written back, at its next read through the
     // server. Goes with the migrations at 0.3.0.
     const service = this.ProjectConfigService;
-    this.startupHooks.onStart(
+    this.appInitializers.onInit(
       "projects.config-migration",
-      // The caught promise IS the hook's start: `blocking` makes the boot wait for the
+      // The caught promise IS the initializer: `onInit` makes the boot wait for the
       // migration to settle, and a failure is recorded here, never thrown — each file is
       // read again, and written back, at its next read through the server.
       () =>
         service.migrateStoredConfigs().catch((err: unknown) => {
           this.errors.record({ source: "process", err, code: "config_migration_failed" });
         }),
-      { blocking: true },
     );
   }
 }

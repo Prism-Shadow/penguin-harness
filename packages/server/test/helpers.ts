@@ -57,7 +57,7 @@ import type {
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import type { MachinesService } from "../src/machines/service.js";
-import type { StartupHooks } from "../src/runtime/startup-hooks.js";
+import type { AppInitializers } from "../src/runtime/app-initializers.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
@@ -545,8 +545,9 @@ export function replacementsFor(
       sessionForward: machineSessionForward(machines, { sockets, events, history }),
     };
     (machinesNode as { setup?: (ctx: ModuleCtx) => void }).setup = (ctx) => {
-      const hooks = (ctx.use as Record<string, unknown>).startupHooks as StartupHooks | undefined;
-      hooks?.onStart("machines.reconnect", () => {
+      const initializers = (ctx.use as Record<string, unknown>).appInitializers as
+        AppInitializers | undefined;
+      initializers?.onReady("machines.reconnect", () => {
         void machines.start().catch(() => {});
       });
     };

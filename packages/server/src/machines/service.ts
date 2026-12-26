@@ -39,7 +39,7 @@ import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
-import type { StartupHooks } from "../runtime/startup-hooks.js";
+import type { AppInitializers } from "../runtime/app-initializers.js";
 import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
@@ -93,8 +93,8 @@ export class MachinesModule {
   @Use() private readonly resourceGroups!: ResourceGroups;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
-  /** The App's startup slot: the reconnect sweep is registered there (see setup). */
-  @Use() private readonly startupHooks!: StartupHooks;
+  /** The App's startup initializers: the reconnect sweep is registered there (see setup). */
+  @Use() private readonly appInitializers!: AppInitializers;
   @Use() private readonly errors!: Errors;
   /** The Trace analysis the hub computes over its copy of a machine's file (history-routes.ts). */
   @Use() private readonly traces?: Traces;
@@ -210,7 +210,7 @@ export class MachinesModule {
     );
     // A Session deleted on its machine takes the hub's copy of it along (history-routes.ts).
     const untap = events.tap((machineId, data) => history.hear(machineId, data));
-    // Machines, in one sweep over the App's startup slot (the boot runs it once
+    // Machines, in one sweep over the App's startup initializers (the boot runs it once
     // the whole tree is up): a push here is a push everywhere, so this App booting hands the
     // same build on to any machine still carrying a different one, and then re-holds every
     // connection the record says was held — the generation before closed what it opened on
@@ -218,7 +218,7 @@ export class MachinesModule {
     // disconnected until someone connects it by hand. Fire-and-forget: a host that is slow
     // to answer must not hold up the App that serves everything else.
     const serviceForStartup = machines;
-    this.startupHooks.onStart("machines.reconnect", () => {
+    this.appInitializers.onReady("machines.reconnect", () => {
       void serviceForStartup.start().catch((err: unknown) => {
         this.errors.record({ source: "process", err, code: "machines_reconnect_failed" });
       });

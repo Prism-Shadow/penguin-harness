@@ -45,7 +45,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "./hmr/capabilities.js";
-import { StartupHooksProvider, StartupHooks } from "./runtime/startup-hooks.js";
+import { AppInitializersProvider, AppInitializers } from "./runtime/app-initializers.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -287,7 +287,7 @@ import { AgentApiModule } from "./amsp/module.js";
  * The root provides nothing and requires nothing itself; it exists so the children have a
  * scope to see each other in. Everything else a module used to reach through `AppDeps` it
  * now names in its manifest. The App-wide startup is not a module at all: every domain and
- * plugin module registers its first pass on the `StartupHooks` slot while the tree is
+ * plugin module registers its first pass on the `AppInitializers` slot while the tree is
  * created, and the boot runs the slot explicitly once the whole tree is up — after the
  * plugin modules mounted (hmr/platform.ts), with nothing hanging on a node's position.
  */
@@ -319,7 +319,7 @@ import { AgentApiModule } from "./amsp/module.js";
     SystemClock,
     ConfigPaths,
     RootDataLayout,
-    StartupHooksProvider,
+    AppInitializersProvider,
   ],
   exports: [
     Config,
@@ -338,7 +338,7 @@ import { AgentApiModule } from "./amsp/module.js";
     Clock,
     Paths,
     DataLayout,
-    StartupHooks,
+    AppInitializers,
   ],
 })
 export class RuntimeModule {}
@@ -789,7 +789,7 @@ export class PlatformModule {}
 /**
  * The platform tree as the booter takes it: the runtime nodes pre-built over the claimed
  * capabilities, the claim's replacements standing in for the nodes a test names, and the
- * plugin modules appended under the root. The `StartupHooks` slot is not a node here: the
+ * plugin modules appended under the root. The `AppInitializers` slot is not a node here: the
  * boot runs it once the whole tree — plugins mounted — is up (hmr/platform.ts).
  */
 export function platformDef(
