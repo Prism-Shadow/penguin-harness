@@ -11,7 +11,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
-import { HmrHost, hmrMain, type Hmr } from "@prismshadow/penguin-hmr";
+import { HmrHost, blobEndpoint, hmrMain, probeEndpoint, type Hmr } from "@prismshadow/penguin-hmr";
+import { Hono } from "hono";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -20,14 +21,28 @@ import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
 import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { SysAuthorizer } from "@prismshadow/penguin-library-sys/bootstrap";
+import {
+  SYS_PREFIX,
+  createSysController,
+  refuseSysUpgrade,
+  type SysControl,
+  type SysController,
+} from "@prismshadow/penguin-library-sys/control";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
+import { HMR_SYS_CONTROL_RESOURCE_ID } from "./hmr/capabilities.js";
 import type { BoundServer } from "./hmr/listener.js";
 import { liveNode } from "./hmr/live-node.js";
 import { packagedPlatform, type PlatformApi, type ServerHmrHost } from "./hmr/platform.js";
-import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
+import {
+  attachUpgradeSeam,
+  platformUpgradeDeps,
+  type UpgradeSeamDeps,
+  type UpgradeSurface,
+} from "./hmr/upgrade-seam.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
@@ -60,12 +75,20 @@ function logTeardownError(step: string, err: unknown): void {
   );
 }
 
+export interface ProductBootOptions {
+  sys?: {
+    authorizer: SysAuthorizer;
+    bare: boolean;
+  };
+}
+
 export async function bootProduct(
   server: BoundServer,
   signals: ProductShutdownBridge,
   progress: StartProgress,
+  options?: ProductBootOptions,
 ): Promise<void> {
-  await new PenguinProduct(server, signals, progress).start();
+  await new PenguinProduct(server, signals, progress, options?.sys).start();
 }
 
 class PenguinProduct {
@@ -77,11 +100,18 @@ class PenguinProduct {
   private deps: ServerBoot | undefined;
   private auth: (() => Auth) | undefined;
   private activeStartup: Promise<void> | undefined;
+  private sysControl: SysControl | undefined;
+  private bareController: SysController | undefined;
+  private fullBootInFlight: Promise<void> | undefined;
+  private promoted = false;
+  private upgradeSeamAttached = false;
+  private runtimeErrorHandlersInstalled = false;
 
   constructor(
     private readonly server: BoundServer,
     private readonly signals: ProductShutdownBridge,
     private readonly progress: StartProgress,
+    private readonly sys?: { authorizer: SysAuthorizer; bare: boolean },
   ) {}
 
   async start(): Promise<void> {
@@ -92,9 +122,26 @@ class PenguinProduct {
     this.config.port = this.server.port;
     this.reportListening();
 
+    if (this.sys !== undefined) {
+      const { authorizer, bare } = this.sys;
+      this.sysControl = {
+        active: true,
+        canPromote: bare,
+        authorize: authorizer,
+        mode: () => (this.promoted ? "full" : "bare"),
+        promote: () => this.promoteToFull(),
+      };
+    }
+
     try {
+      if (this.sys?.bare === true) {
+        this.startBareSys();
+        if (this.signals.isShuttingDown()) return;
+        this.announce();
+        return;
+      }
       if (this.signals.isShuttingDown()) return;
-      await this.migrateDataRoot();
+      await this.migrateDataRoot(true);
       if (this.signals.isShuttingDown()) return;
       await this.syncCarriedImage();
       if (this.signals.isShuttingDown()) return;
@@ -128,9 +175,132 @@ class PenguinProduct {
     if (this.signals.isShuttingDown()) throw SHUTTING_DOWN;
   }
 
-  private async startPlatform(): Promise<void> {
+  private ensureHost(): ServerHmrHost {
+    if (this.host !== undefined) return this.host;
     const host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    if (this.sysControl !== undefined) {
+      host.resources.register(HMR_SYS_CONTROL_RESOURCE_ID, this.sysControl);
+    }
     this.host = host;
+    return host;
+  }
+
+  /**
+   * Starts the minimal `--bare` TLS surface using `@prismshadow/penguin-library-sys/control`
+   * (same controller `SysControlModule` wraps in Full Mode) plus bare HMR blob upload endpoints.
+   */
+  private startBareSys(): void {
+    const host = this.ensureHost();
+    const control = this.sysControl!;
+    const controller = createSysController(control);
+    this.bareController = controller;
+
+    const bareApp = new Hono();
+    bareApp.route(SYS_PREFIX, controller.routes);
+    const bareHmr = new Hono();
+    bareHmr.use("*", async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      const check = control.authorize({
+        origin: c.req.header("origin"),
+        host: c.req.header("host"),
+        authorization: c.req.header("authorization"),
+      });
+      if (!check.ok) return c.json({ error: check.code }, check.status);
+      await next();
+    });
+    bareHmr.post("/assets/probe", (c) => probeEndpoint(host, c.req.raw));
+    bareHmr.put("/blobs/:sha", (c) => blobEndpoint(host, c.req.raw));
+    bareHmr.all("*", (c) => c.json({ error: "not_found" }, 404));
+    bareApp.route("/api/hmr", bareHmr);
+    bareApp.notFound((c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ error: "not_found" }, 404);
+    });
+
+    this.attachUpgradeSeamOnce();
+    this.server.serve(bareApp);
+  }
+
+  /**
+   * Promotes a running `--bare` server to Full Mode in-place on the same TLS listener and
+   * `HmrHost`. Pre-boot migration failures leave bare mode clean and retryable; once platform
+   * boot begins, failures stay latched so callers restart rather than retrying on dirty state.
+   */
+  private async promoteToFull(): Promise<void> {
+    if (this.signals.isShuttingDown()) throw new Error("Server is shutting down");
+    if (this.promoted) return;
+    if (this.fullBootInFlight !== undefined) return this.fullBootInFlight;
+    let bootStarted = false;
+    const run = (async () => {
+      await this.migrateDataRoot(false);
+      await this.syncCarriedImage();
+      this.checkOpen();
+      bootStarted = true;
+      await this.startPlatform();
+      this.checkOpen();
+      this.installRuntimeErrorHandlers();
+      await this.printFirstLoginNotice();
+      const bare = this.bareController;
+      this.bareController = undefined;
+      if (bare !== undefined) void bare.dispose();
+    })();
+    this.fullBootInFlight = run;
+    try {
+      await run;
+    } catch (err) {
+      if (!bootStarted) {
+        this.fullBootInFlight = undefined;
+      } else if (this.deps !== undefined) {
+        this.promoted = false;
+        try {
+          this.deps.hmr.dispose();
+        } catch {
+          // Best-effort cleanup on failed promotion.
+        }
+        this.deps = undefined;
+      }
+      throw err;
+    }
+  }
+
+  private attachUpgradeSeamOnce(): void {
+    if (this.upgradeSeamAttached) return;
+    this.upgradeSeamAttached = true;
+    const log = (line: string) => console.log(line);
+    let cachedFullDeps: UpgradeSeamDeps | null = null;
+    const fullDeps = (): UpgradeSeamDeps | null => {
+      if (!this.promoted || this.deps === undefined) return null;
+      return (cachedFullDeps ??= platformUpgradeDeps(this.deps.hmr, log));
+    };
+    const deps: UpgradeSeamDeps = {
+      current: async (): Promise<UpgradeSurface | null> => {
+        const full = fullDeps();
+        if (full !== null) return full.current();
+        const bare = this.bareController;
+        if (bare === undefined) return null;
+        return {
+          upgrade(req, socket, head) {
+            const path = new URL(req.url ?? "/", "https://localhost").pathname;
+            if (path === SYS_PREFIX || path.startsWith(`${SYS_PREFIX}/`)) {
+              bare.upgrades.upgrade(req, socket, head);
+              return true;
+            }
+            refuseSysUpgrade(socket, 404);
+            return true;
+          },
+        };
+      },
+      reserved: (pathname: string) => fullDeps()?.reserved(pathname) ?? false,
+      fallback: (req, socket, head) => fullDeps()?.fallback?.(req, socket, head) ?? false,
+      log,
+    };
+    for (const server of this.server.listeners) {
+      attachUpgradeSeam(server, deps);
+    }
+  }
+
+  private async startPlatform(): Promise<void> {
+    const host = this.ensureHost();
     try {
       await this.runTracked(async () => {
         await hmrMain(
@@ -148,7 +318,9 @@ class PenguinProduct {
           },
         );
         this.checkOpen();
-        this.server.serve(this.buildApp());
+        const app = this.buildApp();
+        this.promoted = true;
+        this.server.serve(app);
       });
     } catch (err) {
       if (err === SHUTTING_DOWN || this.signals.isShuttingDown()) return;
@@ -169,7 +341,8 @@ class PenguinProduct {
   }
 
   private reportListening(): void {
-    console.log(`penguin-server started: http://${this.appHost()}:${this.server.port}`);
+    const scheme = this.server.tls ? "https" : "http";
+    console.log(`penguin-server started: ${scheme}://${this.appHost()}:${this.server.port}`);
     console.log(`Data root: ${this.config.root}`);
     console.log(`SQLite: ${this.config.dbPath}`);
     console.log(`Web dist: ${this.config.webDist}`);
@@ -196,7 +369,7 @@ class PenguinProduct {
     });
   }
 
-  private async migrateDataRoot(): Promise<void> {
+  private async migrateDataRoot(exitOnFailure: boolean): Promise<void> {
     this.progress.step("migrate-data-root");
     let failure: unknown = null;
     await this.runTracked(async () => {
@@ -212,6 +385,7 @@ class PenguinProduct {
     if (failure === null) return;
     const name = failure instanceof Error ? failure.name : "Error";
     console.error(`${name}: ${failure instanceof Error ? failure.message : String(failure)}`);
+    if (!exitOnFailure) throw failure;
     if (this.signals.isShuttingDown()) return;
     this.progress.done();
     this.removePortFile();
@@ -258,11 +432,10 @@ class PenguinProduct {
       desktopLink: this.deps!.desktopLink,
       log,
     };
-    const upgradeDeps = platformUpgradeDeps(this.deps!.hmr, log);
     for (const server of this.server.listeners) {
       attachTerminalWebSocket(server, terminalDeps);
-      attachUpgradeSeam(server, upgradeDeps);
     }
+    this.attachUpgradeSeamOnce();
     return app;
   }
 
@@ -285,6 +458,8 @@ class PenguinProduct {
   }
 
   private installRuntimeErrorHandlers(): void {
+    if (this.runtimeErrorHandlersInstalled) return;
+    this.runtimeErrorHandlersInstalled = true;
     this.deps!.desktop.onShutdownRequest(() => this.signals.requestShutdown("desktop-shutdown"));
     process.on("uncaughtException", (err) => {
       console.error(`[server] Uncaught exception: ${err.stack ?? err.message}`);
@@ -304,8 +479,9 @@ class PenguinProduct {
     const link = this.auth!().mintFirstLogin();
     if (link === null) return;
     const token = encodeURIComponent(link);
+    const scheme = this.server.tls ? "https" : "http";
     console.log(
-      renderFirstLoginNotice(`http://${this.appHost()}:${port}/api/auth/claim?token=${token}`),
+      renderFirstLoginNotice(`${scheme}://${this.appHost()}:${port}/api/auth/claim?token=${token}`),
     );
   }
 
@@ -320,6 +496,15 @@ class PenguinProduct {
    * channels, docs sync, SQLite DB, and plugins.
    */
   private async teardown(): Promise<void> {
+    const bare = this.bareController;
+    this.bareController = undefined;
+    if (bare !== undefined) {
+      try {
+        await bare.dispose();
+      } catch (err) {
+        logTeardownError("bare sys dispose", err);
+      }
+    }
     const host = this.host;
     this.host = undefined;
     if (host !== undefined) {

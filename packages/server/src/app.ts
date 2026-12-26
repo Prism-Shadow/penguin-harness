@@ -46,6 +46,7 @@ import {
   HMR_CONTROL_RESOURCE_ID,
   HMR_OVERRIDES_RESOURCE_ID,
   HMR_SHELL_FRAMES_RESOURCE_ID,
+  HMR_SYS_CONTROL_RESOURCE_ID,
   newShellFrames,
   type ShellFrames,
   HMR_TEST_PLUGINS_RESOURCE_ID,
@@ -55,7 +56,9 @@ import {
   ConsoleLog,
   type Log,
   type ProxyControl,
+  type SysControl,
 } from "./hmr/capabilities.js";
+import { SYS_PREFIX } from "@prismshadow/penguin-library-sys/control";
 import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-shim.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
@@ -586,9 +589,13 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // reverse proxy (route only /preview/* to the App on the preview origin).
   const previewRoles = deps.config.previewOrigin ? null : loopbackHostRoles(deps.config.host);
   if (previewRoles) {
+    const sysActive =
+      deps.hmr.resources.claim<SysControl>(HMR_SYS_CONTROL_RESOURCE_ID)?.active === true;
     app.use("*", async (c, next) => {
       const host = hostOnly(requestAuthority(c.req.url, c.req.header("host"))).toLowerCase();
-      if (host === previewRoles.preview && !c.req.path.startsWith("/preview/")) {
+      const isSys =
+        sysActive && (c.req.path === SYS_PREFIX || c.req.path.startsWith(`${SYS_PREFIX}/`));
+      if (host === previewRoles.preview && !c.req.path.startsWith("/preview/") && !isSys) {
         if (c.req.path.startsWith("/api/")) {
           throw new HttpError(401, "unauthorized", "The API is not served on the preview host.");
         }

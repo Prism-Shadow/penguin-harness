@@ -11,6 +11,7 @@ import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/k
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
+import { SysControlModule } from "@prismshadow/penguin-library-sys/control";
 import {
   ConfigPaths,
   ConsoleLog,
@@ -22,6 +23,7 @@ import {
   RuntimeHmrControl,
   RuntimeProxy,
   RuntimeResourceGroups,
+  RuntimeSysControl,
   SystemClock,
   AuthState,
   Channels,
@@ -35,6 +37,7 @@ import {
   Paths,
   Proxy,
   ResourceGroups,
+  SysControl,
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
@@ -371,6 +374,7 @@ export class Startup {
     RuntimeDesktop,
     RuntimeAuthState,
     RuntimeResourceGroups,
+    RuntimeSysControl,
     ConsoleLog,
     SystemClock,
     ConfigPaths,
@@ -388,6 +392,7 @@ export class Startup {
     Desktop,
     AuthState,
     ResourceGroups,
+    SysControl,
     Log,
     Clock,
     Paths,
@@ -734,6 +739,7 @@ export class PluginModulesModule {}
     ModelToolsModule,
     ThemesModule,
     AgentApiModule,
+    SysControlModule,
     Startup,
   ],
 })
@@ -786,6 +792,7 @@ export function platformDef(
     [RuntimeDesktop, new RuntimeDesktop(caps)],
     [RuntimeAuthState, new RuntimeAuthState(caps)],
     [RuntimeResourceGroups, new RuntimeResourceGroups(adoptable)],
+    [RuntimeSysControl, new RuntimeSysControl(caps)],
   ]);
   for (const [cls, instance] of inherited) instances.set(cls, instance);
   for (const [cls, instance] of caps.replacements) instances.set(cls, instance);
