@@ -91,10 +91,8 @@ export class Timed extends Chat {
   readonly users = path.join(this.stage.workspace, "users.txt");
 
   protected override ask(answer: Parameters<Chat["ask"]>[0]) {
-    if (!this.happens(this.order.unreached)) return super.ask(answer);
-    this.asked += 1;
-    this.event_({ type: "request_end", status: "failed" });
-    return false;
+    this.offline = this.happens(this.order.unreached);
+    return super.ask(answer);
   }
 
   /** Time goes by; whoever is at work shows it in his Trace. */

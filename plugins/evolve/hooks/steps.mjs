@@ -30,6 +30,9 @@ export class RunError extends Error {
 
 /** How often one job is started before the run gives up on it. */
 const MAX_TRIES = 2;
+/** The jobs a step has had, and whether they were as many as it gets. One the server took with it does not count. */
+const triesOf = (run, step) => run.jobs.filter((j) => j.step === step);
+const usedUp = (tries) => tries.filter((j) => !j.away).length >= MAX_TRIES;
 /** A result that passed its check this long ago and has not changed since needs no notice of the end. */
 export const SETTLED_MS = 5 * 60 * 1000;
 
@@ -71,8 +74,8 @@ export const doneJob = (run, step) => {
 
 /** Whether a step came to nothing as often as it is tried. */
 export const givenUp = (run, step) => {
-  const tries = run.jobs.filter((j) => j.step === step);
-  return tries.length >= MAX_TRIES && tries.at(-1).state === "void";
+  const tries = triesOf(run, step);
+  return usedUp(tries) && tries.at(-1).state === "void";
 };
 
 /** Whether a step still has a job on its way. */
@@ -80,10 +83,10 @@ export const pending = (run, step) => ["issued", "started"].includes(activeJob(r
 
 /** Makes sure a step has a job that is done or on its way; false once it is given up. */
 export function want(run, step, kind, spec, write) {
-  const tries = run.jobs.filter((j) => j.step === step);
+  const tries = triesOf(run, step);
   const last = tries.at(-1);
   if (last && last.state !== "void") return true;
-  if (tries.length >= MAX_TRIES) return false;
+  if (usedUp(tries)) return false;
   const id = randomId();
   const dir = createJob(jobsDir(run), id, { kind, run: run.run, ...spec }, write);
   run.jobs.push({ id, step, kind, dir, state: "issued", issued_at: new Date().toISOString() });

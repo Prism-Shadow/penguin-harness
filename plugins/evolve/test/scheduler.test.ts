@@ -153,6 +153,38 @@ describe("a run in which nothing happens any more", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
+  it("has a try at a harder task made once more when it comes to nothing", () => {
+    const chat = stage.session();
+    let lost = 0;
+    const report = chat.evolve(TASK, {
+      ...BETTER,
+      first: 16,
+      without: [16, 8],
+      act: ({ kind, dir }) => {
+        const id = path.basename(dir).replace(/^task-/, "");
+        const { step } = chat.current().jobs.find((j: { id: string }) => j.id === id);
+        return kind === "work" && step === "case-2-without-1" && (lost += 1) === 1;
+      },
+    });
+    expect(lost).toBe(2);
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+
+  it("takes no try from a step whose subagent went with the server", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    // It is down for hours, and everybody who was at work is gone.
+    chat.loseAll();
+    stage.ahead += 5 * 3600_000;
+    chat.wake();
+    chat.pass(700);
+    // Whoever does the task then fails once as well.
+    let failed = 0;
+    chat.play({ ...BETTER, act: ({ kind }) => kind === "work" && (failed += 1) === 1 });
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
   it("goes on without the task for a lesson when that comes to nothing, and hands over the better result", () => {
     const chat = stage.session();
     // Nobody who does that task ever hands anything in.
@@ -197,6 +229,16 @@ describe("a run in which nothing happens any more", () => {
     expect(report).toContain("quality 12 improved");
     expect(report).toContain("could not be tried to the end, so the Agent stays at version 4");
     expect(stage.version()).toBe(4);
+  });
+
+  it("has its last word also when the model stays out of reach for an hour after its end", () => {
+    const chat = silent((run) => run.told.includes("first"));
+    chat.offline = true;
+    chat.pass(3600);
+    expect(chat.current().status).toBe("failed");
+    chat.offline = false;
+    chat.pass(600);
+    expect(chat.said.at(-1)).toContain("no report follows");
   });
 
   it("counts anew after the machine was asleep, when everybody looks silent", () => {

@@ -46,7 +46,7 @@ export function allHang(run) {
       (at) => Date.parse(at) || 0,
     ),
   );
-  const lost = (run.crew ?? []).filter((w) => w.lost && Date.parse(w.home_at) > since);
+  const lost = (run.crew ?? []).filter((w) => w.lost && !w.away && Date.parse(w.home_at) > since);
   const first = Math.min(...lost.map((w) => Date.parse(w.home_at)));
   return lost.some((w) => Date.parse(w.at) >= first);
 }

@@ -849,6 +849,8 @@ export class Chat {
   /** When it wants to be asked again, on the clock of the play, and how often that came to nothing. */
   wakeAt: number | null = null;
   private wakes = 0;
+  /** No request of the main Agent reaches the model. */
+  offline = false;
   /** Where the subagents of the Task that runs work. */
   private workspace = "";
   /** The Workspace each subagent was started in, by Session. */
@@ -1063,6 +1065,10 @@ export class Chat {
   /** The main Agent's request; false when the user stopped it. A Task for calls only ends with them. */
   protected ask({ input = "", calls_only }: Answer) {
     this.asked += 1;
+    if (this.offline) {
+      this.event_({ type: "request_end", status: "failed" });
+      return false;
+    }
     this.stopped(input);
     const calls = input.includes('{"description"');
     this.launch(input);
