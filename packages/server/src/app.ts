@@ -65,7 +65,6 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import {
-  authMiddleware,
   jsonOnlyWrites,
   sameOriginWrites,
 } from "@prismshadow/penguin-library-auth/middleware";

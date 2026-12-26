@@ -26,7 +26,7 @@ import { jsonValidators } from "@prismshadow/penguin-library-http/json-validator
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
-import type { Auth, Users } from "@prismshadow/penguin-library-auth";
+import type { Authenticator, Users } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -108,7 +108,7 @@ export interface HttpSlots {
 export class HttpModule {
   @Use() private readonly config!: Config;
   @Use() private readonly log!: Log;
-  @Use() private readonly auth!: Auth;
+  @Use() private readonly authenticator!: Authenticator;
   @Use() private readonly errors!: Errors;
   @Use() private readonly settings!: Settings;
   @Use() private readonly access!: Access;
@@ -133,14 +133,14 @@ export class HttpModule {
         auth: c.data.auth === "user" ? ("user" as const) : ("none" as const),
         code: c.code as WebSocketUpgrade,
       })),
-      { auth: this.auth, rule: originRule(this.config), log: (line) => this.log.line(line) },
+      { authenticator: this.authenticator, rule: originRule(this.config), log: (line) => this.log.line(line) },
     );
 
     // The HTTP surface, gated on the cookie; and the same surface once per socket user,
     // gated on that user — assembled lazily, since most users never open a socket, and kept,
     // since the one who did opens it on every page load. Hono copies a group's routes into
     // each parent it is mounted on, so mounting the groups twice shares handlers, not state.
-    const cookieGated = this.assemble(routes, authMiddleware(this.auth, this.config.trustProxy));
+    const cookieGated = this.assemble(routes, authMiddleware(this.authenticator, this.config.trustProxy));
     const asUser = new Map<string, Hono<AppEnv>>();
     const enteredAs = (userId: string): Hono<AppEnv> => {
       let app = asUser.get(userId);
@@ -149,10 +149,15 @@ export class HttpModule {
           const user = this.users.findById(userId);
           if (user === null) throw new HttpError(401, "unauthorized", "Unknown user.");
           c.set("user", user);
-          // The handshake does not say how the cookie behind it was minted, so the most
-          // demanding kind is assumed; the routes whose answer turns on the kind never reach
-          // here, the socket declines them for HTTP (api/types.ts sessionKindPath).
+          // The socket handshake proves an interactive cookie session without forwarding a
+          // specific factor, so `amr: ["human"]` satisfies human checks while failing closed for
+          // concrete factors like "totp".
           c.set("sessionVia", "password");
+          c.set("authContext", {
+            principalId: user.userId,
+            isAdmin: user.isAdmin,
+            amr: ["human"],
+          });
           await next();
         });
         asUser.set(userId, app);
@@ -243,7 +248,7 @@ export class HttpModule {
 
     // A group's own auth declaration applies to both HTTP and socket calls, independent of order.
     const authenticate = gate;
-    const authenticateToken = authMiddleware(this.auth, this.config.trustProxy, {
+    const authenticateToken = authMiddleware(this.authenticator, this.config.trustProxy, {
       apiTokenOnly: true,
     });
     const once: MiddlewareHandler<AppEnv> = (c, next) =>

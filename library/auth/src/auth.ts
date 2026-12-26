@@ -3,7 +3,7 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { UserRow } from "./repos/users.js";
-import type { AuthSessionRow, SessionViaValue } from "./repos/auth-sessions.js";
+import type { AuthSessionRow } from "./repos/auth-sessions.js";
 
 /** Users: the mechanism UsersRepo implements. */
 @Interface()
@@ -25,7 +25,7 @@ export abstract class Users {
 export abstract class AuthSessions {
   abstract issue(opts: {
     userId: string;
-    via: SessionViaValue;
+    amr: readonly string[];
     now: Date;
     ttlMs: number;
     maxTtlMs?: number;
@@ -34,9 +34,9 @@ export abstract class AuthSessions {
   abstract findByTokenHash(tokenHash: string): AuthSessionRow | null;
   abstract touch(tokenHash: string, expiresAt: string): void;
   abstract delete(tokenHash: string): void;
-  abstract deleteExpired(nowIso: string): void;
+  abstract deleteExpired(now: Date): void;
   abstract deleteByUser(userId: string): void;
-  abstract deleteByUserAndVia(userId: string, via: SessionViaValue): void;
+  abstract deleteByUserAndAmr(userId: string, factor: string): void;
 }
 
 /** From packages/server: SessionVia (was auth/service.ts). The contract names it, so the type lives with the contract. */

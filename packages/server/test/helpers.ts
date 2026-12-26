@@ -250,6 +250,7 @@ export interface TestDeps {
   prefsRepo: UiPrefsRepo;
   serverSettingsRepo: ServerSettingsRepo;
   authService: AuthService;
+  authenticator: import("@prismshadow/penguin-library-auth").Authenticator;
   adminService: AdminService;
   projectService: ProjectService;
   access: ProjectAccess;
@@ -297,6 +298,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     prefsRepo: api("SettingsModule", "UiPrefsStore"),
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
+    authenticator: api("IdentityModule", "Authenticator"),
     adminService: api("IdentityModule", "Admin"),
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),
@@ -710,7 +712,7 @@ function disposeApp(deps: TestDeps, configRoot: string): void {
 export function desktopLoginCookie(t: TestApp, now: Date = new Date()): string {
   const { token } = wire(AuthSessionsRepo, { db: t.deps.db }).issue({
     userId: "admin",
-    via: "desktop",
+    amr: ["desktop"],
     now,
     ttlMs: 30 * DAY_MS,
   });
