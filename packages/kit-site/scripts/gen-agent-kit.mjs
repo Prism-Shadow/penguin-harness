@@ -14,8 +14,8 @@
  *   node packages/kit-site/scripts/gen-agent-kit.mjs           write the files
  *   node packages/kit-site/scripts/gen-agent-kit.mjs --check   exit 1 if any file is stale
  *
- * Both stop when a line of the index names a component, a flow or a start that is not there, and
- * when a component or a flow stands in no line.
+ * Both stop when a line of the index names a component, a flow, a start or a composition that is not
+ * there, and when one of them stands in no line.
  */
 import fs from "node:fs"
 import path from "node:path"
@@ -49,9 +49,11 @@ const sameNames = (what, named, real) => {
   for (const n of real) if (!named.has(n)) wrong.push(`The ${what} "${n}" stands in no line of agent-index.json. Add it where somebody meets it.`)
 }
 const starts = new Set(fs.readdirSync(path.join(skillDir, "starts")))
+const compositions = new Set(fs.readdirSync(path.join(skillDir, "compositions")).filter((f) => f.endsWith(".tsx")).map((f) => f.slice(0, -4)))
 sameNames("component", new Set([...rows.flatMap((r) => r.parts), ...written, ...Object.keys(instead)]), new Set(site.components.map((c) => c.slug)))
 sameNames("flow", new Set(rows.flatMap((r) => r.flow ?? [])), new Set(site.patterns.map((p) => p.slug)))
 sameNames("start", new Set(rows.flatMap((r) => r.start ?? [])), starts)
+sameNames("composition", new Set(rows.flatMap((r) => r.composition ?? [])), compositions)
 if (wrong.length) {
   for (const w of wrong) console.error(w)
   process.exit(1)
@@ -185,7 +187,7 @@ for (const p of site.patterns) {
   files.set(path.join(outDir, "flows", `${p.slug}.md`), tidy([`# ${p.title}`, "", p.description, "", mdxToMarkdown(body, { examples: "omit", kitStrings, link }), "", notes].join("\n")))
 }
 
-const line = (r) => `- ${r.meet}: ${[r.start && `**start \`${r.start}\`**`, r.parts.join(", "), r.flow && `flow ${[].concat(r.flow).map((f) => `\`${f}\``).join(", ")}`].filter(Boolean).join("; ")}`
+const line = (r) => `- ${r.meet}: ${[r.start && `**start \`${r.start}\`**`, r.composition && `**composition \`${r.composition}\`**`, r.parts.join(", "), r.flow && `flow ${[].concat(r.flow).map((f) => `\`${f}\``).join(", ")}`].filter(Boolean).join("; ")}`
 const indexText = groups.flatMap((g) => [`**${g.title}**`, "", ...g.rows.map(line), ""]).join("\n").trim()
 files.set(
   path.join(outDir, "index.md"),
@@ -193,7 +195,8 @@ files.set(
 
 Every part of \`@prismshadow/penguin-kit\`, by what somebody needs it for. Read the files of the lines
 you meet before you write: \`<name>.md\` here for each part, \`flows/<flow>.md\` for how it behaves,
-and copy \`../starts/<start>/\` for a whole page.
+copy \`../compositions/<composition>.tsx\` for a piece of a page that is written already, and
+\`../starts/<start>/\` for a whole one.
 
 ${indexText}
 `
@@ -205,11 +208,11 @@ const block = /<!-- generated:kit-index -->[\s\S]*?<!-- \/generated:kit-index --
 if (!block.test(skill)) throw new Error("penguin-plugin/SKILL.md has no <!-- generated:kit-index --> block")
 files.set(skillFile, skill.replace(block, () => `<!-- generated:kit-index -->\n${indexText}\n<!-- /generated:kit-index -->`))
 
-// The starts are copied as they stand, so each page has to fit the kit of this commit. Their
+// The starts and the compositions are copied as they stand, so each page has to fit the kit of this commit. Their
 // handlers are checked where the server loads them.
 if (check) {
   const modules = (name) => path.join(kitDir, "node_modules", name)
-  const all = [...[...starts].map((s) => path.join(skillDir, "starts", s, "ui/app.tsx")), ...written.map((s) => path.join(forPages, `${s}.tsx`))]
+  const all = [...[...starts].map((s) => path.join(skillDir, "starts", s, "ui/app.tsx")), ...[...compositions].map((c) => path.join(skillDir, "compositions", `${c}.tsx`)), ...written.map((s) => path.join(forPages, `${s}.tsx`))]
   const pages = ts.createProgram(all, {
     ...options,
     noEmit: true,

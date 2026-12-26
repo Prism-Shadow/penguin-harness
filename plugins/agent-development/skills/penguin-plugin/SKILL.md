@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.26.1
+version: 2026.12.26.3
 ---
 
 # Penguin Plugins
@@ -21,7 +21,7 @@ This page is all you need before you write the first file. Everything else stand
 
 `<skill>` is this Skill's directory. `<name>` holds letters, digits, `-` and `_`, and isn't the name of a plugin that is there already. The app already runs inside PenguinHarness: it needs no `penguin-sdk`, and the user isn't asked about an SDK, an API or keys.
 
-1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list` for things people add to, change and search; `dashboard` for figures; `detail` for many things and one of them in full; `document` for a sheet put together from a list, written in place and printed; `board` for work in stages; `chat` for talking with an Agent; `settings` for an app whose settings shape what it shows.
+1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list`, `dashboard`, `detail`, `document`, `board`, `chat` or `settings`. What each is for stands under **A whole page** below.
    ```bash
    node "<skill>/scripts/new.mjs" "<Workspace>/<name>" <start> "<title>" "<标题>"
    ```
@@ -45,7 +45,7 @@ A server the check can't link to, no package at all, or every field of the manif
 
 A new page is TSX with `@prismshadow/penguin-kit`, the components the app itself is made of. There is no other way for a new page: no plain JS, no `@prismshadow/penguin-ui`, nothing copied from an app that is installed already. An app that exists keeps the way it is built ([old-pages.md](reference/old-pages.md)).
 
-1. **Find the part before you write.** For anything the start lacks, find its line below and read `kit/<part>.md`: its props and a whole example. For how a delete, a form or a wait behaves, read `kit/flows/<flow>.md`.
+1. **Look for a composition first, then for parts.** For anything the start lacks, find its line below. A **composition** is that piece of a page, written: copy `compositions/<composition>.tsx` into `ui/`, change it as its top says, delete its `Example`. Where a line has none, or for what you change, read `kit/<part>.md`: its props and a whole example. For how a delete, a form or a wait behaves, read `kit/flows/<flow>.md`.
 2. **Use each part as it is.** Its look comes from `variant` and `size`. Write no `<button>`, `<input>`, `<select>`, `<dialog>` or `<table>` of your own, no box with a border and round corners, and reach into no part (`[&_svg]:…`, `!`). A missing part is put together from smaller ones.
 3. **Lay out with classes, without a stylesheet**: `flex gap-4`, `grid md:grid-cols-3`, `text-sm text-muted-foreground`. Write each class out whole; one put together while the page runs does nothing.
 4. **Color on the things, never on the ground.** Page, cards and borders stay as they are. Where people tell kinds apart (a category, a source, a type), give the Badge, IconTile, ItemMedia, EntityCardMedia, Progress or chart series a `color`: `kindColorsOf(ids)` picks one for each, the same everywhere, or write `"blue"`, `"teal"`, `"violet"`, `"pink"`. Three or four in one view. How something went is the part's `variant` (`success`, `warning`, `destructive`), never a `color`. Words in classes take `text-foreground`, `text-muted-foreground`, `text-destructive`; one measure in a chart takes `var(--chart-1)`.
@@ -83,7 +83,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - the page refreshes while somebody types; it stands in a narrow pane beside the chat: [any-page.md](reference/any-page.md)
 - changing an app that exists: [old-pages.md](reference/old-pages.md)
 
-**The page.** Each name is a file: `kit/<part>.md`, `kit/flows/<flow>.md`, `starts/<start>/`.
+**The page.** Each name is a file: `compositions/<composition>.tsx`, `kit/<part>.md`, `kit/flows/<flow>.md`, `starts/<start>/`.
 
 <!-- generated:kit-index -->
 **A whole page**
@@ -91,12 +91,18 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - a list people add to, change, search: **start `list`**; page-header, item, search-input, empty; flow `search-and-filter`
 - figures at a glance, a report: **start `dashboard`**; stat, section, chart, table
 - many things, one of them in full: **start `detail`**; sidebar, description-list, section
-- a sheet to fill in, print or save as PDF: **start `document`**; card, table, field
-- settings: **start `settings`**; settings-hero, inset-group, switch; flow `forms`
+- a sheet put together from a list, written in place, printed or saved as PDF: **start `document`**; card, table, field
+- work in stages: cards that move from column to column: **start `board`**; board
+- talking with an Agent, a chat: **start `chat`**; prompt-input; flow `streaming-output`
+- an app whose settings shape what it shows: **start `settings`**; settings-hero
+- settings: **composition `settings-groups`**; inset-group, switch; flow `forms`
+- the head of one thing's page: its name, how it stands, what to do with it: **composition `detail-head`**; page-header, status, description-list; flow `destructive-actions`
+- an app that needs setting up before its first use: **composition `setup-checklist`**; empty, stepper; flow `onboarding`
 
 **Things people enter**
 
 - any form: labels, hints, errors; an empty field holds `null`, a text `""`, never `undefined`: field, input, textarea, label; flow `forms`
+- making or changing one thing in a dialog: **composition `edit-dialog`**; dialog, field; flow `forms`
 - typed words that would be lost on leaving: unsaved-changes
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
@@ -109,22 +115,22 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - yes or no: switch, checkbox
 - several labels or tags: tag-input, toggle-group
 - a value on a scale, stars, a color: slider, rating, color-picker
-- a file or a picture to take in: file-upload, attachment
+- a file or a picture to take in: **composition `upload-files`**; file-upload, attachment
 - a password, a code, a key press: password-input, input-otp, hotkey-input
 - a field with an icon, a unit or a button in it: input-group
-- several steps in a row: stepper; flow `forms`
+- several steps in a row: **composition `steps`**; stepper; flow `forms`
 - a control that is off: info-popover; flow `disabled-and-read-only`
 
 **Things people see**
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
-- work in stages: cards that move from column to column: **start `board`**; board
+- rows to search, filter and act on, several at once: **composition `filter-list`**; item, checkbox, search-input; flow `search-and-filter`
 - columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line, icon-text
 - what a model reads and makes: text, pictures, sound: modalities
 - one figure with its change: stat, sparkline, animated-number
-- figures over time or parts of a whole: chart, usage-bar
+- figures over time or parts of a whole: **composition `figures-chart`**; chart, usage-bar
 - one subject in a box: card, entity-card
 - what happened, in order: timeline
 - folders, files, things inside things: tree, file-icon
@@ -166,14 +172,15 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - parts of one page: section, separator, toc
 - two or more views of one thing: tabs, tab-bar
 - details that open on demand: fold, collapsible, accordion
-- a list beside the page, panes to drag: list-detail, sidebar, resizable
+- a list beside the page, panes to drag: **composition `list-and-detail`**; list-detail, sidebar, resizable
 - a way back, places to go: breadcrumb, navigation-menu, destination-grid
 - a frame for a whole app of ours: app-shell, title-bar, dock, floating-panel, floating-ball, direction
 
 **Working with an Agent**
 
+- a question for an Agent: ask, wait, read the answer, try again: **composition `ask-agent`**; prompt-input, status, markdown; flow `background-tasks`
 - a person or an Agent named inside a text: mention
-- a chat: messages, the box to write in: **start `chat`**; message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
+- messages, the box to write in: message-scroller, message, bubble, prompt-input, marker, chat-header; flow `streaming-output`
 - first ideas what to ask: suggestions; flow `onboarding`
 - the Agent asks something: questionnaire; flow `asking-the-user`
 - the Agent wants permission: confirmation, permission-rule; flow `tool-approval`
