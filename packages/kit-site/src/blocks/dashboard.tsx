@@ -1,34 +1,23 @@
 import * as React from "react"
-import {
-  ActivityIcon,
-  BrainIcon,
-  CpuIcon,
-  GridIcon,
-  MessageCircleIcon,
-  ServerIcon,
-} from "kubai-icons-react"
-import { ChevronsUpDownIcon, SidebarIcon } from "kubai-icons-react/line"
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
 import {
-  AppShellHeader,
-  Avatar,
-  AvatarFallback,
   Button,
+  Card,
+  CardContent,
+  ChartBar,
   ChartContainer,
+  ChartKey,
   ChartTooltip,
   ChartTooltipContent,
   Empty,
   EmptyContent,
   EmptyHeader,
   EmptyTitle,
-  MetaLine,
-  MetaLineItem,
+  PageBar,
   PageFrame,
   PageHeader,
-  PageHeaderActions,
   PageHeaderContent,
-  PageHeaderDescription,
   PageHeaderTitle,
   Section,
   SectionContent,
@@ -41,23 +30,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarRail,
-  SidebarTrigger,
   Stat,
+  StatAction,
   StatDescription,
+  StatLabel,
+  StatUnit,
   StatValue,
   Table,
   TableBody,
@@ -65,88 +42,70 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Truncate,
+  UsageBar,
   useKitLocale,
   type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
 import type { BlockMeta } from "../site/blocks"
-import { NavIcon } from "../site/nav-icon"
-import { TwoLines } from "../site/two-lines"
 
-import {
-  activeSessions,
-  models as allModels,
-  person,
-  projects,
-  sessionCost,
-  sessionList,
-  tokensByModel,
-  tokensLabel,
-  usagePeriod,
-  usd,
-  type Lang,
-} from "./demo-data"
+import { models as allModels, sessionCost, sessionList, todayCost, tokensByModel, tokensLabel, usagePeriod, usd, type Lang } from "./demo-data"
 
 export const meta: BlockMeta = {
   description: {
-    en: "One figure, its chart and where it went",
-    zh: "一个主要数字、它的图表和明细",
+    en: "One figure, its chart by kind and where it went",
+    zh: "一个主要数字、按类别堆叠的图表和明细",
   },
   category: "dashboard",
   featured: true,
   height: 900,
-  replaces: "LobeHub dashboard: ConsoleShell, FilterStrip, ChartGrid",
+  replaces: "The Web App's Cost Center (library/observability/src/web/usage)",
 }
 
-type Period = "7" | "30"
+type Measure = "cost" | "tokens"
 
 const copy = {
   en: {
-    scope: "All projects",
-    projectCount: (n: number) => `${n} projects`,
-    console: "Console",
-    nav: ["Overview", "Chats", "Machines", "Models", "Usage"],
-    title: "Usage",
-    range: (from: number, to: number) => `June ${from} to ${to}`,
+    title: "Cost Center",
     period: "Period",
-    days: (n: number) => `${n} days`,
+    days: (n: number) => `Last ${n} days`,
     model: "Model",
     allModels: "All models",
-    more: (share: string, n: number) => `${share} more than the ${n} days before`,
-    less: (share: string, n: number) => `${share} less than the ${n} days before`,
-    tokens: (n: string) => `${n} tokens`,
-    chats: (n: string) => `${n} chats`,
-    perChat: (cost: string) => `${cost} per chat`,
-    daily: "Cost per day",
+    measure: "Shown in the chart",
+    more: (share: string) => `${share} more than before`,
+    less: (share: string) => `${share} less than before`,
+    cost: "Cost",
+    tokens: "Tokens",
+    chats: "Chats",
+    today: "Today",
+    share: "Share",
     day: (n: number) => `Jun ${n}`,
     byModel: "By model",
     costliest: "Chats that cost the most",
-    cols: { model: "Model", chat: "Chat", tokens: "Tokens", cost: "Cost" },
-    nothing: (model: string, range: string) => `No chats on ${model}, ${range}`,
+    chat: "Chat",
+    nothing: (model: string) => `No chats on ${model} in this period`,
     showAll: "Show all models",
   },
   zh: {
-    scope: "全部 Project",
-    projectCount: (n: number) => `${n} 个 Project`,
-    console: "控制台",
-    nav: ["概览", "对话", "机器", "模型", "用量"],
-    title: "用量",
-    range: (from: number, to: number) => `6 月 ${from} 日至 ${to} 日`,
+    title: "成本中心",
     period: "时间范围",
-    days: (n: number) => `${n} 天`,
+    days: (n: number) => `近 ${n} 天`,
     model: "模型",
     allModels: "全部模型",
-    more: (share: string, n: number) => `比之前 ${n} 天多 ${share}`,
-    less: (share: string, n: number) => `比之前 ${n} 天少 ${share}`,
-    tokens: (n: string) => `${n} Token`,
-    chats: (n: string) => `${n} 个对话`,
-    perChat: (cost: string) => `平均每个对话 ${cost}`,
-    daily: "每日费用",
+    measure: "图表显示",
+    more: (share: string) => `比之前多 ${share}`,
+    less: (share: string) => `比之前少 ${share}`,
+    cost: "成本",
+    tokens: "Token",
+    chats: "对话",
+    today: "今日",
+    share: "占比",
     day: (n: number) => `6 月 ${n} 日`,
-    byModel: "按模型",
-    costliest: "费用最高的对话",
-    cols: { model: "模型", chat: "对话", tokens: "Token", cost: "费用" },
-    nothing: (model: string, range: string) => `${range}没有使用 ${model} 的对话`,
+    byModel: "按模型排行",
+    costliest: "成本最高的对话",
+    chat: "对话",
+    nothing: (model: string) => `这段时间没有使用 ${model} 的对话`,
     showAll: "显示全部模型",
   },
 }
@@ -155,9 +114,11 @@ function useLang(): Lang {
   return useKitLocale() === "zh" ? "zh" : "en"
 }
 
-const navIcons = [GridIcon, MessageCircleIcon, ServerIcon, BrainIcon, ActivityIcon]
-
-const models = [allModels.opus, allModels.sonnet, allModels.haiku, allModels.gpt, allModels.gemini]
+// A model keeps its colour whatever is chosen. `--kind-…` are the colours for kinds, any two of which read apart.
+const models = [allModels.opus, allModels.sonnet, allModels.haiku, allModels.gpt, allModels.gemini].map((m, i) => ({
+  ...m,
+  color: `var(--kind-${i + 1})`,
+}))
 
 /** What the page shows for a period and a model ("all" or a model's id). */
 function useUsage(days: 7 | 30, model: string) {
@@ -165,23 +126,25 @@ function useUsage(days: 7 | 30, model: string) {
     const all = usagePeriod(days)
     const month = tokensByModel.reduce((sum, m) => sum + m.tokens, 0)
     const share = all.tokens / 1_000_000 / month
-    const byModel = models.flatMap((m) => {
+    const rows = models.flatMap((m) => {
       const used = tokensByModel.find((row) => row.model === m.short)
-      return used ? [{ id: m.id, name: m.name, tokens: used.tokens * share * 1_000_000, cost: Math.round(used.cost * share * 100) / 100 }] : []
+      if (!used || (model !== "all" && m.id !== model)) return []
+      return [{ id: m.id as string, name: m.name, color: m.color, tokens: used.tokens * share * 1_000_000, cost: Math.round(used.cost * share * 100) / 100 }]
     })
-    const rows = byModel.filter((m) => model === "all" || m.id === model)
     const cost = rows.reduce((sum, m) => sum + m.cost, 0)
-    const part = cost / all.cost
     const total = all.daily.reduce((sum, d) => sum + d.input + d.output, 0)
     return {
-      from: all.daily[0].day,
-      to: all.daily[all.daily.length - 1].day,
       cost,
       change: all.cost / all.previous.cost - 1,
       tokens: rows.reduce((sum, m) => sum + m.tokens, 0),
-      chats: Math.round(all.sessions * part),
-      daily: all.daily.map((d) => ({ day: d.day, cost: (cost * (d.input + d.output)) / total })),
-      byModel: rows,
+      chats: Math.round((all.sessions * cost) / all.cost),
+      rows,
+      /** A day's bar is one part for each model. */
+      daily: (measure: Measure) =>
+        all.daily.map((d) => ({
+          day: d.day,
+          ...Object.fromEntries(rows.map((m) => [m.id, (m[measure] * (d.input + d.output)) / total])),
+        })),
       costliest: sessionList
         .filter((s) => s.tokensK && (model === "all" || s.model === model))
         .sort((a, b) => sessionCost(b) - sessionCost(a))
@@ -193,223 +156,189 @@ function useUsage(days: 7 | 30, model: string) {
 export default function DashboardBlock() {
   const lang = useLang()
   const t = copy[lang]
-  const [period, setPeriod] = React.useState<Period>("30")
+  const [period, setPeriod] = React.useState("7")
   const [model, setModel] = React.useState("all")
-  const count = period === "7" ? 7 : 30
-  const usage = useUsage(count, model)
-  const range = t.range(usage.from, usage.to)
-  const choices = [{ label: t.allModels, value: "all" }, ...models.map((m) => ({ label: m.name, value: m.id }))]
-  const chart = { cost: { label: t.cols.cost, color: "var(--chart-1)" } } satisfies ChartConfig
+  const [measure, setMeasure] = React.useState<Measure>("cost")
+  const days = period === "7" ? 7 : 30
+  const usage = useUsage(days, model)
+  const figure = (value: number) => (measure === "cost" ? usd(value) : tokensLabel(value, lang))
+  const periods = ["7", "30"].map((value) => ({ value, label: t.days(Number(value)) }))
+  const choices = [{ label: t.allModels, value: "all" }, ...models.map((m) => ({ label: m.name, value: m.id as string }))]
 
   return (
-    <SidebarProvider>
-      <AppSidebar />
-      <SidebarInset>
-        <AppShellHeader>
-          <SidebarTrigger>
-            <NavIcon icon={SidebarIcon} />
-          </SidebarTrigger>
-        </AppShellHeader>
-        <PageFrame>
-          <PageHeader>
-            <PageHeaderContent>
-              <PageHeaderTitle>{t.title}</PageHeaderTitle>
-              <PageHeaderDescription>{range}</PageHeaderDescription>
-            </PageHeaderContent>
-            <PageHeaderActions>
-              <Select items={choices} value={model} onValueChange={(value) => setModel(value ?? "all")}>
-                <SelectTrigger aria-label={t.model}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {choices.map((m) => (
-                    <SelectItem key={m.value} value={m.value}>
-                      {m.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Segmented value={period} onValueChange={(value) => setPeriod(value as Period)} aria-label={t.period}>
-                <SegmentedItem value="7">{t.days(7)}</SegmentedItem>
-                <SegmentedItem value="30">{t.days(30)}</SegmentedItem>
-              </Segmented>
-            </PageHeaderActions>
-          </PageHeader>
-
-          {usage.byModel.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t.nothing(choices.find((m) => m.value === model)?.label ?? "", range)}</EmptyTitle>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="outline" onClick={() => setModel("all")}>
-                  {t.showAll}
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : (
-            <div className="flex flex-col gap-8">
-              {/* The figure the page is opened for, in words against before. The rest is a quiet line. */}
-              <Stat>
-                <StatValue>{usd(usage.cost)}</StatValue>
-                {/* Only the total is known for the period before. */}
-                {model === "all" ? (
-                  <StatDescription className="text-foreground">
-                    {(usage.change < 0 ? t.less : t.more)(`${Math.abs(usage.change * 100).toFixed(1)}%`, count)}
+    <PageBar>
+      <PageFrame contentClassName="gap-6">
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{t.title}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+        <div className="flex flex-wrap gap-2">
+          <Filter label={t.period} items={periods} value={period} onChange={setPeriod} />
+          <Filter label={t.model} items={choices} value={model} onChange={setModel} />
+        </div>
+        {usage.rows.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>{t.nothing(choices.find((m) => m.value === model)?.label ?? "")}</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={() => setModel("all")}>
+                {t.showAll}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <>
+            <Card>
+              <CardContent className="flex flex-col gap-4">
+                {/* The figure the page is opened for, against the time before. The others are a quiet line. */}
+                <Stat size="lg">
+                  <StatLabel>{t.days(days)}</StatLabel>
+                  <StatValue>
+                    {usd(usage.cost)}
+                    {/* Only the total is known for the period before. */}
+                    {model === "all" ? (
+                      <StatUnit>{(usage.change < 0 ? t.less : t.more)(`${Math.abs(usage.change * 100).toFixed(1)}%`)}</StatUnit>
+                    ) : null}
+                  </StatValue>
+                  <StatAction>
+                    <Segmented size="sm" value={measure} onValueChange={(value) => setMeasure(value as Measure)} aria-label={t.measure}>
+                      <SegmentedItem value="cost">{t.cost}</SegmentedItem>
+                      <SegmentedItem value="tokens">{t.tokens}</SegmentedItem>
+                    </Segmented>
+                  </StatAction>
+                  <StatDescription className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                    <span>
+                      {t.tokens} {tokensLabel(usage.tokens, lang)}
+                    </span>
+                    <span>
+                      {t.chats} {usage.chats.toLocaleString("en")}
+                    </span>
+                    {model === "all" ? (
+                      <span>
+                        {t.today} {usd(todayCost)}
+                      </span>
+                    ) : null}
                   </StatDescription>
-                ) : null}
-                <StatDescription>
-                  <MetaLine>
-                    <MetaLineItem>{t.tokens(tokensLabel(usage.tokens, lang))}</MetaLineItem>
-                    <MetaLineItem>{t.chats(usage.chats.toLocaleString("en"))}</MetaLineItem>
-                    <MetaLineItem>{t.perChat(usd(usage.cost / usage.chats))}</MetaLineItem>
-                  </MetaLine>
-                </StatDescription>
-              </Stat>
+                </Stat>
+                <DailyChart data={usage.daily(measure)} rows={usage.rows} figure={figure} />
+              </CardContent>
+            </Card>
 
-              <Section>
-                <SectionHeader>
-                  <SectionTitle>{t.daily}</SectionTitle>
-                </SectionHeader>
-                <SectionContent>
-                  <ChartContainer config={chart} className="aspect-auto h-64 w-full">
-                    <BarChart accessibilityLayer data={usage.daily}>
-                      <CartesianGrid vertical={false} />
-                      <XAxis dataKey="day" tickFormatter={t.day} tickLine={false} axisLine={false} minTickGap={24} />
-                      <YAxis tickFormatter={(cost: number) => `$${cost}`} tickLine={false} axisLine={false} width={40} />
-                      <ChartTooltip
-                        content={
-                          <ChartTooltipContent
-                            labelFormatter={(_, rows) => t.day(rows?.[0]?.payload?.day)}
-                            valueFormatter={(cost) => usd(Number(cost))}
-                          />
-                        }
-                      />
-                      <Bar dataKey="cost" fill="var(--color-cost)" radius={4} isAnimationActive={false} />
-                    </BarChart>
-                  </ChartContainer>
-                </SectionContent>
-              </Section>
-
-              {/* One model alone has nothing to compare. */}
-              {model === "all" ? (
-                <Section>
-                  <SectionHeader>
-                    <SectionTitle>{t.byModel}</SectionTitle>
-                  </SectionHeader>
-                  <SectionContent>
-                    <UsageTable
-                      first={t.cols.model}
-                      rows={usage.byModel.map((m) => ({ key: m.id, title: m.name, tokens: m.tokens, cost: m.cost }))}
-                    />
-                  </SectionContent>
-                </Section>
-              ) : null}
-
-              {usage.costliest.length > 0 ? (
-                <Section>
-                  <SectionHeader>
-                    <SectionTitle>{t.costliest}</SectionTitle>
-                  </SectionHeader>
-                  <SectionContent>
-                    <UsageTable
-                      first={t.cols.chat}
-                      rows={usage.costliest.map((s) => ({
-                        key: s.id,
-                        title: s.title[lang],
-                        tokens: (s.tokensK ?? 0) * 1000,
-                        cost: sessionCost(s),
-                      }))}
-                    />
-                  </SectionContent>
-                </Section>
-              ) : null}
-            </div>
-          )}
-        </PageFrame>
-      </SidebarInset>
-    </SidebarProvider>
+            <UsageTable
+              title={t.byModel}
+              first={t.model}
+              rows={usage.rows.map((m) => ({ key: m.id, name: m.name, color: m.color, tokens: m.tokens, cost: m.cost })).sort((a, b) => b.cost - a.cost)}
+            />
+            {usage.costliest.length > 0 ? (
+              <UsageTable
+                title={t.costliest}
+                first={t.chat}
+                rows={usage.costliest.map((s) => ({
+                  key: s.id,
+                  name: s.title[lang],
+                  color: models.find((m) => m.id === s.model)?.color,
+                  tokens: (s.tokensK ?? 0) * 1000,
+                  cost: sessionCost(s),
+                }))}
+              />
+            ) : null}
+          </>
+        )}
+      </PageFrame>
+    </PageBar>
   )
 }
 
-function UsageTable({ first, rows }: { first: string; rows: { key: string; title: string; tokens: number; cost: number }[] }) {
+function Filter({ label, items, value, onChange }: { label: string; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
+  return (
+    <Select items={items} value={value} onValueChange={(next) => next && onChange(next)}>
+      <SelectTrigger aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+type Kind = { id: string; name: string; color: string }
+
+/** A bar a day, stacked by model. The key under it wraps on a phone and takes no room of the plot. */
+function DailyChart({ data, rows, figure }: { data: { day: number }[]; rows: Kind[]; figure: (value: number) => string }) {
+  const t = copy[useLang()]
+  const config: ChartConfig = Object.fromEntries(rows.map((m) => [m.id, { label: m.name, color: m.color }]))
+  return (
+    <div className="flex flex-col gap-3">
+      <ChartContainer config={config} className="aspect-auto h-64 w-full">
+        <BarChart accessibilityLayer data={data}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="day" tickFormatter={t.day} tickLine={false} axisLine={false} minTickGap={24} />
+          <YAxis tickFormatter={figure} tickLine={false} axisLine={false} width={52} />
+          <ChartTooltip
+            content={
+              <ChartTooltipContent labelFormatter={(_, items) => t.day(items?.[0]?.payload?.day)} valueFormatter={(value) => figure(Number(value))} />
+            }
+          />
+          {rows.map((m, i) => (
+            <ChartBar key={m.id} dataKey={m.id} stackId="day" fill={m.color} maxBarSize={72} radius={i === rows.length - 1 ? [4, 4, 0, 0] : 0} />
+          ))}
+        </BarChart>
+      </ChartContainer>
+      <ChartKey items={rows.map((m) => ({ key: m.id, label: m.name, color: m.color }))} />
+    </div>
+  )
+}
+
+/** Where it went, the largest first: the bars share one scale, in the colours of the chart. */
+function UsageTable({ title, first, rows }: { title: string; first: string; rows: { key: string; name: string; color?: string; tokens: number; cost: number }[] }) {
   const lang = useLang()
   const t = copy[lang]
+  const largest = Math.max(...rows.map((row) => row.cost))
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{first}</TableHead>
-          <TableHead className="text-end">{t.cols.tokens}</TableHead>
-          <TableHead className="text-end">{t.cols.cost}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.key}>
-            <TableCell className="whitespace-normal">{row.title}</TableCell>
-            <TableCell className="text-end tabular-nums">{tokensLabel(row.tokens, lang)}</TableCell>
-            <TableCell className="text-end tabular-nums">{usd(row.cost)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  )
-}
-
-function AppSidebar() {
-  const t = copy[useLang()]
-  return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg">
-              <Avatar>
-                <AvatarFallback>
-                  <NavIcon icon={CpuIcon} />
-                </AvatarFallback>
-              </Avatar>
-              <TwoLines title={t.scope} note={t.projectCount(projects.length)} />
-              <NavIcon icon={ChevronsUpDownIcon} className="ms-auto" />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>{t.console}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {t.nav.map((title, i) => {
-                const Icon = navIcons[i]
-                return (
-                  <SidebarMenuItem key={title}>
-                    <SidebarMenuButton isActive={i === 4} tooltip={title}>
-                      <NavIcon icon={Icon} />
-                      <span>{title}</span>
-                    </SidebarMenuButton>
-                    {i === 1 ? <SidebarMenuBadge>{activeSessions.length}</SidebarMenuBadge> : null}
-                  </SidebarMenuItem>
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg">
-              <Avatar>
-                <AvatarFallback />
-              </Avatar>
-              <TwoLines title={person.name} note={person.email} />
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+    <Section>
+      <SectionHeader>
+        <SectionTitle>{title}</SectionTitle>
+      </SectionHeader>
+      <SectionContent>
+        <Table className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead>{first}</TableHead>
+              <TableHead className="w-1/4">
+                <span className="sr-only">{t.share}</span>
+              </TableHead>
+              <TableHead className="hidden w-24 text-end sm:table-cell">{t.tokens}</TableHead>
+              <TableHead className="w-24 text-end">{t.cost}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.key}>
+                <TableCell>
+                  <Truncate>{row.name}</Truncate>
+                </TableCell>
+                <TableCell>
+                  <UsageBar
+                    size="sm"
+                    label={row.name}
+                    max={largest}
+                    items={[{ key: row.key, label: t.cost, value: row.cost, display: usd(row.cost), color: row.color }]}
+                  />
+                </TableCell>
+                <TableCell className="hidden text-end text-muted-foreground tabular-nums sm:table-cell">{tokensLabel(row.tokens, lang)}</TableCell>
+                <TableCell className="text-end tabular-nums">{usd(row.cost)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </SectionContent>
+    </Section>
   )
 }
