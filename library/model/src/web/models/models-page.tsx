@@ -3604,6 +3604,12 @@ function ModelDialog({
    * A stale run (superseded by a manual pick or a newer run) discards its result instead
    * of clobbering the form, and stays silent.
    */
+  // Retain the raw stored ID when untouched or exactly restored; otherwise trim.
+  const effectiveModelId =
+    openingRow !== null && form.modelId === openingRow.modelId
+      ? openingRow.modelId
+      : form.modelId.trim();
+
   const detectOnce = async (mode: DetectMode): Promise<DetectOutcome | null> => {
     // What an empty result means depends on who asked. A manual run simply failed; a save
     // run silently resolves to the compatible client and says so, because the save it was
@@ -3631,10 +3637,9 @@ function ModelDialog({
       const key = form.apiKeyInput.trim();
       if (key) body.apiKey = key;
       else if (form.clearApiKey) body.clearApiKey = true;
-      const modelId = form.modelId.trim();
-      if (modelId) {
+      if (effectiveModelId.trim()) {
         body.provider = form.provider;
-        body.modelId = modelId;
+        body.modelId = effectiveModelId;
       }
       const res = await api.detectProtocol(projectId, body);
       if (seq !== detectSeq.current) return null;
@@ -3670,7 +3675,7 @@ function ModelDialog({
   const runDetect = (mode: DetectMode): Promise<DetectOutcome | null> => {
     if (detectInFlight.current) return detectInFlight.current;
     const run = detectOnce(mode).finally(() => {
-      detectInFlight.current = null;
+      if (detectInFlight.current === run) detectInFlight.current = null;
     });
     detectInFlight.current = run;
     return run;
@@ -3779,6 +3784,10 @@ function ModelDialog({
   };
 
   const changeProvider = (provider: string) => {
+    detectSeq.current++;
+    detectInFlight.current = null;
+    setDetecting(false);
+    setDetectFailed(false);
     const nextClient =
       openingRow !== null && provider === openingRow.provider
         ? openingClientType.current
@@ -3848,12 +3857,6 @@ function ModelDialog({
       : protocolPath;
 
   const modelLabel = modelLabelOf(form.displayName, form.modelId);
-
-  // Retain the raw stored ID when untouched or exactly restored; otherwise trim.
-  const effectiveModelId =
-    openingRow !== null && form.modelId === openingRow.modelId
-      ? openingRow.modelId
-      : form.modelId.trim();
 
   /**
    * What is wrong with the draft, per field — read live, since Save waits until nothing is.

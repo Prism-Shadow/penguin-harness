@@ -174,12 +174,14 @@ function modelsServer(
   const lists: EndpointModelListRequest[] = [];
   /** While set, a listing's answer waits for it. */
   let listGate: Promise<void> | null = null;
+  let detectGate: Promise<void> | null = null;
   const inputProbes: { path: string; body: unknown }[] = [];
   const inputAnswers: (Response | Promise<Response>)[] = [];
   let detection: ModelProtocolDetectResponse = { probes: [] };
   stubFetch((req) => {
     if (req.path === "/api/projects/p1/models/detect" && req.method === "POST") {
-      return json(detection);
+      const answer = json(detection);
+      return detectGate === null ? answer : detectGate.then(() => answer);
     }
     if (req.method === "POST" && req.path.startsWith("/api/projects/p1/models/detect-")) {
       inputProbes.push({ path: req.path, body: req.body });
@@ -286,6 +288,16 @@ function modelsServer(
     inputAnswers,
     respondToDetection: (response: ModelProtocolDetectResponse) => {
       detection = response;
+    },
+    holdDetection: () => {
+      let release!: () => void;
+      detectGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return () => {
+        detectGate = null;
+        release();
+      };
     },
     refuseNext: () => {
       refuse = true;
@@ -1160,6 +1172,55 @@ describe("the model config dialog", () => {
     expect(req.op).toBe("update");
     if (req.op === "update") {
       expect(req.patch).toEqual({ apiKey: "sk-rotated-only" });
+    }
+  });
+
+  it("ignores a late protocol probe started under another provider after reverting to the opening provider", async () => {
+    const server = await openModelsPage([
+      model({
+        provider: "openrouter",
+        modelId: "or-atlas",
+        displayName: "Atlas",
+        clientType: undefined,
+        credential: { baseUrl: "https://gw.example/v1" },
+      }),
+    ]);
+    server.respondToDetection({
+      detected: "anthropic-messages",
+      baseUrl: "https://other.example/v1",
+      probes: [],
+    });
+    const releaseDetect = server.holdDetection();
+    await editAtlas();
+    const pickProvider = async (label: string) => {
+      await click(
+        document.querySelector<HTMLButtonElement>(
+          '[role="dialog"] button[aria-haspopup="listbox"]',
+        )!,
+      );
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (o) => o.textContent?.trim() === label,
+      )!;
+      await click(option);
+    };
+    // Switch to custom, start a slow Detect probe, then revert back to OpenRouter before it lands.
+    await pickProvider(providerInfo("custom")!.label);
+    await waitFor(() => hasButton(en.models.detectProtocol));
+    await click(button(en.models.detectProtocol));
+    await pickProvider(providerInfo("openrouter")!.label);
+    await run(async () => {
+      releaseDetect();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await type(field(en.models.displayName), "Atlas Renamed");
+    await click(button(en.common.save));
+    await waitFor(() => server.puts.length === 1);
+    const req = server.puts[0]!;
+    expect(req.op).toBe("update");
+    if (req.op === "update") {
+      expect(req.patch).toEqual({ displayName: "Atlas Renamed" });
     }
   });
 });

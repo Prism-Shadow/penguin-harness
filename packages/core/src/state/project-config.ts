@@ -1142,11 +1142,9 @@ export async function addModel(
         if (Object.keys(combined).length > 0) nextPricing[key] = combined;
       }
       if (pricingRatesOf(nextPricing) !== undefined) {
-        if (!isTable(row.pricing)) {
-          nextPricing.cache_read ??= 0;
-          nextPricing.cache_write ??= 0;
-          nextPricing.output ??= 0;
-        }
+        nextPricing.cache_read ??= 0;
+        nextPricing.cache_write ??= 0;
+        nextPricing.output ??= 0;
         row.pricing = nextPricing;
       }
     }
