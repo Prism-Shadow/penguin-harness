@@ -101,7 +101,6 @@ import { STREAM_IDLE_MS } from "./http/sse.js";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
-  createCoreSessionLoader,
   SessionLoader,
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";

@@ -12,7 +12,7 @@ import { formatLocalDate } from "./dates.js";
 import { sessionShell } from "../environment/tools/command/shell.js";
 import type { SessionEnvironmentValues } from "../state/agent-state.js";
 import { modelVisiblePath } from "./model-visible-path.js";
-import { workspacesDir } from "../state/index.js";
+import { agentDir, workspacesDirFrom } from "../state/index.js";
 import { attachedImageLine, isWholeOriginBlock } from "@prismshadow/amsp/markers";
 import { imageFileReference, parseImageFileReference, userText } from "@prismshadow/amsp/records";
 import type { McpServerConnectResult, AmspRecord, PageSource } from "@prismshadow/amsp/records";
@@ -129,12 +129,9 @@ const MAX_TMP_ID_ATTEMPTS = 16;
  * the model composes absolute paths (to Agent State, scratchpad, etc.) directly from the
  * Environment placeholders (App Data Dir / Agent ID) in the system prompt.
  */
-export async function createTempWorkspace(
-  root: string,
-  projectId: string,
-  agentId: string,
-): Promise<string> {
-  const base = workspacesDir(root, projectId, agentId);
+/** Create a temporary Workspace directly under `<agentDir>/workspaces/tmp-<8hex>`. */
+export async function createTempWorkspaceFrom(agentDirPath: string): Promise<string> {
+  const base = workspacesDirFrom(agentDirPath);
   await fs.mkdir(base, { recursive: true });
   // The final directory must use a non-recursive mkdir: recursive mkdir succeeds
   // silently when the directory already exists, which would put a new Session into
@@ -151,6 +148,14 @@ export async function createTempWorkspace(
   throw new Error(
     `failed to allocate a unique temp workspace id under ${base} after ${MAX_TMP_ID_ATTEMPTS} attempts`,
   );
+}
+
+export async function createTempWorkspace(
+  root: string,
+  projectId: string,
+  agentId: string,
+): Promise<string> {
+  return createTempWorkspaceFrom(agentDir(root, projectId, agentId));
 }
 
 /**

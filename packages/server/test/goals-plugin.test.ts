@@ -22,10 +22,7 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
-import {
-  SessionManager,
-  createCoreSessionLoader,
-} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
 import {
@@ -128,7 +125,7 @@ for (const { installed, legacy } of [
           sessions,
           channels,
           sources: new SessionSources(),
-          loader: createCoreSessionLoader(root),
+          loader: { load: () => Promise.reject(new Error("unexpected cold load")) },
           recorder: { record: async () => {} },
           log: () => {},
         });

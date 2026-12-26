@@ -28,10 +28,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import {
-  SessionManager,
-  createCoreSessionLoader,
-} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
@@ -194,7 +191,7 @@ it(
       sessions,
       channels,
       sources: new SessionSources(),
-      loader: createCoreSessionLoader(root),
+      loader: { load: () => Promise.reject(new Error("unexpected cold load")) },
       recorder: { record: async () => {} },
       log: () => {},
     });

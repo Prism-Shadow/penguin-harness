@@ -193,11 +193,22 @@ export type {
 // `metaMaxTokens` is the output cap every out-of-band meta request shares — a small budget,
 // tightened by the entry's pinned per-model cap. Exported so a host running its own one-off
 // requests on a Project's model sizes them the way the SDK sizes its own.
-export { Agent, createAgent, metaMaxTokens } from "./agent.js";
+export {
+  Agent,
+  ProjectConfigReadError,
+  createAgent,
+  createSessionErrorModelId,
+  isModelNotConfiguredError,
+  isNoDefaultModelError,
+  isProjectConfigReadError,
+  metaMaxTokens,
+} from "./agent.js";
 export type {
+  AgentHostIdentity,
   ControlEnvContext,
   CreateAgentOptions,
   CreateSessionOptions,
+  OpenAgentDirectoryOptions,
   ResumeSessionOptions,
 } from "./agent.js";
 
