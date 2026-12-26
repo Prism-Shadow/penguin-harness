@@ -5,7 +5,8 @@
 // a rule that is silent about one state says nothing of the next, and `waiting` says why a page
 // can't be judged yet. With the id of an open menu or popup it judges that alone.
 export function design(opened) {
-  const { style, shown, rgba, name, words, behind, forReaders } = window.__look.tools;
+  const { style, shown, rgba, name, words, behind, forReaders, lines, left, wall } =
+    window.__look.tools;
   const top = opened ? () => document.getElementById(opened) : window.__look.tools.top;
   const found = [];
   const add = (id, el, text, more = 0) =>
@@ -218,6 +219,45 @@ export function design(opened) {
       `is a box with a line round it inside another, ${name(cards.findLast((other) => other !== inner[0] && other.contains(inner[0])))}. One level is enough: part what is inside with space or one line between.`,
       inner.length - 1,
     );
+
+  // MARK: against the page's edge
+  /** The smallest margins on our own pages, in px: of words, as in the title row, and of a control's
+   * side, as in a sidebar. A PageFrame gives 16 or 24. */
+  const MARGIN = { words: 12, side: 8 };
+  /** Has a gutter of its own, or draws: code, an editor, a picture. */
+  const OWN = "pre, code, svg, [contenteditable=true], [role=grid], [aria-hidden=true]";
+  /** How near a box comes to a side of the page. What slides sideways has no fixed place there. */
+  const near = (el, b, from) => {
+    const seen = left(el, b, from);
+    const gone = seen.r - seen.l < 2 || seen.b - seen.t < 2;
+    if (gone || seen.scrollX || seen.l < -1 || seen.r > innerWidth + 1) return Infinity;
+    return Math.min(seen.l, innerWidth - seen.r);
+  };
+  /** Its side can be seen: its own, or for a field the frame it shares with an icon or a unit. */
+  const sided = (el) =>
+    [el, el.matches("input, textarea") && el.parentElement].find((e) => e && wall(e));
+  if (!opened && top() === document.body) {
+    const close = new Map();
+    const put = (el, gap, least) =>
+      gap < least - 0.5 && close.set(el, Math.min(gap, close.get(el) ?? gap));
+    const stays = (el) => !el.closest(OWN) && !floats(el, /fixed/);
+    for (const { el, box: line } of lines())
+      if (stays(el)) put(el, near(el, line, el), MARGIN.words);
+    for (const el of all) {
+      // A chosen row's fill, and what is as wide as the page, run to the edge on purpose.
+      if (!el.matches(CONTROL) || !stays(el) || chosen(el)) continue;
+      const side = sided(el);
+      if (side && box(side).width < innerWidth - 2) put(el, near(side, box(side)), MARGIN.side);
+    }
+    const [first] = [...close].toSorted(([, one], [, other]) => one - other);
+    if (first)
+      add(
+        "against-the-edge",
+        first[0],
+        `stands ${Math.max(0, Math.round(first[1]))} px from the page's edge at ${innerWidth} px. Put what is under the title into a \`PageFrame\`, which gives it its margin; without the kit, give the page a padding of 16 px. A row's fill or a line may run to the edge, words and controls may not.`,
+        close.size - 1,
+      );
+  }
 
   // MARK: the same on every card
   const path = (el, card) => {
