@@ -230,11 +230,13 @@ export class HttpModule {
         try {
           const projectId =
             probe !== undefined ? attributedProjectId(c, { access: probe }) : undefined;
-          sink.record({
-            source: "http",
-            err,
-            ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-          });
+          void Promise.resolve(
+            sink.record({
+              source: "http",
+              err,
+              ...(projectId !== undefined ? { ctx: { projectId } } : {}),
+            }),
+          ).catch(() => {});
         } catch {
           // The failure is the sink's own; the response below stands.
         }

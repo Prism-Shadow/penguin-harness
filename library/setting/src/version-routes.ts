@@ -149,7 +149,6 @@ export interface CoreVersionRouteDeps {
 
 /** What the update half of the prefix reaches — bound by the desktop bridge's module. */
 export interface VersionUpdateRouteDeps {
-  config: Pick<Config, "root">;
   /** The update-check reminder (the server's UpdateCheckService), fail-soft and cached. */
   updateCheck: {
     /** `force` — the web's manual "check for updates" action — bypasses the TTL cache. */
