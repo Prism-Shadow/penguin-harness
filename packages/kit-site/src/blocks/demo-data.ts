@@ -310,6 +310,13 @@ export const uploadStory = {
   pr: { number: 412, title: { en: "Wait for the file input before upload", zh: "上传前先等待文件输入框就绪" } },
 }
 
+/**
+ * The upload-test chat so far: when Mia asked, when its first run ended after `worked`, and the tokens that
+ * run took. At its model's rate they cost $0.42 (`uploadCost`).
+ */
+export const uploadRun = { askedAt: "11:12", answeredAt: "11:14", worked: "2m 8s", tokens: 46_600 }
+export const uploadCost = cents((uploadRun.tokens * models.opus.rate) / 1_000_000)
+
 /** The last full `pnpm test` in penguin-harness, the same in every terminal, dock and log. */
 export const testRun = { command: "pnpm test", passed: 128, skipped: 3, seconds: 14.2 }
 
