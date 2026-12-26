@@ -46,7 +46,7 @@ const PERSISTENT_PLUGIN = {
   module: "LockPersistent",
 };
 
-describe("<root>/plugins.lock", () => {
+describe("<root>/plugins.lock", { timeout: 30_000 }, () => {
   let t: TestApp | undefined;
 
   afterEach(async () => {

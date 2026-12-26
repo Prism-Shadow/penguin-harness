@@ -12,7 +12,7 @@ import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Proxy } from "../../hmr/capabilities.js";
 import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-settings-routes";
 import { adminPluginConfigRoutes } from "@prismshadow/penguin-library-plugin/routes/admin-plugin-config";
-import { PluginConfigAdmin } from "@prismshadow/penguin-library-plugin/config-page";
+import type { PluginConfigAdmin } from "@prismshadow/penguin-library-plugin/config-page";
 import { pluginHostFrom, pluginPackageDisplayOf } from "@prismshadow/penguin-library-plugin/host";
 import { normalizeProxyUrl } from "../../net/proxy.js";
 import {

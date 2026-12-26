@@ -108,6 +108,7 @@ import {
   apiClient,
   createTestApp,
   gitEngineForTests,
+  testGitEnginePlugins,
   loginAdmin,
   pageAsWritten,
   PRESET_WORKBENCH_HOOK_MS,
@@ -316,7 +317,10 @@ function packageJsonWithPenguinIcon(): string {
 
 /** An app with the owner's Project and the demo workbench written into its default Agent. */
 async function workbenchApp() {
-  const t = await createTestApp({ preinstallRsiWorkbench: true });
+  const t = await createTestApp({
+    preinstallRsiWorkbench: true,
+    plugins: await testGitEnginePlugins(),
+  });
   const a = await provisionUser(t.app, "owner");
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
@@ -969,7 +973,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
 
   beforeAll(async () => {
     const log = (line: string) => logged.push(line);
-    t = await createTestApp({ durableDatabase: true, log });
+    t = await createTestApp({ durableDatabase: true, log, plugins: await testGitEnginePlugins() });
     const { cookie } = await provisionUser(t.app, "owner");
     owner = apiClient(t.app, cookie);
     const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
@@ -978,7 +982,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     const tables = [existingPlugins.all, ...Object.values(existingPlugins.machines)];
     expect(tables.every((table) => !("@penguinharness/agent-state-gix" in table))).toBe(true);
     // Agents created after this cold boot inherit the existing Project's history configuration.
-    t = await restartTestApp(t, { log });
+    t = await restartTestApp(t, { log, plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, cookie);
   });
   afterAll(async () => {

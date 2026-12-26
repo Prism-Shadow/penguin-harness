@@ -56,6 +56,13 @@ const { buildBuiltinPlugins, stagePrefix } = await import(
 const builtPlugins = await buildBuiltinPlugins({ log: (m) => console.log(`[build-assets] ${m}`) });
 await stagePrefix(builtPlugins, path.join(pkgDir, "plugins"));
 
+// Desktop bundles the server into dist/server.js. Keep the server's staged packages beside it.
+fs.cpSync(
+  path.join(pkgDir, "..", "server", "dist", "app-plugins"),
+  path.join(distDir, "app-plugins"),
+  { recursive: true },
+);
+
 const repoRoot = path.resolve(pkgDir, "..", "..");
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.join(repoRoot, "scripts", "far-side-scripts.mjs")).href

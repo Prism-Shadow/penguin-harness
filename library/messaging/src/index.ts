@@ -15,3 +15,4 @@
  */
 export { MessagingBindings, MessagingConversations } from "./messaging.js";
 export { MESSAGING_SCHEMA, MessagingSchema } from "./schema.js";
+export { default } from "./plugin.js";

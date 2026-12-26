@@ -29,7 +29,6 @@ import {
   Channels,
   Clock,
   Config,
-  Db,
   HmrControl,
   Log,
   Paths,
@@ -422,7 +421,8 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
  * Runtime* providers below are the compile-time proof that the claimed objects still
  * satisfy the published classes.
  */
-export { Channels, Clock, Config, Db, HmrControl, Log, Paths, Proxy, ResourceGroups };
+export type { Db } from "@prismshadow/penguin-library-http/host-ports";
+export { Channels, Clock, Config, HmrControl, Log, Paths, Proxy, ResourceGroups };
 
 /** One SSE channel (the class in runtime/channel.ts satisfies this). */
 export type ChannelApi = Pick<

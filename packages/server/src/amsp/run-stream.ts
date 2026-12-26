@@ -42,7 +42,7 @@ import { HEARTBEAT_MS } from "../http/sse.js";
 import { badRequest, readJson } from "../http/validate.js";
 import { RunCollector } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
-import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
+import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { SessionIndex, ChannelEvent } from "@prismshadow/penguin-library-session";

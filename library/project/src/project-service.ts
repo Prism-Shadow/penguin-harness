@@ -34,14 +34,14 @@ import {
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { removeBelow } from "@prismshadow/penguin-library-agent/workbench-dirs";
+import { removeBelow } from "@prismshadow/penguin-library-http/data-dirs";
 import {
   isNewSemanticId,
   NEW_ID_RULE,
   PROJECT_ID_MAX_LENGTH,
   PROJECT_SUFFIX_PATTERN,
   SEMANTIC_ID_RULE,
-} from "@prismshadow/penguin-library-agent/ids";
+} from "@prismshadow/penguin-library-http/ids";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
 import type {
   ProjectPaths,
