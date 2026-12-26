@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link, NavLink, useLocation, useNavigate } from "react-router"
-import { LanguagesIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react"
+import { LanguagesIcon, MenuIcon, MoonIcon, PaletteIcon, SearchIcon, SunIcon } from "lucide-react"
 import {
   Button,
   buttonVariants,
@@ -11,6 +11,11 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
   Kbd,
   KbdGroup,
   Separator,
@@ -34,7 +39,7 @@ import { DesignNav } from "./design-sidebar"
 import { surfaceCopy, surfaceSequence } from "./gallery"
 import { GalleryNav } from "./gallery-nav"
 import { PatternsNav, patternTitle } from "./patterns-nav"
-import { usePrefs } from "./prefs"
+import { type Look, usePrefs } from "./prefs"
 import { components, docs, patterns } from "./registry"
 import { strings } from "./strings"
 
@@ -237,6 +242,25 @@ function HeaderTip({ label, icon, children }: { label: string; icon: React.React
   )
 }
 
+/** The look every page and preview is drawn in: the product's theme, or the kit without one. */
+function LookMenu() {
+  const { lang, look, setLook } = usePrefs()
+  const t = strings[lang]
+  return (
+    <DropdownMenu>
+      <HeaderTip label={t.look} icon={<PaletteIcon />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={t.look} data-look={look} />} />
+      </HeaderTip>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={look} onValueChange={(v) => setLook(v as Look)}>
+          <DropdownMenuRadioItem value="product">{t.lookProduct}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="kit">{t.lookKit}</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function SiteHeader() {
   const { lang, setLang, mode, setMode } = usePrefs()
   const { pathname } = useLocation()
@@ -334,18 +358,19 @@ export function SiteHeader() {
           {/* Each icon-only control says its name on hover too, in the same words as its accessible
               name (DESIGN.md §Iconography). */}
           <HeaderTip label={t.github} icon={brandMark("GitHub")}>
-            {/* A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
+            {/* Not in a phone's bar, which has no room for a sixth control: the footer links it too. A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
             <a
               href={GITHUB_URL}
               target="_blank"
               rel="noreferrer"
               aria-label={t.github}
-              className={buttonVariants({ variant: "ghost", size: "icon" })}
+              className={buttonVariants({ variant: "ghost", size: "icon", className: "max-sm:hidden" })}
             />
           </HeaderTip>
           <HeaderTip label={t.language} icon={<LanguagesIcon />}>
             <Button variant="ghost" size="icon" aria-label={t.language} onClick={() => setLang(lang === "zh" ? "en" : "zh")} />
           </HeaderTip>
+          <LookMenu />
           <HeaderTip label={t.toggleMode} icon={isDark ? <SunIcon /> : <MoonIcon />}>
             <Button variant="ghost" size="icon" aria-label={t.toggleMode} onClick={() => setMode(isDark ? "light" : "dark")} data-mode={mode} />
           </HeaderTip>

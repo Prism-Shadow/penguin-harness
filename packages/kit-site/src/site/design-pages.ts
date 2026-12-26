@@ -35,7 +35,7 @@ export const designPages: DesignPage[] = [
   page("index", "Overview", "概览", "How PenguinHarness looks, reads and moves, for people and for agents.", "PenguinHarness 的外观、文字和动效，写给人，也写给 Agent。"),
   page("principles", "Principles", "原则", "One job: show what each agent is doing, and let the person step in fast.", "只有一件事：让人看清每个 Agent 在做什么，并能随时介入。", ["(intro)", "Brief", "Principles", "Things that are wrong here"]),
   page("color", "Color", "颜色", "Neutral surfaces. Color is for status, brand marks and sidebar destinations.", "中性色的表面，颜色只给状态、品牌标志和侧边栏入口。", ["Color"]),
-  page("typography", "Typography", "排版", "Geist and Geist Mono, 13–14px in product UI.", "Geist 与 Geist Mono，产品界面用 13–14px。", ["Typography"]),
+  page("typography", "Typography", "排版", "One face for text and one for code, 13–14px in product UI.", "文字一种字体，代码一种字体，产品界面用 13–14px。", ["Typography"]),
   page("shape", "Shape and elevation", "形状与层级", "Radius and shadow show how deep a surface sits.", "圆角和阴影表示表面所处的深度。", ["Shape", "Elevation"]),
   page("density", "Density and spacing", "密度与间距", "32px controls on a 4px grid.", "32px 的控件，4px 的网格。", ["Density and spacing", "Theme packs"]),
   page("long-content", "Long content", "长内容", "Long names, paths and numbers never widen the page.", "长名称、路径和数字绝不撑宽页面。", ["Long content"]),

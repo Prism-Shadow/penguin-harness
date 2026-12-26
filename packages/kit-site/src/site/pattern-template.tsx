@@ -41,7 +41,7 @@ export function Hero({ name }: { name: string }) {
       // The frame (and a Do/Don't frame): in dark the recessed `surface` (0.191), so the cards it
       // holds (0.281) step up; in light muted at 40%, since light muted fills (segmented tracks,
       // user bubbles, code blocks, 0.97) would vanish on the 0.97 surface.
-      className="kit-pattern-hero @container/art bg-muted/40 dark:bg-surface my-6 flex min-h-64 w-full items-center justify-center overflow-hidden rounded-2xl border px-4 py-8 sm:px-10 sm:py-10"
+      className="kit-pattern-hero @container/art bg-muted/40 dark:bg-surface my-6 flex min-h-64 w-full items-center justify-center overflow-hidden rounded-2xl border px-2 py-8 sm:px-10 sm:py-10"
       data-hero={name}
     >
       <HeroArt name={name} />

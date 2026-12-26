@@ -10,6 +10,7 @@ import { usePrefs } from "../site/prefs"
 import { PageActions } from "../site/page-actions"
 import { groupedPatterns, patternTitle } from "../site/patterns-nav"
 import { components, docs, hasZhPage, loadComponentPage, loadDocPage, loadPatternPage, type PageModule } from "../site/registry"
+import { SizesNote } from "../site/sizes"
 import { strings } from "../site/strings"
 
 type Kind = "component" | "doc" | "pattern"
@@ -115,6 +116,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
         <div lang={english ? "en" : undefined} className="kit-prose-body">
           <Content components={mdxComponents} />
         </div>
+        {page.statesPixels ? <SizesNote className="text-muted-foreground mt-10 border-t pt-4 text-sm text-pretty" /> : null}
         {prev || next ? (
           // Each link takes at most half the row, and a long label wraps.
           <nav aria-label={t.pager} className="mt-12 flex min-h-16 items-center justify-between gap-2">
@@ -137,7 +139,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
         <span className="sr-only">{t.siteName}</span>
       </article>
       </div>
-      <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
+      <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-(--spacing(16)))] w-[18rem] shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
         <DocsToc deps={page} english={english} />
       </aside>
     </div>

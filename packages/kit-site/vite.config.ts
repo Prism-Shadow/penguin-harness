@@ -6,6 +6,7 @@
 import mdx from "@mdx-js/rollup";
 import tailwindcss from "@tailwindcss/vite";
 import { minifySurely } from "../../scripts/tailwind-optimize.mjs";
+import { fontLicenseAssets } from "../kit/src/themes/vite-plugin";
 import react from "@vitejs/plugin-react";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
@@ -363,8 +364,40 @@ function galleryApp(): Plugin {
   };
 }
 
+/** The themes' fonts go out with their licences, as beside the Web App (`fonts-licenses/<name>.txt`). */
+function fontLicenses(): Plugin {
+  return {
+    name: "kit-font-licenses",
+    apply: "build",
+    generateBundle() {
+      for (const asset of fontLicenseAssets()) this.emitFile({ type: "asset", ...asset });
+    },
+  };
+}
+
+/**
+ * Exports `statesPixels` from a page whose text names a size in pixels, so the page can say at which
+ * spacing unit (src/site/sizes.tsx). Code blocks don't count: they are to be copied.
+ */
+function rehypeStatesPixels() {
+  const states = (n: HastNode): boolean =>
+    n.type === "text" ? /\d\s?px\b/.test(n.value ?? "") : n.tagName !== "pre" && (n.children ?? []).some(states);
+  return (tree: HastNode) => {
+    const id = { type: "Identifier", name: "statesPixels" };
+    const init = { type: "Literal", value: states(tree), raw: String(states(tree)) };
+    const declaration = { type: "VariableDeclaration", kind: "const", declarations: [{ type: "VariableDeclarator", id, init }] };
+    const body = [{ type: "ExportNamedDeclaration", specifiers: [], source: null, attributes: [], declaration }];
+    tree.children!.unshift({ type: "mdxjsEsm", value: "", data: { estree: { type: "Program", sourceType: "module", body } } } as HastNode);
+  };
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
+  build: {
+    // MiSans comes in small slices, and a page loads the ones its text needs: inlined, all of them
+    // would be in the style sheet.
+    assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
+  },
   // The kit's highlighting worker imports themes and grammars dynamically, so its bundle is
   // code-split, which Vite's default IIFE worker format cannot do.
   worker: { format: "es" },
@@ -376,7 +409,7 @@ export default defineConfig({
         include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, remarkSmartQuotesFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
         // Smart quotes after the heading ids, so an anchor (#the-kit-s-own-strings) does not move.
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail, rehypeStatesPixels],
         providerImportSource: undefined,
       }),
     },
@@ -384,6 +417,7 @@ export default defineConfig({
     react({ include: /\.(mdx|tsx?)$/ }),
     minifySurely(tailwindcss({ optimize: false }), import.meta.url),
     agentDocs(),
+    fontLicenses(),
     galleryApp(),
   ],
   server: { port: 7390, strictPort: true },
