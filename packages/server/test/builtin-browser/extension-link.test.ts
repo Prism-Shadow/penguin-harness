@@ -161,7 +161,7 @@ describe("the extension socket of the real platform", () => {
 
   beforeEach(async () => {
     t = await createTestApp({ plugins: browserPlugin() });
-    port = await listen(async () => t.deps.tree.api<UpgradeSurface>("ApiModule", "Http"));
+    port = await listen(async () => t.deps.tree.api<UpgradeSurface>("HttpCoreModule", "Http"));
     alice = apiClient(t.app, (await provisionUser(t.app, "alice")).cookie);
     events = [];
     t.deps.channels
