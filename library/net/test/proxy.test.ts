@@ -59,9 +59,12 @@ describe("mergedNoProxy", () => {
     );
   });
 
-  it("preserves the wildcard '*' unchanged in mergedNoProxy and agentNoProxy", () => {
+  it("preserves a lone wildcard '*' unchanged without turning mixed lists into '*'", () => {
     expect(mergedNoProxy({ NO_PROXY: "*" })).toBe("*");
     expect(agentNoProxy({ NO_PROXY: "*" })).toBe("*");
+    expect(mergedNoProxy({ NO_PROXY: "example.com,*" })).toBe(
+      "example.com,*,localhost,127.0.0.1,::1",
+    );
   });
 });
 

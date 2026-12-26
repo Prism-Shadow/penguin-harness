@@ -58,14 +58,17 @@ export interface ProxyProbeResult extends ProxyProbeTarget {
  * The fixed probe targets, using the cheapest unauthenticated GET endpoint that proves the
  * real outbound path for each provider host.
  */
-export const PROXY_PROBE_TARGETS: readonly ProxyProbeTarget[] = [
-  { provider: "openai", url: "https://api.openai.com/v1/models" },
-  { provider: "anthropic", url: "https://api.anthropic.com/v1/models" },
-  { provider: "gemini", url: "https://generativelanguage.googleapis.com/v1beta/models" },
-  { provider: "deepseek", url: "https://api.deepseek.com/models" },
-  { provider: "zai", url: "https://api.z.ai/api/paas/v4/models" },
-  { provider: "bigmodel", url: "https://open.bigmodel.cn/api/paas/v4/models" },
-];
+export const PROXY_PROBE_TARGETS: readonly ProxyProbeTarget[] = Object.freeze([
+  Object.freeze({ provider: "openai", url: "https://api.openai.com/v1/models" }),
+  Object.freeze({ provider: "anthropic", url: "https://api.anthropic.com/v1/models" }),
+  Object.freeze({
+    provider: "gemini",
+    url: "https://generativelanguage.googleapis.com/v1beta/models",
+  }),
+  Object.freeze({ provider: "deepseek", url: "https://api.deepseek.com/models" }),
+  Object.freeze({ provider: "zai", url: "https://api.z.ai/api/paas/v4/models" }),
+  Object.freeze({ provider: "bigmodel", url: "https://open.bigmodel.cn/api/paas/v4/models" }),
+]);
 
 /** Per-target timeout in milliseconds. */
 export const PROXY_PROBE_TIMEOUT_MS = 5_000;

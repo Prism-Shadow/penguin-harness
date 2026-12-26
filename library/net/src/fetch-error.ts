@@ -27,29 +27,35 @@ function layerWords(err: unknown): string {
  * reaches, so a cause that loops back on itself cannot hang it.
  */
 export function fetchFailureText(err: unknown): string {
-  if (err instanceof AggregateError && err.errors.length > 0) {
-    const parts: string[] = [];
-    for (const one of err.errors) {
-      const words = layerWords(one);
-      if (!parts.includes(words)) parts.push(words);
-    }
-    const head = err.message.trim();
-    return head === "" ? parts.join("; ") : `${head} (${parts.join("; ")})`;
-  }
   const head = layerWords(err);
   const under: string[] = [];
-  let current: unknown = err instanceof Error ? err.cause : undefined;
-  for (let depth = 0; current !== undefined && current !== null && depth < 8; depth += 1) {
-    if (current instanceof AggregateError && current.errors.length > 0) {
-      for (const one of current.errors) {
-        const words = layerWords(one);
-        if (!under.includes(words)) under.push(words);
-      }
-      break;
+  const seen = new Set<object>();
+  const push = (words: string): void => {
+    if (words !== "" && words !== head && !under.includes(words)) under.push(words);
+  };
+  const walk = (node: unknown, depth: number): void => {
+    if (node === undefined || node === null || depth >= 8) return;
+    if (typeof node === "object") {
+      if (seen.has(node)) return;
+      seen.add(node);
     }
-    const words = layerWords(current);
-    if (words !== head && !under.includes(words)) under.push(words);
-    current = current instanceof Error ? current.cause : undefined;
+    if (node instanceof AggregateError && node.errors.length > 0) {
+      // Node's happy-eyeballs AggregateError carries an empty message and repeats the first
+      // leaf's errno on `.code`; only surface a non-empty aggregate message as its own layer.
+      if (node !== err && node.message.trim() !== "") push(layerWords(node));
+      for (const one of node.errors) {
+        push(layerWords(one));
+        if (one instanceof Error && one.cause !== undefined) walk(one.cause, depth + 1);
+      }
+      if (node.cause !== undefined) walk(node.cause, depth + 1);
+      return;
+    }
+    if (node !== err) push(layerWords(node));
+    if (node instanceof Error && node.cause !== undefined) walk(node.cause, depth + 1);
+  };
+  walk(err, 0);
+  if (err instanceof AggregateError && head === "AggregateError" && under.length > 0) {
+    return under.join("; ");
   }
   return under.length === 0 ? head : `${head} (${under.join("; ")})`;
 }

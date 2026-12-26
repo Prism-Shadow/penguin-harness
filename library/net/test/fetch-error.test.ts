@@ -49,6 +49,15 @@ describe("fetchFailureText", () => {
     expect(fetchFailureText(agg)).toBe(
       "connect ETIMEDOUT 192.0.2.1:443; connect ENETUNREACH 2001:db8::1:443",
     );
+    const codedAgg = Object.assign(
+      new AggregateError([errno("connect ETIMEDOUT 192.0.2.1:443", "ETIMEDOUT")], "all failed", {
+        cause: errno("network down", "ENETDOWN"),
+      }),
+      { code: "EAGG" },
+    );
+    expect(fetchFailureText(codedAgg)).toBe(
+      "all failed [EAGG] (connect ETIMEDOUT 192.0.2.1:443; network down [ENETDOWN])",
+    );
   });
 
   it("terminates on a cyclic cause chain", () => {

@@ -26,7 +26,9 @@ function fetchFailed(code: string): TypeError {
 
 describe("proxy-probe", () => {
   it("resolves known providers and rejects unknown ones or tampered URLs without fetching", async () => {
+    expect(Object.isFrozen(PROXY_PROBE_TARGETS)).toBe(true);
     for (const target of PROXY_PROBE_TARGETS) {
+      expect(Object.isFrozen(target)).toBe(true);
       expect(proxyProbeTarget(target.provider)).toEqual(target);
     }
     expect(proxyProbeTarget("https://169.254.169.254/latest/meta-data")).toBeNull();
