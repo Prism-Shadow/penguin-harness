@@ -132,6 +132,12 @@ const WORK_LINES = [
   "change. Never use `blocked` merely because the work is hard, slow, or would benefit from",
   "clarification. When you do set it, state in your final reply exactly what you need from",
   "the user.",
+  "",
+  "Stopped on purpose: a report that work was stopped on purpose is a decision of the user's, and",
+  "it outweighs the objective. Do not do that work again by yourself, in any form. Go on without",
+  "it if the objective can still be met. If it cannot, ask the user in your final reply and set",
+  "`status` to `blocked` at once: this needs no three rounds. Never rest to wait for an answer: a",
+  "rest is for background work alone.",
 ];
 
 /** A round's message: round 1 (behind the user's objective) or a later one, opened by `note` when there is something to say first. */
