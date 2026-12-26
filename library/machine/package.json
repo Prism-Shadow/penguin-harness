@@ -60,6 +60,10 @@
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"
     },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    },
     "./detect": {
       "types": "./dist/detect.d.ts",
       "import": "./dist/detect.js"

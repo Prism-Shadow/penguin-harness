@@ -26,152 +26,42 @@ import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
 import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
-
-/** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
-export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
-
-// ---------------------------------------------------------------------------
-// Session runtime vocabulary (was api/types.ts's; the ServerEvent names them,
-// so the words live with the contract)
-// ---------------------------------------------------------------------------
-
-/** The run state a Session's row flips through. */
-export type SessionStatus = "idle" | "running" | "compacting";
-
-export interface PendingSteeringInfo {
-  /** Server-assigned id, stable for the entry's queued lifetime: the handle DELETE /steer/:steerId recalls it by. */
-  id: string;
-  /** The message text as accepted (trimmed); may be empty when images/files carry the message. */
-  text: string;
-  /** Number of images that rode along. */
-  images: number;
-  /** Audio clips queued for the model, omitted when there are none. */
-  audio?: number;
-  /** Number of file attachments that rode along. */
-  files: number;
-}
-
-export interface PendingFollowUpInfo {
-  /** Server-assigned id, stable for the entry's queued lifetime: the handle DELETE /follow-ups/:followUpId recalls it by. */
-  id: string;
-  /** The queued input's text parts, joined; may be empty when images/files carry the message. */
-  text: string;
-  /** Number of images in the queued input. */
-  images: number;
-  /** Audio clips queued for the model, omitted when there are none. */
-  audio?: number;
-  /** Number of file attachments in the queued input. */
-  files: number;
-  /** An interrupt waiting for the run it aborted to settle: it starts first, and no other interrupt can move it. */
-  interrupt?: true;
-}
-
-export interface SubagentRuntimeInfo {
-  sessionId: string;
-  subagentId: string | null;
-  running: boolean;
-}
-
-export type SessionSandboxMode = "read-only" | "workspace-write" | "danger-full-access";
-
-export type SessionSandboxNetwork = "open" | "local" | "none";
-
-export interface UnavailableSandboxBackend {
-  name: string;
-  reason: string;
-}
-
-export interface SessionSandboxPreset {
-  id: string;
-  /** The name an administrator gave it, or its declared English name. */
-  name: string;
-  /** Its declared Chinese name, while it has not been renamed. */
-  nameZh?: string;
-  /** Whether the composer's menu lists it. */
-  enabled: boolean;
-  mode: SessionSandboxMode;
-  network: SessionSandboxNetwork;
-  approvalMode: ApprovalMode;
-  /**
-   * Response-only: its file mode or network is wider than the server's sandbox settings (the
-   * ceiling for non-admins), so a non-admin's pick of it is refused with `403 sandbox_forbidden`.
-   * The same comparison as that refusal; absent when it is within them.
-   */
-  aboveCeiling?: true;
-}
-
-export interface SessionSandbox {
-  mode: SessionSandboxMode;
-  /** `open` = unrestricted, `local` = only the host's localhost, `none` = no network. */
-  network: SessionSandboxNetwork;
-  /**
-   * Response only, ignored in requests: whether a sandbox backend on this server can enforce
-   * the `read-only` and `workspace-write` modes. False on a deployment with no backend
-   * installed, where either mode would refuse every command: the composer shows them greyed
-   * out, saying no backend is installed.
-   */
-  confinementSupported?: boolean;
-  /** Response only, ignored in requests: the same for the `none` network level. */
-  noNetworkSupported?: boolean;
-  /**
-   * Response only, ignored in requests: whether a sandbox backend on this server can enforce
-   * the `local` level. When false the composer shows it greyed out, and picking it is refused
-   * (400 `sandbox_unsupported`).
-   */
-  localNetworkSupported?: boolean;
-  /** Response only, ignored in requests: whether a backend here can enforce `masksPaths`. */
-  maskPathsSupported?: boolean;
-  /**
-   * Response only, ignored in requests: true when this policy hides paths (the Sandbox card's
-   * masked paths, kept by every pick). Where `maskPathsSupported` is false, every level then
-   * refuses every command, and the composer says so.
-   */
-  masksPaths?: boolean;
-  /**
-   * Response only, ignored in requests: the names of the sandbox backends in use here, which the
-   * composer names when a level is beyond what they enforce. Absent with none in use.
-   */
-  backendsInUse?: string[];
-  /**
-   * Response only, ignored in requests: the sandbox backends that are enabled here but failed
-   * to load or failed their check (a WSL distro not set up, a wrong program path), each with
-   * why. A backend for another platform is not listed. With none mounted and one listed, the
-   * composer marks the confining levels unavailable and gives the first one's reason.
-   */
-  unavailableBackends?: UnavailableSandboxBackend[];
-  /**
-   * Response only, ignored in requests: the server's sandbox presets (the Sandbox card's table),
-   * in table order, disabled rows included. The composer lists the enabled ones and names the
-   * Session's level by the first row matching its mode, network and approval mode. A server
-   * that does not report it gets the composer's built-in table.
-   */
-  presets?: SessionSandboxPreset[];
-  /**
-   * Response only, ignored in requests: true when this Session's policy holds something the
-   * presets do not show — masked paths, or the temp directory not writable.
-   */
-  advanced?: boolean;
-  /**
-   * Response only, chat defaults only: the approval mode a new Session starts with when its
-   * request names none — the Sandbox card's default preset's, while the switch is on. Absent:
-   * the server's own fallback (`allow-all`).
-   */
-  defaultApprovalMode?: ApprovalMode;
-  /**
-   * Response only, ignored in requests: the Sandbox card's switch on this server — whether new
-   * Sessions start confined. Off, the composer offers the approval modes alone (a Session keeps
-   * its own policy either way). A server that does not report it is read as on.
-   */
-  switchOn?: boolean;
-}
-
-/** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
-/**
- * Why an `approval_request` asks when its approval mode did not send it: a command-policy
- * `ask` rule matched the call (`rule` is its name). Core's own type, the reason its policy
- * wrapper hands the approve callback, carried to the card as it is.
- */
-export type ApprovalReason = CoreApprovalReason;
+import type {
+  ApprovalMode,
+  ApprovalReason,
+  MessagingChannel,
+  ModelRefDto,
+  PendingFollowUpInfo,
+  PendingSteeringInfo,
+  SessionBackgroundTasks,
+  SessionInfo,
+  SessionResponse,
+  SessionSandbox,
+  SessionSandboxMode,
+  SessionSandboxNetwork,
+  SessionSandboxPreset,
+  SessionStatus,
+  SubagentRuntimeInfo,
+  UnavailableSandboxBackend,
+} from "./contract.js";
+export type {
+  ApprovalMode,
+  ApprovalReason,
+  MessagingChannel,
+  ModelRefDto,
+  PendingFollowUpInfo,
+  PendingSteeringInfo,
+  SessionBackgroundTasks,
+  SessionInfo,
+  SessionResponse,
+  SessionSandbox,
+  SessionSandboxMode,
+  SessionSandboxNetwork,
+  SessionSandboxPreset,
+  SessionStatus,
+  SubagentRuntimeInfo,
+  UnavailableSandboxBackend,
+} from "./contract.js";
 
 /** SessionIndex: the mechanism SessionsRepo implements. */
 @Interface()
@@ -320,153 +210,11 @@ export interface PendingSteeringEntry {
   recall: RecallStore;
 }
 
-/** The background-task counts of one Session (see SessionInfo.backgroundTasks). */
-export interface SessionBackgroundTasks {
-  /** Background command sessions whose process is still running. */
-  processes: number;
-  /** Background subagent sessions (promoted to a `subagent_id`) currently mid-round. */
-  subagents: number;
-}
-
-/**
- * A complete (provider, modelId) model reference (the agent API contract names it). The
- * definition lives with the session contract (SessionInfo and the runtime port name it); the
- * agent API domain re-exports it unchanged.
- */
-export interface ModelRefDto {
-  provider: string;
-  modelId: string;
-}
-
 /**
  * The chat channels a Session can be bound to. The definition lives with the session contract
  * (SessionInfo names it); the messaging domain re-exports it unchanged.
  */
-export type MessagingChannel = "feishu" | "telegram" | "qq" | "wechat";
-
-/** From packages/server (api/types.ts): one Session as the list and the single GET serve it. The contract names it, so the type lives with the contract. */
-export interface SessionInfo {
-  sessionId: string;
-  projectId: string;
-  agentId: string;
-  /**
-   * Provider group of the session's **current** model (paired with `modelId` to form a model
-   * reference). It moves with each in-session switch (`POST /api/sessions/:id/switch-model`).
-   */
-  provider: string;
-  /** Last confirmed target while it waits for, or is carrying out, a model handoff. */
-  pendingModel?: ModelRefDto;
-  /** Single-Session GET: the latest accepted switch that later failed, while its live channel exists. */
-  modelSwitchFailure?: ModelRefDto & { id: string };
-  /** Upstream model_id of the session's current model (the request id sent to MMSP). */
-  modelId: string;
-  workspace: string;
-  approvalMode: ApprovalMode;
-  /** The Session's own sandbox policy (see {@link SessionSandbox}). */
-  sandbox: SessionSandbox;
-  /**
-   * Thinking level pinned for this Session (set via PATCH; the Web App's in-chat picker).
-   * Unset = never pinned: each model context the Session opens reads the Agent config's
-   * `model.thinking_level`, so config edits keep taking effect. Once pinned it survives
-   * reloads and applies from the Session's very next LLM request — the thinking level is
-   * the soft-limited runtime parameter, changeable mid-context at the cost of the
-   * provider's cached context (the picker advises compacting first) — and every later
-   * context opens at it; an Agent-config change no longer moves it.
-   */
-  thinkingLevel?: ThinkingLevelName;
-  /** Short title auto-generated by the model after the first turn; unset until generated (frontend shows "New Chat"). */
-  title?: string;
-  /**
-   * What kind of conversation this is, read from core session_meta — the single source of
-   * truth (the DB stores no source). With the user's marks it decides where the Session is
-   * listed (`archived`): a `user` Session is in the sidebar until archived; an `api`,
-   * `schedule`, `cli` or `workbench` Session is archived until the user keeps it, and in the sidebar marked
-   * with its source once kept; a `subagent` or `company` Session is in no list — its parent's
-   * Agent panel and company mode's own views open them. A Trace head that records no source
-   * (written before it was required) reads as `company` for a row the organization runtime
-   * opened (`client: "org"`), else as `user`; so does such a row before its first run. Absent
-   * only while any other row is not yet classified (its Trace head has not been read yet),
-   * which renders as `user`.
-   */
-  source?: SessionSource;
-  createdAt: string;
-  /**
-   * Last activity the server drove for this Session (ISO 8601, same convention as
-   * createdAt), monotonic — it never moves backwards. Set to createdAt at creation, then
-   * stamped when a run starts and again when it ends; a run here is one Task, one
-   * compaction, or one whole goal loop (every round of a goal belongs to a single run, so
-   * an N-round goal stamps twice, not 2N times).
-   *
-   * Two kinds of row therefore stay at createdAt no matter how busy they look: Sessions
-   * adopted from a CLI Trace (this server drives none of their runs) and subagent rows
-   * (their work is driven through the parent Session's entry). Reading real activity for
-   * those would mean consulting the Trace tree, which this field deliberately does not do.
-   *
-   * Rows that predate the field are backfilled once at startup from the Session's most
-   * recent request timestamp, falling back to createdAt.
-   */
-  lastActiveAt: string;
-  status: SessionStatus;
-  /** Number of approvals awaiting human decision (a persisted count outside server events, for list badges). */
-  pendingApprovalCount: number;
-  /** Number of queued follow-up tasks (`queueIfBusy`) awaiting auto-start once the session is idle. */
-  pendingFollowUpCount: number;
-  /** Whether a Trace record exists (a Task has been started). */
-  hasTrace: boolean;
-  /**
-   * Whether the Session is archived — the listing rule's answer, never the bare mark: the user
-   * archived it, or a program opened it (source `api`, `schedule`, `cli` or `workbench`) and the user has
-   * not kept it. An archived Session is left out of the sidebar and listed on the archive page
-   * (`/api/me/archived-sessions`). Always false for a `subagent` or `company` Session, which is
-   * in no list.
-   */
-  archived: boolean;
-  /**
-   * Absolute path of the session's latest Trace file (the current context shard); absent
-   * when no Trace exists yet. Populated on the **single-session GET only** — list rows omit
-   * it (locating it costs a directory walk per Session). The web's `/model` switch puts it
-   * into the new session's `[model_switch_from]` block so the model can read the source
-   * history itself when it needs it.
-   */
-  tracePath?: string;
-  /** Present when the Session has an ENABLED messaging binding: its channel (the sidebar row's per-channel indicator). */
-  messagingChannel?: MessagingChannel;
-  /**
-   * Company mode: the organization that owns this Session — a desk session of one of its
-   * employees, or a session contributing to one of its tickets — read from the organization
-   * caches. Absent for every ordinary Session. Development mode's list asks the server to
-   * leave every such row out (`excludeOrg=1` on the list route — page and totals alike) and
-   * still drops one that reaches it by another door; the company sidebar's 工位 group and the
-   * tickets are where these Sessions are reached instead.
-   */
-  orgId?: string;
-  /**
-   * Which client opened the Session, as stored on the index row: "cli" from the CLI (a
-   * Session adopted from a legacy CLI-direct Trace included), "org" from the organization
-   * runtime (a desk or a ticket session, and every sub-session one of those spawns), "api"
-   * from an Agent API run (the only Sessions the API may continue), "web" otherwise. Absent
-   * only on a row that predates the column, which reads as "web". Unlike
-   * {@link SessionInfo.orgId} — projected from the organization caches, so it disappears with
-   * the organization and is not read while company mode is off — this is a durable stamp on
-   * the row: development mode's list hides an "org" Session either way.
-   */
-  client?: "web" | "cli" | "org" | "api" | "workbench";
-  /**
-   * Background work the Session's loaded runtime still owns: command sessions running past
-   * their yield window (`exec_command` promotions and `run_in_background` launches) and
-   * background subagent sessions mid-round. Read from the runtime's in-memory registries —
-   * no Trace is consulted — and present only while at least one count is non-zero, so a
-   * Session that is not loaded (a resumed entry starts with empty registries) and one with
-   * nothing running both omit it. Changes are pushed as `session_background` on the user
-   * channel; list rows and the single-session GET carry the same field.
-   */
-  backgroundTasks?: SessionBackgroundTasks;
-}
-
-/** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
-export interface SessionResponse {
-  session: SessionInfo;
-}
+/** SessionResponse / RuntimeSession live below. */
 
 /** Minimal interface for a runtime Session (satisfied by core Session; tests may inject a fake implementation). */
 export interface RuntimeSession {

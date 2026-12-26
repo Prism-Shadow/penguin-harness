@@ -10,8 +10,10 @@ import type {
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core";
-import type { AgentApiKeyInfo, AgentApiSettings } from "@prismshadow/penguin-library-agent-api";
-import type { AgentPackage } from "./contract.js";
+import type {
+  AgentApiKeyInfo,
+  AgentApiSettings,
+} from "@prismshadow/penguin-library-agent-api/types";
 
 export type { AgentAuthor };
 
@@ -199,12 +201,6 @@ export interface AgentConfigUpdateRequest {
   };
 }
 
-export interface AgentConfigView {
-  agentsMd: string;
-  systemConfigYaml: string;
-  config: AgentConfigDto;
-  stateDir: string;
-}
 /** One Memory scope directory: `agent_state/memory/user/` or `agent_state/memory/<workspaceKey>/`. */
 export interface MemoryScopeInfo {
   /** Directory name under `memory/`: `user`, or a Workspace's `<safe-basename>-<hash>` key. */
@@ -412,78 +408,6 @@ export interface PluginUpdateRef {
    * it moves whenever any part changes, so a dismissed update comes back for the next one.
    */
   version: string;
-}
-
-/** One Agent as the list carries it (the service's answer, the list route's projection). */
-export interface AgentListItem {
-  agentId: string;
-  name?: string;
-  description?: string;
-  /** Who made the Agent (system_config.yaml `author`; missing or unknown = `user`). */
-  author: AgentAuthor;
-  createdAt?: string;
-  /** Last config modification time: the later of system_config.yaml / AGENTS.md mtime. */
-  updatedAt?: string;
-  /** Tool count: number of tools.builtin + tools.mcpServers entries (MCP counted per server). */
-  toolCount: number;
-  /** Agent State version number (missing field treated as 1). */
-  version: number;
-  /** Whether the config's kernel stamp is behind the current defaults generation (missing stamp = outdated) — the list card's update hint. */
-  kernelOutdated: boolean;
-  /** Number of vault keys. */
-  vaultKeyCount: number;
-  /** Number of scheduled tasks (count of .toml files directly under schedule/, including invalid ones; archived files under schedule/expired/ are not counted). */
-  scheduleCount: number;
-  /** Workbench folders with a manifest, including ones with a load error. */
-  workbenchCount: number;
-  /** Distinct packages with at least one installed Agent part. */
-  pluginCount?: number;
-  /** Number of installed Skills (count of skills/<name>/ directories that contain a SKILL.md). */
-  skillCount: number;
-  /** Number of installed hook packages (hooks/<name>/ directories with a hooks.json). */
-  hookCount: number;
-  /** Installed skills and hook packages the library has a newer version of, by plugin, each carrying that library version. */
-  pluginUpdates: PluginUpdateRef[];
-  /** Installed plugins whose copy is newer than the library's, each carrying the library's (older) version (see {@link AgentSummary.pluginsAhead}). */
-  pluginsAhead?: PluginUpdateRef[];
-  /** Number of memory topic files across every scope directory under memory/ (independent of the memory switch, like skillCount). */
-  memoryCount: number;
-  /** The content revision of the Agent's own picture (the agent domain library's agent-avatar); absent when it has none. */
-  avatarRev?: string;
-  /** Present on the system Agent only (core state/system-agent.ts). */
-  system?: true;
-}
-
-import type { ModuleActor } from "@prismshadow/penguin-library-http/plugin-ports";
-export type { ModuleActor };
-
-/** What a new Agent starts with, besides its id. Every field is optional. */
-export interface AgentCreation {
-  /** Display name; the id when omitted (an imported package keeps its own instead). */
-  name?: string;
-  description?: string;
-  /** Who is creating it; `user` when omitted. An imported package keeps its own. */
-  author?: AgentAuthor;
-  /** Library plugin names to install into it. */
-  plugins?: readonly string[];
-  /**
-   * Whether the library's default-install plugins (cards with `defaultInstall`) join `plugins`;
-   * omitted = true. An Agent made from a package (`archive`) never gets them: an import moves an
-   * existing Agent, with the plugins it already has.
-   */
-  defaultPlugins?: boolean;
-  /** Skills to import from a directory the creator picked. */
-  directory?: { path: string; names: readonly string[] };
-  /** An Agent package (the import route's) to start from instead of the default template. */
-  archive?: AgentPackage;
-  /**
-   * Who creates it, for the `plugins`' server modules (PRFC-0031): once the Agent exists, they
-   * are brought along as this actor would bring them, and that is the last thing creation does —
-   * it may re-assemble the App. `null` is the system (built-in modules only, never a request).
-   * Absent, creation leaves the modules to its caller: company mode brings them along at the end
-   * of its own flow, which goes on with this generation's services after the Agent exists.
-   */
-  actor?: ModuleActor | null;
 }
 
 /**

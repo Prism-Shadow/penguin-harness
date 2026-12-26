@@ -11,6 +11,7 @@ export default defineConfig({
     "src/checkout-image.ts",
     "src/commands.ts",
     "src/contract.ts",
+    "src/types.ts",
     "src/detect.ts",
     "src/diagnose.ts",
     "src/event-hub.ts",

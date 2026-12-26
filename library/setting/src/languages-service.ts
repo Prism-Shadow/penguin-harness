@@ -16,26 +16,9 @@ import {
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
 import type { LanguageContribution, LanguageGrammar } from "@prismshadow/penguin-core/plugin";
+import type { LanguageIndexResponse, LanguageSummary } from "./types.js";
 
-/**
- * One language a plugin contributes, as the listing reports it. The grammar itself is not
- * here: it is tens to hundreds of kilobytes, and only the languages a conversation actually
- * shows are worth fetching (`GET /api/languages/:id/grammar`).
- */
-export interface LanguageSummary {
-  /** Canonical id: the fence info string, and the id both endpoints address. */
-  id: string;
-  displayName: string;
-  /** Alternative fence info strings, needed BEFORE the grammar loads (it is what decides to load it). */
-  aliases?: string[];
-  /** File extensions without the dot, for the Workspace file viewer. */
-  extensions?: string[];
-}
-
-/** GET /api/languages: every language this App's plugins contributed, by id. */
-export interface LanguageIndexResponse {
-  languages: LanguageSummary[];
-}
+export type { LanguageIndexResponse, LanguageSummary };
 
 export interface LanguagesSlots {
   /** One language: its metadata here, its TextMate grammar bound by the contributor. */

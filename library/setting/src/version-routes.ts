@@ -37,101 +37,29 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
+import type {
+  RestartResponse,
+  UpdateCheckResponse,
+  UpdateJobPhase,
+  UpdateJobStatus,
+  UpdateRunResponse,
+  VersionHistoryDiffResponse,
+  VersionHistoryResponse,
+  VersionResponse,
+  VersionRollbackResponse,
+} from "./types.js";
 
-/** GET /api/version: the running build's identity plus this root's pushed harness. */
-export type VersionResponse = VersionReport;
-
-/** GET /api/version/history: the harness versions this data root has committed, newest first. */
-export type VersionHistoryResponse = HarnessHistory;
-
-/** POST /api/version/history/rollback `{ id }`: the push back has started; the swap follows. */
-export interface VersionRollbackResponse {
-  started: true;
-  id: string;
-}
-
-/** GET /api/version/history/diff?from=&to=: what changed between two stored interface tables. */
-export type VersionHistoryDiffResponse = IfacesDiff;
-
-/**
- * GET /api/version/update-check: newest published release vs the running version.
- * Always HTTP 200 (fail-soft): a lookup failure sets `error` and leaves `latestVersion`
- * null rather than failing the request; results are cached server-side.
- */
-export interface UpdateCheckResponse {
-  currentVersion: string;
-  /** Same as VersionResponse.buildDate: the running version's release date, stamped at build time. */
-  buildDate: string | null;
-  /** Newest published release (normalized, no leading `v`); null when the lookup failed or checks are disabled. */
-  latestVersion: string | null;
-  updateAvailable: boolean;
-  /** Release page of the newest release (for the "release notes" link). */
-  releaseUrl: string | null;
-  /** Publish timestamp of the newest release (ISO 8601). */
-  publishedAt: string | null;
-  /** When this result was produced (ISO 8601) — a cached result keeps its original timestamp. */
-  checkedAt: string;
-  /** Present (true) when update checks are turned off via PENGUIN_UPDATE_CHECK=off; no network call was made. */
-  disabled?: true;
-  /** Why the lookup failed: unreachable network / GitHub rate limit / unusable response. */
-  error?: "network" | "rate_limited" | "bad_response";
-}
-
-/**
- * The outcome of one self-update run (`penguin update --yes` on the server host), carried
- * by {@link UpdateJobStatus.result}. `unsupported` covers both a server not launched via
- * the CLI and the CLI's own refusals (source checkout, unrecognized install layout, Windows).
- */
-export interface UpdateRunResponse {
-  status: "updated" | "failed" | "unsupported";
-  /** Set when the server cannot run the CLI at all (started without `penguin server|web`). */
-  reason?: "not_launched_via_cli";
-  /** Tail of the update command's combined stdout+stderr (capped; empty when nothing ran). */
-  output: string;
-  /** True when the install changed (or was already current): restart the service to run the new version. */
-  needsRestart: boolean;
-}
-
-/**
- * Where a running self-update is: resolving the release and fetching the installer,
- * downloading the bundle (the one phase with a percentage), or verifying and installing it.
- */
-export type UpdateJobPhase = "resolving" | "downloading" | "installing";
-
-/**
- * GET / POST /api/version/update (admin only): the self-update job. POST starts a run when
- * none is in flight — a finished run may be started again, which is how a failed one is
- * retried — and answers with the status exactly as GET does; the page polls GET while
- * `state` is `running`. One job per process: two admins clicking at once share the one run,
- * and the finished status stays readable until the next start.
- */
-export interface UpdateJobStatus {
-  state: "idle" | "running" | "done";
-  /** The release the run targets — the update check's newest version when the run started; null when none was known. */
-  targetVersion: string | null;
-  /** Running only. */
-  phase?: UpdateJobPhase;
-  /** Running, `downloading` only: 0–100 read off the installer's progress bar; null until its first tick. */
-  percent?: number | null;
-  /** Tail of the update command's combined stdout+stderr so far (capped; empty when nothing ran). */
-  output: string;
-  /** Done only. */
-  result?: UpdateRunResponse;
-  startedAt?: string;
-  finishedAt?: string;
-}
-
-/**
- * POST /api/version/restart (admin only): asks the process to exit with the supervisor's
- * restart code after a graceful shutdown, so `penguin server|web` relaunches it on the
- * installed release. `restarting: false` when nothing supervises this process — it was
- * started some other way than through the CLI, or it is a dev run — and the page shows the
- * manual restart hint instead.
- */
-export interface RestartResponse {
-  restarting: boolean;
-  reason?: "no_supervisor";
-}
+export type {
+  RestartResponse,
+  UpdateCheckResponse,
+  UpdateJobPhase,
+  UpdateJobStatus,
+  UpdateRunResponse,
+  VersionHistoryDiffResponse,
+  VersionHistoryResponse,
+  VersionResponse,
+  VersionRollbackResponse,
+};
 
 /** The "restart to update" step: whether a supervisor relaunches this process, and the leaving (the server's services/process-restart.ts). */
 export interface RestartControl {

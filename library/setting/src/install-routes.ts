@@ -23,25 +23,13 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { ensureInstallId } from "./install-id.js";
+import type { InstallResponse } from "./types.js";
+
+export type { InstallResponse };
 
 /** What this route group reaches — bound by its module (the server's src/modules). */
 export interface InstallRouteDeps {
   config: Pick<Config, "root">;
-}
-
-/**
- * GET /api/install — the identity of the data root this server is serving (install-id.ts),
- * read by the web app before it mounts so state persisted against a DIFFERENT root can be
- * swept. Public, like the login route it sits next to. (Mirrors the server's api/types.ts,
- * whose copy stays until the API vocabulary consolidates into the domain packages.)
- */
-export interface InstallResponse {
-  /**
-   * Opaque per-data-root id, or null when the server could not establish one (an
-   * unreadable or unwritable root). Null means "unknown", and a client must change
-   * nothing on it — never treat it as a new install.
-   */
-  installId: string | null;
 }
 
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";

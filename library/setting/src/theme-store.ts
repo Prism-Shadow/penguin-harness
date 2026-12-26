@@ -61,7 +61,13 @@ import {
 // app's UI bundle — an injected copy of it is not guaranteed to sit beside this package's own
 // node_modules on every install layout.
 import { HttpError } from "@prismshadow/penguin-library-http";
-import type { ThemePackDto, WebFiles } from "./types.js";
+import type { ThemePackDto } from "./types.js";
+
+/**
+ * The Web App's files this server serves: the built-in theme packs travel inside them.
+ * Declared structurally so the theme store needs no import from the server.
+ */
+export type WebFiles = { kind: "mem"; files: Map<string, Buffer> } | { kind: "dir"; dir: string };
 
 /** Where the packs live under the data root. */
 export const THEMES_DIR = "themes";

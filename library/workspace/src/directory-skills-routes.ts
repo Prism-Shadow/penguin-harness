@@ -16,7 +16,6 @@
  */
 import { Hono } from "hono";
 import type { IconImage, SkillMetadata } from "@prismshadow/penguin-core";
-import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { requireProjectDir, requireValidId } from "@prismshadow/penguin-library-http/validate";
 
@@ -28,23 +27,9 @@ import { iconRef, iconResponse } from "@prismshadow/penguin-library-http/icon-re
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { directorySkillIcon, discoverDirectorySkills } from "./directory-skills.js";
 import type { DirsAccess } from "./ports.js";
+import type { DirectorySkillItem, DirectorySkillsResponse } from "./types.js";
 
-/**
- * One Skill found in a picked directory: metadata plus which of the two layouts it came from.
- * The response vocabulary lives with the route that serves it (the server's api/types.ts keeps
- * its own copy for the API's readers; the shapes are the same).
- */
-export interface DirectorySkillItem extends SkillMetadataItem {
-  /** `.agents/skills` or `.claude/skills` — shown so the origin of an offered Skill is visible. */
-  source: string;
-}
-
-export interface DirectorySkillsResponse {
-  /** Absolute path that was scanned (realpath). */
-  path: string;
-  /** Installable Skills found under the directory's Skill layouts; empty when it carries none. */
-  skills: DirectorySkillItem[];
-}
+export type { DirectorySkillItem, DirectorySkillsResponse };
 
 /** Where a directory Skill's icon is served: the listing's own path, and the Skill's name. */
 const iconRoute = (projectId: string, dir: string, name: string): string =>
@@ -61,7 +46,7 @@ const iconRoute = (projectId: string, dir: string, name: string): string =>
 function toSkillItem(
   skill: SkillMetadata & { icon?: IconImage },
   iconRoute?: string,
-): SkillMetadataItem {
+): Omit<DirectorySkillItem, "source"> {
   return {
     name: skill.name,
     description: skill.description,

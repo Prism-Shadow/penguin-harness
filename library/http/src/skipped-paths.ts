@@ -7,19 +7,13 @@
  * answer names them, and one error is recorded, classified by what refused them rather than as an
  * internal failure.
  */
-import type { SkippedPath } from "./remove-tree.js";
+import type { SkippedPath, SkippedPaths } from "./types.js";
 import type { ErrorContext, ErrorSink, ErrorSource } from "./observability-ports.js";
+
+export type { SkippedPaths };
 
 /** At most this many paths travel in one answer; `skippedTotal` counts them all. */
 export const SKIPPED_LIST_MAX = 50;
-
-/** The part of a deletion's answer that names what stayed on disk. */
-export interface SkippedPaths {
-  /** Entries the deletion could not remove, the first {@link SKIPPED_LIST_MAX} of them. */
-  skipped: SkippedPath[];
-  /** How many there were in all: more than `skipped.length` when the list was cut. */
-  skippedTotal: number;
-}
 
 /** The answer's part for `all`, its list cut to {@link SKIPPED_LIST_MAX}. */
 export function skippedPaths(all: readonly SkippedPath[]): SkippedPaths {

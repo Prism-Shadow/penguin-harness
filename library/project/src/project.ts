@@ -17,6 +17,7 @@ import type { MemberRow } from "./repos/members.js";
 import type { AgentRow } from "./repos/agents.js";
 
 import type { UserRow } from "@prismshadow/penguin-library-auth";
+import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api/types";
 
 /**
  * Which request the connection test sends a model instead of the chat probe — a tool model's own
@@ -31,48 +32,27 @@ export type ModelTestRequestSource = (model: {
   vision?: boolean;
 }) => Pick<ProjectModelRequest, "messages" | "config" | "idleTimeoutMs"> | undefined;
 
-/**
- * What a command-policy hit does: `deny` refuses the call outright; `ask` puts it to a person
- * whatever the approval mode (deny-all still denies).
- */
-export type CommandPolicyActionDto = "deny" | "ask";
-
-/**
- * One rule of the sandbox command policy — plain project-editable data. The factory rules
- * are seeded into new projects and carry no special status thereafter: every rule can be
- * edited, disabled, or deleted.
- */
-export interface CommandPolicyRuleDto {
-  name: string;
-  /** JavaScript regex source, matched against the whitespace-normalized command. */
-  pattern: string;
-  /** What the rule catches (free text). */
-  description?: string;
-  /** Per-rule switch, effective value (defaults on). */
-  enabled: boolean;
-  /** What a hit does; absent = `deny` (served only for an `ask` rule, as it is stored). */
-  action?: CommandPolicyActionDto;
-  /**
-   * Read-only, served only for a stored rule whose pattern this server's engine cannot
-   * compile: the engine's reason. Such a rule is skipped when commands are matched, so the
-   * settings page marks it; a PUT ignores the field (and refuses the pattern).
-   */
-  patternError?: string;
-}
-
-import type { ProjectRole } from "@prismshadow/penguin-library-session/ports";
-export type { ProjectRole };
-
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
-import type { TraceFileInfo } from "@prismshadow/penguin-library-trace";
 import type {
-  SessionSandbox,
-  ApprovalMode,
+  ChatDefaultsDto,
+  CommandPolicyActionDto,
+  CommandPolicyDto,
+  CommandPolicyRuleDto,
+  MemberInfo,
+  ProjectRole,
   ProjectSummary,
-} from "@prismshadow/penguin-library-session";
+  SessionTracesResponse,
+} from "./types.js";
 
-/** A Project in the user's reach: the session domain owns the archive page's DTO. */
-export type { ProjectSummary };
+export type {
+  ChatDefaultsDto,
+  CommandPolicyActionDto,
+  CommandPolicyDto,
+  CommandPolicyRuleDto,
+  MemberInfo,
+  ProjectRole,
+  ProjectSummary,
+  SessionTracesResponse,
+};
 import type {
   PricingRates,
   TieredRates,
@@ -114,81 +94,6 @@ export type UtilityCompletion =
       cause: "no_model" | "failed";
       error: string;
     };
-
-/** From packages/server (api/types.ts): the project/model plumbing DTOs - the contracts
- * name them, so the types live with the contract. */
-
-/**
- * Per-Project sandbox command policy: rules for shell commands, evaluated ahead of the
- * approval mode while the policy is switched on (a `deny` hit is refused and an `ask` hit is put
- * to a person even under allow-all). Serves as the GET response and the PUT response. The PUT
- * request body carries `enabled?` (omitted = off) plus the full `rules` list (required — a PUT
- * always materializes the list into the config, model-presets style); per-rule `enabled` may be
- * omitted there and defaults to on, per-rule `action` likewise and defaults to `deny`.
- * Owner-only to write; any member may read. A PUT with a pattern this server's engine cannot
- * compile answers 400 `invalid_rule_pattern`, whose `details` name the rule (`rule`), its
- * 0-based place in the list (`index`) and the engine's reason (`reason`).
- */
-export interface CommandPolicyDto {
-  /** Effective master switch: a stored `false` and an absent key are off, a value that is no boolean is on. */
-  enabled: boolean;
-  /** The effective rule list — the factory set when the project predates seeding and has none stored. */
-  rules: CommandPolicyRuleDto[];
-  /** The factory set, served for the settings UI's "restore defaults". */
-  defaultRules: CommandPolicyRuleDto[];
-  /**
-   * What the file holds that could not be read, absent when all of it could: the switch as
-   * written (the policy is on), a `rules` that is no list (the factory set applies), and the
-   * rules without a pattern (they guard nothing). The next PUT writes the block anew.
-   */
-  unread?: { enabled?: string; rules?: string; noPattern?: string[] };
-}
-
-/** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
- * an absent key means "not set" (the pre-existing behavior). Serves as the GET response,
- * the PUT request body (whole-block replace: an omitted key clears it) and the PUT
- * response (the stored block). The default MODEL is deliberately not here: it stays the
- * top-level `default_model` served/written via the models routes (single-sourced with the
- * models page). */
-export interface ChatDefaultsDto {
-  /** Preselected Agent; must reference an existing Agent of the Project (400 unknown_agent). */
-  agentId?: string;
-  /** Prefilled Workspace directory; absent/empty = a temporary workspace. */
-  workspace?: string;
-  /** Prefilled approval mode; absent = the built-in "allow-all". */
-  approvalMode?: ApprovalMode;
-  /**
-   * Read-only: the file's approval mode as written (`approval_mode = "alway-ask"`), when it could
-   * not be read and `approvalMode` is `always-ask` in its place. PUT ignores it, and writes the
-   * block anew.
-   */
-  approvalModeUnread?: string;
-  /**
-   * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
-   * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
-   * six levels, "none" included: the picker offers the default model's levels.
-   */
-  thinkingLevel?: ThinkingLevelName;
-  /**
-   * Read-only, GET only: the sandbox policy a new Session starts with — the server's Sandbox
-   * settings. Not part of the Project's block; PUT ignores it.
-   */
-  sandbox?: SessionSandbox;
-}
-
-export interface MemberInfo {
-  userId: string;
-  role: ProjectRole;
-  createdAt: string;
-}
-
-// ---------------------------------------------------------------------------
-// Trace browsing and performance analysis
-// ---------------------------------------------------------------------------
-
-export interface SessionTracesResponse {
-  files: TraceFileInfo[];
-}
 
 /** Projects: the mechanism ProjectsRepo implements. */
 @Interface()

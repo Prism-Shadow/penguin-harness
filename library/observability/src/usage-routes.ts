@@ -31,30 +31,9 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import type { Access } from "@prismshadow/penguin-library-project";
+import type { UsageErrorKind, UsageErrorsClearResponse } from "./types.js";
 
-/**
- * The two categories an error record is filed under: `unexpected` is a 500 or an unforeseen
- * runtime exception, `expected` an HttpError / business 4xx. The panel separates them by
- * colour, and `GET /usage/errors` takes one of them as its `kind` filter.
- */
-export type UsageErrorKind = "unexpected" | "expected";
-
-/**
- * DELETE /api/projects/:projectId/usage/errors — empties the error table for the filter the
- * panel is showing (its date range, the trailing window when one is on, and Agent), Project
- * owner only.
- *
- * Scoped to the filter rather than the Project's whole history, so a clear takes exactly the
- * rows on screen — for an admin, the unattributed rows an admin's panel shows included; a
- * member's panel never shows them and a member's clear never takes them.
- *
- * `from` and `to` are both required (400 otherwise), where the reads treat them as optional:
- * an absent bound is unbounded on that side, which is the whole history rather than a filter.
- */
-export interface UsageErrorsClearResponse {
-  /** How many rows were deleted, so the caller can say what went instead of guessing. */
-  deleted: number;
-}
+export type { UsageErrorKind, UsageErrorsClearResponse };
 
 /** What this route group reaches — bound by the server's platform module. */
 export interface UsageRouteDeps {
