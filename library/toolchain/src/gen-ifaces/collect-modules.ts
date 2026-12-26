@@ -1,7 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
-import { decoratorCall, isInterfaceClassDecl, unwrap, type LiteralReaders } from "./literals.js";
+import {
+  decoratorCall,
+  isInterfaceClassDecl,
+  unwrap,
+  where,
+  type LiteralReaders,
+} from "./literals.js";
 import type { ExternalIfaceResolver } from "./external-ifaces.js";
 import type { TypeProjector } from "./type-projector.js";
 import type { GenState, ManifestEntry, RefToken } from "./types.js";
@@ -13,7 +19,15 @@ export function collectModuleClasses(
   literals: LiteralReaders,
   isModuleSource: (sf: ts.SourceFile) => boolean,
 ): Map<ts.Symbol, string> {
-  const { ts: tsMod, errors, moduleClasses, namedNodes, moduleNameByClassName, names } = state;
+  const {
+    ts: tsMod,
+    errors,
+    warnings,
+    moduleClasses,
+    namedNodes,
+    moduleNameByClassName,
+    names,
+  } = state;
 
   for (const sf of program.getSourceFiles()) {
     if (!isModuleSource(sf)) continue;
@@ -65,6 +79,11 @@ export function collectModuleClasses(
           `${file}: @${kind === "module" ? "Module" : "Component"} meta name must be a non-empty string on '${className}'`,
         );
         continue;
+      }
+      if (kind === "component" && meta.key === undefined && meta.name === className) {
+        warnings.push(
+          `${where(node)}: @Component '${className}' repeats its class name in 'name'; omit only 'name'`,
+        );
       }
     } else {
       meta.name = className;
