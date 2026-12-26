@@ -1,7 +1,7 @@
 /** Colours come from the theme, so the look follows the person's theme, mode and accent. */
 import { dropFallbacks, splitTop } from "../read/css.js";
 import type { ClassToken } from "../read/classes.js";
-import { ancestors, type Element } from "../read/markup.js";
+import { ancestors, attribute, type Element } from "../read/markup.js";
 import { componentAt, type ClassGroup, type Declaration, type Source } from "../read/source.js";
 import type { Hit, Rule, ScanContext } from "../types.js";
 import { isDark, Painter } from "./paint.js";
@@ -57,6 +57,23 @@ function isSet(name: string, { surface, declared }: ScanContext): boolean {
 const COLOURED =
   /^--|color$|^background(-image)?$|^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?$|^outline$|^column-rule$|^text-decoration$|^fill$|^stroke$|shadow$|filter$|^font$|^canvas-paint$/;
 const LINE = /^(border|outline|column-rule|stroke)/;
+
+/** The colours a part of the component kit takes by name (`<Badge color="violet">`): the theme's, not CSS's. */
+export const KIT_COLORS: ReadonlySet<string> = new Set(
+  "blue orange teal violet olive pink green".split(" "),
+);
+/** A component that is given a `color`. An icon draws CSS's own. */
+const takesColor = (element: Element) =>
+  element.language === "jsx" &&
+  /^[A-Z]/.test(element.tag) &&
+  !/Icon$/.test(element.tag) &&
+  attribute(element, "color") !== undefined;
+/** `color="violet"` on a part, or in a table such a part is coloured from. */
+const isKitColor = (d: Declaration, source: Source) =>
+  d.property === "color" &&
+  d.rule === null &&
+  KIT_COLORS.has(d.value) &&
+  (d.element === null ? source.elements.some(takesColor) : takesColor(d.element));
 
 const painters = new WeakMap<ScanContext, Painter>();
 function painterOf(context: ScanContext, surface: Themed): Painter {
@@ -145,7 +162,7 @@ function shadow(value: string, surface: Themed): string {
 
 function* inStyles(source: Source, context: ScanContext, surface: Themed): Iterable<Hit> {
   for (const d of source.declarations) {
-    if (!COLOURED.test(d.property)) continue;
+    if (!COLOURED.test(d.property) || isKitColor(d, source)) continue;
     const around = d.rule?.atRules ?? [];
     if (around.some((rule) => /^@media print\b/.test(rule))) continue;
     // A theme's own token definitions are where a colour is written once.
