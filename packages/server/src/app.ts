@@ -65,11 +65,7 @@ import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedu
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import {
-  authMiddleware,
-  jsonOnlyWrites,
-  sameOriginWrites,
-} from "@prismshadow/penguin-library-auth/middleware";
+import { jsonOnlyWrites, sameOriginWrites } from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -491,8 +487,18 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // `boot.tree` at each new one — so a node is never the first generation's for the life
   // of the process. A generation that has no tree to resolve from (a pushed fixture, a
   // bare kernel, a tree mid-dispose) keeps the last one resolved, as a captured node did.
-  const current = <T>(resolve: () => T): (() => T) => {
-    let last = resolve();
+  const current = <T>(resolve: () => T, initial?: T): (() => T) => {
+    let last: T;
+    if (initial !== undefined) {
+      last = initial;
+      try {
+        last = resolve();
+      } catch {
+        // Pre-boot or stub without this node: initial stands until a surface resolves.
+      }
+    } else {
+      last = resolve();
+    }
     return () => {
       try {
         last = resolve();
@@ -524,32 +530,23 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const access = optionalCurrent(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
   // The HTTP surface's group was renamed (ApiModule → HttpCoreModule, the split into thin
-  // domain modules). A generation on either side of the rename answers: the current name
-  // first, the old one for a generation restored from a push that predates it — an
-  // installed runtime reads this generation through the platform's ApiModule alias the
-  // same way. The whole two-step resolves inside the fallback `try`, so a tree mid-swap
-  // keeps the last surface resolved, as every other node here does.
-  let lastHttp: Partial<Pick<Http, "ownOrigin">> = {};
-  const resolveHttp = (): Partial<Pick<Http, "ownOrigin">> => {
+  // domain modules). Resolve the current name first, falling back to ApiModule on either a
+  // throw or a nullish lookup (e.g., an unrelated module named HttpCoreModule on a pre-split
+  // generation); throwing on a double miss keeps the last surface resolved mid-swap.
+  const http = current<Partial<Pick<Http, "ownOrigin">>>(() => {
     try {
-      return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("HttpCoreModule", "Http");
+      const surface = boot.tree.api<Partial<Pick<Http, "ownOrigin">> | undefined>(
+        "HttpCoreModule",
+        "Http",
+      );
+      if (surface != null) return surface;
     } catch {
-      return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http");
+      // No HttpCoreModule on this generation.
     }
-  };
-  try {
-    lastHttp = resolveHttp();
-  } catch {
-    // Pre-boot or stub with neither name: legacyOwnOrigin answers until a surface resolves.
-  }
-  const http = (): Partial<Pick<Http, "ownOrigin">> => {
-    try {
-      lastHttp = resolveHttp();
-    } catch {
-      // Mid-swap: retain the last resolved surface instead of discarding its policy.
-    }
-    return lastHttp;
-  };
+    const legacy = boot.tree.api<Partial<Pick<Http, "ownOrigin">> | undefined>("ApiModule", "Http");
+    if (legacy != null) return legacy;
+    throw new Error("no Http surface on HttpCoreModule or ApiModule");
+  }, {});
   const ownOrigin = (path: string): boolean => {
     const surface = http();
     return typeof surface.ownOrigin === "function"

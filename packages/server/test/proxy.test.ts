@@ -16,12 +16,29 @@
  *   intact.
  * - Given the proxy installed, a settings change sends the next request through the new
  *   address, without a restart.
+ * - Given a full server App wired to a fake process proxy dispatcher over in-process loopback
+ *   (leaving the true global dispatcher untouched), saving settings before and after normal
+ *   reassembly and after a failed reassembly + restore invokes the shared HMR_PROXY_RESOURCE_ID
+ *   callback exactly once per change — never retaining a stale callback or running twice — and
+ *   updates both the outbound dispatcher and the SessionEnv.proxyEnv() consumer.
+ * - Given a pre-Settings minimal core boot with persisted proxy settings in SQLite, a failed
+ *   promotion + restore followed by a successful retry leaves the pre-Settings boot untouched and
+ *   honors the persisted proxy exactly once when the first post-Onboarding PlatformModule commits.
  */
+import fs from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Agent, fetch as undiciFetch, getGlobalDispatcher, setGlobalDispatcher } from "undici";
+import {
+  Agent,
+  type Dispatcher,
+  fetch as undiciFetch,
+  getGlobalDispatcher,
+  setGlobalDispatcher,
+} from "undici";
 import {
   LocalFirstDispatcher,
   agentNoProxy,
@@ -32,7 +49,30 @@ import {
   isLocalDestination,
   mergedNoProxy,
   normalizeProxyUrl,
+  type ProxySettings,
 } from "../src/net/proxy.js";
+import { parseManifest, type ModuleDef } from "@prismshadow/penguin-core/kernel";
+import { HmrHost } from "@prismshadow/penguin-hmr";
+import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { SessionEnv } from "@prismshadow/penguin-library-platform/session-manager";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { bootAppDeps, createApp } from "../src/app.js";
+import { resolveServerConfig, type ServerConfig } from "../src/config.js";
+import {
+  HMR_PROXY_RESOURCE_ID,
+  HMR_TEST_PLUGINS_RESOURCE_ID,
+  type Proxy,
+  type ProxyControl,
+} from "../src/hmr/capabilities.js";
+import {
+  APP_PLUGINS_DIR,
+  packagedPlatform,
+  PlatformIface,
+  platformImpl,
+  type PlatformApi,
+} from "../src/hmr/platform.js";
+import { libraryPluginPackages, stageAppPlugins } from "../../../scripts/lib/app-plugins.mjs";
+import { apiClient, loginAdmin, testConfig } from "./helpers.js";
 
 describe("mergedNoProxy", () => {
   it("yields exactly the loopback names when the environment has no NO_PROXY", () => {
@@ -532,3 +572,389 @@ describe("the global fetch with the proxy installed", () => {
     expect(connects.slice(before).map((c) => c.user)).toEqual(["first", "second"]);
   });
 });
+
+describe(
+  "Settings -> RuntimeProxy -> fake dispatcher across reassembly, failed promotion, and retry",
+  { timeout: 60_000 },
+  () => {
+    const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+
+    const origin = http.createServer((req, res) => {
+      res.writeHead(200, { "content-type": "application/json", connection: "close" });
+      res.end(JSON.stringify({ method: req.method, path: req.url }));
+    });
+
+    function dummyProxy(label: string, hits: string[]) {
+      const server = http.createServer((_req, res) => res.end());
+      server.on("connect", (req, socket, head) => {
+        hits.push(`${label}:${req.url ?? ""}`);
+        socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        if (head.length > 0) socket.unshift(head);
+        origin.emit("connection", socket);
+      });
+      return server;
+    }
+
+    /**
+     * In-process fake process proxy controller mirroring applyProxySettings dedup semantics
+     * without ever calling installGlobalProxyDispatcher() or setGlobalDispatcher().
+     */
+    function createFakeProcessProxy() {
+      let current: ProxySettings = { proxyForApp: true, proxyUrl: null };
+      let dispatcher: Dispatcher = buildProxyDispatcher(current, {});
+      const rawCalls: ProxySettings[] = [];
+      const applied: ProxySettings[] = [];
+      const retired: Dispatcher[] = [];
+
+      const apply: ProxyControl = (settings) => {
+        rawCalls.push({ proxyForApp: settings.proxyForApp, proxyUrl: settings.proxyUrl });
+        if (
+          settings.proxyForApp === current.proxyForApp &&
+          settings.proxyUrl === current.proxyUrl
+        ) {
+          return;
+        }
+        current = { proxyForApp: settings.proxyForApp, proxyUrl: settings.proxyUrl };
+        applied.push({ ...current });
+        retired.push(dispatcher);
+        dispatcher = buildProxyDispatcher(current, {});
+      };
+
+      return {
+        apply,
+        rawCalls,
+        applied,
+        dispatcher: () => dispatcher,
+        fetch: (url: string) => undiciFetch(url, { dispatcher }),
+        close: async () => {
+          await Promise.all([dispatcher, ...retired].map((d) => d.close().catch(() => {})));
+        },
+      };
+    }
+
+    /** A plugin module that requires Settings and throws during bootModules (before COMMIT). */
+    function failingActivationHost(): PluginHost {
+      const host = new PluginHost();
+      host.use({
+        specifier: "@penguin-test/failing-activation",
+        modules: [
+          {
+            manifest: parseManifest({
+              name: "FailingActivationProbe",
+              requires: { settings: { iface: "penguin#Settings" } },
+              provides: {},
+              contributes: {},
+              children: [],
+            }),
+            create() {
+              throw new Error("simulated activation failure");
+            },
+          } satisfies ModuleDef,
+        ],
+        replaces: [],
+      });
+      return host;
+    }
+
+    async function bootWithFakeProxy(config: ServerConfig, appPluginsDir?: string) {
+      const fakeProxy = createFakeProcessProxy();
+      let reassembleFn:
+        ((change?: { write(): Promise<void>; undo(): Promise<void> }) => Promise<boolean>) | null =
+        null;
+      let intercepted = false;
+      const host = new HmrHost<PlatformApi>(config.root, {
+        ...packagedPlatform,
+        iface: PlatformIface,
+        impl: {
+          create: (ctx, context, children) => {
+            if (!intercepted) {
+              intercepted = true;
+              expect(ctx.resources.claim(HMR_PROXY_RESOURCE_ID)).toBe(applyProxySettings);
+              ctx.resources.register(HMR_PROXY_RESOURCE_ID, fakeProxy.apply);
+            }
+            return platformImpl.create(ctx, context, children, (r) => {
+              reassembleFn = r;
+            });
+          },
+        },
+      });
+      const deps = await bootAppDeps(
+        config,
+        [],
+        undefined,
+        undefined,
+        host,
+        undefined,
+        appPluginsDir,
+      );
+      const app = createApp(deps);
+      return {
+        host,
+        deps,
+        app,
+        fakeProxy,
+        reassemble: (change?: { write(): Promise<void>; undo(): Promise<void> }) =>
+          reassembleFn!(change),
+        cleanup: async () => {
+          await fakeProxy.close();
+          try {
+            deps.hmr.dispose();
+            deps.db.close();
+          } catch {}
+        },
+      };
+    }
+
+    const hitsA: string[] = [];
+    const hitsB: string[] = [];
+    const proxyA = dummyProxy("A", hitsA);
+    const proxyB = dummyProxy("B", hitsB);
+    let proxyAUrl = "";
+    let proxyBUrl = "";
+
+    beforeAll(async () => {
+      const listen = (server: http.Server) =>
+        new Promise<number>((resolve) => {
+          server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port));
+        });
+      proxyAUrl = `http://127.0.0.1:${await listen(proxyA)}`;
+      proxyBUrl = `http://127.0.0.1:${await listen(proxyB)}`;
+    });
+
+    afterEach(() => {
+      hitsA.length = 0;
+      hitsB.length = 0;
+    });
+
+    afterAll(() => {
+      proxyA.close();
+      proxyB.close();
+    });
+
+    it("restored app after a failed reassembly runs exactly one shared callback and switches routes without touching the global dispatcher", async () => {
+      const globalBefore = getGlobalDispatcher();
+      const work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-proxy-restore-"));
+      let booted: Awaited<ReturnType<typeof bootWithFakeProxy>> | undefined;
+
+      try {
+        booted = await bootWithFakeProxy(testConfig(work));
+        const { host, deps, app, fakeProxy, reassemble } = booted;
+        await deps.tree.api<Auth>("IdentityModule", "Auth").seedAdmin();
+        const admin = apiClient(app, (await loginAdmin(app)).cookie);
+
+        // Initial PlatformModule commit aligns defaults once (no-op rebuild) without touching global dispatcher.
+        expect(fakeProxy.rawCalls).toEqual([{ proxyForApp: true, proxyUrl: null }]);
+        expect(fakeProxy.applied).toEqual([]);
+        expect(getGlobalDispatcher()).toBe(globalBefore);
+
+        const treeBefore = deps.tree;
+        expect(treeBefore.api<Proxy>("RuntimeModule", "Proxy").apply).toBe(fakeProxy.apply);
+
+        // Before reassembly: save proxy A -> 1 callback, loopback route A, and SessionEnv second consumer.
+        expect(
+          (await admin.put("/api/admin/settings", { proxyForApp: true, proxyUrl: proxyAUrl }))
+            .status,
+        ).toBe(200);
+        expect(fakeProxy.rawCalls).toHaveLength(2);
+        expect(fakeProxy.applied).toEqual([{ proxyForApp: true, proxyUrl: proxyAUrl }]);
+        expect(deps.tree.api<SessionEnv>("SessionRuntimeModule", "SessionEnv").proxyEnv()).toEqual({
+          mode: "inject",
+          url: proxyAUrl,
+          noProxy: agentNoProxy(),
+        });
+        expect(await (await fakeProxy.fetch("http://models.invalid/before")).json()).toEqual({
+          method: "GET",
+          path: "/before",
+        });
+        expect(hitsA).toEqual(["A:models.invalid:80"]);
+        expect(hitsB).toEqual([]);
+
+        // Normal reassembly: new tree/RuntimeProxy re-claims the same callback; 0 extra rebuilds.
+        expect(await reassemble()).toBe(true);
+        expect(deps.tree).not.toBe(treeBefore);
+        expect(deps.tree.api<Proxy>("RuntimeModule", "Proxy").apply).toBe(fakeProxy.apply);
+        expect(fakeProxy.applied).toHaveLength(1);
+        expect(await (await fakeProxy.fetch("http://models.invalid/after-reload")).json()).toEqual({
+          method: "GET",
+          path: "/after-reload",
+        });
+        expect(hitsA).toEqual(["A:models.invalid:80", "A:models.invalid:80"]);
+
+        // Failed reassembly + automatic restore: failing candidate throws before COMMIT (0 calls),
+        // restore re-boots cleanly with 0 rebuilds, and HMR_PROXY_RESOURCE_ID stays intact.
+        const rawBeforeFail = fakeProxy.rawCalls.length;
+        const appliedBeforeFail = fakeProxy.applied.length;
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const failed = await reassemble({
+          write: async () => {
+            host.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, failingActivationHost());
+          },
+          undo: async () => {
+            host.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, null);
+          },
+        });
+        warnSpy.mockRestore();
+        expect(failed).toBe(false);
+        expect(host.resources.claim(HMR_PROXY_RESOURCE_ID)).toBe(fakeProxy.apply);
+        expect(fakeProxy.rawCalls).toHaveLength(rawBeforeFail + 1);
+        expect(fakeProxy.applied).toHaveLength(appliedBeforeFail);
+
+        // Next settings change on the restored app runs the callback EXACTLY ONCE (no stale/duplicate).
+        const rawBeforeSaveB = fakeProxy.rawCalls.length;
+        expect(
+          (await admin.put("/api/admin/settings", { proxyForApp: true, proxyUrl: proxyBUrl }))
+            .status,
+        ).toBe(200);
+        expect(fakeProxy.rawCalls.slice(rawBeforeSaveB)).toEqual([
+          { proxyForApp: true, proxyUrl: proxyBUrl },
+        ]);
+        expect(fakeProxy.applied).toEqual([
+          { proxyForApp: true, proxyUrl: proxyAUrl },
+          { proxyForApp: true, proxyUrl: proxyBUrl },
+        ]);
+        expect(deps.tree.api<SessionEnv>("SessionRuntimeModule", "SessionEnv").proxyEnv()).toEqual({
+          mode: "inject",
+          url: proxyBUrl,
+          noProxy: agentNoProxy(),
+        });
+        expect(await (await fakeProxy.fetch("http://models.invalid/after-restore")).json()).toEqual(
+          {
+            method: "GET",
+            path: "/after-restore",
+          },
+        );
+        expect(hitsA).toEqual(["A:models.invalid:80", "A:models.invalid:80"]);
+        expect(hitsB).toEqual(["B:models.invalid:80"]);
+
+        // Disabling proxyForApp on the restored app fires once and switches fake dispatcher to Agent.
+        const rawBeforeDisable = fakeProxy.rawCalls.length;
+        expect((await admin.put("/api/admin/settings", { proxyForApp: false })).status).toBe(200);
+        expect(fakeProxy.rawCalls.slice(rawBeforeDisable)).toEqual([
+          { proxyForApp: false, proxyUrl: proxyBUrl },
+        ]);
+        expect(fakeProxy.dispatcher()).toBeInstanceOf(Agent);
+        expect(getGlobalDispatcher()).toBe(globalBefore);
+      } finally {
+        await booted?.cleanup();
+        await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+      }
+    });
+
+    it("M3 core-boot -> failed promotion -> retry honors persisted proxy exactly once on the first post-Onboarding app", async () => {
+      const globalBefore = getGlobalDispatcher();
+      const work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-proxy-m3-retry-"));
+      const prevEnv = process.env.PENGUIN_ALLOW_CORE_BOOT;
+      process.env.PENGUIN_ALLOW_CORE_BOOT = "1";
+      let booted: Awaited<ReturnType<typeof bootWithFakeProxy>> | undefined;
+
+      try {
+        const allLibs = libraryPluginPackages(REPO_ROOT);
+        const dbOnly = allLibs.filter((p) => p.name === "@prismshadow/penguin-library-db");
+        const appPluginsDir = path.join(work, APP_PLUGINS_DIR);
+        await stageAppPlugins(appPluginsDir, dbOnly);
+
+        const root = path.join(work, "home");
+        await fs.mkdir(root, { recursive: true });
+        booted = await bootWithFakeProxy(
+          {
+            ...resolveServerConfig({ PENGUIN_HOME: root }),
+            root,
+            dbPath: path.join(root, "web.db"),
+            webDist: path.join(work, "no-web-yet"),
+            seedAdminPassword: null,
+          },
+          appPluginsDir,
+        );
+        const { host, deps, app, fakeProxy, reassemble } = booted;
+
+        // Pre-Settings minimal core boot: 0 proxy callback invocations (follows ambient env).
+        expect(fakeProxy.rawCalls).toEqual([]);
+        expect(fakeProxy.applied).toEqual([]);
+
+        // Persist proxy A in SQLite before promotion (simulating existing install / onboarding settings).
+        deps.db
+          .prepare(
+            `INSERT INTO server_settings (key, value) VALUES (?, ?), (?, ?)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+          )
+          .run("proxy_for_app", "true", "proxy_url", JSON.stringify(proxyAUrl));
+
+        // Promotion attempt 1 FAILS during bootModules (after SettingsModule is already built):
+        // change.undo() reverts staged libraries and restores CorePlatformModule -> still 0 calls.
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const attempt1 = await reassemble({
+          write: async () => {
+            await stageAppPlugins(appPluginsDir, allLibs);
+            host.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, failingActivationHost());
+          },
+          undo: async () => {
+            host.resources.register(HMR_TEST_PLUGINS_RESOURCE_ID, null);
+            await fs.rm(appPluginsDir, { recursive: true, force: true });
+            await stageAppPlugins(appPluginsDir, dbOnly);
+          },
+        });
+        warnSpy.mockRestore();
+        expect(attempt1).toBe(false);
+        expect(fakeProxy.rawCalls).toEqual([]);
+        expect(fakeProxy.applied).toEqual([]);
+        expect(host.resources.claim(HMR_PROXY_RESOURCE_ID)).toBe(fakeProxy.apply);
+
+        // Retry promotion succeeds: first post-Onboarding PlatformModule honors proxy A EXACTLY ONCE.
+        await stageAppPlugins(appPluginsDir, allLibs);
+        expect(await reassemble()).toBe(true);
+        expect(fakeProxy.rawCalls).toEqual([{ proxyForApp: true, proxyUrl: proxyAUrl }]);
+        expect(fakeProxy.applied).toEqual([{ proxyForApp: true, proxyUrl: proxyAUrl }]);
+        expect(deps.tree.api<SessionEnv>("SessionRuntimeModule", "SessionEnv").proxyEnv()).toEqual({
+          mode: "inject",
+          url: proxyAUrl,
+          noProxy: agentNoProxy(),
+        });
+        expect(
+          await (await fakeProxy.fetch("http://models.invalid/post-onboarding")).json(),
+        ).toEqual({ method: "GET", path: "/post-onboarding" });
+        expect(hitsA).toEqual(["A:models.invalid:80"]);
+        expect(hitsB).toEqual([]);
+
+        // Subsequent admin save on the promoted app invokes the shared callback EXACTLY ONCE.
+        const auth = deps.tree.api<Auth>("IdentityModule", "Auth");
+        await auth.seedAdmin();
+        const firstLogin = auth.mintFirstLogin();
+        const claim = await app.request(
+          `/api/auth/claim?token=${encodeURIComponent(firstLogin!)}`,
+          { redirect: "manual" },
+        );
+        const cookie = claim.headers.get("set-cookie")!.split(";")[0]!;
+        const admin = apiClient(app, cookie);
+
+        expect(
+          (await admin.put("/api/admin/settings", { proxyForApp: true, proxyUrl: proxyBUrl }))
+            .status,
+        ).toBe(200);
+        expect(fakeProxy.rawCalls).toEqual([
+          { proxyForApp: true, proxyUrl: proxyAUrl },
+          { proxyForApp: true, proxyUrl: proxyBUrl },
+        ]);
+        expect(fakeProxy.applied).toEqual([
+          { proxyForApp: true, proxyUrl: proxyAUrl },
+          { proxyForApp: true, proxyUrl: proxyBUrl },
+        ]);
+        expect(deps.tree.api<SessionEnv>("SessionRuntimeModule", "SessionEnv").proxyEnv()).toEqual({
+          mode: "inject",
+          url: proxyBUrl,
+          noProxy: agentNoProxy(),
+        });
+        expect(
+          await (await fakeProxy.fetch("http://models.invalid/after-retry-save")).json(),
+        ).toEqual({ method: "GET", path: "/after-retry-save" });
+        expect(hitsA).toEqual(["A:models.invalid:80"]);
+        expect(hitsB).toEqual(["B:models.invalid:80"]);
+        expect(getGlobalDispatcher()).toBe(globalBefore);
+      } finally {
+        if (prevEnv === undefined) delete process.env.PENGUIN_ALLOW_CORE_BOOT;
+        else process.env.PENGUIN_ALLOW_CORE_BOOT = prevEnv;
+        await booted?.cleanup();
+        await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+      }
+    });
+  },
+);

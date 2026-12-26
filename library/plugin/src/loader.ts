@@ -166,6 +166,26 @@ export interface PluginBase {
    * declared package name, realpath containment, and an entry inside the package directory.
    */
   flat?: true;
+  /**
+   * Restrict discovery and resolution to package names with this prefix and a code entry
+   * (used for an installed `@prismshadow/penguin-server` host's own `package.json`, reusing its
+   * deployed `node_modules/` once without a second `plugins/` copy).
+   */
+  packagePrefix?: string;
+}
+
+const HOST_SERVER_PACKAGE = "@prismshadow/penguin-server";
+const HOST_PLUGIN_PREFIX = "@penguinharness/";
+
+function hostPluginsBase(entry: string): PluginBase | null {
+  const manifest = path.join(path.dirname(entry), "..", "package.json");
+  try {
+    const pkg = JSON.parse(readFileSync(manifest, "utf8")) as { name?: unknown };
+    if (pkg.name !== HOST_SERVER_PACKAGE) return null;
+  } catch {
+    return null;
+  }
+  return { file: manifest, builtin: true, packagePrefix: HOST_PLUGIN_PREFIX };
 }
 
 /** A bare package name, scoped or not — never a subpath, a path, a URL or a version range. */
@@ -201,6 +221,10 @@ export function pluginBases(root: string | undefined, assetsDir: string | null):
     const workspace = workspacePrefixManifest(entry);
     if (workspace !== null && path.resolve(workspace) !== path.resolve(installation)) {
       bases.push({ file: workspace, builtin: true });
+    }
+    if (!existsSync(installation) && workspace === null) {
+      const host = hostPluginsBase(entry);
+      if (host !== null) bases.push(host);
     }
     bases.push({ file: entry, builtin: false, program: true });
   }
@@ -265,6 +289,7 @@ export function resolvePluginPackage(
   // Windows drive letter is not read as a URL scheme.
   const lookup = path.isAbsolute(specifier) ? pathToFileURL(specifier).href : specifier;
   for (const base of bases) {
+    if (base.packagePrefix !== undefined && !specifier.startsWith(base.packagePrefix)) continue;
     if (base.flat === true) {
       const hit = resolveFlatPackage(specifier, base);
       if (hit !== null) return hit;
@@ -341,7 +366,15 @@ export async function discoverBuiltinPlugins(bases: readonly PluginBase[]): Prom
     }
     const deps = manifest.dependencies;
     if (typeof deps !== "object" || deps === null) continue;
-    for (const name of Object.keys(deps)) if (!names.includes(name)) names.push(name);
+    for (const name of Object.keys(deps)) {
+      if (base.packagePrefix !== undefined) {
+        if (!name.startsWith(base.packagePrefix)) continue;
+        const found = resolvePluginPackage(name, [base]);
+        const codeEntry = found === null ? null : packageEntry(found.dir);
+        if (codeEntry === null || !existsSync(codeEntry)) continue;
+      }
+      if (!names.includes(name)) names.push(name);
+    }
   }
   return names.sort();
 }

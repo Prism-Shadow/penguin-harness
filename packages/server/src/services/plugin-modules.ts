@@ -7,13 +7,7 @@
  * and re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  Clock,
-  Config,
-  Hmr,
-  Log,
-  ReassemblyChange,
-} from "../hmr/capabilities.js";
+import type { Clock, Config, Hmr, Log, ReassemblyChange } from "../hmr/capabilities.js";
 import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import { assemblePluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";

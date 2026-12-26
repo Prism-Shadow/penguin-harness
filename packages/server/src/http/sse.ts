@@ -153,9 +153,7 @@ export function sseEndpoint(
       const sendFrame = (evt: SessionStreamEvent): void => {
         if (closed || sink.signal.aborted) return;
         if (opts.amsp === true && !isAmspRecord(evt)) return;
-        void sink
-          .send(evt.event ?? null, evt.id, writtenData(evt, opts))
-          .catch(() => finish());
+        void sink.send(evt.event ?? null, evt.id, writtenData(evt, opts)).catch(() => finish());
       };
       // Unicast control/snapshot frames reuse the session's own `<epoch>-<seq>` cursor rather
       // than a per-connection random epoch, so Last-Event-ID stays replayable across ordinary

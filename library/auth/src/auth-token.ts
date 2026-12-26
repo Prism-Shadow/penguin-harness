@@ -172,7 +172,7 @@ function attemptMint(
     // row cannot drift from one the server issues itself.
     const { token, expiresAt } = wire(AuthSessionsRepo, { db: db }).issue({
       userId,
-      via: opts.via ?? "cli",
+      amr: [opts.via ?? "cli"],
       now: opts.now ?? new Date(),
       ttlMs: opts.ttlMs ?? CLI_TOKEN_TTL_MS,
       maxTtlMs: CLI_TOKEN_MAX_TTL_MS,

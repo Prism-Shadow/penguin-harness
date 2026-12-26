@@ -114,11 +114,10 @@ describe("scheduler", () => {
       },
       projectConfig: wire(ProjectConfigService, { paths: { root } }),
       errors: { record: (args: ErrorRecordArgs) => void errors.push(args) },
-      startupHooks: {
-        onStart: () => undefined,
-        onStop: () => undefined,
+      appInitializers: {
+        onInit: () => undefined,
+        onReady: () => undefined,
         run: async () => undefined,
-        stop: async () => undefined,
       },
       now: () => nowMs,
     });

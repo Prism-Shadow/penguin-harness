@@ -71,7 +71,7 @@ import type { SessionManager } from "@prismshadow/penguin-library-platform/sessi
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
-import type { StartupHooks } from "@prismshadow/penguin-library-platform/startup-hooks";
+import type { AppInitializers } from "@prismshadow/penguin-library-platform/app-initializers";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import ifaceTable from "../ifaces.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
@@ -111,6 +111,7 @@ import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-settin
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import {
   LayoutMigrationError,
   useInstalledPluginPrefix,
@@ -224,20 +225,13 @@ export interface PlatformApi extends Park {
    * "current App" pointer in the registry would be a duplicate channel.
    */
   business(): ModuleTree | null;
-  /**
-   * Process-exit graceful drain, in the order the App comes down: the startup hooks' stops
-   * settle first (a hook closes what its start opened), then the manager's ≤5s wrap-up;
-   * no-op without business.
-   */
+  /** Process-exit graceful drain (manager ≤5s wrap-up, workbench park); no-op without business. */
   shutdown(): Promise<void>;
   /**
-   * The asynchronous tail of this App's dispose — the startup hooks' stops, whose call
-   * precedes the tree's teardown in the dispose effect — awaited by the KERNEL between
-   * dispose and the successor's boot (see core kernel/upgrade.ts), so a new App never
-   * races the old one's stops. Undefined until disposed.
+   * The asynchronous tail of this App's dispose — set by the dispose effect, awaited by
+   * the KERNEL between dispose and the successor's boot (see core kernel/upgrade.ts), so
+   * a new App never races the old one's aborted work. Undefined until disposed.
    */
-  /** Optional pre-dispose hook awaited by kernel upgrade() before synchronous tree teardown. */
-  beforeDispose?(): Promise<void> | undefined;
   drained(): Promise<void> | undefined;
 }
 
@@ -777,24 +771,24 @@ async function createInner(
       : tree.api<TerminalManager>("TerminalModule", "terminals");
   }
   // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
-  // module registered its first pass on the slot while the tree was created; the boot runs
-  // them here — after the plugins mounted, so a plugin's hooks are in the run, and a late
-  // plugin that fails the boot does so before any hook has started anything. A failing
-  // pass is logged and left to its own callback; the boot itself is done.
+  // module registered its initializers on the slot while the tree was created; the boot runs
+  // them here — after the plugins mounted, so a plugin's initializers are in the run, and a
+  // late plugin that fails the boot does so before any initializer has started anything.
+  // A failing pass is logged and left to its own callback; the boot itself is done.
   // All module create() calls have finished, so publish this generation's plugin host before
-  // provisioning Core's deferred initial Project and running startupHooks: preinstall() reads
+  // provisioning Core's deferred initial Project and running appInitializers: preinstall() reads
   // running.loaded / running.skipped to avoid re-entering reassemble() for modules handled here.
   if (typeof plugins.setUnsatisfied === "function") {
     plugins.setUnsatisfied([...unsatisfied]);
   }
   const previousPlugins = ctx.resources.claim<PluginHost>(PLUGINS_RESOURCE_ID);
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
-  const startupHooks: StartupHooks | null =
-    business === null ? null : tree.api<StartupHooks>("RuntimeModule", "StartupHooks");
+  const appInitializers: AppInitializers | null =
+    business === null ? null : tree.api<AppInitializers>("RuntimeModule", "AppInitializers");
   try {
-    // Fulfill Core's deferred initial-Project handoff loudly (never inside StartupHooks, which
-    // catches and logs hook errors). A DB write failure rolls back this promotion so the caller
-    // cannot report ready with an empty Project list, and keeps the marker on disk for retry.
+    // Fulfill Core's deferred initial-Project handoff loudly (never inside AppInitializers, which
+    // catches and logs initializer errors). A DB write failure rolls back this promotion so the
+    // caller cannot report ready with an empty Project list, and keeps the marker on disk for retry.
     if (caps !== null && pendingInitialProject !== null && business !== null) {
       const users = business.api<Users>("IdentityModule", "Users");
       const admin = users.findById(pendingInitialProject.userId);
@@ -811,7 +805,7 @@ async function createInner(
         await projectService.provisionInitialProject(admin, true);
       }
     }
-    await startupHooks?.run();
+    await appInitializers?.run();
     if (caps !== null && pendingInitialProject !== null) {
       await clearPendingInitialProject(caps.config.root);
     }
@@ -886,27 +880,16 @@ async function createInner(
   // A module with state of its own (sandbox settings, workbench refs, ssh tunnels, an
   // in-flight job) belongs in the right list here — the list is the contract, not a
   // description of today's modules.
-  // The tree's dispose runs every module's effects in reverse creation order. The one
-  // asynchronous tail it has is the startup hooks' stops: stop() is CALLED here, before
-  // the teardown starts (idempotent — a shutdown that already stopped them is handed back
-  // the same promise), and `drained` below awaits it — which the KERNEL does between
-  // dispose and the successor's boot, so a swap never boots over stops still running.
-  let stopping: Promise<void> | undefined;
-  const stopStartupHooks = async (): Promise<void> => {
-    if (startupHooks === null || startupHooks === undefined) return;
-    stopping = startupHooks.stop();
-    await Promise.race([
-      stopping,
-      new Promise<void>((resolve) => setTimeout(resolve, DRAIN_GRACE_MS).unref?.()),
-    ]);
-  };
+  // The tree's dispose runs every module's effects in reverse creation order. It leaves
+  // no asynchronous tail any more — the one it had was waiting for aborted runs to end, and
+  // a swap aborts none — so api.drained(), which the KERNEL awaits between dispose and the
+  // successor's boot (kernel/upgrade.ts), has nothing to report.
   ctx.effect(() => {
     // Held machine sessions are DELIVERED, not suspended: the machines module's own dispose
     // effect closes only its transient sessions and leaves the held ones in the registry.
     // Nothing is stopped here: whether the runs go on is the SUCCESSOR's call, made once it
     // is built (see the commit below), so a boot that fails re-adopts a state nobody touched.
     manager?.detach();
-    stopping = startupHooks?.stop();
     tree.dispose();
     if (business === null) terminals.quiesce();
   });
@@ -944,6 +927,16 @@ async function createInner(
   // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
   // registered above before startup hooks ran (and restored on throw).
   if (push !== null) push.unsatisfied = [...unsatisfied];
+  // Align the runtime proxy dispatcher with persisted Settings only after COMMIT (so a failed
+  // activation never mutates proxy state, pre-Settings CorePlatformModule stays on ambient env,
+  // and the first committed post-Onboarding generation applies persisted settings once).
+  const settings = tryApi<Settings>("SettingsModule", "Settings");
+  if (caps !== null && settings !== null) {
+    caps.proxyControl({
+      proxyForApp: settings.getProxyForApp(),
+      proxyUrl: settings.getProxyUrl(),
+    });
+  }
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
   const docsSync = tryApi<DocsSync>("DocsModule", "docsSync");
   if (docsSync !== null) {
@@ -996,14 +989,13 @@ async function createInner(
       if (remote?.attach(ws, ref, url, log) === true) return;
       bindTerminalStream(ws, ref, url, log);
     },
-    beforeDispose: stopStartupHooks,
     business: () => business,
     // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
     // effect cannot await — exposed for index.ts's shutdown to call before disposing.
     shutdown: async () => {
       if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
     },
-    drained: () => stopping,
+    drained: () => undefined,
   };
 }
 
@@ -1216,10 +1208,7 @@ export const platformImpl = {
         });
       },
       business: () => inner.api.business(),
-      shutdown: async () => {
-        await inner.api.beforeDispose?.();
-        await inner.api.shutdown();
-      },
+      shutdown: () => inner.api.shutdown(),
       drained: () => drained,
     };
   },

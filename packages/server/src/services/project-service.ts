@@ -5,15 +5,10 @@
  * This file keeps the assembly: the Provider binds the service's decorator-injected fields
  * and ports by hand and re-exports the moved shapes for the server's own import paths.
  */
-import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  FirstAdminCreatedHook,
-  UserRow,
-  UserDraftsStore,
-  Users,
-} from "@prismshadow/penguin-library-auth";
+import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { provisionProjectAgents } from "@prismshadow/penguin-core";
-import type { Paths } from "../hmr/capabilities.js";
+import type { Db, Paths } from "../hmr/capabilities.js";
+import { withSavepoint } from "@prismshadow/penguin-library-db";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
@@ -30,6 +25,7 @@ import type {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
+import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { SessionIndex, Schedules } from "@prismshadow/penguin-library-session";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
@@ -46,6 +42,7 @@ export * from "@prismshadow/penguin-library-project/project-service";
 /** The projects assembly: the service's ports and decorator-injected fields are bound by hand here (the kernel does not inject @Use on a hand-built instance). */
 @Module({ name: "ProjectService" })
 export class ProjectServiceProvider {
+  @Use() private readonly db!: Db;
   @Use() private readonly paths!: Paths;
   @Use() private readonly access!: Access;
   @Use() private readonly users!: Users;
@@ -99,17 +96,19 @@ export class ProjectServiceProvider {
       drafts: this.drafts,
       dataMigrations: {
         recordMigrated: (projectId: string, at: string): void => {
-          recordMigrated(this.dataMigrations, projectId, at);
-          // Its rows are seeded at the current prices and image-input flags: nothing for the
-          // seeded-price or the image-input migration.
-          this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
-          this.dataMigrations.finish(IMAGE_INPUT_MIGRATION, projectId, at);
-          // Its rows are seeded with the output limits already: nothing for that migration.
-          this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
-          // Not connected to Penguin Go yet: connecting stores the platform's schedules.
-          this.dataMigrations.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, at);
-          // Everything it stores carries a thinking level: nothing for that migration either.
-          this.dataMigrations.finish(THINKING_LEVEL_MIGRATION, projectId, at);
+          withSavepoint(this.db, () => {
+            recordMigrated(this.dataMigrations, projectId, at);
+            // Its rows are seeded at the current prices and image-input flags: nothing for the
+            // seeded-price or the image-input migration.
+            this.dataMigrations.finish(SEEDED_PRICES_MIGRATION, projectId, at);
+            this.dataMigrations.finish(IMAGE_INPUT_MIGRATION, projectId, at);
+            // Its rows are seeded with the output limits already: nothing for that migration.
+            this.dataMigrations.finish(MAX_OUTPUT_TOKENS_MIGRATION, projectId, at);
+            // Not connected to Penguin Go yet: connecting stores the platform's schedules.
+            this.dataMigrations.finish(PENGUIN_GO_OFF_PEAK_MIGRATION, projectId, at);
+            // Everything it stores carries a thinking level: nothing for that migration either.
+            this.dataMigrations.finish(THINKING_LEVEL_MIGRATION, projectId, at);
+          });
         },
       },
       pluginModules: this.pluginModules,
@@ -117,32 +116,5 @@ export class ProjectServiceProvider {
       provisionAgents: provisionProjectAgents,
     });
     this.ProjectLifecycle = this.ProjectService;
-  }
-}
-
-/**
- * The Project domain's first-admin step (`AuthService.firstAdminHooks`): when the built-in
- * admin is created at first seed, its initial Project is provisioned here — `default_project`,
- * adopted or created — exactly what the auth service used to call through a direct
- * InitialProjectProvisioner dependency. Contributed as a hook instead, so the identity domain
- * requires nothing of the Project domain: a failing step still fails the seed, and the user
- * row rolls back the same way it always did.
- */
-@Component({
-  contributes: {
-    "AuthService.firstAdminHooks": [{ id: "InitialProjectHooks.firstAdmin" }],
-  },
-})
-export class InitialProjectHooks implements FirstAdminCreatedHook {
-  @Use() private readonly projectService!: ProjectLifecycle;
-  /** The hook the contribution binds — the one this component contributes. */
-  @Bind("InitialProjectHooks.firstAdmin") firstAdminHook!: FirstAdminCreatedHook;
-
-  onFirstAdminCreated(user: UserRow, isAdmin: boolean): Promise<void | (() => void)> {
-    return this.projectService.provisionInitialProject(user, isAdmin);
-  }
-
-  setup(): void {
-    this.firstAdminHook = this;
   }
 }

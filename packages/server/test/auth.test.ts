@@ -31,7 +31,6 @@ import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/w
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentApiKeyCreateResponse, MeResponse, ProjectsResponse } from "../src/api/types.js";
 import { bootAppDeps } from "../src/app.js";
-import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
   isOwnOrigin,
@@ -774,59 +773,185 @@ describe("auth", () => {
     expect(await prefs()).toEqual({ lastProjectId: "p-2", credentialGuideSeen: true });
   });
 
-  it("rolls the seed back and retries cleanly on the next boot when a first-admin step fails", async () => {
-    // Library-wide, so the boots below skip the slow preinstall of the workbench app
-    // (helpers.ts does the same for its own apps).
-    usePreinstallExclusions(["rsi-workbench"]);
-    // A durable database on the data root: the second boot must read the SAME rows back,
-    // which is what makes this a restart, not a fresh tree.
-    const root = await makeTempRoot();
-    const config = { ...testConfig(root), dbPath: path.join(root, "web.db") };
-    // The first-admin hook the Project domain contributes runs after provisionInitialProject:
-    // it sees the default_project row in place (proving the hook ordering) and then rejects —
-    // a stand-in for any first-admin step failing mid-seed.
-    let hookSawProjectRow = false;
-    const boot1 = await bootAppDeps(config, replacementsFor({ log: () => {} }));
-    const deps1 = flattenForTests(boot1);
+  it("rolls back default_project on promotion failure and preserves pre-existing directories, files, and custom CLI models", async () => {
+    const withHome = async (root: string, fn: (deps: TestApp["deps"]) => Promise<void>) => {
+      const config = { ...testConfig(root), dbPath: path.join(root, "web.db") };
+      const deps = flattenForTests(await bootAppDeps(config, replacementsFor({ log: () => {} })));
+      try {
+        await fn(deps);
+      } finally {
+        await deps.hmr.dispose();
+        deps.db.close();
+      }
+    };
+    const count = (db: TestApp["deps"]["db"], sql: string) =>
+      (db.prepare(sql).get() as { n: number }).n;
+    const PROMO_TRIGGER =
+      "CREATE TEMP TRIGGER test_fail_promo BEFORE INSERT ON main.model_promotions WHEN NEW.project_id = 'default_project' AND EXISTS (SELECT 1 FROM projects WHERE project_id = NEW.project_id) BEGIN SELECT RAISE(ABORT, 'test promo write rejected after project insert'); END";
+    const roots: string[] = [];
+    const tempHome = async () => {
+      const r = await makeTempRoot();
+      roots.push(r);
+      return r;
+    };
     try {
-      deps1.authService.firstAdminHooks.push({
-        onFirstAdminCreated: async () => {
-          hookSawProjectRow =
-            deps1.db
-              .prepare("SELECT COUNT(*) AS n FROM projects WHERE project_id = ?")
-              .get("default_project")?.n === 1;
-          throw new Error("hook rejected after the Project was provisioned");
-        },
+      // 1. Empty Home: promotion fault preserves original error, cleans up 0/0/0 + dir, and reopen recovers.
+      const emptyRoot = await tempHome();
+      const emptyDir = path.join(emptyRoot, "projects", "default_project");
+      await withHome(emptyRoot, async (deps) => {
+        deps.db.exec(PROMO_TRIGGER);
+        await expect(deps.authService.seedAdmin()).rejects.toThrow(
+          "test promo write rejected after project insert",
+        );
+        expect([
+          count(deps.db, "SELECT COUNT(*) AS n FROM users"),
+          count(deps.db, "SELECT COUNT(*) AS n FROM projects WHERE project_id = 'default_project'"),
+          count(
+            deps.db,
+            "SELECT COUNT(*) AS n FROM model_promotions WHERE project_id = 'default_project'",
+          ),
+          count(deps.db, "SELECT COUNT(*) AS n FROM agents WHERE project_id = 'default_project'"),
+        ]).toEqual([0, 0, 0, 0]);
+        await expect(fs.stat(emptyDir)).rejects.toThrow();
       });
-      await expect(deps1.authService.seedAdmin()).rejects.toThrow(
-        "hook rejected after the Project was provisioned",
+      await withHome(emptyRoot, async (deps) => {
+        await deps.authService.seedAdmin();
+        expect(count(deps.db, "SELECT COUNT(*) AS n FROM users")).toBe(1);
+        expect(
+          count(deps.db, "SELECT COUNT(*) AS n FROM projects WHERE project_id = 'default_project'"),
+        ).toBe(1);
+        expect(
+          count(
+            deps.db,
+            "SELECT COUNT(*) AS n FROM model_promotions WHERE project_id = 'default_project'",
+          ),
+        ).toBeGreaterThan(0);
+        expect((await deps.authService.login("admin", TEST_ADMIN_PASSWORD)).user.userId).toBe(
+          "admin",
+        );
+      });
+
+      // 2. Adopted marker-only directory: promotion fault leaves no preset config & preserves dir/marker;
+      //    reopen seeds promotions; duplicate provisionInitialProject leaves existing row/marker intact.
+      const adoptedRoot = await tempHome();
+      const adoptedDir = path.join(adoptedRoot, "projects", "default_project");
+      const marker = path.join(adoptedDir, "keep.txt");
+      await fs.mkdir(adoptedDir, { recursive: true });
+      await fs.writeFile(marker, "adopted", "utf8");
+      const [dirIno, markerIno] = [(await fs.stat(adoptedDir)).ino, (await fs.stat(marker)).ino];
+      await withHome(adoptedRoot, async (deps) => {
+        deps.db.exec(PROMO_TRIGGER);
+        await expect(deps.authService.seedAdmin()).rejects.toThrow(
+          "test promo write rejected after project insert",
+        );
+        expect(count(deps.db, "SELECT COUNT(*) AS n FROM projects")).toBe(0);
+        expect((await fs.stat(adoptedDir)).ino).toBe(dirIno);
+        expect((await fs.stat(marker)).ino).toBe(markerIno);
+        await expect(fs.stat(path.join(adoptedDir, ".project_config.toml"))).rejects.toThrow();
+      });
+      await withHome(adoptedRoot, async (deps) => {
+        await deps.authService.seedAdmin();
+        expect(
+          count(
+            deps.db,
+            "SELECT COUNT(*) AS n FROM model_promotions WHERE project_id = 'default_project'",
+          ),
+        ).toBeGreaterThan(0);
+        const admin = deps.tree
+          .api<import("@prismshadow/penguin-library-auth").Users>("IdentityModule", "Users")
+          .findById("admin")!;
+        await expect(deps.projectService.provisionInitialProject(admin, true)).rejects.toThrow(
+          /UNIQUE/i,
+        );
+        expect(
+          count(deps.db, "SELECT COUNT(*) AS n FROM projects WHERE project_id = 'default_project'"),
+        ).toBe(1);
+        expect(await fs.readFile(marker, "utf8")).toBe("adopted");
+      });
+
+      // 3. Regular file occupying projects/default_project: rejects with 0/0/0 and preserves file.
+      const fileRoot = await tempHome();
+      const occupied = path.join(fileRoot, "projects", "default_project");
+      await fs.mkdir(path.dirname(occupied), { recursive: true });
+      await fs.writeFile(occupied, "user-file", "utf8");
+      const fileIno = (await fs.stat(occupied)).ino;
+      await withHome(fileRoot, async (deps) => {
+        await expect(deps.authService.seedAdmin()).rejects.toThrow(/ENOTDIR|EEXIST/);
+        expect(count(deps.db, "SELECT COUNT(*) AS n FROM users")).toBe(0);
+        expect(count(deps.db, "SELECT COUNT(*) AS n FROM projects")).toBe(0);
+        expect((await fs.stat(occupied)).ino).toBe(fileIno);
+        expect(await fs.readFile(occupied, "utf8")).toBe("user-file");
+      });
+
+      // 4. Adopted directory with custom CLI models: keeps custom config and receives 0 default promotions.
+      const cliRoot = await tempHome();
+      const cliCfg = path.join(cliRoot, "projects", "default_project", ".project_config.toml");
+      await fs.mkdir(path.dirname(cliCfg), { recursive: true });
+      await fs.writeFile(
+        cliCfg,
+        '[default_model]\nprovider = "custom"\nmodel_id = "cli-model"\n\n[[models]]\nprovider = "custom"\nmodel_id = "cli-model"\ncontext_window = 1234\n',
+        "utf8",
       );
-      // Rolled back: no half-seeded privileged account, and no orphaned Project row to turn
-      // the user delete into a foreign-key error.
-      expect(hookSawProjectRow).toBe(true);
-      expect(deps1.db.prepare("SELECT COUNT(*) AS n FROM users").get()?.n).toBe(0);
-      expect(deps1.db.prepare("SELECT COUNT(*) AS n FROM projects").get()?.n).toBe(0);
+      await withHome(cliRoot, async (deps) => {
+        await deps.authService.seedAdmin();
+        expect(
+          count(
+            deps.db,
+            "SELECT COUNT(*) AS n FROM model_promotions WHERE project_id = 'default_project'",
+          ),
+        ).toBe(0);
+        expect(await fs.readFile(cliCfg, "utf8")).toContain('model_id = "cli-model"');
+      });
+
+      // 5. Fresh Home migration-ledger fault: savepoint rolls back partial markers, Project/user roll back, and reopen recovers.
+      const ledgerRoot = await tempHome();
+      const ledgerDir = path.join(ledgerRoot, "projects", "default_project");
+      const ledgerState = (db: Parameters<typeof count>[0]) => [
+        count(db, "SELECT COUNT(*) AS n FROM users"),
+        count(db, "SELECT COUNT(*) AS n FROM projects WHERE project_id = 'default_project'"),
+        count(db, "SELECT COUNT(*) AS n FROM agents WHERE project_id = 'default_project'"),
+        count(
+          db,
+          "SELECT COUNT(*) AS n FROM model_promotions WHERE project_id = 'default_project'",
+        ),
+        count(
+          db,
+          "SELECT COUNT(*) AS n FROM project_data_migrations WHERE project_id = 'default_project'",
+        ),
+      ];
+      await withHome(ledgerRoot, async (deps) => {
+        deps.db.exec(
+          "CREATE TEMP TRIGGER test_fail_ledger BEFORE INSERT ON main.project_data_migrations WHEN NEW.project_id = 'default_project' AND NEW.name = '2026-12-10-modality-prices' BEGIN SELECT RAISE(ABORT, 'test ledger write rejected'); END",
+        );
+        await expect(deps.authService.seedAdmin()).rejects.toThrow("test ledger write rejected");
+        expect(ledgerState(deps.db)).toEqual([0, 0, 0, 0, 0]);
+        await expect(fs.stat(ledgerDir)).rejects.toThrow();
+      });
+      await withHome(ledgerRoot, async (deps) => {
+        expect(ledgerState(deps.db)).toEqual([0, 0, 0, 0, 0]);
+        await expect(fs.stat(ledgerDir)).rejects.toThrow();
+        await deps.authService.seedAdmin();
+        expect(count(deps.db, "SELECT COUNT(*) AS n FROM users")).toBe(1);
+        expect(
+          count(deps.db, "SELECT COUNT(*) AS n FROM projects WHERE project_id = 'default_project'"),
+        ).toBe(1);
+        expect(
+          count(
+            deps.db,
+            "SELECT COUNT(*) AS n FROM model_promotions WHERE project_id = 'default_project'",
+          ),
+        ).toBeGreaterThan(0);
+        expect(
+          count(
+            deps.db,
+            "SELECT COUNT(*) AS n FROM project_data_migrations WHERE project_id = 'default_project' AND finished_at IS NOT NULL",
+          ),
+        ).toBe(6);
+      });
     } finally {
-      deps1.hmr.dispose();
-      deps1.db.close();
+      for (const r of roots) {
+        await fs.rm(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      }
     }
-    // The next start seeds cleanly: same root, same database, no leftovers in the way.
-    const boot2 = await bootAppDeps(config, replacementsFor({ log: () => {} }));
-    const deps2 = flattenForTests(boot2);
-    try {
-      await deps2.authService.seedAdmin();
-      expect(deps2.db.prepare("SELECT COUNT(*) AS n FROM users").get()?.n).toBe(1);
-      expect(
-        deps2.db
-          .prepare("SELECT COUNT(*) AS n FROM projects WHERE project_id = ?")
-          .get("default_project")?.n,
-      ).toBe(1);
-      // And the account works: the admin signs in with the pinned password.
-      await expect(deps2.authService.login("admin", TEST_ADMIN_PASSWORD)).resolves.toBeDefined();
-    } finally {
-      deps2.hmr.dispose();
-      deps2.db.close();
-      await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  });
+  }, 20_000);
 });
