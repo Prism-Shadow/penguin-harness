@@ -24,6 +24,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import type { WebSocket } from "ws";
 import type {
   Impl,
@@ -85,6 +86,7 @@ import {
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
 import {
+  type LoadedPlugin,
   PLUGINS_RESOURCE_ID,
   PluginHost,
   pluginHostFrom,
@@ -118,10 +120,13 @@ import {
 } from "@prismshadow/penguin-library-plugin/unsatisfied";
 import { ensurePluginPlatformPorts } from "../plugin/platform-ports.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
+import { preinstalledModules } from "@prismshadow/penguin-library-plugin/preinstall";
+import { systemAppModules } from "@prismshadow/penguin-library-plugin/system-app-modules";
 import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequests,
+  Settings,
 } from "@prismshadow/penguin-library-setting";
 import {
   LayoutMigrationError,
@@ -137,10 +142,15 @@ import { pushedLibraryDir, unpackedAssetsDir } from "./asset-archives.js";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
+import {
+  clearPendingInitialProject,
+  readPendingInitialProject,
+} from "../pending-initial-project.js";
 import type { ServerEvent, UnsatisfiedPlugin } from "../api/types.js";
 import { runPostBootDbCompat, runPreBootDbCompat } from "./compat.js";
 import { migrateDataRoot } from "../layout/migrate-data-root.js";
-import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { Auth, Users } from "@prismshadow/penguin-library-auth";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 
 /**
@@ -157,6 +167,12 @@ export const APP_PLUGINS_DIR = "app-plugins";
 export interface AppPluginsRoot {
   readonly dir: string;
   readonly required: readonly string[];
+  /** When true, allow booting `CorePlatformModule` if only `@prismshadow/penguin-library-db` is installed yet. */
+  readonly allowCoreBoot?: boolean;
+  /** Caller-owned selector choosing `CorePlatformModule` vs full `PlatformModule` on each boot/reassembly. */
+  readonly coreOnly?: () => boolean;
+  /** Optional plugins mounted only while `coreOnly` is active; dropped automatically on promotion. */
+  readonly onboardingPlugins?: readonly LoadedPlugin[];
 }
 
 /** Resource holding the host installation's `app-plugins/` directory and expected names, pinned by `app.ts`. */
@@ -440,6 +456,59 @@ function sameSpecifiers(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((name, i) => name === b[i]);
 }
 
+function hasTable(db: DatabaseSync, tableName: string): boolean {
+  return (
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName) !==
+    undefined
+  );
+}
+
+function tryTreeApi<T>(tree: ModuleTree | null, mod: string, alias: string): T | null {
+  if (tree === null) return null;
+  try {
+    return tree.api<T>(mod, alias);
+  } catch {
+    return null;
+  }
+}
+
+function resolveAppPluginsSelection(
+  resources: PlatformResources,
+  assetsDir: string | null,
+): {
+  readonly required: readonly string[];
+  readonly selectedDir: string | undefined;
+  readonly coreOnly: boolean;
+  readonly onboardingPlugins: readonly LoadedPlugin[];
+} {
+  const pinned = resources.claim<AppPluginsRoot | string>(APP_PLUGINS_DIR_RESOURCE_ID);
+  const { required, installedDir } = requiredAppPluginNames(resources);
+  const pushedDir =
+    assetsDir !== null ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR) : null;
+  const selectedDir = pushedDir !== null && fs.existsSync(pushedDir) ? pushedDir : installedDir;
+  const allowCoreBoot =
+    (typeof pinned !== "string" && pinned?.allowCoreBoot === true) ||
+    process.env.PENGUIN_ALLOW_CORE_BOOT === "1";
+  const selectCoreOnly = typeof pinned !== "string" ? pinned?.coreOnly : undefined;
+  let coreOnly = false;
+  if (selectCoreOnly !== undefined) {
+    coreOnly = selectCoreOnly();
+  } else if (allowCoreBoot) {
+    const presentCount =
+      selectedDir !== undefined
+        ? required.filter((name) =>
+            fs.existsSync(path.join(selectedDir, ...name.split("/"), "package.json")),
+          ).length
+        : 0;
+    coreOnly = presentCount < required.length;
+  }
+  const onboardingPlugins =
+    typeof pinned !== "string" && pinned?.onboardingPlugins !== undefined
+      ? pinned.onboardingPlugins
+      : [];
+  return { required, selectedDir, coreOnly, onboardingPlugins };
+}
+
 async function writeLockIfChanged(
   root: string,
   specifiers: readonly string[],
@@ -458,9 +527,10 @@ async function writeLockIfChanged(
 }
 
 /**
- * Reconciles preinstalled/system-app listings and `<root>/plugins.lock` once a module tree is
- * live (so `web.db` is never touched before `bootModules`). Returns the desired optional plugin
- * specifiers (excluding required app plugins), or null for a bare kernel.
+ * Reconciles preinstalled/system-app listings and `<root>/plugins.lock` once a full `PlatformModule`
+ * tree is live (so `web.db` is never touched before `bootModules`, and `CorePlatformModule` stays
+ * untouched until promotion). Returns the desired optional plugin specifiers (excluding required
+ * app plugins), or null for a bare kernel or `CorePlatformModule`.
  */
 async function reconcilePluginsLock(
   resources: PlatformResources,
@@ -469,20 +539,28 @@ async function reconcilePluginsLock(
   const claim = claimHmrCapabilities(resources);
   if (claim.kind !== "claimed") return null;
   const { caps } = claim;
-  const { required } = requiredAppPluginNames(resources);
-  const requiredSet = new Set(required);
-  const machineId = new MachinesRepo(caps.db).ownId();
-  const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+  const { required, coreOnly } = resolveAppPluginsSelection(resources, caps.hmr.assetsDir());
+  if (coreOnly || !hasTable(caps.db, "machines")) return null;
+  let ledger: PluginModuleRequests | null = null;
+  let preinstalls: PluginModulePreinstalls | null = null;
   if (tree !== null) {
-    await refreshStagedBuiltins(caps.config.root, bases);
-    const ledger = tree.api<PluginModuleRequests>(
+    ledger = tryTreeApi<PluginModuleRequests>(
+      tree,
       "PluginModuleRequestsRepo",
       "PluginModuleRequests",
     );
-    const preinstalls = tree.api<PluginModulePreinstalls>(
+    preinstalls = tryTreeApi<PluginModulePreinstalls>(
+      tree,
       "PluginModulePreinstallsRepo",
       "PluginModulePreinstalls",
     );
+    if (ledger === null || preinstalls === null) return null;
+  }
+  const requiredSet = new Set(required);
+  const machineId = new MachinesRepo(caps.db).ownId();
+  const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+  if (ledger !== null && preinstalls !== null) {
+    await refreshStagedBuiltins(caps.config.root, bases);
     const now = () => new Date().toISOString();
     const log = (line: string) => console.log(line);
     await listPreinstalledOnce({
@@ -644,25 +722,23 @@ async function createInner(
   // Required app-root plugins are validated from the trusted build directory (`app-plugins/`),
   // installed into `<root>/plugins/` via the standard prefix installer, and loaded from there.
   const appHost = new PluginHost();
+  let coreOnly = false;
   let requiredAppPlugins: readonly string[] = [];
   if (caps !== null) {
-    const { required, installedDir } = requiredAppPluginNames(ctx.resources);
-    requiredAppPlugins = required;
+    const assetsDir = caps.hmr.assetsDir();
+    const selection = resolveAppPluginsSelection(ctx.resources, assetsDir);
+    requiredAppPlugins = selection.required;
+    coreOnly = selection.coreOnly;
     if (requiredAppPlugins.length === 0) {
       throw new Error("App plugin manifest declares no required plugins");
     }
-    const assetsDir = caps.hmr.assetsDir();
-    const pushedDir =
-      assetsDir !== null
-        ? path.join(unpackedAssetsDir(assetsDir), "plugins", APP_PLUGINS_DIR)
-        : null;
-    const selectedDir = pushedDir !== null && fs.existsSync(pushedDir) ? pushedDir : installedDir;
     const appBases: PluginBase[] =
-      selectedDir !== undefined
-        ? [{ file: path.join(selectedDir, "package.json"), builtin: true, flat: true }]
+      selection.selectedDir !== undefined
+        ? [{ file: path.join(selection.selectedDir, "package.json"), builtin: true, flat: true }]
         : [];
-    // Validate every required app plugin from the trusted source BEFORE touching `<root>/plugins/`.
-    const resolvedAppSources = requiredAppPlugins.map((name) => {
+    const toLoad = coreOnly ? ["@prismshadow/penguin-library-db"] : requiredAppPlugins;
+    // Validate every active app plugin from the trusted source BEFORE touching `<root>/plugins/`.
+    const resolvedAppSources = toLoad.map((name) => {
       const found = resolvePluginPackage(name, appBases);
       if (found === null) {
         throw new Error(
@@ -677,14 +753,10 @@ async function createInner(
       ),
     );
 
-    const loadedApp = await loadPluginSpecifiers(
-      requiredAppPlugins,
-      [rootPluginBase(caps.config.root)],
-      {
-        assetsDir,
-        strict: true,
-      },
-    );
+    const loadedApp = await loadPluginSpecifiers(toLoad, [rootPluginBase(caps.config.root)], {
+      assetsDir,
+      strict: true,
+    });
     if (loadedApp.failed.size > 0) {
       const details = [...loadedApp.failed.entries()].map(([s, r]) => `'${s}': ${r}`).join("; ");
       throw new Error(`App plugin failed to load: ${details}`);
@@ -697,6 +769,39 @@ async function createInner(
       }
       appHost.use(entry);
     }
+    if (coreOnly && selection.onboardingPlugins.length > 0) {
+      for (const entry of selection.onboardingPlugins) {
+        appHost.use(entry);
+      }
+    }
+  }
+
+  // When Core seeded the built-in admin and wrote pending-initial-project.json (before
+  // ProjectsModule existed), include eligible preinstalled and system-app built-in modules in
+  // requestedSpecifiers up front so provisionInitialProject() below can list them directly instead
+  // of re-entering reassemble() while this boot holds `op`.
+  const pendingInitialProject =
+    caps !== null && !coreOnly ? await readPendingInitialProject(caps.config.root) : null;
+  let initialPreinstalls: string[] = [];
+  if (caps !== null && pendingInitialProject !== null) {
+    const hasProject =
+      hasTable(caps.db, "projects") &&
+      caps.db.prepare("SELECT 1 FROM projects LIMIT 1").get() !== undefined;
+    if (!hasProject) {
+      const declined = new Set<string>();
+      if (hasTable(caps.db, "plugin_module_requests")) {
+        const rows = caps.db
+          .prepare("SELECT package FROM plugin_module_requests WHERE decision = 'declined'")
+          .all() as Array<{ package: string }>;
+        for (const row of rows) declined.add(row.package);
+      }
+      const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+      const preinstalled = (await preinstalledModules(bases, false))
+        .map((m) => m.package)
+        .filter((pkg) => !declined.has(pkg));
+      const systemApps = (await systemAppModules(bases)).map((m) => m.package);
+      initialPreinstalls = [...new Set([...preinstalled, ...systemApps])];
+    }
   }
 
   // Boot-time plugin resolution mechanically reads `<root>/plugins.lock` (TOML) without
@@ -705,7 +810,7 @@ async function createInner(
   const lock =
     caps === null ? null : await readPluginsLock(caps.config.root, (line) => console.warn(line));
   const requiredSet = new Set(requiredAppPlugins);
-  const requestedSpecifiers =
+  const baseRequested =
     caps === null
       ? []
       : lock !== null
@@ -713,6 +818,10 @@ async function createInner(
         : (await readPluginClosure(caps.config.root, null)).filter(
             (name) => !requiredSet.has(name),
           );
+  const requestedSpecifiers =
+    initialPreinstalls.length > 0
+      ? [...new Set([...baseRequested, ...initialPreinstalls])].sort()
+      : baseRequested;
   if (caps !== null) {
     await installActiveBuiltins(
       caps.config.root,
@@ -800,6 +909,7 @@ async function createInner(
           // The predecessor's state boots in place of a fresh AgentState node: this App's
           // SessionManager is built over it, running Tasks and all.
           takenOver ? new Map([[AgentStateStore, handed.state]]) : new Map(),
+          coreOnly,
         ),
         {
           ifaces: plugins.ifaces(appHost.ifaces(ifaceTable as unknown as IfaceTable)),
@@ -812,13 +922,20 @@ async function createInner(
     // `migrate()` or any subsequent boot step disposes timers/schedulers cleanly instead of
     // leaking a live tree on cold-boot close or HMR rollback. Held machine sessions are
     // DELIVERED, not suspended, and `manager?.detach()` leaves adopted runs untouched.
+    let coreTerminals: TerminalManager | null = null;
     ctx.effect(() => {
       manager?.detach();
       tree.dispose();
+      coreTerminals?.quiesce();
     });
     business = tree;
-    terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
-    manager = tree.api<SessionManager>("SessionRuntimeModule", "Sessions");
+    if (coreOnly) {
+      coreTerminals = new TerminalManager(ctx.resources, { assets: () => null });
+      terminals = coreTerminals;
+    } else {
+      terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
+      manager = tree.api<SessionManager>("SessionRuntimeModule", "Sessions");
+    }
     // COMPAT(0.3.0): post-boot 0.2.x DB compatibility (see ./compat.ts).
     const { deferred } = runPostBootDbCompat(caps.db, { swapPath: isSwap });
     if (deferred.length > 0) {
@@ -830,11 +947,46 @@ async function createInner(
   // them here — after the plugins mounted, so a plugin's initializers are included, and a late
   // plugin that fails the boot does so before any initializer has started anything.
   // A failing pass is logged and left to its own callback; the boot itself is done.
+  // All module create() calls have finished, so publish this generation's plugin host before
+  // provisioning Core's deferred initial Project and running appInitializers: preinstall() reads
+  // running.loaded / running.skipped to avoid re-entering reassemble() for modules handled here.
+  if (typeof plugins.setUnsatisfied === "function") {
+    plugins.setUnsatisfied([...unsatisfied]);
+  }
+  const previousPlugins = ctx.resources.claim<PluginHost>(PLUGINS_RESOURCE_ID);
+  ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
   const appInitializers: AppInitializers | null =
     business === null
       ? null
       : tree.api<AppInitializers>("AppInitializersModule", "appInitializers");
-  await appInitializers?.run();
+  try {
+    // Fulfill Core's deferred initial-Project handoff loudly (never inside AppInitializers, which
+    // catches and logs initializer errors). A DB write failure rolls back this promotion so the
+    // caller cannot report ready with an empty Project list, and keeps the marker on disk for retry.
+    if (caps !== null && pendingInitialProject !== null && business !== null) {
+      const users = business.api<Users>("IdentityModule", "Users");
+      const admin = users.findById(pendingInitialProject.userId);
+      if (admin === null || !admin.isAdmin || admin.createdAt !== pendingInitialProject.createdAt) {
+        throw new Error(
+          `Pending initial Project marker does not match seeded admin '${pendingInitialProject.userId}'`,
+        );
+      }
+      const hasDefaultProject =
+        caps.db.prepare("SELECT 1 FROM projects WHERE project_id = 'default_project'").get() !==
+        undefined;
+      if (!hasDefaultProject) {
+        const projectService = business.api<ProjectLifecycle>("ProjectsModule", "ProjectLifecycle");
+        await projectService.provisionInitialProject(admin, true);
+      }
+    }
+    await appInitializers?.run();
+    if (caps !== null && pendingInitialProject !== null) {
+      await clearPendingInitialProject(caps.config.root);
+    }
+  } catch (err) {
+    ctx.resources.register(PLUGINS_RESOURCE_ID, previousPlugins ?? new PluginHost());
+    throw err;
+  }
   // Said in the three places someone looks: the log, the error record an admin sees in every
   // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
   // row on the installed-plugins page. One record per plugin: the code carries the specifier,
@@ -846,7 +998,15 @@ async function createInner(
     if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
     else console.log(`[platform] plugin '${specifier}' ${what}`);
   }
-  const errors = business?.api<Errors>("ObservabilityModule", "Errors") ?? null;
+  const tryApi = <T>(mod: string, alias: string): T | null => {
+    if (business === null) return null;
+    try {
+      return business.api<T>(mod, alias);
+    } catch {
+      return null;
+    }
+  };
+  const errors = tryApi<Errors>("ObservabilityModule", "Errors");
   for (const { specifier, disabled, reason } of unsatisfied) {
     errors?.record({
       source: "plugin",
@@ -859,11 +1019,11 @@ async function createInner(
   }
   // Ordinary code over this App's own auth: the same object the business routes
   // authenticate with. A bare kernel has none — terminals stay fail-closed.
-  const auth = business?.api<Auth>("IdentityModule", "Auth") ?? null;
+  const auth = tryApi<Auth>("IdentityModule", "Auth");
   const identity = identityFrom(auth);
   // A pty on a machine, served through this server's own stream (machines/terminal-relay.ts).
   // A bare kernel reaches no machines and serves only its own ptys.
-  const remote = business?.api<RemoteTerminals>("TerminalRelay", "TerminalRelay") ?? null;
+  const remote = tryApi<RemoteTerminals>("TerminalRelay", "TerminalRelay");
   // The runtime's one mid-request need of the CURRENT App is a hook installed over a
   // claimed capability — overwrite-only across swaps, so a dead generation's hook is
   // replaced and never removed: "is this session busy" for the channel sweep.
@@ -935,14 +1095,20 @@ async function createInner(
     }
   }
   // The imported plugin objects and push outcome, handed to whoever boots next — parked state,
-  // registered at the commit so a create() that threw leaves the previous App's host in place.
-  if (typeof plugins.setUnsatisfied === "function") {
-    plugins.setUnsatisfied([...unsatisfied]);
-  }
-  ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  // registered above before startup hooks ran (and restored on throw).
   if (push !== null) push.unsatisfied = [...unsatisfied];
+  // Align the runtime proxy dispatcher with persisted Settings only after COMMIT (so a failed
+  // activation never mutates proxy state, pre-Settings CorePlatformModule stays on ambient env,
+  // and the first committed post-Onboarding generation applies persisted settings once).
+  const settings = tryApi<Settings>("SettingsModule", "Settings");
+  if (caps !== null && settings !== null) {
+    caps.proxyControl({
+      proxyForApp: settings.getProxyForApp(),
+      proxyUrl: settings.getProxyUrl(),
+    });
+  }
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
-  const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
+  const docsSync = tryApi<DocsSync>("DocsModule", "docsSync");
   if (docsSync !== null) {
     void docsSync.sync().catch((err) => {
       console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -964,7 +1130,7 @@ async function createInner(
       // kernel's own ptys, and the two parking modules' state in the form the first
       // platforms parked it — so a rollback to any of them keeps terminals and confinement.
       const terminalIds =
-        business === null
+        business === null || coreOnly
           ? terminals.handleIds()
           : (parkedSelf(modules, "TerminalModule")?.terminals as string[] | undefined);
       const sandbox = parkedSelf(modules, "SandboxModule")?.settings;
@@ -1078,7 +1244,7 @@ export const platformImpl = {
         // The change is written HERE, in the queue: two edits of one Project's file never
         // interleave, and each re-assembly reads exactly what was written for it.
         await change?.write();
-        await reconcilePluginsLock(ctx.resources, inner.api.business());
+        const preReconciled = await reconcilePluginsLock(ctx.resources, inner.api.business());
         swapping = true;
         try {
           const result = await upgrade({
@@ -1089,10 +1255,29 @@ export const platformImpl = {
           });
           if (result.status === "ok") {
             inner = result.instance;
-            // Refresh lock metadata if `upgrade()` staged updated required app-plugin bytes.
-            await reconcilePluginsLock(ctx.resources, null);
+            if (preReconciled === null) {
+              const desired = await reconcilePluginsLock(ctx.resources, inner.api.business());
+              if (
+                desired !== null &&
+                !sameSpecifiers(attemptedOptionalSpecifiers(ctx.resources), desired)
+              ) {
+                const settled = await upgrade({
+                  current: inner,
+                  impl: innerImpl,
+                  iface: PlatformIface,
+                  resources: ctx.resources,
+                });
+                if (settled.status === "ok") inner = settled.instance;
+              }
+            } else {
+              // Refresh lock metadata if `upgrade()` staged updated required app-plugin bytes.
+              await reconcilePluginsLock(ctx.resources, null);
+            }
             announceContributions();
             return true;
+          }
+          if (result.status === "blocked") {
+            await change?.undo();
           }
           if (result.status === "failed") {
             // The kernel has disposed the previous tree; the restore boot reads the

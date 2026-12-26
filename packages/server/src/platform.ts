@@ -1,5 +1,6 @@
 import {
   DataRootModule,
+  ScopeSchema,
   ServerIdentity,
   ServerIdentityModule,
 } from "@prismshadow/penguin-library-scope";
@@ -209,12 +210,15 @@ import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting
 import {
   Admin,
   Auth,
+  AuthSchema,
   AuthSessions,
   Authenticator,
   Authorizer,
   AuthorizerService,
   Users,
+  type UserRow,
 } from "@prismshadow/penguin-library-auth";
+import { writePendingInitialProject } from "./pending-initial-project.js";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule, type HttpErrorSink } from "./http/app.js";
 import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
@@ -312,7 +316,7 @@ export class RuntimeDocsBundleLocator implements DocsBundleLocator {
 })
 export class RuntimeModule {}
 
-/** User identity, password hashing, auth sessions, live streams, and admin/auth/remote routes. */
+/** User identity, password hashing, auth sessions, live streams, and auth routes. */
 @Module({
   children: [
     UsersRepo,
@@ -322,20 +326,9 @@ export class RuntimeModule {}
     AuthorizerService,
     PasswordFactorProvider,
     AuthServiceProvider,
-    AdminService,
-    AdminRoutes,
     AuthRoutes,
   ],
-  exports: [
-    Users,
-    AuthSessions,
-    Auth,
-    Authenticator,
-    Authorizer,
-    Admin,
-    PasswordHasher,
-    LiveStreams,
-  ],
+  exports: [Users, AuthSessions, Auth, Authenticator, Authorizer, PasswordHasher, LiveStreams],
 })
 export class IdentityModule {}
 
@@ -353,6 +346,8 @@ export class IdentityModule {}
     ModelScopeAuthProvider,
     ProjectsRoutes,
     ProjectAdminRoutes,
+    AdminService,
+    AdminRoutes,
   ],
   exports: [
     Access,
@@ -365,6 +360,7 @@ export class IdentityModule {}
     ProjectEvents,
     AppData,
     AppSeeds,
+    Admin,
   ],
 })
 export class ProjectsModule {}
@@ -664,6 +660,41 @@ export class ThemesModule {}
 })
 export class PluginModulesModule {}
 
+/**
+ * Core-only `InitialProjectProvisioner`: defers initial Project creation until `ProjectsModule`
+ * mounts by atomically recording only the seeded admin identity (no password or hash, no Project
+ * row or directory). Throws on write failure so `AuthService.seedAdmin()` rolls back the user row.
+ */
+@Component()
+export class CoreInitialProjectProvisioner implements InitialProjectProvisioner {
+  @Use() private readonly config!: Config;
+
+  async provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void> {
+    await writePendingInitialProject(this.config.root, user, isAdmin);
+  }
+}
+
+/**
+ * Minimal real Harness core: boots with ONLY `@prismshadow/penguin-library-db` installed
+ * (before the other 20 domain libraries arrive), serving real Auth (/api/auth/claim),
+ * real HttpModule, real HMR (/api/hmr/*), and standard plugins loaded via PluginHost.
+ * Once the remaining libraries land on disk, `reassemble()` promotes in-place to PlatformModule.
+ */
+@Module({
+  children: [
+    RuntimeModule,
+    AppInitializersHostModule,
+    ScopeSchema,
+    AuthSchema,
+    IdentityModule,
+    CoreInitialProjectProvisioner,
+    HttpCoreModule,
+    ApiModuleAliasModule,
+    PluginLibraryModule,
+  ],
+})
+export class CorePlatformModule {}
+
 /** The root: provides nothing and requires nothing; it exists so the groups have a scope to see each other in. */
 @Module({
   children: [
@@ -725,6 +756,8 @@ export function platformDef(
   },
   /** Nodes the previous App hands over, booted as they are in place of fresh ones (hmr/platform.ts: the Agent state). */
   inherited: ReadonlyMap<ModuleClass, object> = new Map(),
+  /** When true, boot the minimal core (`CorePlatformModule`) instead of full `PlatformModule`. */
+  coreOnly = false,
 ): ModuleDef {
   // The plugin library's reader lives in the library package's own copy of core, so the
   // three places its boot named on the server's copy (hmr/platform.ts) are named here on
@@ -757,7 +790,7 @@ export function platformDef(
   ]);
   for (const [cls, instance] of inherited) instances.set(cls, instance);
   for (const [cls, instance] of caps.replacements) instances.set(cls, instance);
-  return moduleDefOf(PlatformModule, {
+  return moduleDefOf(coreOnly ? CorePlatformModule : PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
     extra: [...plugins],
