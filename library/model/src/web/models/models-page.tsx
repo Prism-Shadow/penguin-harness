@@ -946,9 +946,14 @@ export function diffModelRow(
   }
   // Compare against the opening row's actual stored override (not creation-defaulted
   // prev.clientType) so picking or detecting `openai-chat` on a custom row with no stored
-  // protocol writes it instead of treating it as unchanged.
+  // protocol writes it, and explicitly clearing to follow the group sends `null`.
   const beforeStoredClient = before.clientType.trim() || undefined;
-  if (after.clientType.trim() !== before.clientType.trim() || after.provider !== before.provider) {
+  if (after.clientType.trim() === "" && beforeStoredClient !== undefined) {
+    patch.clientType = null;
+  } else if (
+    after.clientType.trim() !== before.clientType.trim() ||
+    after.provider !== before.provider
+  ) {
     if (next.clientType !== beforeStoredClient) {
       patch.clientType = next.clientType ?? null;
     }
@@ -1034,8 +1039,11 @@ export function ModelsPage() {
   /** The bindings a row can serve, each marked when it is chosen for it (default-models.tsx). */
   const usageOf = (row: RowState | undefined): UsageTarget[] =>
     row ? usageTargets(rowRef(row), toolBindings.bindings, locale) : [];
-  /** Edit target: paired reference of an existing row. */
-  const [editing, setEditing] = useState<ModelRefDto | null>(null);
+  /** Frozen opening snapshot of the row being edited (survives background sync refreshes until close/save). */
+  const [editing, setEditing] = useState<{
+    row: RowState;
+    group?: ProviderConnectionDto;
+  } | null>(null);
   /**
    * Whether the dialog about to open should already have moved its row into the custom
    * group: set by a card's "move to custom group" action, which is a shortcut into the
@@ -1050,9 +1058,14 @@ export function ModelsPage() {
   const [query, setQuery] = useState("");
   // Only group-header toggles are persisted. Searching temporarily reveals matching groups.
   const [expanded, setExpanded] = useState<Set<string>>(() => loadExpandedProviders(projectId));
-  // Project resolved on first load / switched: swap in that Project's persisted expansion set.
+  // Project resolved on first load / switched: swap in that Project's persisted expansion set
+  // and clear project-scoped editor state.
   useEffect(() => {
     setExpanded(loadExpandedProviders(projectId));
+    setEditing(null);
+    setEditingMovedToCustom(false);
+    setAddingTo(null);
+    setAddingNewGroup(false);
   }, [projectId]);
   /**
    * This Project's manual group order (empty = the catalog's own sequence). Hydrated and
@@ -1425,8 +1438,8 @@ export function ModelsPage() {
     setAddGroupOpen(false);
     return true;
   };
-  const editingRow =
-    editing !== null ? rows?.find((r) => sameModelRef(rowRef(r), editing)) : undefined;
+  const editingRow = editing?.row;
+  const editingRef = editing ? rowRef(editing.row) : null;
   const closeModelDialog = () => {
     setEditing(null);
     setEditingMovedToCustom(false);
@@ -1881,13 +1894,13 @@ export function ModelsPage() {
                         .map((target) => target.title)}
                       onOpen={() => {
                         setEditingMovedToCustom(false);
-                        setEditing(rowRef(row));
+                        setEditing({ row, group: providers[row.provider] });
                       }}
                       onMoveToCustom={
                         isOwner
                           ? () => {
                               setEditingMovedToCustom(true);
-                              setEditing(rowRef(row));
+                              setEditing({ row, group: providers[row.provider] });
                             }
                           : undefined
                       }
@@ -2289,7 +2302,7 @@ export function ModelsPage() {
           onClose={closeModelDialog}
           // The dialog stays open, its draft intact, until the write answers; it closes only
           // once the table holds what it sent.
-          onSubmit={async (next, action, baseline) => {
+          onSubmit={async (next, action) => {
             const isNew = addingTo !== null;
             let ok: boolean;
             if (action === "use") {
@@ -2298,7 +2311,7 @@ export function ModelsPage() {
               ok = await stopUsingModel(rowRef(next));
             } else if (action === "remove") {
               // Delete by the **identity as loaded**, leaving concurrent rows and pointers intact.
-              const removed = next.original ?? editing;
+              const removed = next.original ?? editingRef;
               if (!removed) return false;
               ok = await persistPatch({ remove: [removed] });
             } else {
@@ -2310,16 +2323,15 @@ export function ModelsPage() {
                   patchBody.createProviders = [next.provider];
                 }
                 if (action !== "setDefault") patchBody.defaultIfUnset = ref;
-              } else if (editing !== null) {
-                const baseRow = baseline?.row ?? editingRow;
-                if (baseRow !== undefined) {
-                  const baseGroup = baseline ? baseline.group : providers[baseRow.provider];
-                  const nextGroup =
-                    next.provider === baseRow.provider ? baseGroup : providers[next.provider];
-                  const fieldPatch = diffModelRow(baseRow, next, baseGroup, nextGroup);
-                  if (Object.keys(fieldPatch).length > 0) {
-                    patchBody.update = { ref: editing, patch: fieldPatch };
-                  }
+              } else if (editing !== null && editingRef !== null) {
+                const fieldPatch = diffModelRow(
+                  editing.row,
+                  next,
+                  editing.group,
+                  providers[next.provider],
+                );
+                if (Object.keys(fieldPatch).length > 0) {
+                  patchBody.update = { ref: editingRef, patch: fieldPatch };
                 }
               }
               if (action === "setDefault") patchBody.defaultModel = ref;
@@ -3257,18 +3269,11 @@ function ModelDialog({
   usageBusy: boolean;
   onClose: () => void;
   /** Writes the row; resolves with whether it landed (the host closes the dialog when it did). */
-  onSubmit: (
-    row: RowState,
-    action: DialogAction,
-    baseline?: { row: RowState; group?: ProviderConnectionDto },
-  ) => Promise<boolean>;
+  onSubmit: (row: RowState, action: DialogAction) => Promise<boolean>;
 }) {
-  // Capture the opening row and group as loaded so background refreshes (e.g. Penguin Go sync)
-  // while the dialog is open do not make untouched fields look edited on save.
-  const [openingBaseline] = useState<{ row: RowState; group?: ProviderConnectionDto } | undefined>(
-    () => (row ? { row, group: providers[row.provider] } : undefined),
-  );
-  const openingRow = openingBaseline?.row ?? null;
+  // Capture the opening row as loaded so background refreshes while the dialog is open do not
+  // make untouched prices look edited on save.
+  const [openingRow] = useState<RowState | null>(() => row);
   // What the dialog opens on, and what a close compares the draft with: the stored row, the row
   // already moved into the custom group when the dialog was opened to make that move, or a blank
   // model. Pricing input is displayed/entered in the current currency; converted back to USD
@@ -3921,7 +3926,20 @@ function ModelDialog({
     setSaving(true);
     let closed = false;
     try {
-      if (needsProtocolDetectOnSave(action, next.provider, next.clientType, inherited)) {
+      // On edit, only run implicit protocol detection/fallback when identity or connection fields
+      // actually changed so a name-only save never overwrites a concurrent protocol edit.
+      const connectionOrIdentityChanged =
+        isNew ||
+        openingRow === null ||
+        next.provider !== openingRow.provider ||
+        next.modelId !== openingRow.modelId ||
+        next.baseUrl.trim() !== openingRow.originalBaseUrl ||
+        next.apiKeyInput.trim() !== "" ||
+        next.clearApiKey;
+      if (
+        connectionOrIdentityChanged &&
+        needsProtocolDetectOnSave(action, next.provider, next.clientType, inherited)
+      ) {
         // Joins a run already started from the Detect button rather than probing twice.
         const detected = await runDetect("save");
         next = {
@@ -3933,7 +3951,7 @@ function ModelDialog({
           ...(detected?.baseUrl !== undefined ? { baseUrl: detected.baseUrl } : {}),
         };
       }
-      closed = await onSubmit(next, action, openingBaseline);
+      closed = await onSubmit(next, action);
     } finally {
       if (!closed) setSaving(false);
     }
@@ -4433,12 +4451,12 @@ function ModelDialog({
           affix={{ trailing: S.models.tokenUnit }}
           // The title mirrors the placeholder: at half width the (EN) copy can clip, hover reveals it in full.
           title={
-            preset
+            !isNew || preset
               ? S.models.contextWindowHint
               : S.models.contextWindowDefaultHint(CUSTOM_CONTEXT_DEFAULT)
           }
           placeholder={
-            preset
+            !isNew || preset
               ? S.models.contextWindowHint
               : S.models.contextWindowDefaultHint(CUSTOM_CONTEXT_DEFAULT)
           }

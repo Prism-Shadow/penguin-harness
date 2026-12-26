@@ -2498,6 +2498,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       toolModels?: Record<string, ModelRefDto>;
       /** `"all"` for legacy whole-table PUT; a targeted set for PATCH so staged empty groups survive. */
       pruneEmptyCustomProviders: "all" | ReadonlySet<string>;
+      /** When set (PATCH), only prune `[tools]` bindings targeting rows removed by this request. */
+      removedInPatch?: { keys: ReadonlySet<string>; providers: ReadonlySet<string> };
     },
   ): RawTable {
     // A user-defined group exists by its rows: once none is left, its connection goes too.
@@ -2520,6 +2522,10 @@ export class ProjectConfigService implements ProjectConfigStore {
       provider: ref.provider,
       model_id: ref.modelId,
     });
+    const sameRawRef = (rawVal: unknown, ref: ModelRefDto): boolean => {
+      const prev = optRef(rawVal);
+      return prev !== undefined && prev.provider === ref.provider && prev.model_id === ref.modelId;
+    };
 
     let nextDefaultRaw: RawTable | undefined;
     if (pointers.defaultModel !== undefined) {
@@ -2528,7 +2534,13 @@ export class ProjectConfigService implements ProjectConfigStore {
           `defaultModel must be included in models: ${showRef(pointers.defaultModel.provider, pointers.defaultModel.modelId)}.`,
         );
       }
-      nextDefaultRaw = toRaw(pointers.defaultModel);
+      nextDefaultRaw = toRaw(
+        pointers.defaultModel,
+        pointers.removedInPatch !== undefined &&
+          sameRawRef(raw.default_model, pointers.defaultModel)
+          ? raw.default_model
+          : undefined,
+      );
     } else {
       const prevRef = optRef(raw.default_model);
       if (prevRef !== undefined) {
@@ -2550,7 +2562,15 @@ export class ProjectConfigService implements ProjectConfigStore {
             `defaultIfUnset must be included in models: ${showRef(pointers.fallbackDefaultModel.provider, pointers.fallbackDefaultModel.modelId)}.`,
           );
         }
-        nextDefaultRaw = toRaw(pointers.fallbackDefaultModel);
+        // Only auto-promote chat-eligible models (never install a tool-only model as chat default).
+        if (
+          catalogEntryFor(
+            pointers.fallbackDefaultModel.provider,
+            pointers.fallbackDefaultModel.modelId,
+          )?.tool !== true
+        ) {
+          nextDefaultRaw = toRaw(pointers.fallbackDefaultModel);
+        }
       }
     }
 
@@ -2570,7 +2590,12 @@ export class ProjectConfigService implements ProjectConfigStore {
           `visionModel must not point to a model annotated as not supporting images: ${showRef(pointers.visionModel.provider, pointers.visionModel.modelId)}.`,
         );
       }
-      nextVisionRaw = toRaw(pointers.visionModel);
+      nextVisionRaw = toRaw(
+        pointers.visionModel,
+        pointers.removedInPatch !== undefined && sameRawRef(raw.vision_model, pointers.visionModel)
+          ? raw.vision_model
+          : undefined,
+      );
     } else {
       const prevRef = optRef(raw.vision_model);
       if (prevRef !== undefined) {
@@ -2599,16 +2624,22 @@ export class ProjectConfigService implements ProjectConfigStore {
       }
     } else {
       for (const [key, entry] of Object.entries(asTable(raw.tools))) {
-        const ref = optRef(entry);
+        const ref = key.trim() !== "" ? optRef(entry) : undefined;
         if (ref === undefined) {
           nextTools[key] = entry;
           continue;
         }
-        const followed = renamed.get(refKey(ref.provider, ref.model_id)) ?? {
+        const rawKey = refKey(ref.provider, ref.model_id);
+        const followed = renamed.get(rawKey) ?? {
           provider: ref.provider,
           modelId: ref.model_id,
         };
-        if (seen.has(refKey(followed.provider, followed.modelId))) {
+        if (pointers.removedInPatch !== undefined) {
+          const targetRemoved =
+            pointers.removedInPatch.providers.has(ref.provider) ||
+            pointers.removedInPatch.keys.has(rawKey);
+          if (!targetRemoved) nextTools[key] = toRaw(followed, entry);
+        } else if (seen.has(refKey(followed.provider, followed.modelId))) {
           nextTools[key] = toRaw(followed, entry);
         }
       }
@@ -2801,7 +2832,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         for (const m of prevModels) {
           const prov = optStr(m.provider);
           const id = optStr(m.model_id);
-          if (prov && id && (removedProviders.has(prov) || removedKeys.has(refKey(prov, id)))) {
+          if (prov && (removedProviders.has(prov) || (id && removedKeys.has(refKey(prov, id))))) {
             pruneProviders.add(prov);
             continue;
           }
@@ -2983,6 +3014,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             fallbackDefaultModel: req.defaultIfUnset,
             visionModel: req.visionModel,
             pruneEmptyCustomProviders: pruneProviders,
+            removedInPatch: { keys: removedKeys, providers: removedProviders },
           }),
           result: { promotionPlan, clearModelScopeProviderAuthToken },
         };

@@ -909,13 +909,13 @@ function tomlKey(key: string): string {
 function tomlInlineValue(v: unknown): string {
   if (Array.isArray(v)) {
     return `[${v
-      .filter((item) => item !== undefined)
+      .filter((item) => item !== undefined && item !== null)
       .map(tomlInlineValue)
       .join(", ")}]`;
   }
   if (isTable(v) && !(v instanceof Date)) {
     const pairs = Object.entries(v)
-      .filter(([, val]) => val !== undefined)
+      .filter(([, val]) => val !== undefined && val !== null)
       .map(([k, val]) => `${tomlKey(k)} = ${tomlInlineValue(val)}`);
     return pairs.length === 0 ? "{}" : `{ ${pairs.join(", ")} }`;
   }
@@ -986,7 +986,9 @@ export function renderProjectConfigToml(data: Record<string, unknown>): string {
       continue;
     }
     if (key === "tools" && isTable(value)) {
-      const entries = Object.entries(value).filter(([, entry]) => entry !== undefined);
+      const entries = Object.entries(value).filter(
+        ([, entry]) => entry !== undefined && entry !== null,
+      );
       if (entries.length > 0) {
         tables.push(
           [
@@ -1128,9 +1130,18 @@ export async function addModel(
         merged.cache_write !== undefined ||
         merged.output !== undefined
       ) {
-        const { image, video, audio, tool } = merged;
+        const rawPricing = isTable(row.pricing) ? row.pricing : {};
+        const mergeSub = (key: "image" | "video" | "audio" | "tool") => {
+          const incoming = entry.pricing?.[key];
+          if (incoming === undefined) return rawPricing[key] ?? existing?.pricing?.[key];
+          return { ...(isTable(rawPricing[key]) ? rawPricing[key] : {}), ...incoming };
+        };
+        const image = mergeSub("image");
+        const video = mergeSub("video");
+        const audio = mergeSub("audio");
+        const tool = mergeSub("tool");
         row.pricing = {
-          ...(isTable(row.pricing) ? row.pricing : {}),
+          ...rawPricing,
           unit: "usd_per_mtok",
           cache_read: merged.cache_read ?? 0,
           cache_write: merged.cache_write ?? 0,
