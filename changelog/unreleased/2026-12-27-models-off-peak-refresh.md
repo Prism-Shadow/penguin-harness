@@ -3,6 +3,7 @@
 - **Date:** 2026-12-27
 - **Type:** fix
 - **Scope:** `library/model`, `web`
+- **PR:** [#2550](https://github.com/Prism-Shadow/penguin-harness/pull/2550)
 
 [中文版](2026-12-27-models-off-peak-refresh.zh.md)
 
